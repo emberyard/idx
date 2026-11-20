@@ -142,6 +142,8 @@ export interface IdxState {
   sizes: LayoutSizes;
   /** True while a resize handle is being dragged: the window record is written once, on release. */
   resizing: boolean;
+  /** The chat the person last opened the panel for by hand; a restored or automatic open of the empty Changes view stays closed while that chat works. */
+  panelAsked: string | null;
   diffTarget: DiffTarget | null;
   view: View;
   /** ticket 456: which tab of the Projects page is showing (not persisted). */
@@ -294,6 +296,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     terminalSelect: null,
     sizes: DEFAULT_SIZES,
     resizing: false,
+    panelAsked: null,
     diffTarget: null,
     view: 'chat',
     projectsTab: 'projects',

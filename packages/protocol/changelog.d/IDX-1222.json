@@ -1,0 +1,9 @@
+{
+  "headline": "Chat options fit on one screen in plain words",
+  "fixed": [
+    "Chat options shows each setting on one line with its current value on the right.",
+    "Permission modes open as a clean list with the current one checked.",
+    "Settings this chat cannot change fold into one line instead of a dimmed row each.",
+    "The changes side stays closed for a chat with no file changes, running or finished, until you open it."
+  ]
+}

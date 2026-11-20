@@ -15,7 +15,9 @@ const base = (was: 'working' | 'waiting' | null, messages = [prompt, work, marke
 describe('ticket 422: "Interrupted by restart"', () => {
   it('a working chat shows the quiet row with Continue and Dismiss; Continue calls the host once (the host sends the note)', async () => {
     const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: base('working') });
-    expect(screen.getByText('Interrupted by restart')).toBeInTheDocument();
+    expect(screen.getByText(/^Interrupted by restart\. IDX restarted while this chat was running\.$/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue' }).getAttribute('data-variant')).toBe('primary');
+    expect(screen.getByRole('button', { name: 'Dismiss' }).getAttribute('data-variant')).toBe('quiet');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(client.calls.filter((c) => c.method === 'session.continueAfterRestart')).toEqual([{ method: 'session.continueAfterRestart', params: { sessionId: 's1' } }]);
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false); // the renderer never sends the note itself

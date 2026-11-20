@@ -32,7 +32,7 @@ import { focusAreaItem, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting } from './needsYou';
-import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectChatHasChanges, stripOrder, thisProjectId, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectChatHasChanges, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
@@ -2295,7 +2295,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       return openLaunchTab({ type: 'account-login', accountId });
     },
     signOutAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId, logout: true }),
-    openPanel: (tab) => { if (tab === 'browser') void preloadBrowserView(); set({ rightPanel: { open: true, tab } }); },
+    openPanel: (tab) => { if (tab === 'browser') void preloadBrowserView(); set((s) => ({ rightPanel: { open: true, tab }, panelAsked: selectActiveSessionId(s) })); },
     openUrlInPanel(projectId, url, forChat) {
       void preloadBrowserView();
       if (forChat) void openPageForChat(projectId, forChat, url).catch(() => undefined);
@@ -2307,13 +2307,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     })),
     // ticket 1178: opening the panel lands on what has something to show: Diff when this chat's turn changed files, else the tab used last
     // (Diff with nothing to diff would only fold into the rail, so that falls back to Files).
-    togglePanel: () => set((s) => (s.rightPanel.open
+    togglePanel: () => set((s) => (selectPanelOpen(s)
       ? { rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false }
-      : { rightPanel: { open: true, tab: openingTab(s) } })),
+      : { rightPanel: { open: true, tab: openingTab(s) }, panelAsked: selectActiveSessionId(s) })),
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false })),
-    toggleMaximizePanel: () => set((s) => (s.rightPanel.open
+    toggleMaximizePanel: () => set((s) => (selectPanelOpen(s)
       ? { panelMaximized: !s.panelMaximized }
-      : { rightPanel: { open: true, tab: openingTab(s) }, panelMaximized: true })),
+      : { rightPanel: { open: true, tab: openingTab(s) }, panelMaximized: true, panelAsked: selectActiveSessionId(s) })),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     resize: (part, px) => set((s) => (s.sizes[part] === px ? {} : { sizes: { ...s.sizes, [part]: px } })),
     setResizing: (resizing) => set({ resizing }),
