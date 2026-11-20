@@ -71,14 +71,15 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
     expect(document.querySelector('[data-needs-row="i"] [data-glyph]')).toHaveAttribute('data-glyph', 'approval');
   });
 
-  it('the row menu has no Come back, Clear come-back or Mark as handled', () => {
+  it('the row menu has no Come back, Clear come-back, Mark as handled or Put away', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Old idea/ }));
     for (const gone of [TURN.flag.label, TURN.flag.clear, TURN.flag.handled]) {
       expect(screen.queryByRole('menuitem', { name: gone }), gone).toBeNull();
     }
+    expect(screen.getByRole('menuitem', { name: /^Archive/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('menuitem', { name: 'More' }));
-    expect(screen.getByRole('menuitem', { name: 'Put away' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Put away' })).toBeNull();
   });
 });
 
@@ -107,7 +108,7 @@ describe('whose turn it is: chat header (IDX-502)', () => {
     const { container } = render(<TurnTag info={info} variant="header" column now={now} />);
     const tag = container.querySelector('[data-turn-tag]')!;
     expect(within(tag as HTMLElement).getByText(TURN.label.unknown)).toBeInTheDocument();
-    expect(tag.getAttribute('title')).toContain(TURN.fromOutput);
+    expect(tag.getAttribute('aria-description')).toContain(TURN.fromOutput);
   });
 
 });

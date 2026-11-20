@@ -96,7 +96,7 @@ describe('ticket 313: a hook that blocked a call', () => {
     expect(container.querySelector('[data-tool-step]')).toHaveAttribute('data-status', 'blocked');
     expect(container.querySelector('[data-blocked]')).toHaveTextContent('blocked');
     expect(container.querySelector('[data-failed]')).toBeNull();
-    await userEvent.setup().click(screen.getByRole('button', { name: /Bash/ }));
+    await userEvent.setup().click(screen.getByRole('button', { name: /Ran/ }));
     expect(container.querySelector('[data-hook-blocked]')).toHaveTextContent('Your PreToolUse hook blocked this Bash call: guard.sh');
   });
 });

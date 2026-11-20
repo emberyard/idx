@@ -595,11 +595,19 @@ export const clickButton = (c, re) => c.eval(`(() => { const b = [...document.qu
  * (`data-row-new-chat`) is the same New chat.
  */
 export const clickProjectNewChat = (c, id) => c.eval(`(() => {
-  const b = document.querySelector(${JSON.stringify(`[data-new-chat-in="${id}"]`)})
-    || document.querySelector(${JSON.stringify(`[data-project-row="${id}"] [data-row-new-chat]`)})
-    || document.querySelector('[data-this-project-row] [data-row-new-chat]');
-  if (b) b.click();
-  return !!b;
+  const id = ${JSON.stringify(id)};
+  const front = window.__idxTest?.getState().activeProjectId === id;
+  const b = document.querySelector('[data-new-chat-in="' + id + '"]')
+    || document.querySelector('[data-project-row="' + id + '"] [data-row-new-chat]')
+    || document.querySelector('[data-this-project="' + id + '"] [data-this-project-row] [data-row-new-chat]')
+    // IDX-1221 (#1100): the project-in-front header has no + now; the sidebar's New chat button starts a chat in the project in front.
+    || (front ? document.querySelector('[data-testid=sidebar-new-chat]') : null);
+  if (b) { b.click(); return true; }
+  // IDX-1207: an Other projects row with chats has no + of its own (#1137): the sidebar's "New chat in <project>" action, never the + of the
+  // project in front (that started the chat in the wrong project).
+  const a = window.__idxTest?.actions;
+  if (a?.newChatInProject) { void a.newChatInProject(id); return true; }
+  return false;
 })()`);
 
 /** IDX-790: "Start in the Claude terminal instead" is a menu item under Empty chat actions, not its own button. */

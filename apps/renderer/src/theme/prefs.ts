@@ -110,7 +110,7 @@ export interface Prefs {
   lastTerminalProfileId: string | null;
   /** ticket 531: the account, surface and mode of the last chat that really started (a terminal that attached, a first send the CLI accepted). New chat falls back to it after a failed start. */
   lastWorking: LastWorking | null;
-  /** "Open in…" editor (Settings ▸ General). null = OPEN_IN.defaultEditor (Cursor) if installed, else the first in OPEN_IN order. */
+  /** "Open in editor" (Settings ▸ General). null = the system default app; an editor only once the person picks one (ticket 1247). */
   editor: EditorChoice | null;
   /** Gemini profiles whose user picked the Antigravity login over an API key (Settings ▸ Profiles). */
   geminiSignIn: Record<string, GeminiSignIn>;
@@ -235,6 +235,8 @@ export interface Prefs {
   autoParkConfirmed: boolean;
   /** ticket 737 (Simpler layout): when parked chats and come-back reminders were copied into Put away (once; the old flags are kept). null = not yet. */
   putAwayMigrated: number | null;
+  /** Set once when chats put away or parked by an older build were moved into Archive. */
+  putAwayArchived: number | null;
   /** ticket 737: when this Mac first ran with Simpler layout on; the one-click way back shows for SIMPLER.wayBackDays after it. */
   simplerSeenAt: number | null;
   /** ticket 737: the one line under each chat row (Simpler layout). null = on (the default); false = off. */
@@ -252,10 +254,10 @@ function parseGrokPin(v: unknown): GrokPin | null {
 }
 const parseGrokStart = (v: unknown): GrokStart => { const p = parseGrokPin(v); return { model: p?.model ?? null, effort: p?.effort ?? null }; };
 export const DEFAULT_PREFS: Prefs = {
-defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, openBackgroundReplies: true, showLongAnswersInFull: true, latestModelsFirst: true, modelListSort: 'recent', pinnedModels: [], recentModelIds: [], profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
+defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, openBackgroundReplies: false, showLongAnswersInFull: true, latestModelsFirst: true, modelListSort: 'recent', pinnedModels: [], recentModelIds: [], profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, lastKimiMode: null, lastOpenCodeMode: null, lastDshMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokContextWindow: grokContextWindow(undefined), grokStartByProject: {}, lastProfileId: null, lastProfileByCli: {}, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
-  chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, bypassNoticeDismissed: false, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, showProjectTabs: true, projectTabsChosen: false, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, showRowModel: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
+  chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: false, bypassNoticeDismissed: false, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, showProjectTabs: true, projectTabsChosen: false, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, showRowModel: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, putAwayArchived: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -326,7 +328,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     detailLevel: isDetailLevel(r.detailLevel) ? r.detailLevel : DETAIL_LEVEL.default,
     sessionHeader: r.sessionHeader !== false,
     showTurnUsage: r.showTurnUsage === true,
-    openBackgroundReplies: r.openBackgroundReplies !== false,
+    openBackgroundReplies: r.openBackgroundReplies === true,
     showLongAnswersInFull: r.showLongAnswersInFull !== false,
     latestModelsFirst: r.latestModelsFirst !== false,
     modelListSort: r.modelListSort === 'most' || r.modelListSort === 'az' ? r.modelListSort : 'recent',
@@ -366,7 +368,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     chatSurfaceByProject: isRecord(r.chatSurfaceByProject) ? Object.fromEntries(Object.entries(r.chatSurfaceByProject).filter((e): e is [string, OpenMode] => isOpenMode(e[1]))) : {},
     lastSurfaceByProject: isRecord(r.lastSurfaceByProject) ? Object.fromEntries(Object.entries(r.lastSurfaceByProject).filter((e): e is [string, ChatSurface] => isSurface(e[1]))) : {},
     autoResumeClaude: r.autoResumeClaude !== false,
-    showShortcutHints: r.showShortcutHints !== false,
+    showShortcutHints: r.showShortcutHints === true,
     bypassNoticeDismissed: r.bypassNoticeDismissed === true,
     shortcutHintMode: (SHORTCUT_LEARNING.hints.modeIds as readonly unknown[]).includes(r.shortcutHintMode) ? (r.shortcutHintMode as 'normal' | 'relentless') : SHORTCUT_LEARNING.hints.defaultMode,
     trustByProject: isRecord(r.trustByProject) ? Object.fromEntries(Object.entries(r.trustByProject).filter((e): e is [string, TrustLevelId] => isTrust(e[1]))) : {},
@@ -422,6 +424,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     autoParkStamps: parseParked(r.autoParkStamps),
     autoParkConfirmed: r.autoParkConfirmed === true,
     putAwayMigrated: typeof r.putAwayMigrated === 'number' && Number.isFinite(r.putAwayMigrated) ? r.putAwayMigrated : null,
+    putAwayArchived: typeof r.putAwayArchived === 'number' && Number.isFinite(r.putAwayArchived) ? r.putAwayArchived : null,
     simplerSeenAt: typeof r.simplerSeenAt === 'number' && Number.isFinite(r.simplerSeenAt) ? r.simplerSeenAt : null,
     rowLine: typeof r.rowLine === 'boolean' ? r.rowLine : null,
     browserAttachErrors: typeof r.browserAttachErrors === 'number' && resolveAttachErrors(r.browserAttachErrors) === r.browserAttachErrors ? r.browserAttachErrors : null,

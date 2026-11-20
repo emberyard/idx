@@ -95,8 +95,14 @@ export async function unsubscribePush(): Promise<void> {
   await sub?.unsubscribe();
 }
 
-/** The Home Screen icon's number: what needs you plus unread replies (where the Badging API exists). */
+/** The page name from index.html, read once, so the tab title never spells the product itself. */
+let baseTitle: string | null = null;
+/** The Home Screen icon's number and the tab title: only chats that need you, the same number the Inbox tab shows (an unread reply is a quiet dot, never a count). */
 export function setBadge(n: number): void {
   const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
   void (n > 0 ? nav.setAppBadge?.(n) : nav.clearAppBadge?.())?.catch(() => undefined);
+  if (typeof document !== 'undefined') {
+    baseTitle ??= document.title.replace(/^\(\d+\)\s*/, '');
+    document.title = n > 0 ? `(${n}) ${baseTitle}` : baseTitle;
+  }
 }

@@ -138,7 +138,7 @@ export class CodexSafetyService {
   recordVerified(sessionId: string): CodexSafety {
     const problems: string[] = [];
     const installed = this.d.version();
-    if (installed === undefined) problems.push('The installed Codex version is not known. Check Codex first (Settings > Accounts & CLIs).');
+    if (installed === undefined) problems.push('The installed Codex version is not known. Check Codex first (Settings > Accounts).');
     else if (compareVersions(installed, CODEX_CLI.minVersion) < 0) problems.push(CODEX_CLI.tooOldHint(installed, CODEX_CLI.minVersion));
     const s = this.d.db.prepare('SELECT kind, permission_mode AS mode FROM sessions WHERE id = ?').get(sessionId) as { kind: string; mode: string | null } | undefined;
     if (!s) problems.push('That chat does not exist.');

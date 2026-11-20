@@ -1,4 +1,5 @@
 import { DEFAULT_SESSION_TITLE, GLOSSARY, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, WINDOW_TITLE, smartDisplayTitle } from '#config';
+import { naturalCompare, storedTitle } from '@idx/protocol/chat-facts';
 import type { Project, Session, View } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
@@ -27,11 +28,11 @@ export const projectSessions = (sessions: Record<string, Session>, projectId: st
 
 // ticket 410: "waiting on you" is counted in `./needsYou` only (the selector); nothing here decides it.
 type Busy = 'needs_you' | 'working' | 'done' | null;
-let busySnap: { sessions: IdxState['sessions']; attention: IdxState['attention']; permissions: IdxState['permissions'] | undefined; map: Map<string, Busy> } | null = null;
+let busySnap: { sessions: IdxState['sessions']; attention: IdxState['attention']; permissions: IdxState['permissions'] | undefined; pendingArchive: IdxState['pendingArchive']; map: Map<string, Busy> } | null = null;
 export function isProjectBusy(s: IdxState, projectId: string): Busy {
-  // One answer per project while sessions, attention and permissions are the same objects. A streamed token does not rescan.
-  if (!busySnap || busySnap.sessions !== s.sessions || busySnap.attention !== s.attention || busySnap.permissions !== s.permissions) {
-    busySnap = { sessions: s.sessions, attention: s.attention, permissions: s.permissions, map: new Map() };
+  // One answer per project while sessions, attention, permissions and the archive-undo map are the same objects. A streamed token does not rescan.
+  if (!busySnap || busySnap.sessions !== s.sessions || busySnap.attention !== s.attention || busySnap.permissions !== s.permissions || busySnap.pendingArchive !== s.pendingArchive) {
+    busySnap = { sessions: s.sessions, attention: s.attention, permissions: s.permissions, pendingArchive: s.pendingArchive, map: new Map() };
   }
   if (busySnap.map.has(projectId)) return busySnap.map.get(projectId) ?? null;
   const value: Busy = waitingCount(s, [projectId]) > 0 ? 'needs_you'
@@ -67,15 +68,16 @@ export function stripProjectIds(windowProjectIds: readonly string[], projects: R
   return windowProjectIds.filter((id) => isListedProject(projects[id]));
 }
 /**
- * ticket 1183: where a chat started from the New chat page goes. The page has no project in front, so its "In:" row preselects the project the person
- * was last in (the open project opened most recently); "No project" only when there is none, or when the person chose it. Only the preselected value:
- * where existing chats live does not change.
+ * Where a chat started from the New chat page goes. The project in front, unless the In chip was set to No project
+ * (`homeIn === null`) or to another open project. Inbox and a quick chat have nothing in front, so the chat has no project.
  */
-export function homeTargetProject(s: Pick<IdxState, 'windowProjectIds' | 'projects' | 'homeIn'>): string | null {
+export function homeTargetProject(s: Pick<IdxState, 'windowProjectIds' | 'projects' | 'homeIn' | 'activeProjectId'>): string | null {
   const open = stripProjectIds(s.windowProjectIds, s.projects).filter((id) => !isQuickChat(s.projects[id]) && !s.projects[id]!.archived);
   if (s.homeIn === null) return null;
   if (s.homeIn !== undefined && open.includes(s.homeIn)) return s.homeIn;
-  return [...open].sort((a, b) => s.projects[b]!.lastOpenedAt - s.projects[a]!.lastOpenedAt)[0] ?? null;
+  const front = s.activeProjectId;
+  if (front && open.includes(front)) return front;
+  return null;
 }
 export const stripOrder = (s: Pick<IdxState, 'windowProjectIds' | 'projects'>): string[] => stripProjectIds(s.windowProjectIds, s.projects);
 
@@ -193,7 +195,8 @@ function windowTitleOf(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByPro
   const project = s.activeProjectId ? s.projects[s.activeProjectId] : undefined;
   if (!project) return productName;
   const sessionId = s.activeSessionByProject[project.id];
-  const chat = (sessionId ? s.sessions[sessionId] : undefined)?.title.trim() ?? '';
+  const open = sessionId ? s.sessions[sessionId] : undefined;
+  const chat = open ? storedTitle(sessionLabel(open), '') : '';
   const named = hasPlaceholderName(project) ? '' : project.name.trim();
   if (isQuickChat(project)) return chat || productName;
   if (project.kind === 'sandbox') return named || chat ? `${WINDOW_TITLE.sandboxPrefix}${named || chat}` : WINDOW_TITLE.sandbox;
@@ -231,7 +234,8 @@ export const myViews = (s: Pick<IdxState, 'views' | 'windowId'>): View[] => Obje
 export function viewWindowTitle(s: Pick<IdxState, 'projects' | 'sessions'>, v: View, productName: string): string {
   const project = s.projects[v.projectId];
   // ticket 159: a popped-out chat is its chat's title alone (the Dock lists it by that); untitled = "Chat — <place>".
-  const chat = v.kind === 'session' ? s.sessions[v.ref.sessionId ?? '']?.title.trim() : undefined;
+  const popped = v.kind === 'session' ? s.sessions[v.ref.sessionId ?? ''] : undefined;
+  const chat = popped ? storedTitle(sessionLabel(popped), '') : undefined;
   if (chat) return chat;
   const label = v.kind === 'session' ? WINDOW_TITLE.chatFallback
     : v.kind === 'terminal' ? 'Terminal' : v.kind === 'diff' ? 'Diff' : v.kind === 'browser' ? 'Browser'
@@ -407,8 +411,9 @@ export interface ChatSections {
   snoozed: Session[];
   total: number;
 }
-/** ticket 617: the one stable key of a chat list: creation time, newest first (id breaks a tie). Nothing after creation moves a row. */
-export const byCreated = (a: Pick<Session, 'createdAt' | 'id'>, b: Pick<Session, 'createdAt' | 'id'>): number => b.createdAt - a.createdAt || a.id.localeCompare(b.id);
+/** Creation time, newest first. A tie uses the stored title in natural order (01, 02, … 10), then the id the same way. */
+export const byCreated = (a: Pick<Session, 'createdAt' | 'id'> & { title?: string }, b: Pick<Session, 'createdAt' | 'id'> & { title?: string }): number =>
+  b.createdAt - a.createdAt || naturalCompare(a.title ?? a.id, b.title ?? b.id) || naturalCompare(a.id, b.id);
 /** ticket 653: when a chat last had real activity (a message sent or a reply with text; never a click, read or status change), else its creation. */
 export const activityAt = (x: Pick<Session, 'lastActivityAt' | 'createdAt'>): number => x.lastActivityAt ?? x.createdAt;
 /** ticket 653: the Activity order: newest real activity first, then newest created. */
@@ -463,4 +468,13 @@ export function selectChatHasChanges(s: IdxState): boolean {
   const id = selectActiveSessionId(s);
   const messages = id ? s.messages[id] : undefined;
   return !!messages && messages.some((m) => m.parts.some((p) => p.type === 'files_changed' && p.diff === true));
+}
+
+/** The Changes tab of a chat with no file changes has nothing to show, working or finished: the panel stays closed unless the person opened it for this chat. */
+export function selectPanelOpen(s: IdxState): boolean {
+  if (!s.rightPanel.open) return false;
+  if (s.rightPanel.tab !== 'diff' || s.diffTarget) return true;
+  const id = selectActiveSessionId(s);
+  if (!id || s.panelAsked === id) return true;
+  return selectChatHasChanges(s);
 }

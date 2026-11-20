@@ -9,7 +9,7 @@ describe('primitives', () => {
     const onClick = vi.fn();
     render(<Button onClick={onClick}>Start</Button>);
     const b = screen.getByRole('button', { name: 'Start' });
-    expect(b.className).toContain('bg-primary');
+    expect(b.className).toContain('bg-accent-solid'); // IDX-1259 (#1127, DESIGN-V3 rule 4): the primary action paints the one accent
     expect(b.className).toContain('h-control');
     await userEvent.click(b);
     expect(onClick).toHaveBeenCalledOnce();

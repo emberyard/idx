@@ -51,6 +51,7 @@ import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostComma
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { pathInfo } from './shell/path-info';
 import { readMarkdown } from './shell/read-markdown';
+import { fileThumbnail } from './shell/file-thumbnail';
 import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, saveTextFile, revealInFinder, saveClipboardImageTo, screenshotFolder, prepareAttachmentsIn } from './shell/electron';
 import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
@@ -367,6 +368,20 @@ async function main(): Promise<void> {
       stopDevServer: (projectId: string, pid: number) => devScanner.stopServer(projectId, pid, stopDeps),
       browserPages: () => debugPages(),
       // IDX-53 live check: a key pressed in a Browser page (as the OS sends it: main's before-input-event sees it first).
+      // IDX-1247 live check: what Edit ▸ Select All (the native role) does to a window's focused page. Hidden scratch windows are never the key
+      // window, so the menu's ⌘A cannot reach them; the check presses ⌘A in the page (nothing there may swallow it) and then runs the role's action.
+      selectAllIn: (id: string) => {
+        const wc = factory.browserWindow(id)?.webContents;
+        if (!wc) return false;
+        wc.selectAll();
+        return true;
+      },
+      selectAllMenu: () => {
+        const found: { role: string | undefined; label: string }[] = [];
+        const walk = (items: Electron.MenuItem[]): void => { for (const i of items) { if (i.role?.toLowerCase() === 'selectall' || i.label === 'Select All') found.push({ role: i.role, label: i.label }); if (i.submenu) walk(i.submenu.items); } };
+        walk(Menu.getApplicationMenu()?.items ?? []);
+        return found;
+      },
       pageKey: (url: string, keyCode: string, modifiers: string[]) => {
         const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL() === url);
         if (!wc) return false;
@@ -836,6 +851,7 @@ async function main(): Promise<void> {
       openInEditor: openPathInEditor,
       pathInfo,
       readMarkdown,
+      fileThumbnail: (abs) => fileThumbnail(abs, async () => previewRoots),
       listEditors: listInstalledEditors,
       openRuntimeLicences,
       resetSavedKeys: () => secretsProvider.reset(),
@@ -898,12 +914,6 @@ async function main(): Promise<void> {
           if (projectId) windows.reattach(projectId);
         },
         checkForUpdates: () => updater.check({ manual: true }),
-        selectAll: () => {
-          const f = webContents.getFocusedWebContents();
-          const w = windows.focused();
-          const own = w !== undefined ? factory.browserWindow(w)?.webContents : undefined;
-          if (f && own && f.id !== own.id) f.selectAll(); else sendMenuCommand('select-all');
-        },
         openExternal: (url) => { void shell.openExternal(url); },
       })));
       menuInstalled = true;

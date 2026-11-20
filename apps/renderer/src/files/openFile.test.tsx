@@ -14,6 +14,10 @@ import { renderWithIdx } from '../test/render';
 import { usePrefs, DEFAULT_PREFS } from '../theme/prefs';
 import { fileMenu, openFile, pathWithLine, splitTarget, useFileLine, wayFor, type FileOpenDeps } from './openFile';
 
+// The markdown renderer is a lazy chunk: load it first so a cold import never races findBy's timeout.
+const { preloadMarkdown } = await import('../chat/LazyMarkdown');
+await preloadMarkdown();
+
 const ROOT = '/Users/r/fit';
 const state = (extra: Record<string, unknown> = {}) => ({
   activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
@@ -192,10 +196,10 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
   });
   it('the menu is the same everywhere: app, editor, Reveal, Copy path, and Copy path:line only with a line', () => {
     const ids = (e: ReturnType<typeof fileMenu>) => e.filter((x) => x.kind === 'item').map((x) => x.kind === 'item' ? x.label : '');
-    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))).toEqual([FILE_OPEN.copy.openIn, expect.stringMatching(/^Open in /), 'Reveal in Finder', 'Copy path']);
+    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))).toEqual([FILE_OPEN.copy.openIn, 'Open with default app', 'Reveal in Finder', 'Copy path']); // IDX-1247: no editor until one is chosen
     expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts`, line: 3 }))).toContain('Copy path:line');
     usePrefs.getState().update({ fileOpen: 'editor' });
-    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))[0]).toMatch(/^Open in (?!IDX)/);
+    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))[0]).toMatch(/^Open (in|with) (?!IDX)/);
   });
   it('Copy path:line copies the path with its line', async () => {
     userEvent.setup();
@@ -210,7 +214,8 @@ describe('ticket 365: the surfaces use it', () => {
   it('a chat path with :line:col links to the file at that line (Details), ⌘-click goes to the editor, right-click shows the menu', async () => {
     const client = createFakeHost({ 'files.tree': () => [{ name: 'a.ts', path: 'src/a.ts', kind: 'file' }] });
     const { user } = renderWithIdx(<ChatLinksProvider projectId="p1" root={ROOT}><p><FileLink path="src/a.ts:12:5">src/a.ts:12:5</FileLink></p></ChatLinksProvider>, { state: state(), client });
-    const link = await screen.findByTitle(`${ROOT}/src/a.ts`);
+    const link = await screen.findByRole('link', { name: 'src/a.ts:12:5' });
+    expect(link).toHaveAttribute('aria-description', `${ROOT}/src/a.ts`);
     await user.click(link);
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/src/a.ts` });
     expect(useFileLine.getState().at).toMatchObject({ line: 12 });
@@ -269,5 +274,19 @@ describe('ticket 365: Settings > Clicking a file opens', () => {
     expect(screen.getByText(/A click opens a file in .*⌘-click opens it in Details/)).toBeInTheDocument();
     expect(sanitizePrefs({ fileOpen: 'evil' }).fileOpen).toBe('idx');
     expect(sanitizePrefs({ fileOpen: 'editor' }).fileOpen).toBe('editor');
+  });
+});
+
+describe('IDX-1247: nothing opens in an editor unless the person asked', () => {
+  it('a plain click opens in IDX even with Cursor installed; "Open in editor" with no editor chosen uses the system default app', async () => {
+    const { useInstalledEditors } = await import('../lib/editor');
+    act(() => { useInstalledEditors.setState({ list: ['cursor', 'vscode'], loading: false }); usePrefs.getState().update({ ...DEFAULT_PREFS }); });
+    expect(DEFAULT_PREFS.fileOpen).toBe('idx');
+    expect(DEFAULT_PREFS.editor).toBeNull();
+    expect(openFile(deps(), { abs: `${ROOT}/a.ts` })).toBe('idx');
+    expect(pm().openInEditor).not.toHaveBeenCalled();
+    openFile(deps(), { abs: `${ROOT}/a.ts` }, { way: 'editor' });
+    expect(pm().openInEditor).toHaveBeenCalledWith(`${ROOT}/a.ts`, 'default');
+    expect(pm().openInEditor).not.toHaveBeenCalledWith(expect.anything(), 'cursor');
   });
 });

@@ -9,17 +9,22 @@ interface HeaderSlot {
   el: HTMLElement | null;
   /** Where Back / Forward draw, right after the sidebar toggle. */
   navEl: HTMLElement | null;
+  /** ticket 1259: where the chat's ⋯ menu draws: the far end of the bar, after the panel buttons. */
+  moreEl: HTMLElement | null;
   claimed: boolean;
   setEl(el: HTMLElement | null): void;
   setNavEl(el: HTMLElement | null): void;
+  setMoreEl(el: HTMLElement | null): void;
   setClaimed(claimed: boolean): void;
 }
 
 export const useHeaderSlot = create<HeaderSlot>((set) => ({
   el: null,
   navEl: null,
+  moreEl: null,
   claimed: false,
   setEl: (el) => set((s) => (s.el === el ? s : { el })),
   setNavEl: (navEl) => set((s) => (s.navEl === navEl ? s : { navEl })),
+  setMoreEl: (moreEl) => set((s) => (s.moreEl === moreEl ? s : { moreEl })),
   setClaimed: (claimed) => set((s) => (s.claimed === claimed ? s : { claimed })),
 }));

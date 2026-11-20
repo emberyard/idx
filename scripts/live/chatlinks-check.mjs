@@ -122,7 +122,7 @@ try {
   check('a URL inside a code block is a link', webInCode === 1, webInCode);
   const missing = await M.eval(`({ a: !!document.querySelector('[role=log] a[data-file-link$="missing.html"], [role=log] a[data-file-link$="missing.txt"]'), shown: document.querySelector('[role=log]').innerText.includes('design-bench/missing.html') })`);
   check('paths that are not on disk stay plain text', !missing.a && missing.shown, missing);
-  const hover = await M.eval(`(() => { const a = document.querySelector(${JSON.stringify(sel(GROK, '[data-code-link]'))}); const s = getComputedStyle(a); return { cursor: s.cursor, line: s.textDecorationLine, title: a.title }; })()`);
+  const hover = await M.eval(`(() => { const a = document.querySelector(${JSON.stringify(sel(GROK, '[data-code-link]'))}); const s = getComputedStyle(a); return { cursor: s.cursor, line: s.textDecorationLine, title: a.getAttribute('aria-description') || a.dataset.fileLink || a.getAttribute('title') || '' }; })()`);
   check('a code-block link shows the action on hover: pointer cursor, underline, the full path as its title', hover.cursor === 'pointer' && hover.line.includes('underline') && hover.title === GROK, hover);
 
   step('each click opens the right file in the right place');

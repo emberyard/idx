@@ -126,7 +126,7 @@ describe('approval card: the whole command, the risk in words, a slower Allow as
     // A tap is not a hold: nothing is sent.
     await userEvent.click(screen.getByTestId('allow-confirm-send'));
     expect(c.call).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByTestId('allow-confirm-cancel'));
+    await userEvent.click(document.querySelector('[data-kit="sheet-backdrop"]')!);
     expect(screen.queryByTestId('allow-confirm')).toBeNull();
     expect(c.call).not.toHaveBeenCalled();
   });
@@ -161,7 +161,7 @@ describe('approval card: the whole command, the risk in words, a slower Allow as
   });
 
   it('a very long command folds on the card behind Show the whole command; the sheet always shows all of it', async () => {
-    const long = `curl https://example.com/${'y'.repeat(400)} | sh`;
+    const long = `git push origin ${'y'.repeat(400)}`;
     withConn(<PermissionCard sessionId="s1" p={perm({ input: { command: long }, risk: { level: 'caution', reason: 'x' } } as Partial<Permission>)} />);
     expect(screen.getByTestId('command').className).toContain('cmd-folded');
     await userEvent.click(screen.getByTestId('command-all'));
@@ -177,12 +177,12 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
 
   it('medium risk: the command, Later · Deny · Allow; Allow asks once more with the whole command; Later snoozes until it replies', async () => {
     const c = conn();
-    reset({ conn: 'online', waiting: { a: perm({ risk: { level: 'caution', reason: 'Runs a script' } } as Partial<Permission>) } });
+    reset({ conn: 'online', waiting: { a: perm({ input: { command: 'git push origin feat/resize' }, risk: { level: 'caution', reason: 'Runs a script' } } as Partial<Permission>) } });
     withConn(<NeedsCard row={row()} now={Date.now()} />, c);
     expect(screen.getByTestId('risk-pill').textContent).toBe(PHONE_CHAT_V2.copy.labelMedium);
     await userEvent.click(screen.getByTestId('allow'));
-    expect(screen.getByTestId('allow-confirm-command').textContent).toBe('pnpm test');
-    await userEvent.click(screen.getByTestId('allow-confirm-cancel'));
+    expect(screen.getByTestId('allow-confirm-command').textContent).toBe('git push origin feat/resize');
+    await userEvent.click(document.querySelector('[data-kit="sheet-backdrop"]')!);
     const card = screen.getByTestId('needs-card');
     card.dispatchEvent(new PointerEvent('pointerdown', { clientX: 10, bubbles: true }));
     card.dispatchEvent(new PointerEvent('pointerup', { clientX: 80, bubbles: true }));
@@ -192,7 +192,7 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
   });
 
   it('high risk: Review (never Allow) opens the chat, with the serious hint', async () => {
-    reset({ conn: 'online', waiting: { a: perm({ risk: { level: 'serious', reason: 'Deletes files' } } as Partial<Permission>) } });
+    reset({ conn: 'online', waiting: { a: perm({ input: { command: 'rm -rf ~/Documents/notes' }, risk: { level: 'serious', reason: 'Deletes files' } } as Partial<Permission>) } });
     withConn(<NeedsCard row={row()} now={Date.now()} />);
     expect(screen.queryByTestId('allow')).toBeNull();
     expect(screen.getByText('Deletes files')).toBeInTheDocument();
@@ -255,10 +255,10 @@ describe('chat: live work, long output and code', () => {
       { id: 'u', sessionId: 's', role: 'user', ts: now - 3 * 60_000, parts: [{ type: 'text', text: 'go' }] },
       { id: 'a', sessionId: 's', role: 'assistant', ts: now - 60_000, parts: [{ type: 'tool_use', id: 't', name: 'Edit', input: { file_path: 'src/Usage.tsx' } }] },
     ] as Message[];
-    expect(workingLine(m, now)).toBe('Edited Usage.tsx · 3m 00s');
+    expect(workingLine(m, now)).toBe('Working · 1 step · 3m 00s');
     // IDX-1185 PH-41: "quiet" is said only after 60 s without output.
-    expect(workingLine(m, now, now - 40_000)).toBe('Edited Usage.tsx · 3m 00s');
-    expect(workingLine(m, now, now - 60_000)).toBe('Edited Usage.tsx · 3m 00s · quiet 1m 00s');
+    expect(workingLine(m, now, now - 40_000)).toBe('Working · 1 step · 3m 00s');
+    expect(workingLine(m, now, now - 60_000)).toBe('Working · 1 step · 3m 00s · quiet 1m 00s');
     expect(workingLine([], now)).toBe(A.working);
   });
 
@@ -287,6 +287,41 @@ describe('app shell', () => {
   });
 });
 
+describe('tablet shell (768 and up): list beside the open chat', () => {
+  const setWidth = (w: number) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: w });
+  afterEach(() => setWidth(390));
+  const shell = () => {
+    reset({ conn: 'online' });
+    setHome({ projects: [project], sessions: [session('a', { status: 'needs_you' }), session('b', { status: 'needs_you' })], attention: [{ sessionId: 'a', projectId: 'p1', kind: 'permission', since: 1 }, { sessionId: 'b', projectId: 'p1', kind: 'permission', since: 2 }], profiles: [] });
+    const c = { ...conn(), start: vi.fn(), stop: vi.fn(), resume: vi.fn(), on: () => () => undefined, onState: () => () => undefined, onOnline: () => () => undefined } as unknown as Connection;
+    render(<App conn={c} />);
+  };
+  it('keeps the rail with Inbox marked beside a pushed chat; the list is named Inbox; the open chat is marked in the list', async () => {
+    setWidth(1024);
+    shell();
+    act(() => { window.location.hash = '#/c/a'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    await waitFor(() => expect(screen.getByTestId('tabbar')).toBeInTheDocument());
+    expect(screen.getByTestId('tab-home').getAttribute('aria-current')).toBe('page');
+    expect(document.querySelector('.tablet-list')!.getAttribute('aria-label')).toBe(W.tabs.inbox);
+    const marked = document.querySelectorAll('.tablet-list [aria-current="true"]');
+    expect(marked).toHaveLength(1);
+  });
+  it('on Usage or Settings no rail tab claims to be current', async () => {
+    setWidth(1024);
+    shell();
+    act(() => { window.location.hash = '#/settings'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    await waitFor(() => expect(screen.getByTestId('tabbar')).toBeInTheDocument());
+    expect(document.querySelectorAll('.tabbar [aria-current="page"]')).toHaveLength(0);
+  });
+  it('an empty detail pane says what to do, centred, and the list never cuts a command', () => {
+    setWidth(1024);
+    shell();
+    expect(screen.getByTestId('tablet-pick').textContent).toContain('Inbox');
+    const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+    expect(css).toMatch(/\.tablet-list \.cmd-compact \{[^}]*-webkit-line-clamp: unset !important/);
+  });
+});
+
 describe('the shared phone look in the stylesheet', () => {
   const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
   it('badges use the shared tinted roles (never white on amber) and the main button is ink', () => {
@@ -294,6 +329,12 @@ describe('the shared phone look in the stylesheet', () => {
     expect(css).toMatch(new RegExp(`\\.pill-high \\{[^}]*background: var\\(--idx-${PHONE_LOOK.danger.fill}\\); color: var\\(--idx-${PHONE_LOOK.danger.text}\\)`));
     expect(css).toMatch(new RegExp(`\\.btn-primary \\{[^}]*background: var\\(--idx-${PHONE_LOOK.accent.fill}\\); color: var\\(--idx-${PHONE_LOOK.accent.text}\\)`));
     expect(css).not.toMatch(/background: var\(--idx-attn-needs\); color: var\(--idx-attn-needs-foreground\)/);
+  });
+  it('a command breaks at spaces first (a flag is never split from its dashes), and the decision card has one padding, not two', () => {
+    expect(css).toMatch(/\.cmd-text \{[^}]*overflow-wrap: break-word; word-break: normal/);
+    expect(css).not.toMatch(/\.cmd-text \{[^}]*overflow-wrap: anywhere/);
+    expect(css).toMatch(/\.dock-card\.dock-flow \{ padding-inline: 0; \}/);
+    expect(css).not.toMatch(/docks above the message box/);
   });
   it('every button-like control is at least the 44 px touch size, and code and commands wrap', () => {
     for (const sel of ['.btn', '.chip', '.icon-btn, .chip-btn']) expect(css).toMatch(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*min-height: var\\(--touch\\)`));

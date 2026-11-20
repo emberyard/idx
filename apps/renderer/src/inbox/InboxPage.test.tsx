@@ -19,7 +19,13 @@ const P = { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/
 const arm = () => new Promise((r) => setTimeout(r, APPROVALS.armMs + 60));
 
 const waiting = (id: string, minutesAgo: number, o: Partial<ReturnType<typeof makeSession>> = {}) => makeSession({ id, projectId: 'p1', title: `Chat ${id}`, status: 'needs_you', lastActivityAt: NOW - minutesAgo * MIN, createdAt: NOW - (minutesAgo + 30) * MIN, ...o });
-const ask = (id: string, minutesAgo: number, o = {}) => makePermission({ id: `perm-${id}`, sessionId: id, ts: NOW - minutesAgo * MIN, risk: { level: 'caution', reason: 'Runs a script from the project' }, input: { command: `pnpm test ${id}` }, ...o });
+const ask = (id: string, minutesAgo: number, o = {}) => makePermission({
+  id: `perm-${id}`, sessionId: id, ts: NOW - minutesAgo * MIN,
+  judgeCwd: '/code/idx', judgeHome: '/home/person',
+  risk: { level: 'caution', reason: 'Runs a script from the project' },
+  input: { command: 'pnpm test' },
+  ...o,
+});
 const item = (id: string, minutesAgo: number, kind: 'permission' | 'question' | 'error' | 'done' = 'permission') => makeAttention({ sessionId: id, projectId: 'p1', kind, since: NOW - minutesAgo * MIN });
 const result = (sessionId: string, o: Partial<ChatResult> = {}): ChatResult => ({
   sessionId, projectId: 'p1', replyId: 'r1', summaryId: `sum-${sessionId}`, spokenSummary: 'Renamed the button. Then checked it.', finishedAt: NOW - 5 * MIN, outcome: 'done',
@@ -39,6 +45,8 @@ function seed(extra: { sessions?: ReturnType<typeof makeSession>[]; permissions?
 
 afterEach(() => { vi.useRealTimers(); });
 
+const rowOf = (id: string): HTMLElement => screen.getAllByTestId('inbox-row').find((r) => r.getAttribute('data-session') === id)!;
+
 describe('the Inbox page (IDX-1163)', () => {
   it('has its root testids, keeps data-home-page, and says what is empty in one line each', async () => {
     // One chat is working, so the columns show; the empty ones say so.
@@ -56,7 +64,7 @@ describe('the Inbox page (IDX-1163)', () => {
   it('first run with no project: one next step, no empty columns', async () => {
     renderWithIdx(<InboxPage />, { state: { connection: 'open', view: 'home' } });
     expect(await screen.findByTestId('home-next')).toHaveAttribute('data-home-next', 'first');
-    expect(screen.getByTestId('home-open-folder')).toBeInTheDocument();
+    expect(screen.getByTestId('home-start-chat')).toBeInTheDocument();
   });
 
   it('Needs you lists every waiting chat, oldest first, never capped; the count line says the same number', () => {
@@ -84,6 +92,26 @@ describe('the Inbox page (IDX-1163)', () => {
     const deny = within(row).getByTestId('approval-deny');
     const allow = within(row).getByTestId('approval-allow');
     expect(deny.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('pnpm test follows the host level: caution is Allow, serious is Review, and the host level is never lowered', () => {
+    seed({
+      sessions: [waiting('a', 5), waiting('b', 4)],
+      permissions: [
+        ask('a', 5, { risk: { level: 'caution', reason: 'Runs a script from package.json' }, input: { command: 'pnpm test' } }),
+        ask('b', 4, { risk: { level: 'serious', reason: 'The Mac marked this serious' }, input: { command: 'pnpm test' } }),
+      ],
+      attention: [item('a', 5), item('b', 4)],
+    });
+    // ticket 1259 (pages): Needs you reads by urgency, so the serious request is listed first; rows are found by their chat.
+    const [a, b] = ['a', 'b'].map(rowOf);
+    expect(screen.getAllByTestId('inbox-row').map((r) => r.getAttribute('data-session'))).toEqual(['b', 'a']);
+    expect(within(a!).getByTestId('approval-allow')).toBeInTheDocument();
+    expect(within(a!).queryByTestId('approval-review')).toBeNull();
+    expect(a).toHaveAttribute('data-risk', 'medium');
+    expect(within(b!).getByTestId('approval-review')).toBeInTheDocument();
+    expect(within(b!).queryByTestId('approval-allow')).toBeNull();
+    expect(b).toHaveAttribute('data-risk', 'high');
   });
 
   it('High risk shows Review in the Allow slot, not Allow; a Bypass-held request counts as High with the held line', () => {
@@ -123,7 +151,7 @@ describe('the Inbox page (IDX-1163)', () => {
       attention: [item('a', 5), item('b', 4), item('c', 3)], handlers: { 'session.answerPermission': answered as never },
     });
     await arm();
-    const [a, b, c] = screen.getAllByTestId('inbox-row');
+    const [a, b, c] = ['a', 'b', 'c'].map(rowOf);
     await user.click(within(a!).getByTestId('approval-allow'));
     expect(within(a!).getByTestId('approval-confirm')).toBeInTheDocument();
     expect(answered).not.toHaveBeenCalled();
@@ -140,10 +168,9 @@ describe('the Inbox page (IDX-1163)', () => {
     seed({ sessions: [waiting('e', 9, { status: 'error' }), waiting('q', 5)], attention: [item('e', 9, 'error'), item('q', 5, 'question')] });
     expect(screen.queryByTestId('inbox-empty-needs')).toBeNull();
     expect(screen.getAllByTestId('inbox-row')).toHaveLength(2);
-    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('1 needs you');
-    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('1 failed');
-    expect(screen.getByTestId('inbox-col-failed')).toHaveTextContent('Failed');
-    expect(screen.getByTestId('inbox-col-failed').querySelector('[data-count-tone="danger"]')).toHaveTextContent('1');
+    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('2 need you, 1 failed');
+    expect(screen.queryByTestId('inbox-col-failed')).toBeNull();
+    expect(screen.getByTestId('inbox-col-needs')).toHaveTextContent('Failed');
   });
   it('a dismissed error leaves the page', () => {
     seed({ sessions: [waiting('q', 5, { status: 'idle' }), makeSession({ id: 'e', projectId: 'p1', status: 'error' })], attention: [] });
@@ -242,7 +269,7 @@ describe('the Inbox page (IDX-1163)', () => {
     });
     const rows = screen.getAllByTestId('inbox-row');
     expect(rows.map((r) => r.getAttribute('data-kind'))).toEqual(['terminal', 'plan', 'error']);
-    expect(screen.getByTestId('inbox-col-failed')).toContainElement(rows[2]!);
+    expect(screen.getByTestId('inbox-col-needs')).toContainElement(rows[2]!);
     expect(within(rows[2]!).getByTestId('risk-chip')).toHaveTextContent('Failed');
     expect(within(rows[2]!).getByTestId('row-ask')).toHaveTextContent('The CLI exited with code 1');
     expect(within(rows[2]!).getByTestId('row-ask').className).not.toMatch(/danger|error/);
@@ -377,19 +404,19 @@ describe('the Inbox page (IDX-1163)', () => {
     const { user, store } = seed({ sessions, results, attention: [item('d0', 1, 'done')] });
     await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(HOME_PAGE.doneShown));
     const rows = screen.getAllByTestId('inbox-done-row');
-    expect(rows.map((r) => r.getAttribute('data-session')).slice(0, 3)).toEqual(['d0', 'd1', 'd2']);
+    expect(rows.map((r) => r.getAttribute('data-session')).slice(0, 3)).toEqual(['d0', 'd1', 'd3']);
     expect(within(rows[0]!).getByTestId('row-outcome')).toHaveTextContent('Renamed the button.');
     expect(within(rows[0]!).getByTestId('row-files')).toHaveTextContent('3 files +12 −2');
     expect(rows[0]).toHaveAttribute('data-unread');
     expect(within(rows[1]!).getByTestId('row-outcome')).toHaveTextContent(HOME_PAGE.copy.noWrittenAnswer);
     expect(within(rows[1]!).queryByTestId('row-files')).toBeNull();
     expect(within(rows[1]!).queryByTestId('row-review')).toBeNull();
-    expect(within(rows[2]!).getByTestId('row-failed')).toHaveTextContent('Failed');
+    expect(rows.every((r) => r.getAttribute('data-session') !== 'd2')).toBe(true);
     await user.click(within(rows[0]!).getByTestId('row-review'));
     await waitFor(() => expect(store.getState().diffTarget).toEqual({ sessionId: 'd0', messageId: 'sum-d0' }));
     expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'diff' });
     await user.click(screen.getByTestId('inbox-done-more'));
-    expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(12);
+    expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(11);
   });
 
   it('a chat that finished but waits or works now is listed in its own group, not twice', async () => {
@@ -434,7 +461,7 @@ describe('polish: card and Inbox (IDX-1179)', () => {
     const next = await screen.findByTestId('home-next');
     expect(next).toHaveTextContent(HOME_PAGE.copy.calm.noProjectTitle);
     expect(next).toHaveTextContent(HOME_PAGE.copy.calm.noProjectMeaning);
-    expect(screen.getByTestId('home-open-folder')).toHaveTextContent(HOME_PAGE.copy.calm.addProject);
+    expect(screen.getByTestId('home-start-chat')).toHaveTextContent(HOME_PAGE.copy.calm.startChat);
   });
 
   it('with nothing waiting but other rows, Needs you is one quiet line above them (IDX-1183: one column, no calm block)', () => {
@@ -468,14 +495,11 @@ describe('polish: card and Inbox (IDX-1179)', () => {
   it('Done: Review is a quiet action (hover or an unread row), a failed row has the X in the glyph column and Failed on line two', async () => {
     const sessions = [makeSession({ id: 'd0', projectId: 'p1', title: 'Seen' }), makeSession({ id: 'd1', projectId: 'p1', title: 'Fresh' }), makeSession({ id: 'd2', projectId: 'p1', title: 'Broke' })];
     seed({ sessions, results: [result('d0', { finishedAt: NOW - MIN }), result('d1', { finishedAt: NOW - 2 * MIN }), result('d2', { finishedAt: NOW - 3 * MIN, outcome: 'failed' })], attention: [item('d1', 2, 'done')] });
-    await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(2));
     const row = (id: string) => screen.getAllByTestId('inbox-done-row').find((r) => r.getAttribute('data-session') === id)!;
     expect(within(row('d0')).getByTestId('row-review').className).toMatch(/opacity-0/);
     expect(within(row('d1')).getByTestId('row-review').className).not.toMatch(/opacity-0/);
-    const failed = row('d2');
-    expect(failed.querySelector('[role=img][aria-label=Failed]')).not.toBeNull();
-    expect(within(failed).getByTestId('row-failed')).toHaveTextContent('Failed');
-    expect(within(failed).getByTestId('row-title').contains(within(failed).getByTestId('row-failed'))).toBe(false); // line two is under the row's one button
+    expect(screen.queryAllByTestId('inbox-done-row').some((r) => r.getAttribute('data-session') === 'd2')).toBe(false);
   });
 
   it('a row that just moved is "not ready", not disabled: its buttons keep their look and a bar fills under it; both end with the window', async () => {
@@ -509,15 +533,14 @@ describe('polish: card and Inbox (IDX-1179)', () => {
   }, 15000);
 });
 
-describe('the Board is the Inbox (IDX-1163)', () => {
-  it('view "cockpit" lands on "home"; openCockpit is openHome', () => {
+describe('the Inbox is the one landing place', () => {
+  it('openHome sets view home and the old cockpit id and action are gone', () => {
     const client = createFakeHost();
     const { store } = renderWithIdx(<InboxPage />, { client, state: { projects: P } });
     const actions = createActions(client, store);
-    act(() => { store.setState({ view: 'cockpit' }); });
+    act(() => { store.setState({ view: 'chat' }); actions.openHome(); });
     expect(store.getState().view).toBe('home');
-    act(() => { store.setState({ view: 'chat' }); actions.openCockpit(); });
-    expect(store.getState().view).toBe('home');
+    expect('openCockpit' in actions).toBe(false);
   });
 
   /* ── ticket 1183 round 2: approval cards, working rows, answered cards ── */
@@ -531,27 +554,31 @@ describe('the Board is the Inbox (IDX-1163)', () => {
       const rows = screen.getAllByTestId('inbox-working-row');
       const row = (id: string) => rows.find((r) => r.getAttribute('data-session') === id)!;
       const q = within(row('q1')).getByTestId('row-quiet');
-      expect(q).toHaveTextContent('No output 6m');
+      expect(q).toHaveTextContent('No new output for 6 min');
       expect(q.className).not.toMatch(/attn|amber|danger|error/);
+      expect(within(row('q1')).queryByTestId('row-elapsed')).toBeNull();
+      expect(row('q1')).toHaveAttribute('data-stalled', 'true');
+      expect(within(row('q1')).getByTestId('row-stop')).toBeVisible();
+      expect(within(row('q1')).getByTestId('row-stop')).toHaveTextContent('Stop'); // N10-81-07: a labelled Stop, not a bare square
       expect(within(row('q2')).queryByTestId('row-quiet')).toBeNull();
     } finally { clearSignal('q1'); clearSignal('q2'); }
   });
 
-  it('R2-27: the project is not repeated on cards when one project waits, and only the first card has the filled Allow', async () => {
+  it('R2-27: the project is not repeated on cards when one project waits, and every card has the filled Allow (IDX-1259)', async () => {
     seed({ sessions: [waiting('a', 5), waiting('b', 4)], permissions: [ask('a', 5), ask('b', 4)], attention: [item('a', 5), item('b', 4)] });
     const [a, b] = screen.getAllByTestId('inbox-row');
     expect(within(a!).getByTestId('approval-row-head')).not.toHaveTextContent('idx');
     expect(within(a!).getByTestId('approval-allow').getAttribute('data-variant')).toBe('primary');
-    expect(within(b!).getByTestId('approval-allow').getAttribute('data-variant')).toBe('secondary');
-    expect(document.querySelectorAll('[data-testid="approval-allow"][data-variant="primary"]')).toHaveLength(1);
+    expect(within(b!).getByTestId('approval-allow').getAttribute('data-variant')).toBe('primary');
+    expect(document.querySelectorAll('[data-testid="approval-allow"][data-variant="primary"]')).toHaveLength(2);
   });
 
   it('R2-27: Deny with a note is not drawn at rest (it shows on hover or keyboard focus) but is still one press away', async () => {
     const { user } = seed({ sessions: [waiting('a', 5)], permissions: [ask('a', 5)], attention: [item('a', 5)] });
     await arm();
-    const secondary = screen.getByTestId('approval-secondary');
-    expect(secondary.className).toMatch(/opacity-0/);
-    expect(secondary.className).toMatch(/group-hover\/perm:opacity-100/);
+    const note = screen.getByTestId('approval-deny-note');
+    expect(note.parentElement?.className).toMatch(/opacity-0/);
+    expect(note.parentElement?.className).toMatch(/group-hover\/perm:opacity-100/);
     await user.click(screen.getByTestId('approval-deny-note'));
     expect(document.querySelector('[data-reason-box]')).not.toBeNull();
   });
@@ -649,9 +676,10 @@ describe('IDX-1183 UXC: answered cards never move under the pointer', () => {
       handlers: { 'session.answerPermission': (() => ({})) as never },
     });
     await arm();
-    await user.keyboard('{ArrowDown}');
-    expect(screen.getAllByTestId('inbox-row')[0]).toHaveAttribute('data-session', 'a');
-    expect(screen.getAllByTestId('inbox-row')[0]).toHaveAttribute('data-active');
+    // ticket 1259 (pages): by urgency the serious request is first, so the low-risk card is the second row.
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(screen.getAllByTestId('inbox-row')[1]).toHaveAttribute('data-session', 'a');
+    expect(screen.getAllByTestId('inbox-row')[1]).toHaveAttribute('data-active');
     await user.keyboard('1');
     act(() => { store.setState((s) => ({ permissions: { ...s.permissions, a: [] }, attention: s.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })); });
     const ghost = await screen.findByTestId('inbox-row-answered');

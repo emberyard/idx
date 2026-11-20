@@ -9,6 +9,8 @@ import {
   answerQuestion,
   approvalButtons,
   denyNoteMessage,
+  commandClippedOnCard,
+  commandCutByLayout,
   lowRiskBatch,
   needsYouCount,
   usageResetLine,
@@ -93,6 +95,20 @@ describe('batch, plural, usage (IDX-1185 PH-19, PH-34, PH-54)', () => {
     const at = new Date(2026, 0, 2, 14, 20, 0).getTime();
     expect(usageResetLine(at)).toBe('Resets 14:20');
     expect(usageResetLine(null)).toBeNull();
+    const now = new Date(2026, 0, 2, 10, 0, 0).getTime();
+    expect(usageResetLine(at, now)).toBe('Resets 14:20');
+    const later = new Date(2026, 0, 5, 2, 51, 0).getTime();
+    expect(usageResetLine(later, now)).toBe('Resets Mon 02:51');
+  });
+});
+
+describe('inbox command preview', () => {
+  it('a command that wraps past three lines is clipped, so the card must not offer Allow', () => {
+    expect(commandClippedOnCard('pnpm test')).toBe(false);
+    expect(commandClippedOnCard('x'.repeat(36 * 2 + 1), 36, 2)).toBe(true);
+    expect(commandClippedOnCard('x'.repeat(36 * 2), 36, 2)).toBe(false);
+    const long = `node scripts/resize.mjs --all --out public/img --quality 82 ${'x'.repeat(80)}`;
+    expect(commandClippedOnCard(long)).toBe(true);
   });
 });
 
@@ -101,5 +117,61 @@ describe('approval test ids (IDX-1185 PH-69)', () => {
     expect(APPROVAL_TEST_IDS.hold).toBe('allow-confirm-send');
     expect(APPROVAL_TEST_IDS.undo).toBe('allow-undo');
     expect(new Set(Object.values(APPROVAL_TEST_IDS)).size).toBe(Object.values(APPROVAL_TEST_IDS).length);
+  });
+});
+
+describe('commandCutByLayout (the card measures its own text)', () => {
+  it('is cut until measured, so an unmeasured card never offers one-tap Allow', () => {
+    expect(commandCutByLayout(null, 3)).toBe(true);
+    expect(commandCutByLayout(Number.NaN, 3)).toBe(true);
+  });
+  it('is not cut when the lines the command needs fit the lines shown', () => {
+    expect(commandCutByLayout(1, 3)).toBe(false);
+    expect(commandCutByLayout(3, 3)).toBe(false);
+  });
+  it('is cut when word wrap or large text needs more lines than are shown, whatever the character count', () => {
+    expect(commandCutByLayout(4, 3)).toBe(true);
+    // 65 characters in three 21-character words: the character estimate says 2 lines, a narrow card needs 3 or more.
+    expect(commandClippedOnCard(['a'.repeat(21), 'b'.repeat(21), 'c'.repeat(21)].join(' '), 36, 2)).toBe(false);
+    expect(commandCutByLayout(3, 2)).toBe(true);
+  });
+});
+
+describe('why an answer failed', () => {
+  it('only a reach problem is kept for Try again', async () => {
+    const { answerFailure } = await import('../src/approval-rules.ts');
+    expect(answerFailure('connection reset by socket')).toBe('unreached');
+    expect(answerFailure('Mac not reachable')).toBe('unreached');
+    expect(answerFailure('request timed out')).toBe('unreached');
+    expect(answerFailure('Permission already answered')).toBe('answered');
+    expect(answerFailure('permission not found: p1')).toBe('answered');
+    expect(answerFailure('Forbidden')).toBe('refused');
+    expect(answerFailure('connection reset')).toBe('unreached');
+    expect(answerFailure('unauthorized')).toBe('refused');
+  });
+});
+
+describe('timeLeftWords (IDX-1259 polish): no zero parts, two units only when the second is not zero', () => {
+  it.each([
+    [1, '1 m'], [25, '25 m'], [59, '59 m'], [60, '1 h'], [61, '1 h 1 m'], [200, '3 h 20 m'], [23 * 60, '23 h'],
+    [24 * 60, '1 d'], [3 * 24 * 60, '3 d'], [3 * 24 * 60 + 59, '3 d'], [3 * 24 * 60 + 60, '3 d 1 h'], [2 * 24 * 60 + 90, '2 d 1 h'], [0.2, '1 m'],
+  ])('%s minutes → %s', async (mins, words) => {
+    const { timeLeftWords } = await import('../src/approval-rules.ts');
+    expect(timeLeftWords(mins)).toBe(words);
+  });
+});
+
+describe('usageResetIn (IDX-1256)', () => {
+  it('says the time left first, then the day and clock', async () => {
+    const { usageResetIn } = await import('../src/approval-rules.ts');
+    const now = new Date(2026, 10, 20, 5, 40).getTime();
+    const at = new Date(2026, 10, 20, 9, 0).getTime();
+    expect(usageResetIn(at, now)).toMatch(/^Resets in 3 h 20 m · \w+ 09:00$/);
+    expect(usageResetIn(now + 25 * 60_000, now)).toMatch(/^Resets in 25 m · /);
+    expect(usageResetIn(now + (2 * 24 * 60 + 90) * 60_000, now)).toMatch(/^Resets in 2 d 1 h · /);
+    expect(usageResetIn(now + 3 * 24 * 60 * 60_000, now)).toMatch(/^Resets in 3 d · /);
+    expect(usageResetIn(now + 60 * 60_000, now)).toMatch(/^Resets in 1 h · /);
+    expect(usageResetIn(null, now)).toBeNull();
+    expect(usageResetIn(now - 1, now)).toBeNull();
   });
 });

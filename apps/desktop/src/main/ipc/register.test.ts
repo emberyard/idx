@@ -48,6 +48,7 @@ function setup() {
     revealInFinder: vi.fn(),
     openInEditor: vi.fn(async () => true),
     readMarkdown: vi.fn(async (p: string) => (p === '/n/a.md' ? { kind: 'text' as const, text: '# a' } : null)),
+    fileThumbnail: vi.fn(async (p: string) => (p === '/n/a.pdf' ? 'data:image/png;base64,AA' : null)),
     pathInfo: vi.fn(async (paths: readonly string[]) => paths.map((p) => (p === '/p/a.ts' ? { abs: p, kind: 'file' as const, size: 3 } : null))),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor', 'zed']),
     openRuntimeLicences: vi.fn(async () => true),
@@ -231,6 +232,8 @@ describe('registerIpc', () => {
     // IDX-917: a markdown note's text by absolute path only.
     expect(await call(IPC.readMarkdown, ev(), '/n/a.md')).toEqual({ kind: 'text', text: '# a' });
     expect(() => call(IPC.readMarkdown, ev(), 'a.md')).toThrow(/invalid arguments/);
+    expect(await call(IPC.fileThumbnail, ev(), '/n/a.pdf')).toBe('data:image/png;base64,AA');
+    expect(() => call(IPC.fileThumbnail, ev(), 'a.pdf')).toThrow(/invalid arguments/);
     expect(await call(IPC.listEditors, ev())).toEqual(['cursor', 'zed']);
     expect(() => call(IPC.listEditors, ev(), 'x')).toThrow(/invalid arguments/);
     expect(await call(IPC.openRuntimeLicences, ev())).toBe(true);

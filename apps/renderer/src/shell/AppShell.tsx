@@ -1,3 +1,4 @@
+import { selectPanelOpen } from '../store/selectors';
 import { DETAILS, LAYOUT, RENDERER } from '#config';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -10,7 +11,9 @@ import { cn } from '../lib/cn';
 import { writeBootLayout } from './BootSkeleton';
 import { SidebarBand } from './TopBar';
 import { SidebarRail } from '../sidebar/SidebarRail';
-import { clamp, DEFAULT_SIZES, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from './layout';
+import { ChangesAutoOpen } from './ChangesAutoOpen';
+import { useReadingFrame } from '../lib/readingFrame';
+import { clamp, DEFAULT_SIZES, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor } from './layout';
 
 /** `panelReplaces`: the window is too narrow for chat and panel side by side, so the open panel takes the chat's place (R2-63/64). */
 interface ShellCtx { wide: boolean; /** ticket 1183 (R2A2): under the wide breakpoint the sidebar is the icon rail (docked, 56 px); the full sidebar opens over the page. */ rail: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean | ((o: boolean) => boolean)): void; panelReplaces: boolean }
@@ -21,15 +24,16 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   // ticket 1183 (R2-22, UX-58): under LAYOUT.sidebar.narrowBelow (1100) the sidebar leaves the layout (the overlay behind its toggle) instead of staying 150-224 px wide with chat titles cut to 3-8 characters.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.sidebar.narrowBelow}px)`);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
-  const panelOpen = useIdx((s) => s.rightPanel.open);
-  const maximized = useIdx((s) => s.panelMaximized && s.rightPanel.open);
+  const panelOpen = useIdx(selectPanelOpen);
+  const maximized = useIdx((s) => s.panelMaximized && selectPanelOpen(s));
   // ticket 1178 RP4: the panel leaves with the same 120 ms fade and 12 px slide it arrives with, not a cut.
-  const { mounted: panelMounted, closing: panelClosing } = usePresence(panelOpen && !!panel);
+  const { mounted: panelMounted, closing: panelClosing } = usePresence(panelOpen && !!panel, 'panel');
   const sizes = useIdx((s) => s.sizes);
   const actions = useActions();
   const { width: windowWidth } = useWindowSize();
+  useReadingFrame();
   const [overlayOpen, setOverlayOpen] = useState(false);
-  const { mounted: overlaySidebarMounted, closing: overlaySidebarClosing } = usePresence(!wide && overlayOpen, 'base');
+  const { mounted: overlaySidebarMounted, closing: overlaySidebarClosing } = usePresence(!wide && overlayOpen, 'panel');
   useCloseOverlayOnNavigate(setOverlayOpen);
   // Swapping to / from Settings or across the wide breakpoint re-mounts surfaces that were already open: no replay.
   useQuietOnChange(useIdx((s) => s.view));
@@ -42,7 +46,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   // ticket 1181 (1b-7): the sidebar leaves with a slide (base 180, standard) instead of a cut; the column it leaves snaps to full width at once.
   // ticket 1165: no sidebar to show (Settings under LAYOUT.settingsTopNavBelow puts its list at the top of the page) = no docked column.
   const sidebarWanted = wide && sidebarOpen && sidebar != null;
-  const { mounted: sidebarMounted, closing: sidebarClosing } = usePresence(sidebarWanted, 'base');
+  const { mounted: sidebarMounted, closing: sidebarClosing } = usePresence(sidebarWanted, 'panel');
   const sidebarDocked = wide && sidebarMounted;
   // ticket 1183 (R2A2, R2-22): a narrow window keeps an icon rail (never nothing); the toggle, the rail's top button and the sidebar key open the full sidebar over the page.
   const rail = !wide && sidebar != null;
@@ -62,7 +66,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const rawBounds = panelBounds(windowWidth, docked);
   const pb = details ? { min: Math.max(rawBounds.min, DETAILS.panelMinWidth), max: Math.max(rawBounds.max, DETAILS.panelMinWidth) } : rawBounds;
   const panelDefault = defaultPanelWidth(windowWidth, docked);
-  const placement = panelPlacement(windowWidth);
+  const placement = panelPlacement(windowWidth, docked);
   const panelWidth = clamp(sizes.panel ?? panelDefault, pb);
   // ticket 1181 (1b-5..7): the width snaps once; whatever moved because of it (the chat column and its box, the header's left group) slides from
   // where it was by transform, with the same duration and curve as the surface that came or went. Nothing animates a width.
@@ -73,7 +77,19 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const wideChanged = wideRef.current !== wide;
   useEffect(() => { wideRef.current = wide; });
   const leaving = sidebarClosing || panelClosing;
-  useFlipOnChange(`${sidebarWanted}|${panelDocked}`, () => [shellColumn.current], leaving ? { ms: 'base', curve: 'standard' } : { ms: 'slow', curve: 'drawer' }, wideChanged || motionIsQuiet());
+  useFlipOnChange(`${sidebarWanted}|${panelDocked}`, () => [shellColumn.current], leaving ? { ms: 'slow', curve: 'standard' } : { ms: 'slow', curve: 'drawer' }, wideChanged || motionIsQuiet());
+  const asideFullHeight = placement === 'dock' && !maximized;
+  const aside = panelMounted && panel ? (
+    <PanelAside placement={placement} maximized={maximized} width={panelWidth} closing={panelClosing}>
+      {asideFullHeight ? (
+        <ResizeHandle orientation="vertical" label="Resize panel" direction={-1}
+          value={panelWidth} min={pb.min} max={pb.max} defaultValue={panelDefault}
+          onChange={(v) => actions.resize('panel', v)} onDragChange={actions.setResizing}
+          className="absolute inset-y-0 left-0 -translate-x-1/2" />
+      ) : null}
+      {panel}
+    </PanelAside>
+  ) : null;
   return (
     <ShellContext.Provider value={{ wide, rail, overlayOpen, setOverlayOpen, panelReplaces: placement === 'replace' }}>
       {/* The sidebar runs the full window height (its top bar-height strip is the traffic-light drag area);
@@ -86,7 +102,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             <SidebarBody>{sidebar}</SidebarBody>
             <ResizeHandle orientation="vertical" label="Resize sidebar" direction={1}
               value={sidebarWidth} min={sb.min} max={sb.max} defaultValue={DEFAULT_SIZES.sidebar}
-              onChange={(v) => actions.resize('sidebar', v)} onDragChange={actions.setResizing}
+              onChange={(v) => actions.resize('sidebar', sidebarDragValue(v, sidebarWidth))} onReset={() => actions.resize('sidebar', DEFAULT_SIZES.sidebar)} onDragChange={actions.setResizing}
               className="app-no-drag absolute inset-y-0 right-0 translate-x-1/2" />
           </SidebarColumn>
         ) : null}
@@ -99,19 +115,12 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             ) : null}
             {/* Maximized panel, or a window too narrow for both: the chat stays mounted (scroll position, draft) but hidden; the panel's back control brings it back. */}
             <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{main}</main>
-            {panelMounted && panel ? (
-              <PanelAside placement={placement} maximized={maximized} width={panelWidth} closing={panelClosing}>
-                {placement === 'dock' && !maximized ? (
-                  <ResizeHandle orientation="vertical" label="Resize panel" direction={-1}
-                    value={panelWidth} min={pb.min} max={pb.max} defaultValue={panelDefault}
-                    onChange={(v) => actions.resize('panel', v)} onDragChange={actions.setResizing}
-                    className="absolute inset-y-0 left-0 -translate-x-1/2" />
-                ) : null}
-                {panel}
-              </PanelAside>
-            ) : null}
+            <ChangesAutoOpen />
+            {asideFullHeight ? null : aside}
           </div>
         </div>
+        {/* ticket 1247 r2: a docked panel runs the full window height beside the column, so its tab row sits on the header line (44) like the sidebar's band. */}
+        {asideFullHeight ? aside : null}
       </div>
     </ShellContext.Provider>
   );
@@ -160,7 +169,8 @@ function PanelAside({ placement, maximized, width, closing, children }: { placem
   const fills = maximized || placement === 'replace';
   return (
     <aside aria-label="Panel" data-close-pane="panel" data-placement={placement} data-maximized={maximized} data-closing={closing || undefined} style={fills ? undefined : { width }}
-      className={cn('flex flex-col border-border bg-background data-[closing]:pointer-events-none data-[closing]:animate-panel-out', enter, fills ? (closing && !maximized ? 'absolute inset-0 z-30' : 'relative min-w-0 flex-1') : 'shrink-0 border-l',
+      // ticket 1247 r2 (DESIGN-V3): a docked panel is the panel level (the sidebar's fill) with one hairline on its left edge; filling the column it is the page.
+      className={cn('flex flex-col border-sidebar-border data-[closing]:pointer-events-none data-[closing]:animate-panel-out', enter, fills ? cn('bg-background', closing && !maximized ? 'absolute inset-0 z-30' : 'relative min-w-0 flex-1') : 'shrink-0 border-l bg-sidebar',
         // ticket 1181 (1b-6): a docked panel that is leaving is taken out of the flow at its own width, so the column beside it moves at once (and slides, see useFlipOnChange) while the panel slides out over it.
         !fills && (closing ? 'absolute inset-y-0 right-0 z-30' : 'relative'))}>
       {children}

@@ -12,7 +12,7 @@ import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdo
 import { runLastShell } from '../chat/RunShell';
 import { copySessionMarkdown, useSessionCopyPrefs } from '../chat/copySession';
 import { useShortcuts } from '../keys/shortcuts';
-import { cycleChatWidth, useReadingWidth } from '../lib/readingWidth';
+import { cycleChatWidth, useChatWidthFrame, useReadingWidth } from '../lib/readingWidth';
 import { cycleChatDetailLevel, setAllFolds } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { copyText } from '../lib/clipboard';
@@ -27,6 +27,7 @@ import { HomeHero } from '../home/HomeHero';
 
 import { NewChatHeading } from '../newchat/NewChatHeading';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
+import { RecentChats } from '../newchat/RecentChats';
 import { TicketStart } from '../newchat/TicketStart';
 import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
@@ -62,6 +63,7 @@ export function ChatView() {
   const actions = useActions();
   const scroller = useRef<HTMLDivElement>(null);
   const chatRoot = useRef<HTMLDivElement>(null);
+  const widthFrame = useChatWidthFrame();
   // ticket 697: a two-finger sideways swipe on the chat area goes Back / Forward (the same trail as ⌘[ / ⌘]).
   useSwipeHistory(chatRoot);
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
@@ -130,7 +132,8 @@ export function ChatView() {
   // so the header stays a header and the reply is not floating in the middle of the window.
   // ticket 1177: the message on its way keeps the box docked after the chat exists too (its row is still outgoing, under the draft's key or the chat's), so the box docks once, not twice.
   const sendingHere = useIdx((s) => (s.outgoing[sessionId ?? '']?.length ?? 0) > 0 || (s.outgoing[projectId ?? '']?.length ?? 0) > 0);
-  const centred = (home || empty) && !draftSending && !sendingHere;
+  // ticket 1259: only a new chat (no chat yet) centres the box under the greeting; an opened chat with no messages keeps its header and the box on the floor.
+  const centred = (home || (empty && !sessionId)) && !draftSending && !sendingHere;
   // A short exchange sits on the composer. A long one keeps the reading column at the top.
   const hug = useIdx((st) => {
     if (!sessionId || centred) return false;
@@ -192,7 +195,7 @@ export function ChatView() {
   }
   return (
     // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
-    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={(home || (centred && !sessionId)) || undefined} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
+    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={(home || (centred && !sessionId)) || undefined} data-chat-width={widthFrame.drawn} style={widthFrame.style} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
       onDragEnter={(e) => { if (hasFiles(e)) setDragDepth((d) => d + 1); }}
       onDragLeave={(e) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)); }}
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
@@ -224,17 +227,18 @@ export function ChatView() {
       {intro.mounted ? (
         // ticket 1177 (1b-25): when the first message goes, the heading and the In row fade out (exit 120, ease in) where they stood, out of the flow, while the box slides down.
         <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
-          className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-in)_forwards]')}>
-          <NewChatHeading project={home ? undefined : project} />
+          className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-exit)_forwards] motion-reduce:animate-none')}>
+          <NewChatHeading />
         </div>
       ) : null}
-      <div ref={composerSlot} data-testid="composer-slot">
+      <div ref={composerSlot} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
-      {/* R2-16: the one-time "Start new chats in Bypass?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}
+      {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}
       {/* ticket 705 O2: a draft (New chat, or a new chat in a project) suggests a matching recent chat; never in a chat. */}
       {centred && !sessionId && !termDraft && !agyDraft ? <TicketStart /> : null}
       {centred && !sessionId && !termDraft && !agyDraft ? <ChatSuggestions /> : null}
+      {centred && !sessionId && !termDraft && !agyDraft && !home ? <RecentChats /> : null}
       <DockFlip target={composerSlot} centred={centred} />
       <div data-testid="chat-below" aria-hidden={home ? undefined : true}
         className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0')} />

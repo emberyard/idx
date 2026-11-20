@@ -51,16 +51,13 @@ const open = async (ids) => {
   await skipIntro(C);
   await C.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
   for (const id of ids) await C.eval(`window.__idxTest.actions.openProject(${JSON.stringify(id)})`);
-  await until('tabs', () => C.eval(`document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]').length >= ${ids.length}`), 15000);
+  // IDX-1207 (#1146): with the sidebar shown the project tab strip is hidden; the open projects are the sidebar's project rows.
+  await until('open projects in the sidebar', () => C.eval(`document.querySelectorAll('[data-this-project], [data-project-row]').length >= ${ids.length}`), 15000);
   await sleep(500);
   return { first, C };
 };
 const size = (C, w, h) => C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
 const toggle = async (C) => {
-  if (await C.eval(`!!document.querySelector('[data-tiles-toggle]')`)) {
-    await C.eval(`document.querySelector('[data-tiles-toggle]').click()`);
-    return;
-  }
   await C.eval(`document.querySelector('[data-testid=topbar-more]')?.click()`);
   await until('tiles menu item', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles|Show the projects/.test((m.getAttribute('aria-label') || m.textContent || '')))`), 4000);
   await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles|Show the projects/.test((m.getAttribute('aria-label') || m.textContent || '')))?.click()`);
@@ -98,8 +95,8 @@ try {
   const host = await hostRpc(DIR);
   await host.call('labs.set', { id: LAB, state: 'off' });
   await C.eval(`document.querySelector('[data-testid=topbar-more]')?.click()`);
-  await until('tiles button after labs off', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles/.test(m.textContent || '')) || !!document.querySelector('[data-tiles-toggle]')`), 4000);
-  check('finished: the tiles button stays after labs.set off', (await C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles/.test(m.textContent || '')) || !!document.querySelector('[data-tiles-toggle]')`)) === true);
+  await until('tiles button after labs off', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles/.test(m.textContent || ''))`), 4000);
+  check('finished: the tiles button stays after labs.set off', (await C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles/.test(m.textContent || ''))`)) === true);
   await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
 
   await toggle(C);
@@ -262,7 +259,7 @@ try {
   // taking a tile off keeps the project open (two remain on this screen)
   await C.eval(`document.querySelector('[data-tile] button[aria-label^="Take "]').click()`);
   await until('one tile left', async () => (await board(C)).tiles.length === 1 ? true : null, 4000);
-  check('taking a tile off leaves one tile and the project still open as a tab', (await board(C)).tiles.length === 1 && (await C.eval(`document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]').length`)) >= 2);
+  check('taking a tile off leaves one tile and the project still open in the sidebar', (await board(C)).tiles.length === 1 && (await C.eval(`document.querySelectorAll('[data-this-project], [data-project-row]').length`)) >= 2);
   host2.close();
   await size(C, 0, 0).catch(() => undefined);
   log(`pictures in ${OUT}`);

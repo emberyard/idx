@@ -35,12 +35,12 @@ describe('layout bounds (config LAYOUT)', () => {
 });
 
 describe('responsive panel', () => {
-  it('an undragged panel is 35% of the window, within its bounds', () => {
+  it('an undragged panel is 37.5% of the window, within its bounds (ticket 1259 polish: five tabs fit at 1440)', () => {
     expect(defaultPanelWidth(1440, 256)).toBe(Math.round(1440 * LAYOUT.rightPanel.defaultFraction));
     expect(defaultPanelWidth(3440, 256)).toBe(Math.round(3440 * LAYOUT.wide.panelDefaultFraction)); // wide: 30%, so chat columns keep their room (ticket 217)
-    expect(defaultPanelWidth(1280, 256)).toBe(448);
-    expect(defaultPanelWidth(900, 0)).toBe(LAYOUT.rightPanel.min); // 315 → the minimum
-    expect(defaultPanelWidth(940, 256)).toBe(940 - 256 - LAYOUT.mainMin); // capped so the chat keeps mainMin
+    expect(defaultPanelWidth(1280, 256)).toBe(480);
+    expect(defaultPanelWidth(800, 0)).toBe(LAYOUT.rightPanel.min); // 300 → the minimum
+    expect(defaultPanelWidth(1100, 256)).toBe(1100 - 256 - LAYOUT.mainMin); // capped so the chat keeps mainMin (IDX-1259: 520)
   });
   it('IDX-1183 R2-63/64: the panel pushes the chat from splitMinWindow wide and replaces it under that, never overlays', () => {
     expect(LAYOUT.rightPanel.splitMinWindow).toBe(1200);
@@ -50,6 +50,10 @@ describe('responsive panel', () => {
     expect(panelPlacement(1199)).toBe('replace');
     expect(panelPlacement(1024)).toBe('replace');
     expect(panelPlacement(626)).toBe('replace');
+    // IDX-1259: a dragged-wide sidebar on a small window would leave the chat under 520 beside the smallest panel: the panel takes the chat's place instead.
+    expect(panelPlacement(1200, 420)).toBe('replace');
+    expect(panelPlacement(1200, 280)).toBe('dock');
+    expect(panelPlacement(1440, 420)).toBe('dock');
   });
 });
 

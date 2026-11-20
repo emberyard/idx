@@ -1,0 +1,11 @@
+{
+  "headline": "The message box is the clear place to start and steer a chat",
+  "new": [
+    "New chat lists your four most recent chats under the box, with the project and how long ago.",
+    "The context ring next to Attach is always there. When the agent has not reported how full the chat is, it says so plainly, and it lists the images you sent and whether the chat was compacted."
+  ],
+  "fixed": [
+    "The message box is a raised surface with larger 16 px text and a round Send button that fills in once there is something to send.",
+    "One row under the box shows where the chat runs (project and branch) on the left, and the agent, model, effort and mode on the right. Each one opens its menu."
+  ]
+}

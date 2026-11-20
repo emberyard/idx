@@ -35,7 +35,7 @@ describe('ticket 371: the card knows its chat is stopped before you click', () =
     const { user, client } = renderWithIdx(<PermissionCard permission={question} active />, { state: stoppedState() });
     expect(document.querySelector('[data-stopped-note]')).toBeNull();
     const send = screen.getByRole('button', { name: 'Resume and send answer' });
-    expect(send).toBeDisabled(); // nothing chosen yet
+    expect(send).toHaveAttribute('aria-disabled', 'true'); // nothing chosen yet
     await user.click(screen.getByLabelText(/Disable it/));
     await user.click(send);
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false); // never the dead path
@@ -66,7 +66,9 @@ describe('ticket 371: the card knows its chat is stopped before you click', () =
   it('an approval on a stopped chat: Resume and allow / Resume and deny (no Always), sent as the verdict message', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={tool} active />, { state: stoppedState(tool) });
     expect(screen.queryByRole('button', { name: /Always allow/ })).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Resume and deny/ }));
+    await user.click(screen.getByTestId('approval-deny'));
+    expect(document.querySelector('[data-stopped-note]')?.textContent).toContain('Chat stopped');
+    expect(document.querySelector('details')).toBeNull();
     expect(sends(client.calls)[0]!.text).toMatch(/^Re: your request to .*rm -rf dist.* — I do not allow it\.$/);
     fireEvent.keyDown(window, { key: '2' }); // 2 (Always) does nothing here
     expect(sends(client.calls)).toHaveLength(1);

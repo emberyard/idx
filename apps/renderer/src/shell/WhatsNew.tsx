@@ -1,4 +1,4 @@
-import { type ChangelogEntry, RENDERER, WHATS_NEW, changelogEntry, changelogUpTo } from '#config';
+import { type ChangelogEntry, RENDERER, WHATS_NEW, changelogEntry, changelogUpTo, userNoteFor } from '#config';
 import { whatsNewGroups } from './updateText';
 import { useEffect } from 'react';
 import { preload } from '../host/preload';
@@ -37,7 +37,7 @@ export function WhatsNewCard() {
     if (!entry) return;
     toast({
       title: WHATS_NEW.title(productName(), entry.version),
-      description: entry.headlines.join(' '),
+      description: (userNoteFor(entry.version)?.summary ?? entry.headlines.join(' ')),
       durationMs: WHATS_NEW.cardMs,
       placement: 'bottom',
       action: { label: WHATS_NEW.seeAll, onClick: () => openWhatsNew(actions.openSettings) },
@@ -52,18 +52,23 @@ export function openWhatsNew(openSettings: (section: 'about') => void): void {
   window.setTimeout(() => typeof document !== 'undefined' && document.querySelector('[data-testid=whats-new]')?.scrollIntoView({ block: 'start' }), WHATS_NEW.scrollDelayMs);
 }
 
-/** One version: date, then You will see this. Behind the scenes stays in the changelog and out of About (R3-42). */
+/** "2026-11-12" as "12 Nov" (with the year when it is not this one). A date that cannot be read stays as written. */
+export function entryDay(iso: string, now: Date = new Date()): string {
+  const d = new Date(`${iso}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+}
+
+/** One version: the date and one summary line. Engineering notes stay out of this list. */
 export function WhatsNewEntry({ entry }: { entry: ChangelogEntry }) {
   const groups = whatsNewGroups(entry);
+  const [summary, ...rest] = groups.seeHeadlines;
   return (
     <section aria-label={`${productName()} ${entry.version}`} data-version={entry.version} className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0">
-      <h3 className="card-title flex items-baseline gap-2">
-        <span className="tabular-nums">{entry.version}</span>
-        <span className="text-xs font-normal tabular-nums text-muted-foreground">{entry.date}</span>
-      </h3>
+      <h3 className="group-label tabular-nums text-muted-foreground">{WHATS_NEW.entryHeading(entryDay(entry.date), entry.version)}</h3>
+      {summary ? <p className="text-sm font-medium">{summary}</p> : null}
       <div className="flex flex-col gap-1.5" data-whats-new-group="see">
-        <h4 className="section-title">{WHATS_NEW.see}</h4>
-        {groups.seeHeadlines.map((h) => <p key={h} className="text-sm">{h}</p>)}
+        {rest.map((h) => <p key={h} className="text-sm">{h}</p>)}
         {groups.seeSections.map(({ key, label, lines }) => (
           <div key={key} className="flex flex-col gap-0.5">
             <h5 className="group-label text-muted-foreground">{label}</h5>
@@ -82,7 +87,7 @@ export function WhatsNewList({ version }: { version: string }) {
   const entries = changelogUpTo(version);
   return (
     <div data-testid="whats-new" tabIndex={-1} role="region" aria-label={WHATS_NEW.section} className="flex flex-col gap-2">
-      <h2 className="section-title">{WHATS_NEW.section}</h2>
+      <h2 className="group-label text-muted-foreground">{WHATS_NEW.section}</h2>
       <p className="text-xs text-muted-foreground">{WHATS_NEW.hint}</p>
       <Card padded={false}>
         {entries.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">{WHATS_NEW.none}</p> : entries.map((e) => <WhatsNewEntry key={e.version} entry={e} />)}

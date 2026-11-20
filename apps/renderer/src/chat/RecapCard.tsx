@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, ATTENTION_STATE, END_OF_TURN, PUT_AWAY, RECAP, REOPEN_COST, SIMPLER, TURN } from '#config';
+import { AGENT_CHOICE_LABEL, ATTENTION_STATE, CHAT_ACTIONS, END_OF_TURN, RECAP, REOPEN_COST, SIMPLER, TURN } from '#config';
 import type { ChatRecap } from '@idx/protocol/schemas';
 import { useEffect, useMemo, useState } from 'react';
 import type { Actions } from '../store/actions';
@@ -6,7 +6,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { HostClient } from '../host/rpc';
 import type { IdxStore } from '../store/store';
 import { useLab, useSimpler } from '../store/labs';
-import { usePutAwayOps } from '../store/putAway';
+import { useSessionActions } from '../store/sessionActions';
 import type { TimelineItem } from './timeline';
 import type { TurnSummary } from './turnSummary';
 import { TurnSummaryParts } from './TurnSummaryCard';
@@ -14,7 +14,6 @@ import { useTurn } from '../store/useTurn';
 import { isBlocker, type TurnInfo } from '../store/turn';
 import { formatAge } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
-import { parkWithUndo } from '../sidebar/park';
 import { Button, Tooltip } from '../ui';
 import { InlineMarkdown } from './inlineMarkdown';
 import { changedDetail, costHint, handoffMessage, recapLines, recapView, shouldShowRecap } from './recap';
@@ -96,7 +95,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   const lab = useLab(REOPEN_COST.labId);
   // ticket 737 (Simpler layout): one card for where the chat stands: the recap (opened after idle) and the latest end-of-turn summary; the cost line needs no switch.
   const simpler = useSimpler();
-  const putAway = usePutAwayOps();
+  const sessionActions = useSessionActions();
   const [summaryGone, setSummaryGone] = useState<string | null>(null);
   // ticket 1183 (UX-56): a chat that stopped with an error has ONE failure card (the error card at the end of the transcript, with Start fresh / Retry): no second card.
   const show = !dismissed && session !== undefined && session.status !== 'error' && lastAt === opened.lastAt
@@ -145,22 +144,27 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
       <div className="flex flex-col gap-2 px-3 py-2.5">
         <h3 className="group-label text-foreground">{C.title}</h3>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-          {rows.map((row) => (
-            <div key={row.id} data-recap-row={row.id} className="contents">
-              <dt className="text-muted-foreground">{row.label}</dt>
-              <dd className="min-w-0 break-words text-foreground" title={row.id === 'decisions' && view.pr ? view.pr.url : undefined}>
+          {rows.map((row) => {
+            const prUrl = row.id === 'decisions' && view.pr?.url ? view.pr.url : '';
+            const dd = (
+              <dd className="min-w-0 break-words text-foreground" {...(prUrl ? { 'aria-description': prUrl } : {})}>
                 {row.markdown ? <InlineMarkdown text={row.text} /> : row.text}
               </dd>
-            </div>
-          ))}
+            );
+            return (
+              <div key={row.id} data-recap-row={row.id} className="contents">
+                <dt className="text-muted-foreground">{row.label}</dt>
+                {prUrl ? <Tooltip label={prUrl} className="block w-full min-w-0">{dd}</Tooltip> : dd}
+              </div>
+            );
+          })}
         </dl>
         {turnSummary ? <TurnSummaryParts summary={turnSummary.summary} /> : null}
         {/* A size the CLI did not report is left out: "not reported" under a resume card is noise, not a fact to act on. */}
         {hint?.known ? <p data-recap-cost="known" className="text-xs text-muted-foreground">{hint.line}{freshFirst ? ` ${REOPEN_COST.copy.bigNote}` : ''}</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           {freshFirst ? [fresh, cont] : [cont, fresh]}
-          <Button size="sm" variant="quiet" data-recap-action="done" title={simpler ? PUT_AWAY.copy.rowHint : C.doneHelp}
-            onClick={() => { setDismissed(true); if (simpler) putAway.at(session.id, null); else parkWithUndo(session); }}>{simpler ? PUT_AWAY.copy.menu : C.done}</Button>
+          <Tooltip label={C.archiveHint}><Button size="sm" variant="quiet" data-recap-action="done" aria-description={C.archiveHint} onClick={() => { setDismissed(true); void sessionActions.archiveSession(session.id); }}>{CHAT_ACTIONS.archive.label}</Button></Tooltip>
         </div>
       </div>
     </section>

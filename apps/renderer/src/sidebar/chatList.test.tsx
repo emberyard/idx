@@ -27,7 +27,7 @@ const project = makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/
 const state = (sessions = many(), extra: object = {}) => ({ ...ready, projects: { p1: project }, sessions, activeProjectId: 'p1', windowProjectIds: ['p1'], sessionsLoad: { p1: { status: 'ready' as const, error: null } }, ...extra });
 const rows = (): string[] => [...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
 
-beforeEach(() => { resetKept(); usePrefs.getState().update({ parked: {}, chatListPerProject: null }); });
+beforeEach(() => { resetKept(); usePrefs.getState().update({ parked: {}, chatListPerProject: null, putAwayArchived: Date.now() }); });
 
 describe('IDX-563 / ticket 617 chat list sections (pure)', () => {
   it('every chat is in exactly one of pinned / listed / more / parked; the cap holds and age plays no part', () => {
@@ -83,29 +83,26 @@ describe('IDX-563 / ticket 617 chat list sections (pure)', () => {
 });
 
 describe('IDX-563 sidebar chat list', () => {
-  it('shows 10, then N parked chats (folded, never archived), then one Show all link (IDX-1183: no separate See more)', async () => {
+  it('shows 10, then the chats an older build parked (listed, no put-away fold), then one Show all link', async () => {
     usePrefs.getState().update({ parked: { c14: 1, c15: 1, c16: 1, c17: 1, c18: 1, c19: 1 } });
     const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
-    expect(rows()).toEqual(Array.from({ length: 10 }, (_, i) => `c${i}`));
+    expect(rows().slice(0, 10)).toEqual(Array.from({ length: 10 }, (_, i) => `c${i}`));
     expect(screen.queryByRole('button', { name: /^See .* more$/ })).toBeNull();
-    const parked = screen.getByRole('button', { name: PUT_AWAY.copy.row(6) });
-    expect(parked).toHaveAttribute('aria-expanded', 'false');
-    expect(rows()).not.toContain('c14');
-    await user.click(parked);
+    expect(screen.queryByRole('button', { name: PUT_AWAY.copy.row(6) })).toBeNull();
     expect(rows().slice(10)).toEqual(['c14', 'c15', 'c16', 'c17', 'c18', 'c19']);
     await user.click(screen.getByRole('button', { name: 'Show all 20' }));
     expect(store.getState().view).toBe('chat');
     expect(rows().length).toBeGreaterThan(10);
   });
 
-  it('IDX-1183: a parked chat that waits on you is in the Needs you group, not in its list', () => {
+  it('IDX-1183: a parked chat that waits on you is in the Needs you group, not in its list, and no put-away fold appears', () => {
     usePrefs.getState().update({ parked: { c18: 1, c19: 1 } });
     const s = many();
     s.c19 = { ...s.c19!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: state(s, { attention: [makeAttention({ sessionId: 'c19', projectId: 'p1', kind: 'question', since: now })] }) });
     expect(rows()).not.toContain('c19');
     expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Chat 19')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: PUT_AWAY.copy.row(1) })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: PUT_AWAY.copy.row(1) })).toBeNull();
   });
 
   it('Newest created never moves a row on a reply; Latest activity puts the chat with the newest reply first; Manual keeps your order', () => {
@@ -148,13 +145,13 @@ describe('IDX-563 sidebar chat list', () => {
     expect(usePrefs.getState().chatOrder).toBeNull();
   });
 
-  it('the Open projects menu offers Newest first, Recent and Manual for chats, and Park chats not used for; a choice is remembered in nav', async () => {
+  it('the Open projects menu offers Newest first, Recent and Manual for chats, and Archive chats not used for; a choice is remembered in nav', async () => {
     const other = makeProject({ id: 'p2', name: 'web', kind: 'repo', path: '/code/web' });
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...state(), projects: { p1: project, p2: other }, windowProjectIds: ['p1', 'p2'] } });
     await user.click(screen.getByRole('button', { name: 'Project list options' }));
     const menu = screen.getByRole('menu');
     expect(within(menu).getByRole('menuitemcheckbox', { name: CHAT_LIST.copy.sortRecent })).toBeChecked(); // ticket 653: Latest activity is the default
-    expect(within(menu).getByRole('menuitem', { name: PUT_AWAY.copy.bulk })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: CHAT_LIST.copy.parkBulk })).toBeInTheDocument();
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: CHAT_LIST.copy.sortManual }));
     expect(store.getState().nav.chatSort).toBe('manual');
   });

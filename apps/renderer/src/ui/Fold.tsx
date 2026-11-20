@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import { createContext, type MouseEvent, type ReactNode, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { foldMemory, useFoldMemory } from '../store/foldMemory';
+import { Disclosure } from './Disclosure';
 
 /**
  * ticket 245: the one fold pattern (design: Confluence "Folds and detail level"). A right chevron on the LEFT of the label that
@@ -112,10 +113,12 @@ export interface FoldProps {
   panelClassName?: string | undefined;
   title?: string | undefined;
   'data-testid'?: string | undefined;
+  /** Keep the panel in the page when closed, clipped, inert and hidden from readers (a failure report that Copy details still reads). */
+  retain?: boolean | undefined;
 }
 
 /** A header row with a chevron and a panel under it. */
-export function Fold({ id, memory, defaultOpen = false, label, disabled = false, actions, children, className, headerClassName, panelClassName, title, ...rest }: FoldProps) {
+export function Fold({ id, memory, defaultOpen = false, label, disabled = false, actions, children, className, headerClassName, panelClassName, title, retain = false, ...rest }: FoldProps) {
   const fold = useFold(id ?? null, defaultOpen, { disabled, ...(memory ? { memory } : {}) });
   return (
     <div data-fold={id} data-kit="fold" data-variant="default" data-open={fold.open || undefined} className={cn('min-w-0', className)} {...rest}>
@@ -127,7 +130,9 @@ export function Fold({ id, memory, defaultOpen = false, label, disabled = false,
         </button>
         {actions}
       </div>
-      {fold.open ? <div {...fold.panelProps} className={panelClassName}>{children}</div> : null}
+      {retain
+        ? <div {...fold.panelProps} {...(fold.open ? {} : { inert: true, 'aria-hidden': true })} className={cn(!fold.open && 'h-0 overflow-hidden', panelClassName)}>{children}</div>
+        : <Disclosure open={fold.open}><div {...fold.panelProps} className={panelClassName}>{children}</div></Disclosure>}
     </div>
   );
 }

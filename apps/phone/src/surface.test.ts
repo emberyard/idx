@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest';
 const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
 
 describe('phone inputs (IDX-788 P4)', () => {
-  it('message boxes use the card surface, so an empty box does not look switched off', () => {
+  it('plain fields stay on the card surface and the message box is one raised box (IDX-1256)', () => {
     expect(css).toMatch(/\.field \{[^}]*background: var\(--idx-card\)/);
-    expect(css).toMatch(/\.composer textarea \{[^}]*background: var\(--idx-card\)/);
+    expect(css).toMatch(/\.composer-box \{[^}]*background: var\(--idx-composer\)/);
+    expect(css).toMatch(/\.composer-box textarea \{[^}]*background: none/);
   });
 });
 

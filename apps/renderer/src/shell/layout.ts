@@ -38,11 +38,23 @@ export function sidebarWidthFor(stored: number, windowWidth: number): number {
 }
 
 /**
+ * Owner issue 13: the stored default (280) also means "never dragged", which a small or very wide window draws at its own width
+ * (`sidebarWidthFor`). A drag that lands exactly on 280 must not snap back to that width mid-drag, so it stores the next pixel over,
+ * on the side the drag came from. Double-click (reset) stores the default itself.
+ */
+export function sidebarDragValue(next: number, shown: number): number {
+  if (next !== DEFAULT_SIZES.sidebar || shown === DEFAULT_SIZES.sidebar) return next;
+  const b = sidebarBounds();
+  return clamp(next + (shown < next ? 1 : -1), b);
+}
+
+/**
  * ticket 1183 (R2-63, R2-64): the panel never covers the chat. From `rightPanel.splitMinWindow` wide the chat and the panel sit side by side (the panel
  * pushes the chat); under it the panel takes the whole column in place of the chat, with a back control in its toolbar. No overlay, no drawer, no scrim.
  */
-export function panelPlacement(windowWidth: number): 'dock' | 'replace' {
-  return windowWidth >= LAYOUT.rightPanel.splitMinWindow ? 'dock' : 'replace';
+export function panelPlacement(windowWidth: number, sidebarWidth = 0): 'dock' | 'replace' {
+  // ticket 1259: and only while the chat beside the smallest panel keeps `mainMin` (520); a wide dragged sidebar on a small window takes the panel's place instead.
+  return windowWidth >= LAYOUT.rightPanel.splitMinWindow && windowWidth - sidebarWidth - LAYOUT.rightPanel.min >= LAYOUT.mainMin ? 'dock' : 'replace';
 }
 
 /** Composer max height: up to half the viewport. */

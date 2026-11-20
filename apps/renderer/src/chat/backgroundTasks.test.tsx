@@ -43,7 +43,7 @@ describe('ticket 396 / ticket 632: the header chip says what it counts, in the s
     const { user } = renderWithIdx(<RunningTray sessionId="s1" />, { state: state([task(), task({ taskId: 'b', background: true }), task({ taskId: 'c', background: true })]) });
     const chip = screen.getByTestId('running-badge');
     expect(chip).toHaveTextContent('2 running');
-    expect(chip).toHaveAttribute('title', expect.stringMatching(/2 running, 1 finished\. Click for the list/));
+    expect(chip).toHaveAttribute('aria-label', expect.stringMatching(/2 running, 1 finished\. Click for the list/));
     await user.click(chip);
     const tray = screen.getByRole('dialog', { name: 'Jobs and sub-agents of this chat' });
     expect(tray).toHaveTextContent(TASKS_CHIP.inTurn);

@@ -898,6 +898,9 @@ export const Permission = z.object({
   autoAllowAt: Timestamp.optional(),
   /** IDX-585: how risky the judge thinks this is, with the reason. Computed by the host when the request is sent or read back; not stored. */
   risk: PermissionRisk.optional(),
+  /** The project folder and home the host judged this request against. Computed, not stored. Cards use these and no stand-in path. */
+  judgeCwd: z.string().min(1).optional(),
+  judgeHome: z.string().min(1).optional(),
   /** IDX-739: the chat is in Bypass and this request is on the held list (why, in plain words). Computed by the host; not stored. */
   held: z.object({ reason: z.string(), label: z.string(), key: z.string() }).optional(),
 });
@@ -910,7 +913,8 @@ export const Bounds = z.object({
   height: z.number().int().positive(),
 });
 export type Bounds = z.infer<typeof Bounds>;
-export const RightPanel = z.enum(['files', 'browser', 'diff', 'terminal', 'details']);
+/** IDX-1247: `reports` is the project's HTML reports, its own tab (a browser is a browser). */
+export const RightPanel = z.enum(['files', 'browser', 'diff', 'terminal', 'details', 'reports']);
 export type RightPanel = z.infer<typeof RightPanel>;
 /** Loose: the renderer may add keys without a protocol change. */
 export const PanelLayout = z.looseObject({
@@ -1121,6 +1125,8 @@ export const HostInfo = z.object({
   headless: z.boolean(),
   address: z.string(),
   version: z.string(),
+  /** The Mac's own short name, for "Asked 2 min ago · Studio". Absent on an older host. */
+  name: z.string().min(1).optional(),
 });
 export type HostInfo = z.infer<typeof HostInfo>;
 

@@ -118,6 +118,8 @@ export interface IdxPreload {
   pathInfo(paths: string[]): Promise<(PathInfo | null)[] | null>;
   /** ticket 917: the text of a markdown note outside every project; null when it cannot be read or this main has no reader (older build, tests). */
   readMarkdown(absPath: string): Promise<MarkdownRead | null>;
+  /** ticket 1247 r2: a PDF's first page as a data URL (made by the system in the main process), or null. */
+  fileThumbnail(absPath: string): Promise<string | null>;
   /** Installed editors (config EDITORS order). */
   listEditors(): Promise<EditorId[]>;
   /** Electron's Chromium + Node.js notices in the default app; false when this build has none. */
@@ -326,6 +328,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     openInEditor: (abs, editor) => b.shell.openInEditor(abs, editor),
     pathInfo: (paths) => (b.shell.pathInfo ? b.shell.pathInfo(paths).catch(() => paths.map(() => null)) : Promise.resolve(null)),
     readMarkdown: (abs) => (b.shell.readMarkdown ? b.shell.readMarkdown(abs).catch(() => null) : Promise.resolve(null)),
+    fileThumbnail: (abs) => (b.shell.fileThumbnail ? b.shell.fileThumbnail(abs).catch(() => null) : Promise.resolve(null)),
     listEditors: () => b.shell.listEditors(),
     openRuntimeLicences: () => b.shell.openRuntimeLicences(),
     recovery: b.recovery

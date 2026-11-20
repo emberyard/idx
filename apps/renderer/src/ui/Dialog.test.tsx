@@ -19,6 +19,17 @@ function Harness() {
   );
 }
 
+it('centres the dialog above its scrim (IDX-1217 D19)', () => {
+  render(<Dialog open onOpenChange={() => {}} title="Rename"><Button>Save</Button></Dialog>);
+  const dialog = screen.getByRole('dialog', { name: 'Rename' });
+  const scrim = document.querySelector('[data-dialog-scrim]');
+  expect(scrim).not.toBeNull();
+  expect(dialog.compareDocumentPosition(scrim!)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+  expect(dialog.className).toContain('z-10');
+  expect(dialog.parentElement?.className).toContain('place-items-center');
+  expect(dialog.parentElement?.className).not.toContain('dialog-backdrop');
+});
+
 it('is a labelled modal that traps focus, closes on Escape and restores focus', async () => {
   const user = userEvent.setup();
   render(<Harness />);
@@ -48,7 +59,7 @@ it('danger severity: no rail or shield, the same rounded corners, Cancel focused
   );
   const dialog = screen.getByRole('dialog', { name: /Delete project\?/ });
   expect(dialog).toHaveAttribute('data-severity', 'danger');
-  expect(dialog).toHaveClass('rounded-xl');
+  expect(dialog).toHaveClass('rounded-dialog');
   expect(dialog.querySelector('[data-dialog-bar]')).toBeNull();
   expect(dialog.querySelector('[data-dialog-icon]')).toBeNull();
   expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
@@ -76,7 +87,7 @@ it('Escape closes only the top dialog when two are open', async () => {
 it.each(['normal', 'important'] as const)('%s severity keeps the usual look', (severity) => {
   render(<Dialog open onOpenChange={() => {}} severity={severity} title="Rename"><Button>OK</Button></Dialog>);
   const dialog = screen.getByRole('dialog', { name: 'Rename' });
-  expect(dialog).toHaveClass('rounded-xl');
+  expect(dialog).toHaveClass('rounded-dialog');
   expect(dialog.querySelector('[data-dialog-bar]')).toBeNull();
   expect(dialog.querySelector('[data-dialog-icon]')).toBeNull();
 });

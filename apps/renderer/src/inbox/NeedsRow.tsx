@@ -13,13 +13,14 @@ import type { Permission } from '../host/rpc';
 import type { NeedsYouEntry } from '../store/attention';
 import { useActions, useClient, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
-import { Button, Card, DropdownMenu, IconButton, Input, Kbd, type MenuEntry, Skeleton, StatusGlyph, toast, Tooltip } from '../ui';
+import { Button, DropdownMenu, IconButton, Input, Kbd, type MenuEntry, Skeleton, StatusGlyph, TextLink, toast, Tooltip } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { decisionOfTarget, useAnswered } from './answered';
 import { askText, type NeedsKind, riskTier, singleQuestion } from './inboxModel';
 import { handoffText } from './handoff';
 import { ApprovalCard } from '../approval/ApprovalCard';
-import { KEYS } from '../approval/parts';
+import { KEYS, useAgentName } from '../approval/parts';
+import { CardFrame } from '../approval/CardFrame';
 
 const C = HOME_PAGE.copy;
 
@@ -86,6 +87,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
   const [reply, setReply] = useState('');
   const { session, sessionId, projectId, waiting } = entry;
   const project = useIdx((s) => s.projects[projectId]);
+  const agent = useAgentName(sessionId);
   const request = waiting.requests[0];
   const more = waiting.requests.length - 1;
   const tier = request && (kind === 'tool' || kind === 'edit') ? riskTier(request) : null;
@@ -152,7 +154,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
     return (
       <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} aria-busy={disarmed || undefined} tabIndex={-1} style={heldHeight > 0 ? { minHeight: heldHeight } : undefined} onClickCapture={capture} onPointerDownCapture={(e) => { if (disarmed && (e.target as Element).closest('button')) { e.stopPropagation(); e.preventDefault(); } }}
         className={cn('group/row relative flex flex-col gap-1 rounded-lg', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
-        <ApprovalCard permission={request} variant="row" active={active && listen && !disarmed} showProject={showProject} primary={primary} />
+        <ApprovalCard permission={request} variant="row" active={active && listen && !disarmed} showProject={showProject} />
         {more > 0 ? <Button variant="quiet" size="sm" data-testid="row-more" onClick={open} className="ml-3 self-start">{C.moreInChat(more)}</Button> : null}
         <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
@@ -167,12 +169,24 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
     <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} tabIndex={-1}
       onClickCapture={capture}
       className={cn('group/row relative flex flex-col rounded-lg transition-quick', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
-      <Card className="flex flex-col gap-1">
+      {/* ticket 1259: the same card family as an approval: raised, the amber stripe (red for a failure), who asks and what kind in a small line, a plain title. */}
+      <CardFrame tier={kind === 'error' ? 'high' : 'medium'} variant="row" className="flex flex-col gap-1">
       {arming}
       <div className="flex min-h-6 min-w-0 items-center gap-2 type-meta text-muted-foreground">
-        {showProject ? <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span> : null}
-        <CliMark session={session} surface="panel" />
-        <Button variant="quiet" size="md" data-testid="row-title" onClick={open} className="-ml-3 min-w-0 flex-1 justify-start"><span className="card-title min-w-0 truncate">{sessionLabel(session)}</span></Button>
+        {kind === 'question' ? (
+          // ticket 1259: like the small line of an approval: who asks · what kind · where · which chat. The question itself is the title below.
+          <span data-kicker className="flex min-w-0 flex-1 items-center gap-1.5 group-label">
+            <span className="shrink-0 text-muted-foreground">{agent}</span><span aria-hidden className="text-muted-foreground">·</span>
+            <Chip word={PHONE_V2.copy.risk.question} tone="medium" glyph="answer" />
+            {showProject ? <span aria-hidden className="text-muted-foreground">·</span> : null}
+            {showProject ? <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate text-muted-foreground">{placeOf(project) || C.noProject}</span> : null}
+            <span aria-hidden className="text-muted-foreground">·</span>
+            <TextLink tone="inherit" data-testid="row-title" onClick={open} className="min-w-0 truncate text-muted-foreground no-underline hover:text-foreground hover:underline">{sessionLabel(session)}</TextLink>
+          </span>
+        ) : null}
+        {kind !== 'question' && showProject ? <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span> : null}
+        {kind !== 'question' ? <CliMark session={session} surface="panel" /> : null}
+        {kind !== 'question' ? <Button variant="quiet" size="md" data-testid="row-title" onClick={open} className="-ml-3 min-w-0 flex-1 justify-start"><span className="card-title min-w-0 truncate">{sessionLabel(session)}</span></Button> : null}
         <time data-testid="row-age" className="shrink-0 text-sm tabular-nums transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0" dateTime={new Date(entry.since).toISOString()} title={new Date(entry.since).toLocaleString()}>{formatAge(Math.max(0, now - entry.since))}</time>
         <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
@@ -181,8 +195,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
       </div>
       {kind === 'question' && request && q ? (
         <>
-          <div className="flex items-center gap-2"><Chip word={PHONE_V2.copy.risk.question} tone="medium" glyph="answer" /></div>
-          <p data-testid="row-ask" className="text-sm text-foreground">{q.question}</p>
+          <p data-testid="row-ask" className="approval-title text-pretty">{q.question}</p>
           <Options permission={request} active={active && !disarmed} onOpen={open} />
         </>
       ) : kind === 'loading' ? (
@@ -224,7 +237,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
         </>
       )}
       {more > 0 ? <Button variant="quiet" size="sm" data-testid="row-more" onClick={open} className="self-start">{C.moreInChat(more)}</Button> : null}
-      </Card>
+      </CardFrame>
       {menuNode}
     </li>
   );
