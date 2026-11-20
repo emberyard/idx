@@ -254,7 +254,7 @@ export function dismissBypassNotice(projectId: string): void {
 export function BypassOnce({ held, onDismiss }: { held: Parameters<typeof bypassAsksSentence>[0] | undefined; onDismiss(): void }) {
   return (
     <div className="bypass-once" data-bypass-notice data-testid="bypass-notice">
-      <Notice data-testid="bypass-asks">{`Bypass is on. ${bypassAsksSentence(held ?? BYPASS_HELD.defaultHeld)}`}</Notice>
+      <Notice data-testid="bypass-asks">{`Run without asking is on. ${bypassAsksSentence(held ?? BYPASS_HELD.defaultHeld)}`}</Notice>
       <IconButton variant="quiet" aria-label="Close" data-testid="bypass-notice-close" onClick={onDismiss}><Icon name="x" /></IconButton>
     </div>
   );

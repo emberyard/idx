@@ -155,7 +155,7 @@ describe('Bypass stays ink and the notice is per project (IDX-1193)', () => {
     expect(css).toMatch(/\.bypass-once \{[^}]*margin-right:\s*var\(--pad-x-right\)/);
     expect(css).toMatch(/\.composer \{[^}]*padding:[^;]*var\(--pad-x-right\)[^;]*var\(--pad-x-left\)/);
     render(<BypassOnce held={undefined} onDismiss={() => undefined} />);
-    expect(screen.getByTestId('bypass-asks').textContent).toMatch(/^Bypass is on\./);
+    expect(screen.getByTestId('bypass-asks').textContent).toMatch(/^Run without asking is on\./);
     dismissBypassNotice('p1');
     expect(bypassNoticeDismissed('p1')).toBe(true);
     expect(bypassNoticeDismissed('p2')).toBe(false);
