@@ -605,7 +605,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-prose-gap: 12px;
   --idx-size-transcript: 24px;
   --idx-size-block-gap: 16px;
-  --idx-size-bubble-max: 85%;
+  --idx-size-bubble-max: 75%;
   --idx-size-details-tab: 240px;
   --idx-size-attachment-name-max: 160px;
   --idx-size-attachment-max: 96px;
