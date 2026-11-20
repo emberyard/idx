@@ -15,8 +15,8 @@ export function stepTerminalFont(dir: -1 | 0 | 1): void {
 }
 
 /**
- * ticket 304: ⌘⇧O (and Edit ▸ Copy Terminal Output, and ⌘K) copies the terminal in front. Edit ▸ Select All (⌘A) selects the
- * whole scrollback when the focus is in a terminal, and the page's own text everywhere else. Mounted once per window, so
+ * ticket 304: ⌘⇧O (and Edit ▸ Copy Terminal Output, and ⌘K) copies the terminal in front. ⌘A in a terminal selects its whole
+ * scrollback (the terminal's key handler); everywhere else it is the menu's native Select All (ticket 1247). Mounted once per window, so
  * the keys work from anywhere in it: the chat in terminal view, a panel tab, the drawer, a pop-out.
  */
 export function TerminalCopyKeys() {
@@ -27,11 +27,6 @@ export function TerminalCopyKeys() {
   useEffect(() => preload().onMenuCommand((c) => {
     // ticket 315: ⌘F with the focus in a terminal finds in its scrollback (ChatView's transcript find stands down).
     if (c === 'find-in-transcript') { openTerminalFind(null); return }
-    if (c !== 'select-all') return
-    const inTerminal = document.activeElement?.closest('[data-testid=terminal-view]') != null
-    const id = inTerminal ? registry.front() : null
-    if (id !== null && registry.selectAll(id)) return
-    document.execCommand('selectAll')
   }), [registry])
   return null
 }

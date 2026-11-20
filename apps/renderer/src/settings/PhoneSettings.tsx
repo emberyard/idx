@@ -9,6 +9,7 @@ import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Switch, toast, Tooltip } from '../ui';
 import { PhoneAccessDefault } from './PhoneAccessDefault';
+import { VoiceNotesCard } from './VoiceNotesCard';
 import { Row } from './parts';
 import { AdvancedFold, Section, SettingRow } from './row';
 
@@ -236,6 +237,9 @@ export function PhoneSettings() {
       <Section name="New chats" title="New chats">
         <PhoneAccessDefault />
       </Section>
+
+      {/* ticket 1247: voice notes from the phone (engine, AssemblyAI key, whisper.cpp model). */}
+      <VoiceNotesCard />
 
       {s.enabled ? (
         <AdvancedFold count={2}>

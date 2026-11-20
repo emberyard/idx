@@ -3,7 +3,7 @@ import { approvalForCommand } from '@idx/protocol/approvals';
 import { useEffect, useState, type ReactNode } from 'react';
 import { App } from '../src/app/App';
 import { useAccountMeta } from '../src/accounts/meta';
-import { installCapturePreload } from '../harness/preloadStub';
+import { installCapturePreload, setLabBridge } from '../harness/preloadStub';
 import type { HostClient, Permission } from '../src/host/rpc';
 import type { IdxStore } from '../src/store/store';
 import { DEFAULT_NAV } from '../src/store/nav';
@@ -14,6 +14,7 @@ import { createFakeHost } from '../src/test/fakeHost';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
 import { setUsagePanelOpen } from '../src/usage/usagePanel';
 import { usePrefs } from '../src/theme/prefs';
+import { threadMessages } from './threadFixture';
 
 /**
  * the bypass colour rule (D04): the bypass-notice story must paint in both themes. `usePrefs.setState` does not write localStorage, so a
@@ -56,7 +57,13 @@ export type LabScene =
   | 'mcp'
   | 'claude-missing'
   | 'changes'
-  | 'changes-one';
+  | 'changes-one'
+  | 'reports'
+  | 'reports-empty'
+  | 'files-code'
+  | 'files-binary'
+  | 'thread'
+  | 'thread-running';
 
 const COMMAND = {
   'approval-safe': 'git status',
@@ -109,6 +116,21 @@ const LAB_FILES = {
   ],
 } as const;
 
+const LISTING_SOURCE = `import { score } from './score';
+
+/** One row of the listing: its title, a quality label and how it ranks. */
+export interface Listing { id: string; title: string; score: number }
+
+export function labelOf(l: Listing): 'Top' | 'Good' | 'Fair' {
+  const s = Math.round(score(l) * 100);
+  return s >= 80 ? 'Top' : s >= 50 ? 'Good' : 'Fair';
+}
+
+export function rank(list: readonly Listing[]): Listing[] {
+  return [...list].sort((a, b) => score(b) - score(a));
+}
+`;
+
 let preloadReady = false;
 
 function build(scene: LabScene): { host: HostClient; store: IdxStore } {
@@ -124,10 +146,11 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
   const fresh = scene === 'new-chat' || scene === 'claude-missing';
-  const running = scene === 'turn-empty' || scene === 'quiet';
+  const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running';
+  const thread = scene === 'thread' || scene === 'thread-running';
   const sidebar = scene === 'sidebar';
   const session = makeSession({
-    id: 's1', projectId: 'p1', profileId: 'personal', title: 'Composer',
+    id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : 'Composer',
     kind: agy ? 'gemini' : 'claude',
     permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
     status: running ? 'working' : 'idle',
@@ -146,8 +169,14 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     makeSession({ id: 's5', projectId: 'p1', title: 'Waiting', status: 'needs_you', createdAt: ago(240_000), updatedAt: ago(240_000), lastEventAt: ago(240_000), lastActivityAt: ago(240_000) }),
     makeSession({ id: 's6', projectId: 'p2', title: 'Index', status: 'idle', createdAt: ago(300_000), updatedAt: ago(300_000), lastEventAt: ago(300_000), lastActivityAt: ago(300_000) }),
   ] : [];
-  const sessions = [session, ...sidebarSessions];
-  const projects = sidebar ? { p1: project, p2: project2 } : { p1: project };
+  // ticket 1259: New chat lists recent chats under the box; a realistic set (two projects, a long title, older ages).
+  const recentSessions = fresh ? [
+    makeSession({ id: 'r1', projectId: 'p1', title: 'Fix the flaky upload test that times out on slow CI runners', status: 'done', createdAt: ago(CAPTURE_FIXTURE.hourMs * 2), updatedAt: ago(CAPTURE_FIXTURE.hourMs * 2), lastEventAt: ago(CAPTURE_FIXTURE.hourMs * 2), lastActivityAt: ago(CAPTURE_FIXTURE.hourMs * 2) }),
+    makeSession({ id: 'r2', projectId: 'p2', title: 'Index search results by project', status: 'idle', createdAt: ago(CAPTURE_FIXTURE.dayMs), updatedAt: ago(CAPTURE_FIXTURE.dayMs), lastEventAt: ago(CAPTURE_FIXTURE.dayMs), lastActivityAt: ago(CAPTURE_FIXTURE.dayMs) }),
+    makeSession({ id: 'r3', projectId: 'p1', title: 'Release notes for 0.1.88', status: 'done', createdAt: ago(CAPTURE_FIXTURE.dayMs * 3), updatedAt: ago(CAPTURE_FIXTURE.dayMs * 3), lastEventAt: ago(CAPTURE_FIXTURE.dayMs * 3), lastActivityAt: ago(CAPTURE_FIXTURE.dayMs * 3) }),
+  ] : [];
+  const sessions = [session, ...sidebarSessions, ...recentSessions];
+  const projects = sidebar || fresh ? { p1: project, p2: project2 } : { p1: project };
   const sidebarAttention = [{ sessionId: 's4', projectId: 'p1', kind: 'done' as const, since: ago(180_000) }];
   const user = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Make the message box flat and keep the time on the row.')], ts: now - CAPTURE_FIXTURE.twoMinMs });
   const assistant = makeMessage({
@@ -163,9 +192,17 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ] as never,
     ts: now - CAPTURE_FIXTURE.minuteMs,
   });
+  // ticket 1247: the Reports tab, with the project's HTML reports listed (none open yet), and with none at all.
+  const reportAt = (name: string, title: string, agoMs: number) => ({ path: `/private/tmp/idx-lab/repo/${name}`, url: `file:///private/tmp/idx-lab/repo/${name}`, title, mtime: now - agoMs, gone: false });
+  setLabBridge('.browser.reports', scene === 'reports' ? () => Promise.resolve([
+    reportAt('research/perf/report.html', 'Page speed before and after', CAPTURE_FIXTURE.twoMinMs),
+    reportAt('research/perf/bench.html', 'Listing render benchmark', CAPTURE_FIXTURE.hourMs),
+    reportAt('research/review.html', 'Accessibility review of the listing page', CAPTURE_FIXTURE.hourMs * 3),
+    reportAt('docs/release-notes.html', 'Release notes draft', CAPTURE_FIXTURE.dayMs),
+  ]) : null);
   const labFiles = scene === 'changes' || scene === 'changes-one' ? LAB_FILES[scene] : null;
   if (labFiles) assistant.parts.push({ type: 'files_changed', files: labFiles.map((f) => ({ path: f.path, add: f.add, del: f.del })), diff: true } as never);
-  const messages = fresh ? [] : [user, assistant];
+  const messages = fresh ? [] : thread ? threadMessages(now, scene === 'thread-running') : [user, assistant];
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
   const command = approval ? COMMAND[approval] : null;
   const judged = command ? approvalForCommand(command, { cwd: projectPath, home: '/private/tmp/idx-lab/home' }) : null;
@@ -179,6 +216,9 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     : null;
   if (scene === 'quiet') noteSignals([{ type: 'status', sessionId: 's1' } as never], now - CAPTURE_FIXTURE.hourMs);
   seedLabPrefs(scene);
+  if (agy) {
+    useAccountMeta.setState({ loaded: true, details: { personal: { email: 'ada@example.com', plan: 'Pro' } }, usage: {} });
+  }
   if (scene === 'usage') {
     useAccountMeta.setState({
       loaded: true,
@@ -206,6 +246,14 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     } as never],
     'session.list': () => sessions,
     'session.messages': () => ({ messages, pendingPermissions: permission ? [permission] : [] }),
+    // ticket 1247: the Files tab with a source file open (read only, highlighted) and with a file that has no preview.
+    'files.tree': () => [
+      { name: 'apps', path: 'apps', kind: 'dir' as const }, { name: 'docs', path: 'docs', kind: 'dir' as const },
+      { name: 'design.sketch', path: 'design.sketch', kind: 'file' as const }, { name: 'listing.ts', path: 'listing.ts', kind: 'file' as const },
+      { name: 'package.json', path: 'package.json', kind: 'file' as const }, { name: 'README.md', path: 'README.md', kind: 'file' as const },
+    ] as never,
+    'files.read': (p: { path: string }) => (p.path === 'design.sketch' ? { kind: 'binary', mime: 'application/octet-stream', size: 48_213 }
+      : { kind: 'text', text: LISTING_SOURCE }) as never,
     'session.changes': () => ({ source: labFiles ? 'turn' as const : 'git' as const, files: labFiles ? labFiles.map((f) => ({ ...f, hunkHashes: [...f.hunkHashes] })) : [], base: { label: '', at: null, sha: null }, chatFiles: labFiles ? labFiles.map((f) => f.path) : [], truncated: false }),
     'git.status': () => ({ repo: true, branch: 'main', copy: false, protected: false, defaultBranch: 'main', upstream: 'origin/main', ahead: 1, behind: 0, dirty: labFiles?.length ?? 0, lastCommit: null }),
     'labs.get': () => ({
@@ -233,7 +281,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     sidebarOpen: true,
     view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
-    rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : { open: false, tab: 'files' as const },
+    rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
       : { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
@@ -255,7 +303,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
         view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
         settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
         activeProjectId: 'p1',
-        rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : boot.store.getState().rightPanel,
+        rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
         ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
       });
     };
@@ -271,6 +319,17 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
       // The footer bar's click toggles. Opening the store once the button is mounted shows the popover; a click would close it.
       if (scene === 'usage') setUsagePanelOpen(true);
       else el.click();
+      window.clearInterval(id);
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [scene]);
+  useEffect(() => {
+    if (scene !== 'files-code' && scene !== 'files-binary') return undefined;
+    const name = scene === 'files-code' ? 'listing.ts' : 'design.sketch';
+    const id = window.setInterval(() => {
+      const row = [...document.querySelectorAll<HTMLElement>('[role="treeitem"]')].find((el) => (el.textContent ?? '').trim() === name);
+      if (!row) return;
+      row.click();
       window.clearInterval(id);
     }, 200);
     return () => window.clearInterval(id);

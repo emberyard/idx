@@ -253,7 +253,7 @@ try {
   // right panels
   if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click(M, 'Toggle right panel');
   await sleep(500);
-  for (const panel of ['Files', 'Browser', 'Diff', 'Terminal']) {
+  for (const panel of ['Files', 'Browser', 'Changes', 'Terminal']) {
     if (!(await click(M, `^${panel}$`))) { log('no panel button', panel); continue; }
     await sleep(900);
     await sweep(`panel ${panel}`, SIZES.filter((s) => s[0] <= 1920));

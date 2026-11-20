@@ -4,22 +4,24 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { isReachabilityError, phoneShip, queueSend, stepTitleNow } from '@idx/phone-core';
-import { hrefOf, loadChat, loadResult, loadSafety, useConn } from '../app';
+import { isReachabilityError, phoneShip, queueSend, stepTitleNow, voiceStatusWords } from '@idx/phone-core';
+import { VOICE_NOTES, joinVoiceText } from '@idx/protocol/config-voice';
+import { featureSince } from '@idx/protocol/config-compat';
+import { VoiceLane, VoiceMic, canRecord, readSendStraightAway, useVoiceNote } from '../parts/VoiceNote';
+import { hrefOf, loadChat, loadResult, loadSafety, useConn, useSplit } from '../app';
 import { clearFailedSend, enqueue, markFailedSend, readOutbox, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
-import { useWide } from './Home';
 import { PermissionCard } from '../parts/PermissionCard';
 import { PrChip } from '../parts/PrChip';
 import { TurnEndCard } from '../parts/TurnEndCard';
 import { usePr } from '../ship';
 import { loadModels, useV2 } from '../v2';
-import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, shortModel, statusWord, useCliName, when } from '../parts/ui';
+import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, shortModel, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
-import { BareButton, Button, Chip, Disclosure, EmptyState, IconButton, Loader, RowButton, RowMeta, Sheet, Textarea } from '../kit';
+import { BareButton, Button, Chip, Disclosure, EmptyState, IconButton, Loader, RowButton, Sheet, SheetSub, Textarea } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
@@ -324,13 +326,36 @@ export function ChatScreen({ id }: { id: string }) {
     setHearing(true);
     try { rec.start(); } catch { ear.current = null; setHearing(false); }
   };
+  // IDX-1247: the box grows with its text (up to the CSS max-height, then scrolls), so a dictated note can be read before it is sent.
+  useLayoutEffect(() => {
+    const el = formRef.current?.querySelector('textarea');
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
+  // IDX-1247: voice notes. The Mac turns the note into text; it lands in the box for review (or is sent, if this phone says so).
+  const voiceOk = useV2((v) => v.voice);
+  const voice = useVoiceNote({
+    call: (m, p, opts) => conn.call(m, p, opts),
+    ask: async () => {
+      if (voiceOk === false) return { ready: false, message: VOICE_NOTES.copy.errors.macOld(featureSince('voice.notes')) };
+      const st = await conn.call('voice.status', {});
+      return st.ready ? { ready: true } : { ready: false, message: voiceStatusWords(st.reason) };
+    },
+    onText: (said) => {
+      if (readSendStraightAway() && !text.trim() && online && !sending) { void submit(said).then((how) => { if (how === 'failed') setText(said); }); return; }
+      setText((cur) => joinVoiceText(cur, said));
+      formRef.current?.querySelector('textarea')?.focus();
+    },
+    lang: typeof navigator !== 'undefined' ? navigator.language : undefined,
+  });
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
   const working = session?.status === 'working';
-  const wide = useWide();
+  const split = useSplit();
   const [now, setNow] = useState(() => Date.now());
   const startedAt = turnStart(messages);
-  const tickMs = working ? (startedAt !== null && now - startedAt >= TICK_FAST_UNTIL_MS ? UNITS.secondMs * 15 : UNITS.secondMs) : wide ? 30_000 : 0;
+  const tickMs = working ? (startedAt !== null && now - startedAt >= TICK_FAST_UNTIL_MS ? UNITS.secondMs * 15 : UNITS.secondMs) : 0;
   useEffect(() => {
     if (tickMs === 0) return undefined;
     const t = setInterval(() => setNow(Date.now()), tickMs);
@@ -340,30 +365,33 @@ export function ChatScreen({ id }: { id: string }) {
   const profiles = usePhone((s) => s.profiles);
   const lone = profiles.length === 1 ? AGENT_CHOICE_LABEL[profiles[0]!.provider as keyof typeof AGENT_CHOICE_LABEL] : undefined;
   const who = agent || lone;
-  const sessions = usePhone((s) => s.sessions);
-  const waiting = usePhone((s) => s.waiting);
-  const rail = Object.values(sessions).sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, 12);
-  const desk = wide && rail.length > 1;
+  const [adding, setAdding] = useState(false);
+  const insert = (t: string) => {
+    setText((cur) => (cur && !/\s$/.test(cur) ? `${cur} ${t}` : `${cur}${t}`));
+    requestAnimationFrame(() => formRef.current?.querySelector('textarea')?.focus());
+  };
   return (
-    <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${desk ? ' is-desk' : ''}`}>
-      <div className="desk-col">
-      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : (
+    <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}`}>
+      <Header back={!split} title={session?.title || GLOSSARY.newChat} subtitle={(
         <>
           {[project?.name, who].filter(Boolean).join(' · ')}
           {ship ? <>{(project?.name || who) ? ' · ' : null}<PrChip ship={ship} short={false} /></> : null}
         </>
       )} />
-      {desk ? (
-        <ul className="desk-chats" data-testid="chat-rail">
-          {rail.map((s) => {
-            const line = waiting[s.id]?.title || s.preview || statusWord(s.status);
-            return (
-              <li key={s.id}><a href={hrefOf({ name: 'chat', id: s.id })} aria-current={s.id === id ? 'page' : undefined}><span>{s.title || GLOSSARY.newChat}</span><RowMeta>{when(s.lastEventAt, now)}</RowMeta>{line ? <span className="rail-line">{line}</span> : null}</a></li>
-            );
-          })}
-        </ul>
+      {adding ? (
+        <Sheet variant="action" group onClose={() => setAdding(false)} aria-labelledby="add-title" data-testid="add-sheet">
+          <span className="pick-label" id="add-title" data-sheet-title>{W.composer.add}</span>
+          <RowButton variant="selectable" className="choice-mode" data-testid="add-mention" onClick={() => { setAdding(false); insert('@'); }}>
+            <span className="choice-copy"><span>{W.composer.mention}</span><small>{W.composer.mentionHint}</small></span>
+          </RowButton>
+          {typeof navigator !== 'undefined' && navigator.clipboard?.readText ? (
+            <RowButton variant="selectable" className="choice-mode" data-testid="add-paste" onClick={() => { setAdding(false); void navigator.clipboard.readText().then((t) => { if (t.trim()) insert(t); }, () => undefined); }}>
+              <span className="choice-copy"><span>{W.composer.paste}</span><small>{W.composer.pasteHint}</small></span>
+            </RowButton>
+          ) : null}
+          <SheetSub>{W.composer.filesOnMac}</SheetSub>
+        </Sheet>
       ) : null}
-      </div>
       {picking ? (
         <Sheet variant="action" group onClose={() => setPicking(false)} aria-labelledby="mode-pick-title" data-testid="mode-picker">
           <span className="pick-label" id="mode-pick-title" data-sheet-title>{A.mode}</span>
@@ -395,12 +423,6 @@ export function ChatScreen({ id }: { id: string }) {
       ) : null}
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
       <div className="chat-body">
-      {desk ? (
-        <>
-          <h2 className="desk-letter-title" dir="auto">{session?.title || GLOSSARY.newChat}</h2>
-          {project?.name || agent ? <p className="desk-kicker">{[project?.name, agent].filter(Boolean).join(' · ')}</p> : null}
-        </>
-      ) : null}
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; el.toggleAttribute('data-scrolled', el.scrollTop > 0); const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
         {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
@@ -459,26 +481,30 @@ export function ChatScreen({ id }: { id: string }) {
       <form className="composer" ref={formRef} hidden={pending.length > 0 && !replyOpen} onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
-        <div className="composer-row">
+        <VoiceLane v={voice} />
+        {/* IDX-1256: one raised box. The field on top; the bar under it: + (add) at the left, what the chat runs on, then the mic and Send. */}
+        <div className="composer-box" data-testid="composer-box">
           <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-          <div className="composer-tools">
+          <div className="composer-bar">
+            <IconButton round="quiet" className="composer-add" data-testid="composer-add" aria-label={W.composer.add} aria-expanded={adding} onClick={() => setAdding(true)}><Icon name="plus" /></IconButton>
             {session ? (
-              <>
+              <span className="composer-runs">
                 <Chip inline variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
                   {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
                 </Chip>
                 <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
                   <span>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
                 </Chip>
-              </>
-            ) : null}
-            <span className="composer-actions">
-              {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
-              {working
-                ? <Button type="button" variant="primary" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
-                : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
+              </span>
+            ) : <span className="composer-runs" />}
+            {/* The mic slot: a voice note (IDX-1247) where the browser can record, else dictation; left of Send. */}
+            <span className="composer-mic" data-slot="mic">
+              {canRecord() && voiceOk !== false ? <VoiceMic v={voice} /> : canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
             </span>
+            {working
+              ? <Button type="button" variant="primary" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
+              : <IconButton type="submit" round="primary" className="composer-send" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
           </div>
         </div>
       </form>

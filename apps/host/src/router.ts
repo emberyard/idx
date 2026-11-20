@@ -4,6 +4,7 @@ import type { RulesService } from './rules/rules-service.js';
 import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
 import { ACCOUNTS, AGY_CHAT, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
+import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { RpcServer } from '@idx/protocol/rpc/server';
@@ -59,6 +60,7 @@ import type { BgAgentsService } from './bgagents/bg-agents-service.js';
 import type { CompareService } from './compare/compare-service.js';
 import type { WorktreeService } from './worktree/worktree-service.js';
 import type { LinksService } from './links/links-service.js';
+import type { VoiceService } from './voice/voice-service.js';
 import type { GitService } from './git/git-service.js';
 import type { PrService } from './links/pr-service.js';
 import type { SyncCheckService } from './sync/sync-check-service.js';
@@ -146,6 +148,8 @@ export interface HostServices {
   compare?: CompareService | undefined;
   /** IDX-726 / IDX-627: Jira and the chat's PR (Labs). */
   links?: LinksService | undefined;
+  /** IDX-1247: voice notes from the phone (Labs ▸ Voice notes from the phone). */
+  voice?: VoiceService | undefined;
   /** IDX-1166 lane C: commit, push and pull request from the chat (optional so older test wiring keeps compiling; startHost always passes them). */
   git?: GitService | undefined;
   pr?: PrService | undefined;
@@ -450,6 +454,13 @@ export function registerCoreHandlers(
   server.handle('jira.issue', (p) => links().issue(p.key, p.projectId));
   server.handle('jira.tag', (p) => links().tag(p.sessionId, p.key));
   server.handle('jira.chat', (p) => s.links?.chat(p.sessionId) ?? null);
+  // IDX-1247: voice notes. `voice.status` / `voice.transcribe` are phone methods; config and the key stay on the Mac.
+  const voice = (): VoiceService => { if (!s.voice) throw new RpcError(RpcErrorCode.Conflict, VOICE_NOTES.copy.errors.noEngine); return s.voice; };
+  server.handle('voice.status', () => voice().status());
+  server.handle('voice.transcribe', (p) => voice().transcribe(p));
+  server.handle('voice.config', () => voice().config());
+  server.handle('voice.save', (p) => voice().save(p));
+  server.handle('voice.clearKey', () => voice().clearKey());
   server.handle('pr.status', (p) => s.links?.prStatus(p.sessionId) ?? null);
   // IDX-1166 (wave 5 lane C): commit, push, open a pull request and send failed checks back. Every git and gh command is checked by the allow-list first.
   const gitSvc = (): GitService => { if (!s.git) throw new RpcError(RpcErrorCode.Conflict, 'Git is not available'); return s.git; };

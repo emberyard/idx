@@ -18,7 +18,7 @@ import { thinkingLabel, workCounts } from './workSummary';
 import { hidesThinking, useDetailLevelInForce, useFoldDefault } from './detailLevel';
 import { useSimpler } from '../store/labs';
 import { followWorkDefault, useFollow } from './follow';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 import { STEP_GRID } from './stepGrid';
 
 /**
@@ -93,36 +93,43 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   // that says the same. It shows once a step lands (or when it carries the agent's own expectation).
   const actions = useActionsOr();
   if (empty && item.live && !exp) return null;
+  const usageTitle = item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : '';
+  const expectedTitle = exp ? (exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)) : '';
   // The dot between parts; a running block has no word before its first part.
   const sep = (after: boolean): string => (item.live && !after ? '' : ' \u00b7 ');
   const took = !item.live && item.durationMs !== null && item.durationMs > 0 ? formatDuration(item.durationMs) : null;
   const lead = took ? WORK_ROW.workedFor : head;
+  const workButton = (
+    <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty}
+      {...(usageTitle ? { 'aria-description': usageTitle } : {})} className={cn('type-meta justify-start font-normal min-w-0 max-w-full text-muted-foreground', STEP_GRID.button)}>
+      {empty ? <span aria-hidden className={cn(STEP_GRID.chevron, 'shrink-0')} /> : <FoldChevron open={fold.open} className={STEP_GRID.chevron} />}
+      {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
+      <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
+        {/* A running block leads with its counts; a finished one with "Worked for <time>". */}
+        {item.live ? null : lead}
+        {!item.live && took ? <span data-work-time className={cn('tabular-nums', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
+        {steps > 0 ? <>{sep(false)}{plural(steps, 'step')}</> : null}
+        {failed > 0 ? <span data-failed-count>{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
+        {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
+        {files > 0 ? <>{sep(steps > 0 || failed > 0 || fixed > 0)}{plural(files, 'file')}</> : null}
+        {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
+      </span>
+      {exp && expectedTitle ? (
+        // ticket 739: the agent's "Expected: …" line is hidden from the reply and shown here, as a small chip.
+        <Tooltip label={expectedTitle}>
+          <span data-expected={exp.live ? 'running' : exp.over ? 'over' : 'within'} aria-description={expectedTitle}
+            className={cn('ml-2 inline-block rounded-full border px-2 text-xs align-middle', exp.over ? 'border-border text-foreground' : 'border-border')}>
+            {`${TURN_ACTUALS.expected.note(exp.label)}${exp.over ? ` (${TURN_ACTUALS.expected.over})` : ''}`}
+          </span>
+        </Tooltip>
+      ) : null}
+      {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
+    </Button>
+  );
   return (
     <div className="relative py-0.5" data-fold={item.id} data-work-row>
       <div data-work-head className="group/work flex min-w-0 items-center gap-2">
-      <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty}
-        title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined} className={cn('type-meta justify-start font-normal min-w-0 text-muted-foreground', STEP_GRID.button)}>
-        {empty ? <span aria-hidden className={cn(STEP_GRID.chevron, 'shrink-0')} /> : <FoldChevron open={fold.open} className={STEP_GRID.chevron} />}
-        {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
-        <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
-          {/* A running block leads with its counts; a finished one with "Worked for <time>". */}
-          {item.live ? null : lead}
-          {!item.live && took ? <span data-work-time className={cn('tabular-nums', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
-          {steps > 0 ? <>{sep(false)}{plural(steps, 'step')}</> : null}
-          {failed > 0 ? <span data-failed-count>{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
-          {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
-          {files > 0 ? <>{sep(steps > 0 || failed > 0 || fixed > 0)}{plural(files, 'file')}</> : null}
-          {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
-        </span>
-        {exp ? (
-            // ticket 739: the agent's "Expected: …" line is hidden from the reply and shown here, as a small chip.
-            <span data-expected={exp.live ? 'running' : exp.over ? 'over' : 'within'} title={exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)}
-              className={cn('ml-2 inline-block rounded-full border px-2 text-xs align-middle', exp.over ? 'border-border text-foreground' : 'border-border')}>
-              {`${TURN_ACTUALS.expected.note(exp.label)}${exp.over ? ` (${TURN_ACTUALS.expected.over})` : ''}`}
-            </span>
-        ) : null}
-        {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
-      </Button>
+      {usageTitle ? <Tooltip label={usageTitle} className="min-w-0 max-w-full">{workButton}</Tooltip> : workButton}
       {item.diffMessageId && sessionId ? (
         <Button variant="quiet" size="sm" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })} className="ml-auto shrink-0">{WORK_ROW.openDiff}</Button>
       ) : null}

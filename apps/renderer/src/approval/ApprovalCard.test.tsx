@@ -413,23 +413,34 @@ describe('an answer that did not go through', () => {
 });
 
 describe('the row form', () => {
-  it('the same card in three lines: risk · chat, the plain title, the command (cut in the middle, whole on hover) with Show all (ticket 1259)', () => {
+  it('Show all sits in the title row beside the age, and every row has Deny and Allow in the same fixed width', () => {
+    const long = `pnpm run ${'very-long-argument '.repeat(20)}`;
+    renderWithIdx(<ApprovalCard permission={mk('rowshow', 'caution', long)} variant="row" active />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Refactor billing' }) } } });
+    expect(tid('approval-row-head')).toContainElement(tid('approval-show-all'));
+    expect(tid('approval-deny').className).toContain('w-44');
+    expect(tid('approval-allow').className).toContain('w-44');
+  });
+  it('the row names a command in plain words when every step can be named, else keeps the count line', () => {
+    renderWithIdx(<ApprovalCard permission={mk('rowpush', 'caution', 'git push origin HEAD')} variant="row" active={false} />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Push' }) } } });
+    expect(document.querySelector('[data-plain-ask]')).toHaveTextContent('wants to send your latest commits to origin');
+  });
+  it('shows a plain sentence first, the command folded, and Deny/Allow in one right column', () => {
     const long = `pnpm run ${'very-long-argument '.repeat(20)}`;
     renderWithIdx(<ApprovalCard permission={mk('rowlong', 'caution', long)} variant="row" active={false} />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Refactor billing' }) } } });
     expect(tid('approval-card')).toHaveAttribute('data-layout', 'two-line');
-    expect(tid('inbox-two-line').children).toHaveLength(3);
-    expect(tid('inbox-two-line').querySelector('[data-headline]')).toHaveTextContent(/^Run the very-long-argument script$/);
     expect(tid('approval-row-head')).toHaveTextContent('Refactor billing');
     expect(tid('approval-risk')).toHaveTextContent('Medium risk');
     expect(screen.queryByText('Because rowlong')).toBeNull();
-    // Show all lives with the command; the risk word is on the first line so the two cannot share pixels.
-    expect(tid('approval-command').closest('[data-command]')?.parentElement).not.toBe(tid('approval-risk').parentElement);
-    expect(tid('approval-command')).toHaveAttribute('data-clamped', 'true');
+    expect(document.querySelector('[data-plain-ask]')?.textContent).toMatch(/wants to/);
+    expect(screen.getByTestId('approval-command')).toHaveAttribute('data-clamped', 'true');
+    const line = document.querySelector('[data-inbox-action-line]');
+    expect(line?.className).toContain('grid-cols-[auto_minmax(0,1fr)]');
+    expect(line?.querySelector('[data-testid="approval-actions"]')?.parentElement?.parentElement?.className).toContain('justify-self-end');
     expect(tid('approval-command')).toHaveAttribute('title', long);
-    // The start and the end of the line are both there; the middle gives way when the row is too narrow.
     expect(tid('approval-command')).toHaveTextContent(/^pnpm run very-long-argument.*very-long-argument\s*$/);
     mouse(tid('approval-show-all'));
     expect(tid('approval-command')).toHaveAttribute('data-clamped', 'false');
+    expect(tid('approval-command')).toHaveTextContent(/pnpm run/);
     expect(screen.getByText('Because rowlong')).toBeInTheDocument();
   });
   it('High Review expands the row into the full form in place, with Hold in the right slot', () => {
@@ -439,10 +450,10 @@ describe('the row form', () => {
     expect(slots()).toEqual(['approval-deny', 'approval-hold']);
     expect(document.querySelector('[data-command]')).toHaveTextContent('rm -rf ./build');
   });
-  it('a row has no auto-allow countdown text, and its title is the plain line (never "wants to")', () => {
+  it('a row has no auto-allow countdown text and no stray headline sentence', () => {
     show({ ...LOW, autoAllowAt: Date.now() + 20_000 }, 'row');
     expect(screen.queryByRole('timer')).toBeNull();
-    expect(document.querySelector('[data-headline]')?.textContent).not.toMatch(/wants to/);
+    expect(document.querySelector('[data-headline]')).toBeNull();
   });
 });
 

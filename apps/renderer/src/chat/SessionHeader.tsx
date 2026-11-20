@@ -10,7 +10,7 @@ import { useHeaderSlot } from '../shell/headerSlot';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { useShallow } from 'zustand/react/shallow';
-import type { Session } from '../host/rpc';
+import type { Message, Session } from '../host/rpc';
 import { useAccountCapabilities } from '../accounts/capabilities';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
@@ -143,6 +143,14 @@ function HeaderTurn({ sessionId, hidden, column, className, compact }: { session
  * twice (bar + row). It is then always shown (the window has no other title), borderless, and its controls opt out
  * of the window drag region.
  */
+/** Done/total of the agent's checklist, computed once per message list (the selector runs on every store change). */
+const checklistCounts = new WeakMap<readonly Message[], string>();
+function checklistCount(messages: readonly Message[]): string {
+  let v = checklistCounts.get(messages);
+  if (v === undefined) { const c = chatChecklist(messages); v = `${c.done}/${c.items.length}`; checklistCounts.set(messages, v); }
+  return v;
+}
+
 export const SessionHeader = memo(function SessionHeader({ embedded = false }: { embedded?: boolean } = {}) {
   const scope = useChatScope();
   // ticket 217: in chat columns the header says which chat each column is, so it is always shown there.
@@ -237,13 +245,14 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const branch = useBranchBadge(sessionId || 'none');
   const conflictPrompt = useConflictPrompt(sessionId || 'none');
   const putConflictPrompt = usePutConflictPrompt(sessionId || 'none');
-  const messagesHere = useIdx((st) => (sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
-  const checklist = useMemo(() => chatChecklist(messagesHere), [messagesHere]);
+  // Ticket 1259: the header reads strings and counts from the messages, never the list itself, so a streamed text token does not redraw it.
+  const checklistKey = useIdx((st) => checklistCount(sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const checklist = useMemo(() => { const [done, total] = checklistKey.split('/').map(Number); return { done: done ?? 0, total: total ?? 0 }; }, [checklistKey]);
   // The one-row header no longer wears a Worked chip. The same total (this app's clock, steps, last turn) is a row of the … menu.
   const [measuredRow, setMeasuredRow] = useState<{ label: string; title: string } | null>(null);
   const awake = useKeepAwake();
   // Length and the last id: a new message, not a growing text token.
-  const measuredKey = sessionId ? `${sessionId}:${messagesHere.length}:${messagesHere.at(-1)?.id ?? ''}` : '';
+  const measuredKey = useIdx((st) => { const m = sessionId ? st.messages[sessionId] : undefined; return sessionId ? `${sessionId}:${m?.length ?? 0}:${m?.at(-1)?.id ?? ''}` : ''; });
   useEffect(() => {
     if (!sessionId) { setMeasuredRow(null); return; }
     let live = true;
@@ -255,7 +264,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     return () => { live = false; };
   }, [client, sessionId, measuredKey, metered]);
   // The header and the selected row share one helper. A placeholder name is not replaced by the first message.
-  const shownTitle = headerChatTitle(session ?? { title: '', pinned: false }, messagesHere);
+  const shownTitle = useIdx((st) => headerChatTitle(session ?? { title: '', pinned: false }, sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
@@ -290,7 +299,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     const support = cli ? featureState(cli, 'context') : null;
     const reason = support && !support.supported ? support.reason : !ctx || ctx.maxTokens === 0 ? CLI_FEATURES.contextWaiting : null;
     return { kind: 'item', id: 'context', label: CLI_FEATURES.contextMenu, icon: Gauge, disabled: reason !== null,
-      description: reason ?? CHAT_SETTINGS.contextValue(Math.round(ctx!.percentage), formatTokens(ctx!.usedTokens), formatTokens(ctx!.maxTokens)), onSelect: () => setContextOpen(true) };
+      description: reason ?? CHAT_SETTINGS.contextValue(Math.round(ctx!.percentage)), onSelect: () => setContextOpen(true) };
   };
   const buildEntries = (): MenuEntry[] => {
     const facts = chatFacts(store.getState(), sessionId, { inFront: true, resume });
@@ -314,7 +323,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ...(links.ticket?.url ? [{ kind: 'item', id: 'ticket', label: `Open ${links.ticket.key}`, icon: ExternalLink, onSelect: () => void preload().openExternal(links.ticket!.url!) } satisfies MenuEntry] : []),
         ...(branch ? [{ kind: 'item', id: 'copy-branch', label: 'Copy branch name', icon: GitBranch, description: branch.branch, onSelect: () => void copyText(branch.branch, 'Branch') } satisfies MenuEntry] : []),
         ...(conflictPrompt ? [{ kind: 'item', id: 'resolve-conflicts', label: WORKTREE_TASK.copy.resolveWith(session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel), icon: GitFork, onSelect: () => putConflictPrompt(conflictPrompt) } satisfies MenuEntry] : []),
-        ...(checklist.items.length > 0 ? [{ kind: 'item', id: 'checklist', label: `To-do ${checklist.done} of ${checklist.items.length}`, icon: ListChecks, onSelect: () => { detailsMemory.open(sessionId, { kind: 'todos', id: DETAILS.todosLatestId }); actions.openPanel('details'); } } satisfies MenuEntry] : []),
+        ...(checklist.total > 0 ? [{ kind: 'item', id: 'checklist', label: `To-do ${checklist.done} of ${checklist.total}`, icon: ListChecks, onSelect: () => { detailsMemory.open(sessionId, { kind: 'todos', id: DETAILS.todosLatestId }); actions.openPanel('details'); } } satisfies MenuEntry] : []),
         // ticket 231 / 247: the width choices (incl. Only this window) and how much of the work shows.
         { kind: 'item', id: 'chat-width', label: 'Chat width', icon: MoveHorizontal, keys: keysFor('chat.width'), submenu: widthEntries, onSelect: () => undefined },
         { kind: 'item', id: 'detail-level', label: DETAIL_LEVEL.copy.menu, icon: ChevronsDownUp, keys: keysFor('detail.cycle'), submenu: detail.level, onSelect: () => undefined },
@@ -356,6 +365,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     } else if (v === 'chat' && chatTerm) void actions.returnToChat(sessionId);
   };
   const cliName = CHAT_TERMINAL.name[session.kind] ?? CHAT_TERMINAL.name.claude!;
+  const usageTitle = usage
+    ? hasCost(usage)
+      ? `This chat so far: ≈ ${formatUsd(usage.totalCostUsd ?? 0)} (the agent’s API-equivalent estimate, not a bill). ${formatTokens(usage.totalTokens)} tokens processed across all replies: each reply re-sends the conversation, so this grows much faster than the context. Each reply shows its share on hover: on Worked…, or under a text-only answer.`
+      : `This chat so far: ${formatTokens(usage.totalTokens)} tokens processed across all replies (this agent reports no cost estimate). Each reply re-sends the conversation, so this grows much faster than the context.`
+    : '';
 
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
@@ -376,7 +390,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
             <button type="button" aria-label={`Rename chat: ${shownTitle}`} onClick={() => setEditing(true)}
-              className={cn('inline-flex h-control-sm min-w-12 max-w-full items-center rounded-md px-1 text-foreground transition-quick', inBar ? 'card-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+              className={cn('inline-flex h-control-sm min-w-0 max-w-full shrink items-center overflow-hidden rounded-md px-1 text-foreground transition-quick', inBar ? 'card-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
               <Truncate text={shownTitle} full={session.titleFull ?? shownTitle} />
             </button>
@@ -389,9 +403,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 1183 (R2A2, RM-29): after the title the header says at most two things (the CLI in muted ink and one status pill). The model, mode, branch, pull request, ticket, labels and meters are not chips here: the facts that need an action are rows of the one ⋯ menu below (chat actions only), the rest live in the message box and the panel. */}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
-        <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 px-1 tabular-nums text-foreground')} title="This chat is waiting on you">
-          <ShieldAlert aria-hidden />{pendingHere}
-        </span>
+        <Tooltip label="This chat is waiting on you" className="shrink-0">
+          <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} aria-description="This chat is waiting on you" className={cn(chip, 'shrink-0 gap-0.5 px-1 tabular-nums text-foreground')}>
+            <ShieldAlert aria-hidden />{pendingHere}
+          </span>
+        </Tooltip>
       ) : null}
       {/* ticket 147: the running cost only for a metered account (API key, Bedrock, Vertex, gateway). On a subscription the
           chat is included in the plan: no dollar figure, and the context meter beside this says what is in context.
@@ -400,12 +416,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 662: the chat's total on the app's clock; the hover text has turns, steps, tokens and cost where reported. */}
       {/* Needs you is the status. A second "Worked 1m" beside it is another voice in the same header. */}
       {usage && metered && !inBar ? (
-        <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
-          title={hasCost(usage)
-            ? `This chat so far: ≈ ${formatUsd(usage.totalCostUsd ?? 0)} (the agent’s API-equivalent estimate, not a bill). ${formatTokens(usage.totalTokens)} tokens processed across all replies: each reply re-sends the conversation, so this grows much faster than the context. Each reply shows its share on hover: on Worked…, or under a text-only answer.`
-            : `This chat so far: ${formatTokens(usage.totalTokens)} tokens processed across all replies (this agent reports no cost estimate). Each reply re-sends the conversation, so this grows much faster than the context.`}>
-          {hasCost(usage) && usage.totalCostUsd !== null ? formatUsd(usage.totalCostUsd) : `${formatTokens(usage.totalTokens)} processed`}
-        </span>
+        <Tooltip label={usageTitle}>
+          <span data-testid="session-usage" className={cn(chip, 'tabular-nums')} aria-description={usageTitle}>
+            {hasCost(usage) && usage.totalCostUsd !== null ? formatUsd(usage.totalCostUsd) : `${formatTokens(usage.totalTokens)} processed`}
+          </span>
+        </Tooltip>
       ) : null}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
       {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}
