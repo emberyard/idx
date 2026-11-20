@@ -273,7 +273,7 @@ function RowHead({ permission, now, showProject, showChip = true }: { permission
     <div data-testid="approval-row-head" className="flex min-h-6 min-w-0 items-center gap-2">
       {showProject && project ? <span className="shrink-0 text-sm text-muted-foreground">{project}</span> : null}
       {session ? <CliMark session={session} /> : null}
-      <span className="min-w-0 flex-1 truncate card-title">{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
+      <span className="min-w-0 flex-1 truncate header-title">{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
       {showChip ? <RiskChip permission={permission} /> : null}
       <time data-testid="approval-row-age" className="shrink-0 text-sm tabular-nums text-muted-foreground transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0">{formatAge(waited)}</time>
     </div>

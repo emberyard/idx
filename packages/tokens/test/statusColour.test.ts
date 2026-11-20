@@ -21,7 +21,7 @@ describe('IDX-1218 status and risk colour', () => {
   });
 
   it('hold to allow is the neutral primary, and a card has no coloured rail', () => {
-    expect(HOLD_ALLOW).toEqual({ variant: 'primary', hue: 'neutral', fillClass: 'bg-overlay-pressed' });
+    expect(HOLD_ALLOW).toEqual({ variant: 'primary', hue: 'neutral', fillClass: 'bg-accent-strong' }); // IDX-1259 r2: a visible darker accent step
     expect(CARD_TREATMENT.rail).toBe('none');
   });
 
@@ -40,6 +40,6 @@ describe('IDX-1218 status and risk colour', () => {
     expect(statusIdForSession('error', true)).toBe('stopped');
     expect(statusIdForSession('error', false)).toBe('failed');
     expect(STATUS_RULE.stopped.hue).not.toBe('danger');
-    expect(HOLD_ALLOW.fillClass).toBe('bg-overlay-pressed');
+    expect(HOLD_ALLOW.fillClass).toBe('bg-accent-strong');
   });
 });

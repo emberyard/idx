@@ -50,7 +50,8 @@ export const RED_USES = ['destructive-action', 'failed-result'] as const;
 export const AMBER_USES = ['waiting-on-you', 'medium-risk'] as const;
 
 /** Hold to allow. Not a danger button. The fill is an overlay token, not a tinted primary. */
-export const HOLD_ALLOW = { variant: 'primary', hue: 'neutral', fillClass: 'bg-overlay-pressed' } as const;
+/** IDX-1259 r2: the hold fill is the darker accent step, clearly visible on the steel-blue button (white 9% was not). */
+export const HOLD_ALLOW = { variant: 'primary', hue: 'neutral', fillClass: 'bg-accent-strong' } as const;
 
 /** One card in both themes. Risk stays in the chip. */
 export const CARD_TREATMENT = { fill: 'card', edge: 'hairline', rail: 'none' } as const;

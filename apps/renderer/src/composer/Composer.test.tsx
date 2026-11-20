@@ -275,9 +275,9 @@ describe('Composer', () => {
     expect(form.parentElement?.className).toContain('pb-2');
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
     const rule = css.slice(css.indexOf('.composer-surface {'), css.indexOf('.composer-surface[data-queue-lid]'));
-    expect(rule).toContain('border-radius: var(--idx-radius-lg)');
+    expect(rule).toContain('border-radius: var(--idx-radius-xl)'); // ticket 1259 r2: composer and bubble are 16
     expect(rule).not.toMatch(/^\s*min-height:/m);
-    expect(rule).not.toContain('radius-xl');
+    expect(rule).not.toContain('radius-lg');
     // Field is pt-2 (8) plus the read line (24). Tools are control-sm (28) plus pb-1 (4). Then the 8 px gap, the selector row, and pb-2.
     const field = 8 + 24;
     const toolRow = 28 + 4;

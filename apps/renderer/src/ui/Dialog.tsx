@@ -31,8 +31,8 @@ export interface DialogProps {
 
 /** Tailwind needs whole class names, so the colour token and shape of DIALOG_SEVERITY are looked up here. */
 const BAR: Record<string, string> = { error: 'bg-error' };
-/** ticket 1175 (polish O1): every dialog has the same corner (radius xl, 16); a danger dialog is told by its bar and its shield, not by square corners. */
-const SHAPE: Record<string, string> = { rounded: 'rounded-xl', square: 'rounded-xl' };
+/** ticket 1175 (polish O1): every dialog has the same corner (ticket 1259 r2: radius dialog, 14); a danger dialog is told by its bar and its shield, not by square corners. */
+const SHAPE: Record<string, string> = { rounded: 'rounded-dialog', square: 'rounded-dialog' };
 /** A danger dialog without its own initial focus starts on the button marked `data-dialog-cancel`. */
 export const DIALOG_CANCEL_ATTR = 'data-dialog-cancel';
 
