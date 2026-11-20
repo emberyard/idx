@@ -213,9 +213,10 @@ try {
   await clickProjectNewChat(M, alpha.id); await composer();
   await pick('profile', '^Claude');
   // The chip on the CLI's own default (no model named): what the person sees when nothing was picked in this project.
-  await M.eval(`window.__idxTest.setState((s) => ({ draft: { ...s.draft, model: null } }))`); await sleep(300);
+  await M.eval(`window.__idxTest.setState((s) => ({ draft: { ...s.draft, model: null } }))`);
   // Claude names its default by the CLI's own label (the fake says "Fake default"); it must not name the remembered model.
-  check('H: the model chip shows the CLI default, not the remembered model', !/Fake Large/i.test(lc(await chip('model'))), await chip('model'));
+  const defaultChip = await until('H default model chip', async () => { const c = lc(await chip('model')); return c && !/Fake Large/i.test(c) ? c : null; }, 4000).catch(() => null);
+  check('H: the model chip shows the CLI default, not the remembered model', defaultChip !== null, await chip('model'));
   await type('H: default model');
   report.push(await sendAndCompare('H Default model chip with a remembered model', { text: 'H: default model', cli: 'Claude', project: 'alpha' }));
   writeFileSync(join(OUT, 'new-chat-picks.json'), JSON.stringify({ checks: list, report }, null, 2));
