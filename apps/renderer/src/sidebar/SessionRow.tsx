@@ -206,7 +206,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
       <Row
-        variant="list" size="sm" selected={active} onClick={onSelect} accent trailingOnHover={false}
+        variant="list" size="md" selected={active} onClick={onSelect} accent trailingOnHover={false}
         rootRef={rowBtn}
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, title: yieldLevel >= 2 && chipText ? chipText : undefined, ...target } as never}
         trailing={
@@ -216,12 +216,15 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         }
         className={cn('group w-full', DROP_LINE)}
         title={withoutInnerCutMark(title)} titleFull={session.titleFull}
-        leading={
-          markInRail ? <span aria-hidden className={ICON_SLOT} /> : <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} hollow={!stopped && !interrupted && glyph.hollow === true} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
-        }
         meta={
           <span className="inline-flex items-center gap-1.5">
             {showMode && mode ? <ModeBadge info={mode} /> : null}
+            {/* ticket 1259: the state mark sits at the right edge at rest (title first, like a list of mail); on hover or focus it gives its place to the age and the menu. */}
+            {markInRail || (markKind === 'idle' && !(glyph.hollow === true && !stopped && !interrupted)) ? null : (
+              <span data-row-mark className="inline-flex group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden">
+                <ChatMark kind={markKind} label={glyph.label} hollow={!stopped && !interrupted && glyph.hollow === true} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
+              </span>
+            )}
           <span className="hidden group-hover:grid group-focus-within:grid group-data-[menu-open]:grid">
             {/* Ticket 1183 (R3): at rest the title has the row. Age and secondary marks (CLI, pin, PR) appear on hover. One leading glyph only. */}
             <span data-row-trail className="col-start-1 row-start-1 flex shrink-0 items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">

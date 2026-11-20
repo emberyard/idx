@@ -226,7 +226,7 @@ describe('Later on a Needs-you row', () => {
     useApp.setState({ waiting: { a: perm() } });
     await render(wrap(<InboxV2 conn={conn} />));
     expect(screen.queryByTestId('later-a')).toBeNull();
-    expect(screen.getByText(PHONE_WORDS.buttons.later)).toBeTruthy();
+    expect(screen.getAllByText(PHONE_WORDS.buttons.later).length).toBeGreaterThan(0); // IDX-1256: quiet rows swipe to Later too
   });
 });
 

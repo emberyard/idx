@@ -10,7 +10,7 @@ import { placeOf, selectActiveSessionId, sessionLabel } from '../store/selectors
 import type { WaitCause } from '../store/needsYou';
 import { type GlyphKind, Row, useEnterMotion } from '../ui';
 import { CliMark } from '../ui/CliMark';
-import { Age, ChatMark, SectionLabel } from './marks';
+import { Age, ChatMark } from './marks';
 import { ICON_SLOT, ROW_PAD } from './geometry';
 import { focusWaitingCardSoon } from '../app/regions';
 
@@ -44,17 +44,19 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
   // Past a dozen rows the group scrolls inside itself (never capped).
-  const maxRows = LIST_CAPS.railExpandedRows * NEEDS_YOU.rowPx.one;
+  const maxRows = LIST_CAPS.railExpandedRows * NEEDS_YOU.rowPx.two;
   const enter = useEnterMotion('rail-in');
   // ticket 76: one open rule for every list (focus the window that has it, else here / a new window).
   const open = (a: NeedsYouEntry) => { void actions.openChat(a.projectId, a.sessionId); if (a.waiting.cause === 'permission') focusWaitingCardSoon(); }; // ticket 1183 (UX-11): 1 / 2 / 3 work at once
   return (
     <section aria-label={SIDEBAR_NAV.copy.needsYou} data-testid="needs-you-group" data-sidebar-section="needs-you" data-count={items.length}
-      className={cn('sticky top-0 z-10 -mx-2 mb-2 flex flex-col gap-0 bg-sidebar px-2', enter)}>
-      {/* ticket 1176 (SB6, SB7): no band and no rule; an empty 24 px chevron slot puts the label on the label column; no count here: the Inbox row carries the one count (ticket 1183, R2A2). */}
+      className={cn('sticky top-0 z-10 -mx-2 mb-2 flex flex-col gap-0 bg-sidebar px-2 pb-1', enter)}>
+      {/* ticket 1259: Needs you is the one raised group of the sidebar: a tinted card with a hairline, a dot and the label in the sidebar ink,
+          so it reads before the project lists. The Inbox row keeps the one count (ticket 1183, R2A2). */}
+      <div data-needs-card className="flex flex-col rounded-lg border border-attn-border bg-attn-surface p-1">
       <div className={cn('flex h-control-sm items-center gap-2', ROW_PAD)}>
-        <span aria-hidden className={ICON_SLOT} />
-        <h2 className="flex flex-1 items-center gap-1.5 group-label"><SectionLabel label={SIDEBAR_NAV.copy.needsYou} /></h2>
+        <span aria-hidden className={ICON_SLOT}><span className="size-1.5 rounded-full bg-attn" /></span>
+        <h2 className="flex flex-1 items-center gap-1.5 group-label text-attn-text">{SIDEBAR_NAV.copy.needsYou}</h2>
       </div>
       <div className="flex min-h-0 flex-col gap-0 overflow-y-auto overscroll-contain" style={{ maxHeight: maxRows }}>
         {items.map((a) => {
@@ -70,9 +72,10 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
           const what = a.waiting.attention?.summary ?? NEEDS_YOU.cause[a.waiting.cause];
           const hover = [what, stopped, placeOf(projects[a.projectId])].filter(Boolean).join(' · ');
           return (
-            <Row key={a.sessionId} variant="list" size="sm" selected={a.sessionId === activeId} accent onClick={() => open(a)} className="group"
+            <Row key={a.sessionId} variant="list" size="lg" selected={a.sessionId === activeId} accent onClick={() => open(a)} className="group"
               rootProps={{ 'data-needs-row': a.sessionId, 'data-needs-reason': a.reason, title: hover }}
-              title={title} titleData={{ 'data-stopped': stopped ? '' : undefined }}
+              // ticket 1259: the second line says what is being asked, so the row is answerable from here.
+              title={title} titleData={{ 'data-stopped': stopped ? '' : undefined }} description={stopped ?? what}
               leading={<ChatMark kind={kind} label={g.label} />}
               controlProps={{ 'data-roving': 'chat', 'aria-label': `${title}. ${hover}` }}
               // ticket 1183 (UX-19): no Dismiss button. A chat that waits keeps its row until it is answered (the x changed nothing: the chat still waited).
@@ -81,6 +84,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
             />
           );
         })}
+      </div>
       </div>
     </section>
   );

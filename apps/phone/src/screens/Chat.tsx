@@ -481,9 +481,10 @@ export function ChatScreen({ id }: { id: string }) {
       <form className="composer" ref={formRef} hidden={pending.length > 0 && !replyOpen} onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
-        <VoiceLane v={voice} />
-        {/* IDX-1256: one raised box. The field on top; the bar under it: + (add) at the left, what the chat runs on, then the mic and Send. */}
+        {/* IDX-1256: one raised box. The field on top; the bar under it: + (add) at the left, what the chat runs on, then the mic and Send.
+            Recording a voice note is a state of this box: the lane covers it (Cancel at the left, timer and level, Done where Send is). */}
         <div className="composer-box" data-testid="composer-box">
+          <VoiceLane v={voice} />
           <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
           <div className="composer-bar">

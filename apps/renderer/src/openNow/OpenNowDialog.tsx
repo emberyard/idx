@@ -8,7 +8,7 @@ import { useDevServers, hostPort } from '../panel/devServer';
 import { terminalLabels } from '../panel/terminalLabels';
 import { useChatAttention } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { usePutAwayOps } from '../store/putAway';
+import { archiveMany } from '../store/putAway';
 import { projectLabel } from '../store/selectors';
 import { EMPTY_TERMINALS } from '../store/store';
 import { Button, Dialog, IconButton, Row } from '../ui';
@@ -60,10 +60,10 @@ function OpenRow({ icon, label, age, state, onGo, onClose, closeLabel, goLabel }
 
 function ChatRow({ r, onGo }: { r: OpenNowRow; onGo(): void }) {
   const attention = useChatAttention(r.id);
-  const put = usePutAwayOps();
+  const client = useClient();
   const word = ATTENTION_STATE.states[attention.state].word;
   return <OpenRow icon={<MessageSquare className="size-icon-sm" />} label={r.label} age={ageWords(r)} state={word || null} onGo={onGo} goLabel={C.openRow}
-    closeLabel={C.putAwayRow} onClose={r.closable ? () => put.at(r.id, null) : undefined} />;
+    closeLabel={C.putAwayRow} onClose={r.closable ? () => { void archiveMany(client, [r.id], CLOSE_MANY.copy.archivedMany(1)); } : undefined} />;
 }
 
 /** The dialog; mounted once in the App. */

@@ -1,0 +1,15 @@
+{
+  "headline": "The sidebar is rebuilt: one raised New chat button, a weighted Needs you card, quiet project headers, taller chat rows and a footer that shows the open chat's usage.",
+  "new": [
+    "Search sits under New chat in the sidebar and opens the command palette.",
+    "The sidebar footer shows the usage of the open chat's account: its mark, the account, the percent used and a bar. Click it for the full panel, which leads with the percent and says when it resets both ways, for example \"Resets in 3 h 20 m · Fri 09:00\"."
+  ],
+  "fixed": [
+    "The sidebar footer no longer shows a weekly figure for an account the open chat does not use."
+  ],
+  "behind": [
+    "Needs you is a tinted card, and each row says what is being asked.",
+    "Each project is a small header with its fold; its chats start under its name, with no guide line.",
+    "Chat rows are 32 px. The state mark sits at the right edge and gives way to the age and the menu on hover."
+  ]
+}

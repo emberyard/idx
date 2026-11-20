@@ -84,7 +84,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
                   {detailTone === 'running' ? <Loader size="tiny" /> : dotColor ? <View style={[st.dot, { backgroundColor: dotColor }]} /> : null}
                 </View>
               ) : null}
-              <T style={[TYPE.body, strong || detailTone === 'new' ? SEMIBOLD : MEDIUM, st.shrink, st.grow, { color: c['foreground-strong'] }]} numberOfLines={detailLines > 1 && !kind ? 2 : 1}>{title}</T>
+              <T style={[TYPE.body, strong || detailTone === 'new' ? SEMIBOLD : MEDIUM, st.shrink, st.grow, { color: c['foreground-strong'] }]} numberOfLines={detailLines > 1 && !kind ? 2 : 1} cutOk>{title}</T>
               {flag ? <Badge text={flag} tone={detailTone === 'error' ? 'danger' : 'attn'} /> : null}
               {age ? <T style={[TYPE.footnote, TYPE.num, st.age, { color: c['subtle-foreground'] }]}>{age}</T> : null}
             </View>

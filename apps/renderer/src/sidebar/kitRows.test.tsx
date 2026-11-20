@@ -31,7 +31,8 @@ describe('sidebar rows are the kit Row', () => {
     expect(screen.getByRole('button', { name: /^Inbox/ }).closest('[data-kit="row"]')).toHaveAttribute('data-variant', 'nav');
     const chat = screen.getByRole('button', { name: /^Fix login/ }).closest('[data-kit="row"]');
     // Top-level menu labels and list labels share the 8 px inset. A nested chat indents its control only.
-    expect(chat).toHaveAttribute('data-size', 'sm');
+    // IDX-1259: chat rows are 32 px (md), legible but not bloated.
+    expect(chat).toHaveAttribute('data-size', 'md');
     const nav = document.querySelector('[data-sidebar-edge] nav, [data-sidebar-edge] .px-2');
     expect(nav).not.toBeNull();
     const scroller = document.querySelector('[data-sidebar-edge] .scroll-overlay'); // IDX-1236: the list scrolls through the scroll-overlay utility (stable gutter)

@@ -24,6 +24,8 @@ export const PHONE_NATIVE = {
   },
   inbox: {
     compose: 'New chat',
+    /** After a swipe left on a finished chat (IDX-1256). */
+    undoArchive: 'Archived. Undo to keep it.',
     settings: 'Settings',
     /** Only said when the Mac answered just now. */
     nothingNeeds: 'Nothing needs you.',
@@ -86,6 +88,12 @@ export const PHONE_NATIVE = {
     options: 'Chat options',
     /** The one-line status under the message box: what the chat runs on. */
     runsOn: (model: string, mode: string): string => `${model} · ${mode}`,
+  },
+  /** IDX-1256 round 2: New chat is one sheet: the message, then four rows (project, agent, model, mode) with their current value. */
+  newChat: {
+    /** Under Start while it cannot be pressed: what is missing, in one line. */
+    needsText: 'Write what it should do, then Start.',
+    choose: (what: string): string => `Choose the ${what.toLowerCase()}`,
   },
   usage: {
     /** One verdict per account, with the number behind it: "Close to the limit · 19% left of Weekly". */

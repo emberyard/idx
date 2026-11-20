@@ -101,7 +101,7 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(screen.getByTestId('nav-inbox')).toHaveTextContent('Inbox');
     expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toHaveAttribute('data-nav-count', '5');
     expect(screen.getByTestId('nav-inbox').querySelector('[data-failed-count]')).toBeNull();
-    // 3. header pill: IDX-1183 (RM-23) only while the sidebar is hidden (its Inbox row carries the count)
+    // 3. the top bar has no pill (one place for the count: the sidebar group and the Inbox)
     expect(screen.queryByTestId('needs-you-count')).toBeNull();
     // 4. palette section: first heading, every waiting chat
     const section = screen.getByRole('group', { name: 'Needs you' });
@@ -149,25 +149,25 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(screen.getAllByTestId('palette-needs-you')).toHaveLength(5);
   });
 
-  it('IDX-1183 (RM-23): the header pill shows the same count only while the sidebar is hidden, and opens the Inbox', async () => {
-    const { user, store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: false } });
+  it('with the sidebar hidden on a wide window the sidebar toggle carries the one count; with it docked there is no second count', () => {
+    const hidden = renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: false } });
     expect(screen.queryByTestId('needs-you-group')).toBeNull();
-    const pill = screen.getByTestId('needs-you-count');
-    expect(pill).toHaveTextContent(NEEDS_YOU.count(5));
-    expect(pill.querySelector('[data-failed-count]')).toBeNull();
-    expect(pill).toHaveAttribute('aria-label', expect.stringContaining('1 failed'));
-    await user.click(pill);
-    expect(store.getState().view).toBe('home');
+    expect(screen.queryByTestId('needs-you-count')).toBeNull();
+    const badge = screen.getByTestId('sidebar-toggle-badge');
+    expect(badge).toHaveTextContent('5');
+    expect(screen.getByRole('button', { name: new RegExp(`Toggle sidebar. ${NEEDS_YOU.count(5)}`) })).toBeInTheDocument();
+    hidden.unmount();
+    renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: true } });
+    expect(screen.queryByTestId('sidebar-toggle-badge')).toBeNull();
   });
 
-  it('N9-96-06: when the only waiting item is a failure, the Inbox count and the header pill read as an error, not an approval', () => {
+  it('N9-96-06: when the only waiting item is a failure, the sidebar-toggle count (sidebar hidden) reads as an error, not as a request', () => {
     const onlyFailed = { ...world, paletteOpen: false, sidebarOpen: false, permissions: {}, snoozes: {}, attention: [attention[2]!], sessions: { err: sessions.err, idle: sessions.idle } };
     renderWithIdx(ui, { state: onlyFailed });
-    const pill = screen.getByTestId('needs-you-count');
-    expect(pill.querySelector('[data-glyph="error"]')).not.toBeNull();
-    expect(pill.querySelector('[data-glyph="approval"]')).toBeNull();
-    expect(pill.querySelector('[data-failed-dot]')).toBeNull();
-    expect(pill).toHaveClass('text-danger');
+    const badge = screen.getByTestId('sidebar-toggle-badge');
+    expect(badge).toHaveAttribute('data-tone', 'danger');
+    expect(badge).toHaveTextContent('1');
+    expect(screen.getByRole('button', { name: /Toggle sidebar\. 1 needs you, 1 failed/ })).toBeInTheDocument();
   });
 
   it('N9-96-06: the Inbox row count takes the error tone only when every waiting item failed', () => {
@@ -203,8 +203,8 @@ describe('IDX-1163: one number, one list, everywhere', () => {
   });
 });
 
-describe('IDX-1163: the palette finds the Inbox by its old words', () => {
-  for (const q of ['inbox', 'board', 'home', 'cockpit']) {
+describe('the palette finds the Inbox by its name and its old word', () => {
+  for (const q of ['inbox', 'home']) {
     it(`"${q}" lists the Inbox command and Enter opens it`, async () => {
       const { user, store } = renderWithIdx(<CommandPalette />, { state: { paletteOpen: true, projects, sessions: { idle: sessions.idle }, activeProjectId: 'p1' } });
       await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), q);
