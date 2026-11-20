@@ -17,7 +17,7 @@ import { isAntigravity, isMetered, kindInfo } from '../store/profiles';
 import { EMPTY_MESSAGES } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import type { Profile } from '../host/rpc';
-import { Button, Fold, RadioGroup } from '../ui';
+import { Button, Fold, RadioGroup, Row as KitRow } from '../ui';
 import { ModeGlyph } from '../ui/ModeGlyph';
 import { type ChatOptionControls, effortControl, effortLabel, useChatOptionControls, useChatOptionsState } from './ChatOptionsPickers';
 import { chipModel, isAutoChoice, buildModelMenu, modelChipLabel, useChatAgent, useChatModels } from './models';
@@ -95,7 +95,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
     note: account ? [plan ? undefined : CHAT_SETTINGS.planUnknown, isMetered(account) ? ACCOUNTS.copy.meteredBadge : undefined].filter(Boolean).join(' · ') || undefined : undefined,
   });
 
-  if (own) rows.push({ id: 'terminal', section: 'how', label: CHAT_SETTINGS.setIn(CLI_FEATURES.names.antigravity), icon: Cpu, value: CHAT_SETTINGS.ownTerminalSettings });
+  if (own) rows.push({ id: 'terminal', section: 'how', label: CHAT_SETTINGS.ownTerminalSettings, icon: Cpu, value: CHAT_SETTINGS.setIn(CLI_FEATURES.names.antigravity) });
   else {
     const menu = buildModelMenu(models, provider);
     const auto = isAutoChoice(current, menu);
@@ -192,52 +192,58 @@ function openChip(role: 'profile' | 'model' | 'mode'): void {
 
 const TONE = { attn: 'text-attn-text', danger: 'text-danger-text' } as const;
 
-/** The setting's glyph in a quiet tile, the same one its toolbar chip and menu entry use; a risky or paid state tints it. */
+/** The setting's glyph, the same one its toolbar chip and menu entry use; a risky or paid state tints it. */
 function RowIcon({ row, account }: { row: Row; account: Pick<Profile, 'kind' | 'provider'> | undefined }) {
   const Icon = row.icon === 'cli' ? null : row.icon;
-  return (
-    <span aria-hidden className={cn('mt-px flex size-6 shrink-0 items-center justify-center rounded-md bg-hover text-muted-foreground [&_svg]:size-icon-sm', row.tone && `${TONE[row.tone]} ${row.tone === 'danger' ? 'bg-danger-surface' : 'bg-attn-surface'}`)}>
-      {Icon ? <Icon /> : account ? <AccountIcon account={account} /> : <UserRound />}
-    </span>
-  );
+  return <span aria-hidden className={cn('inline-grid place-items-center', row.tone && TONE[row.tone])}>{Icon ? <Icon /> : account ? <AccountIcon account={account} /> : <UserRound />}</span>;
 }
 
+/**
+ * One setting = one kit row: glyph, name, and the current value on the right edge (one line). A note that changes a decision
+ * (the agent is fixed, the CLI's own words about the model, a near-full context) is the row's quiet second line. A row with
+ * choices opens them below as a radio list: one row per choice, the current one checked.
+ */
 function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; account: Pick<Profile, 'kind' | 'provider'> | undefined; open: boolean; onToggle: () => void; onClose: () => void }) {
   const choices = row.options;
-  const body: ReactNode = (
-    <>
-      <RowIcon row={row} account={account} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-xs text-muted-foreground">{row.label}</span>
-        {row.dimmed !== undefined ? null : <span className={cn('flex min-w-0 items-center gap-1 text-sm text-foreground', row.tone && TONE[row.tone])}><span className={cn(row.id === 'terminal' ? 'wrap-anywhere' : 'truncate', row.tone && 'font-medium')} title={row.value}>{row.value}</span>{row.mode ? <ModeGlyph mode={row.mode} /> : null}{row.options || row.chip ? <ChevronDown aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-180')} /> : null}</span>}
-        {row.meter !== undefined ? (
-          <span aria-hidden className="mt-1 h-1 overflow-hidden rounded-full bg-hover">
-            <span className={cn('block h-full rounded-full bg-foreground/70', row.tone === 'attn' && 'bg-attn', row.tone === 'danger' && 'bg-danger')} style={{ width: `${row.meter}%` }} />
-          </span>
-        ) : null}
-        {row.dimmed ?? row.note ? <span data-setting-note className={cn('wrap-anywhere text-muted-foreground', row.dimmed !== undefined ? 'text-sm' : 'text-xs')}>{row.dimmed ?? row.note}</span> : null}
-      </span>
-    </>
+  const dimmed = row.dimmed !== undefined;
+  const value = dimmed ? null : (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span data-setting-value className={cn('max-w-56 truncate type-ui text-foreground', row.tone && `${TONE[row.tone]} font-medium`)}>{row.value}</span>
+      {row.mode ? <ModeGlyph mode={row.mode} /> : null}
+      {row.options || row.chip ? <ChevronDown aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-180')} /> : null}
+    </span>
   );
-  const look = 'flex h-auto w-full shrink items-start justify-start gap-2.5 whitespace-normal rounded-md px-2 py-1.5 text-left font-normal';
+  const note = row.dimmed ?? row.note;
+  const meter = row.meter !== undefined ? (
+    <span aria-hidden className="mt-1 h-1 overflow-hidden rounded-full bg-hover">
+      <span className={cn('block h-full rounded-full bg-foreground/70', row.tone === 'attn' && 'bg-attn', row.tone === 'danger' && 'bg-danger')} style={{ width: `${row.meter}%` }} />
+    </span>
+  ) : undefined;
+  const onClick = row.toggle ? () => row.toggle?.onSelect()
+    : row.options ? onToggle
+    : row.chip ? () => { onClose(); if (row.chip) openChip(row.chip); }
+    : undefined;
+  const label = `${row.label}: ${row.value}${row.dimmed ? `. ${row.dimmed}` : ''}`;
   return (
-    <li data-testid={`chat-setting-${row.id}`} data-dimmed={row.dimmed !== undefined ? '' : undefined} data-tone={row.tone} className={cn(row.dimmed !== undefined && 'opacity-(--idx-effect-disabled-opacity)')}>
-      {row.toggle ? (
-        <Button variant="ghost" aria-pressed={row.toggle.on} aria-label={`${row.label}: ${row.value}`} className={look}
-          onClick={() => row.toggle?.onSelect()}>{body}</Button>
-      ) : row.options || row.chip ? (
-        <Button variant="ghost" aria-expanded={row.options ? open : undefined} aria-label={`${row.label}: ${row.value}`} className={look}
-          onClick={() => { if (row.options) onToggle(); else if (row.chip) { onClose(); openChip(row.chip); } }}>{body}</Button>
-      ) : (
-        <div role="group" aria-label={`${row.label}: ${row.value}${row.dimmed ? `. ${row.dimmed}` : ''}`} className={look}>{body}</div>
-      )}
+    <li data-testid={`chat-setting-${row.id}`} data-dimmed={dimmed ? '' : undefined} data-tone={row.tone}>
+      <KitRow variant="setting" size={note || meter ? 'lg' : 'md'} title={row.label} disabled={dimmed}
+        leading={<RowIcon row={row} account={account} />} meta={value}
+        note={<>{note ? <span data-setting-note className="type-meta text-muted-foreground wrap-anywhere">{note}</span> : null}{meter}</>}
+        {...(onClick ? { onClick } : {})}
+        controlProps={{
+          'aria-label': label,
+          ...(row.toggle ? { 'aria-pressed': row.toggle.on } : {}),
+          ...(row.options ? { 'aria-expanded': open } : {}),
+          ...(onClick ? {} : { role: 'group' }),
+        }} />
       {open && choices ? (
-        <RadioGroup label={row.label} className="mb-1 ml-11">
+        <RadioGroup label={row.label} className="mb-1 ml-6 gap-0">
           {choices.map((o) => (
-            <Button key={o.id} variant="ghost" role="radio" aria-checked={o.checked} onClick={() => { o.onSelect(); }} className="w-full justify-start text-left">
-              <Check aria-hidden data-option-check className={cn('mt-0.5 size-icon-sm shrink-0 text-foreground', !o.checked && 'invisible')} />
-              <span className="flex min-w-0 flex-col"><span className={'flex items-center gap-1.5 text-sm text-foreground'}>{o.label}{o.mode ? <ModeGlyph mode={o.mode} /> : null}</span>{o.description ? <span className="text-xs text-muted-foreground wrap-anywhere">{o.description}</span> : null}</span>
-            </Button>
+            <KitRow key={o.id} size={o.description ? 'lg' : 'md'} title={o.label} {...(o.description ? { description: o.description } : {})} selected={o.checked}
+              leading={<Check aria-hidden data-option-check className={cn('text-foreground', !o.checked && 'invisible')} />}
+              meta={o.mode ? <ModeGlyph mode={o.mode} /> : undefined}
+              onClick={() => { o.onSelect(); }}
+              controlProps={{ role: 'radio', 'aria-checked': o.checked, 'aria-label': o.description ? `${o.label}. ${o.description}` : o.label }} />
           ))}
         </RadioGroup>
       ) : null}

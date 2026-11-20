@@ -8561,7 +8561,7 @@ export const CHAT_SETTINGS = {
   on: 'On',
   off: 'Off',
   /** Row notes. */
-  fixed: 'Fixed for this chat. Start a new chat to use another.',
+  fixed: 'Fixed for this chat.',
   nextReply: 'Applies from the next reply.',
   pickInToolbar: 'Choose in the toolbar',
   planUnknown: 'Plan not reported yet',
@@ -8576,7 +8576,7 @@ export const CHAT_SETTINGS = {
   /** The row name when a CLI keeps model, effort, speed and style in its own terminal. */
   setIn: (name: string): string => `Set in ${name}`,
   /** What that terminal owns, without repeating the CLI's name. */
-  ownTerminalSettings: 'Model, effort, speed and style',
+  ownTerminalSettings: 'Model and more',
   /** Shown once, instead of the same unavailable reason on every row. */
   contextUnknown: (name: string): string => `${name} does not say how full this chat is.`,
   noAccount: 'No account',
