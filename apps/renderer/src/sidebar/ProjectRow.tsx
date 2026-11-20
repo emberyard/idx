@@ -73,7 +73,12 @@ export const PROJECT_CHATS = 'flex flex-col';
  * ticket 424: chats nested under a project hang from a hairline guide that drops from the project's chevron column (no hue): the eye sees
  * "these chats belong to that project" at a glance, the same way a file tree does.
  */
-export const PROJECT_CHATS_NESTED = `${PROJECT_CHATS} relative before:pointer-events-none before:absolute before:inset-y-0.5 before:left-4 @max-3xs:before:left-3 before:z-1 before:w-px before:bg-sidebar-guide`;
+export const PROJECT_CHATS_NESTED = `${PROJECT_CHATS} relative`;
+/**
+ * ticket 1259: the project line reads as a group header, not as another row: caption size (12), medium weight, tertiary ink; hover brings it to the
+ * sidebar ink. The chats under it start their titles on the header's text column (the tree indent equals the header's icon column), so no guide line is needed.
+ */
+export const PROJECT_HEADER = '[&_[data-row-title]]:type-caption [&_[data-row-title]]:text-sidebar-subtle-foreground hover:[&_[data-row-title]]:text-sidebar-foreground';
 
 /**
  * ticket 66: one project in the sidebar. The row opens the project (its newest chat); the chevron expands it in place to
@@ -137,16 +142,18 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
       </li>
     );
   }
+  // The hover + is gone (New chat has three doors: the sidebar button, the key and the palette); an empty project keeps its one text row.
   const newChat = { label: SIDEBAR_NAV.copy.newChatNamed(projectLabel(project)), run: () => void actions.newChatInProject(project.id) };
   return (
-    <li className={cn('flex flex-col', expanded && 'mb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
+    <li className={cn('mt-1 flex flex-col', expanded && 'mb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className="group/proj relative">
         <Row
-          variant="list" size="md" selected={active && !activeSession} accent onClick={open} trailingOnHover={false}
+          variant="list" size="sm" selected={active && !activeSession} accent onClick={open} trailingOnHover={false}
           className={cn('group', DROP_LINE)}
           rootProps={{ 'data-menu-open': menuOpen || undefined, ...target } as never}
           title={projectLabel(project)}
-          leading={<span className="flex transition-quick group-hover/proj:opacity-0 group-focus-within/proj:opacity-0"><PlaceIcon project={project} className="size-icon" /></span>}
+          // ticket 1259: a project is a quiet group header (caption size, medium, tertiary ink) with its fold chevron in the icon column; the chats under it carry the weight.
+          leading={<span aria-hidden data-project-fold className="size-icon" />}
           meta={
             <span className="flex items-center gap-1.5">
               {/* The unread ink dot is the folded row's state. It stays on screen. Age and the other marks stay hover-only. */}
@@ -163,10 +170,10 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
           }
           trailing={
             <RowActions inRow label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
-              newChat={newChat}
               entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
           }
           controlProps={{
+            className: PROJECT_HEADER,
             'data-project-open': '',
             'aria-description': [`${projectLabel(project)}: click to show or hide its chats, drag to reorder`, hoverText(card, now)].filter(Boolean).join('\n\n'),
             ...pressToDrag,
@@ -187,7 +194,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
         <Tooltip label={expanded ? 'Hide its chats' : 'Show its chats (→)'} className="absolute left-1 top-0.5">
           <IconButton label={expanded ? `Collapse ${projectLabel(project)}` : `Expand ${projectLabel(project)}`} aria-expanded={expanded} size="xs" variant="quiet" data-no-roving=""
             onClick={() => actions.toggleExpanded(project.id)}
-            className="opacity-0 group-hover/proj:opacity-100 focus-visible:opacity-100 group-focus-within/proj:opacity-100">
+            className="text-sidebar-subtle-foreground hover:text-sidebar-foreground">
             <ChevronRight aria-hidden className={cn('transition-quick', expanded && 'rotate-90')} />
           </IconButton>
         </Tooltip>

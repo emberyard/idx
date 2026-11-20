@@ -85,7 +85,7 @@ describe('restore (IDX-25)', () => {
 });
 
 describe('Home holds through the host round trip (IDX-25)', () => {
-  it('⌘⇧H with projects open: the saved window comes back as window.changed with activeProjectId null and Home stays', async () => {
+  it('⌘0 with projects open: the saved window comes back as window.changed with activeProjectId null and Home stays', async () => {
     mockMatchMedia(() => true);
     const client = host(win(['p1', 'p2'], 'p1'));
     // Like main + host: every persisted window record is echoed back to the renderer as window.changed.
@@ -105,7 +105,7 @@ describe('Home holds through the host round trip (IDX-25)', () => {
     // Let boot-time saves echo back first (on a loaded machine they can land after the key press and win).
     await waitFor(() => expect(pm().persistWindow).toHaveBeenCalled(), { timeout: 5000 });
     await echoesLanded();
-    act(() => { fireEvent.keyDown(window, { key: 'h', metaKey: true, shiftKey: true }); });
+    act(() => { fireEvent.keyDown(window, { key: '0', metaKey: true }); });
     await waitFor(() => expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ activeProjectId: null, projectIds: ['p1', 'p2'] })));
     await echoesLanded(); // the Home save's echo has come back; Home must hold
     await act(async () => { await Promise.resolve(); });

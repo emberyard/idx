@@ -41,6 +41,8 @@ const allPhones = [
 ];
 const phones = allPhones.filter((p) => !flag('phone') || p.short === flag('phone'));
 const themes = ['dark', 'light'].filter((t) => !flag('theme') || t === flag('theme'));
+// --content-size accessibility-extra-extra-large (and the other iOS sizes): the picture of large Dynamic Type; the file name says the size.
+const contentSize = flag('content-size');
 const missing = [];
 const app = process.env.IDX_MOBILE_APP;
 if (!app || !existsSync(app)) {
@@ -144,8 +146,14 @@ try {
     run('xcrun', ['simctl', 'boot', udid]);
     run('xcrun', ['simctl', 'bootstatus', udid, '-b']);
     run('xcrun', ['simctl', 'install', udid, app]);
+    // One English keyboard and no keyboard tours: a picture with the keyboard up must show the app, not an iOS introduction.
+    spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', '-g', 'AppleKeyboards', '-array', 'en_US@sw=QWERTY;hw=Automatic']);
+    spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', 'com.apple.keyboard.preferences', 'DidShowContinuousPathIntroduction', '-bool', 'true']);
+    spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', 'com.apple.keyboard.preferences', 'KeyboardDidShowProductivityTutorial', '-bool', 'true']);
+    spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', 'com.apple.Preferences', 'DidShowMultilingualKeyboardIntroduction', '-bool', 'true']);
     for (const appearance of themes) {
       run('xcrun', ['simctl', 'ui', udid, 'appearance', appearance]);
+      if (contentSize) run('xcrun', ['simctl', 'ui', udid, 'content_size', contentSize]);
       // One app launch per phone and theme; each scene is a /set on the server (the app polls it and redraws). The first launch is the cold start.
       spawnSync('xcrun', ['simctl', 'terminate', udid, bundleId], { encoding: 'utf8' });
       run('xcrun', ['simctl', 'launch', udid, bundleId, '-IDX_SHOT_PORT', String(port)]);
@@ -170,7 +178,7 @@ try {
           log(`FAIL: ${label}: ${refused ?? 'no draw ack'}; no picture taken`);
           continue;
         }
-        const file = join(outDir, `${scene}-${appearance}-${phone.name.replaceAll(' ', '-')}.png`);
+        const file = join(outDir, `${scene}-${appearance}${contentSize ? `-${contentSize}` : ''}-${phone.name.replaceAll(' ', '-')}.png`);
         let stats = null;
         for (let attempt = 0; attempt < 3; attempt += 1) {
           run('xcrun', ['simctl', 'io', udid, 'screenshot', file]);

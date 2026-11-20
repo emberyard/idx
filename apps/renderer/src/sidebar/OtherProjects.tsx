@@ -1,5 +1,5 @@
 import { useFoldRegion } from '../store/foldRegions';
-import { ACTION_COPY, CHAT_LIST, keysFor, PROJECT_CLOSE, PUT_AWAY, RENDERER, SIDEBAR_NAV } from '#config';
+import { ACTION_COPY, CHAT_LIST, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
 import { useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
 import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical } from 'lucide-react';
@@ -159,7 +159,7 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
     { kind: 'item', id: 'new-sandbox', label: ACTION_COPY.newSandbox, icon: FlaskConical, keys: keysFor('sandbox.new'), onSelect: () => void actions.newSandbox() },
     { kind: 'item', id: 'add-folder', label: ACTION_COPY.addFolderAsProject, icon: FolderPlus, keys: keysFor('project.open'), onSelect: () => void actions.addFolder() },
     // ticket 617: park the chats nobody used for a while (preview, then Undo in the toast).
-    { kind: 'item', id: 'park-old', label: simpler ? PUT_AWAY.copy.bulk : CHAT_LIST.copy.parkBulk, icon: CircleCheckBig, onSelect: () => setParkOpen(true) },
+    { kind: 'item', id: 'park-old', label: CHAT_LIST.copy.parkBulk, icon: CircleCheckBig, onSelect: () => setParkOpen(true) },
     { kind: 'item', id: 'collapse-all', label: SIDEBAR_NAV.copy.collapseAll, icon: ChevronsDownUp, disabled: expandedCount === 0, onSelect: () => actions.setNav({ expanded: [] }) },
     { kind: 'item', id: 'expand-all', label: SIDEBAR_NAV.copy.expandAll, icon: ChevronsUpDown, disabled: ids.length === 0 || expandedCount === ids.length, onSelect: () => actions.setNav({ expanded: ids }) },
   ]);

@@ -5,7 +5,7 @@ import { forwardRef, type HTMLAttributes, type ReactNode } from 'react';
 import { guardKeyboard } from '../chat/cardFocus';
 import { HoldAllow } from '../chat/HoldAllow';
 import { cn } from '../lib/cn';
-import { Button, Card } from '../ui';
+import { Button, Card, Tooltip } from '../ui';
 import { type RiskTier } from './riskWord';
 
 /**
@@ -22,12 +22,13 @@ const RISK_ICON: Record<(typeof RISK_RULE)[RiskTier]['icon'], LucideIcon> = { sh
 export function RiskChipView({ tier, hint }: { tier: RiskTier; hint?: string | undefined }) {
   const rule = RISK_RULE[tier];
   const Icon = RISK_ICON[rule.icon];
-  return (
-    <span data-testid="approval-risk" data-risk-chip={tier} data-risk-icon={rule.icon} {...(hint ? { title: hint } : {})}
+  const chip = (
+    <span data-testid="approval-risk" data-risk-chip={tier} data-risk-icon={rule.icon} {...(hint ? { 'aria-description': hint } : {})}
       className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm bg-overlay-hover px-1.5 type-caption font-medium tabular-nums', rule.className)}>
       <Icon aria-hidden className="size-icon-sm" />{APPROVAL_FLOW.copy.risk[tier]}
     </span>
   );
+  return hint ? <Tooltip label={hint}>{chip}</Tooltip> : chip;
 }
 
 export interface CardFrameProps extends Omit<HTMLAttributes<HTMLElement>, 'className' | 'children'> {
@@ -57,12 +58,13 @@ export const CardFrame = forwardRef<HTMLElement, CardFrameProps>(function CardFr
 export function RiskLabel({ tier, hint }: { tier: RiskTier; hint?: string | undefined }) {
   const rule = RISK_RULE[tier];
   const Icon = RISK_ICON[rule.icon];
-  return (
-    <span data-testid="approval-risk" data-risk-chip={tier} data-risk-icon={rule.icon} data-risk-label {...(hint ? { title: hint } : {})}
+  const label = (
+    <span data-testid="approval-risk" data-risk-chip={tier} data-risk-icon={rule.icon} data-risk-label {...(hint ? { 'aria-description': hint } : {})}
       className={cn('inline-flex items-center gap-1.5 group-label', rule.className)}>
       <Icon aria-hidden className="size-icon-sm shrink-0" />{APPROVAL_FLOW.copy.risk[tier]}
     </span>
   );
+  return hint ? <Tooltip label={hint}>{label}</Tooltip> : label;
 }
 
 /** The small line above a card's title: who asks, then the risk in words ("Claude · High risk"). */

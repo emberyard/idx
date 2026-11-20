@@ -1,36 +1,23 @@
 {
   "composer/AttachmentStrip.tsx": {
-    "raw-button": 2,
-    "title-on-control": 1
+    "raw-button": 2
   },
   "composer/ChatOptionsPickers.tsx": {
-    "kit-override": 1,
-    "title-on-control": 1
+    "kit-override": 1
   },
   "composer/ChatSettings.tsx": {
     "kit-override": 1,
-    "raw-button": 3,
-    "title-on-control": 1
+    "raw-button": 3
   },
   "composer/ComposerMenu.tsx": {
     "raw-button": 1
   },
   "composer/ContextRing.tsx": {
-    "raw-button": 1,
-    "title-on-control": 1
+    "raw-button": 1
   },
   "composer/DimmedChip.tsx": {
     "kit-override": 1,
     "raw-button": 1
-  },
-  "composer/NextStepChips.tsx": {
-    "title-on-control": 1
-  },
-  "composer/Pickers.tsx": {
-    "title-on-control": 3
-  },
-  "composer/SendChoice.tsx": {
-    "title-on-control": 3
   },
   "composer/ShellFirstUse.tsx": {
     "hand-dialog": 1

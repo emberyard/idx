@@ -46,5 +46,12 @@
       "raw-textarea"
     ],
     "reason": "the message-box editor textarea: key handling and the send keys belong to it"
+  },
+  {
+    "path": "usage/SidebarUsage.tsx",
+    "rules": [
+      "raw-button"
+    ],
+    "reason": "The sidebar footer's usage preview is a two-line meter (mark, account, percent, bar) that anchors the usage popover; a Button's fixed height and centring do not fit it."
   }
 ]

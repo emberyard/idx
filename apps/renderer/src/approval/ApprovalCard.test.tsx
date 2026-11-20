@@ -438,7 +438,8 @@ describe('the row form', () => {
     expect(line?.className).toContain('grid-cols-[minmax(0,1fr)_auto]');
     expect(line).toContainElement(screen.getByTestId('approval-command'));
     expect(line?.querySelector('[data-testid="approval-actions"]')?.parentElement?.parentElement?.className).toContain('justify-self-end');
-    expect(tid('approval-command')).toHaveAttribute('title', long);
+    expect(tid('approval-command')).toHaveAttribute('aria-description', long);
+    expect(tid('approval-command')).not.toHaveAttribute('title');
     expect(tid('approval-command')).toHaveTextContent(/^pnpm run very-long-argument.*very-long-argument\s*$/);
     mouse(tid('approval-show-all'));
     expect(tid('approval-command')).toHaveAttribute('data-clamped', 'false');
@@ -529,7 +530,8 @@ describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
     expect(card.querySelector('[data-step-tag]')).toBeNull();
     expect(maybe('approval-high-note')).toBeNull();
     expect(tid('approval-risk').className).toMatch(/text-danger-text/);
-    expect(tid('approval-risk').getAttribute('title')).toContain(APPROVAL_FLOW.copy.highNote);
+    expect(tid('approval-risk').getAttribute('aria-description')).toContain(APPROVAL_FLOW.copy.highNote);
+    expect(tid('approval-risk')).not.toHaveAttribute('title');
     expect(tid('approval-review')).toHaveAttribute('data-variant', 'primary');
     expect(tid('approval-deny')).toHaveAttribute('data-variant', 'secondary');
     expect(tid('approval-review').querySelector('kbd')).toHaveTextContent('1');

@@ -196,7 +196,7 @@ try {
   // IDX-330 (c): new chats start in the mode last used, per project; Bypass is shown, never silent, and never leaks to a project that did not confirm it.
   const gamma = await mk('gamma');
   const delta = await mk('delta');
-  const modeChip = () => M.eval(`(() => { const b = document.querySelector('button[data-picker="mode"]'); return b ? { label: b.getAttribute('aria-label'), title: b.getAttribute('title') || '' } : null; })()`);
+  const modeChip = () => M.eval(`(() => { const b = document.querySelector('button[data-picker="mode"]'); return b ? { label: b.getAttribute('aria-label'), title: b.getAttribute('aria-description') || b.getAttribute('title') || '' } : null; })()`);
   await until('gamma in sidebar', listed('gamma', gamma.id), 10000);
   check('gamma: a new chat opens a draft', (await newChatIn(gamma.id)) && (await until('gamma draft', async () => (await surface()) === 'chat' && (await modeChip()) !== null, 8000).catch(() => false)) === true);
   const firstLabel = (await modeChip())?.label;

@@ -106,7 +106,8 @@ describe('composer menus', () => {
     expect(profile).toHaveAccessibleName(/Personal/);
     expect(profile).toHaveAttribute('data-locked', 'true');
     expect(profile).toBeEnabled();
-    expect(profile.getAttribute('title')).toContain('Open the menu to move this chat');
+    expect(profile.getAttribute('aria-description')).toContain('Open the menu to move this chat');
+    expect(profile).not.toHaveAttribute('title');
   });
   it('before the first send the profile chip shows its name and can change', async () => {
     renderWithIdx(<Composer />, { client: host(), state: { ...state(), activeSessionByProject: {} } });

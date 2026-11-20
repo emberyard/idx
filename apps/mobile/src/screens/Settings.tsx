@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
-import type { Connection } from '@idx/phone-core';
+import { usageView, type Connection } from '@idx/phone-core';
 import { PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
@@ -9,7 +9,7 @@ import { APP_VERSION } from '../appInfo';
 import { back, go, useApp } from '../store';
 import { HAIRLINE, HIT, setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { Bar, Group, Screen, SectionTitle } from '../ui';
-import { Row, SwitchRow, T } from '../kit';
+import { Icon, Row, Segmented, SwitchRow, T } from '../kit';
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { setSendStraightAway, useSendStraightAway } from '../chat/voice';
 
@@ -56,6 +56,10 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const alertNote = alertError ? NS.alertsSaveFailed : alerts && !alerts.subscribed ? NS.alertsNotHereNote : alerts?.subscribed ? S.alertsFootnote : state === 'online' ? '' : NS.alertsOffline;
   const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : state === 'unpaired' ? S.notPaired : S.offline;
   const tone = state === 'online' ? 'ok' : state === 'connecting' ? 'wait' : 'bad';
+  // The busiest window, as the one number on the Usage row ("81% · Weekly").
+  const usage = useApp((x) => x.usage);
+  const top = usageView(usage).flatMap((a) => a.windows).filter((w) => w.percent !== null).sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0))[0];
+  const glance = top ? `${top.percent}% · ${top.label}` : null;
   const remove = () => {
     Alert.alert(S.removeMac, C.revokeConfirm, [
       { text: C.keep, style: 'cancel' },
@@ -67,19 +71,29 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
       <Bar title={S.title} onBack={back} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: SPACE.xxl }}>
         <SectionTitle plain title={S.macs} />
+        {/* IDX-1256 round 2: the Mac is one card: its name first, then whether it is reachable and which IDX it runs. */}
         <Group testID="settings-mac">
-          <Fact label={S.mac} value={host?.label ?? S.unknownValue} testID="mac-name" first />
-          <Fact label={S.status} value={status} testID="mac-status" tone={tone} />
-          <Fact label={S.version} value={compat?.hostVersion ?? (state === 'online' ? NS.loading : S.unknownValue)} testID="mac-version" />
+          <Row variant="setting" first testID="settings-mac-card" accessibilityLabel={`${host?.label ?? S.unknownValue}, ${status}`}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.md }}>
+              <View style={{ width: HIT, height: HIT, borderRadius: HIT / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: c.muted }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <Icon name="desktop" color={c.foreground} size={SPACE.xl} />
+              </View>
+              <View style={{ flex: 1, gap: SPACE.xs / 2 }}>
+                <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={1} testID="mac-name">{host?.label ?? S.unknownValue}</T>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm }}>
+                  <View style={{ width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs, backgroundColor: tone === 'ok' ? c.ok : tone === 'bad' ? c.danger : c.attn }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+                  <T style={[TYPE.subhead, { color: tone === 'bad' ? c['danger-text'] : c['muted-foreground'] }]} testID="mac-status">{status}</T>
+                  <T style={[TYPE.subhead, { color: c['subtle-foreground'] }]} testID="mac-version">{`· ${compat?.hostVersion ?? (state === 'online' ? NS.loading : S.unknownValue)}`}</T>
+                </View>
+              </View>
+            </View>
+          </Row>
         </Group>
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{NS.oneMac}</T>
         <SectionTitle plain title={S.appearance} />
-        <Group testID="settings-appearance">
-          {THEMES.map((name, i) => (
-            <Row key={name} variant="selectable" role="radio" first={i === 0} selected={theme === name} title={NS.themes[name]} accessibilityLabel={NS.themes[name]}
-              accessibilityHint={name === 'system' ? 'Follows this iPhone.' : 'Pins this look on this iPhone.'} onPress={() => setThemeChoice(name)} testID={`theme-${name}`} />
-          ))}
-        </Group>
+        <View style={{ marginHorizontal: SPACE.lg }} testID="settings-appearance">
+          <Segmented value={theme} options={THEMES.map((name) => ({ id: name, label: NS.themes[name] }))} onChange={(v) => setThemeChoice(v)} testID="theme" />
+        </View>
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]} testID="appearance-note">
           {theme === 'system' ? NS.followsPhone(NS.themes[look]) : NS.stays(NS.themes[look])}
         </T>
@@ -101,10 +115,12 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         <Group>
           <SwitchRow first label={VOICE_NOTES.copy.sendStraightAway} hint={VOICE_NOTES.copy.sendStraightAwayHint} value={voiceSend} onChange={setSendStraightAway} testID="voice-send" />
         </Group>
-        <SectionTitle plain title={PHONE_USAGE.copy.title} />
-        <Group>
-          <Row variant="setting" first title={PHONE_USAGE.copy.title} onPress={() => go({ name: 'usage' })} testID="settings-usage" accessibilityLabel={PHONE_USAGE.copy.title} />
-        </Group>
+        <View style={{ marginTop: SPACE.xl }}>
+          <Group>
+            <Row variant="nav" first title={PHONE_USAGE.copy.title} accessory={glance ? <T style={[TYPE.body, TYPE.num, { color: c['muted-foreground'] }]}>{glance}</T> : undefined}
+              onPress={() => go({ name: 'usage' })} testID="settings-usage" accessibilityLabel={glance ? `${PHONE_USAGE.copy.title}, ${glance}` : PHONE_USAGE.copy.title} />
+          </Group>
+        </View>
         <SectionTitle plain title={NS.about} />
         <Group>
           <Fact label={S.appVersion} value={APP_VERSION} testID="app-version" first />
@@ -121,7 +137,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
 }
 
 const STACK_SCALE = 1.3;
-const foot = { marginHorizontal: SPACE.lg + SPACE.lg, marginTop: SPACE.sm };
+const foot = { marginHorizontal: SPACE.lg, marginTop: SPACE.sm };
 
 /** Label and value side by side; under each other once large text would squeeze them (the value then reads in full). */
 function Fact({ label, value, testID, first, small, tone }: { label: string; value: string; testID: string; first?: boolean; small?: boolean; tone?: 'ok' | 'wait' | 'bad' }) {
