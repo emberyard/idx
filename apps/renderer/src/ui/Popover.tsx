@@ -74,7 +74,7 @@ export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom',
         data-kit="popover" data-variant="anchored" data-side={pos?.side} data-fade={fade === 'none' ? undefined : fade} data-closing={closing || undefined} aria-hidden={closing || undefined}
         onScroll={onScroll}
         style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `${pos.maxWidth}px` : undefined, minWidth: anchorWidth, visibility: pos ? 'visible' : 'hidden' }}
-        className={cn('app-no-drag edge-fade-y fixed z-50 min-w-menu-min animate-popup-in overscroll-contain overflow-y-auto rounded-lg border border-border bg-popover text-foreground shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', className)}
+        className={cn('app-no-drag edge-fade-y fixed z-50 min-w-menu-min animate-popup-in overscroll-contain overflow-y-auto rounded-lg border border-border dark:border-border/60 bg-popover text-foreground shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', className)}
       >
         {children}
       </div>
