@@ -56,7 +56,7 @@ describe('Follow mode in the transcript (IDX-400)', () => {
   it('follows while a turn works even when a snapshot says Off', () => {
     setLab('off');
     renderWithIdx(<Transcript sessionId="s1" />, { state: state('working', running()) });
-    expect(screen.getByRole('button', { name: /^Working/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: /^\d+ steps?/ }).getAttribute('aria-expanded')).toBe('true');
     expect(steps().at(-1)).toBe('Read:true');
   });
   it('On while working: the block opens, only the newest step is open, a failed one stays open', () => {
@@ -95,6 +95,6 @@ describe('Follow mode in the transcript (IDX-400)', () => {
   it('Limited to other projects still follows here', () => {
     setLab('limited', ['other']);
     renderWithIdx(<Transcript sessionId="s1" />, { state: state('working', running()) });
-    expect(screen.getByRole('button', { name: /^Working/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: /^\d+ steps?/ }).getAttribute('aria-expanded')).toBe('true');
   });
 });

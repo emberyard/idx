@@ -65,6 +65,14 @@ export function asksOf(session: Pick<Session, 'preview' | 'titleFull'>, messages
   return out;
 }
 
+/** A row's title when it is "first → latest": the joiner already says the first ask goes on, so the first part's own cut mark is dropped (the box adds the one "…" when it clips). */
+export function withoutInnerCutMark(title: string): string {
+  const j = CHAT_IDENTITY.joiner;
+  const at = title.indexOf(j);
+  if (at <= 0) return title;
+  return `${title.slice(0, at).replace(/\s*(?:\u2026|\.{3})$/u, '')}${title.slice(at)}`;
+}
+
 /** The about line: the first ask alone, or "first → latest" when the chat moved on; '' when there is nothing to say. */
 export function aboutLine(session: Pick<Session, 'preview' | 'titleFull'>, messages: readonly Message[] | undefined, max: number): string {
   const asks = asksOf(session, messages);

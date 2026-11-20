@@ -8527,8 +8527,10 @@ export const CLI_FEATURES = {
   contextNotReportedHelp: (cli: string): string => `${cli} does not tell the app how full its context is.`,
   contextLabel: 'Context',
   /** IDX-632 (H4): the context panel's name, and its chat menu row (the header chip shows only from the warn level up). */
-  contextPanel: 'Context window',
-  contextMenu: 'Context window\u2026',
+  contextPanel: 'Memory',
+  contextMenu: 'Memory\u2026',
+  /** The panel's one sentence: how full the chat's memory is, with no token counts. */
+  memoryFull: (pct: number): string => `Memory ${pct}% full`,
   contextWaiting: 'Shown after the first reply.',
   /** Claude-only controls on another CLI: one line each, the CLI's name in front. */
   claudeOnlyReason: {
@@ -11970,6 +11972,9 @@ export const WORK_ROW = {
   thought: 'Thought',
   failed: (n: number): string => `${n} failed`,
   retried: (n: number): string => `${n} retried`,
+  /** A live run shows this many newest steps; the rest sit behind one row. */
+  liveTail: 6,
+  earlierSteps: (n: number): string => `Show ${n} earlier ${n === 1 ? 'step' : 'steps'}`,
 } as const;
 
 export const DETAILS = {
