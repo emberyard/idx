@@ -59,7 +59,7 @@ describe('IDX-670 new look: palette rules', () => {
     expect(bg('balanced')).toBeLessThan(bg('light'));
   });
   it('IDX-1191 gap B: Balanced composer placeholder is lifted so it clears 4.5 on the lighter slab', () => {
-    expect(colorsV2.balanced['composer-placeholder']).toBe('oklch(0.75 0.011 85)');
+    expect(colorsV2.balanced['composer-placeholder']).toBe('oklch(0.78 0.011 85)'); // IDX-1259: the slab lifted to .386 (IDX-1194)
   });
   it('type: nothing under 12 px', () => {
     for (const [k, v] of Object.entries({ ...text, ...textV2 })) {
