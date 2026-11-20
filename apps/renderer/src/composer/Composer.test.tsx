@@ -128,7 +128,7 @@ describe('Composer', () => {
     expect(send.className).not.toContain('disabled:opacity-100');
     expect(send.className).not.toContain('!');
   });
-  it('IDX-1177 C2 / ticket 1259: Send and Stop are the same round 32 slot, the last in the toolbar; Stop is a round primary with a 10px square', async () => {
+  it('IDX-1177 C2 / ticket 1259: Send and Stop are the same round 32 slot, the last in the toolbar; Stop is a neutral raised round button (IDX-1259: Send is the one accent) with a 10px square', async () => {
     const idle = renderWithIdx(<Composer />, { state: state('idle') });
     const slot = () => document.querySelector('.composer-surface [data-actions]')!.querySelectorAll('button').item(0) as HTMLElement;
     expect(slot()).toBe(screen.getByTestId('composer-send'));
@@ -137,7 +137,9 @@ describe('Composer', () => {
     idle.unmount();
     renderWithIdx(<Composer />, { state: state('working') });
     expect(slot()).toHaveAttribute('data-stop');
-    expect(slot()).toHaveClass('size-control', 'rounded-full', 'bg-accent-solid', 'text-accent-on');
+    expect(slot()).toHaveClass('size-control', 'rounded-full', 'bg-popover', 'border', 'text-foreground');
+    expect(slot()).toHaveAttribute('data-variant', 'secondary');
+    expect(slot()).not.toHaveClass('bg-accent-solid');
     expect(Number.parseFloat(size['control-sm'])).toBeGreaterThanOrEqual(28);
     expect(slot()).toHaveAccessibleName(COMPOSER.stop);
     const glyph = slot().querySelector('[data-stop-glyph]');
@@ -170,7 +172,7 @@ describe('Composer', () => {
     expect(names.at(-1)).toBe('Stop');
     expect(names.at(-2)).toBe('Send');
     expect(buttons.at(-1)).toHaveAttribute('data-stop');
-    expect(buttons.at(-1)).toHaveClass('bg-accent-solid');
+    expect(buttons.at(-1)).toHaveAttribute('data-variant', 'secondary');
     const send = buttons.find((b) => b.getAttribute('aria-label') === 'Send');
     const sendNow = buttons.find((b) => b.getAttribute('aria-label') === SENDING.names.sendNow);
     expect(send).toHaveAttribute('data-variant', 'ghost');

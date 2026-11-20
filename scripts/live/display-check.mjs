@@ -456,6 +456,7 @@ try {
             a2.small += smallN > 0 ? 1 : 0; a2.targets += tgt > 0 ? 1 : 0; a2.low += low > 0 ? 1 : 0; a2.clipped += m.clipped.length ? 1 : 0; a2.page += m.page ? 1 : 0; a2.menus += bad; a2.layout += layout.length ? 1 : 0;
             const ok = smallN === 0 && tgt === 0 && low === 0 && m.clipped.length === 0 && !m.page && bad === 0 && layout.length === 0;
             const matrixCheck = STRICT ? check : (name, good, detail) => { if (good) check(name, good, detail); else log('WARN', name, JSON.stringify(detail ?? '').slice(0, 300)); };
+            if (process.env.IDX_DEBUG_HEADER && !ok) log('HEADER ' + await M.eval(`JSON.stringify([...document.querySelectorAll('header[role=banner] *')].filter((e) => e.children.length < 4 || e.dataset.testid).map((e) => { const r = e.getBoundingClientRect(); return [e.tagName, e.dataset.testid || e.getAttribute('aria-label') || (e.className && String(e.className).slice(0, 50)), Math.round(r.left), Math.round(r.width), (e.innerText || '').slice(0, 20)]; }).filter((x) => x[3] > 0).slice(0, 80))`));
             matrixCheck(`${id} ${screen}: text >= ${MIN_TEXT_PX}px, targets >= ${MIN_TARGET_PX}px, contrast, no clipping, layout audit, menus anchored`, ok, ok ? undefined : { smallChars: smallN, targets: tgt, ...(tgt ? { targetNames: Object.entries(m.targets).slice(0, 3).map(([k, v]) => `${k} ${v.size}`) } : {}), lowContrastChars: low, clipped: m.clipped.slice(0, 2), page: m.page, menus: bad, layout: layout.slice(0, 3) });
             if (opt?.card) matrixCheck(`${id} ${screen}: a real approval card is on screen`, await cardUp());
           }
@@ -506,6 +507,7 @@ try {
   if (flag('--matrix-only') || SHARD_I === 1) throw MATRIX_ONLY;
 
   step('shortcut tip toast');
+  const TIP_SEL = '[data-hint-slot] [role=status], [data-hint-slot] [data-toast]';
   // Shortcut-tip toast (IDX-218): a tip must never cover the composer's Send / Attach row, in short windows too.
   if (OTHER_SECTIONS) {
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
@@ -540,10 +542,16 @@ try {
       for (let i = 0; i < 8; i++) {
         await M.eval(`(() => { const b = [...document.querySelectorAll('button[aria-label="Toggle sidebar"], button[aria-label="Open sidebar"]')].find((e) => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; }); b?.click(); })()`);
         await sleep(500);
-        if (await M.eval(`!!document.querySelector('[data-toast-region="bottom"] [role=status], [data-toast-region="top"] [role=status]')`)) break;
+        if (await M.eval(`!!document.querySelector(${JSON.stringify(TIP_SEL)})`)) break;
+      }
+      // IDX-1207 (#1141/#1143): a shortcut tip is passive: it sits in the sidebar's footer slot (data-hint-slot), never over the chat. With
+      // the sidebar hidden it is not drawn (it still counts), so the sidebar is brought back once to read it.
+      if (!(await M.eval(`!!document.querySelector(${JSON.stringify(TIP_SEL)})`))) {
+        await M.eval(`(() => { const b = [...document.querySelectorAll('button[aria-label="Toggle sidebar"], button[aria-label="Open sidebar"]')].find((e) => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; }); b?.click(); })()`);
+        await until('tip in the sidebar', () => M.eval(`!!document.querySelector(${JSON.stringify(TIP_SEL)})`), 3000).catch(() => null);
       }
       const r = await M.eval(`(() => {
-        const t = document.querySelector('[data-toast-region="bottom"] [role=status], [data-toast-region="top"] [role=status]'); if (!t) return { shown: false };
+        const t = document.querySelector(${JSON.stringify(TIP_SEL)}); if (!t) return { shown: false };
         const b = t.getBoundingClientRect(); const hit = [];
         for (const e of document.querySelectorAll('[data-testid=composer-slot] :is(button, textarea, input, [role=tab], [contenteditable=true])')) {
           if (t.contains(e)) continue; const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
@@ -551,10 +559,10 @@ try {
           const ow = Math.min(b.right, r.right) - Math.max(b.left, r.left); const oh = Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top);
           if (ow > 1 && oh > 1) hit.push((e.getAttribute('aria-label') || e.innerText || e.tagName).trim().slice(0, 24));
         }
-        return { shown: true, text: t.textContent.slice(0, 60), covers: hit, inside: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight };
+        return { shown: true, inSidebar: !!t.closest('[data-hint-slot]'), text: t.textContent.slice(0, 60), covers: hit, inside: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight };
       })()`);
       if (flag('--shots') || !r.shown || r.covers?.length) { const sc = await M.send('Page.captureScreenshot', { format: 'png' }).catch(() => null); if (sc) writeFileSync(join(OUT, `tip-${w}x${h}.png`), Buffer.from(sc.data, 'base64')); }
-      check(`tip toast ${w}x${h}: shown, inside the window, covers no composer control (Send, Attach, pickers, the text field)`, r.shown && r.inside && r.covers.length === 0, r);
+      check(`tip ${w}x${h}: shown in the sidebar's tip slot, inside the window, covers no composer control (Send, Attach, pickers, the text field)`, r.shown && r.inSidebar && r.inside && r.covers.length === 0, r);
       await key('Escape'); await M.eval(`document.querySelector('button[aria-label="Toggle sidebar"]')?.click()`); await sleep(400);
     }
     await reset();
@@ -957,9 +965,10 @@ try {
     check('width memory: the project\'s width survives a reload (Wide)', (await btnState()) === 'wide', { state: await btnState(), prefs: await prefsNow() });
     // window override: Only this window beats the project; Use the Settings default clears both
     await pick('Only this window');
-    await pick('Narrow');
+    // IDX-1207 (#1141): Narrow and Medium became Standard.
+    await pick(CHAT_WIDTH.labels.standard);
     pf = await prefsNow();
-    check('width window: "Only this window" keeps the pick in this window; the project keeps its own', Object.values(pf.byWindow).join() === 'narrow' && pf.byProject[main.id] === 'wide' && (await btnState()) === 'narrow', pf);
+    check('width window: "Only this window" keeps the pick in this window; the project keeps its own', Object.values(pf.byWindow).join() === 'standard' && pf.byProject[main.id] === 'wide' && (await btnState()) === 'standard', pf);
     await pick('Use the Settings default');
     pf = await prefsNow();
     check('width window: "Use the Settings default" clears the window and project picks', Object.keys(pf.byWindow).length === 0 && !pf.byProject[main.id] && (await btnState()) === 'auto', pf);

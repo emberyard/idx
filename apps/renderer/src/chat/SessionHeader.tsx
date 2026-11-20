@@ -176,6 +176,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // with no bar keep the row where it was.
   const slotEl = useHeaderSlot((s) => s.el);
   const navEl = useHeaderSlot((s) => s.navEl);
+  const moreEl = useHeaderSlot((s) => s.moreEl);
   const inBar = !embedded && !multi && slotEl !== null;
   // ticket 737 (Simpler layout): the Chat header switch is gone; the header always shows (the stored value is kept for the old layout).
   const simplerHeader = useSimpler();
@@ -392,6 +393,13 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       : `This chat so far: ${formatTokens(usage.totalTokens)} tokens processed across all replies (this agent reports no cost estimate). Each reply re-sends the conversation, so this grows much faster than the context.`
     : '';
 
+  // ticket 1259: in the bar the ⋯ menu draws at the far end, after the panel buttons (TopBar's more slot).
+  const moreSpan = (
+    <span ref={moreRef} className="inline-flex shrink-0">
+      <DropdownMenu label="Chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && inBar) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
+        trigger={(p) => <IconButton {...p} label="More chat actions" size="sm" variant="quiet" className={noDrag}><Ellipsis /></IconButton>} />
+    </span>
+  );
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
@@ -446,8 +454,9 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       ) : null}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
       {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}
-      {inBar && toggle.state === 'hidden' ? <span aria-hidden data-testid="chat-cli-slot" className="inline-flex size-control-sm shrink-0" /> : null}
-      {toggle.state !== 'hidden' ? (
+      {/* ticket 1259 (header): in the bar the switch shows only while the chat is shown as its terminal (the way back, ⌘⇧.).
+          Showing it as a terminal is ⋯ ▸ More ▸ Show terminal (chatActions `showTerminal`), so the bar's right zone is the panels and ⋯. */}
+      {toggle.state !== 'hidden' && (!inBar || chatTerm) ? (
         inBar ? (
           <Tooltip label={terminalHold && !chatTerm ? terminalHold : chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} side="bottom">
             <span className="inline-flex shrink-0" data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined}>
@@ -477,10 +486,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       </span>
       {/* ticket 632 (H7): no width button here: ⌃⌘W and the chat menu's Chat width set it (a hidden header puts the button in the composer). */}
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
-      <span ref={moreRef} className="inline-flex shrink-0">
-        <DropdownMenu label="Chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && inBar) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
-          trigger={(p) => <IconButton {...p} label="More chat actions" size="sm" variant="quiet" className={noDrag}><Ellipsis /></IconButton>} />
-      </span>
+      {inBar && moreEl ? createPortal(moreSpan, moreEl) : moreSpan}
       {rules && rules.channel !== 'none' && rulesOpen ? <RulesDialog rules={rules} open onOpenChange={setRulesOpen} /> : null}
       {/* Far end, away from the chat menu: closing a column never touches the chat (it keeps running). */}
       {multi && scope ? <CloseColumn column={scope.column} className="ml-1" /> : null}

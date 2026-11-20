@@ -564,13 +564,13 @@ describe('the Inbox is the one landing place', () => {
     } finally { clearSignal('q1'); clearSignal('q2'); }
   });
 
-  it('R2-27: the project is not repeated on cards when one project waits, and only the first card has the filled Allow', async () => {
+  it('R2-27: the project is not repeated on cards when one project waits, and every card has the filled Allow (IDX-1259)', async () => {
     seed({ sessions: [waiting('a', 5), waiting('b', 4)], permissions: [ask('a', 5), ask('b', 4)], attention: [item('a', 5), item('b', 4)] });
     const [a, b] = screen.getAllByTestId('inbox-row');
     expect(within(a!).getByTestId('approval-row-head')).not.toHaveTextContent('idx');
     expect(within(a!).getByTestId('approval-allow').getAttribute('data-variant')).toBe('primary');
-    expect(within(b!).getByTestId('approval-allow').getAttribute('data-variant')).toBe('secondary');
-    expect(document.querySelectorAll('[data-testid="approval-allow"][data-variant="primary"]')).toHaveLength(1);
+    expect(within(b!).getByTestId('approval-allow').getAttribute('data-variant')).toBe('primary');
+    expect(document.querySelectorAll('[data-testid="approval-allow"][data-variant="primary"]')).toHaveLength(2);
   });
 
   it('R2-27: Deny with a note is not drawn at rest (it shows on hover or keyboard focus) but is still one press away', async () => {
