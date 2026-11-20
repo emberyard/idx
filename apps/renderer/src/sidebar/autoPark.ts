@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Session } from '../host/rpc';
 import { useClient, useIdx } from '../store/context';
 import { isSimpler, labs, useLab } from '../store/labs';
-import { putAwayMany } from '../store/putAway';
+import { archiveMany } from '../store/putAway';
 import type { HostClient } from '../host/rpc';
 import { waitingChats } from '../store/needsYou';
 import { usePrefs } from '../theme/prefs';
@@ -139,19 +139,9 @@ function parkNow(ids: readonly string[], client: Pick<HostClient, 'call'>): void
   const fresh = ids.filter((id) => parked[id] === undefined);
   if (fresh.length === 0) return;
   const at = Date.now();
-  // ticket 737 (Simpler layout): the same rule puts the chats away (until they reply); the stamps still keep a chat you brought back from going again.
-  if (isSimpler()) {
-    const nextStamps = { ...autoParkStamps };
-    for (const id of fresh) nextStamps[id] = at;
-    update({ autoParkStamps: nextStamps });
-    void putAwayMany(client, fresh, PUT_AWAY.copy.autoPutAway(fresh.length));
-    return;
-  }
-  const before = parked;
-  const nextParked = { ...parked };
+  // Archive is the one way out of view: the rule archives the chats; the stamps still keep a chat you restored from going again.
   const nextStamps = { ...autoParkStamps };
-  for (const id of fresh) { nextParked[id] = at; nextStamps[id] = at; }
-  update({ parked: nextParked, autoParkStamps: nextStamps });
-  // Only the window that parked them says so (another window finds nothing new to park), so there is one toast.
-  toast({ title: AUTO_PARK.copy.parked(fresh.length), action: { label: AUTO_PARK.copy.undo, onClick: () => usePrefs.getState().update({ parked: before }) } });
+  for (const id of fresh) nextStamps[id] = at;
+  update({ autoParkStamps: nextStamps });
+  void archiveMany(client, fresh, PUT_AWAY.copy.autoPutAway(fresh.length));
 }

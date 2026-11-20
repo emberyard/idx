@@ -33,7 +33,7 @@ import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { useAutoUnpark } from './park';
 import { useSimpler } from '../store/labs';
-import { usePutAwayMigration } from '../store/putAway';
+import { usePutAwayArchiveMigration } from '../store/putAway';
 import { sectionOrder, sidebarItem, useItemShown } from './layout';
 import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
@@ -89,7 +89,7 @@ export function Sidebar() {
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
   const onActivity = useIdx((s) => s.view === 'activity');
-  const onInbox = useIdx((s) => s.view === 'home' || s.view === 'cockpit'); // ticket 1163: the Board's route lands on the Inbox
+  const onInbox = useIdx((s) => s.view === 'home');
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   // ticket 737 (Simpler layout): no Your turn filter; its stored switch is kept. (ticket 1163: the Watch list is gone; a stored 'watch' switch is ignored.)
   const simpler = useSimpler();
@@ -114,7 +114,7 @@ export function Sidebar() {
   // ticket 617: a parked chat that waits on you or starts working is back in its list for good.
   useAutoUnpark();
   // ticket 737: parked chats and come-back reminders are copied into Put away once (the old flags are kept).
-  usePutAwayMigration();
+  usePutAwayArchiveMigration();
   // Every project's chats (status dots, counts, expansion): one cross-project list, shared with Home.
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (

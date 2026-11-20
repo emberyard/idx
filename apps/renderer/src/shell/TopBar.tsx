@@ -1,4 +1,4 @@
-import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, shortcutInfo, TOP_BAR } from '#config';
+import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, TOP_BAR } from '#config';
 import { attentionBadge } from '@idx/protocol/chat-facts';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -8,7 +8,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { focusedProjectId, isQuickChat, projectLabel, selectPanelOpen } from '../store/selectors';
-import { Button, DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
 import { useKeepAwake } from './KeepAwakeNote';
@@ -24,12 +24,20 @@ import { useWindowMenuEntries } from './WindowControls';
  */
 export function SidebarToggle() {
   const actions = useActions();
-  const { wide, overlayOpen, setOverlayOpen } = useShell();
+  const { wide, rail, overlayOpen, setOverlayOpen } = useShell();
+  // Needs you has one home: the sidebar (or its rail). While neither is on screen, this button stands in for it with the count.
+  const docked = useIdx((s) => wide && s.sidebarOpen);
+  const items = useNeedsYouList();
+  const badge = attentionBadge(items.length, items.filter((i) => i.waiting.cause === 'error').length);
+  const n = docked || rail ? 0 : badge.count;
+  const label = n > 0 ? `${TOP_BAR.copy.toggleSidebar}. ${badge.title}` : TOP_BAR.copy.toggleSidebar;
   return (
-    <Tooltip label="Toggle sidebar" keys={keysFor('sidebar.toggle')}>
-      <IconButton label="Toggle sidebar" size="sm" variant="quiet" className="app-no-drag"
+    <Tooltip label={label} keys={keysFor('sidebar.toggle')}>
+      <IconButton label={label} size="sm" variant="quiet" className="app-no-drag relative" data-badge-count={n}
         onClick={() => (wide ? actions.toggleSidebar() : setOverlayOpen(!overlayOpen))}>
         <PanelLeft />
+        {/* When every waiting item is a failure, the count reads as an error (red, with the alert glyph), not as a request. */}
+        {n > 0 ? <span data-testid="sidebar-toggle-badge" data-tone={badge.allFailed ? 'danger' : 'attn'} aria-hidden className={`pointer-events-none absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center gap-0.5 rounded-full border px-1 text-2xs tabular-nums ${badge.allFailed ? 'border-danger-text/40 bg-danger-surface text-danger-text' : 'border-attn-text/40 bg-attn-surface text-attn-text'}`}>{badge.allFailed ? <CircleAlert aria-hidden className="size-icon-status" /> : null}{n}</span> : null}
       </IconButton>
     </Tooltip>
   );
@@ -90,7 +98,6 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   useEffect(() => { setScrolled(false); }, [view, focusedId]);
 
   const buildEntries = (): MenuEntry[] => [
-    ...(sidebarHere ? [] : [{ kind: 'item' as const, id: 'app-new-chat', label: ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : 'New chat', icon: MessageSquarePlus, keys: keysFor('chat.new'), onSelect: () => void actions.newChat() } satisfies MenuEntry]),
     { kind: 'item', id: 'app-search', label: TOP_BAR.copy.search, icon: Search, keys: keysFor('palette'), onSelect: () => actions.setPaletteOpen(true) },
     { kind: 'item', id: 'app-open-project', label: TOP_BAR.copy.openProject, icon: Plus, keys: keysFor('project.quickSwitch'), onSelect: () => actions.setPaletteOpen(true, 'projects') },
     ...(projectCount > 1 || tilesOn ? [{ kind: 'item', id: 'app-tiles', label: tilesOn ? TILES.copy.toggleBack : TILES.copy.toggle, icon: LayoutGrid,
@@ -125,8 +132,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       <UsageStrip place="topbar" />
       <LockToggle />
       {/* R3-27: search stays on ⌘K and in the page menu. A second icon in the bar pushed the header past 7 items. */}
-      {/* ticket 1163: how many chats need you, from the one Needs you list; hidden at 0; a click opens the Inbox. ticket 1183 (RM-23): only while the sidebar is hidden (its Inbox row carries the count). */}
-      {sidebarHere ? null : <NeedsYouCount />}
+      {/* Needs you lives in the sidebar group and the Inbox only; the Dock badge and the window title carry the count. */}
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
       {sidebarHere ? null : <span className="mx-1 flex"><UpdatePill compact={compact} /></span>}
       {claimed ? null : (
@@ -144,28 +150,3 @@ export function TopBar({ strip }: { strip: ReactNode }) {
     </header>
   );
 }
-
-/** ticket 1163: the header's Needs you count ("3 need you"), left of the More menu. Same list as the sidebar group and the palette section. */
-function NeedsYouCount() {
-  const actions = useActions();
-  const items = useNeedsYouList();
-  const failed = items.filter((i) => i.waiting.cause === 'error').length;
-  const badge = attentionBadge(items.length, failed);
-  if (badge.count === 0) return null;
-  const inbox = shortcutInfo('inbox.go');
-  return (
-    <Tooltip label={badge.title} keys={keysFor('inbox.go')}>
-      <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={badge.count} aria-label={`${badge.title}. ${inbox.label}`}
-        className={`app-no-drag mx-1 shrink-0 gap-1.5 ${badge.allFailed ? 'text-danger' : 'text-attn-text'}`} onClick={() => actions.openHome()}>
-        {badge.allFailed ? <CircleAlert aria-hidden data-glyph="error" className="size-icon-sm shrink-0" /> : <StatusGlyph kind="approval" label={NEEDS_YOU.label} />}
-        {failed > 0 && !badge.allFailed ? <span aria-hidden data-failed-dot className="size-1.5 shrink-0 rounded-full bg-error" /> : null}
-        <span className="inline-grid tabular-nums">
-          <span aria-hidden className="invisible col-start-1 row-start-1">{NEEDS_YOU.count(9)}</span>
-          <span key={badge.count} className="col-start-1 row-start-1 animate-fade-fast text-left">{badge.label}</span>
-        </span>
-      </Button>
-    </Tooltip>
-  );
-}
-
-

@@ -58,6 +58,9 @@ export type LabScene =
   | 'snooze'
   | 'question'
   | 'mcp'
+  | 'all-chats'
+  | 'all-chats-saved'
+  | 'sidebar-hidden'
   | 'claude-missing'
   | 'changes'
   | 'changes-one'
@@ -71,6 +74,7 @@ export type LabScene =
 
 const COMMAND = {
   'approval-safe': 'git status',
+  'sidebar-hidden': 'git status',
   'approval-caution': 'git push origin feat/resize',
   'approval-serious': 'rm -rf ~/Documents/archive ~/Desktop/export',
   /** ticket 1259: the Inbox row form of the same card. */
@@ -341,7 +345,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     'window.list': () => [{
       id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
       projectIds: sidebar ? ['p1', 'p2'] : ['p1'], activeProjectId: 'p1',
-      layout: { sidebarOpen: true, activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' }, rightPanel: 'closed', windowRole: 'detached', ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } : {}) },
+      layout: { sidebarOpen: scene !== 'sidebar-hidden', activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' }, rightPanel: 'closed', windowRole: 'detached', ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } : {}) },
     } as never],
     'session.list': () => sessions,
     'session.messages': () => ({ messages, pendingPermissions: permission ? [permission] : [] }),
@@ -377,9 +381,10 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     messagesLoad: { s1: { status: 'ready', error: null } },
     permissions: permission ? { s1: [permission] } : {},
     attention: sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [],
-    sidebarOpen: true,
-    view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
+    sidebarOpen: scene !== 'sidebar-hidden',
+    view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
+    projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
     rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
@@ -412,9 +417,10 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
         useInAppGuide.setState({ open: scene === 'guide' });
       } else {
         boot.store.setState({
-          view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
+          view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
           settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
-          activeProjectId: 'p1',
+          activeProjectId: scene === 'all-chats' || scene === 'all-chats-saved' ? null : 'p1',
+          projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
           rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
           ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
         });
