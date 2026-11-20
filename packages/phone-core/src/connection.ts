@@ -152,12 +152,13 @@ export class Connection {
     return 'reconnected';
   }
 
-  call<M extends MethodName>(method: M, params: MethodParams<M>): Promise<MethodResult<M>> {
+  /** `opts.timeoutMs` (IDX-1247): a call that is known to take long (the last piece of a voice note) waits longer than the default. */
+  call<M extends MethodName>(method: M, params: MethodParams<M>, opts?: { timeoutMs?: number }): Promise<MethodResult<M>> {
     if (!this.client || this.state !== 'online') return Promise.reject(new Error('offline'));
     // IDX-746: a method this Mac lacks is never sent; the screen gets a distinct "not supported" error, not a policy refusal.
     const missing = notSupported(this.compat, method);
     if (missing) return Promise.reject(missing);
-    return this.client.call(method, params);
+    return opts ? this.client.call(method, params, opts) : this.client.call(method, params);
   }
 
   on<E extends EventName>(event: E, handler: (payload: EventPayload<E>) => void): () => void {

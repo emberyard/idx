@@ -46,6 +46,13 @@ const row = (id: string) => within(screen.getByTestId('chat-settings-popover')).
 afterEach(() => { try { localStorage.clear(); } catch { /* none */ } });
 
 describe('ticket 504: Chat settings', () => {
+  it('the chip sits in the message box, so the panel hangs from it', async () => {
+    renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
+    const chip = await screen.findByTestId('chat-settings-chip');
+    expect(chip.closest('[data-composer-palette]')).toBeNull();
+    expect(chip.closest('[data-pickers]')).not.toBeNull();
+  });
+
   it('Claude chat: every setting is listed with its value, the CLI is fixed, the foot names what applies from the next reply', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
     await open(user);

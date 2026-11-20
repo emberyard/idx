@@ -1,0 +1,13 @@
+{
+  "headline": "The right panel has named tabs, a Reports tab of its own, and previews for pictures, video and sound.",
+  "new": [
+    "Reports is its own tab: the HTML reports an agent writes in the project, newest first. The Browser tab now shows web pages only.",
+    "Video and sound files play inside the Files tab, and a click on a picture shows it at actual size.",
+    "A file the panel cannot show says so and offers Open in default app, Show in Finder and Copy path. Nothing opens by itself."
+  ],
+  "fixed": [
+    "The panel's tabs are words (Changes, Files, Browser, Reports, Terminal), never a row of bare icons; tabs that do not fit go under More.",
+    "Details is now called Opened and shows only while something you opened from the chat is open.",
+    "A PDF no longer shows a blank frame; it gets the open-elsewhere card."
+  ]
+}

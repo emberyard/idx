@@ -24,11 +24,13 @@ export interface V2State {
   host: HostInfo | null;
   /** The paired Mac lists session.quickStart. Null until the Mac has answered. */
   quickStart: boolean | null;
+  /** IDX-1247: the paired Mac lists voice.transcribe (voice notes turned into text on the Mac). Null until the Mac has answered. */
+  voice: boolean | null;
   models: Record<string, { models: ModelInfo[]; loading: boolean } | undefined>;
   theme: ThemeChoice;
 }
 
-export const useV2 = create<V2State>(() => ({ on: false, checked: false, usage: null, usageAt: null, host: null, quickStart: null, models: {}, theme: readTheme() }));
+export const useV2 = create<V2State>(() => ({ on: false, checked: false, usage: null, usageAt: null, host: null, quickStart: null, voice: null, models: {}, theme: readTheme() }));
 
 export function readTheme(): ThemeChoice {
   try {
@@ -61,7 +63,8 @@ export async function loadV2(conn: Connection): Promise<void> {
   const version = hello ? hello.hostVersion : legacy ? legacy.version : null;
   const protocol = hello ? hello.protocol.current : legacy ? legacy.protocol : null;
   const quickStart = hello ? hello.methods.includes('session.quickStart') : version ? legacyFeatures(version).includes('quick.chat') : false;
-  useV2.setState({ quickStart, ...(version && protocol !== null ? { host: { version, protocol } } : {}) });
+  const voice = hello ? hello.methods.includes('voice.transcribe') : version ? legacyFeatures(version).includes('voice.notes') : false;
+  useV2.setState({ quickStart, voice, ...(version && protocol !== null ? { host: { version, protocol } } : {}) });
 }
 
 export async function loadUsage(conn: Connection): Promise<void> {
