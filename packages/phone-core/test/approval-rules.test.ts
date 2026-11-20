@@ -134,6 +134,9 @@ describe('commandCutByLayout (the card measures its own text)', () => {
     // 65 characters in three 21-character words: the character estimate says 2 lines, a narrow card needs 3 or more.
     expect(commandClippedOnCard(['a'.repeat(21), 'b'.repeat(21), 'c'.repeat(21)].join(' '), 36, 2)).toBe(false);
     expect(commandCutByLayout(3, 2)).toBe(true);
+  });
+});
+
 describe('why an answer failed', () => {
   it('only a reach problem is kept for Try again', async () => {
     const { answerFailure } = await import('../src/approval-rules.ts');
