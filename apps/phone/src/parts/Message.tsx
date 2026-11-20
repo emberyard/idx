@@ -128,8 +128,8 @@ export const MessageView = memo(function MessageView({ m, results, hideTools, de
     return (
       <>
         {note ? (
-          <Disclosure className="agent-note" data-testid="agent-note" summary={note.label}>
-            <Notice>{note.note}</Notice>
+          <Disclosure className="system-event" summaryTestId="agent-note" summary={<><Icon name="retry" /><span>{note.label}</span></>}>
+            <span data-testid="agent-note-detail">{note.note}</span>
           </Disclosure>
         ) : null}
         {text ? (
@@ -137,7 +137,7 @@ export const MessageView = memo(function MessageView({ m, results, hideTools, de
             {comments ? (
               <div className="review-bubble" data-testid="review-comments-bubble">
                 <span className="review-label">{comments.label}</span>
-                <ul>{comments.items.map((c) => <li key={c.id}><code>{commentRef(c)}</code><span>{c.text}</span></li>)}</ul>
+                <ul>{comments.items.map((c) => <li key={c.id}><code>{commentRef(c)}</code><span className="review-text">{c.text}</span></li>)}</ul>
                 <Disclosure className="fold" summary={PHONE_WEB.copy.changes.showFullMessage}><RichText text={text} /></Disclosure>
               </div>
             ) : <RichText text={text} />}

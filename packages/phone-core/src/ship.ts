@@ -11,7 +11,7 @@ import type { ChatResult, Message, PrCheck, PrInfo } from '@idx/protocol/schemas
 
 const C = REVIEW.copy;
 
-export type PrGlyph = 'pending' | 'pass' | 'fail';
+export type PrGlyph = 'pending' | 'pass' | 'fail' | 'merged';
 export type PrKind = 'pending' | 'passing' | 'failing' | 'none' | 'merged' | 'closed';
 
 export interface PhoneShip {
@@ -37,7 +37,7 @@ const failingNames = (checks: readonly PrCheck[]): string[] => checks.filter((c)
  */
 export function phoneShip(pr: PrInfo, checks: readonly PrCheck[]): PhoneShip {
   const base = { number: pr.number, url: pr.url, failing: [] as readonly string[], canSendFailure: false };
-  if (pr.state === 'MERGED') return { ...base, kind: 'merged', text: C.card.prMerged(pr.number), glyph: null, short: 'merged', hover: 'merged' };
+  if (pr.state === 'MERGED') return { ...base, kind: 'merged', text: C.card.prMerged(pr.number), glyph: 'merged', short: 'merged', hover: 'merged' };
   if (pr.state === 'CLOSED') return { ...base, kind: 'closed', text: C.card.prClosed(pr.number), glyph: null, short: 'closed', hover: 'closed' };
   const bad = failingNames(checks);
   const pending = checks.filter((c) => c.bucket === 'pending').length;
@@ -60,9 +60,9 @@ export function phoneShip(pr: PrInfo, checks: readonly PrCheck[]): PhoneShip {
   return { ...base, kind: 'none', glyph: null, short: C.chip.short.none, text: `PR #${pr.number} · ${C.chip.short.none}`, hover: C.chip.short.none };
 }
 
-/** The word under the ship row: the Mac does the rest. Not shown once the pull request is merged or closed. */
+/** A plain status when this chat has no pull request yet. Hidden once a PR exists (the card already says what happened to it). */
 export function fromTheMac(s: PhoneShip | null): string | null {
-  return s !== null && (s.kind === 'merged' || s.kind === 'closed') ? null : C.phone.fromTheMac;
+  return s === null ? C.phone.fromTheMac : null;
 }
 
 // ---- the card's head and rows ------------------------------------------------------------------------------------------------
