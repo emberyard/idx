@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
-import { allowPath, allowingRow, APPROVAL_TEST_IDS, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
+import { allowPath, allowingRow, answerFailure, friendlyRpc, APPROVAL_TEST_IDS, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { answeredElsewhere, answerWord, clearAnswerUnsent, markAnsweredElsewhere, markAnswerUnsent, resetUnsent, setUnsentListener, answerUnsent, forgetRequest } from '../unsent';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { usePhone } from '../store';
 import { requestDetail } from '../steps';
-import { Button, CardHead, Input, LinkButton, Notice, RiskChip, Sheet, SheetActions, SheetSub, Toast } from '../kit';
+import { Button, CardHead, IconButton, Input, Notice, RiskChip, Sheet, SheetActions, SheetSub, Toast } from '../kit';
+import { Icon } from './icons';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
+/** How long the Copy button shows its check mark. */
+const COPIED_MS = 1500;
 const C = PHONE_CHAT_V2.copy;
 const W = PHONE_WEB.copy.approval;
 /** A command longer than this folds to a few lines, with Show the whole command (a sheet always shows all of it). */
@@ -46,6 +50,22 @@ function bumpAllows(): void {
   allowVersion += 1;
   for (const listener of allowListeners) listener();
 }
+
+export { answerUnsent, answerWord, clearAnswerUnsent, markAnswerUnsent, answeredElsewhere } from '../unsent';
+setUnsentListener(bumpAllows);
+
+/**
+ * One place that settles a failed answer. The Mac did not get it: keep it for Try again. The Mac already has an answer: the card
+ * says so and can be dismissed. Any other refusal: the card stays and shows why.
+ */
+export function settleAnswerFailure(err: unknown, requestId: string, decision: PermissionDecision): string | null {
+  const raw = err instanceof Error ? err.message : String(err);
+  const kind = answerFailure(raw);
+  if (kind === 'unreached') { markAnswerUnsent(requestId, decision); return null; }
+  if (kind === 'answered') { clearAnswerUnsent(requestId); markAnsweredElsewhere(requestId); return null; }
+  return friendlyRpc(raw).text;
+}
+
 const pendingAllows = createPendingAllows((item) => {
   bumpAllows();
   allowSender(item);
@@ -58,6 +78,7 @@ export function setAllowSender(send: (item: AllowSend) => void): void {
 export function resetPendingAllows(): void {
   pendingAllows.dropAll();
   allowTitles.clear();
+  resetUnsent();
   bumpAllows();
 }
 
@@ -75,7 +96,7 @@ export function pressPendingAllowAll(items: readonly (AllowSend & { title?: stri
   return id;
 }
 
-function useAllowVersion(): number {
+export function useAllowVersion(): number {
   return useSyncExternalStore((cb) => { allowListeners.add(cb); return () => { allowListeners.delete(cb); }; }, () => allowVersion);
 }
 
@@ -159,7 +180,9 @@ export function PendingAllowHost() {
   const state = usePhone((s) => s.conn);
   const prev = useRef(state);
   useEffect(() => {
-    setAllowSender((item) => { void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }); });
+    setAllowSender((item) => {
+      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).then(() => clearAnswerUnsent(item.requestId), (e: unknown) => { settleAnswerFailure(e, item.requestId, 'allow'); });
+    });
   }, [conn]);
   useEffect(() => {
     if (prev.current === 'online' && state !== 'online') { pendingAllows.dropAll(); bumpAllows(); }
@@ -177,7 +200,7 @@ export function CommandWell({ text, fold = true, testId = 'command' }: { text: s
     <div className="cmd">
       <div className="cmd-bar">
         <span className="cmd-label">{W.command}</span>
-        <LinkButton onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => undefined); }}>{copied ? W.copied : W.copy}</LinkButton>
+        <IconButton variant="quiet" aria-label={copied ? W.copied : W.copy} onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), COPIED_MS); }, () => undefined); }}><Icon name={copied ? 'check' : 'copy'} /></IconButton>
       </div>
       <pre className={`cmd-text${folded ? ' cmd-folded' : ''}`} data-testid={testId}><code>{text}</code></pre>
       {folded ? <Button variant="quiet" wide data-testid="command-all" onClick={() => setOpen(true)}>{W.showAll}</Button> : null}
@@ -211,6 +234,30 @@ export function HoldButton({ label, onDone, disabled, testId }: { label: string;
   );
 }
 
+/** Remove a request's card from the chat and from the Inbox. */
+export function dropPermissionCard(sessionId: string, requestId: string): void {
+  forgetRequest(requestId);
+  usePhone.setState((s) => {
+    const chat = s.chats[sessionId];
+    const gone = s.waiting[sessionId];
+    const { [sessionId]: _w, ...rest } = s.waiting;
+    const waiting = gone && gone.id === requestId ? rest : s.waiting;
+    return chat ? { chats: { ...s.chats, [sessionId]: { ...chat, pending: chat.pending.filter((p) => p.id !== requestId) } }, waiting } : { waiting };
+  });
+}
+
+/** The Mac already has an answer for this request: say so in plain words and let the person clear the card. */
+export function AnsweredNotice({ sessionId, requestId }: { sessionId: string; requestId: string }) {
+  return (
+    <div role="alert" data-testid="answer-elsewhere">
+      <p className="muted">{W.answeredElsewhere}</p>
+      <div className="actions actions-row">
+        <Button variant="primary" data-testid="answer-dismiss" onClick={() => dropPermissionCard(sessionId, requestId)}>{W.dismiss}</Button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The answer buttons of a tool request, shared by the chat card and the Inbox card, by the iPhone app's rule (`allowPath`), in fixed slots (IDX-1163): Later, then Deny, then Allow or Review rightmost:
  * low risk sends after a 5 s Undo; medium opens a sheet with the whole command; high shows a red Review instead of Allow, which opens
@@ -229,8 +276,12 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
   void version;
   const hosted = useAllowHosted();
   const armed = pendingAllows.list().some((item) => item.requestId === p.id);
+  const missed = answerUnsent(p.id);
+  const elsewhere = answeredElsewhere(p.id);
   useEffect(() => {
-    setAllowSender((item) => { void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }); });
+    setAllowSender((item) => {
+      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).then(() => clearAnswerUnsent(item.requestId), (e: unknown) => { settleAnswerFailure(e, item.requestId, 'allow'); });
+    });
   }, [conn]);
   const risk = riskFor(p);
   const high = risk === 'high';
@@ -242,8 +293,9 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
     setError(null);
     try {
       await conn.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision, ...(message ? { message } : {}) });
+      clearAnswerUnsent(p.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(settleAnswerFailure(e, p.id, decision));
     } finally {
       // IDX-942: never left disabled. An answered card goes away with its permission event; if that event is lost, the buttons work again.
       setBusy(false);
@@ -271,8 +323,16 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
 
   return (
     <>
-      {error ? <p className="error-text" role="alert">{error}</p> : null}
-      {armed ? (hosted ? null : <PendingAllowToasts only={p.id} />) : (
+      {elsewhere ? <AnsweredNotice sessionId={sessionId} requestId={p.id} /> : missed ? (
+        <div role="alert" data-testid="answer-unsent">
+          <p className="error-text">{W.unsentFor(answerWord(missed))}</p>
+          <div className="actions actions-row">
+            <Button variant="primary" data-testid="answer-retry" disabled={busy || !online} onClick={() => void answer(missed)}>{W.unsentRetry}</Button>
+            <Button variant="quiet" data-testid="answer-change" disabled={busy} onClick={() => clearAnswerUnsent(p.id)}>{W.changeAnswer}</Button>
+          </div>
+        </div>
+      ) : error ? <p className="error-text" role="alert">{error}</p> : null}
+      {missed || elsewhere ? null : armed ? (hosted ? null : <PendingAllowToasts only={p.id} />) : (
         <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}`}>
           <Button data-testid={APPROVAL_TEST_IDS.deny} disabled={busy || !online}
             onClick={() => { pendingAllows.undo(p.id); bumpAllows(); void answer('deny'); }}

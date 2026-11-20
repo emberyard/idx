@@ -93,6 +93,9 @@ export function FoldChevron({ open, className, size = 'md' }: { open: boolean; c
 /** Classes of a header button: the whole row, at least control-sm tall, left aligned. */
 export const FOLD_HEADER = 'flex min-h-control-sm w-full min-w-0 items-center gap-1.5 text-left text-sm transition-quick focus-ring-inset disabled:cursor-default';
 
+/** Rows inside a step list share one chevron column and one label column: the same inset and the same gap after the chevron. */
+export const STEP_ROW_HEAD = 'gap-2 px-1';
+
 export const FOLD_VARIANTS = ['default'] as const;
 
 export interface FoldProps {
