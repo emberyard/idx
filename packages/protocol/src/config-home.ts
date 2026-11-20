@@ -71,8 +71,8 @@ export const HOME_PAGE = {
       columnMeaning: 'Chats that need you show up here.',
       lastAnswered: (age: string) => `Last answered ${age} ago`,
       startChat: 'Start a chat',
-      /** No project exists yet. */
-      noProjectTitle: 'Start a chat',
+      /** No project exists yet. The button keeps the verb; the title names the empty list. */
+      noProjectTitle: 'No chats yet',
       noProjectMeaning: 'You do not need a project. The chat gets its own folder, and you can move it into a project later.',
       addProject: 'Add a project',
       /** ticket 1183: what the three columns will hold, under the one next step of a fresh Inbox (a word and a short line each). */

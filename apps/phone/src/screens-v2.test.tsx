@@ -37,7 +37,7 @@ const withConn = (call: (m: string, p: unknown) => unknown, node: React.ReactNod
 afterEach(() => {
   cleanup(); window.location.hash = ''; document.documentElement.removeAttribute('data-theme');
   try { window.localStorage.clear(); } catch { /* none */ }
-  useV2.setState({ on: false, usage: null, usageAt: null, host: null, models: {}, theme: 'system' });
+  useV2.setState({ on: false, usage: null, usageAt: null, host: null, quickStart: null, models: {}, theme: 'system' });
 });
 
 describe('the switch', () => {
@@ -70,8 +70,8 @@ describe('the switch', () => {
 });
 
 describe('New chat sheet', () => {
-  it('IDX-1231: with no projects, Start uses a chat that is not in a project', async () => {
-    useV2.setState({ on: true, checked: true });
+  it('with no projects, and a Mac that lists it, Start uses a chat that is not in a project', async () => {
+    useV2.setState({ on: true, checked: true, quickStart: true });
     seed({ projects: [], profiles: [profile('a')], loadedAt: 1, fromCache: false });
     const { spy } = withConn((m) => {
       if (m === 'session.quickStart') return { project: { id: 'q', name: 'chat', quick: true }, session: session('new') };
@@ -84,6 +84,32 @@ describe('New chat sheet', () => {
     await waitFor(() => expect(spy.mock.calls.some(([m]) => m === 'session.quickStart')).toBe(true));
     expect(spy.mock.calls.find(([m]) => m === 'session.quickStart')![1]).toMatchObject({ kind: 'claude', firstPrompt: 'hello from the phone' });
     expect(spy.mock.calls.some(([m]) => m === 'session.create')).toBe(false);
+  });
+
+  it('an older Mac does not offer a chat with no project', async () => {
+    useV2.setState({ on: true, checked: true, quickStart: false });
+    seed({ projects: [], profiles: [profile('a')], loadedAt: 1, fromCache: false });
+    const { spy } = withConn(() => ({}), <NewChat projectId="" />);
+    expect(screen.getByTestId('new-chat-update-mac').textContent).toBe(PHONE_WEB.copy.newChatEmpty.updateMac);
+    expect(screen.queryByRole('option', { name: 'No project' })).toBeNull();
+    const user = userEvent.setup();
+    await user.type(screen.getByTestId('first-message'), 'hello');
+    expect((screen.getByTestId('start-chat') as HTMLButtonElement).disabled).toBe(true);
+    expect(spy.mock.calls.some(([m]) => m === 'session.quickStart')).toBe(false);
+  });
+
+  it('with the new screens off, an empty project never sends a raw field error', async () => {
+    useV2.setState({ on: false, checked: true });
+    seed({ projects: [], sessions: {}, profiles: [profile('a')], loadedAt: 1, fromCache: false, conn: 'online' });
+    const { spy } = withConn(() => { throw new Error('projectId: Required'); }, <NewChat projectId="" />);
+    const user = userEvent.setup();
+    await user.type(screen.getByTestId('first-message'), 'hello');
+    await user.click(screen.getByTestId('start-chat'));
+    expect(screen.getByRole('alert').textContent).toBe(PHONE_WEB.copy.newChatEmpty.pickProject);
+    expect(spy.mock.calls.some(([m]) => m === 'session.create' || m === 'session.quickStart')).toBe(false);
+    const home = withConn(() => ({}), <Home />);
+    expect(home.queryByTestId('v2-new-chat')).toBeNull();
+    expect(home.queryByTestId('empty-new-chat')).toBeNull();
   });
 
   it('one sheet: start sends the chosen project, CLI, model and mode; a template fills the box and sends nothing; no Run on agents placeholder', async () => {

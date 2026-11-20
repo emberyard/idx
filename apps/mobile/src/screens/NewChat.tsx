@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { accountFor, type Connection } from '@idx/phone-core';
+import { accountFor, has, type Connection } from '@idx/phone-core';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PhoneKind } from '@idx/protocol/config';
 import { back, go, upsertSession, useApp } from '../store';
 import { BIG, HAIRLINE, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
@@ -25,7 +26,8 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
   const safety = useApp((x) => x.safety);
   const choices = useMemo(() => projects.filter((p) => !p.archived).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, 12), [projects]);
   const agents = useMemo(() => PHONE_REMOTE.kinds.filter((k) => accountFor(profiles, k) !== undefined), [profiles]);
-  const [projectId, setProjectId] = useState<string | null>(initialProject ?? null); // null = no project (IDX-1231)
+  const allowNone = useApp((x) => x.compat !== null && has(x.compat, 'quick.chat'));
+  const [projectId, setProjectId] = useState<string | null>(initialProject ?? null);
   const [kind, setKind] = useState<PhoneKind | null>(null);
   const [mode, setMode] = useState<string | null>(null);
   const [text, setText] = useState('');
@@ -49,6 +51,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
 
   const start = async () => {
     if (!agent || !text.trim()) return;
+    if (!pid && !allowNone) { setError(PHONE_WEB.copy.newChatEmpty.updateMac); return; }
     setBusy(true);
     setError(null);
     try {
@@ -73,7 +76,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
         <ScrollView style={{ flex: 1, marginBottom: SPACE.sm + BIG + HAIRLINE + (keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm)) }} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           <Textarea style={st.field} value={text} onChangeText={setText}
             placeholder={A.firstMessagePlaceholder} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
-          <Chip on={pid === null} label={GLOSSARY.noProject} onPress={() => setProjectId(null)} testID="project-none" />
+          {allowNone ? <Chip on={pid === null} label={GLOSSARY.noProject} onPress={() => setProjectId(null)} testID="project-none" /> : choices.filter((p) => !p.quick).length === 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="new-chat-update-mac">{PHONE_WEB.copy.newChatEmpty.updateMac}</T> : null}
           {choices.length === 0 ? null
             : choices.length > N.projectChipMax ? (
               <>

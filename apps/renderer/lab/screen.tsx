@@ -144,7 +144,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     'window.list': () => [{
       id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
       projectIds: ['p1'], activeProjectId: 'p1',
-      layout: { sidebarOpen: true, activeSessionByProject: { p1: 's1' }, rightPanel: 'closed', windowRole: 'detached' },
+      layout: { sidebarOpen: true, activeSessionByProject: { p1: fresh ? null : 's1' }, rightPanel: 'closed', windowRole: 'detached' },
     } as never],
     'session.list': () => [session],
     'session.messages': () => ({ messages, pendingPermissions: permission ? [permission] : [] }),
@@ -164,7 +164,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     windowProjectIds: ['p1'],
     activeProjectId: 'p1',
     sessions: { s1: session },
-    activeSessionByProject: { p1: 's1' },
+    activeSessionByProject: { p1: fresh ? null : 's1' },
     messages: { s1: messages },
     messagesLoad: { s1: { status: 'ready', error: null } },
     permissions: permission ? { s1: [permission] } : {},

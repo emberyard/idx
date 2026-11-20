@@ -10,6 +10,7 @@ import { PendingAllowHost, PendingAllowToasts, resetPendingAllows } from './part
 import { PermissionCard } from './parts/PermissionCard';
 import { NeedsCard } from './parts/NeedsCard';
 import { Home } from './screens/Home';
+import { useV2 } from './v2';
 import { NO_SAFETY, keepLists, restoreLists, setHome, usePhone } from './store';
 
 /** IDX-1185 web approvals: the shared undo store, one card, compact Inbox, Allow all low risk. Medium stays two presses. */
@@ -145,6 +146,7 @@ describe('Inbox', () => {
   it('an empty Inbox is one centred line and no filled New chat', () => {
     setHome({ projects: [], sessions: [], attention: [], profiles: [] });
     usePhone.setState({ conn: 'online', loadedAt: 1, fromCache: false });
+    useV2.setState({ on: true, checked: true });
     render(<ConnContext.Provider value={conn}><Home /></ConnContext.Provider>);
     const empty = screen.getByTestId('nothing-needs-you');
     expect(empty.textContent).toBe(PHONE_REMOTE.app.nothingNeedsYou);

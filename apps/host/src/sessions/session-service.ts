@@ -738,7 +738,7 @@ export class SessionService {
    */
   async quickStart(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> & { firstPrompt?: string | undefined; kind?: Session['kind'] | undefined } = {}): Promise<{ project: Project; session: Session }> {
     const { firstPrompt, kind: asked, ...sessionInput } = input;
-    // IDX-1231: a phone names the assistant. The desktop still defaults to Claude, and a profile of another CLI still wins (kindFor).
+    // A phone names the assistant. The desktop still defaults to Claude, and a profile of another CLI still wins (kindFor).
     const kind = this.kindFor(asked ?? 'claude', sessionInput.profileId);
     this.factoryFor(kind);
     // IDX-68: a new quick chat's folder has no confirms yet; a metered account needs this request's confirm.

@@ -161,6 +161,15 @@ export const PHONE_WEB = {
     search: { placeholder: 'Search chats and projects', none: 'No chat or project matches.', clear: 'Clear', chats: (n: number): string => `Chats · ${n}`, projects: (n: number): string => `Projects · ${n}`, more: (shown: number, total: number): string => `Showing ${shown} of ${total}` },
     /** A finished turn that stopped with an error: the next step is to say how to go on, never "answer its question". */
     result: { nextFailed: 'Next: it stopped with an error. Tell it how to go on, or open it on your Mac.', actionFailed: 'Reply' },
-    newChatEmpty: { noProjectsYet: 'This chat is not in a project. You can move it into one later.', unknownYet: 'Projects and agents show once your Mac answers.' },
+    newChatEmpty: {
+      noProjectsYet: 'This chat is not in a project. You can move it into one later.',
+      unknownYet: 'Projects and agents show once your Mac answers.',
+      /** The paired Mac does not list a chat with no project. */
+      updateMac: 'Update your Mac to start a chat without a project',
+      /** Bypass is a project setting. With no project chosen it is not offered. */
+      bypassNeedsProject: 'Bypass needs a project',
+      /** The older new-chat screen has no chat without a project. Never the raw field error. */
+      pickProject: 'Pick a project to start this chat.',
+    },
   },
 } as const;

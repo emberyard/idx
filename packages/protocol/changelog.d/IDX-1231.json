@@ -1,0 +1,6 @@
+{
+  "new": [
+    "New chat follows where you are: inside a project it opens that project's chat, with an In chip to switch to No project. From the Inbox it starts with no project.",
+    "The phone starts a chat without a project only when your Mac supports it, and otherwise says to update the Mac."
+  ]
+}

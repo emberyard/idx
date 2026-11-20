@@ -126,7 +126,7 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       return { ok: true, params: rest };
     }
     case 'session.quickStart': {
-      // IDX-1231: a chat with no project. Same limits as session.create, with no project id yet, so Bypass stays on the Mac.
+      // A chat with no project. Same limits as session.create, with no project id yet, so Bypass stays on the Mac.
       const kind = typeof p.kind === 'string' ? p.kind : 'claude';
       if (!KINDS.has(kind)) return refuse(GUARD_COPY.kind);
       if (p.permissionMode === 'bypass') return refuse(GUARD_COPY.bypassOnMac);

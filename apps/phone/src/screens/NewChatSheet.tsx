@@ -31,8 +31,10 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const profiles = usePhone((s) => s.profiles);
   const safety = usePhone((s) => s.safety);
   const choices = useMemo(() => projects.filter((p) => !p.archived && !p.quick).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt), [projects]);
-  const [projectId, setProjectId] = useState(initialProject);
-  // IDX-1231: no project unless this screen was opened from one, or the person picks one.
+  const quickStart = useV2((s) => s.quickStart);
+  // Unknown still offers no project (the Mac has not answered). A definite no hides it.
+  const allowNone = quickStart !== false;
+  const [projectId, setProjectId] = useState(allowNone ? initialProject : (initialProject || choices[0]?.id || ''));
   const project = choices.find((p) => p.id === projectId);
   const pid = project?.id ?? '';
   const agents = useMemo(() => agentsOf(profiles), [profiles]);
@@ -63,9 +65,11 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   // Switching project can leave Bypass chosen where it was never confirmed: fall back to the project's own default, never carry it over.
   const changeProject = (id: string) => {
     setProjectId(id);
+    if (!id && mode === 'bypass') { touched.current = true; setMode(PHONE_REMOTE.defaultMode); return; }
     if (mode === 'bypass' && !bypassConfirmedFor(safety, id) && !confirmed[id]) { touched.current = false; setMode(phoneStartMode(safety, id, PHONE_REMOTE.modes) as PhoneMode); }
   };
-  const ready = !busy && !!agent && text.trim() !== '' && (pid ? !needsConfirm(mode) : mode !== 'bypass');
+  const modes = PHONE_REMOTE.modes.filter((m) => pid || m !== 'bypass');
+  const ready = !busy && !!agent && text.trim() !== '' && (pid ? !needsConfirm(mode) : allowNone && mode !== 'bypass');
 
   const start = async () => {
     if (!ready || !agent) return;
@@ -106,10 +110,12 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         {choices.length === 0 && !known ? <EmptyState data-testid="new-chat-unknown">{E.unknownYet}</EmptyState> : (
           <Field label={N.project}>
             <Select data-testid="sheet-project" value={pid} onChange={(e) => changeProject(e.target.value)}>
-              <option value="">{GLOSSARY.noProject}</option>
+              {allowNone ? <option value="">{GLOSSARY.noProject}</option> : null}
               {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
-            {choices.length === 0 ? <Notice as="small" data-testid="new-chat-no-projects">{E.noProjectsYet}</Notice> : null}
+            {choices.length === 0 && allowNone ? <Notice as="small" data-testid="new-chat-no-projects">{E.noProjectsYet}</Notice> : null}
+            {choices.length === 0 && !allowNone ? <Notice as="small" data-testid="new-chat-update-mac">{E.updateMac}</Notice> : null}
+            {!pid && mode === 'bypass' ? <Notice as="small" data-testid="bypass-needs-project">{E.bypassNeedsProject}</Notice> : null}
           </Field>
         )}
         {agents.length === 0 ? (known ? <EmptyState>{A.noAgents}</EmptyState> : null) : agents.length === 1 ? null : (
@@ -128,7 +134,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         </Field>
         <fieldset className="pick pick-row-chips">
           <legend>{N.mode}</legend>
-          {PHONE_REMOTE.modes.map((m) => (
+          {modes.map((m) => (
             <Chip key={m} variant="filter" big aria-pressed={mode === m} onClick={() => pick(m)} data-testid={`mode-${m}`}>
               <span className={permissionModeInfo(m).dangerous ? 'word-danger' : undefined}>{permissionModeInfo(m).label}</span>
               {mode === m ? <Icon name="check" /> : null}

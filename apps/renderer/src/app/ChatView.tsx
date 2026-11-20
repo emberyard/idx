@@ -26,6 +26,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
 
 import { NewChatHeading } from '../newchat/NewChatHeading';
+import { InRow } from '../newchat/InRow';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
 import { TicketStart } from '../newchat/TicketStart';
 import { poppedSession } from '../store/selectors';
@@ -226,6 +227,7 @@ export function ChatView() {
         <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
           className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-in)_forwards]')}>
           <NewChatHeading project={home ? undefined : project} />
+          <InRow />
         </div>
       ) : null}
       <div ref={composerSlot} data-testid="composer-slot">

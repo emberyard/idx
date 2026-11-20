@@ -13,7 +13,7 @@ import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isListedProject, sessionLabel } from '../store/selectors';
-import { Check, CircleCheck, X } from 'lucide-react';
+import { Check, CircleCheck, MessageSquarePlus, X } from 'lucide-react';
 import { Button, Card, EmptyState, Kbd, Row } from '../ui';
 import { formatAge } from '../lib/format';
 import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
@@ -280,7 +280,7 @@ function CalmEmpty() {
   const kind = !hasProjects ? 'first' : front === null ? 'closed' : 'calm';
   return (
     <div data-testid="home-next" data-home-next={kind} className="min-h-0 flex-1">
-      <EmptyState variant="page" size="large" icon={CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
+      <EmptyState variant="page" size="large" icon={kind === 'first' ? MessageSquarePlus : CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
         action={<>
           {kind === 'first'
             ? <Button data-testid="home-start-chat" onClick={() => void actions.newChat()}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>

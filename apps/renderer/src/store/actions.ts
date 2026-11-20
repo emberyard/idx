@@ -30,7 +30,7 @@ import { focusAreaItem, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting } from './needsYou';
-import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectChatHasChanges, stripOrder, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectChatHasChanges, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
@@ -226,6 +226,8 @@ export interface Actions {
   moveManual(list: { kind: 'projects' } | { kind: 'quick' } | { kind: 'chats'; projectId: string }, visible: readonly string[], id: string, to: MoveTo): void;
   /** ticket 66: a new chat in this project (focuses the project's window when another window holds it). */
   newChatInProject(projectId: string): Promise<void>;
+  /** The In chip on a new chat. `null` is No project. Nothing is created until the first send. */
+  placeNewChat(projectId: string | null): void;
   /**
    * ticket 104: another window asked for a new chat in `projectId`, which this window holds: once this window has booted,
    * the project comes to the front with a new chat and the caret in its composer.
@@ -676,9 +678,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   const newChat = async (firstPrompt?: string): Promise<Session | null> => {
     if (!firstPrompt?.trim()) {
-      // IDX-1231: New chat is a chat with no project. A window dedicated to one project still opens that project's blank chat.
-      // IDX-1231: New chat, ⌘N and the command palette open a chat with no project, even when a project is in front.
-      // A window that belongs to one project (dedicatedProjectId) still opens that project's blank chat, inside openNewChat.
+      // New chat follows where you are. Inside a project it is that project's blank chat. Inbox, Home and a quick chat start with no project.
       openNewChat();
       return null;
     }
@@ -770,7 +770,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   const sendInner = async (text: string, attachments: AttachmentRef[], mode: SendMode): Promise<SendResult> => {
-    // ticket 1183: a first message typed on the New chat page goes to the project its "In:" row preselects (the one last in front), not to a throwaway quick chat.
+    // A first message on the New chat page goes where the In chip says. No project starts a chat of its own.
     if (!get().activeProjectId && selectActiveSessionId(get()) === null) {
       const target = homeTargetProject(get());
       if (target) { await openProject(target); await newSession(); }
@@ -1031,19 +1031,26 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
   };
 
-  // ticket 76: a project's own window stays on its project: New chat (⌘N with no prompt) is that project's blank chat there.
-  // ticket 456: in a main window it is the composer alone (no project in front; the "In:" row picks where the chat goes).
+  const beginInProject = async (projectId: string): Promise<void> => {
+    if (!get().windowProjectIds.includes(projectId) && !(await preload().openPlace(projectId, { newChat: true })).here) return;
+    await openProject(projectId);
+    await newSession();
+    set({ homeIn: projectId });
+  };
+
+  // A project's own window stays on its project. In a main window, New chat follows the project in front (the In chip can switch to No project).
   const openNewChat = () => set((s) => {
-    const own = focusedProjectId(s);
+    const own = focusedProjectId(s) ?? thisProjectId(s);
     if (own) {
       return {
-        activeProjectId: own, view: 'chat' as const, composerFocus: s.composerFocus + 1,
+        activeProjectId: own, homeIn: own, view: 'chat' as const, composerFocus: s.composerFocus + 1,
         activeSessionByProject: { ...s.activeSessionByProject, [own]: null },
         draft: { ...s.draft, ...draftDefaults(s, own) },
       };
     }
     return {
     activeProjectId: null,
+    homeIn: null,
     windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
     view: 'chat',
     composerFocus: s.composerFocus + 1,
@@ -1274,9 +1281,19 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async newChatInProject(projectId) {
       // ticket 76: same open rule as every other surface. ticket 104: a project shown in another window (or opened in a new
       // one) gets its new chat THERE: main asks that window to start it (startNewChatHere), not only to come forward.
-      if (!get().windowProjectIds.includes(projectId) && !(await preload().openPlace(projectId, { newChat: true })).here) return;
-      await openProject(projectId);
-      await newSession();
+      await beginInProject(projectId);
+    },
+    /** The In chip: a project, or no project. Nothing is created until the first send. */
+    placeNewChat(projectId: string | null) {
+      if (projectId) { void beginInProject(projectId); return; }
+      set((s) => ({
+        activeProjectId: null,
+        homeIn: null,
+        view: 'chat' as const,
+        windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
+        composerFocus: s.composerFocus + 1,
+        draft: { ...s.draft, ...draftDefaults(s, null) },
+      }));
     },
     async startNewChatHere(projectId) {
       if (!(await booted())) return;

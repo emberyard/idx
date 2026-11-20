@@ -10,7 +10,7 @@ import { putPr } from '../src/ship';
 
 const q = new URLSearchParams(location.search);
 const S = q.get('s') ?? 'approval';
-const route = q.get('route') ?? (S === 'empty' || S === 'one' || S === 'offline' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
+const route = q.get('route') ?? (S === 'newchat' || S === 'newchat-old' || S === 'newchat-off' ? '/new-chat' : S === 'empty' || S === 'one' || S === 'offline' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
 if (location.hash !== `#${route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${route}`);
 
 const now = Date.now();
@@ -52,7 +52,7 @@ if (S === 'running') {
   sessions = [sess('s2', { title: 'Crop the hero', status: 'working', lastEventAt: now - 45_000 })];
   attention = [];
 }
-if (S === 'empty' || S === 'offline') { sessions = []; attention = []; projects = []; }
+if (S === 'empty' || S === 'offline' || S === 'newchat' || S === 'newchat-old' || S === 'newchat-off') { sessions = []; attention = []; projects = []; }
 if (SHIP) { sessions = [sess('s2', { title: 'Add an is_sorted helper', lastEventAt: now - 30_000 })]; attention = SHIP === 'done' ? [{ sessionId: 's2', projectId: 'p', kind: 'done', since: now - 30_000 }] : []; }
 if (S === 'one') { sessions = [sess('s2', { title: 'Crop the hero' })]; attention = []; }
 if (S === 'queued') {
@@ -119,8 +119,11 @@ async function call(m: string, p: Record<string, unknown>): Promise<unknown> {
     case 'snooze.list': return [];
     case 'safety.get': return { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
     case 'session.results': return [];
-    case 'labs.get': return { features: [] };
-    case 'host.version': return { version: '0.1.78', protocol: 1 };
+    case 'labs.get': return S === 'newchat-off' ? { features: [{ id: 'phone.new-screens', state: 'off' }] } : { features: [] };
+    case 'host.hello': return S === 'newchat'
+      ? { hostVersion: '0.1.85', protocol: { current: 1, min: 1 }, features: ['quick.chat'], methods: ['session.quickStart'], events: [], deprecated: [] }
+      : { hostVersion: '0.1.78', protocol: { current: 1, min: 1 }, features: [], methods: [], events: [], deprecated: [] };
+    case 'host.version': return { version: S === 'newchat' ? '0.1.85' : '0.1.78', protocol: 1 };
     case 'session.messages': return { messages: messages(), pendingPermissions: S === 'approval' || S === 'serious' || SHIP === 'held' ? [perm] : [] };
     case 'session.result': return null;
     case 'account.usage': return [];

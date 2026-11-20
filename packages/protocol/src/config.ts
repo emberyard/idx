@@ -1734,7 +1734,7 @@ export const PHONE_REMOTE = {
     agent: 'Agent',
     mode: 'Mode',
     changeMode: 'Change mode',
-    start: 'Start chat',
+    start: 'Start a chat',
     starting: 'Starting…',
     fromFolder: 'From a folder',
     sandbox: 'New sandbox',
@@ -3551,6 +3551,8 @@ export const PROJECTS_PAGE = {
   noChatsEmpty: 'No chats without a project yet. Use New chat and leave it on No project.',
   /** The New chat page: where the chat goes (no visible label: the choice speaks for itself, R2-16). */
   noProject: GLOSSARY.noProject,
+  /** The place chip on a new chat: "In: <name>" or "In: No project". The sidebar group for chats with no folder stays "Chats". */
+  inLabel: (name: string): string => `In: ${name}`,
   /** IDX-1178 (polish E1): the one line over a new chat's box; it names the project when the chat has one. */
   newChatHeading: (project: string | null): string => (project ? `What should we work on in ${project}?` : 'What should we work on today?'),
   inAria: 'Where the chat goes',

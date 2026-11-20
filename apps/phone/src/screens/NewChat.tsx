@@ -61,6 +61,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
 
   const start = async () => {
     if (!agent || !text.trim()) return;
+    if (!projectId) { setError(PHONE_WEB.copy.newChatEmpty.pickProject); return; }
     const account = accountFor(profiles, agent);
     setBusy(true);
     setError(null);
