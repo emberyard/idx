@@ -20,12 +20,11 @@ import { SectionLabel } from './marks';
 import { ICON_SLOT, ROW_PAD, ROW_NESTED } from './geometry';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { SessionRow } from './SessionRow';
-import { useWaitingIds } from './waitingOnce';
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { SectionRollup } from './RollupMark';
 import type { RowReorder } from './reorder';
 import { useRowFlip } from './rowFlip';
-
+import { useWaitingIds, withoutWaiting } from './waitingOnce';
 
 /**
  * ticket 295 THIS PROJECT: the project in front, always open and visually apart from the rest: its name in the header (the ⋯ is
@@ -50,9 +49,8 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const byProject = useAttentionByProject();
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
-  const waiting = useWaitingIds();
-  // A chat that waits stays in Needs you. The one open in front also stays in this list, so the open row does not vanish.
-  const chats = useMemo(() => projectChats({ sessions, pendingArchive: pending }, projectId).filter((c) => !waiting.has(c.id) || c.id === activeSession), [sessions, pending, projectId, waiting, activeSession]);
+  const waiting = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
+  const chats = useMemo(() => withoutWaiting(projectChats({ sessions, pendingArchive: pending }, projectId), waiting, activeSession), [sessions, pending, projectId, waiting, activeSession]);
   const list = useProjectChatList(projectId, chats, activeSession, now);
   const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
@@ -62,14 +60,14 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   useRowFlip(listRef, [...pinnedIds, ...order].join('\n'));
   const row = (group: RowReorder) => (id: string) => {
     const x = byId.get(id);
-    return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} yieldMark onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
+    return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
   };
   if (!project) return null;
   const noun = placeNoun(project);
   const name = projectLabel(project);
   const newChatTitle = SIDEBAR_NAV.copy.newChatIn(noun);
   return (
-    <section aria-label={SIDEBAR_NAV.copy.thisProject} data-sidebar-section="this-project" data-this-project={projectId} className="flex flex-col gap-px">
+    <section aria-label={SIDEBAR_NAV.copy.thisProject} data-sidebar-section="this-project" data-this-project={projectId} className="flex flex-col">
       {header ? (
         <>
           {/* ticket 382: the section header, the same style as every other section; the project is the row under it. */}
@@ -96,7 +94,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
           ) : (
             <div className="group relative" data-menu-open={menuOpen || undefined} data-this-project-row>
               {/* The chevron slot stays empty: this project is always open, and its icon lines up with the projects below. */}
-              <div className={cn('flex min-h-control-sm items-center gap-2 rounded-md pr-2 transition-quick group-hover:pr-20 group-focus-within:pr-20 group-data-[menu-open]:pr-20', ROW_PAD)}>
+              <div className={cn('flex min-h-control items-center gap-2 rounded-md pr-2 transition-quick group-hover:pr-20 group-focus-within:pr-20 group-data-[menu-open]:pr-20', ROW_PAD)}>
                 <span className={ICON_SLOT}><PlaceIcon project={project} className="size-icon" /></span>
                 <span className="flex min-w-0 flex-1 items-center gap-2"><ProjectName project={project} icon={false} /></span>
               </div>
@@ -116,8 +114,8 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         <StartedElsewhereRow projectId={projectId} nested={header} />
         {/* ticket 790: the text row only when the project has no chats. With chats, the header + is the same action. */}
         {chats.length === 0 && activeSession === null ? (
-          <Row variant="list" size="sm" className={header ? ROW_NESTED : undefined} title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<Plus aria-hidden />}
-            onClick={() => void actions.newChatInProject(projectId)} controlProps={{ 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
+          <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<Plus aria-hidden />}
+            onClick={() => void actions.newChatInProject(projectId)} controlProps={{ ...(header ? { className: ROW_NESTED } : {}), 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
         ) : null}
       </div>}
     </section>
