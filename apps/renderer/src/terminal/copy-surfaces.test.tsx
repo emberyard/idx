@@ -86,8 +86,8 @@ describe('IDX-304 shortcut', () => {
   })
 })
 
-describe('ticket 304 Select All (menu command)', () => {
-  it('selects the terminal scrollback when the focus is in a terminal, else the page', async () => {
+describe('IDX-1247 Select All is native outside a terminal', () => {
+  it('the window no longer answers a select-all menu command: ⌘A in a text box, field or editable block is the OS select-all, untouched', async () => {
     const reg = fakeRegistry() as unknown as TerminalRegistry & { selectAll: ReturnType<typeof vi.fn> }
     reg.selectAll = vi.fn(() => true)
     const exec = vi.fn(() => true)
@@ -97,13 +97,16 @@ describe('ticket 304 Select All (menu command)', () => {
     let fire: (c: string) => void = () => {}
     const { getPreloadMock } = await import('../test/preloadMock')
     vi.mocked(getPreloadMock().onMenuCommand).mockImplementation(((cb: (c: string) => void) => { fire = cb; return () => {} }) as never)
-    render(<TerminalRegistryProvider registry={reg}><div data-testid="terminal-view"><input data-testid="in-term" /></div><input data-testid="outside" /><TerminalCopyKeys /></TerminalRegistryProvider>)
-    ;(document.querySelector('[data-testid=in-term]') as HTMLInputElement).focus()
+    render(<TerminalRegistryProvider registry={reg}><input data-testid="field" /><textarea data-testid="box" /><div data-testid="edit" contentEditable /><TerminalCopyKeys /></TerminalRegistryProvider>)
+    for (const id of ['field', 'box', 'edit']) {
+      const el = document.querySelector(`[data-testid=${id}]`) as HTMLElement
+      el.focus()
+      const ev = new KeyboardEvent('keydown', { key: 'a', metaKey: true, bubbles: true, cancelable: true })
+      el.dispatchEvent(ev)
+      expect(ev.defaultPrevented, id).toBe(false)
+    }
     act(() => fire('select-all'))
-    expect(reg.selectAll).toHaveBeenCalledWith('t1')
+    expect(reg.selectAll).not.toHaveBeenCalled()
     expect(exec).not.toHaveBeenCalled()
-    ;(document.querySelector('[data-testid=outside]') as HTMLInputElement).focus()
-    act(() => fire('select-all'))
-    expect(exec).toHaveBeenCalledWith('selectAll')
   })
 })

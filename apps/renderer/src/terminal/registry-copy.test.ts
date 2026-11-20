@@ -89,12 +89,18 @@ describe('IDX-304 registry.readText', () => {
 })
 
 describe('IDX-304 ⌘A', () => {
-  const key = (o: Partial<KeyboardEvent>) => ({ key: 'a', type: 'keydown', metaKey: true, shiftKey: false, ctrlKey: false, altKey: false, ...o }) as KeyboardEvent
+  const key = (o: Partial<KeyboardEvent>) => ({ key: 'a', type: 'keydown', metaKey: true, shiftKey: false, ctrlKey: false, altKey: false, defaultPrevented: false, preventDefault() { (this as { defaultPrevented: boolean }).defaultPrevented = true }, ...o }) as KeyboardEvent
   it('⌘A selects all and is not sent to the program; other combos are untouched', () => {
     let n = 0
     const h = selectAllHandler(() => n++)
-    expect(h(key({}))).toBe(false)
+    const down = key({})
+    expect(h(down)).toBe(false)
     expect(n).toBe(1)
+    // IDX-1247: the menu's native Select All must not also act on the terminal's hidden input.
+    expect(down.defaultPrevented).toBe(true)
+    const shell = key({ ctrlKey: true, metaKey: false })
+    h(shell)
+    expect(shell.defaultPrevented).toBe(false)
     expect(h(key({ type: 'keyup' }))).toBe(false)
     expect(n).toBe(1)
     expect(h(key({ ctrlKey: true, metaKey: false }))).toBe(true) // ⌃A is the shell's beginning-of-line
