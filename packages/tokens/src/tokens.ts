@@ -45,7 +45,7 @@ export const COLOR_ROLES = [
   'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-border',
   'sidebar-row-hover', 'sidebar-row-active', 'sidebar-guide',
   'tab-active', 'project-icon',
-  'accent-solid', 'accent-on', 'accent-surface', 'accent-text',
+  'accent-solid', 'accent-on', 'accent-surface', 'accent-text', 'accent-strong', 'composer',
   'scrollbar-thumb', 'scrollbar-thumb-hover',
   'status-working', 'status-approval', 'status-done', 'status-error', 'status-idle',
   'attn-needs', 'attn-needs-foreground', 'attn-error', 'attn-error-foreground', 'attn-running',
@@ -182,7 +182,10 @@ const meaning = {
     ok: oklch(0.75, 0.1, 152), 'ok-text': oklch(0.82, 0.11, 152), 'ok-surface': tint('ok', 12),
     focus: oklch(0.735, 0.073, FOCUS_HUE), 'focus-text': oklch(0.8, 0.07, FOCUS_HUE),
     /* IDX-1259: the one accent IS the focus blue (#7fb0d3 on dark). Only the primary action, the selected sidebar row and the active tab paint it. */
-    'accent-solid': oklch(0.735, 0.073, FOCUS_HUE), 'accent-on': oklch(0.2, 0.0075, 85), 'accent-surface': tint('accent-solid', 18),
+    /* IDX-1259 r2: the button fill is a deeper, richer steel blue with near-white text (4.58:1); the light #7fb0d3 step stays the focus ring,
+       the tab underline and the selected-row tint (`focus`), and `accent-text`. `accent-strong` is the pressed / hold-to-allow fill. */
+    'accent-solid': oklch(0.55, 0.1, FOCUS_HUE), 'accent-on': oklch(0.985, 0.004, 85), 'accent-surface': tint('focus', 18),
+    'accent-strong': oklch(0.45, 0.1, FOCUS_HUE),
     'accent-text': oklch(0.8, 0.07, FOCUS_HUE),
     /* Warm white over any surface: hover 6%, pressed 9%, selected 12% (IDX-1183; spec 3.2 says 11%, the darker sidebar needs 12 to stay >= 1.25 off itself): hover >= 1.10, selected >= 1.14 off hover against the surface, on sidebar, window, card and popover. */
     'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.09), 'overlay-selected': oklch(0.95, 0.01, NH, 0.12),
@@ -195,6 +198,7 @@ const meaning = {
     focus: oklch(0.46, 0.072, FOCUS_HUE), 'focus-text': oklch(0.44, 0.075, FOCUS_HUE),
     /* IDX-1259: deep steel blue #2f5d7c, the light accent (and focus). */
     'accent-solid': oklch(0.46, 0.072, FOCUS_HUE), 'accent-on': oklch(0.985, 0.004, 85), 'accent-surface': tint('accent-solid', 14),
+    'accent-strong': oklch(0.36, 0.07, FOCUS_HUE),
     'accent-text': oklch(0.44, 0.075, FOCUS_HUE),
     /* Warm ink over any surface: hover 6.5%, pressed 9%, selected 13%: hover >= 1.06, selected >= 1.25 against the surface. */
     'overlay-hover': oklch(0.3, 0.02, NH, 0.065), 'overlay-pressed': oklch(0.3, 0.02, NH, 0.09), 'overlay-selected': oklch(0.3, 0.02, NH, 0.13),
@@ -221,6 +225,8 @@ const light: Table = {
   /* IDX-1191 gap B: the composer placeholder only. Claude's #7c7c7c (L 0.586) is 3.44:1 on its own fill and 2.92:1 on our message slab, under the 4.5 body floor. Faintest step that still clears 4.5 after 8-bit paint. */
   'composer-placeholder': n(0.505, 0.012),
   message: n(0.92, 0.011),
+  /* IDX-1259 r2: the message box is raised: white with a hairline and the composer shadow (your sent message keeps `message`). */
+  composer: n(1, 0),
   border: n(0.87, 0.012), input: n(0.82, 0.013),
   /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
   'field-border': n(0.62, 0.012),
@@ -264,6 +270,8 @@ const dark: Table = {
   /* IDX-1191 gap B: see the light table. Must clear 4.5:1 on the message slab. */
   'composer-placeholder': n(0.66, 0.005),
   message: n(0.26, 0.004),
+  /* IDX-1259 r2: the message box is the raised level (a card) with a hairline and the composer shadow. */
+  composer: n(0.255, 0.004),
   /* Hairlines are 12% white (10% measured 1.27:1 on the new window, under the 1.3 floor).  */
   border: n(0.97, 0.004, 0.12), input: n(0.97, 0.004, 0.16),
   'field-border': n(0.95, 0.01, 0.46),
@@ -449,7 +457,8 @@ export const phoneType = {
 } as const satisfies Record<string, { step: keyof typeof ios.text; weight: '400' | '500' | '600' | '700'; numerals: 'tabular' | 'proportional' }>;
 
 export const radius = {
-  sm: '6px', md: '8px', lg: '12px', xl: '16px', full: '9999px',
+  /* IDX-1259 r2: `dialog` 14 (dialogs, the settings box); xl 16 is the composer and the message bubble. */
+  sm: '6px', md: '8px', lg: '12px', dialog: '14px', xl: '16px', full: '9999px',
 } as const;
 
 export const size = {
@@ -671,14 +680,17 @@ export const GRAIN_EFFECTIVE = 'rgb(185 185 185 / 0)';
  * `dialog` (dialogs, sheets, overlay panels). No in-flow shadow (the old `xs` and `composer`), no inner shadow or top-edge highlight (`control-highlight`,
  * the dialog's inset line), no 1 px ring in the shadow (the menu's border token is its edge).
  */
-export const shadow: Record<ThemeName, Record<'menu' | 'dialog', string>> = {
+export const shadow: Record<ThemeName, Record<'menu' | 'dialog' | 'composer', string>> = {
   light: {
     menu: '0 8px 24px rgb(40 30 10 / 0.12), 0 2px 6px rgb(40 30 10 / 0.08)',
     dialog: '0 24px 64px -24px rgb(40 30 10 / 0.35)',
+    /* IDX-1259 r2: the ONE in-page shadow: the message box (DESIGN-V3 composer: raised, hairline, soft shadow). */
+    composer: '0 1px 2px rgb(0 0 0 / 0.08), 0 8px 24px rgb(0 0 0 / 0.08)',
   },
   dark: {
     menu: '0 12px 32px -4px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3)',
     dialog: '0 24px 72px -20px rgb(0 0 0 / 0.7)',
+    composer: '0 8px 24px rgb(0 0 0 / 0.35)',
   },
 };
 

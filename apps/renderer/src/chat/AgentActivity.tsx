@@ -16,6 +16,7 @@ import { usePrefs } from '../theme/prefs';
 import { stripInlineMarkdown } from './inlineMarkdown';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { ReplyBody } from './LongReplyFoldView';
+import { replySummary } from './replySummary';
 
 type AgentItem = Extract<TimelineItem, { kind: 'agent' }>;
 
@@ -171,12 +172,8 @@ function taskDescription(messages: readonly { parts: readonly { type: string }[]
   for (const m of messages ?? []) for (const p of m.parts) if (p.type === 'task' && (p as TaskPart).taskId === taskId && (p as TaskPart).description) return (p as TaskPart).description.split('\n')[0]!.trim() || null;
   return null;
 }
-/** The folded row's one line: the reply's first sentence as plain words (markdown marks and list bullets off). */
-export function replySummary(text: string): string {
-  const first = text.split('\n').map((l) => l.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)/, '').trim()).find((l) => l !== '' && !/^(\x60{3}|~{3}|\|)/.test(l)) ?? '';
-  const plain = stripInlineMarkdown(first);
-  return /^(.+?[.!?])(\s|$)/.exec(plain)?.[1] ?? plain;
-}
+/** The folded row's one line (shared with the agent row). */
+export { replySummary };
 
 function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: NoticePart; group?: NoticePart[] | undefined; id?: string | undefined; repeat?: number | undefined; sessionId?: string | undefined }) {
   const detail = noticeDetail(part);

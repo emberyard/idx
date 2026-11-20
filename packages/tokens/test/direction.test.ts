@@ -7,12 +7,12 @@ import { ios, radius, shadow, text, titles, typeRoles } from '../src/tokens.ts';
  * a weight past 600) fails here, not in a screenshot review.
  */
 describe('direction: token keys', () => {
-  it('radii are sm 6, md 8, lg 12, xl 16 and full, nothing else', () => {
-    expect(Object.keys(radius)).toEqual(['sm', 'md', 'lg', 'xl', 'full']);
+  it('radii are sm 6, md 8, lg 12, dialog 14, xl 16 and full, nothing else (IDX-1259 r2 adds dialog)', () => {
+    expect(Object.keys(radius)).toEqual(['sm', 'md', 'lg', 'dialog', 'xl', 'full']);
   });
-  it('shadows are menu and dialog only, in both themes, with no inner shadow, no top highlight and no 1 px ring', () => {
+  it('shadows are menu, dialog and the composer (IDX-1259 r2, the one in-page shadow) only, in both themes, with no inner shadow, no top highlight and no 1 px ring', () => {
     for (const t of ['light', 'dark'] as const) {
-      expect(Object.keys(shadow[t])).toEqual(['menu', 'dialog']);
+      expect(Object.keys(shadow[t])).toEqual(['menu', 'dialog', 'composer']);
       for (const v of Object.values(shadow[t])) {
         expect(v).not.toMatch(/inset/);
         expect(v).not.toMatch(/0 0 0 1px/);
