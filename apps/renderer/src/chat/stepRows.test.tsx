@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { QUIET_WORK, WORK_ROW } from '#config';
-import { ProjectRootContext, ToolStep } from './ToolStep';
+import { ProjectRootContext, ToolDetail, ToolStep } from './ToolStep';
 import { WorkRow } from './WorkRow';
 import { fileParts } from './paths';
 import { STEP_GRID } from './stepGrid';
@@ -36,7 +36,7 @@ describe('step rows', () => {
     expect(out.querySelector('pre')?.textContent).toBe('$ pnpm test\nok');
   });
 
-  it('a running step says its label in the present tense, once, with a spinner in place of its icon', () => {
+  it('a running step says its label in the present tense, once, with a still icon (the live line is the one moving mark)', () => {
     const { container } = render(
       <ProjectRootContext.Provider value="/repo">
         <ToolStep call={call({ input: { command: 'pnpm test' }, output: null })} live now={0} />
@@ -45,6 +45,16 @@ describe('step rows', () => {
     expect(container.querySelector('[data-step-label]')).toHaveTextContent(/^Running$/);
     expect(container.querySelector('[data-running]')).not.toBeNull();
     expect(container.querySelector('[data-step-icon]')).toBeNull();
+    expect(container.querySelector('[data-kit="status-glyph"], [data-glyph-shape="loader"]')).toBeNull();
+  });
+
+  it('a running command opens to its output only: the row already names the command', () => {
+    const { container } = render(
+      <ProjectRootContext.Provider value="/repo">
+        <ToolDetail call={call({ input: { command: 'pnpm test' }, output: 'line 1' })} status="running" />
+      </ProjectRootContext.Provider>,
+    );
+    expect(container.querySelector('pre')?.textContent).toBe('line 1');
   });
 
   it('a file step keeps the file name when the path is cut (the folders shrink first)', () => {

@@ -42,7 +42,7 @@ export function typeaheadMatch(labels: readonly string[], active: number, state:
   return null;
 }
 
-/** ticket 1164: a plain menu, or one with labelled sections; item height is `size.menu-item` (28). */
+/** ticket 1164: a plain menu, or one with labelled sections; item height is `size.menu-item` (32). */
 export const DROPDOWN_MENU_VARIANTS = ['menu', 'sections'] as const;
 export const DROPDOWN_MENU_SIZE_TOKENS = { md: 'menu-item' } as const;
 
@@ -336,7 +336,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                   onMouseEnter={() => { if (idx >= 0) { setKeyNav(true); setActive(idx); } }}
                   onClick={() => { if (!e.disabled) choose(e); }}
                   className={cn(
-                    'flex min-h-menu-item min-w-0 max-w-full cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',
+                    'group/mi flex min-h-menu-item min-w-0 max-w-full cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',
                     'data-[active]:bg-overlay-selected [&_svg]:size-icon',
                     e.destructive || e.caution ? 'text-danger-text [&_svg]:text-danger-text' : '[&_svg]:text-muted-foreground',
                   )}
@@ -359,7 +359,8 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                   {e.trailing ?? null}
                   {e.checked ? <Check aria-hidden /> : null}
                   {e.submenu ? <ChevronRight aria-hidden className="shrink-0" /> : null}
-                  {e.keys ? <Kbd keys={e.keys} /> : null}
+                  {/* ticket 1259 polish: a shortcut hint is quiet text at the row's right edge in tertiary ink; on the highlighted row it takes the row's ink. */}
+                  {e.keys ? <Kbd keys={e.keys} className="ml-auto shrink-0 bg-transparent px-0 text-subtle-foreground group-data-[active]/mi:text-foreground" /> : null}
                   {e.onPin ? (
                     <button type="button" aria-label={e.pinned ? MODEL_MENU.copy.unpin : MODEL_MENU.copy.pin} aria-pressed={e.pinned === true} data-testid={`pin:${e.id}`}
                       className="grid size-control-xs shrink-0 place-items-center rounded-sm state-fill"

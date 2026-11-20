@@ -336,7 +336,7 @@ function worldFor(scene: PageScene): World {
   }
 
   if (scene === 'draft-project') {
-    return listed([repo], [], { openIds: ['p1'], activeProjectId: 'p1', activeSession: {} });
+    return listed([repo], [], { openIds: ['p1'], activeProjectId: 'p1', activeSession: {}, cards: [card('p1', 'The lab repository.', { branch: 'feat/message-box' })] });
   }
 
   if (scene.startsWith('activity-')) {

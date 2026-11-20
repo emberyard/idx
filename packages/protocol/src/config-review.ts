@@ -354,7 +354,8 @@ export const REVIEW = {
     // ---- shared ----
     tabLabel: 'Changes',
     review: 'Review',
-    openDiff: 'Open diff',
+    /** IDX-1259 polish: named after the panel tab it opens (Changes), the same words on every surface. */
+    openDiff: 'Open changes',
     undo: 'Undo',
     notNow: APPROVAL_FLOW.copy.notNow,
     risk: APPROVAL_FLOW.copy.risk,
