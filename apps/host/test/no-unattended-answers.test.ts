@@ -148,7 +148,7 @@ describe('IDX-1183: answers nobody pressed for say which rule gave them', () => 
     d.requestPermission({ id: 'plan', tool: 'ExitPlanMode', input: { plan: 'do it' } });
     await flush();
     expect(answered(d)).toEqual(['plan']);
-    expect(lines(s.id).some((t) => /Bypass/.test(t))).toBe(true);
+    expect(lines(s.id).some((t) => /Run without asking/.test(t))).toBe(true);
     expect(env!.sessions.messages(s.id).pendingPermissions.map((p) => p.id)).toEqual(['held']);
   });
 });

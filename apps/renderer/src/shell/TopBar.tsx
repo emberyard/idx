@@ -48,7 +48,7 @@ export function SidebarBand({ exiting = false }: { exiting?: boolean }) {
 }
 
 /**
- * ticket 1160: the one header row (44 px). Left to right: sidebar toggle, the project (tabs when two or more are open, else its name),
+ * ticket 1160: the one header row (44 px). Left to right: sidebar toggle, the project name when one project is open (tabs when two or more are),
  * the page or chat title (the chat's own header draws into `topbar-chat`, see headerSlot.ts), the usage strip when placed here,
  * the more menu and the panel toggle. Search, "open a project", the tiles view, the window menu and the keep-awake note live in the
  * more menu; ⌘K and the other shortcuts are unchanged.
@@ -116,8 +116,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
           </Button>
         </Tooltip>
       ) : null}
-      {/* ticket 1176 (H8): one separator, in the tab mode too. */}
-      {/* ticket 1183 (R2-04, RM-31): tabs OR a breadcrumb, never both fighting. After tabs the chat title follows an 8 px gap and a hairline (no floating chevron); the chevron is only the one-project breadcrumb. */}
+      {/* ticket 1183 (R2-04): tabs or the one-project name, never both. After either, the chat title follows an 8 px gap and a hairline. */}
       {sidebarHere && claimed && crumb ? (strip ? <span aria-hidden data-testid="topbar-divider" className="mx-2 h-4 w-px shrink-0 bg-border" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />) : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
       {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}

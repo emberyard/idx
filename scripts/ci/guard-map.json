@@ -197,6 +197,14 @@
         "apps/",
         "packages/"
       ]
+    },
+    {
+      "test": "apps/renderer/src/uxWriting.test.ts",
+      "scans": [
+        "apps/phone/src/",
+        "apps/mobile/src/",
+        "packages/protocol/src/"
+      ]
     }
   ],
   "notGuards": {
