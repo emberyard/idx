@@ -69,6 +69,8 @@ describe('risk judge (IDX-179)', () => {
     expect(approvalForCommand('rm -rf .', ctx).reason).toBe('Deletes the whole project folder');
     expect(approvalForCommand('rm -rf ~/Documents/a ~/Desktop/b', ctx).level).toBe('serious');
     expect(approvalForCommand('npm run deploy', ctx).level).toBe('serious');
+    // Relative deletes stay serious (the Mac's rating is a floor, never lowered by a plainer sentence).
+    for (const rel of ['rm -rf dist', 'rm -rf ./build']) expect(approvalForCommand(rel, ctx).level).toBe('serious');
     expect(approvalForCommand('git reset --hard', ctx).level).toBe('serious');
     expect(approvalForCommand('frobnicate --x', ctx).level).toBe('serious');
     expect(approvalForCommand('node scripts/resize.mjs', ctx).reason).toBe('Runs a program in this project');

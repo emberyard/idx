@@ -52,8 +52,8 @@ describe('approval lock: order, words and slots of every answer button', () => {
       'low-row': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
       'medium-full': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
       'medium-row': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
-      'high-full': ['Deny|approval-deny|enabled', 'Review command|approval-review|enabled'],
-      'high-row': ['Deny|approval-deny|enabled', 'Review command|approval-review|enabled'],
+      'high-full': ['Deny|approval-deny|enabled', 'Review|approval-review|enabled'],
+      'high-row': ['Deny|approval-deny|enabled', 'Review|approval-review|enabled'],
       'unrated-full': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
       'unrated-row': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
     });
@@ -61,7 +61,7 @@ describe('approval lock: order, words and slots of every answer button', () => {
   it('Bypass held kinds are High: no Allow, Review rightmost', () => {
     renderWithIdx(<ApprovalCard permission={BYPASS_HELD} variant="full" active />);
     expect(tid('approval-card')).toHaveAttribute('data-risk', 'high');
-    expect(buttons(tid('approval-actions'))).toEqual(['Deny|approval-deny|enabled', 'Review command|approval-review|enabled']);
+    expect(buttons(tid('approval-actions'))).toEqual(['Deny|approval-deny|enabled', 'Review|approval-review|enabled']);
   });
   it('the Medium confirm is Not now / Allow and the High review is Deny / Hold to allow', () => {
     const m = renderWithIdx(<ApprovalCard permission={MEDIUM} variant="full" active />);

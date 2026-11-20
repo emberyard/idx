@@ -193,7 +193,17 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
     update(qi, (x) => (q.multiSelect ? { ...x, other: !x.other } : { ...x, labels: [], other: true }));
     if (checking && focus) requestAnimationFrame(() => otherRefs.current[qi]?.focus());
   };
-  const submit = () => { if (complete && !resuming) answer('allow', { answers: questionAnswers(qs, picks) }); };
+  const [missing, setMissing] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const submit = () => {
+    if (resuming) return;
+    if (complete) { answer('allow', { answers: questionAnswers(qs, picks) }); return; }
+    // Say what is missing and put the cursor on the first question with no answer, instead of ignoring the press.
+    setMissing(true);
+    const first = qs.findIndex((_, i) => !answered(picks[i] ?? EMPTY_PICK));
+    setCurrent(Math.max(first, 0));
+    rootRef.current?.querySelector<HTMLElement>(`[data-question="${Math.max(first, 0)}"] input`)?.focus();
+  };
 
   const armed = useArmed(permission.id);
   useEffect(() => { if (active) focusCardIfIdle(submitRef.current); }, [active, permission.id]);
@@ -209,7 +219,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
   return (
     <CardShell label="Question" tone="warning" enter={enter} sessionId={permission.sessionId} icon={<MessageCircleQuestion aria-hidden className="size-icon" />}
       title={qs.length > 1 ? `${agent} has ${plural(qs.length, 'question')}` : `${agent} has a question`}>
-      <div className="mt-2 flex flex-col gap-4">
+      <div ref={rootRef} className="mt-2 flex flex-col gap-4">
         {qs.map((q, qi) => {
           const p = picks[qi] ?? EMPTY_PICK;
           return (
@@ -256,6 +266,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
           );
         })}
       </div>
+      {missing && !complete ? <p data-testid="question-pick-note" role="alert" className="mt-2 text-xs text-muted-foreground">{PERMISSION_ANSWER.pickAnswer}</p> : null}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button ref={submitRef} size="sm" variant="primary" disabled={resuming} aria-disabled={!complete || undefined} onClick={guardKeyboard(armed, submit)}>
           {stopped ? (resuming ? STOPPED_ASK.copy.resuming : qs.length > 1 ? STOPPED_ASK.copy.sendAnswers : STOPPED_ASK.copy.sendAnswer) : qs.length > 1 ? 'Submit answers' : 'Submit answer'}

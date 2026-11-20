@@ -222,7 +222,9 @@ describe('AskUserQuestion', () => {
     expect(within(card).getByRole('group', { name: /Which format\?/ })).toBeInTheDocument();
     expect(within(card).queryByText('Format')).toBeNull();
     const summary = within(card).getByText('Summary').closest('label')!;
-    expect([...summary.children].map((el) => el.tagName).slice(0, 2)).toEqual(['INPUT', 'KBD']);
+    // The key hint reads before the option's words (reading order matches the key order 1, 2, 3).
+    const kbd = summary.querySelector('kbd')!;
+    expect(kbd.compareDocumentPosition(within(summary).getByText('Summary')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(card).getAllByRole('radio')).toHaveLength(3);
     expect(within(card).getAllByRole('checkbox')).toHaveLength(3);
     const submit = within(card).getByRole('button', { name: 'Submit answers' });
@@ -230,6 +232,9 @@ describe('AskUserQuestion', () => {
     expect(submit).not.toBeDisabled();
     await user.click(submit);
     expect(answers(client.calls)).toEqual([]);
+    // A press with nothing picked says what is missing and puts the cursor on the first unanswered question.
+    expect(within(card).getByTestId('question-pick-note')).toHaveTextContent('Pick an answer');
+    expect(card.querySelector('[data-question="0"] input')).toHaveFocus();
     await user.click(within(card).getByRole('radio', { name: /Detailed/ }));
     await user.click(within(card).getByRole('checkbox', { name: /Intro/ }));
     await user.click(within(card).getByRole('checkbox', { name: /Outro/ }));
@@ -431,7 +436,7 @@ describe('serious request: Deny leads, Review, then hold to allow', () => {
 
   it('starts with Deny first and Review, no Allow and no Always allow', () => {
     renderWithIdx(<PermissionCard permission={serious()} active />);
-    expect(labels().slice(0, 2)).toEqual(['Deny', 'Review command']);
+    expect(labels().slice(0, 2)).toEqual(['Deny', 'Review']);
     expect(screen.queryByRole('button', { name: /^Allow|Always allow/ })).toBeNull();
   });
   it('key 1 opens Review and never allows', () => {
@@ -472,7 +477,7 @@ describe('serious request: Deny leads, Review, then hold to allow', () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={serious()} active />);
     await user.click(screen.getByRole('button', { name: /^Review/ }));
     await user.click(screen.getByRole('button', { name: 'Not now' }));
-    expect(labels().slice(0, 2)).toEqual(['Deny', 'Review command']);
+    expect(labels().slice(0, 2)).toEqual(['Deny', 'Review']);
     expect(decisions(client.calls)).toEqual([]);
   });
   it('a held line is serious too; a delete the judge graded caution keeps Allow', () => {

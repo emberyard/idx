@@ -209,7 +209,6 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
                   <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind}
                     className="type-meta max-w-full" onClick={click('always')}>
                     <span className="min-w-0 truncate">{alwaysLabel(scope)}</span>
-                    {' '}<KeyHint keys={KEYS.always} />
                   </Button>
                 </Tooltip>
               ) : null}

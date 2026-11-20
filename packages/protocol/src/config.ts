@@ -2049,14 +2049,12 @@ export const ELICITATION = {
   /** A choice list longer than this becomes a select; shorter, radio buttons. */
   radioMax: 4,
   copy: {
-    title: (server: string) => `${server.charAt(0).toUpperCase()}${server.slice(1)} asks`,
-    titleUrl: (server: string) => `${server.charAt(0).toUpperCase()}${server.slice(1)} wants you to open a page`,
-    from: (server: string) => `${server.charAt(0).toUpperCase()}${server.slice(1)} asks`,
+    /** The server's own display name, exactly as it sent it (never re-cased: "github" stays "github"). */
+    title: (server: string) => `${server} asks`,
+    titleUrl: (server: string) => `${server} wants you to open a page`,
     submit: 'Send',
     decline: "Don't answer",
-    cancel: 'Cancel',
     declineHint: 'Tells them you will not answer.',
-    cancelHint: 'Closes this without answering; they may ask again.',
     openPage: 'Open in my browser',
     urlConsent: `Nothing opens until you choose. The page opens in your browser, never inside ${PRODUCT_NAME}, and ${PRODUCT_NAME} does not read it.`,
     urlWarnIdn: 'This address uses unusual characters (it can imitate another site). Check it carefully.',
@@ -2076,6 +2074,8 @@ export const ELICITATION = {
 
 export const PERMISSION_ANSWER = {
   messageMaxChars: 4000,
+  /** Shown when Submit is pressed with a question still unanswered. */
+  pickAnswer: 'Pick an answer to continue.',
   /** The deny message when the user gave no reason (SDK requires a message on deny). */
   denyDefault: 'The user denied this action.',
   /** Prefix on a "Deny and tell Claude why…" reason, so Claude reads it as the user's instruction. */

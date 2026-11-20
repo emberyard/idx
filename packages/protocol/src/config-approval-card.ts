@@ -109,7 +109,7 @@ export const SERIOUS_APPROVAL = {
   /** How long the pointer must stay down on "Hold to allow" (the iPhone's `ios.motion.hold`). */
   holdMs: 1200,
   copy: {
-    review: 'Review command',
+    review: PHONE_NATIVE.needs.review,
     title: PHONE_NATIVE.approval.seriousTitle,
     hold: PHONE_NATIVE.approval.hold,
     holding: PHONE_NATIVE.approval.holding,

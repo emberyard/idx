@@ -83,7 +83,7 @@ describe('ticket 234: the elicitation card', () => {
   it('shows who asks and why, validates before sending, and Submit sends accept with the typed fields', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={formPerm()} active />);
     const card = screen.getByRole('group', { name: 'Request for input' });
-    expect(card).toHaveTextContent('Github asks');
+    expect(card).toHaveTextContent('github asks');
     expect(card).not.toHaveTextContent('tool server');
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('data-variant', 'primary');
@@ -151,7 +151,7 @@ describe('ticket 234: the elicitation card', () => {
     await user.click(screen.getByRole('button', { name: 'Choose a date' }));
     expect(screen.queryByRole('button', { name: 'In 1 hour' })).toBeNull();
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    await user.click(screen.getByRole('button', { name: ELICITATION.copy.submit }));
     expect(answers(client.calls)[0]?.elicitation.content).toEqual({ day: '2026-10-15', when: '2026-10-15T09:30', count: 4 });
   });
   it('Enter in a date field commits the day and does not submit; Submit sends it', async () => {
@@ -163,7 +163,7 @@ describe('ticket 234: the elicitation card', () => {
     day.focus();
     await user.keyboard('{Enter}');
     expect(answers(client.calls)).toEqual([]);
-    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    await user.click(screen.getByRole('button', { name: ELICITATION.copy.submit }));
     expect(answers(client.calls)[0]?.elicitation.content).toEqual({ day: '2026-10-15' });
   });
   it('URL mode with a non-web address offers no open button', () => {

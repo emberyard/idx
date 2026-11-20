@@ -484,10 +484,11 @@ describe('polish (IDX-1179)', () => {
 });
 
 describe('shortcut hints', () => {
-  it('Allow is 1, Always allow is 2, Deny is 3, and 2 is on the card', () => {
+  it('Allow is 1 and Deny is 3 on their buttons; Always allow stays on the card, keyed 2 in its hover text', () => {
     show(LOW);
     expect(tid('approval-allow').querySelector('kbd')).toHaveTextContent('1');
-    expect(tid('approval-always').querySelector('kbd')).toHaveTextContent('2');
+    // The drawn hints stay in the order of the two answer buttons; the key for Always allow is in its hover text, not drawn.
+    expect(tid('approval-always').querySelector('kbd')).toBeNull();
     expect(tid('approval-deny').querySelector('kbd')).toHaveTextContent('3');
     expect(tid('approval-always').parentElement?.className ?? '').not.toMatch(/opacity-0/);
   });
