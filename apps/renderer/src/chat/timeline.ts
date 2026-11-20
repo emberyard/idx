@@ -46,7 +46,7 @@ export type TimelineItem =
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
-  | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean }
+  | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean; /** The background helper's finished reply, folded into its own row (never a second row in the thread). */ reply?: NoticePart | undefined }
   /** ticket 62: a quiet system row (background task finished, compaction, hook, limit, info). */
   /** ticket 357: a command the user ran with `!`. `call` is the same run shaped as a Bash step, so Details and its output viewer read it unchanged. */
   | { kind: 'shell'; id: string; part: ShellPart; call: ToolCall }
@@ -561,6 +561,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     else out.push(...withLead(groupItems(grp, i === lastTurn && working, working, side, taskMsgs, names, summaryLimits), grp.prompt === null));
   });
   foldCompactions(out);
+  foldAgentReplies(out);
   foldHookNotices(out);
   foldRepeatedBlocks(out);
   foldRepeatedBypass(out);
@@ -584,6 +585,31 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   }
   timelineCache.set(stored, { key: cacheKey, len: stored.length, last: stored[stored.length - 1], items: out });
   return out;
+}
+
+/**
+ * A background helper's "finished" notice belongs to its agent row: the reply moves onto that row (folded there) and the
+ * notice row leaves the main thread. A notice with no agent row of its own (a background shell) stays where it was.
+ * Copied once per (row, notice), so an unchanged chat keeps the same objects.
+ */
+const replyCache = new WeakMap<TimelineItem, Map<NoticePart, TimelineItem>>();
+function foldAgentReplies(out: TimelineItem[]): void {
+  const rows = new Map<string, number>();
+  for (let i = 0; i < out.length; i++) {
+    const it = out[i]!;
+    if (it.kind === 'agent' && it.task?.taskId) { rows.set(it.task.taskId, i); continue; }
+    if (it.kind !== 'notice' || it.part.kind !== 'task_done' || !it.part.taskId) continue;
+    const at = rows.get(it.part.taskId);
+    if (at === undefined) continue;
+    const row = out[at]!;
+    let per = replyCache.get(row);
+    if (!per) { per = new Map(); replyCache.set(row, per); }
+    let next = per.get(it.part);
+    if (!next) { next = { ...(row as Extract<TimelineItem, { kind: 'agent' }>), reply: it.part }; per.set(it.part, next); }
+    out[at] = next;
+    out.splice(i, 1);
+    i -= 1;
+  }
 }
 
 /**
