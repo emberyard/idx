@@ -184,8 +184,8 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
     expect(screen.getByTestId('allow-confirm-command').textContent).toBe('git push origin feat/resize');
     await userEvent.click(document.querySelector('[data-kit="sheet-backdrop"]')!);
     const card = screen.getByTestId('needs-card');
-    fireEvent.pointerDown(card, { clientX: 10 });
-    fireEvent.pointerUp(card, { clientX: 80 });
+    card.dispatchEvent(new PointerEvent('pointerdown', { clientX: 10, bubbles: true }));
+    card.dispatchEvent(new PointerEvent('pointerup', { clientX: 80, bubbles: true }));
     await userEvent.click(screen.getByTestId('later'));
     expect(c.call).toHaveBeenCalledWith('snooze.set', { sessionId: 'a', wakeAt: null });
     expect(c.call).not.toHaveBeenCalledWith('session.answerPermission', expect.anything());
