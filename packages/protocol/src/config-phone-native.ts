@@ -57,6 +57,7 @@ export const PHONE_NATIVE = {
     command: 'Command',
     showAll: 'Show the whole command',
     showLess: 'Show less',
+    moreOptions: 'More options',
     seriousTitle: 'Read this before you allow it',
     hold: 'Hold to allow',
     holding: 'Keep holding…',
@@ -81,6 +82,10 @@ export const PHONE_NATIVE = {
     /** A picture in a chat: the phone cannot fetch it from the Mac yet, so it says where it is. */
     pictureOnMac: (name: string): string => `Picture on the Mac: ${name}`,
     fullScreen: 'Full screen',
+    /** IDX-1256: the round button at the left of the message box. It opens the chat's model and mode. */
+    options: 'Chat options',
+    /** The one-line status under the message box: what the chat runs on. */
+    runsOn: (model: string, mode: string): string => `${model} · ${mode}`,
   },
   usage: {
     /** One verdict per account, with the number behind it: "Close to the limit · 19% left of Weekly". */
