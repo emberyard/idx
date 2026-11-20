@@ -47,7 +47,7 @@ describe('new-chat placement (IDX-15)', () => {
   it('no session yet is the same centred state', () => {
     renderWithIdx(<ChatView />, { state: { ...state('repo'), activeSessionByProject: {} } });
     expect(placement()).toBe('center');
-    expect(screen.getByRole('heading', { name: 'What should we work on in site?' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'What should we work on?' })).toBeInTheDocument();
   });
 
   it('one turn docks the composer; the header stays above the thread', () => {

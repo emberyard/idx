@@ -106,7 +106,7 @@ export const PHONE_V2 = {
     activityEmpty: 'Nothing has happened yet.',
     activityToday: 'Today',
     activityEarlier: 'Earlier',
-    event: { needs: 'Asked for you', done: 'Finished', failed: 'Stopped with an error', working: 'Working' },
+    event: { needs: 'Asked for you', done: 'Finished', failed: 'Failed', working: 'Working' },
     results: 'Results',
     soon: 'This tab is coming in the next update.',
     projects: {

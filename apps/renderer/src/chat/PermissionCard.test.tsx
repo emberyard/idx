@@ -377,7 +377,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-risk', 'high');
     expect(card).toHaveAttribute('data-accent', 'danger');
-    expect(rail(card)).toBe(''); // IDX-1191: attn rail, red stays on the chip
+    expect(rail(card)).toBeNull(); // IDX-1218: no rail; red stays on the chip
     expect(within(card).getByTestId('approval-risk')).toHaveTextContent('High risk');
     expect(within(card).getByText('Deletes the whole project folder')).toHaveAttribute('data-risk-reason', 'serious');
   });
@@ -385,7 +385,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'sudo: runs with admin rights', 'sudo cat /etc/hosts')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-accent', 'danger');
-    expect(rail(card)).toBe('');
+    expect(rail(card)).toBeNull();
     expect(card).toHaveTextContent('High risk');
     expect(card).toHaveTextContent('sudo: runs with admin rights');
   });
@@ -403,6 +403,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'terminate', 'aws ec2 terminate-instances --region us-east-1 --instance-ids i-0a3ce1c363920a1d0')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card.querySelector('[data-step-risk]')).toHaveAttribute('aria-label', 'deletes');
+    expect(within(card).getByTestId('approval-risk')).toHaveTextContent('High');
     expect(card).toHaveAttribute('data-accent', 'danger');
   });
   it('IDX-1183: a multi-step command has no tag chips, and only the step that deletes carries one red risk mark', () => {
@@ -410,6 +411,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card.querySelector('[data-step-tag]')).toBeNull();
     expect(card.querySelectorAll('[data-step-risk]')).toHaveLength(1);
+    expect(within(card).getByTestId('approval-risk').className).toMatch(/text-danger-text/);
   });
   it('a spend is red', () => {
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'can spend money', 'aws ec2 run-instances --count 1')} active />);
@@ -426,7 +428,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
   it('a request with no verdict is the amber needs-you card, no reason line', () => {
     renderWithIdx(<PermissionCard permission={makePermission({ id: 'nv', sessionId: 's1', tool: 'Bash', input: { command: 'ls' } })} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
-    expect(rail(card)).toBe('');
+    expect(rail(card)).toBeNull();
     expect(card.querySelector('[data-risk-reason]')).toBeNull();
   });
   it('a serious card still answers only by the safe keys and arming (keys unchanged)', () => {
