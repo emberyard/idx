@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { SEND_LATENCY, shortcutInfo, SHORTCUTS } from '#config';
+import { COMPOSER, SEND_LATENCY, shortcutInfo, SHORTCUTS } from '#config';
 import { shortcutForMenuCommand } from '../keys/shortcuts';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -30,7 +30,7 @@ describe('Home (IDX-25)', () => {
     expect(screen.queryByRole('banner', { name: 'Chat' })).toBeNull();
     const box = screen.getByRole('textbox', { name: 'Message' });
     await waitFor(() => expect(box).toHaveFocus());
-    expect(box).toHaveAttribute('placeholder', 'Start a chat');
+    expect(box).toHaveAttribute('placeholder', COMPOSER.placeholderNew);
     expect(screen.getByRole('group', { name: 'Chat settings' })).toBeInTheDocument();
   });
 

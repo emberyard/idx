@@ -52,7 +52,7 @@ export const MEANINGS: readonly Meaning[] = [
   {
     id: 'focus', name: 'You are here',
     /* IDX-1259: the accent IS this steel blue. `accent-*` paints only the primary action, the selected sidebar row and the active tab. */
-    tokens: ['focus', 'focus-text', 'accent-solid', 'accent-on', 'accent-surface', 'accent-text'],
+    tokens: ['focus', 'focus-text', 'accent-solid', 'accent-on', 'accent-surface', 'accent-text', 'accent-strong'],
     shapes: ['ring', 'underline'],
     words: [],
     mayAppear: 'focus ring, text selection, keyboard-highlighted row edge, links on the phone, a checked tick, the primary action button, the selected sidebar row, the active tab',

@@ -140,7 +140,7 @@ function GhostRow({ g, active }: { g: Ghost; active: boolean }) {
       className={cn('row-leave flex flex-col', active && 'row-current')}>
       <Card className="flex flex-1 flex-col gap-2">
       <div className="flex min-w-0 items-center gap-2 type-meta text-muted-foreground">
-        <span className="card-title min-w-0 flex-1 truncate">{sessionLabel(g.entry.session)}</span>
+        <span className="header-title min-w-0 flex-1 truncate">{sessionLabel(g.entry.session)}</span>
       </div>
       <p role="status" className={cn('flex items-center gap-2 text-sm font-medium', allowed ? 'text-ok-text' : 'text-muted-foreground')}>
         <Mark aria-hidden className="size-icon-sm shrink-0" /><span>{allowed ? C.allowed : C.denied}</span>

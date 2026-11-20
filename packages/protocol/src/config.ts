@@ -3615,6 +3615,10 @@ export const PROJECTS_PAGE = {
   /** The heading never names the project: the place chip in the message box says where the chat goes. */
   newChatHeading: 'What should we work on?',
   inAria: 'Where the chat goes',
+  /** IDX-1259: under the New chat box, the last few chats, so the page is a way back as well as a start. */
+  recentHeading: 'Recent',
+  recentMax: 4,
+  recentOpen: (title: string, place: string, age: string): string => `Open ${title}, ${place}, ${age}`,
 } as const;
 
 /**
@@ -4319,8 +4323,13 @@ export const COMPOSER = {
   /** IDX-1183 (UX-37): after Esc Esc clears the draft, this line says how to get it back, for this long. */
   draftCleared: { text: 'Draft cleared · ↑ to restore', ms: 4000 },
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
-  placeholder: 'Message',
-  placeholderNew: 'Start a chat',
+  placeholder: 'Ask anything. @ for files, / for commands',
+  placeholderNew: 'Ask anything. @ for files, / for commands',
+  /** IDX-1259: the left of the status row under a started chat's box: the project and the branch it runs on. */
+  where: (project: string, branch: string): string => `${project}, branch ${branch}`,
+  whereMenu: 'Where this chat runs',
+  whereFixed: 'The project is fixed for this chat',
+  copyBranch: 'Copy branch name',
   /** Shown while the first send is still creating the chat. */
   startingPlaceholder: 'Starting a new chat…',
   dropToAttach: 'Drop to attach',
@@ -8936,6 +8945,18 @@ export const CONTEXT_RING = {
   tooltip: (used: string, max: string): string => `Context ${used} of ${max}`,
   title: (used: string, max: string): string => `Context ${used}/${max}`,
   bar: 'How full the window is',
+  /** IDX-1259 (owner issue 8): the ring is always there for a chat; with no reading it is an empty ring that says so plainly. */
+  unknownLabel: 'Context: not reported yet',
+  unknownTitle: 'How full this chat is',
+  /** The CLI reports a total after a reply; none has come yet. */
+  waiting: (cli: string): string => `${cli} reports how full the chat is after each reply. No reading has come in yet.`,
+  /** The facts the popover lists under the meter, only the ones the chat really has. */
+  known: 'In this chat',
+  images: (n: number): string => (n === 1 ? '1 image you sent' : `${n} images you sent`),
+  compacted: (before: string, after: string | null): string => (after ? `Compacted ${before} to ${after}` : `Compacted from ${before}`),
+  compactedOnce: 'Compacted once',
+  compacting: 'Compacting now',
+  neverCompacted: 'Not compacted yet',
 } as const;
 
 /**
@@ -9308,6 +9329,9 @@ export const BACKGROUND_REPLY = {
   maxChars: 20_000,
   /** The row's title when the task's own name is known ("Finished: Check model cards one to three"). */
   title: (name: string, failed: boolean): string => `${failed ? 'Failed' : 'Finished'}: ${name}`,
+  /** A background helper's reply sits folded on its own row in the thread; these open and close it. */
+  showReply: 'Show reply',
+  hideReply: 'Hide reply',
   setting: {
     label: 'Open replies from background work',
     description: 'On: a finished background reply shows in full. Off: it starts as one line.',
