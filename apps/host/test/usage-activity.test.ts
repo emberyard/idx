@@ -76,6 +76,19 @@ describe('queryActivity (IDX-972)', () => {
     expect(claude.costCliUsd).toBeCloseTo(2);
     expect(claude.unpricedTurns).toBe(1);
   });
+  it('days are the local day stored at insert and are grouped through the day index, with no per-row date maths', () => {
+    const { db } = seed();
+    const local = new Date(2026, 10, 20, 1, 30).getTime();
+    db.prepare(`INSERT INTO usage_events (id, kind, ts, day, cli, origin, model, account_id, in_total, out, cost_usd, cost_source, duration_ms, session_id, project_id)
+      VALUES ('late', 'turn', ?, ?, 'claude', 'chat', 'm-a', 'acct', 1, 1, 0.42, 'cli', 1000, 's1', 'p1')`).run(local, day(local));
+    const r = queryActivity(db, { sinceMs: local - 2 * D, untilMs: local + D, groupBy: 'day' }, local + 1000);
+    expect(r.days.map((d) => d.day)).toContain(day(local));
+    expect(r.rows.map((row) => row.key)).toContain(day(local));
+    const src = readFileSync(new URL('../src/usage/usage-activity.ts', import.meta.url), 'utf8');
+    expect(src).not.toMatch(/strftime\([^)]*localtime/);
+    const plan = (db.prepare(`EXPLAIN QUERY PLAN SELECT e.day, COUNT(*) FROM usage_events e WHERE e.kind = 'turn' GROUP BY e.day`).all() as Array<{ detail: string }>).map((p) => p.detail).join(' ');
+    expect(plan).toContain('usage_events_day');
+  });
   it('previous period: same filters over the equal span before; null when empty', () => {
     const { db, now } = seed();
     const r = queryActivity(db, q(now), now);
