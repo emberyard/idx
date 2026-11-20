@@ -217,3 +217,18 @@ export function ticketRows(chats: readonly Session[], f: { waiting: ReadonlySet<
 export function walkOrder(needs: readonly string[], working: readonly string[], done: readonly string[]): string[] {
   return [...needs.map((id) => `n:${id}`), ...working.map((id) => `w:${id}`), ...done.map((id) => `d:${id}`)];
 }
+
+/**
+ * ticket 1259: the one order of Needs you, used by the Inbox and the sidebar's Needs you group alike. By urgency (a dangerous request first, then one
+ * that needs care, then questions, plans and forms, then low-risk requests that "Allow all safe" can clear at once, then failed chats), then by age (the one
+ * that has waited longest first). `fetched` is the Inbox's set of chats whose request was asked for; the sidebar passes none.
+ */
+export function byUrgency<T extends { waiting: Parameters<typeof needsKind>[0]; since: number; sessionId: string }>(list: readonly T[], fetched: ReadonlySet<string> = new Set()): T[] {
+  const rank = (e: T): number => {
+    const k = needsKind(e.waiting, fetched);
+    const r = e.waiting.requests[0];
+    if (r && (k === 'tool' || k === 'edit')) { const t = riskTier(r); return t === 'high' ? 0 : t === 'medium' ? 1 : 3; }
+    return k === 'error' ? 4 : 2;
+  };
+  return list.map((e) => ({ e, r: rank(e) })).sort((a, b) => a.r - b.r || a.e.since - b.e.since || a.e.sessionId.localeCompare(b.e.sessionId)).map((x) => x.e);
+}

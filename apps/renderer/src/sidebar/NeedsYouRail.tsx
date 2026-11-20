@@ -14,6 +14,7 @@ import { Age, ChatMark } from './marks';
 import { ICON_SLOT, ROW_PAD } from './geometry';
 import { focusWaitingCardSoon } from '../app/regions';
 import { riskTier, type RiskTier } from '../approval/riskWord';
+import { byUrgency } from '../inbox/inboxModel';
 
 const TIER_ORDER: readonly RiskTier[] = ['low', 'medium', 'high'];
 /** The worst of a chat's waiting requests; no request with a verdict reads as Medium (a confirm, never claimed Low). */
@@ -33,7 +34,9 @@ const GLYPH: Record<WaitCause, { kind: GlyphKind; label: string }> = {
  * past a dozen rows the group scrolls inside itself). A row is the chat's state mark, its title and how long it has waited; a click opens the chat.
  */
 export function NeedsYouRail() {
-  const items = useNeedsYouList();
+  // ticket 1259: the same order as the Inbox (urgency, then age), from the one shared function.
+  const all = useNeedsYouList();
+  const items = useMemo(() => byUrgency(all), [all]);
   // Nothing waiting = nothing rendered. The group drops in (token motion) when the first item arrives, never at launch
   // or when Settings and back re-mounts it (ticket 61 gate).
   if (items.length === 0) return null;
