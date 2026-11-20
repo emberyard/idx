@@ -284,7 +284,7 @@ function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: Strip
         className="col-span-full grid h-7 grid-cols-subgrid items-center text-left focus-ring">
         {others.length > 0 ? <ChevronRight aria-hidden className={cn('size-icon-sm justify-self-center text-muted-foreground transition-quick', open && 'rotate-90')} /> : <span aria-hidden />}
         {agent ? <CliMark agent={agent} always surface="panel" bare /> : <span aria-hidden />}
-        <span className="truncate text-foreground">{a.label}</span>
+        <span className="truncate text-foreground">{a.label}{lead.short ? <span data-usage-window-name className="text-muted-foreground"> · {lead.short}</span> : null}</span>
         <Bar w={lead} className="w-full" />
         <span className="text-right tabular-nums text-foreground">{pct}</span>
         <span className="text-right text-muted-foreground">{reset}</span>

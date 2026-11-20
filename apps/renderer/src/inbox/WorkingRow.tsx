@@ -6,7 +6,7 @@ import { formatElapsed, formatQuietFor } from '../lib/format';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { lastSignal } from '../store/liveSignal';
 import { placeOf, sessionLabel } from '../store/selectors';
-import { IconButton, Row, StatusGlyph, Tooltip } from '../ui';
+import { Button, IconButton, Row, StatusGlyph, Tooltip } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { liveStepOf } from './liveStep';
 import { quietMs, type WorkingRow as WorkingModel } from './inboxModel';
@@ -36,18 +36,21 @@ export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, s
         title={sessionLabel(session)} leading={<StatusGlyph kind={stalled ? 'idle' : 'running'} label={stalled ? C.look : C.working} />}
         controlProps={{ 'data-testid': 'row-title', 'aria-description': placeOf(project) }}
         meta={
-          <span className={cn('flex items-center gap-3', stalled && 'pr-8')}>
+          <span className={cn('flex items-center gap-3', stalled && 'pr-16')}>
             {step ? <span data-testid="row-step" className="max-w-64 truncate type-meta text-muted-foreground">{step}</span> : null}
             <CliMark session={session} surface="panel" />
             {quiet !== null ? <span data-testid="row-quiet" className="shrink-0 type-caption tabular-nums text-foreground">{C.quiet(formatQuietFor(quiet))}</span> : null}
             {stalled ? null : <span data-testid="row-elapsed" className="type-caption tabular-nums text-muted-foreground transition-quick group-hover/row:opacity-0 group-has-[[data-row-stop]:focus-visible]/row:opacity-0" title={row.exact ? undefined : 'Since the last activity'}>{C.elapsed(elapsed)}</span>}
           </span>
         }
-        trailing={
+        trailing={stalled ? (
+          // N10-81-07: on a stuck row Stop is the one action, so it is a labelled button, never a bare square.
+          <Button size="xs" variant="secondary" data-testid="row-stop" data-row-stop onClick={() => onStop(session.id)}><Square aria-hidden />{C.stop}</Button>
+        ) : (
           <Tooltip label={C.stop}>
             <IconButton size="xs" label={C.stop} data-testid="row-stop" data-row-stop onClick={() => onStop(session.id)}><Square aria-hidden /></IconButton>
           </Tooltip>
-        } />
+        )} />
     </li>
   );
 });

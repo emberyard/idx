@@ -11463,7 +11463,7 @@ export const DANGER_DIALOGS = {
     deleteTitle: (name: string) => `Delete “${name}”?`,
     removeTitle: (name: string) => `Remove “${name}”?`,
     // IDX-655: chats are never deleted. The project goes; its chats stay in the Archive, and restoring one brings the project back.
-    deleteLost: (path: string) => `The sandbox's folder (${path}) is deleted; that can't be undone. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
+    deleteLost: () => `The sandbox's folder below is deleted; that can't be undone. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
     removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}. The folder is not touched. Its chats are kept in the Archive; restoring one brings the project back.`,
     deleteConfirm: 'Delete',
     removeConfirm: 'Remove',

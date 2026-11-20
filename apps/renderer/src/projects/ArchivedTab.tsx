@@ -161,11 +161,11 @@ function DeleteProjectDialog({ project, onCancel, onConfirm }: { project: Projec
   const sandbox = isSandbox(project ?? undefined);
   const D = DANGER_DIALOGS.archiveDelete;
   // The path and what stays (the folder, the chats) are the danger copy. A shorter line hid both.
-  const description = !project ? '' : sandbox ? D.deleteLost(project.path) : D.removeLost(project.path);
+  const description = !project ? '' : sandbox ? D.deleteLost() : D.removeLost(project.path);
   return (
     <Dialog open={project !== null} onOpenChange={(o) => { if (!o) onCancel(); }} severity="danger" title={sandbox ? D.deleteTitle(name) : D.removeTitle(name)}
       description={description} initialFocusRef={cancel}>
-      {project && !sandbox ? <p className="flex min-w-0 gap-1 px-4 pt-2 text-sm text-muted-foreground" data-testid="remove-folder"><span className="shrink-0">{D.folderLabel}:</span><TruncatePath path={folderShown(project.path)} className="font-mono text-foreground" /></p> : null}
+      {project ? <p className="flex min-w-0 gap-1 px-4 pt-2 text-sm text-muted-foreground" data-testid="remove-folder"><span className="shrink-0">{D.folderLabel}:</span><TruncatePath path={folderShown(project.path)} className="font-mono text-foreground" /></p> : null}
       <DialogFooter>
         <Button ref={cancel} variant="secondary" onClick={onCancel}>{DANGER_DIALOGS.cancel}</Button>
         <Button variant="danger" onClick={() => { if (project) onConfirm(project); }}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>

@@ -163,8 +163,8 @@ function RemoveDialog({ project, onClose }: { project: Project; onClose: () => v
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} severity="danger" title={sandbox ? D.deleteTitle(name) : D.removeTitle(name)}
-      description={sandbox ? D.deleteLost(project.path) : D.removeLost(project.path)} initialFocusRef={cancel}>
-      {project && !sandbox ? <p className="flex min-w-0 gap-1 px-4 pt-2 text-sm text-muted-foreground" data-testid="remove-folder"><span className="shrink-0">{D.folderLabel}:</span><TruncatePath path={folderShown(project.path)} className="font-mono text-foreground" /></p> : null}
+      description={sandbox ? D.deleteLost() : D.removeLost(project.path)} initialFocusRef={cancel}>
+      {project ? <p className="flex min-w-0 gap-1 px-4 pt-2 text-sm text-muted-foreground" data-testid="remove-folder"><span className="shrink-0">{D.folderLabel}:</span><TruncatePath path={folderShown(project.path)} className="font-mono text-foreground" /></p> : null}
       <DialogFooter>
         <Button ref={cancel} variant="secondary" onClick={onClose}>{DANGER_DIALOGS.cancel}</Button>
         <Button variant="danger" onClick={() => void run()}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>

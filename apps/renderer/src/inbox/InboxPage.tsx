@@ -222,8 +222,10 @@ function WorkingColumn({ rows, activeKey, narrow, stacked }: { rows: ReturnType<
   const now = useNow(RENDERER.clockTickMs);
   const stop = useStopChat();
   const held = useHeld(rows, (r) => r.session.id);
-  const stalled = held.filter((r) => isStalled(r.session.id, now));
-  const live = held.filter((r) => !isStalled(r.session.id, now));
+  // N10-81-08: one pass per tick, not two.
+  const stalled: typeof held = [];
+  const live: typeof held = [];
+  for (const r of held) (isStalled(r.session.id, now) ? stalled : live).push(r);
   const [all, setAll] = useState(false);
   const shown = all ? live : live.slice(0, HOME_PAGE.workingShown);
   const hidden = live.length - shown.length;

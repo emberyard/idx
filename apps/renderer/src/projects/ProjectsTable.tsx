@@ -44,7 +44,7 @@ function AboutCell({ card, now }: { card: ProjectCard | undefined; now: number }
   const meta = quietMeta(card);
   const pending = !card || card.computedAt === null;
   if (pending && !card?.folderMissing) {
-    if (load === 'error') return <span className={cn(COL.about)} data-project-about="empty" />;
+    if (load === 'error' || load === 'settled') return <span className={cn(COL.about)} data-project-about="empty" />;
     return <span className={cn(COL.about, 'flex-col justify-center')} data-project-about="loading"><Skeleton className="h-3 w-2/3" /></span>;
   }
   const text = card?.folderMissing ? aboutLine(card) : card?.description ?? '';
