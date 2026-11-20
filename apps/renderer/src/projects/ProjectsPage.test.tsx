@@ -40,9 +40,11 @@ const state = { ...ready, projects, sessions, attention };
 const rowsOf = () => screen.getAllByRole('row').filter((r) => r.hasAttribute('data-projects-row'));
 
 describe('Projects page (ticket 1165)', () => {
-  it('has the three tabs and lists every project by recent activity, then the No project row', async () => {
+  it('has the two tabs and lists every project by recent activity, then the No project row', async () => {
     renderWithIdx(<ProjectsPage />, { state });
-    for (const id of ['projects', 'past', 'archived']) expect(screen.getByTestId(`projects-tab-${id}`)).toBeInTheDocument();
+    for (const id of ['projects', 'chats']) expect(screen.getByTestId(`projects-tab-${id}`)).toBeInTheDocument();
+    expect(screen.queryByTestId('projects-tab-past')).toBeNull();
+    expect(screen.queryByTestId('projects-tab-archived')).toBeNull();
     expect(screen.getByTestId('projects-tab-projects')).toHaveTextContent('Projects3');
     expect(screen.queryByRole('tab', { name: /Chats with no project|Found folders/ })).toBeNull();
     expect(screen.queryByText('Recent chats')).toBeNull(); // the aside repeated the sidebar and the Inbox
@@ -204,11 +206,12 @@ describe('old routes land on the right place (ticket 1165)', () => {
     await r.user.click(screen.getByRole('button', { name: 'go archive' }));
     expect(r.store.getState().view).toBe('archive');
     expect(await screen.findByTestId('projects-archived')).toBeInTheDocument();
-    expect(screen.getByTestId('projects-tab-archived')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('projects-tab-chats')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: /^Archived/ })).toHaveAttribute('aria-checked', 'true');
     await r.user.click(screen.getByTestId('projects-tab-projects'));
     expect(r.store.getState().view).toBe('projects');
     expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
-    await r.user.click(screen.getByTestId('projects-tab-past'));
+    await r.user.click(screen.getByTestId('projects-tab-chats'));
     expect(await screen.findByTestId('projects-past')).toBeInTheDocument();
   });
 

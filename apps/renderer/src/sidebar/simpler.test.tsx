@@ -58,20 +58,14 @@ describe('the only layout', () => {
 
 describe('one lifecycle verb (pure)', () => {
   const ids = (f: ChatFacts) => buildChatActions('header', f, ops()).map((a) => a.id);
-  it('Put away replaces the eight lifecycle rows; Bring back when put away or parked by the old layout', () => {
+  it('Archive is the one way out of view: no menu offers Put away, Bring back stays for a chat already put away or parked', () => {
     const listed = ids(facts());
-    expect(listed).toContain('putAway');
+    expect(listed).toContain('archive');
+    expect(listed).not.toContain('putAway');
     for (const id of LEGACY) expect(listed, id).not.toContain(id);
     expect(ids(facts({ chatSnoozed: true }))).toContain('bringBack');
     expect(ids(facts({ parked: true }))).toEqual(expect.arrayContaining(['bringBack']));
-    expect(ids(facts({ chatSnoozed: true }))).not.toContain('putAway');
-  });
-  it('Put away offers Until it replies first, then the snooze times; dimmed while the chat waits on you', () => {
-    const a = buildChatActions('header', facts(), ops()).find((x) => x.id === 'putAway')!;
-    expect(a.submenu!.map((e) => (e.kind === 'item' ? e.label : ''))).toEqual([PUT_AWAY.copy.untilReply, '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…']);
-    const waiting = buildChatActions('header', facts({ turn: 'you', turnCause: 'approval' }), ops()).find((x) => x.id === 'putAway')!;
-    expect(waiting.disabled).toBe(true);
-    expect(waiting.reason).toBe(CHAT_ACTIONS.reasons.answerFirst);
+    expect(ids(facts())).not.toContain('bringBack');
   });
   it('the chat menu keeps at most SIMPLER.maxMenuRows rows at the top; every copy action is under Copy', () => {
     const menu = buildChatMenu(buildChatActions('header', facts(), ops()), { inFront: true });
@@ -102,19 +96,14 @@ describe('the one-time copy into Put away (pure)', () => {
 });
 
 describe('Put away in the sidebar', () => {
-  it('the row menu has Put away (no Snooze, Done with this, Come back or Mark as handled); Until it replies asks the host with no time and offers Undo', async () => {
-    const { user, client } = renderWithIdx(<Sidebar />, { state: base(three()) });
+  it('the row menu has Archive and none of Put away, Snooze, Done with this, Come back or Mark as handled', async () => {
+    const { user } = renderWithIdx(<Sidebar />, { state: base(three()) });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
-    for (const gone of [SNOOZE.copy.menu, CHAT_ACTIONS.park.label, CHAT_ACTIONS.comeBack.label, CHAT_ACTIONS.markHandled.label, CHAT_ACTIONS.snooze.label]) {
+    expect(screen.getByRole('menuitem', { name: new RegExp(`^${CHAT_ACTIONS.archive.label}`) })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
+    for (const gone of [PUT_AWAY.copy.menu, SNOOZE.copy.menu, CHAT_ACTIONS.park.label, CHAT_ACTIONS.comeBack.label, CHAT_ACTIONS.markHandled.label, CHAT_ACTIONS.snooze.label]) {
       expect(screen.queryByRole('menuitem', { name: gone }), gone).toBeNull();
     }
-    await user.click(screen.getByRole('menuitem', { name: 'More' }));
-    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
-    await user.click(await screen.findByRole('menuitem', { name: PUT_AWAY.copy.untilReply }));
-    expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'b', wakeAt: null });
-    await waitFor(() => expect(useToasts.getState().items.at(-1)?.title).toContain('Put away “Chat b”'));
-    act(() => useToasts.getState().items.at(-1)!.action!.onClick());
-    await waitFor(() => expect(client.calls.some((c) => c.method === 'snooze.wake' && (c.params as { quiet?: boolean }).quiet === true)).toBe(true));
   });
 
   it('snoozed and parked chats share ONE "N put away" fold, each with when it comes back and Bring back', async () => {
@@ -147,14 +136,12 @@ describe('Put away in the sidebar', () => {
     expect(effectiveChatSort({ ...DEFAULT_NAV, chatSort: 'turn' }, 'p1')).toBe(CHAT_LIST.defaultSort);
   });
 
-  it('⌘K: one command per Put away choice for the chat in front', async () => {
-    const { user, client } = renderWithIdx(<CommandPalette />, { state: { ...base({ a: s('a') }), activeSessionByProject: { p1: 'a' }, paletteOpen: true } });
-    await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'Put away');
+  it('⌘K lists Archive for the chat in front and no Put away or Snooze command', async () => {
+    const { user } = renderWithIdx(<CommandPalette />, { state: { ...base({ a: s('a') }), activeSessionByProject: { p1: 'a' }, paletteOpen: true } });
+    await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'Archive');
     const labels = screen.getAllByRole('option').map((o) => o.textContent ?? '');
-    expect(labels.some((l) => l.startsWith(`${PUT_AWAY.copy.menu}: ${PUT_AWAY.copy.untilReply}`))).toBe(true);
-    expect(labels.some((l) => l.startsWith('Snooze'))).toBe(false);
-    await user.click(screen.getAllByRole('option').find((o) => o.textContent?.startsWith(`${PUT_AWAY.copy.menu}: 1 hour`))!);
-    expect((client.calls.find((c) => c.method === 'snooze.set')?.params as { wakeAt: number }).wakeAt).toBeGreaterThan(now);
+    expect(labels.some((l) => l.startsWith(CHAT_ACTIONS.archive.label))).toBe(true);
+    expect(labels.some((l) => l.startsWith(PUT_AWAY.copy.menu) || l.startsWith('Snooze'))).toBe(false);
   });
 });
 

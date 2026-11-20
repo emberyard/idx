@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, ATTENTION_STATE, END_OF_TURN, PUT_AWAY, RECAP, REOPEN_COST, SIMPLER, TURN } from '#config';
+import { AGENT_CHOICE_LABEL, ATTENTION_STATE, CHAT_ACTIONS, END_OF_TURN, RECAP, REOPEN_COST, SIMPLER, TURN } from '#config';
 import type { ChatRecap } from '@idx/protocol/schemas';
 import { useEffect, useMemo, useState } from 'react';
 import type { Actions } from '../store/actions';
@@ -6,7 +6,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { HostClient } from '../host/rpc';
 import type { IdxStore } from '../store/store';
 import { useLab, useSimpler } from '../store/labs';
-import { usePutAwayOps } from '../store/putAway';
+import { useSessionActions } from '../store/sessionActions';
 import type { TimelineItem } from './timeline';
 import type { TurnSummary } from './turnSummary';
 import { TurnSummaryParts } from './TurnSummaryCard';
@@ -96,7 +96,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   const lab = useLab(REOPEN_COST.labId);
   // ticket 737 (Simpler layout): one card for where the chat stands: the recap (opened after idle) and the latest end-of-turn summary; the cost line needs no switch.
   const simpler = useSimpler();
-  const putAway = usePutAwayOps();
+  const sessionActions = useSessionActions();
   const [summaryGone, setSummaryGone] = useState<string | null>(null);
   // ticket 1183 (UX-56): a chat that stopped with an error has ONE failure card (the error card at the end of the transcript, with Start fresh / Retry): no second card.
   const show = !dismissed && session !== undefined && session.status !== 'error' && lastAt === opened.lastAt
@@ -159,8 +159,8 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
         {hint?.known ? <p data-recap-cost="known" className="text-xs text-muted-foreground">{hint.line}{freshFirst ? ` ${REOPEN_COST.copy.bigNote}` : ''}</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           {freshFirst ? [fresh, cont] : [cont, fresh]}
-          <Button size="sm" variant="quiet" data-recap-action="done" title={simpler ? PUT_AWAY.copy.rowHint : C.doneHelp}
-            onClick={() => { setDismissed(true); if (simpler) putAway.at(session.id, null); else parkWithUndo(session); }}>{simpler ? PUT_AWAY.copy.menu : C.done}</Button>
+          <Button size="sm" variant="quiet" data-recap-action="done" title={simpler ? CHAT_ACTIONS.archive.label : C.doneHelp}
+            onClick={() => { setDismissed(true); if (simpler) void sessionActions.archiveSession(session.id); else parkWithUndo(session); }}>{simpler ? CHAT_ACTIONS.archive.label : C.done}</Button>
         </div>
       </div>
     </section>

@@ -53,18 +53,15 @@ const state = (sessions: Record<string, ReturnType<typeof makeSession>>, extra: 
 const rows = (): string[] => [...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
 
 describe('park in the sidebar', () => {
-  it('Put away (until it replies) asks the host and offers Undo; a chat parked by an older build folds under N put away and Bring back clears it', async () => {
+  it('a chat parked by an older build folds under N put away and Bring back clears it; no menu offers Put away', async () => {
     const sessions = { a: s('a', { createdAt: now - 1000 }), b: s('b', { createdAt: now - 2000 }), c: s('c', { createdAt: now - 3000 }) };
     const { user, client } = renderWithIdx(<Sidebar />, { state: state(sessions) });
     expect(rows()).toEqual(['a', 'b', 'c']);
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
     await user.click(screen.getByRole('menuitem', { name: 'More' }));
-    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
-    await user.click(await screen.findByRole('menuitem', { name: PUT_AWAY.copy.untilReply }));
-    expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'b', wakeAt: null });
-    await waitFor(() => expect(useToasts.getState().items.at(-1)?.title).toContain('Put away “Chat b”'));
-    act(() => useToasts.getState().items.at(-1)!.action!.onClick());
-    await waitFor(() => expect(client.calls.some((c) => c.method === 'snooze.wake' && (c.params as { quiet?: boolean }).quiet === true)).toBe(true));
+    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();
+    expect(client.calls.some((c) => c.method === 'snooze.set')).toBe(false);
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
     act(() => { parkChats(['b']); });
     await user.click(screen.getByRole('button', { name: PUT_AWAY.copy.row(1) }));
     expect(rows()).toEqual(['a', 'c', 'b']);
@@ -75,12 +72,12 @@ describe('park in the sidebar', () => {
     expect(rows()).toEqual(['a', 'b', 'c']);
   });
 
-  it('Put away stays for a working chat and is left out while the chat waits on you', () => {
+  it('a working chat has no Put away either, and a chat that waits on you is in the Needs you group only', () => {
     const sessions = { a: s('a', { status: 'working' }), b: s('b', { status: 'needs_you' }) };
     renderWithIdx(<Sidebar />, { state: state(sessions, { attention: [makeAttention({ sessionId: 'b', projectId: 'p1', kind: 'permission' })] }) });
     fireEvent.contextMenu(screen.getAllByRole('button', { name: /Chat a/ }).find((x) => x.parentElement?.hasAttribute('data-chat-row'))!);
     fireEvent.click(screen.getByRole('menuitem', { name: 'More' }));
-    expect(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();
     fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
     // IDX-1183: the chat that waits is in the Needs you group only, so it has no project row to put away.
     expect(screen.queryAllByRole('button', { name: /Chat b/ }).find((x) => x.parentElement?.hasAttribute('data-chat-row'))).toBeUndefined();

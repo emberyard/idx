@@ -30,3 +30,5 @@ export const ChatAge: Story = scene('age');
 export const SnoozeTime: Story = scene('snooze');
 export const QuestionChoices: Story = scene('question');
 export const McpFields: Story = scene('mcp');
+export const InboxLanding: Story = scene('inbox');
+export const AllChats: Story = scene('all-chats');

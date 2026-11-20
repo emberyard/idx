@@ -29,7 +29,7 @@ describe('ticket 639: the project menu on the one menu model', () => {
       const m = placeMenu(p, actions(), everything);
       expect(topRows(m)).toBeLessThanOrEqual(12);
       expect(labels(m)).toEqual([
-        p === folder ? 'New chat in this project' : 'New chat in this sandbox', 'Open in new window', 'Bring here', 'Move to window',
+        'Open in new window', 'Bring here', 'Move to window',
         'Pin project', 'Rename project…', 'Open terminal here', 'Open in', 'Project settings', 'More',
         'Close project', p === folder ? 'Archive project' : 'Discard sandbox',
       ]);

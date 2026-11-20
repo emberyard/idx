@@ -280,7 +280,7 @@ it('the tab menu is keyboard-operable: Shift+F10 / the Menu key open it, arrows 
   expect(tab).toHaveFocus();
   fireEvent.keyDown(tab, { key: 'ContextMenu' });
   await screen.findByRole('menu', { name: 'Project tab' });
-  await user.keyboard('{ArrowDown}{ArrowDown}{Enter}'); // New chat, Open in new window, Pin project
+  await user.keyboard('{ArrowDown}{Enter}'); // Open in new window, Pin project
   await waitFor(() => expect(client.calls).toContainEqual({ method: 'project.setPinned', params: { projectId: 'p2', pinned: true } }));
 });
 it('Polish A: the × closes the tab without archiving it; middle-click does too (ticket 415: a project with a working chat asks once first)', async () => {

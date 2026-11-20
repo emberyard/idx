@@ -86,7 +86,7 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(row.querySelector('[data-glyph="approval"]')).toBeNull();
   });
 
-  it('the chevron expands a project in place: chats newest first with dots, and + New chat in this project', async () => {
+  it('the chevron expands a project in place: chats newest first with dots, and no hover + (one New chat door)', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: base });
     await user.click(screen.getByRole('button', { name: 'Expand idx' }));
     expect(store.getState().nav.expanded).toEqual(['p1']);
@@ -95,17 +95,16 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(titles[0]).toMatch(/Write docs/);
     expect(titles[1]).toMatch(/Fix login/);
     expect(within(row).getAllByLabelText('Working').length).toBeGreaterThanOrEqual(1);
-    expect(within(row).getByRole('button', { name: /New chat in / })).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /New chat in / })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Collapse idx' }));
     expect(store.getState().nav.expanded).toEqual([]);
   });
 
   it('IDX-469: every New chat in this project control says so and promises no key (⌘T follows focus, it is not always a chat)', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } });
-    const buttons = Array.from(document.querySelectorAll<HTMLElement>('[data-row-new-chat], [data-new-chat-in]'));
-    expect(buttons.length).toBeGreaterThanOrEqual(1);
+    expect(document.querySelector('[data-row-new-chat]')).toBeNull(); // the hover + is gone: the sidebar New chat row, the key and the palette are the doors
+    const buttons = Array.from(document.querySelectorAll<HTMLElement>('[data-new-chat-in]'));
     for (const b of buttons) expect(`${b.getAttribute('title') ?? ''}${b.getAttribute('aria-label') ?? ''}${b.textContent ?? ''}`).not.toMatch(/⌘/);
-    expect(buttons.some((b) => (b.getAttribute('aria-label') ?? '').startsWith('New chat in '))).toBe(true);
   });
 
   it('the project in front is expanded; clicking a chat opens that chat', async () => {

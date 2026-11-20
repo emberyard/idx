@@ -219,7 +219,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={<Sidebar />}
-        main={shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' || shown === 'cockpit' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<RouteFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
+        main={shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<RouteFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
         panel={projectId ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={{

@@ -89,7 +89,7 @@ export function Sidebar() {
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
   const onActivity = useIdx((s) => s.view === 'activity');
-  const onInbox = useIdx((s) => s.view === 'home' || s.view === 'cockpit'); // ticket 1163: the Board's route lands on the Inbox
+  const onInbox = useIdx((s) => s.view === 'home');
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   // ticket 737 (Simpler layout): no Your turn filter; its stored switch is kept. (ticket 1163: the Watch list is gone; a stored 'watch' switch is ignored.)
   const simpler = useSimpler();

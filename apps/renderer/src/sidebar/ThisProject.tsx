@@ -99,7 +99,6 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
                 <span className="flex min-w-0 flex-1 items-center gap-2"><ProjectName project={project} icon={false} /></span>
               </div>
               <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-0.5"
-                newChat={{ label: SIDEBAR_NAV.copy.newChatNamed(name), run: () => void actions.newChatInProject(projectId) }}
                 entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), projectId), close: () => actions.closeProject(projectId) })} />
             </div>
           )}

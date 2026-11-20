@@ -1,0 +1,10 @@
+{
+  "headline": "One place to land, one place for what needs you, one list of all chats, and Archive as the one way to put a chat away.",
+  "behind": [
+    "⌘⇧H opens the Inbox; ⌘0 opens Projects. The old board name is gone.",
+    "The top bar no longer repeats the Needs you count; the sidebar group and the Inbox hold it, the Dock and window title keep the number.",
+    "Projects has two tabs: Projects and All chats, with a filter for chats saved on this Mac or archived.",
+    "Chat menus no longer offer Put away; chats already put away keep Bring back and nothing is deleted.",
+    "New chat starts from the sidebar button, ⌘N or the palette; the project hover plus and the project menu row are gone."
+  ]
+}

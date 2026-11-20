@@ -90,28 +90,17 @@ describe('chat actions builder (ticket 529)', () => {
     expect(none('showTerminal')).toBeUndefined();
     expect(none('showChat')).toBeUndefined();
   });
-  it('Put away replaces Come back, Done with this and Snooze; Until it replies is the plain click', () => {
+  it('Archive is the one way out of view: Put away is never offered, Bring back only for a chat already put away', () => {
     const o = ops();
-    const a = get('sidebar', facts(), o)('putAway')!;
-    expect(a.label).toBe('Put away');
-    for (const id of ['comeBack', 'clearComeBack', 'markHandled', 'park', 'unpark', 'snoozeChat', 'wakeChat'] as const) expect(get('sidebar', facts(), o)(id)).toBeUndefined();
-    expect(a.submenu?.map((e) => (e.kind === 'item' ? e.label : ''))[0]).toBe(PUT_AWAY.copy.untilReply);
-    a.run();
-    expect(o.putAway).toHaveBeenCalledWith(PUT_AWAY.presets[0]);
-    const hour = a.submenu?.find((e) => e.kind === 'item' && e.id === 'put-away-hour');
-    if (hour?.kind === 'item') hour.onSelect();
-    expect(o.putAway).toHaveBeenLastCalledWith('hour');
+    for (const id of ['putAway', 'comeBack', 'clearComeBack', 'markHandled', 'park', 'unpark', 'snoozeChat', 'wakeChat'] as const) expect(get('sidebar', facts(), o)(id)).toBeUndefined();
+    expect(get('sidebar', facts(), o)('archive')).toBeDefined();
+    expect(get('sidebar', facts(), o)('bringBack')).toBeUndefined();
     const away = get('header', facts({ chatSnoozed: true }), o);
     expect(away('putAway')).toBeUndefined();
     away('bringBack')?.run();
     expect(o.bringBack).toHaveBeenCalledOnce();
-  });
-  it('Put away is dimmed while the chat waits on you, and it is not in the menu bar', () => {
-    const waiting = get('palette', facts({ turn: 'you', turnCause: 'approval' }));
-    expect(waiting('putAway')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.answerFirst });
-    expect(waiting('markHandled')).toBeUndefined();
+    expect(get('palette', facts({ turn: 'you', turnCause: 'approval' }))('putAway')).toBeUndefined();
     expect(get('menubar', facts())('putAway')).toBeUndefined();
-    expect(get('menubar', facts())('markHandled')).toBeUndefined();
   });
   it('menu entries keep the order asked for, skip absent ids and carry key, dimming and reason', () => {
     const list = buildChatActions('header', facts({ started: false }), ops());

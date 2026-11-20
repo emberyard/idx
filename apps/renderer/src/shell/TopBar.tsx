@@ -1,13 +1,12 @@
-import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, shortcutInfo, TOP_BAR } from '#config';
+import { keysFor, LAYOUT, SIDEBAR_NAV, TOP_BAR } from '#config';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
 import { ChevronRight, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { focusedProjectId, isQuickChat, projectLabel } from '../store/selectors';
-import { Button, DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
 import { useKeepAwake } from './KeepAwakeNote';
@@ -89,7 +88,6 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   useEffect(() => { setScrolled(false); }, [view, focusedId]);
 
   const buildEntries = (): MenuEntry[] => [
-    ...(sidebarHere ? [] : [{ kind: 'item' as const, id: 'app-new-chat', label: ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : 'New chat', icon: MessageSquarePlus, keys: keysFor('chat.new'), onSelect: () => void actions.newChat() } satisfies MenuEntry]),
     { kind: 'item', id: 'app-search', label: TOP_BAR.copy.search, icon: Search, keys: keysFor('palette'), onSelect: () => actions.setPaletteOpen(true) },
     { kind: 'item', id: 'app-open-project', label: TOP_BAR.copy.openProject, icon: Plus, keys: keysFor('project.quickSwitch'), onSelect: () => actions.setPaletteOpen(true, 'projects') },
     ...(projectCount > 1 || tilesOn ? [{ kind: 'item', id: 'app-tiles', label: tilesOn ? TILES.copy.toggleBack : TILES.copy.toggle, icon: LayoutGrid,
@@ -125,8 +123,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       <UsageStrip place="topbar" />
       <LockToggle />
       {/* R3-27: search stays on ⌘K and in the page menu. A second icon in the bar pushed the header past 7 items. */}
-      {/* ticket 1163: how many chats need you, from the one Needs you list; hidden at 0; a click opens the Inbox. ticket 1183 (RM-23): only while the sidebar is hidden (its Inbox row carries the count). */}
-      {sidebarHere ? null : <NeedsYouCount />}
+      {/* Needs you lives in the sidebar group and the Inbox only; the Dock badge and the window title carry the count. */}
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
       {sidebarHere ? null : <span className="mx-1 flex"><UpdatePill compact={compact} /></span>}
       {claimed ? null : (
@@ -144,28 +141,3 @@ export function TopBar({ strip }: { strip: ReactNode }) {
     </header>
   );
 }
-
-/** ticket 1163: the header's Needs you count ("3 need you"), left of the More menu. Same list as the sidebar group and the palette section. */
-function NeedsYouCount() {
-  const actions = useActions();
-  const items = useNeedsYouList();
-  const failed = items.filter((i) => i.waiting.cause === 'error').length;
-  const n = items.length - failed;
-  if (n === 0 && failed === 0) return null;
-  const inbox = shortcutInfo('inbox.go');
-  return (
-    <Tooltip label={inbox.label} keys={keysFor('inbox.go')}>
-      <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={n} aria-label={n > 0 ? `${NEEDS_YOU.count(n)}. ${inbox.label}` : `${failed} failed. ${inbox.label}`}
-        className="app-no-drag mx-1 shrink-0 gap-1.5 text-attn-text" onClick={() => actions.openHome()}>
-        <StatusGlyph kind={n > 0 ? 'approval' : 'error'} label={n > 0 ? NEEDS_YOU.label : 'Failed'} />
-        <span className="inline-grid tabular-nums">
-          <span aria-hidden className="invisible col-start-1 row-start-1">{NEEDS_YOU.count(9)}</span>
-          <span key={n} className={cn('col-start-1 row-start-1 animate-fade-fast text-left', n === 0 && 'text-danger-text')}>{n > 0 ? NEEDS_YOU.count(n) : `${failed} Failed`}</span>
-        </span>
-        {n > 0 && failed > 0 ? <span data-failed-count={failed} className="text-danger-text">{failed}<span className="sr-only"> Failed</span></span> : null}
-      </Button>
-    </Tooltip>
-  );
-}
-
-

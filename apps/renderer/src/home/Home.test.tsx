@@ -74,10 +74,10 @@ describe('Home (IDX-25)', () => {
     expect(screen.getByRole('heading', { name: NEW_CHAT_TITLE })).toBeInTheDocument();
   });
 
-  it('⌘⇧H comes from the shortcut table (native Go menu + ⌘K) and ⌘N is the New chat page: tabs kept, none active, last-used draft', async () => {
+  it('⌘0 (Projects) and ⌘⇧H (Inbox) come from the shortcut table (native Go menu + ⌘K) and ⌘N is the New chat page: tabs kept, none active, last-used draft', async () => {
     const row = shortcutInfo('projects.go');
-    // ticket 66: ⌘0 is Home's key (the native Go ▸ Home accelerator); ⌘⇧H still works.
-    expect(row).toMatchObject({ keys: ['mod+0', 'mod+shift+h'], menu: 'go', command: 'go-projects' });
+    expect(row).toMatchObject({ keys: ['mod+0'], menu: 'go', command: 'go-projects' });
+    expect(shortcutInfo('inbox.go')).toMatchObject({ keys: ['mod+shift+i', 'mod+shift+h'], menu: 'go', command: 'go-inbox' });
     expect(SHORTCUTS.filter((s) => s.keys.some((k) => k === 'mod+shift+h'))).toHaveLength(1);
     // Unique among app-wide keys. IDX-65's page-scoped ⌘0 (actual size) only fires in main while a browser page has focus.
     expect(SHORTCUTS.filter((s) => s.scope === 'app' && s.keys.some((k) => k === 'mod+0'))).toHaveLength(1);
@@ -97,10 +97,10 @@ describe('Home (IDX-25)', () => {
     expect(screen.getByRole('heading', { name: NEW_CHAT_TITLE })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus());
   });
-  it('ticket 456: ⌘⇧H and ⌘0 are the Projects page: tabs kept, none active', () => {
+  it('⌘⇧H opens the Inbox and ⌘0 opens the Projects page: tabs kept, none active', () => {
     const { store } = renderWithIdx(<Shortcuts />, { state: { windowProjectIds: ['p1'], activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo' }) } } });
     act(() => { fireEvent.keyDown(window, { key: 'h', metaKey: true, shiftKey: true }); });
-    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'projects', windowProjectIds: ['p1'] });
+    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'home', windowProjectIds: ['p1'] });
     act(() => { store.setState({ view: 'chat', activeProjectId: 'p1' }); });
     act(() => { fireEvent.keyDown(window, { key: '0', metaKey: true }); });
     expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'projects' });

@@ -68,7 +68,7 @@ try {
   check('startup: "1 idle sandbox archived" notice with View', !!notice && /View/.test(notice), notice ?? (await C.eval('document.body.innerText.slice(0, 600)')));
   const archiveBadge = async (n) => {
     await C.eval(`window.__idxTest.actions.openProjects('archived')`);
-    return until(`archive ${n}`, () => C.eval(`(() => { const t = document.querySelector('[data-testid=projects-tab-archived]'); return t && /(^|\\D)${n}(\\D|$)/.test(t.innerText) ? true : null; })()`), 8000).catch(() => false);
+    return until(`archive ${n}`, () => C.eval(`(() => { const t = [...document.querySelectorAll('[role=radio]')].find((r) => /^Archived/.test(r.innerText)); return t && /(^|\\D)${n}(\\D|$)/.test(t.innerText) ? true : null; })()`), 8000).catch(() => false);
   };
   check('startup: Projects shows Archived (1)', await archiveBadge(1));
   check('notice View opens the Archive page', (await click(byText('button', '^View$'))) && !!(await until('page', () => C.eval(`!!document.querySelector('[data-archive-page]')`), 5000).catch(() => false)));

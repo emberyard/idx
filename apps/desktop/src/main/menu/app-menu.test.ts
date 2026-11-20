@@ -69,7 +69,7 @@ describe('buildAppMenuTemplate', () => {
     run('Cmd+Shift+I');
     expect(sent).toEqual(['go-inbox']);
   });
-  it('Go › Projects ⌘0 sends go-projects (IDX-25, ⌘0 since IDX-66; ⌘⇧H stays a renderer key), second in the Go menu after Inbox (IDX-1163)', () => {
+  it('Go › Projects ⌘0 sends go-projects (IDX-25, ⌘0 since IDX-66; ⌘⇧H is the Inbox key), second in the Go menu after Inbox (IDX-1163)', () => {
     const { sent, items, run } = setup();
     run('Cmd+0');
     expect(sent).toEqual(['go-projects']);
@@ -135,7 +135,7 @@ describe('Project menu (ticket 639)', () => {
     const { deps, sent } = setup();
     const project = buildAppMenuTemplate(deps).find((m) => m.label === PROJECT_MENU.menuBar);
     const items = (project?.submenu as MenuItemConstructorOptions[]).filter((i) => i.type !== 'separator');
-    expect(items.map((i) => i.label)).toEqual(['New Chat in This Project', 'Open in New Window', 'Pin Project', 'Open Terminal Here', 'Archive of This Project', 'Close Project', 'Archive Project']);
+    expect(items.map((i) => i.label)).toEqual(['Open in New Window', 'Pin Project', 'Open Terminal Here', 'Archive of This Project', 'Close Project', 'Archive Project']);
     for (const i of items) (i.click as () => void)();
     expect(sent).toEqual(PROJECT_MENU.menuBarRows.map((r) => PROJECT_MENU.commands[r.id]));
   });

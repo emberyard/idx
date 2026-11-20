@@ -35,7 +35,9 @@ export type LabScene =
   | 'age'
   | 'snooze'
   | 'question'
-  | 'mcp';
+  | 'mcp'
+  | 'inbox'
+  | 'all-chats';
 
 const RISK = {
   'approval-safe': { level: 'safe' as const, reason: 'Reads a file' },
@@ -170,8 +172,9 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     permissions: permission ? { s1: [permission] } : {},
     attention: permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [],
     sidebarOpen: true,
-    view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
+    view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' ? 'projects' : scene === 'quiet' || scene === 'inbox' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
+    projectsTab: scene === 'all-chats' ? 'past' as const : 'projects' as const,
     rightPanel: scene === 'turn-empty' ? { open: true, tab: 'diff' as const } : { open: false, tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
@@ -190,9 +193,10 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
       boot.store.setState({
-        view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
+        view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' ? 'projects' : scene === 'quiet' || scene === 'inbox' ? 'home' : 'chat',
         settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
-        activeProjectId: 'p1',
+        activeProjectId: scene === 'inbox' || scene === 'all-chats' ? null : 'p1',
+        projectsTab: scene === 'all-chats' ? 'past' as const : 'projects' as const,
         rightPanel: scene === 'turn-empty' ? { open: true, tab: 'diff' as const } : boot.store.getState().rightPanel,
         ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
       });

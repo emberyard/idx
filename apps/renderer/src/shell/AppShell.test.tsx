@@ -56,13 +56,13 @@ it('IDX-1183 (R2A2): the sidebar key opens the full sidebar over the page from t
   rtlAct(() => { store.setState((s) => ({ sidebarOpen: !s.sidebarOpen })); });
   expect(await screen.findByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
 });
-it('ticket 456: the top bar New chat shows only while the sidebar is hidden; it opens the composer and creates nothing yet (Polish A)', async () => {
+it('with the sidebar hidden the top bar has no New chat door (the key and the palette remain); the composer is not started', async () => {
   mockMatchMedia(() => true);
   const { user, client, store } = renderWithIdx(ui);
   expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
   await user.click(screen.getByRole('button', { name: /More:/ }));
-  await user.click(screen.getByRole('menuitem', { name: 'New chat' }));
+  expect(screen.queryByRole('menuitem', { name: 'New chat' })).toBeNull();
   expect(client.calls.map((c) => c.method)).not.toContain('session.quickStart');
   expect(store.getState().activeProjectId).toBeNull();
 });

@@ -509,15 +509,14 @@ describe('polish: card and Inbox (IDX-1179)', () => {
   }, 15000);
 });
 
-describe('the Board is the Inbox (IDX-1163)', () => {
-  it('view "cockpit" lands on "home"; openCockpit is openHome', () => {
+describe('the Inbox is the one landing place', () => {
+  it('openHome sets view home and the old cockpit id and action are gone', () => {
     const client = createFakeHost();
     const { store } = renderWithIdx(<InboxPage />, { client, state: { projects: P } });
     const actions = createActions(client, store);
-    act(() => { store.setState({ view: 'cockpit' }); });
+    act(() => { store.setState({ view: 'chat' }); actions.openHome(); });
     expect(store.getState().view).toBe('home');
-    act(() => { store.setState({ view: 'chat' }); actions.openCockpit(); });
-    expect(store.getState().view).toBe('home');
+    expect('openCockpit' in actions).toBe(false);
   });
 
   /* ── ticket 1183 round 2: approval cards, working rows, answered cards ── */

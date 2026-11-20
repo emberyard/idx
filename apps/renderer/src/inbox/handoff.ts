@@ -6,8 +6,8 @@ import { sessionLabel } from '../store/selectors';
 const cliName = (raw: string): string => (CLI_MARK.names as Record<string, string>)[raw] ?? raw;
 
 /**
- * One paragraph another CLI can read to pick the chat up. No paths from the machine, no secrets, no field labels. Moved from the Board
- * (`cockpit/model.ts`); the Inbox row menu and key H copy it.
+ * One paragraph another CLI can read to pick the chat up. No paths from the machine, no secrets, no field labels. Moved from the old command board;
+ * the Inbox row menu and key H copy it.
  */
 export function handoffText(x: Session, project: Pick<Project, 'name'> | undefined): string {
   const title = sessionLabel(x);

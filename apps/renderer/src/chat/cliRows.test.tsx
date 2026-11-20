@@ -133,11 +133,9 @@ describe('ticket 143: every sidebar sandbox row has its name; the add-row sits u
     for (const li of rows) {
       const label = li.querySelector('[data-project-open]')?.textContent ?? '';
       expect(label).toMatch(/proejct 1|Untitled sandbox/);
-      // IDX-382: the new-chat action is the project row's own "+" (on hover), inside this project's group, named for it.
-      const add = li.querySelector('[data-row-new-chat]')!;
-      expect(add).toHaveAccessibleName(`New chat in ${label.includes('proejct') ? 'proejct 1' : 'Untitled sandbox'}`);
+      // The hover + is gone (one New chat door); the empty-project text row, when shown, names its sandbox.
+      expect(li.querySelector('[data-row-new-chat]')).toBeNull();
     }
-    expect(screen.getAllByRole('button', { name: 'New chat in Untitled sandbox' })).toHaveLength(2);
   });
   it('one row menu at a time: opening a second closes the first', () => {
     const { container } = renderWithIdx(<Sidebar />, { state: {
