@@ -59,7 +59,7 @@ it('a title already cut with a literal ellipsis does not get a second one from t
   const { container } = render(<Row title="Earlier note 1: the quiet…" titleFull="Earlier note 1: the quiet column stays where it was" />);
   const t = container.querySelector('[data-row-title]') as HTMLElement;
   expect(t.textContent).toBe('Earlier note 1: the quiet');
-  expect(t.className).toMatch(/\btruncate\b/);
+  expect(t.className).toMatch(/\bline-clamp-1\b/);
   expect(t).toHaveAttribute('title', 'Earlier note 1: the quiet column stays where it was');
   // With no longer title behind it, a title that ends in dots is the whole title and keeps them.
   render(<Row title="Plain title..." />);

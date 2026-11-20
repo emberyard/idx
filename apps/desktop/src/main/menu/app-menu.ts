@@ -17,8 +17,6 @@ export interface AppMenuDeps {
   /** Ticket 719: Window ▸ Re-attach. Moves the focused window's project back into the main window. */
   reattach(): void;
   checkForUpdates(): void;
-  /** ticket 304: Edit ▸ Select All. A terminal has no text field for the page to select in, so the renderer decides (a native view, e.g. the Browser panel, selects itself). */
-  selectAll(): void;
   /** IDX-226: the update state the item shows, and the action when an update is ready (default: a plain check item). */
   update?: UpdateStatus;
   installUpdate?(): void;
@@ -112,7 +110,10 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('terminal.copyOutput'),
         sc('terminal.clear'),
         { role: 'delete' },
-        { label: 'Select All', accelerator: 'CmdOrCtrl+A', click: () => d.selectAll() },
+        // IDX-1247: the native role. ⌘A reaches the focused field as the OS's own select-all (a text box, a field, an editable block, the
+        // Browser panel's page). A terminal takes ⌘A in its own key handler first (whole scrollback) and stops it there. The old custom item
+        // round-tripped through the renderer and selected nothing when focus was not exactly where it guessed.
+        { role: 'selectAll' },
       ],
     },
     {

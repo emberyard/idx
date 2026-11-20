@@ -7,6 +7,7 @@ import { cn } from '../lib/cn';
 import { formatTokens } from '../lib/format';
 import { useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
+import { Truncate } from '../ui';
 import { ContextChangesSection } from './ContextChangesSection';
 
 type Slice = ContextMap['slices'][number];
@@ -59,10 +60,11 @@ export function ContextMapView({ sessionId, cliName, cli, reload }: { sessionId:
       <ul aria-label={CONTEXT_MAP.barLabel} className="flex flex-col gap-1.5">
         {map.slices.map((s, i) => {
           const quiet = s.key === 'free' || s.key === 'buffer';
+          const label = sliceLabel(s);
           return (
             <li key={`${s.key}:${s.label ?? ''}:${i}`} data-slice={s.key} className="flex flex-col gap-0.5">
               <div className="flex items-baseline justify-between gap-3 text-xs">
-                <span className={cn('min-w-0 truncate', quiet ? 'text-muted-foreground' : 'text-foreground')} title={sliceLabel(s)}>{sliceLabel(s)}</span>
+                <Truncate text={label} className={quiet ? 'text-muted-foreground' : 'text-foreground'} />
                 <span className="shrink-0 tabular-nums text-muted-foreground">{`${formatTokens(s.tokens)} · ${pct(s.tokens)}%`}</span>
               </div>
               <div aria-hidden className="h-1 overflow-hidden rounded-full bg-hover">
@@ -70,7 +72,7 @@ export function ContextMapView({ sessionId, cliName, cli, reload }: { sessionId:
               </div>
               {s.items && s.items.length > 0 ? (
                 <ul className="flex flex-col pl-2 text-xs text-muted-foreground">
-                  {s.items.map((it) => <li key={it.name} className="flex justify-between gap-3"><span className="min-w-0 truncate" title={it.name}>{it.name}</span><span className="shrink-0 tabular-nums">{formatTokens(it.tokens)}</span></li>)}
+                  {s.items.map((it) => <li key={it.name} className="flex justify-between gap-3"><Truncate text={it.name} /><span className="shrink-0 tabular-nums">{formatTokens(it.tokens)}</span></li>)}
                   {s.more ? <li>{CONTEXT_MAP.more(s.more)}</li> : null}
                 </ul>
               ) : null}

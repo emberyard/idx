@@ -2761,9 +2761,10 @@ export const LAYOUT = {
    * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size (IDX-1183 r2: 760; 880 was tried and put controls too far from their labels). The wide 1400 column (IDX-814) is gone:
    * it put a control about 1500 pt from its label. Under `settingsTopNavBelow` window px the nav is a Select at the top of the column.
    */
-  settingsColumnWidth: 720,
+  settingsColumnWidth: 760,
   /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen); IDX-1183 r2: Activity is one 960 column of full-width cards. */
   activityColumnWidth: 960,
+  projectsColumnWidth: 1280,
   /**
    * Inbox, Activity and Projects share one centred column. The width follows the MAIN AREA (the space beside the sidebar), never the window,
    * and steps up as that area grows: base, wide, 4K, ultra. The "At" values are main-area CSS px; the widths only ever grow.
@@ -2775,7 +2776,7 @@ export const LAYOUT = {
   pageColumnFourK: 1360,
   pageColumnUltraAt: 2900,
   pageColumnUltra: 1600,
-  settingsTopNavBelow: 1100,
+  settingsTopNavBelow: 760,
   /**
    * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
    * IDX-577: raised from 720 to 1200: open, the card took about 130 px of a 1440x900 sidebar and the lower rows sat under it; it now opens by default
@@ -3514,6 +3515,8 @@ export const RENDERER = {
   disclosureMaxPx: 240,
   /** ticket 1177: how long a closing body stays mounted (the motion exit token, 120 ms). */
   disclosureExitMs: 120,
+  /** ticket 1259: the boot veil leaves on its fade's end, or after this long (ms) if no animation ends (an undefined motion variable once kept it up forever). */
+  bootVeilMaxMs: 400,
   /** ticket 1177: a chat name in a sentence is cut at this many characters with one ellipsis. */
   chatNameMaxChars: 48,
   /** "Show more" renders at most this many characters; longer output says how much was left out. */
@@ -3618,6 +3621,10 @@ export const PROJECTS_PAGE = {
   /** The heading never names the project: the place chip in the message box says where the chat goes. */
   newChatHeading: 'What should we work on?',
   inAria: 'Where the chat goes',
+  /** IDX-1259: under the New chat box, the last few chats, so the page is a way back as well as a start. */
+  recentHeading: 'Recent',
+  recentMax: 4,
+  recentOpen: (title: string, place: string, age: string): string => `Open ${title}, ${place}, ${age}`,
 } as const;
 
 /**
@@ -4174,7 +4181,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'chats', kind: 'section', label: 'Chats', help: 'Chats that are not in a project. Each one has its own folder. Move it into a project any time.', default: true },
   { id: 'openProjects', kind: 'section', label: 'Open projects', help: 'One line for each other open project.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
-  { id: 'cliMark', kind: 'detail', label: 'agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: false },
+  { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: false },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
   { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A small ink mark when this chat is not in the project\u2019s mode. The row\u2019s hover text still names the mode when the mark is off.', default: true },
 ] as const;
@@ -4318,8 +4325,13 @@ export const COMPOSER = {
   /** IDX-1183 (UX-37): after Esc Esc clears the draft, this line says how to get it back, for this long. */
   draftCleared: { text: 'Draft cleared · ↑ to restore', ms: 4000 },
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
-  placeholder: 'Message',
-  placeholderNew: 'Start a chat',
+  placeholder: 'Ask anything. @ for files, / for commands',
+  placeholderNew: 'Ask anything. @ for files, / for commands',
+  /** IDX-1259: the left of the status row under a started chat's box: the project and the branch it runs on. */
+  where: (project: string, branch: string): string => `${project}, branch ${branch}`,
+  whereMenu: 'Where this chat runs',
+  whereFixed: 'The project is fixed for this chat',
+  copyBranch: 'Copy branch name',
   /** Shown while the first send is still creating the chat. */
   startingPlaceholder: 'Starting a new chat…',
   dropToAttach: 'Drop to attach',
@@ -4333,6 +4345,8 @@ export const COMPOSER = {
    */
   pasteInlineMaxChars: 5000,
   pasteInlineMaxLines: 12,
+  /** A sent message longer than this many lines folds, in every chat. */
+  userFoldLines: 8,
   /** Characters of the first line a collapsed pasted-text chip shows. */
   pastePreviewChars: 60,
   /** A pasted block of at most this many lines that are all absolute paths becomes file attachments. */
@@ -7706,7 +7720,7 @@ export const BROWSER_LOAD = {
   },
   start: {
     project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
-    running: 'Running in this project', noServer: 'No dev server is running in this project. Start one in a terminal or a chat and it shows up here.',
+    running: 'Running in this project', noServer: 'Nothing is running yet. Start your app and it appears here.',
     lastFile: 'Last opened file', recent: 'Recent',
     /** IDX-735: Stop on a dev server row, asked first; only that exact process tree is stopped, by pid. */
     stop: 'Stop', stopAria: (hp: string) => `Stop the server at ${hp}`,
@@ -8603,6 +8617,8 @@ export const CLI_FEATURES = {
   fastNoModel: 'This model has no fast mode.',
   styleOneOnly: 'Your Claude Code setup offers one output style.',
   needsRunning: 'Available once the chat is running.',
+  /** The same row in a chat that has started but is not running right now. */
+  startsNextReply: 'Starts with the next reply.',
 } as const;
 
 /**
@@ -8615,6 +8631,7 @@ export const CHAT_SETTINGS = {
   /** The chip's visible word (a compact toolbar shows the icon only). IDX-926: "Settings" here was a second Settings beside the app's. */
   chip: 'Chat options',
   rows: { cli: 'Agent', account: 'Account', model: 'Model', effort: 'Thinking effort', mode: 'Permission mode', fast: 'Fast mode', style: 'Output style', context: 'Context window' },
+  sections: { who: 'This chat', how: 'How it works', limits: 'Limits' },
   /** IDX-1171: the word beside a meter's colour, so colour is never the only cue. Amber from the warn line, red when full. */
   meterWords: { near: 'Near limit', full: 'Limit reached' },
   on: 'On',
@@ -8626,10 +8643,21 @@ export const CHAT_SETTINGS = {
   planUnknown: 'Plan not reported yet',
   /** One calm line at the foot: what can still change. */
   footDraft: 'The agent is fixed once you send the first message. Everything else can change later.',
-  footStarted: 'The agent is fixed for this chat; start a new chat to use another. Effort, fast mode and output style apply from the next reply.',
+  footStarted: 'Effort, fast mode and output style apply from the next reply.',
+  /** One line for the settings this chat cannot change: the names, then the reasons one tap away. */
+  unavailable: (names: string[]): string => `Not offered for this chat: ${names.join(', ')}`,
+  /** Foot for a CLI that keeps its settings in its own terminal. */
+  footOwnTerminal: (cli: string): string => `Changes here apply the next time ${cli} starts.`,
   ownTerminal: (cli: string): string => `${cli} runs in its own terminal; set this there.`,
-  contextValue: (pct: number, used: string, max: string): string => `${pct}% full (${used} of ${max} tokens)`,
-  modelAuto: 'The agent picks',
+  /** The row name when a CLI keeps model, effort, speed and style in its own terminal. */
+  setIn: (name: string): string => `Set in ${name}`,
+  /** What that terminal owns, without repeating the CLI's name. */
+  ownTerminalSettings: 'Model and more',
+  /** Shown once, instead of the same unavailable reason on every row. */
+  contextUnknown: (name: string): string => `${name} does not say how full this chat is.`,
+  noAccount: 'No account',
+  contextValue: (pct: number): string => `${pct}% full`,
+  modelAuto: (who: string): string => `Chosen by ${who}`,
 } as const;
 
 /**
@@ -8927,6 +8955,18 @@ export const CONTEXT_RING = {
   tooltip: (used: string, max: string): string => `Context ${used} of ${max}`,
   title: (used: string, max: string): string => `Context ${used}/${max}`,
   bar: 'How full the window is',
+  /** IDX-1259 (owner issue 8): the ring is always there for a chat; with no reading it is an empty ring that says so plainly. */
+  unknownLabel: 'Context: not reported yet',
+  unknownTitle: 'How full this chat is',
+  /** The CLI reports a total after a reply; none has come yet. */
+  waiting: (cli: string): string => `${cli} reports how full the chat is after each reply. No reading has come in yet.`,
+  /** The facts the popover lists under the meter, only the ones the chat really has. */
+  known: 'In this chat',
+  images: (n: number): string => (n === 1 ? '1 image you sent' : `${n} images you sent`),
+  compacted: (before: string, after: string | null): string => (after ? `Compacted ${before} to ${after}` : `Compacted from ${before}`),
+  compactedOnce: 'Compacted once',
+  compacting: 'Compacting now',
+  neverCompacted: 'Not compacted yet',
 } as const;
 
 /**
@@ -9504,6 +9544,30 @@ export const INTERRUPT = {
  * restart" with one Continue action. Continue sends `note` once. The setting auto-continues the chats that were WORKING; chats
  * that were waiting on an approval or an answer are never continued by the app (the request is asked again, never answered).
  */
+/** The full-window state when the background service is not connected. */
+export const HOST_WINDOW = {
+  title: 'The background service stopped',
+  what: 'Your chats are still saved on this Mac. Try again to connect. If it stays stopped, quit the app and open it once more.',
+  retry: 'Try again',
+  /** The raw error sits behind this toggle. */
+  showDetails: 'Show details',
+  showLogs: 'Show logs',
+  /** The window tries again by itself every this many seconds while the service is down. */
+  retryEverySec: 5,
+  /** The countdown ticks once a second. */
+  tickMs: 1000,
+  nextTry: (sec: number): string => `Trying again in ${sec} s`,
+  trying: 'Trying to connect\u2026',
+  /** The chats the window knew about last time it was connected, kept in this window's own storage (names only, never message text). */
+  lastKnown: {
+    storageKey: 'idx.lastKnownChats.v1',
+    title: 'Your chats as they were',
+    note: 'Read-only until the service is back',
+    max: 8,
+    saveDebounceMs: 2000,
+  },
+} as const;
+
 export const RESTART_RESUME = {
   /** The note Continue sends (chat view: a user message; terminal: typed into the CLI). One short paragraph. */
   note: 'IDX restarted while you were working. Check the transcript and the working tree, then continue what you were doing.',
@@ -9536,7 +9600,7 @@ export const RESTART_RESUME = {
   },
   copy: {
     row: 'Interrupted by restart',
-    rowDetail: 'IDX restarted while this was running. Everything done so far is kept above.',
+    rowDetail: 'IDX restarted while this chat was running.',
     rowWaiting: 'Interrupted by restart · the request below is asked again; nothing was answered for you',
     continue: 'Continue',
     dismiss: 'Dismiss',
@@ -9956,7 +10020,7 @@ export const CLI_MARK = {
     /** IDX-712: the CLI, then the model and the account where known (a part nobody reported is left out, never guessed). */
     tooltip: (product: string, model: string | null, account: string | null): string => [`Runs on ${product}`, model, account].filter(Boolean).join(' · '),
     /** Settings ▸ Appearance. */
-    section: 'agent marks',
+    section: 'Agent marks',
     colourLabel: 'Company colours',
     colourHelp: 'The company mark names the agent a chat runs on. In colour, each mark keeps its own company colours. Monochrome follows the text colour.',
     mono: 'Monochrome',
@@ -14186,8 +14250,10 @@ export const SETTINGS_NAV = {
     { id: 'about', label: 'About', icon: 'Info' },
   ],
   copy: {
+    /** IDX-1259: the dialog's own name, in its header. */
+    title: 'Settings',
     advanced: 'Advanced',
-    /** The foot of the nav: where Esc goes. `place` is the view the person came from. */
+    /** The close button in the dialog header: where it and Esc go. `place` is the view the person came from. */
     backTo: (place: string) => `Back to ${place}`,
     places: { chat: 'chat', home: 'Inbox', cockpit: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'Chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
     /** The 1024 fallback: the nav is a Select at the top of the column and search is an icon that opens its field in place. */

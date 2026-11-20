@@ -1,4 +1,4 @@
-import { CHANGED_FILES } from '#config';
+import { ACTION_COPY, CHANGED_FILES, PANEL_MENU, keysFor } from '#config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { REVIEW } from '@idx/protocol/config-review';
 import { ChevronDown, ChevronUp, FileDiff } from 'lucide-react';
@@ -12,7 +12,8 @@ import { plural } from '../lib/format';
 import { projectRelative } from '../chat/paths';
 import { LineWhyBar, type PickedLine, promptBefore } from '../panel/LineWhy';
 import { turnsWithChanges } from '../panel/diff';
-import { useClient, useIdx } from '../store/context';
+import { useActions, useClient, useIdx } from '../store/context';
+import { usePanelPopOut } from '../panel/panelPopOut';
 import { useFoldRegion } from '../store/foldRegions';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { EMPTY_MESSAGES } from '../store/store';
@@ -419,11 +420,18 @@ function Changes({ projectId }: { projectId: string }) {
   const turnLabel = turnIndex === turns.length - 1 || turnIndex < 0 ? C.scopeLatestTurn : `Turn ${turnIndex + 1}`;
   const resolvedCount = review.comments.filter((c) => c.state === 'resolved').length;
   const currentFile = parsed.models[0]?.path ?? null;
+  const actions = useActions();
+  const maximized = useIdx((s) => s.panelMaximized);
+  const popOut = usePanelPopOut((s) => s.byTab.diff);
   const menu: MenuEntry[] = [
     { kind: 'item', id: 'fold-generated', label: C.foldGenerated, onSelect: () => setShowGenerated(EMPTY) },
     { kind: 'item', id: 'collapse', label: collapsed.size > 0 ? 'Expand all' : C.collapseAll, onSelect: () => setCollapsed(collapsed.size > 0 ? EMPTY : new Set(parsed.models.map((m) => m.path))) },
     { kind: 'item', id: 'editor', label: C.openInEditor, disabled: !currentFile, onSelect: () => { if (currentFile) editor.open(abs(currentFile)); } },
     ...(resolvedCount > 0 ? [{ kind: 'item' as const, id: 'resolved', label: C.showResolved(resolvedCount), checked: showResolved, onSelect: () => setShowResolved((v) => !v) }] : []),
+    { kind: 'separator', id: 'sep-panel' },
+    { kind: 'item', id: 'pop-out', label: ACTION_COPY.popOut, description: PANEL_MENU.popOutWhat.diff, disabled: !popOut, onSelect: () => popOut?.() },
+    { kind: 'item', id: 'maximize', label: maximized ? PANEL_MENU.restore : PANEL_MENU.maximize, keys: keysFor('panel.maximize'), onSelect: () => actions.toggleMaximizePanel() },
+    { kind: 'item', id: 'close-panel', label: PANEL_MENU.close, keys: keysFor('panel.toggle'), onSelect: () => actions.closePanel() },
   ];
   const add = parsed.models.reduce((n, m) => n + m.file.add, 0);
   const del = parsed.models.reduce((n, m) => n + m.file.del, 0);
@@ -480,7 +488,7 @@ function Changes({ projectId }: { projectId: string }) {
     <div ref={rootRef} data-testid="changes-view" data-state={state} data-scope={scope} data-layout={column ? 'column' : 'stacked'} data-mode={mode} data-fold-region="diff" className="flex min-h-0 flex-1 flex-col">
       <ScopeBar scope={scope} onScope={pickScope} disabled={disabled} turns={turnChoices} turnLabel={turnLabel} onTurn={(id) => setPicked(id)}
         mode={mode} splitOff={splitOff} onMode={setModeChoice} wrap={wrap} onWrap={setWrap} whitespaceHidden={ignoreWs} onWhitespace={() => setIgnoreWs((v) => !v)} menu={menu} />
-      {working && scope === 'turn' ? <p data-testid="turn-running" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnRunning}</p> : null}
+      {working && scope === 'turn' && state !== 'empty' ? <p data-testid="turn-running" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnRunning}</p> : null}
       {fellBack === sessionId && scope === 'commit' ? <p data-testid="scope-fallback-note" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnFellBack}</p> : null}
       {sessionId ? <ShipBar sessionId={sessionId} end={column ? null : summary} /> : null}
       {state === 'loading' ? (
@@ -502,6 +510,10 @@ function Changes({ projectId }: { projectId: string }) {
         </div>
       ) : state === 'unavailable' ? (
         <EmptyState variant="page" icon={FileDiff} title={reason ?? ''} />
+      ) : state === 'empty' && working ? (
+        <div data-testid="turn-live" className="flex min-h-0 flex-1 flex-col gap-2 px-3 py-4">
+          <p className="text-sm text-foreground">{C.turnLive}</p>
+        </div>
       ) : state === 'empty' ? emptyFor() : (
         <div className={cn('flex min-h-0 flex-1', column ? 'flex-row' : 'flex-col')}>
           {list}

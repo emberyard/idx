@@ -1,5 +1,5 @@
 import { LAYOUT, RENDERER } from '#config';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { cn } from '../lib/cn';
 import { DEFAULT_SIZES } from './layout';
 
@@ -53,6 +53,12 @@ export function BootSkeleton({ label, drag = false, children, className }: { lab
  */
 export function BootVeil() {
   const [gone, setGone] = useState(false);
+  // ticket 1259: never trust the animation alone. If the fade cannot run (an undefined var() makes the whole `animation` invalid, so
+  // `animationend` never fires), the veil still leaves; otherwise the app sits under a skeleton forever while it takes clicks.
+  useEffect(() => {
+    const t = window.setTimeout(() => setGone(true), RENDERER.bootVeilMaxMs);
+    return () => window.clearTimeout(t);
+  }, []);
   if (gone) return null;
   return (
     <div aria-hidden data-boot-veil className="pointer-events-none fixed inset-0 z-50 animate-toast-out" onAnimationEnd={() => setGone(true)}>

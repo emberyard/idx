@@ -7,7 +7,7 @@ import { useNow } from '../lib/useNow';
 import { useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, Tooltip } from '../ui';
+import { Button, Tooltip, Truncate } from '../ui';
 
 const C = SCHEDULED_WORK.copy;
 
@@ -47,7 +47,7 @@ export function ScheduledWork({ sessionId }: { sessionId: string }) {
           <li key={j.key} data-scheduled-job className="flex min-w-0 items-center gap-2 px-2 py-1">
             <div className="min-w-0 flex-1">
               <p className="truncate text-muted-foreground">{jobLine(j, now)}</p>
-              <p className="truncate" title={j.prompt}>{j.prompt.slice(0, SCHEDULED_WORK.promptChars)}</p>
+              <Truncate text={j.prompt.slice(0, SCHEDULED_WORK.promptChars)} full={j.prompt.length > SCHEDULED_WORK.promptChars ? j.prompt : undefined} className="block" />
             </div>
             <Tooltip label={C.cancelHint}><Button size="sm" variant="ghost" onClick={() => cancel(j)}>{C.cancel}</Button></Tooltip>
           </li>

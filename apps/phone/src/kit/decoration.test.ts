@@ -16,7 +16,8 @@ describe('phone decoration guard', () => {
   });
   it('has no inset rail and no coloured card border', () => {
     expect(css).not.toMatch(/box-shadow:\s*inset/);
-    expect(css).not.toMatch(/\.card-(?:medium|high|serious)[^{]*\{[^}]*(?:idx-danger|idx-attn)/);
+    // IDX-1256 (DESIGN-V3): a request card carries a 3 px risk stripe at its left edge (a ::before), never a coloured border or outline.
+    expect(css).not.toMatch(/\.card-(?:medium|high|serious)[^{:]*\{[^}]*(?:border|outline)[^;]*(?:idx-danger|idx-attn)/);
     expect(css).not.toMatch(/\.needs-card \{[^}]*idx-attn/);
     expect(css).not.toMatch(/\.needs-danger \{[^}]*border-left/);
     expect(css).not.toMatch(/\.sheet-(?:high|medium) \{[^}]*inset/);
