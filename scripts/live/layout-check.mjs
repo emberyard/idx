@@ -222,6 +222,8 @@ try {
             quote: !!quote,
             nested: !!nested,
             fits: (!prose || prose.scrollWidth <= prose.clientWidth + 2) && (!bubble || bubble.scrollWidth <= bubble.clientWidth + 2),
+            widths: { prose: prose ? [prose.scrollWidth, prose.clientWidth] : null, bubble: bubble ? [bubble.scrollWidth, bubble.clientWidth] : null,
+              wide: prose ? [...prose.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > prose.getBoundingClientRect().right + 2).slice(0, 3).map((e) => e.tagName + '.' + String(e.className).slice(0, 60)) : [] },
             diagram: (diagram?.getAttribute('sandbox') === '') || fallback,
           };
         })()`);
@@ -246,8 +248,10 @@ try {
   await M.eval(`document.querySelector('[data-testid=in-chip]').click()`);
   await until('In: menu', () => M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].some((e) => e.innerText.trim().startsWith('Avery'))`), 4000);
   await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((e) => e.innerText.trim().startsWith('Avery'))?.click()`);
-  await until('long project hero', () => M.eval(`/In: Avery/.test(document.body.innerText)`), 4000);
-  check('seed: the new-chat hero shows the long project name', await M.eval(`/In: Avery/.test(document.body.innerText)`), await M.eval(`document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ')`));
+  // ticket 1259 (#1143): the project shows once, in the chip under the box, as its folder and name (no "In:" word).
+  const heroName = `(document.querySelector('[data-testid=in-chip]')?.innerText ?? '').trim().startsWith('Avery')`;
+  await until('long project hero', () => M.eval(heroName), 4000);
+  check('seed: the new-chat hero shows the long project name', await M.eval(heroName), await M.eval(`document.querySelector('[data-testid=in-chip]')?.innerText ?? ''`));
   await sweep('new chat (200-char project)');
   await openChat('chat-fuzz');
   // right panels

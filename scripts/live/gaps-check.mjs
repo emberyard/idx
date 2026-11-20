@@ -32,7 +32,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, untilGone, openProject, revealChatRow, livePorts } from './lib.mjs';
-import { TASKS_CHIP } from '../../packages/protocol/src/config.ts';
+import { MCP, TASKS_CHIP } from '../../packages/protocol/src/config.ts';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-gaps-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -304,8 +304,10 @@ try {
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
-  check('201: the chat menu ▸ More has "Tool servers…"', await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Tool servers…/.test(e.innerText))`), 6000).catch(() => false));
-  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Tool servers…/.test(e.innerText))?.click()`);
+  // IDX-1225 (#1081) renamed the row; read it from the word list (MCP.copy.menuEntry).
+  const mcpEntry = JSON.stringify(MCP.copy.menuEntry);
+  check(`201: the chat menu ▸ More has "${MCP.copy.menuEntry}"`, await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => e.innerText.includes(${mcpEntry}))`), 6000).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.includes(${mcpEntry}))?.click()`);
   check('201: it opens a dialog with the same list', await until('dialog list', () => M.eval(`!!document.querySelector('[role=dialog] [data-mcp-server=github]')`), 6000).catch(() => false));
   });
 

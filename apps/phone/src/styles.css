@@ -584,7 +584,8 @@ a { color: inherit; text-decoration: none; }
 .needs-options .needs-more { color: var(--idx-muted-foreground); background: none; padding-top: 0; padding-bottom: 0; }
 .needs-ask .row-dot { display: inline-block; vertical-align: middle; margin: 0 calc(var(--s) * 2) 0 0; width: calc(var(--s) * 2); height: calc(var(--s) * 2); box-shadow: none; transform: translateY(-1px); }
 .cmd-compact { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; padding: calc(var(--s) * 2) calc(var(--s) * 3); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); }
-.actions-row { flex-wrap: nowrap; justify-content: flex-end; align-items: center; gap: calc(var(--s) * 2); }
+/* IDX-1207: wrap, so two answer buttons with their 96 px floor never paint past a 320 px screen (wider fonts than SF did). */
+.actions-row { flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: calc(var(--s) * 2); }
 .actions-row .btn { flex: 0 0 auto; min-height: var(--touch); }
 .actions-row .btn-later { margin-right: auto; padding: 0 calc(var(--s) * 3); color: var(--idx-foreground); border: var(--line); background: transparent; }
 /* IDX-1180 PH7: inside a card (radius 18, padding 16) the buttons are radius 12, not nearly the card's own. */
