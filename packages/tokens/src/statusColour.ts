@@ -53,8 +53,13 @@ export const AMBER_USES = ['waiting-on-you', 'medium-risk'] as const;
 /** IDX-1259 r2: the hold fill is the darker accent step, clearly visible on the steel-blue button (white 9% was not). */
 export const HOLD_ALLOW = { variant: 'primary', hue: 'neutral', fillClass: 'bg-accent-strong' } as const;
 
-/** One card in both themes. Risk stays in the chip. */
-export const CARD_TREATMENT = { fill: 'card', edge: 'hairline', rail: 'none' } as const;
+/**
+ * IDX-1259 (design v3, 21 Nov): an approval, question or form card is a raised card (popover fill, hairline) with a `risk-stripe` on its left edge
+ * and the risk in words at its top, so it cannot be read as a chat message. The stripe takes the risk ink: Low is neutral ink (never green),
+ * Medium and a question or form are `attn`, High is `danger`. The word and its icon always go with the colour.
+ */
+export const CARD_TREATMENT = { fill: 'popover', edge: 'hairline', rail: 'risk' } as const;
+export const RISK_STRIPE = { low: 'muted-foreground', medium: 'attn', high: 'danger', ask: 'attn' } as const;
 
 /** Session status and the chip state, named as the five status rules. `error` is a real failure; a retryable host error uses `stopped` via `statusIdForSession`. */
 export const STATUS_FROM_SESSION = {

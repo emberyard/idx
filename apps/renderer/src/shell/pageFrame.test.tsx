@@ -42,12 +42,11 @@ describe('page column', () => {
     } finally { restore(); }
   });
 
-  it('settings fills its parent and keeps a stable scrollbar gutter', () => {
+  it('ticket 1259: settings is the kit dialog over the page and its page area keeps a stable scrollbar gutter', () => {
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
-    const scrim = document.querySelector('[data-settings-scrim]') as HTMLElement;
-    expect(scrim.className).not.toContain('fixed');
-    expect(scrim.className).toContain('h-full');
-    const scroller = scrim.querySelector('.scrollbar-gutter-stable');
+    const dialog = document.querySelector('[data-settings-dialog]') as HTMLElement;
+    expect(dialog.closest('[data-kit="dialog"]')).not.toBeNull();
+    const scroller = dialog.querySelector('.scrollbar-gutter-stable');
     expect(scroller).not.toBeNull();
     expect(scroller?.className).toContain('edge-fade-y');
   });

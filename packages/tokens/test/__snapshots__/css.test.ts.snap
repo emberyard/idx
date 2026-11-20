@@ -617,6 +617,8 @@ exports[`toCss > is stable 1`] = `
   --idx-size-details-cell: 280px;
   --idx-size-details-output: 320px;
   --idx-size-panel-rail: 44px;
+  --idx-size-risk-stripe: 3px;
+  --idx-size-code-well-max: 240px;
   --idx-size-panel: 540px;
   --idx-size-panel-min: 320px;
   --idx-size-rewind-panel: 480px;
@@ -1630,6 +1632,8 @@ exports[`toCss > is stable 1`] = `
   --spacing-details-cell: var(--idx-size-details-cell);
   --spacing-details-output: var(--idx-size-details-output);
   --spacing-panel-rail: var(--idx-size-panel-rail);
+  --spacing-risk-stripe: var(--idx-size-risk-stripe);
+  --spacing-code-well-max: var(--idx-size-code-well-max);
   --spacing-panel: var(--idx-size-panel);
   --spacing-panel-min: var(--idx-size-panel-min);
   --spacing-rewind-panel: var(--idx-size-rewind-panel);
