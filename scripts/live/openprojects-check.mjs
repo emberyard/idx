@@ -68,8 +68,17 @@ const open = async () => {
   return { first, C };
 };
 const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()`);
-const stripIds = (C) => C.eval(`[...document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]')].map((t) => t.dataset.stripTab)`);
-const sideIds = (C) => C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`);
+// IDX-1146: the header project tab strip shows only while the sidebar is hidden; the sidebar lists the same open projects while it is shown.
+// Every read of one of them switches to the right mode first, so the check keeps its assertions on both.
+const mode = async (C, want) => {
+  const open = want === 'side';
+  const flipped = (await C.eval(`window.__idxTest.getState().sidebarOpen !== false`)) !== open;
+  if (flipped) await C.eval(`window.__idxTest.setState({ sidebarOpen: ${open} }); true`);
+  await until('mode ' + want, () => C.eval(open ? `!!document.querySelector('[data-sidebar-section=other-projects]') || !!document.querySelector('[data-this-project]')` : `!!document.querySelector('[role=tablist][aria-label=Projects]')`), 6000).catch(() => undefined);
+  if (flipped) await sleep(700); // the sidebar glides in or out; measure only once it has settled
+};
+const stripIds = async (C) => { await mode(C, 'strip'); return C.eval(`[...document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]')].map((t) => t.dataset.stripTab)`); };
+const sideIds = async (C) => { await mode(C, 'side'); return C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`); };
 const frontId = (C) => T(C, `return s.getState().activeProjectId`);
 const winIds = (C) => T(C, `return s.getState().windowProjectIds`);
 const toasts = (C) => C.eval(`[...document.querySelectorAll('[role=status], [role=alert], [data-toast]')].map((e) => e.innerText).join(' | ')`);
@@ -144,6 +153,7 @@ try {
   // 2. closing
   const closeBtn = (id) => `[data-strip-close="${id}"]`;
   // Close is in the reserved end slot and hidden at rest. Hover the tab, then measure data-strip-close.
+  await mode(C, 'strip');
   const cb = await C.eval(`(() => { const item = document.querySelector('[data-strip-item="${ids.website}"]'); const b = item?.querySelector('[data-strip-close="${ids.website}"]'); const t = item?.querySelector('[role=tab]'); if (!item || !b) return null; item.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); const rb = b.getBoundingClientRect(); const rt = item.getBoundingClientRect(); const ic = t?.querySelector('svg')?.getBoundingClientRect(); return { w: rb.width, h: rb.height, end: rt.right - rb.right, fromIcon: ic ? rb.left - ic.right : null }; })()`);
   // IDX-611: every tab reserves the same end slot; the x sits at the item's far right end (hit target kept at 24 px, far from the icon).
   check('2 the close button has a 24 px hit target at the tab\'s far right end, far from the icon', !!cb && cb.w >= 24 && cb.h >= 24 && cb.end >= -1 && cb.end <= 6 && cb.fromIcon >= 24, cb);
@@ -214,6 +224,7 @@ try {
   const markWorking = `const st = s.getState(); const x = st.sessions[${JSON.stringify(workingChat)}]; if (x) s.setState({ sessions: { ...st.sessions, [x.id]: { ...x, status: 'working' } } }); return x ? x.status : 'missing'`;
   await T(C, markWorking);
   const waitTitle = await T(C, `return s.getState().sessions[${JSON.stringify(waitingChat)}]?.title ?? ''`);
+  await mode(C, 'side');
   await T(C, `s.actions.setNav({ otherOpen: true }); return 1`);
   await C.eval(`document.querySelector('[data-testid=nav-inbox]')?.click()`);
   // Needs you is the one list for a waiting chat, including one whose project is closed (ticket 1183). The Inbox still lists it.
@@ -259,6 +270,7 @@ try {
   await until('four tabs', async () => (await stripIds(C)).length === 4, 8000);
 
   // 4. live reorder: sidebar projects (vertical)
+  await mode(C, 'side');
   const rowSel = (id) => `[data-project-row="${id}"] [data-project-open]`;
   const sideBefore = await sideIds(C);
   // The lift and the insertion line sit on the reorder root (the row), which is inside the project li.
@@ -316,6 +328,7 @@ try {
   check('4 a cancelled sidebar drag changes nothing: same order, no line, no lift', JSON.stringify(await sideIds(C)) === JSON.stringify(sbc) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged], [data-live-line]')].length`));
 
   // 4b. the tab strip (horizontal)
+  await mode(C, 'strip');
   const tabSel = (id) => `[data-strip-item="${id}"] [role=tab]`;
   const st0 = await stripIds(C);
   const tw = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(tabSel(st0[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(tabSel(st0.at(-1)))}).getBoundingClientRect(); return b.left - a.left + 6; })()`);
@@ -362,6 +375,7 @@ try {
   check('4b a tab dropped past the last tab lands last, and the sidebar follows', st1.length === 4 && JSON.stringify((await sideIds(C))) === JSON.stringify(st1.filter((id) => id !== ids.idx)), { st0, st1 });
 
   // 4c. chats in This project (manual order) and reduced motion
+  await mode(C, 'side');
   const chatRows = await C.eval(`[...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.dataset.chatRow)`);
   if (chatRows.length >= 3) {
     const cr = (id) => `[data-chat-row="${id}"] > button`;
@@ -382,7 +396,7 @@ try {
   const st4 = await stripIds(C);
   const tw4 = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(tabSel(st4[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(tabSel(st4.at(-1)))}).getBoundingClientRect(); return b.left - a.left + 6; })()`);
   const rt = await dragOpen(C, tabSel(st4[0]), '[data-strip-item]', 'x', [[tw4 / 2, 0], [tw4, 0]]);
-  check('4d under reduced motion the tabs still move aside but without a glide (0 ms transition)', /transform 0ms/.test(rt.transition ?? ''), rt);
+  check('4d under reduced motion the tabs still move aside but without a glide (0 ms transition)', /transform (0ms|var\(--idx-motion-instant\))/.test(rt.transition ?? '') && (await C.eval(`getComputedStyle(document.documentElement).getPropertyValue('--idx-motion-instant').trim()`)) .replace(/^0(ms|s)$/, '0') === '0', rt);
   await dragDrop(C, rt.last[0], rt.last[1]);
   await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 
@@ -396,6 +410,7 @@ try {
   // ticket 1160: the strip is there only with two or more open projects, so one project left is the window's project list, not a single tab.
   check('5 only the front project stays open', await until('only front open', async () => { const w = await winIds(C); return w.length === 1 && w[0] === ids.idx; }, 8000).catch(() => false), await winIds(C));
   // IDX-955: #739 dropped the empty note and the Projects count; with a project in front and nothing else open the list says nothing
+  await mode(C, 'side');
   check('5 with nothing else open the sidebar adds no empty note', await C.eval(`!document.querySelector('[data-open-projects-empty]') && !/No other project is open/.test(document.body.innerText)`));
   await C.eval(`window.__idxTest.actions.setPaletteOpen(true, 'projects')`); // ⌘P
   check('5 Go to project (⌘P) opens the palette on projects (recent first, no commands)', await until('palette', () => C.eval(`(() => { const i = document.querySelector('input[aria-label="Go to a project (recent first)"]'); const o = [...document.querySelectorAll('[role=option]')].map((e) => e.innerText); return i && o.length >= 3 && !o.some((t) => /New chat|Toggle/.test(t)) ? o : null; })()`), 6000).catch(() => false));
