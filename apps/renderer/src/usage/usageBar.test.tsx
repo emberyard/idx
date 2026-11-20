@@ -216,14 +216,14 @@ describe('IDX-747: the usage bar', () => {
     expect(within(bar).queryByTestId('usage-bar-even-pace')).toBeNull();
     expect(within(bar).queryByText('Weekly')).toBeNull();
   });
-  it('IDX-1191: a 5-hour headline says this session, not a bare percent', () => {
+  it('IDX-1191: a 5-hour headline says the 5-hour window, not a bare percent', () => {
     useAccountMeta.setState({
       usage: { personal: { accountId: 'personal', updatedAt: NOW - 5 * 60_000, windows: [{ id: 'five_hour', percent: 42, resetsAt: NOW + 2 * HOUR }] } },
       details: {},
     });
     setLab('on');
     renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles } });
-    expect(within(screen.getByTestId('thin-usage-bar')).getByTestId('usage-measure')).toHaveTextContent('Personal · 42% of this session');
+    expect(within(screen.getByTestId('thin-usage-bar')).getByTestId('usage-measure')).toHaveTextContent('Personal · 42% of the 5-hour window');
   });
   it('two accounts of one assistant read as two lines', () => {
     const rows = stripAccounts(profiles, { personal: usage('personal', 10, 88), work: usage('work', 10, 41) }, { personal: { plan: 'Pro' } as never, work: { plan: 'Max' } as never }, NOW);
