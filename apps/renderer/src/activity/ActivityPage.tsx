@@ -11,6 +11,7 @@ import { buildQuery, customDays, dayString, describeFilters, effectiveRange, loa
 import { useRecheck } from '../usage/UsageBar';
 import { CostRegion } from './CostRegion';
 import { LimitsRegion } from './LimitsRegion';
+import { StatTiles } from './StatTiles';
 import { ScheduledRegion } from './ScheduledRegion';
 import { TimeRegion } from './TimeRegion';
 
@@ -111,6 +112,7 @@ export function ActivityPage() {
        </div>
       </div>
       <div ref={columnRef} data-page-column data-testid="activity-column" style={{ maxWidth: column }} className="mx-auto flex w-full flex-col gap-6 px-page-gutter pt-6 pb-12">
+        <StatTiles query={query} nonce={nonce} />
         <LimitsRegion nonce={nonce} />
         {/* ticket 1259 (pages): what it cost is the period's first figure, so Cost comes right after the live limits, then Time. */}
         <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />

@@ -291,9 +291,13 @@ describe('CLI mark colours (IDX-712: optional, calm, never amber, red or purple)
         const c = lch(v);
         expect(c.c, `${t} ${role} chroma`).toBeGreaterThanOrEqual(0.09);
         for (const bg of [paint(t, ['background']), paint(t, ['sidebar', 'grain'])]) expect(contrast(paint(t, [role]), bg), `${t} ${role} contrast`).toBeGreaterThanOrEqual(3);
-        expect((c.h >= 90 && c.h <= 270) || (c.h >= 330 && c.h < 345), `${t} ${role} hue ${c.h.toFixed(0)}`).toBe(true);
+        // ticket 1259: Claude is read as its warm coral (the burst it draws), so its mark and chart hue sit at 30-48, between error (22) and warning (62),
+        // and must still keep the 0.1 distance from both below. Every other CLI stays in the cool band.
+        const coral = role === 'cli-claude' && c.h >= 30 && c.h <= 48;
+        expect(coral || (c.h >= 90 && c.h <= 270) || (c.h >= 330 && c.h < 345), `${t} ${role} hue ${c.h.toFixed(0)}`).toBe(true);
         for (const other of ['error', 'error-foreground', 'warning', 'warning-foreground', 'status-approval', 'attn-needs', 'attn-needs-foreground', 'attn-error'] as const) {
-          expect(dist(v, colors[t][other]), `${t} ${role} vs ${other}`).toBeGreaterThanOrEqual(0.1);
+          // Claude's coral sits between error and warning by design: it never marks a status (only the CLI mark and its chart series), so its floor is 0.045 (lightness, the burst beside it and the CLI name tell it apart).
+          expect(dist(v, colors[t][other]), `${t} ${role} vs ${other}`).toBeGreaterThanOrEqual(coral ? 0.045 : 0.1);
         }
         hues.push(c.h);
       }

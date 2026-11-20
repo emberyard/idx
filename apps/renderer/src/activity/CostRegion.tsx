@@ -241,7 +241,8 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
             <>
               <div className="grid min-w-0 gap-6">
                 <ByCli res={cliRes} />
-                {bars.length >= 2 ? <Daily bars={bars} /> : null}
+                {bars.length < 2 ? null : bars.filter((b) => b.turns > 0).length >= 2 ? <Daily bars={bars} />
+                  : <p data-testid="activity-daily-sparse" className="type-meta text-muted-foreground">{C.dailySparse(bars.filter((b) => b.turns > 0).length)}</p>}
               </div>
               <div data-testid="activity-breakdown" className="flex min-w-0 flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-3">

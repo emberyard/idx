@@ -25,7 +25,7 @@ import { InboxLimitsLine } from '../activity/InboxLimitsLine';
 import { Fold, TicketItem, UnsavedItem } from './InboxFolds';
 import { handoffText } from './handoff';
 import { attentionBadge, inboxCounts } from '@idx/protocol/chat-facts';
-import { doneRows, listed, needsKind, quietMs, riskTier, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
+import { byUrgency, doneRows, listed, needsKind, quietMs, riskTier, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
 import { lastSignal } from '../store/liveSignal';
 import { NeedsRow } from './NeedsRow';
 import { useDoneToday } from './useDoneToday';
@@ -59,22 +59,6 @@ const Empty = ({ id, text }: { id: string; text: string }) => <p data-testid={`i
 
 /** Working and Done today: plain lists on the window (ticket 1183: no card, no divider; the row fill on hover is the only edge). */
 const GROUP = 'flex flex-col';
-
-/**
- * ticket 1259 (pages): Needs you reads by urgency, then by project. A dangerous request first, then one that needs care, then questions, plans and forms,
- * then low-risk requests (which "Allow all safe" can clear at once). Inside a step, a project's requests sit together in the order they arrived.
- */
-export function byUrgency(list: readonly NeedsYouEntry[], fetched: ReadonlySet<string>): NeedsYouEntry[] {
-  const rank = (e: NeedsYouEntry): number => {
-    const k = needsKind(e.waiting, fetched);
-    const r = e.waiting.requests[0];
-    if (r && (k === 'tool' || k === 'edit')) { const t = riskTier(r); return t === 'high' ? 0 : t === 'medium' ? 1 : 3; }
-    return 2;
-  };
-  const projectAt = new Map<string, number>();
-  list.forEach((e, i) => { if (!projectAt.has(e.projectId)) projectAt.set(e.projectId, i); });
-  return list.map((e, i) => ({ e, i, r: rank(e), p: projectAt.get(e.projectId)! })).sort((a, b) => a.r - b.r || a.p - b.p || a.i - b.i).map((x) => x.e);
-}
 
 /* ── Needs you ───────────────────────────────────────────────────────────────────────────────────────────── */
 

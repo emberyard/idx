@@ -144,7 +144,14 @@ function activityResult(rows: ActivityRow[], empty = false): ActivityResult {
       unpricedTurns: 0,
     }),
     previous: cost === null ? null : TOTALS({ costCliUsd: money(cost * 0.6) }),
-    days: shown.length === 0 ? [] : [{ day: day(now), cli: 'claude', out: out ?? 0, turns, costCliUsd: cost }],
+    // ticket 1259: replies on several days (Claude most, Grok on two), so the Daily chart and its colours can be seen; the parts add up to the totals.
+    days: shown.length === 0 ? [] : [
+      { day: day(now - 4 * DAY), cli: 'claude', out: 0, turns: 1, costCliUsd: money((cost ?? 0) * 0.15) },
+      { day: day(now - 2 * DAY), cli: 'claude', out: 0, turns: 1, costCliUsd: money((cost ?? 0) * 0.25) },
+      { day: day(now - 2 * DAY), cli: 'grok', out: 0, turns: 1, costCliUsd: money((cost ?? 0) * 0.1) },
+      { day: day(now - DAY), cli: 'grok', out: 0, turns: 1, costCliUsd: money((cost ?? 0) * 0.1) },
+      { day: day(now), cli: 'claude', out: out ?? 0, turns: Math.max(1, turns - 4), costCliUsd: money((cost ?? 0) * 0.4) },
+    ],
     options: { cli: ['claude'], project: [{ id: 'p1', name: 'Repo' }], model: ['claude-opus'] },
     coverage: { rows: empty ? 0 : turns, since: day(now - 7 * DAY), imported: 0 },
   };
