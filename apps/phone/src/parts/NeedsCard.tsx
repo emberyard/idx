@@ -9,6 +9,7 @@ import type { NeedsYouRow } from '../store';
 import { go, hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
+import { requestTitle } from './requestTitle';
 import { PrChip } from './PrChip';
 import { usePr } from '../ship';
 import { phoneShip } from '@idx/phone-core';
@@ -45,7 +46,7 @@ export function NeedsCard({ row, now, quiet = false, current = false, result }: 
   const questions = kind === 'question' && p && !p.elicitation ? questionsOf(p.input) : [];
   const firstQuestion = questions[0];
   const ask = firstQuestion ? firstQuestion.question : kind === 'question' ? N.question : kind === 'plan' ? N.plan : p?.elicitation ? N.form
-    : p ? p.title ?? p.displayName ?? p.tool : N.checking;
+    : p ? requestTitle(p) : N.checking;
   // The request's own title leads a card. When the request is not known (still loading) or the chat stopped, the chat's name leads instead:
   // it is the only thing that says which chat this is. The chat's name is never printed beside a request that already says what it is (PH2).
   const identify = failed || !p;

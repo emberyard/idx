@@ -1016,3 +1016,11 @@ b, strong, .rich strong { font-weight: 600; }
 .live .live-chev { margin-left: 0; width: calc(var(--s) * 3.5); height: calc(var(--s) * 3.5); opacity: 0.6; }
 /* A setting's one-line description may wrap; it is never cut ("Off: the text waits in the message box…"). */
 .row-meta-wrap { white-space: normal; overflow: visible; text-overflow: clip; }
+/* IDX-1256 (desktop #1140): the small "agent · risk" line above a request's title; the risk word keeps its colour, not a pill. */
+.approval-kicker { margin: 0; font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); }
+.approval-kicker .pill { padding: 0; background: none; font-weight: 600; }
+.approval-kicker .pill-low, .approval-kicker .pill-quiet { color: var(--idx-muted-foreground); }
+/* The risk edge is a straight bar that stops where the corners start: High red, Medium amber, Low grey, in the list and in the chat. */
+.card-risk::before { top: calc(var(--s) * 3); bottom: calc(var(--s) * 3); }
+.needs-card[data-risk='low']::before { content: ''; position: absolute; left: 0; width: calc(var(--s) * 0.75); background: var(--idx-subtle-foreground); }
+.needs-card[data-risk]::before { top: var(--idx-radius-xl); bottom: var(--idx-radius-xl); }
