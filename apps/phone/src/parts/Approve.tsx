@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { allowPath, allowingRow, answerFailure, friendlyRpc, APPROVAL_TEST_IDS, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
+import { combineApproval, judgeContextFromWire, type JudgeContext } from '@idx/protocol/approvals';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { answeredElsewhere, answerWord, clearAnswerUnsent, markAnsweredElsewhere, markAnswerUnsent, resetUnsent, setUnsentListener, answerUnsent, forgetRequest } from '../unsent';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
@@ -22,8 +24,29 @@ const W = PHONE_WEB.copy.approval;
 /** A command longer than this folds to a few lines, with Show the whole command (a sheet always shows all of it). */
 const FOLD_CHARS = 240;
 
-/** IDX-922: the risk the phone shows. A Bypass-held request is high: it is held because it can do lasting harm. */
-export const riskFor = (p: Permission): Risk => (p.held ? 'high' : riskOf(p));
+function shellOf(p: Pick<Permission, 'tool' | 'input'>): string | null {
+  const command = (p.input as { command?: unknown } | null)?.command;
+  return p.tool === 'Bash' && typeof command === 'string' ? command : null;
+}
+
+function ctxOf(p: Permission, overlay?: JudgeContext | null): JudgeContext | null {
+  if (overlay?.cwd && overlay.home) return overlay;
+  if (p.judgeCwd && p.judgeHome) return judgeContextFromWire(p.judgeCwd, p.judgeHome);
+  return null;
+}
+
+/** The level and sentence the card shows. The host level is a floor. */
+export function shownApproval(p: Permission, overlay?: JudgeContext | null): { level: 'safe' | 'caution' | 'serious'; reason: string | null } {
+  return combineApproval(shellOf(p), p.risk ? { level: p.risk.level, reason: p.risk.reason } : null, !!p.held, ctxOf(p, overlay));
+}
+
+/** A Bypass-held request stays high. The command may raise the host level and may not lower it. */
+export const riskFor = (p: Permission, overlay?: JudgeContext | null): Risk => {
+  if (p.held) return 'high';
+  const shown = shownApproval(p, overlay);
+  if (shellOf(p) || p.risk) return shown.level === 'serious' ? 'high' : shown.level === 'safe' ? 'low' : 'medium';
+  return riskOf(p);
+};
 
 /** The risk in words on a tinted pill (never colour alone): Low (grey), Medium (amber) or High (red). */
 export function RiskPill({ risk }: { risk: Risk }) {
@@ -33,7 +56,8 @@ export function RiskPill({ risk }: { risk: Risk }) {
 
 /** Why the Mac thinks this is risky, in ink. The risk chip carries the colour (IDX-1185 PH-09). */
 export function RiskReason({ p, risk }: { p: Permission; risk: Risk }) {
-  const text = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason;
+  const derived = shownApproval(p);
+  const text = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : derived.reason;
   if (!text) return null;
   return <p className="risk-line" data-testid={p.held ? 'held' : 'risk-reason'} data-risk={risk}>{text}</p>;
 }
@@ -200,10 +224,10 @@ export function CommandWell({ text, fold = true, testId = 'command' }: { text: s
     <div className="cmd">
       <div className="cmd-bar">
         <span className="cmd-label">{W.command}</span>
+        {fold && text.length > FOLD_CHARS ? <Button variant="quiet" data-testid="command-all" onClick={() => setOpen((v) => !v)}>{open ? PHONE_NATIVE.approval.showLess : W.showAll}</Button> : null}
         <IconButton variant="quiet" aria-label={copied ? W.copied : W.copy} onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), COPIED_MS); }, () => undefined); }}><Icon name={copied ? 'check' : 'copy'} /></IconButton>
       </div>
       <pre className={`cmd-text${folded ? ' cmd-folded' : ''}`} data-testid={testId}><code>{text}</code></pre>
-      {folded ? <Button variant="quiet" wide data-testid="command-all" onClick={() => setOpen(true)}>{W.showAll}</Button> : null}
     </div>
   );
 }
@@ -263,7 +287,7 @@ export function AnsweredNotice({ sessionId, requestId }: { sessionId: string; re
  * low risk sends after a 5 s Undo; medium opens a sheet with the whole command; high shows a red Review instead of Allow, which opens
  * "Read this before you allow it" with a press-and-hold Allow (in the Inbox, Review opens the chat). Deny is always one tap.
  */
-export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox'; onLater?: () => void; onReview?: () => void }) {
+export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = null }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox'; onLater?: () => void; onReview?: () => void; ctx?: JudgeContext | null }) {
   void onLater;
   const conn = useConn();
   const online = usePhone((s) => s.conn === 'online');
@@ -283,7 +307,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
       void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).then(() => clearAnswerUnsent(item.requestId), (e: unknown) => { settleAnswerFailure(e, item.requestId, 'allow'); });
     });
   }, [conn]);
-  const risk = riskFor(p);
+  const risk = riskFor(p, ctx);
   const high = risk === 'high';
   const title = p.title ?? p.displayName ?? p.tool;
   const command = p.description ?? requestDetail(p.input) ?? title;
@@ -305,7 +329,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
     setError(null);
     if (high) { if (variant === 'inbox') onReview?.(); else setSheet({ kind: 'high', decision: 'allow' }); return; }
     // Medium stays two presses (MEDIUM_APPROVAL.oneTap is false). Low arms the shared store.
-    if (allowPath(p) === 'undo' && decision === 'allow') {
+    if (risk === 'low' && decision === 'allow') {
       pressPendingAllow(p.id, sessionId, title);
       return;
     }
@@ -343,7 +367,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
           {high
             ? <Button variant="primary" data-testid={APPROVAL_TEST_IDS.review} disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{PHONE_WORDS.buttons.review}</Button>
             : <Button variant="primary" data-testid={APPROVAL_TEST_IDS.allow} disabled={busy || !online} onClick={() => request('allow')}>{PHONE_WORDS.buttons.allow}</Button>}
-          {variant === 'chat' && p.allowAlways && !high ? <Button variant="quiet" wide data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{A.always}</Button> : null}
+          {variant === 'chat' && p.allowAlways && !high ? <Button variant="quiet" wide data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{W.alwaysChat}</Button> : null}
         </div>
       )}
       {note !== null ? (
@@ -360,15 +384,17 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
         <Sheet variant={sheet.kind === 'high' ? 'review' : 'confirm'} onClose={() => setSheet(null)} aria-labelledby={`allow-${p.id}`} data-testid="allow-confirm">
             {sheet.kind === 'high' ? (
               <>
-                <span className="needs-label needs-label-danger"><i aria-hidden />{PHONE_WORDS.risk.serious}</span>
+                <span className="needs-label needs-label-ink"><i aria-hidden />{PHONE_WORDS.risk.serious}</span>
                 <h2 id={`allow-${p.id}`}>{W.seriousTitle}</h2>
                 <SheetSub>{title}</SheetSub>
                 <p className="risk-block">{p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason ?? W.highLine}</p>
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
-                <HoldButton label={PHONE_WORDS.buttons.hold} testId="allow-confirm-send" disabled={busy || !online} onDone={() => send('allow')} />
                 <Notice center id="allow-confirm-send-hint">{W.holdHint}</Notice>
-                <Button size="big" data-testid="sheet-deny" onClick={() => send('deny')}>{PHONE_WORDS.buttons.deny}</Button>
-                <Button size="big" variant="quiet" autoFocus data-testid="allow-confirm-cancel" onClick={() => setSheet(null)}>{C.confirmCancel}</Button>
+                <SheetActions layout="stack">
+                  <Button size="big" data-testid="sheet-deny" onClick={() => send('deny')}>{PHONE_WORDS.buttons.deny}</Button>
+                  <HoldButton label={PHONE_WORDS.buttons.hold} testId="allow-confirm-send" disabled={busy || !online} onDone={() => send('allow')} />
+                  <Button size="big" variant="quiet" data-testid="allow-confirm-later" onClick={() => setSheet(null)}>{APPROVAL_FLOW.copy.decideLater}</Button>
+                </SheetActions>
               </>
             ) : (
               <>
@@ -377,8 +403,9 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
                 <RiskReason p={p} risk={risk} />
                 <SheetActions layout="stack">
+                  <Button size="big" data-testid="allow-confirm-deny" disabled={busy || !online} onClick={() => send('deny')}>{PHONE_WORDS.buttons.deny}</Button>
                   <Button size="big" variant="primary" data-testid="allow-confirm-send" disabled={busy || !online} onClick={() => send(sheet.decision)}>{sheet.decision === 'always' ? A.always : PHONE_WORDS.buttons.allow}</Button>
-                  <Button size="big" variant="quiet" autoFocus data-testid="allow-confirm-cancel" onClick={() => setSheet(null)}>{C.confirmCancel}</Button>
+                  <Button size="big" variant="quiet" data-testid="allow-confirm-later" onClick={() => setSheet(null)}>{APPROVAL_FLOW.copy.decideLater}</Button>
                 </SheetActions>
               </>
             )}

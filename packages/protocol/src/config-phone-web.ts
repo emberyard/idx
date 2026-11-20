@@ -152,8 +152,12 @@ export const PHONE_WEB = {
       dismiss: 'Dismiss',
       changeAnswer: 'Change answer',
       why: 'Why',
+      /** When it was asked, and which Mac. One fact, not a second clock. */
+      context: (asked: string, mac: string): string => `Asked ${asked} · ${mac}`,
+      alwaysChat: 'Always allow in this chat',
     },
     composer: {
+      replyInstead: 'Reply instead…',
       send: 'Send',
       stop: 'Stop',
       offline: 'Your Mac is not reachable. A message you send waits here until it is back.',

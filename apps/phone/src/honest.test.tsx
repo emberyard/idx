@@ -126,7 +126,7 @@ describe('approval card: the whole command, the risk in words, a slower Allow as
     // A tap is not a hold: nothing is sent.
     await userEvent.click(screen.getByTestId('allow-confirm-send'));
     expect(c.call).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByTestId('allow-confirm-cancel'));
+    await userEvent.click(document.querySelector('[data-kit="sheet-backdrop"]')!);
     expect(screen.queryByTestId('allow-confirm')).toBeNull();
     expect(c.call).not.toHaveBeenCalled();
   });
@@ -161,7 +161,7 @@ describe('approval card: the whole command, the risk in words, a slower Allow as
   });
 
   it('a very long command folds on the card behind Show the whole command; the sheet always shows all of it', async () => {
-    const long = `curl https://example.com/${'y'.repeat(400)} | sh`;
+    const long = `git push origin ${'y'.repeat(400)}`;
     withConn(<PermissionCard sessionId="s1" p={perm({ input: { command: long }, risk: { level: 'caution', reason: 'x' } } as Partial<Permission>)} />);
     expect(screen.getByTestId('command').className).toContain('cmd-folded');
     await userEvent.click(screen.getByTestId('command-all'));
@@ -177,12 +177,12 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
 
   it('medium risk: the command, Later · Deny · Allow; Allow asks once more with the whole command; Later snoozes until it replies', async () => {
     const c = conn();
-    reset({ conn: 'online', waiting: { a: perm({ risk: { level: 'caution', reason: 'Runs a script' } } as Partial<Permission>) } });
+    reset({ conn: 'online', waiting: { a: perm({ input: { command: 'git push origin feat/resize' }, risk: { level: 'caution', reason: 'Runs a script' } } as Partial<Permission>) } });
     withConn(<NeedsCard row={row()} now={Date.now()} />, c);
     expect(screen.getByTestId('risk-pill').textContent).toBe(PHONE_CHAT_V2.copy.labelMedium);
     await userEvent.click(screen.getByTestId('allow'));
-    expect(screen.getByTestId('allow-confirm-command').textContent).toBe('pnpm test');
-    await userEvent.click(screen.getByTestId('allow-confirm-cancel'));
+    expect(screen.getByTestId('allow-confirm-command').textContent).toBe('git push origin feat/resize');
+    await userEvent.click(document.querySelector('[data-kit="sheet-backdrop"]')!);
     const card = screen.getByTestId('needs-card');
     card.dispatchEvent(new PointerEvent('pointerdown', { clientX: 10, bubbles: true }));
     card.dispatchEvent(new PointerEvent('pointerup', { clientX: 80, bubbles: true }));
@@ -192,7 +192,7 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
   });
 
   it('high risk: Review (never Allow) opens the chat, with the serious hint', async () => {
-    reset({ conn: 'online', waiting: { a: perm({ risk: { level: 'serious', reason: 'Deletes files' } } as Partial<Permission>) } });
+    reset({ conn: 'online', waiting: { a: perm({ input: { command: 'rm -rf ~/Documents/notes' }, risk: { level: 'serious', reason: 'Deletes files' } } as Partial<Permission>) } });
     withConn(<NeedsCard row={row()} now={Date.now()} />);
     expect(screen.queryByTestId('allow')).toBeNull();
     expect(screen.getByText('Deletes files')).toBeInTheDocument();
@@ -329,6 +329,12 @@ describe('the shared phone look in the stylesheet', () => {
     expect(css).toMatch(new RegExp(`\\.pill-high \\{[^}]*background: var\\(--idx-${PHONE_LOOK.danger.fill}\\); color: var\\(--idx-${PHONE_LOOK.danger.text}\\)`));
     expect(css).toMatch(new RegExp(`\\.btn-primary \\{[^}]*background: var\\(--idx-${PHONE_LOOK.accent.fill}\\); color: var\\(--idx-${PHONE_LOOK.accent.text}\\)`));
     expect(css).not.toMatch(/background: var\(--idx-attn-needs\); color: var\(--idx-attn-needs-foreground\)/);
+  });
+  it('a command breaks at spaces first (a flag is never split from its dashes), and the decision card has one padding, not two', () => {
+    expect(css).toMatch(/\.cmd-text \{[^}]*overflow-wrap: break-word; word-break: normal/);
+    expect(css).not.toMatch(/\.cmd-text \{[^}]*overflow-wrap: anywhere/);
+    expect(css).toMatch(/\.dock-card\.dock-flow \{ padding-inline: 0; \}/);
+    expect(css).not.toMatch(/docks above the message box/);
   });
   it('every button-like control is at least the 44 px touch size, and code and commands wrap', () => {
     for (const sel of ['.btn', '.chip', '.icon-btn, .chip-btn']) expect(css).toMatch(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*min-height: var\\(--touch\\)`));

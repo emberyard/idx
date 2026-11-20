@@ -69,16 +69,17 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Reset to default: New chats open as' }));
     expect(usePrefs.getState()).toMatchObject({ chatSurface: 'last', chatSurfaceChosen: false });
   });
-  it('Open files in lists the installed editors plus System default; the first installed is the default (audit D4)', async () => {
-    vi.mocked(pm().listEditors).mockResolvedValue(['vscode', 'zed', 'xcode']);
+  it('IDX-1247: the editor setting starts at System default with the installed editors after it; only a pick sets an editor', async () => {
+    vi.mocked(pm().listEditors).mockResolvedValue(['cursor', 'vscode', 'zed']);
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.click(document.querySelector<HTMLButtonElement>('[data-advanced-toggle="general"]')!);
-    await user.click(await screen.findByRole('button', { name: 'Open files in: VS Code' }));
-    expect(screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent)).toEqual(['VS Code', 'Zed', 'Xcode', 'System default']);
+    await user.click(await screen.findByRole('button', { name: 'Editor for “Open in editor”: System default' }));
+    expect(screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent)).toEqual(['System default', 'Cursor', 'VS Code', 'Zed']);
+    expect(usePrefs.getState().editor).toBeNull();
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Zed/ }));
     expect(usePrefs.getState().editor).toBe('zed');
     expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').editor).toBe('zed');
-    expect(screen.getByRole('button', { name: 'Open files in: Zed' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Editor for “Open in editor”: Zed' })).toBeInTheDocument();
   });
   it('general prefs persist', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
