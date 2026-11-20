@@ -49,7 +49,7 @@ import { useChatAttention } from '../store/attention';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, labelsMeta, withoutInnerCutMark } from './aboutLine';
 import { useSimpler } from '../store/labs';
-import { ROW_NESTED, ROW_NESTED_PAD } from './geometry';
+import { ICON_SLOT, ROW_NESTED, ROW_NESTED_PAD } from './geometry';
 import { useWaitingIds } from './waitingOnce';
 import { displayedChatTitle } from './displayedTitle';
 
@@ -85,7 +85,7 @@ export function sessionRowEntries(a: {
  * `reorder` (ticket 298): the group this row sits in and the group as shown; without it the row is not movable (Home, search results).
  * `nested`: under a project row (its glyph lines up under the project's icon).
  */
-export function SessionRow({ session, active, slim = false, nested = false, now, onSelect, reorder }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder }) {
+export function SessionRow({ session, active, slim = false, nested = false, now, onSelect, reorder, yieldMark = false }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder; yieldMark?: boolean }) {
   // The same open chat can also sit in Needs you. Both rows may look selected; only the Needs you row is current.
   const unread = useIdx((s) => isUnread(s, session.id));
   const messagesHere = useIdx((s) => s.messages[session.id]); // ticket 1176 (SB11): the first ask names a chat whose title is a raw id
@@ -118,6 +118,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 382: the mode a new chat in this project starts in; the row names its own mode only when it differs.
   const inheritedMode = usePrefs(() => modeForProject(session.projectId, agentOf(session.kind)));
   const alsoInNeedsYou = useWaitingIds().has(session.id);
+  // The Needs you row already wears this chat's mark. The project row keeps the chat, without a second mark.
+  const markInRail = yieldMark && alsoInNeedsYou;
   const actions = useActions();
   const poppedViewId = useIdx((s) => poppedSession(s, session.projectId, session.id)?.id ?? null);
   // ticket 217: the chat is of the project in front and the window has room for columns.
@@ -215,7 +217,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         className={cn('group w-full', DROP_LINE)}
         title={withoutInnerCutMark(title)} titleFull={session.titleFull}
         leading={
-          <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} hollow={!stopped && !interrupted && glyph.hollow === true} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
+          markInRail ? <span aria-hidden className={ICON_SLOT} /> : <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} hollow={!stopped && !interrupted && glyph.hollow === true} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
         }
         meta={
           <span className="inline-flex items-center gap-1.5">
