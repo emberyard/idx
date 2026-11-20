@@ -83,6 +83,8 @@ function segmentTitle(seg: Segment, ctx: JudgeContext | null): string {
     const named = pos.map(purposeOf).find((x) => x !== null);
     return named ?? (cmd === 'xcodebuild' || cmd === 'make' ? T.build : T.command);
   }
+  // The shell's own `test` / `[` only checks a path or a value; it is not a test runner.
+  if (cmd === 'test' || cmd === '[') return T.read;
   const direct = purposeOf(cmd);
   if (direct) return direct;
   if (cmd === 'git') {
