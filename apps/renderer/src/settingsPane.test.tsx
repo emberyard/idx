@@ -18,16 +18,16 @@ describe('settings, projects, usage copy', () => {
     expect(pane.className).not.toContain('h-settings-dialog-h');
     expect(document.querySelector('[data-settings-scrim]')?.className).not.toContain('dialog-backdrop');
     expect(document.querySelector('.edge-fade-y')).not.toBeNull();
-    expect(screen.getByText('Which assistant a new chat uses. Last used follows you.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Accounts' })).toBeInTheDocument();
+    expect(screen.getByText('The agent a new chat starts on. Last used follows you.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Accounts & agents' })).toBeInTheDocument();
     expect(screen.queryByText(/The CLI a new chat/)).toBeNull();
     expect(screen.queryByText('Accounts & CLIs')).toBeNull();
   });
 
   it('plain words for the assistant choice, labs, and a shortened folder', () => {
     const home = SETTING_HOMES.newChatCli;
-    expect(home && home.kind === 'setting' ? home.help : '').toMatch(/Which assistant/);
-    expect(SETTINGS_NAV.entries.find((e) => e.id === 'profiles')?.label).toBe('Accounts');
+    expect(home && home.kind === 'setting' ? home.help : '').toMatch(/The agent a new chat starts on/);
+    expect(SETTINGS_NAV.entries.find((e) => e.id === 'profiles')?.label).toBe('Accounts & agents');
     expect(SMART_TITLES.copy.gemini).toBe('Fast online model (Google)');
     expect(LABS.copy.keepsData).toBe('Turning it off keeps what it made.');
     expect(folderShown('/private/tmp/idx-lab/repo')).toBe('/tmp/idx-lab/repo');
