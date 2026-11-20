@@ -131,6 +131,8 @@ export const APPROVAL_CARD = {
   collapsedLines: 3,
   /** ...or longer than this many characters (about three lines of a wide card). */
   collapsedChars: 360,
+  /** IDX-1259: a command word up to this many characters never breaks inside (a flag stays whole); a longer one breaks anywhere. */
+  wrapWordMax: 48,
   /** "Always allow a · b · c +2 more": how many patterns the button names. */
   alwaysShown: 2,
   /** A one-line command that does not fit gives up its middle but keeps this many characters of its end (Inbox row). */

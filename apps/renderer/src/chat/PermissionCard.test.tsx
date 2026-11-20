@@ -23,7 +23,8 @@ it('says what the command will do, shows it once, and answers by click', async (
   const { user, client } = renderWithIdx(<PermissionCard permission={rmPerm} active />);
   const card = screen.getByRole('group', { name: 'Permission request' });
   expect(within(card).getByRole('heading')).toHaveTextContent('Claude wants to delete files');
-  expect(within(card).getAllByText('rm -rf ~/Documents/archive')).toHaveLength(1);
+  // The code well wraps by word (spans), so count the command in the card's text: it is shown once.
+  expect((card.textContent ?? '').split('rm -rf ~/Documents/archive').length - 1).toBe(1);
   expect(card.querySelector('[data-step-tag]')).toBeNull(); // IDX-1183: no "deletes" tag beside the command; the High risk chip is the one red mark
   // IDX-916: a delete with no verdict is serious; Allow is behind Review.
   expect(screen.queryByRole('button', { name: /^Allow/ })).toBeNull();
@@ -76,7 +77,7 @@ it('a Gemini chat: the card does not repeat the command as its title and says "t
   const { user } = renderWithIdx(<PermissionCard permission={g} active />, { state: { sessions: { gs: makeSession({ id: 'gs', kind: 'gemini' }) } } });
   const card = screen.getByRole('group', { name: 'Permission request' });
   expect(within(card).getByRole('heading')).toHaveTextContent('Gemini wants to delete files');
-  expect(within(card).getAllByText('sudo rm -rf x')).toHaveLength(1);
+  expect((card.textContent ?? '').split('sudo rm -rf x').length - 1).toBe(1);
   await user.click(screen.getByRole('button', { name: 'Deny with a note…' }));
   expect(screen.getByRole('textbox', { name: /Tell Gemini why/ })).toBeInTheDocument();
 });
@@ -235,6 +236,14 @@ describe('AskUserQuestion', () => {
   ];
   const q = makePermission({ id: 'q1', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, allowAlways: false, input: { questions } });
 
+  it('is the same card family as an approval: raised, an amber stripe, "Question" in words above a one-line title (ticket 1259)', () => {
+    renderWithIdx(<PermissionCard permission={q} active />);
+    const card = screen.getByRole('group', { name: 'Question' });
+    expect(card).toHaveAttribute('data-stripe', 'ask');
+    expect(card.className).toMatch(/request-card/);
+    expect(card.querySelector('[data-card-kind]')).toHaveTextContent('Question');
+    expect(card.querySelector('[data-headline]')?.className).toMatch(/section-title/);
+  });
   it('shows each question with its options, single and multi select, plus Other; submits the SDK answer shape', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={q} active />);
     const card = screen.getByRole('group', { name: 'Question' });
@@ -540,7 +549,7 @@ describe('IDX-660 command card', () => {
   it('a Cursor title that is the command in backticks is not shown again', () => {
     const c = makePermission({ id: 'cu', sessionId: 'cu', tool: 'Bash', title: '`git status`', input: { command: 'git status' } });
     renderWithIdx(<PermissionCard permission={c} active />, { state: { sessions: { cu: makeSession({ id: 'cu', kind: 'cursor' }) } } });
-    expect(screen.getAllByText('git status')).toHaveLength(1);
+    expect((document.body.textContent ?? '').split('git status').length - 1).toBe(1);
     expect(screen.queryByText('`git status`')).toBeNull();
   });
   it('a Grok chat in Run without asking that asks anyway says why', () => {

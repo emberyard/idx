@@ -104,6 +104,13 @@ describe('risk judge (IDX-179)', () => {
     expect(r).toEqual({ level: 'caution', reason: 'Runs a program in this project' });
     expect(combineApproval('pnpm test', { level: 'safe', reason: 'Runs tests' }, false, ctx).reason).toBe('Runs tests');
   });
+  it('a High rating says why: a package script the judge cannot read is not described as a plain script (IDX-1259)', () => {
+    const c = 'pnpm --filter @idx/renderer exec vitest run src/a.test.tsx --outputFile=/tmp/report.json';
+    const r = approvalForCommand(c, ctx);
+    expect(r).toEqual({ level: 'serious', reason: 'Runs a command this app has not classified' });
+    expect(approvalForCommand('pnpm test', ctx)).toEqual({ level: 'safe', reason: 'Runs a script from package.json' });
+    expect(approvalForCommand('npm run lint', ctx).reason).toBe('Runs a script from package.json');
+  });
   it('the home folder is never sent whole: a folder inside home goes as ~/…', () => {
     expect(judgeCwdForWire('/Users/me/code/app', '/Users/me')).toBe('~/code/app');
     expect(judgeCwdForWire('/Users/me', '/Users/me')).toBe('~');

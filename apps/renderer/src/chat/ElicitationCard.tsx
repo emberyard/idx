@@ -38,7 +38,7 @@ function useReply(permission: Permission) {
 }
 
 function Footer({ children }: { children: React.ReactNode }) {
-  return <div className="mt-3 flex flex-wrap items-center gap-2">{children}</div>;
+  return <div className="mt-4 flex flex-row-reverse flex-wrap items-center justify-start gap-2">{children}</div>;
 }
 
 function FormCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
@@ -101,7 +101,7 @@ function FieldRow({ field: f, value, error, onChange, onBlur }: { field: Field; 
       <RadioGroup label={f.label} className="gap-1">
         {opts.map((o) => (
           <Radio key={o.value} name={id} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} onBlur={onBlur}
-            className={cn('rounded-md border px-2.5 py-1.5 text-sm hover:bg-hover', value === o.value ? 'border-input bg-hover' : 'border-transparent')}>
+            className={cn('-mx-2.5 rounded-md border px-2.5 py-1.5 type-ui hover:bg-hover', value === o.value ? 'border-input bg-hover' : 'border-transparent')}>
             <span className="text-foreground">{o.label}</span>
           </Radio>
         ))}
