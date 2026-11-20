@@ -220,7 +220,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
   }, [boot, scene]);
   useEffect(() => {
     if (scene !== 'model' && scene !== 'usage') return undefined;
-    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="thin-usage-bar"] button';
+    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="thin-usage-bar"] button, [data-testid="usage-strip"] button, [data-testid="plan-usage"]';
     const id = window.setInterval(() => {
       const el = document.querySelector<HTMLElement>(sel);
       if (!el) return;

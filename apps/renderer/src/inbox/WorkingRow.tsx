@@ -32,11 +32,11 @@ export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, s
   useEffect(() => { if (active) root.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
   return (
     <li ref={root} data-testid="inbox-working-row" data-session={session.id} data-stalled={stalled || undefined} data-active={active || undefined}>
-      <Row variant="list" size="md" selected={active} onClick={() => void actions.openChat(row.projectId, session.id)}
+      <Row variant="list" size="md" selected={active} trailingOnHover={!stalled} onClick={() => void actions.openChat(row.projectId, session.id)}
         title={sessionLabel(session)} leading={<StatusGlyph kind={stalled ? 'idle' : 'running'} label={stalled ? C.look : C.working} />}
         controlProps={{ 'data-testid': 'row-title', 'aria-description': placeOf(project) }}
         meta={
-          <span className="flex items-center gap-3">
+          <span className={cn('flex items-center gap-3', stalled && 'pr-8')}>
             {step ? <span data-testid="row-step" className="max-w-64 truncate type-meta text-muted-foreground">{step}</span> : null}
             <CliMark session={session} surface="panel" />
             {quiet !== null ? <span data-testid="row-quiet" className="shrink-0 type-caption tabular-nums text-foreground">{C.quiet(formatQuietFor(quiet))}</span> : null}
