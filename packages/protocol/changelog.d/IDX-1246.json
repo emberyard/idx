@@ -1,7 +1,0 @@
-{
-  "headline": "Deleting a folder with rm -rf is never rated Low risk, so the card asks you to review it.",
-  "fixed": [
-    "A recursive or forced delete, such as rm -rf build, is rated at least Medium everywhere, and a Low card shows no danger mark.",
-    "The phone Inbox cards keep Later (swipe right) and say why a serious request is serious."
-  ]
-}
