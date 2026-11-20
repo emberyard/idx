@@ -71,6 +71,7 @@ describe('driver events', () => {
     expect(env.sessions.messages(s.id).pendingPermissions).toEqual([{
       id: 'perm1', sessionId: s.id, tool: 'Bash', input: { cmd: 'rm -rf x' }, suggestions: [], ts: 1000,
       toolUseId: 'tu-perm1', allowAlways: true, defaultToNo: false, isQuestion: false,
+      judgeCwd: expect.any(String), judgeHome: expect.any(String),
     }]);
     expect(env.attention.list()).toEqual([expect.objectContaining({ sessionId: s.id, kind: 'permission' })]);
     expect(labels()).toEqual(['status:working', 'permission', 'status:needs_you']);

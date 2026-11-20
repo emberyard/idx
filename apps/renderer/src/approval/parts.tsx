@@ -22,13 +22,8 @@ import { toolSummary } from '../chat/tools';
 /** Keys come from the shortcut table (Settings ▸ Shortcuts lists the same ones). */
 const keyOf = (id: 'permission.allow' | 'permission.always' | 'permission.deny'): string => shortcutInfo(id).keys[0] ?? '';
 export const KEYS = { allow: keyOf('permission.allow'), always: keyOf('permission.always'), deny: keyOf('permission.deny') } as const;
-/**
- * The card focuses itself when it arrives, so focus-within would keep the chips up the whole time it waits.
- * They show when the pointer is on the card, or when keyboard focus is on that decision.
- */
-export const keyReveal = 'focus-visible:[&_[data-key-hint]]:opacity-100';
 export function KeyHint({ keys, tone = 'default' }: { keys: string; tone?: 'default' | 'on-primary' }) {
-  return <span data-key-hint className="opacity-0 transition-quick group-hover/permit:opacity-100"><Kbd keys={keys} tone={tone} /></span>;
+  return <span data-key-hint><Kbd keys={keys} size="sm" tone={tone} /></span>;
 }
 export const KEY: Record<string, PermissionDecision> = { [KEYS.allow]: 'allow', [KEYS.always]: 'always', [KEYS.deny]: 'deny' };
 

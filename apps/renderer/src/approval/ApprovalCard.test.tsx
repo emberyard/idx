@@ -483,6 +483,16 @@ describe('polish (IDX-1179)', () => {
   });
 });
 
+describe('shortcut hints', () => {
+  it('Allow is 1, Always allow is 2, Deny is 3, and 2 is on the card', () => {
+    show(LOW);
+    expect(tid('approval-allow').querySelector('kbd')).toHaveTextContent('1');
+    expect(tid('approval-always').querySelector('kbd')).toHaveTextContent('2');
+    expect(tid('approval-deny').querySelector('kbd')).toHaveTextContent('3');
+    expect(tid('approval-always').parentElement?.className ?? '').not.toMatch(/opacity-0/);
+  });
+});
+
 describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
   it('R2-32: a High risk card has one red mark (the chip): no rail, no state word, no "deletes" tag, no helper line; Review is a plain button', () => {
     show(HIGH);
@@ -495,8 +505,9 @@ describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
     expect(tid('approval-risk').getAttribute('title')).toContain(APPROVAL_FLOW.copy.highNote);
     expect(tid('approval-review')).toHaveAttribute('data-variant', 'primary');
     expect(tid('approval-deny')).toHaveAttribute('data-variant', 'secondary');
-    expect(tid('approval-review').querySelector('kbd')).toBeNull();
-    expect(tid('approval-deny').querySelector('kbd')).toBeNull();
+    expect(tid('approval-review').querySelector('kbd')).toHaveTextContent('1');
+    expect(tid('approval-deny').querySelector('kbd')).toHaveTextContent('3');
+    expect(maybe('approval-always')).toBeNull();
     expect(tid('approval-review').className).not.toMatch(/error|danger/);
     expect(card.className).not.toMatch(/error|danger/);
     // The behaviour is unchanged: Deny left of Review, and a press never allows.
