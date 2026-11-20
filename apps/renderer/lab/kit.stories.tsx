@@ -139,7 +139,7 @@ function Nav({ mode }: { mode: Mode }) {
 function ToastDemo() {
   useEffect(() => {
     const have = useToasts.getState().items;
-    if (!have.some((t) => t.title === 'Saved')) toast({ title: 'Saved', tone: 'neutral', durationMs: 120_000 });
+    if (!have.some((t) => t.title === 'Saved')) toast({ title: 'Saved', description: 'The draft is on this Mac.', tone: 'neutral', durationMs: 120_000 });
     if (!have.some((t) => t.title === 'Needs you')) toast({ title: 'Needs you', tone: 'attn', durationMs: 120_000 });
     if (!have.some((t) => t.title === 'Could not save')) toast({ title: 'Could not save', description: 'The file is in use.', tone: 'error', durationMs: 120_000 });
   }, []);
@@ -211,7 +211,7 @@ function LongModelMenu() {
     <div className="w-96 bg-background p-4 text-foreground">
       <DropdownMenu label="Model" shape="model" open entries={[
         { kind: 'item', id: 'auto', label: MODELS.autoLabel, description: MODELS.autoHint.claude('Claude Opus'), checked: true, onSelect: () => {} },
-        { kind: 'item', id: 'long', label: 'Gemini 2.5 Pro', description: id, code: id, onSelect: () => {} },
+        { kind: 'item', id: 'long', label: 'Gemini 2.5 Pro', code: id, onSelect: () => {} },
       ]} trigger={(p) => <Button {...p}>Model</Button>} />
     </div>
   );
