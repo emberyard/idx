@@ -2,7 +2,7 @@ import { CLOSE_MANY } from '#config';
 import { useRef } from 'react';
 import type { HostClient } from '../host/rpc';
 import { useActions, useClient, useIdxStore } from '../store/context';
-import { putAwayMany } from '../store/putAway';
+import { archiveMany } from '../store/putAway';
 import { useOptionalTerminalRegistry } from '../terminal';
 import { Button, Dialog, DialogFooter, toast } from '../ui';
 import { finishedChats } from './model';
@@ -11,7 +11,7 @@ import { askPutAwayFinished, useCloseMany } from './state';
 /*
  * ticket 598: close many at once. One confirm with the count, then ONE toast with Undo for the whole batch.
  *  - Terminals: closing stops what runs in them, so the confirm names how many run a command; Undo opens fresh shells in the same folder.
- *  - Chats: Put away (the snooze engine), never deleted or archived; Undo brings them back.
+ *  - Chats: moved to Archive (never deleted); Undo restores them.
  *  - Browser tabs keep their own close-many (tab menu, All tabs list): their Undo restores each tab, so they need no confirm.
  */
 
@@ -40,7 +40,7 @@ export function CloseManyDialog() {
     if (a.kind === 'chats') {
       // Re-check at the click: a chat that started working or asked something since the dialog opened is left alone.
       const ok = new Set(finishedChats(store.getState(), a.projectId).map((x) => x.id));
-      void putAwayMany(client, a.ids.filter((id) => ok.has(id)), C.confirmChatsGo(a.ids.filter((id) => ok.has(id)).length));
+      void archiveMany(client, a.ids.filter((id) => ok.has(id)), C.confirmChatsGo(a.ids.filter((id) => ok.has(id)).length));
       return;
     }
     const open = new Set((store.getState().terminals[a.projectId] ?? []).map((t) => t.id));

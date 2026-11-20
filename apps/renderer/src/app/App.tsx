@@ -279,7 +279,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={<Sidebar />}
-        main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' || shown === 'cockpit' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
+        main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
         panel={projectId ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={{

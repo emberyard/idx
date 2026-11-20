@@ -14,7 +14,7 @@ const chat = (id: string, projectId: string, title: string, agoMs: number, archi
   makeSession({ id, projectId, title, titleSource: 'user', archived, lastEventAt: now - agoMs, lastActivityAt: now - agoMs });
 
 describe('ticket 1259: New chat lists recent chats', () => {
-  it('shows the four newest open chats, newest first, with project and age; archived chats stay out', async () => {
+  it('shows the five newest open chats, newest first, with project and age; archived chats stay out', async () => {
     const sessions = Object.fromEntries([
       chat('a', 'p1', 'Oldest', 9_000_000), chat('b', 'p2', 'Second', 2_000), chat('c', 'p1', 'Newest', 1_000),
       chat('d', 'p1', 'Third', 3_000), chat('e', 'p2', 'Fourth', 4_000), chat('x', 'p1', 'Archived', 10, true),
@@ -23,7 +23,7 @@ describe('ticket 1259: New chat lists recent chats', () => {
     const list = screen.getByRole('region', { name: PROJECTS_PAGE.recentHeading });
     const rows = within(list).getAllByRole('button');
     expect(rows).toHaveLength(PROJECTS_PAGE.recentMax);
-    expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining('Newest'), expect.stringContaining('Second'), expect.stringContaining('Third'), expect.stringContaining('Fourth')]);
+    expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining('Newest'), expect.stringContaining('Second'), expect.stringContaining('Third'), expect.stringContaining('Fourth'), expect.stringContaining('Oldest')]);
     expect(rows[1]).toHaveTextContent('website');
     expect(list).not.toHaveTextContent('Archived');
     await user.click(rows[0]!);

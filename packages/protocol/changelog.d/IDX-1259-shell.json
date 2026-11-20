@@ -1,0 +1,15 @@
+{
+  "headline": "Choose how wide the chat is, and open Changes, Files, Browser and Terminal by name from the top bar.",
+  "new": [
+    "Chat width has three sizes and Auto: Standard keeps lines short, Wide gives text and code more room, Full uses the whole chat area. Auto is Wide on a big window. Pick it in Settings, Appearance or from the chat's More menu; a window can keep its own.",
+    "The top bar has a button for each panel, with its name and shortcut on hover; the panel in front is highlighted, and a wide window shows the names."
+  ],
+  "fixed": [
+    "Long code, tables and diffs now grow evenly on both sides of the chat instead of only to the right.",
+    "The chat beside an open panel never gets narrower than 520 px; when it would, the panel takes the chat's place with a way back."
+  ],
+  "behind": [
+    "One thin line now separates the sidebar, the chat and the right panel in both themes.",
+    "The sidebar and the right panel slide in and out over the same 220 ms."
+  ]
+}

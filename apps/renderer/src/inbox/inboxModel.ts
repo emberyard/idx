@@ -158,14 +158,14 @@ export function quietMs(lastSignalAt: number | undefined, now: number): number |
 
 export interface DoneRow { result: ChatResult; session: Session; projectId: string; unread: boolean }
 
-/** Done today: newest first, one row per chat. Failed and still-working (including a queued send) stay out. */
-export function doneRows(results: readonly ChatResult[], f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; attention: readonly AttentionItem[]; busy: ReadonlySet<string>; queued?: ReadonlySet<string> }): DoneRow[] {
+/** Done today: newest first, one row per chat. Failed and still-working (including a queued send) stay out, and so does a chat an older build put away or parked (until the move to Archive takes it). */
+export function doneRows(results: readonly ChatResult[], f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; attention: readonly AttentionItem[]; busy: ReadonlySet<string>; queued?: ReadonlySet<string>; away?: ReadonlySet<string> }): DoneRow[] {
   const unread = new Set(f.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
   const seen = new Set<string>();
   const out: DoneRow[] = [];
   for (const r of [...results].sort((a, b) => b.finishedAt - a.finishedAt)) {
     const x = f.sessions[r.sessionId];
-    if (!x || !listed(x, f) || f.busy.has(x.id) || seen.has(x.id)) continue;
+    if (!x || !listed(x, f) || f.busy.has(x.id) || f.away?.has(x.id) || seen.has(x.id)) continue;
     const phase = chatPhase({ status: x.status, queued: f.queued?.has(x.id) === true, outcome: r.outcome === 'failed' ? 'failed' : r.outcome === 'done' ? 'done' : null });
     if (inboxGroup(phase) !== 'done') continue;
     seen.add(x.id);
