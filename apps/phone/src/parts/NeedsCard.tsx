@@ -1,4 +1,5 @@
-import { useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { riskKind, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -8,7 +9,7 @@ import type { NeedsYouRow } from '../store';
 import { go, hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
-import { RiskPill, ToolActions } from './Approve';
+import { RiskPill, RiskReason, ToolActions } from './Approve';
 import { CliMark, when } from './ui';
 import { Button, Notice, RiskChip, RowMeta } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -77,6 +78,7 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
           </ul>
         ) : null}
         {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 1 }}><code>{command}</code></pre> : null}
+        {p && (kind === 'low' || kind === 'medium' || kind === 'high') ? <RiskReason p={p} risk={kind} /> : null}
         {actions}
     </SwipeLater>
   );
@@ -86,15 +88,28 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
 function SwipeLater({ children, onLater, show, ...rest }: { children: ReactNode; onLater: () => void; show: boolean } & HTMLAttributes<HTMLElement>) {
   const start = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLElement>(null);
+  // Listen on the node itself. A test (and a finger) dispatches pointer events on the card; a delegated listener can miss them.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !show) return;
+    const down = (e: PointerEvent) => { start.current = e.clientX; };
+    const up = (e: PointerEvent) => {
+      if (start.current !== null && e.clientX - start.current >= 48) flushSync(() => setOpen(true));
+      start.current = null;
+    };
+    const cancel = () => { start.current = null; };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', cancel);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', cancel);
+    };
+  }, [show]);
   return (
-    <article
-      {...rest}
-      onPointerDown={(e) => { start.current = e.clientX; }}
-      onPointerUp={(e) => {
-        if (show && start.current !== null && e.clientX - start.current >= 48) setOpen(true);
-        start.current = null;
-      }}
-      onPointerCancel={() => { start.current = null; }}>
+    <article ref={ref} {...rest}>
       {show && open ? <Button variant="quiet" data-testid="later" onClick={() => { setOpen(false); onLater(); }}>{PHONE_WORDS.buttons.later}</Button> : null}
       {children}
     </article>

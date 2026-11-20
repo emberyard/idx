@@ -3518,7 +3518,7 @@ export const PROJECTS_PAGE = {
   addProject: 'Add project',
   addProjectHint: 'Pick a folder, or choose one found on this Mac',
   noProjectRow: (n: number) => `${GLOSSARY.noProject} \u00b7 ${n} ${n === 1 ? 'chat' : 'chats'}`,
-  noProjectAbout: 'Quick chats that belong to no folder',
+  noProjectAbout: 'Chats that belong to no folder',
   allChats: 'All chats\u2026',
   backToProjects: 'Back to Projects',
   statesColumn: 'State',
