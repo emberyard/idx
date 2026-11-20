@@ -247,7 +247,7 @@ export function dropPermissionCard(sessionId: string, requestId: string): void {
 export function AnsweredNotice({ sessionId, requestId }: { sessionId: string; requestId: string }) {
   return (
     <div role="alert" data-testid="answer-elsewhere">
-      <p className="error-text">{W.answeredElsewhere}</p>
+      <p className="muted">{W.answeredElsewhere}</p>
       <div className="actions actions-row">
         <Button variant="primary" data-testid="answer-dismiss" onClick={() => dropPermissionCard(sessionId, requestId)}>{W.dismiss}</Button>
       </div>

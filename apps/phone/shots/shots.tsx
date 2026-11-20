@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import '@idx/tokens/tokens.css';
 import '../src/styles.css';
 import { App } from '../src/app';
-import { markAnswerUnsent, markAnsweredElsewhere } from '../src/parts/Approve';
+import { markAnswerUnsent, markAnsweredElsewhere } from '../src/unsent';
 import { setChat, setHome, usePhone } from '../src/store';
 import { putPr } from '../src/ship';
 
