@@ -5,3 +5,6 @@ import { create } from 'zustand';
  * frame shows it. Nothing in the real app ever sets this, and no screen takes it as a prop.
  */
 export const useShotSheet = create<{ sheet: { open: 'medium' | 'serious'; hold?: number } | null }>(() => ({ sheet: null }));
+
+/** Pictures only: the message box takes focus so the picture shows the keyboard up (IDX-1256). */
+export const useShotFocus = create<{ focus: boolean }>(() => ({ focus: false }));

@@ -1,0 +1,7 @@
+{
+  "headline": "Settings opens quietly, and long unit words fit beside their fields.",
+  "fixed": [
+    "Opening Settings no longer puts a focus ring and a tooltip on the close button. Tab goes to the search box.",
+    "Unit words such as \"seconds\", \"prompts\" and \"results\" no longer run past the edge of their card."
+  ]
+}

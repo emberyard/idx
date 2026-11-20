@@ -137,11 +137,12 @@ describe('SessionRow (IDX-15)', () => {
     expect(mark.getAttribute('class')).not.toMatch(/animate-/);
     expect(document.querySelector('[data-glyph=running]')).toHaveAttribute('data-quiet');
   });
-  it('IDX-382: the status glyph is at the left with its label, the time says what it counts', () => {
+  it('IDX-1259: the status glyph is at the right edge with its label (title first), the time says what it counts', () => {
     const b = row({ status: 'working' });
     const glyph = screen.getByRole('img', { name: 'Working' });
-    // ticket 1164 (K2): the kit Row's leading slot holds the mark, first in the row's one button.
-    expect(b.querySelector('button')!.firstElementChild?.firstElementChild).toBe(glyph);
+    // The title leads the row; the mark sits in the row's right-hand meta at rest and gives way to the age on hover.
+    expect(b.querySelector('[data-row-leading]')).toBeNull();
+    expect(b.querySelector('[data-row-meta] [data-row-mark]')?.contains(glyph)).toBe(true);
     expect(b.querySelector('[data-age]')).toHaveAttribute('aria-label', expect.stringMatching(/^Last activity: /));
     expect(b.querySelector('[data-age]')).not.toHaveAttribute('title');
   });
@@ -162,9 +163,9 @@ describe('SessionRow (IDX-15)', () => {
   });
   it('a default session is one line: status dot, title, relative time; no second line', () => {
     const b = row({});
-    // ticket 1159: an idle chat has no mark at all (no hollow circle), only an empty slot that keeps titles aligned.
+    // ticket 1159: an idle chat has no mark at all (no hollow circle). IDX-1259: with the mark at the right, no empty slot is kept either (the title gets the room).
     expect(b.querySelector('[data-glyph]')).toBeNull();
-    expect(b.querySelector('[data-mark-slot]')).not.toBeNull();
+    expect(b.querySelector('[data-row-mark]')).toBeNull();
     expect(b).toHaveTextContent(/^Row\s*now$/);
     expect(b.querySelector('[data-preview]')).toBeNull();
     expect(b).not.toHaveTextContent('Claude');

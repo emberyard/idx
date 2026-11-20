@@ -1,6 +1,6 @@
 import { LABS, LAYOUT, SETTING_HOMES, SETTINGS_NAV, SMART_TITLES, USAGE_STRIP } from '#config';
 import { folderShown } from '@idx/protocol/config';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderWithIdx } from './test/render';
 import { SettingsShell } from './settings/SettingsView';
@@ -24,6 +24,12 @@ describe('settings, projects, usage copy', () => {
     expect(screen.getByRole('button', { name: 'Accounts & agents' })).toBeInTheDocument();
     expect(screen.queryByText(/The CLI a new chat/)).toBeNull();
     expect(screen.queryByText('Accounts & CLIs')).toBeNull();
+  });
+
+  it('ticket 1259: opening Settings focuses the dialog body, not the close button (no ring, no tooltip on open)', async () => {
+    renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-settings-dialog]')));
+    expect(document.activeElement).not.toBe(screen.getByTestId('settings-back'));
   });
 
   it('plain words for the assistant choice, labs, and a shortened folder', () => {

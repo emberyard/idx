@@ -5,9 +5,9 @@ import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { go, useApp } from '../store';
 import { loadPr, markFixSent, usePr, usePrs } from '../ship';
-import { HAIRLINE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, HIT, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { ActionRow, Press, T, type RowAction } from '../kit';
+import { ActionRow, Chevron, Press, T, type RowAction } from '../kit';
 import { Sheet } from './Sheet';
 
 const C = REVIEW.copy;
@@ -51,7 +51,7 @@ type Step = 'closed' | 'loading' | 'ask' | 'third' | 'sending';
  * request state with its glyph and word, and the one thing a phone may do about it: send the failing checks to the agent (a message).
  * Commit, push, open pull request, revert, accept and undo stay on the Mac and the card says so. Same words as the Mac and the web phone app.
  */
-export function ShipCard({ id, conn, working }: { id: string; conn: Connection; working: boolean }) {
+export function ShipCard({ id, conn, working, compact }: { id: string; conn: Connection; working: boolean; /** A request waits below: one quiet line that opens the changes, never a card above the request. */ compact?: boolean }) {
   const { c } = useTheme();
   const online = useApp((x) => x.conn === 'online');
   const [result, setResult] = useState<ChatResult | null>(null);
@@ -68,8 +68,20 @@ export function ShipCard({ id, conn, working }: { id: string; conn: Connection; 
   if (working || (!card && !ship)) return null;
   const note = fromTheMac(ship);
   const fixing = sentAt !== undefined && Date.now() - sentAt < SHIP_UI.fixTickMs;
+  if (compact && card) {
+    const openChanges = result?.summaryId && result.files.diff ? () => go({ name: 'changes', id, summaryId: result.summaryId! }) : undefined;
+    return (
+      <Press label={`${card.head}, +${card.add} −${card.del}`} onPress={openChanges ?? (() => undefined)} disabled={!openChanges} testID="turn-end-card" hitSlop={0}
+        style={[st.line, { borderColor: c.separator }]}>
+        <T style={[TYPE.subhead, MEDIUM, s.shrink, { color: c.foreground }]} numberOfLines={1} testID="ship-head">{card.head}</T>
+        <T style={[TYPE.footnote, TYPE.num, { color: c['ok-text'] }]} testID="ship-counts">+{card.add} <T style={[TYPE.footnote, TYPE.num, { color: c['danger-text'] }]}>−{card.del}</T></T>
+        <View style={s.grow} />
+        {openChanges ? <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} /> : null}
+      </Press>
+    );
+  }
   return (
-    <View style={[st.card, { backgroundColor: c.card, borderColor: c.separator }]} testID="turn-end-card" accessibilityLabel={card?.head ?? C.tabLabel}>
+    <View style={[st.card, { borderColor: c.separator }]} testID="turn-end-card" accessibilityLabel={card?.head ?? C.tabLabel}>
       {card ? (
         <>
           <View style={st.head}>
@@ -185,7 +197,9 @@ function SendFailure({ id, conn, disabled, leading }: { id: string; conn: Connec
 
 const st = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: SPACE.xxl - SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, maxWidth: '100%' },
-  card: { borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, padding: SPACE.lg, gap: SPACE.md },
+  /** IDX-1256: lighter than a request card: no fill, one hairline, 12 pt radius. */
+  card: { borderWidth: HAIRLINE, borderRadius: RADIUS.card, padding: SPACE.md + SPACE.xs, gap: SPACE.sm },
+  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.md, borderWidth: HAIRLINE, borderRadius: RADIUS.card },
   head: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: SPACE.sm },
   large: { marginLeft: 'auto' },
   file: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.sm },
