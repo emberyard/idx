@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
 import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, stepTitle, sticksToEnd, stepTitleNow, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
@@ -7,6 +7,7 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
+import { decisionScroll } from './decisionScroll';
 import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
 import { BarPrChip, ShipCard, useChatPr } from '../chat/ShipCard';
@@ -29,9 +30,6 @@ import { ModeBars, modeInk } from '../ModeMark';
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
 const CN = PHONE_NATIVE.chat;
-/** The pinned request may take up to this share of the screen, so a serious one shows its reason, command and answer without a scroll (the old cap while typing). */
-const PINNED_SHARE = 0.42;
-
 export { phoneOutbox };
 
 /** How long a running turn has gone, the same shape as the phone web line: 42s, 4m 07s, 16m, 1h 05m. */
@@ -64,13 +62,12 @@ export function workingLine(messages: readonly { role: string; ts: number }[], c
 }
 
 /**
- * IDX-746 P6, IDX-807: tool cards, a pinned approval (capped, scrolls inside, stays above the keyboard), model and mode chips,
+ * Tool cards, a decision in the thread (never over it), model and mode chips,
  * Stop in place of Send while it works. The thread stays where the reader is, folds finished tool steps, and virtualises long chats.
  */
 export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   const keyboardUp = useKeyboardUp();
   const session = useApp((x) => x.sessions[id]);
   const project = useApp((x) => (session ? x.projects.find((p) => p.id === session.projectId) : undefined));
@@ -136,7 +133,31 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const who = session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] : undefined;
   const label = modelLabel(session?.model, names, who ? CN.modelDefault(who) : CN.modelFallback);
 
+  // A decision that arrives sits at the end of the thread: bring it into view.
+  // The card is the last thing in the thread. When all of it fits, the end shows it; when it does not, its TOP is shown (risk, title, question), never the files card or only its buttons.
+  const firstId = first?.id;
+  const box = useRef({ contentH: 0, viewH: 0, footerH: 0, cardY: 0, cardH: 0 });
+  const shownFor = useRef<string | undefined>(undefined);
+  const showDecision = useCallback(() => {
+    const b = box.current;
+    if (!firstIdRef.current || !b.cardH || !b.viewH) return;
+    const to = decisionScroll({ ...b, padBottom: SPACE.lg, margin: SPACE.md });
+    stick.current = to.kind === 'end';
+    if (to.kind === 'end') list.current?.scrollToEnd({ animated: false });
+    else list.current?.scrollToOffset({ offset: to.y, animated: false });
+    shownFor.current = firstIdRef.current;
+  }, []);
+  const firstIdRef = useRef<string | undefined>(firstId);
+  firstIdRef.current = firstId;
+  useEffect(() => {
+    if (!firstId) { shownFor.current = undefined; return undefined; }
+    stick.current = true;
+    const t = setTimeout(showDecision, 120);
+    return () => clearTimeout(t);
+  }, [firstId, showDecision]);
+
   const followIfStuck = useCallback(() => {
+    if (firstIdRef.current && shownFor.current !== firstIdRef.current) { showDecision(); return; }
     if (stick.current) {
       list.current?.scrollToEnd({ animated: false });
       // The decision rows measure their width after the first paint and grow the footer. Every growth fires this again;
@@ -144,7 +165,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
       if (followFrame.current !== null) cancelAnimationFrame(followFrame.current);
       followFrame.current = requestAnimationFrame(() => { followFrame.current = null; if (stick.current) list.current?.scrollToEnd({ animated: false }); });
     } else setShowJump(true);
-  }, []);
+  }, [showDecision]);
 
   const submit = async (t: string) => {
     setSending(true);
@@ -230,7 +251,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         <View style={[s.fill, { overflow: 'hidden' }]}>
           <FlatList ref={list} style={s.fill} data={items.filter((item) => item.kind !== 'working' && !(item.kind === 'user' && item.queued))} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['muted-foreground']} />}
-            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}<ShipCard id={id} conn={conn} working={!!working} /></>}
+            ListFooterComponent={<View onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}<ShipCard id={id} conn={conn} working={!!working} />{first ? <View style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScrollBeginDrag={() => { dragged.current = true; }}
@@ -247,7 +268,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
               else setShowJump(true);
             }}
             scrollEventThrottle={32}
-            onContentSizeChange={followIfStuck} />
+            onLayout={(e) => { box.current.viewH = e.nativeEvent.layout.height; }}
+            onContentSizeChange={(_w, h) => { box.current.contentH = h; followIfStuck(); }} />
           {showJump ? (
             <Press label={C.jumpLatest} onPress={() => { stick.current = true; setShowJump(false); list.current?.scrollToEnd({ animated: true }); }}
               testID="jump-latest" hitSlop={0} style={[st.jump, { backgroundColor: c.card, borderColor: c.separator }]}>
@@ -256,14 +278,6 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             </Press>
           ) : null}
         </View>
-        {first ? (
-          <View style={st.pinnedInner} testID="pinned-approval">
-            <Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} cap={keyboardUp ? PHONE_CHAT_V2.pinnedMaxPt / 2 : Math.max(PHONE_CHAT_V2.pinnedMaxPt, Math.round(height * PINNED_SHARE))} />
-          </View>
-        ) : (
-          // IDX-916: the last request here was answered and another chat waits: offer it, never open it.
-          answeredHere.current ? <NextWaiting sessionId={id} /> : null
-        )}
         <View style={[st.composer, { backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
           {offline ? <T style={[TYPE.footnote, st.status, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}
@@ -438,8 +452,7 @@ const st = StyleSheet.create({
   noteTap: { minHeight: HIT, justifyContent: 'center' },
   commentRow: { flexDirection: 'row', gap: SPACE.sm, alignItems: 'baseline' },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT },
-  pinned: { flexGrow: 0 },
-  pinnedInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
+  flowCard: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, gap: SPACE.xs },
   status: { paddingHorizontal: SPACE.sm },
   box: { borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },

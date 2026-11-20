@@ -110,7 +110,7 @@ export interface Prefs {
   lastTerminalProfileId: string | null;
   /** ticket 531: the account, surface and mode of the last chat that really started (a terminal that attached, a first send the CLI accepted). New chat falls back to it after a failed start. */
   lastWorking: LastWorking | null;
-  /** "Open in…" editor (Settings ▸ General). null = OPEN_IN.defaultEditor (Cursor) if installed, else the first in OPEN_IN order. */
+  /** "Open in editor" (Settings ▸ General). null = the system default app; an editor only once the person picks one (ticket 1247). */
   editor: EditorChoice | null;
   /** Gemini profiles whose user picked the Antigravity login over an API key (Settings ▸ Profiles). */
   geminiSignIn: Record<string, GeminiSignIn>;
