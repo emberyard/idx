@@ -723,10 +723,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       if (agent === 'antigravity') return s.readAgyUsage !== false;
       if (agent === 'grok') return s.readGrokUsage !== false;
       if (agent === 'cursor') return s.readCursorUsage !== false;
+      if (agent === 'codex') return labs.state(CODEX_CLI.labId) !== 'off';
       return false;
     }).map((p) => p.id),
     read: options.usageReader?.({ claudeCli, paths, resolveLaunch: (id) => profiles.resolveLaunch(id) }),
-    readCli: async (id, manual) => {
+    readCli: async (id) => {
       const agent = ACCOUNT_KIND_INFO[profiles.kind(id)]?.agent;
       const s = settings.get();
       const toInfo = (got: Awaited<ReturnType<typeof readAgyUsage>>) => {
@@ -744,11 +745,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       if (agent === 'grok') return s.readGrokUsage === false ? { error: USAGE_READERS.grok.reason } : toInfo(await readGrokUsage());
       if (agent === 'cursor') {
         if (s.readCursorUsage === false) return { error: USAGE_READERS.cursor.reason };
-        return toInfo(await readCursorUsage({
-          allowKeychain: manual,
-          ...(manual ? { readKeychain: readCursorKeychain } : {}),
-          http: cursorSessionHttp(),
-        }));
+        // Current cursor-agent keeps its sign-in only in the Keychain, so "Read plan usage" (on by default) covers it.
+        return toInfo(await readCursorUsage({ allowKeychain: true, readKeychain: readCursorKeychain, http: cursorSessionHttp() }));
       }
       if (agent === 'codex') {
         if (labs.state(CODEX_CLI.labId) === 'off') return { error: CODEX_CLI.gate.off }; // IDX-1167: no Codex process while the switch is Off
@@ -763,7 +761,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
       }
       if (agent === 'gemini') return { error: USAGE_READERS.gemini.reason };
-      return { error: USAGE_READERS.codex.reason };
+      return { error: USAGE_READERS.notRead };
     },
     pollOn: () => false,
     accounts, broadcast: (u) => deps.broadcast('account.usage', u),

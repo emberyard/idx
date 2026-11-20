@@ -54,3 +54,13 @@ export function Icon({ name, color, size = SPACE.xl }: { name: IconName; color: 
     </View>
   );
 }
+
+/** A settings or menu row's leading mark: the symbol on a small quiet tile (one ink, no rainbow of colours). */
+export function IconTile({ name, color, fill }: { name: IconName; color: string; fill: string }) {
+  const box = SPACE.xl + SPACE.xs;
+  return (
+    <View style={{ width: box, height: box, borderRadius: SPACE.sm, backgroundColor: fill, alignItems: 'center', justifyContent: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <SymbolView name={SF_SYMBOL[name]} tintColor={color} size={SPACE.lg + SPACE.xs / 2} weight="regular" style={{ width: SPACE.lg + SPACE.xs / 2, height: SPACE.lg + SPACE.xs / 2 }} />
+    </View>
+  );
+}

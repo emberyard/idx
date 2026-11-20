@@ -1,0 +1,17 @@
+{
+  "billingCycleStart": "1795100000000",
+  "billingCycleEnd": "1795704800000",
+  "planUsage": {
+    "remainingBonus": false,
+    "bonusTooltip": "redacted",
+    "autoPercentUsed": 0.19135301019947648,
+    "totalPercentUsed": 0.19135301019947648
+  },
+  "spendLimitUsage": { "limitType": "user" },
+  "displayThreshold": 200,
+  "enabled": true,
+  "displayMessage": "redacted",
+  "autoModelSelectedDisplayMessage": "redacted",
+  "namedModelSelectedDisplayMessage": "redacted",
+  "autoBucketModels": ["model-a", "model-b"]
+}
