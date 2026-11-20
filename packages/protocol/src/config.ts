@@ -3716,7 +3716,7 @@ export const CLOSE_MANY = {
     confirmChatsGo: (n: number) => (n === 1 ? 'Archive 1 chat' : `Archive ${n} chats`),
     archivedMany: (n: number) => (n === 1 ? 'Archived 1 chat' : `Archived ${n} chats`),
     archivedOld: (n: number) => (n === 1 ? 'Archived 1 old chat' : `Archived ${n} old chats`),
-    migrated: (n: number) => (n === 1 ? '1 chat you had put away is now in Archive' : `${n} chats you had put away are now in Archive`),
+    migrated: (n: number) => (n === 1 ? '1 chat an older version took out of the list is now in Archive' : `${n} chats an older version took out of the list are now in Archive`),
     viewArchive: 'View',
     cancel: 'Cancel',
     done: 'Done',

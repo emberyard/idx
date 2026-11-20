@@ -326,8 +326,10 @@ function Body({ width }: { width: number | null }) {
   const waitingIds = useMemo(() => new Set(needsList.map((e) => e.sessionId)), [needsList]);
   const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds, queued: queuedIds }), [sessions, projects, pendingArchive, waitingIds, queuedIds]);
   const busy = useMemo(() => new Set([...waitingIds, ...working.map((w) => w.session.id)]), [waitingIds, working]);
-import { usePrefs } from '../theme/prefs';
-  const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy, queued: queuedIds }), [done.results, sessions, projects, pendingArchive, attention, busy, queuedIds]);
+  const snoozes = useIdx((s) => s.snoozes);
+  const parked = usePrefs((p) => p.parked);
+  const away = useMemo(() => new Set([...Object.keys(snoozes), ...Object.keys(parked)]), [snoozes, parked]);
+  const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy, queued: queuedIds, away }), [done.results, sessions, projects, pendingArchive, attention, busy, queuedIds, away]);
   const unsaved = useMemo(() => unsavedRows({ cards, projects }), [cards, projects]);
   const tickets = useMemo(() => ticketRows(Object.values(sessions).filter((x) => listed(x, { projects, pendingArchive })), { waiting: waitingIds, attention, now }), [sessions, projects, pendingArchive, waitingIds, attention, now]);
 

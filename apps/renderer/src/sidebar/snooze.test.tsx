@@ -88,9 +88,10 @@ describe('snooze in the sidebar', () => {
   it('the row menu offers no Put away or Snooze, in the top rows or under More', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: base(three()) });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
-    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();
+    // Archive is a plain action now (no submenu of wake times), so no "Until it replies" anywhere.
+    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.untilReply })).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: 'More' }));
-    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.untilReply })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: SNOOZE.copy.menu })).toBeNull();
     expect(client.calls.some((c) => c.method === 'snooze.set')).toBe(false);
   });

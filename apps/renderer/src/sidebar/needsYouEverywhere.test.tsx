@@ -161,14 +161,13 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(screen.queryByTestId('sidebar-toggle-badge')).toBeNull();
   });
 
-  it('N9-96-06: when the only waiting item is a failure, the Inbox count and the header pill read as an error, not an approval', () => {
+  it('N9-96-06: when the only waiting item is a failure, the sidebar-toggle count (sidebar hidden) reads as an error, not as a request', () => {
     const onlyFailed = { ...world, paletteOpen: false, sidebarOpen: false, permissions: {}, snoozes: {}, attention: [attention[2]!], sessions: { err: sessions.err, idle: sessions.idle } };
     renderWithIdx(ui, { state: onlyFailed });
-    const pill = screen.getByTestId('needs-you-count');
-    expect(pill.querySelector('[data-glyph="error"]')).not.toBeNull();
-    expect(pill.querySelector('[data-glyph="approval"]')).toBeNull();
-    expect(pill.querySelector('[data-failed-dot]')).toBeNull();
-    expect(pill).toHaveClass('text-danger');
+    const badge = screen.getByTestId('sidebar-toggle-badge');
+    expect(badge).toHaveAttribute('data-tone', 'danger');
+    expect(badge).toHaveTextContent('1');
+    expect(screen.getByRole('button', { name: /Toggle sidebar\. 1 needs you, 1 failed/ })).toBeInTheDocument();
   });
 
   it('N9-96-06: the Inbox row count takes the error tone only when every waiting item failed', () => {

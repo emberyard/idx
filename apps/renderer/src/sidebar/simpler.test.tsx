@@ -173,7 +173,8 @@ describe('Put away in the sidebar', () => {
     await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'Archive');
     const labels = screen.getAllByRole('option').map((o) => o.textContent ?? '');
     expect(labels.some((l) => l.startsWith(CHAT_ACTIONS.archive.label))).toBe(true);
-    expect(labels.some((l) => l.startsWith(PUT_AWAY.copy.menu) || l.startsWith('Snooze'))).toBe(false);
+    // No timed choices ("Archive: Until it replies", "Archive: 1 hour"), which would be the old put-away under the new word.
+    expect(labels.some((l) => l.startsWith(`${PUT_AWAY.copy.menu}:`) || l.includes(PUT_AWAY.copy.untilReply) || l.startsWith('Snooze'))).toBe(false);
   });
 });
 
