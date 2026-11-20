@@ -32,7 +32,7 @@ const ANSWER = [
   '| Case | Before | After |',
   '| --- | --- | --- |',
   '| Picture loads late | rows jump 180 px | no movement |',
-  '| Picture missing | broken icon over the text | placeholder, see [issue 271](https://github.com/emberyard/idx/issues/271) |',
+  '| Picture missing | broken icon over the text | placeholder, see [issue 271](https://example.com/issues/271) |',
   '| Very wide screenshot | ran past the column | bounded to 240 px |',
   '',
   `The grid rule I followed is here: ${LONG_URL}`,
