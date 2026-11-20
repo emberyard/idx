@@ -33,7 +33,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step as libStep, stallWatch, until, openAllProjects, livePorts } from './lib.mjs';
-import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX, READING_FRAME } from '../../packages/protocol/src/config.ts';
+import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX, READING_FRAME, SETTINGS_NAV, TOP_BAR } from '../../packages/protocol/src/config.ts';
 import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
 
 const args = process.argv.slice(2);
@@ -488,8 +488,9 @@ try {
       await sleep(500);
       return opened && chosen;
     };
-    // IDX-1165 labels: profiles is "Accounts & CLIs", shortcuts is "Keyboard".
-    for (const label of ['Accounts & CLIs', 'Appearance', 'Data', 'Keyboard']) {
+    // IDX-1165 labels, read from the Settings list (profiles is "Accounts & agents" since tonight, shortcuts is "Keyboard").
+    const navLabel = (id) => SETTINGS_NAV.entries.find((e) => e.id === id).label;
+    for (const label of [navLabel('profiles'), navLabel('appearance'), navLabel('data'), navLabel('shortcuts')]) {
       const chosen = await pick(label);
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
       const shows = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Settings page:/i.test(x.getAttribute('aria-label') || '')); return b ? b.getAttribute('aria-label') : ''; })()`);
@@ -499,7 +500,8 @@ try {
     await M.eval(`window.__idxTest.actions.openArchive()`); await sleep(500);
     {
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
-      const onArchive = await M.eval(`(() => { const tab = [...document.querySelectorAll('[role=tab]')].find((t) => /^Archived\\b/i.test((t.textContent || '').trim())); return tab?.getAttribute('aria-selected') === 'true'; })()`);
+      // IDX-1221 (#1100): the Archive is its own page (view 'archive', titled Archive in the header), no longer a Projects tab.
+      const onArchive = await M.eval(`(() => { const tab = [...document.querySelectorAll('[role=tab]')].find((t) => /^Archived\\b/i.test((t.textContent || '').trim())); return tab?.getAttribute('aria-selected') === 'true' || (window.__idxTest.getState().view === 'archive' && document.querySelector('[data-testid=topbar-title]')?.textContent.trim() === ${JSON.stringify(TOP_BAR.viewTitle.archive)}); })()`);
       check('narrow Settings: the Archive page leaves no drawer covering it', onArchive && !(await navUp('Settings')) && !(await navUp('Sidebar')) && bad.length === 0, { onArchive, bad: bad.slice(0, 2) });
     }
     await click('^Back to chats$');
@@ -561,7 +563,12 @@ try {
           const ow = Math.min(b.right, r.right) - Math.max(b.left, r.left); const oh = Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top);
           if (ow > 1 && oh > 1) hit.push((e.getAttribute('aria-label') || e.innerText || e.tagName).trim().slice(0, 24));
         }
-        return { shown: true, inSidebar: !!t.closest('[data-hint-slot]'), text: t.textContent.slice(0, 60), covers: hit, inside: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight };
+        // A narrow window shows the sidebar as an overlay over the chat (the user opened it; it closes on a pick): the tip is part of it then,
+        // so only a docked sidebar (beside the chat, not over it) must keep the tip clear of the composer.
+        const nav = t.closest('nav[aria-label=Sidebar]') ?? document.querySelector('nav[aria-label=Sidebar]'); const nr = nav?.getBoundingClientRect();
+        const slot = document.querySelector('[data-testid=composer-slot]')?.getBoundingClientRect();
+        const overlay = !!(nr && slot && nr.right > slot.left + 1);
+        return { shown: true, inSidebar: !!t.closest('[data-hint-slot]'), overlay, text: t.textContent.slice(0, 60), covers: overlay ? [] : hit, coveredInOverlay: overlay ? hit : undefined, inside: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight };
       })()`);
       if (flag('--shots') || !r.shown || r.covers?.length) { const sc = await M.send('Page.captureScreenshot', { format: 'png' }).catch(() => null); if (sc) writeFileSync(join(OUT, `tip-${w}x${h}.png`), Buffer.from(sc.data, 'base64')); }
       check(`tip ${w}x${h}: shown in the sidebar's tip slot, inside the window, covers no composer control (Send, Attach, pickers, the text field)`, r.shown && r.inSidebar && r.inside && r.covers.length === 0, r);
@@ -973,7 +980,7 @@ try {
     check('width window: "Only this window" keeps the pick in this window; the project keeps its own', Object.values(pf.byWindow).join() === 'standard' && pf.byProject[main.id] === 'wide' && (await btnState()) === 'standard', pf);
     await pick('Use the Settings default');
     pf = await prefsNow();
-    check('width window: "Use the Settings default" clears the window and project picks', Object.keys(pf.byWindow).length === 0 && !pf.byProject[main.id] && (await btnState()) === 'auto', pf);
+    check('width window: "Use the Settings default" clears the window and project picks', Object.keys(pf.byWindow).length === 0 && !pf.byProject[main.id] && pf.chatWidth === 'auto' && ['standard', 'wide'].includes(await btnState()), { ...pf, drawn: await btnState() }); // the column carries the DRAWN width: Auto draws Standard or Wide
     // Settings page
     await key(',', 'metaKey: true,'); await sleep(600); await clickNav('^Appearance'); await sleep(500);
     // IDX-1165: Chat width is a select (DropdownMenu), not a tab list. The button's name is "Chat width: <current>".
