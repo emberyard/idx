@@ -20,8 +20,10 @@ mkdirSync(outDir, { recursive: true });
 const bundleId = JSON.parse(readFileSync(join(here, '../app.json'), 'utf8')).expo.ios.bundleIdentifier;
 const sceneSrc = readFileSync(join(here, '../src/shots.tsx'), 'utf8');
 const sceneBlock = sceneSrc.slice(sceneSrc.indexOf('export const SCENES'), sceneSrc.indexOf('function seed'));
-const scenes = [...sceneBlock.matchAll(/^\s+(?:'([^']+)'|([A-Za-z][\w-]*)):\s*\{/gm)].map((m) => m[1] || m[2]);
-if (scenes.length < 5) throw new Error('could not read scene ids from src/shots.tsx');
+const port = process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765';
+const only = process.env.IDX_SHOTS_SCENES ? new Set(process.env.IDX_SHOTS_SCENES.split(',')) : null;
+const scenes = [...sceneBlock.matchAll(/^\s+(?:'([^']+)'|([A-Za-z][\w-]*)):\s*\{/gm)].map((m) => m[1] || m[2]).filter((id) => !only || only.has(id));
+if (scenes.length < (only ? 1 : 5)) throw new Error('could not read scene ids from src/shots.tsx');
 const phones = [
   { name: 'iPhone SE', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation' },
   { name: 'iPhone 16 Pro', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro' },
@@ -85,7 +87,7 @@ const made = [];
 let server;
 try {
   server = spawn(process.execPath, [join(here, 'maestro/scene-server.mjs'), 'inbox'], {
-    env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: '8765' },
+    env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: port },
     stdio: 'ignore',
   });
   for (const phone of phones) {
@@ -100,7 +102,7 @@ try {
         server.kill();
         await sleep(200);
         server = spawn(process.execPath, [join(here, 'maestro/scene-server.mjs'), scene], {
-          env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: '8765' },
+          env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: port },
           stdio: 'ignore',
         });
         await sleep(300);
@@ -112,7 +114,7 @@ try {
         while (Date.now() < deadline) {
           await sleep(400);
           try {
-            const status = await fetch('http://127.0.0.1:8765/status').then((r) => r.json());
+            const status = await fetch(`http://127.0.0.1:${port}/status`).then((r) => r.json());
             if (status.acked === want) { settled = true; break; }
           } catch { /* server still coming up */ }
         }

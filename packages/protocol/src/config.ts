@@ -1808,7 +1808,7 @@ export const PHONE_REMOTE = {
       project: 'Project',
       cli: 'CLI',
       model: 'Model',
-      modelDefault: 'Default',
+      modelDefault: 'Default model',
       /** The new-chat sheet shows this many models, then one chip for the rest. */
       modelChipCap: 6,
       moreModels: (n: number) => `More models (${n})`,

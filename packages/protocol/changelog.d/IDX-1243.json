@@ -1,0 +1,12 @@
+{
+  "headline": "The iPhone app tells the truth: the right device to update, one count of what waits on you, and one set of change numbers.",
+  "improved": [
+    "The update screen names the older side from the two versions and shows both: a Mac behind the iPhone is told to update the Mac, never the app.",
+    "The Inbox headline and the tab badge count every chat that waits on you: a question, an unread reply and failing checks. It only says nothing needs you when that is true.",
+    "A file count and its plus and minus numbers are added up in one place, so a result card, the result page and the Changes list always agree.",
+    "A model shows one name everywhere: the Mac's own name for it, and Default model when none is chosen."
+  ],
+  "removed": [
+    "The old Inbox and chat screens that still existed beside the new ones are gone."
+  ]
+}

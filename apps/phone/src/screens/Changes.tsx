@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { filesFrom, numberLines, phoneLines } from '@idx/phone-core';
+import { changeTotals, filesFrom, numberLines, phoneLines } from '@idx/phone-core';
 import type { FileDiff } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { usePhone } from '../store';
@@ -101,7 +101,7 @@ export function ChangesScreen({ id, summaryId }: { id: string; summaryId: string
     }, (e: unknown) => setProblem(/not ?found|gone|missing/i.test(e instanceof Error ? e.message : String(e)) ? 'gone' : 'failed'));
   }, [conn, id, summaryId]);
   useEffect(() => { if (online) load(); }, [online, load]);
-  const total = files?.reduce((n, f) => ({ add: n.add + f.add, del: n.del + f.del }), { add: 0, del: 0 });
+  const total = files ? changeTotals(files) : undefined;
   return (
     <main className="screen screen-edge">
       <Header back title={A.changesTitle} subtitle={session?.title || GLOSSARY.newChat} />

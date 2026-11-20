@@ -6,7 +6,7 @@ import type { Connection } from '@idx/phone-core';
 import { PHONE_CHAT_LAB_ID, PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message, Permission, Session } from '@idx/protocol/schemas';
-import { ChatScreen } from '../src/screens/Chat';
+import { ChatV2 } from '../src/screens/ChatV2';
 import { useApp } from '../src/store';
 import { MOTION } from '../src/theme';
 
@@ -34,21 +34,12 @@ const setup = (pending: Permission[], labs: unknown, over: Partial<Session> = {}
     chats: { s: { messages: thread, pending, streaming: {}, loaded: true } }, safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
 };
 const on = [{ id: PHONE_CHAT_LAB_ID, state: 'on', projects: [] }];
-const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics={frame}><ChatScreen id="s" conn={conn} /></SafeAreaProvider>);
+const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics={frame}><ChatV2 id="s" conn={conn} /></SafeAreaProvider>);
 
 describe('Phone chat v2 (IDX-746 P6)', () => {
   // The first render loads the whole screen; on a busy CI box that can pass jest's 5 s default. Fake timers only where the hold needs them.
   jest.setTimeout(30_000);
   afterEach(() => { cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); useApp.setState({ conn: 'online' }); });
-
-  it('Off (or unknown): the current screen, no cards, no chips, Allow / Deny as before', async () => {
-    setup([perm('p1', 'safe')], null);
-    await view(fakeConn().conn);
-    expect(screen.queryByTestId('chip-model')).toBeNull();
-    expect(screen.queryByTestId('diff')).toBeNull();
-    expect(screen.getByTestId('allow')).toBeTruthy();
-    expect(screen.getByTestId('deny')).toBeTruthy();
-  });
 
   it('On: tool steps are cards; a tap opens a read-only diff or the output tail', async () => {
     setup([], on);
@@ -184,12 +175,6 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('approval-offline')).toHaveTextContent(PHONE_NATIVE.approval.offline);
   });
 
-  it('Limited to other projects reads Off', async () => {
-    setup([], [{ id: PHONE_CHAT_LAB_ID, state: 'limited', projects: ['other'] }]);
-    await view(fakeConn().conn);
-    expect(screen.queryByTestId('chip-model')).toBeNull();
-  });
-
   it('model / mode sheet: model is plain text, mode switches, Bypass asks first, Stop stays in the composer', async () => {
     setup([], on, { status: 'working' });
     const { conn, calls } = fakeConn();
@@ -197,7 +182,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('stop')).toBeTruthy();
     expect(screen.queryByTestId('voice')).toBeNull();
     await fireEvent.press(screen.getByTestId('chip-mode'));
-    expect(screen.getByTestId('sheet-model')).toHaveTextContent('opus');
+    expect(screen.getByTestId('sheet-model')).toHaveTextContent('Opus');
     expect(screen.queryByTestId('mode-auto')).toBeNull();
     expect(screen.queryByTestId('mode-dont-ask')).toBeNull();
     await act(async () => { await fireEvent.press(screen.getByTestId('mode-plan')); });

@@ -3,7 +3,8 @@ import { render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Attention, Session } from '@idx/protocol/schemas';
 import { PHONE_REMOTE } from '@idx/protocol/config';
-import { InboxScreen } from '../src/screens/Inbox';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { InboxV2 as InboxScreen } from '../src/screens/InboxV2';
 import { useApp } from '../src/store';
 
 const session = (id: string, over: Partial<Session> = {}): Session =>
@@ -12,22 +13,26 @@ const attn = (sessionId: string, kind: Attention['kind'], since: number): Attent
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 
 describe('Inbox screen', () => {
-  it('shows Needs you first, then the quiet list, with one put-away fold', async () => {
+  it('shows Needs you first (a request, then an unread reply), then the quiet list, with the put-away chats last', async () => {
     useApp.setState({
       conn: 'online',
       hosts: [],
-      sessions: { a: session('a', { lastEventAt: 9 }), b: session('b', { lastEventAt: 5, status: 'needs_you' }), z: session('z', { lastEventAt: 7 }) },
+      sessions: { a: session('a', { lastEventAt: Date.now() - 9 }), b: session('b', { lastEventAt: Date.now() - 5, status: 'needs_you' }), z: session('z', { lastEventAt: Date.now() - 7 }), q: session('q', { lastEventAt: Date.now() - 3 }) },
       attention: [attn('b', 'permission', 1), attn('a', 'done', 2)],
       snoozes: [{ sessionId: 'z', projectId: 'p', wakeAt: null, since: 1 }],
       projects: [],
+      homeLoaded: true,
     });
     await render(<SafeAreaProvider initialMetrics={frame}><InboxScreen /></SafeAreaProvider>);
-    const order = screen.getAllByTestId(/^(needs|chat|away)-/).map((n) => String(n.props.testID));
-    expect(order.indexOf('needs-b')).toBeLessThan(order.indexOf('chat-a'));
+    const order = screen.getAllByTestId(/^(needs|chat|away)-(?!open|command)/).map((n) => String(n.props.testID));
+    expect(order.indexOf('needs-b')).toBeLessThan(order.indexOf('needs-reply-a'));
+    expect(order.indexOf('needs-reply-a')).toBeLessThan(order.indexOf('chat-q'));
+    expect(order).not.toContain('chat-a');
     expect(order).not.toContain('chat-b');
     expect(order).not.toContain('chat-z');
-    expect(screen.getByTestId('put-away-fold')).toHaveTextContent(new RegExp(PHONE_REMOTE.native.copy.putAway(1)));
-    expect(screen.getByText(PHONE_REMOTE.app.newReply)).toBeTruthy();
+    expect(order).toContain('away-z');
+    // The headline counts both waiting chats: an unread reply is not "nothing needs you".
+    expect(screen.getAllByText(PHONE_NATIVE.inbox.needYou(2)).length).toBeGreaterThan(0);
     expect(screen.getByTestId('open-new-chat')).toBeTruthy();
   });
 
@@ -36,7 +41,7 @@ describe('Inbox screen', () => {
     await render(<SafeAreaProvider initialMetrics={frame}><InboxScreen /></SafeAreaProvider>);
     expect(screen.getByTestId('inbox-loading')).toBeTruthy();
     useApp.setState({ conn: 'offline' });
-    expect(await screen.findByTestId('inbox-offline')).toHaveTextContent(new RegExp(PHONE_REMOTE.native.copy.offlineTitle));
+    expect(await screen.findByTestId('inbox-offline')).toHaveTextContent(new RegExp(PHONE_NATIVE.inbox.offlineTitle));
     useApp.setState({ conn: 'online', homeLoaded: true });
     expect(await screen.findByTestId('inbox-empty')).toHaveTextContent(new RegExp(PHONE_REMOTE.native.copy.emptyTitle));
   });
