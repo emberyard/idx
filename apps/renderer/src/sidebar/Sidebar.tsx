@@ -132,7 +132,7 @@ export function Sidebar() {
               onClick={() => { void (inFront ? actions.newChatInProject(inFront) : actions.newChat()); const k = keysFor('chat.new'); if (!inFront && k) hintShortcut(k, 'New chat'); }}>
               <SquarePen aria-hidden />
               <span className="flex-1 text-left">New chat</span>
-              {inFront ? null : <Kbd keys={formatShortcut(keysFor('chat.new') ?? '')} size="sm" />}
+              {inFront || !keysFor('chat.new') ? null : <Kbd keys={keysFor('chat.new')!} size="sm" />}
             </Button>
             <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />
