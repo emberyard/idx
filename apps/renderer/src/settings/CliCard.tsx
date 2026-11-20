@@ -90,9 +90,9 @@ export function CliCard({ id, title, brand, cli, forget, rows, more, moreKeys = 
           <CliChip cli={cli ?? null} />
           <span className="flex-1" />
           {entries.length > 0 ? (
-            <DropdownMenu label={`${title} CLI menu`} align="end" entries={entries}
+            <DropdownMenu label={`${title} agent menu`} align="end" entries={entries}
               trigger={(p) => (
-                <IconButton {...p} label={`${title} CLI: more`} size="xs" variant="quiet" {...(forget ? { 'data-setting-action': 'action:forgetCliMemory' } : {})}
+                <IconButton {...p} label={`${title} agent: more`} size="xs" variant="quiet" {...(forget ? { 'data-setting-action': 'action:forgetCliMemory' } : {})}
                   /* the home key of this action stands for the menu item on every card; the first card carries it so the search finds one place */
                   {...(forget && id === 'claude' ? { 'data-setting-key': 'action:forgetCliMemory' } : {})}>
                   <Ellipsis aria-hidden />

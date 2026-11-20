@@ -14,6 +14,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CHAT_ACTIONS } from '../../packages/protocol/src/config.ts';
 import { ROOT, hostRpc, launch, livePorts, log, openProject, rendererFor, results, skipIntro, sleep, until } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-fork-'));
@@ -79,9 +80,9 @@ try {
   const before = (await host.call('session.list', {})).length;
   await T(C, `s.setState({ paletteOpen: true }); return 1`);
   await until('palette', () => C.eval(`!!document.querySelector('input[aria-label="Search projects, chats and commands"]')`), 8000);
-  await C.eval(`(() => { const i = document.querySelector('input[aria-label="Search projects, chats and commands"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Fork to another CLI'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  const opt = await until('palette row', () => C.eval(`(() => { const o = [...document.querySelectorAll('[role=option]')].find((x) => x.innerText.startsWith('Fork to another CLI')); if (o) { o.click(); return true; } return null; })()`), 8000).catch(() => null);
-  check('2 ⌘K offers "Fork to another CLI…"', opt === true);
+  await C.eval(`(() => { const i = document.querySelector('input[aria-label="Search projects, chats and commands"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(CHAT_ACTIONS.forkTo.label.replace(/\u2026$/, ''))}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const opt = await until('palette row', () => C.eval(`(() => { const o = [...document.querySelectorAll('[role=option]')].find((x) => x.innerText.startsWith(${JSON.stringify(CHAT_ACTIONS.forkTo.label.replace(/\u2026$/, ''))})); if (o) { o.click(); return true; } return null; })()`), 8000).catch(() => null);
+  check(`2 ⌘K offers "${CHAT_ACTIONS.forkTo.label}"`, opt === true);
   await until('dialog', () => C.eval(`!!document.querySelector('[data-fork-to]')`), 8000);
   const accounts = await C.eval(`[...document.querySelectorAll('[data-fork-account]')].map((e) => [e.dataset.forkCli, e.querySelector('input').checked])`);
   check('2 the dialog lists the accounts and picks one of another CLI by default (never Claude for a Claude chat)', accounts.length >= 2 && accounts.filter(([, on]) => on).length === 1 && accounts.find(([, on]) => on)[0] !== 'claude', accounts);

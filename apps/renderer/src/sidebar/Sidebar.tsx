@@ -167,7 +167,7 @@ export function Sidebar() {
         {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}
         <div data-hint-slot className="shrink-0 px-2 empty:hidden" />
         {/* ticket 1176 (W3): one 44 px footer row: the account's usage left, the gear (and the time ledger) right. The strip under the main area is gone. */}
-        <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 px-2">
+        <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 py-0 pr-2 pl-4">
           <UsageBar place="sidebar" />
           {/* ticket 1165: Activity moved into the nav list above (ticket 1183). The pair is pushed right with ml-auto. */}
           <span className="ml-auto flex shrink-0 items-center gap-1">

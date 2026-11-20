@@ -2,6 +2,7 @@ import { MENUS } from '#config';
 import { Check, ChevronDown } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { cn } from '../lib/cn';
+import { FIELD_HOVER } from './fieldHover';
 import { Listbox, type ListboxOption, moveActive, optionDomId } from './Listbox';
 import { Loader } from './Loader';
 import { Popover } from './Popover';
@@ -97,7 +98,7 @@ export function Select({ value, onValueChange, options, label, placeholder, empt
         aria-activedescendant={open && active !== null ? optionDomId(listId, active) : undefined} aria-invalid={invalid || undefined} aria-describedby={describedBy}
         data-kit="select" data-variant="default" data-size={size} data-open={open || undefined}
         onClick={() => setOpen((o) => !o)} onKeyDown={onKeyDown}
-        className={cn('flex w-full min-w-0 items-center gap-2 rounded-md border border-field-border bg-transparent px-3 text-left text-foreground transition-quick focus-ring hover:border-foreground/40 aria-invalid:border-danger-text disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity)', heights[size], face.includes('type-') ? face : cn('type-ui', face))}
+        className={cn('flex w-full min-w-0 items-center gap-2 rounded-md border border-field-border bg-transparent px-3 text-left text-foreground transition-quick focus-ring aria-invalid:border-danger-text disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity)', FIELD_HOVER, heights[size], face.includes('type-') ? face : cn('type-ui', face))}
       >
         <span className={cn('min-w-0 flex-1 truncate', !chosen && 'text-subtle-foreground')}>{chosen?.label ?? placeholder ?? ''}</span>
         {loading ? <Loader className="size-icon-status" /> : null}

@@ -13,6 +13,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { LIMIT_CARD } from '../../packages/protocol/src/config.ts';
 import { ROOT, hold, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-limitcard-scratch-')));
@@ -84,7 +85,7 @@ try {
       const title = await q('[data-testid=limit-title]');
       const next = await q('[data-testid=limit-next]');
       check(`${cli}: the card names the limit and the CLI, says the reset is unknown, has no Wait`, /^Usage limit reached/.test(title ?? '') && next?.includes(NAME[cli]) && /did not say when/.test(next ?? '') && (await q('[data-testid=limit-wait]')) === null, { title, next });
-      check(`${cli}: the hand-off button reads Switch CLI`, (await q('[data-testid=limit-handoff]')) === 'Switch CLI', await q('[data-testid=limit-handoff]'));
+      check(`${cli}: the hand-off button reads ${LIMIT_CARD.copy.continueElsewhere}`, (await q('[data-testid=limit-handoff]')) === LIMIT_CARD.copy.continueElsewhere, await q('[data-testid=limit-handoff]'));
       const tick = await M.eval(`(() => { const e = document.querySelector('[data-testid=limit-resume-tick]'); return e ? { checked: e.checked, disabled: e.disabled, label: e.getAttribute('aria-label') || e.closest('label')?.innerText || '' } : null })()`);
       const closed = await q('[data-testid=limit-resume-closed]');
       check(`${cli}: the continue box is unticked, off until a time is known, and says a closed app does not continue`, tick?.checked === false && tick?.disabled === true && /Continue this chat when the limit resets/.test(tick?.label ?? '') && /does not continue this chat/.test(closed ?? ''), { tick, closed });
@@ -94,7 +95,7 @@ try {
       await until(`${cli}: hand-off dialog`, () => M.eval(`!!document.querySelector('[data-fork-to]')`), 10000);
       await M.eval(`document.querySelector('[data-fork-confirm]')?.click(); 0`);
       await until(`${cli}: hand-off draft has the pack in the box`, () => M.eval(`(document.querySelector('form[aria-label=Composer] textarea')?.value ?? '').length > 40`), 20000);
-      check(`${cli}: Switch CLI opened a draft and created / sent nothing`, await hold('no new session', async () => (await host.call('session.list', { projectId: project.id })).length === sessionsBefore && prompts() === promptsBefore, 800), { sessionsBefore, promptsBefore });
+      check(`${cli}: the hand-off opened a draft and created / sent nothing`, await hold('no new session', async () => (await host.call('session.list', { projectId: project.id })).length === sessionsBefore && prompts() === promptsBefore, 800), { sessionsBefore, promptsBefore });
     } catch (e) { check(`${cli}: section ran to the end`, false, String(e.stack ?? e).slice(0, 400)); }
   }
 

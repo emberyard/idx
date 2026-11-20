@@ -23,6 +23,7 @@ exports[`toCss > is stable 1`] = `
   --idx-border: oklch(0.87 0.012 85);
   --idx-input: oklch(0.82 0.013 85);
   --idx-field-border: oklch(0.62 0.012 85);
+  --idx-field-border-hover: oklch(0.46 0.012 85);
   --idx-ring: oklch(0.55 0.075 240);
   --idx-selection: oklch(0.62 0.07 240 / 0.24);
   --idx-error: oklch(0.56 0.19 24);
@@ -174,6 +175,7 @@ exports[`toCss > is stable 1`] = `
   --idx-border: oklch(0.95 0.01 85 / 0.12);
   --idx-input: oklch(0.95 0.01 85 / 0.16);
   --idx-field-border: oklch(0.95 0.01 85 / 0.46);
+  --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
   --idx-ring: oklch(0.72 0.07 240);
   --idx-selection: oklch(0.62 0.07 240 / 0.38);
   --idx-error: oklch(0.56 0.19 24);
@@ -326,6 +328,7 @@ exports[`toCss > is stable 1`] = `
     --idx-border: oklch(0.95 0.01 85 / 0.12);
     --idx-input: oklch(0.95 0.01 85 / 0.16);
     --idx-field-border: oklch(0.95 0.01 85 / 0.46);
+    --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
     --idx-ring: oklch(0.72 0.07 240);
     --idx-selection: oklch(0.62 0.07 240 / 0.38);
     --idx-error: oklch(0.56 0.19 24);
@@ -709,6 +712,7 @@ exports[`toCss > is stable 1`] = `
   --idx-border: oklch(0.27 0.02 85 / 0.1);
   --idx-input: oklch(0.82 0.013 85);
   --idx-field-border: oklch(0.62 0.012 85);
+  --idx-field-border-hover: oklch(0.46 0.012 85);
   --idx-ring: oklch(0.55 0.075 240);
   --idx-selection: oklch(0.62 0.07 240 / 0.24);
   --idx-error: oklch(0.56 0.19 24);
@@ -861,6 +865,7 @@ exports[`toCss > is stable 1`] = `
   --idx-border: oklch(0.95 0.01 85 / 0.12);
   --idx-input: oklch(0.95 0.01 85 / 0.16);
   --idx-field-border: oklch(0.95 0.01 85 / 0.46);
+  --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
   --idx-ring: oklch(0.72 0.07 240);
   --idx-selection: oklch(0.62 0.07 240 / 0.38);
   --idx-error: oklch(0.56 0.19 24);
@@ -1013,6 +1018,7 @@ exports[`toCss > is stable 1`] = `
     --idx-border: oklch(0.95 0.01 85 / 0.12);
     --idx-input: oklch(0.95 0.01 85 / 0.16);
     --idx-field-border: oklch(0.95 0.01 85 / 0.46);
+    --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
     --idx-ring: oklch(0.72 0.07 240);
     --idx-selection: oklch(0.62 0.07 240 / 0.38);
     --idx-error: oklch(0.56 0.19 24);
@@ -1166,6 +1172,7 @@ exports[`toCss > is stable 1`] = `
   --idx-border: oklch(0.95 0.01 85 / 0.12);
   --idx-input: oklch(0.95 0.01 85 / 0.16);
   --idx-field-border: oklch(0.95 0.01 85 / 0.46);
+  --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
   --idx-ring: oklch(0.72 0.07 240);
   --idx-selection: oklch(0.62 0.07 240 / 0.38);
   --idx-error: oklch(0.56 0.19 24);
@@ -1323,6 +1330,7 @@ exports[`toCss > is stable 1`] = `
   --color-border: var(--idx-border);
   --color-input: var(--idx-input);
   --color-field-border: var(--idx-field-border);
+  --color-field-border-hover: var(--idx-field-border-hover);
   --color-ring: var(--idx-ring);
   --color-selection: var(--idx-selection);
   --color-error: var(--idx-error);
