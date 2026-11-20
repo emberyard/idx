@@ -652,6 +652,7 @@ b, strong, .rich strong { font-weight: 600; }
 .composer-tools { display: flex; align-items: center; min-width: 0; min-height: var(--touch); gap: calc(var(--s) * 1); flex-wrap: wrap; }
 .composer-actions { margin-left: auto; display: flex; align-items: center; flex: none; }
 .composer-stop { flex: none; border-radius: var(--idx-size-phone-pill); padding-inline: calc(var(--s) * 3); }
+.composer-row:has(.composer-stop) { padding: calc(var(--s) * 1) calc(var(--s) * 2) calc(var(--s) * 2) calc(var(--s) * 1); }
 .stop-glyph { width: calc(var(--s) * 4); height: calc(var(--s) * 4); border-radius: calc(var(--s) * 0.5); background: currentColor; flex: none; }
 .composer-row:has(:focus-visible) { border-color: var(--idx-ring); }
 .mode-inline { flex: 0 1 auto; min-width: 0; max-width: 100%; align-self: center; display: inline-flex; align-items: center; gap: calc(var(--s) * 1); border: 0; background: transparent; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); font-weight: 400; min-height: var(--touch); padding: 0 calc(var(--s) * 2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
