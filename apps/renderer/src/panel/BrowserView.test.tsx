@@ -150,7 +150,7 @@ describe('BrowserView', () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ url: '', title: '' })])));
     expect(screen.getByRole('tab', { name: 'New tab' })).toBeInTheDocument();
-    expect(screen.getByText(/No dev server is running/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is running yet/)).toBeInTheDocument();
     act(() => live([{ url: 'http://localhost:8080', port: 8080, pid: 7, process: 'python3' }]));
     await userEvent.click(screen.getByRole('button', { name: /^localhost:8080/ }));
     expect(pm().browser.navigateTab).toHaveBeenCalledWith('t1', 'http://localhost:8080');

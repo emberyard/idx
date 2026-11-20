@@ -10,6 +10,8 @@ import { back, go, useApp } from '../store';
 import { HAIRLINE, HIT, setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { Bar, Group, Screen, SectionTitle } from '../ui';
 import { Row, SwitchRow, T } from '../kit';
+import { VOICE_NOTES } from '@idx/protocol/config-voice';
+import { setSendStraightAway, useSendStraightAway } from '../chat/voice';
 
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;
@@ -26,6 +28,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const host = useApp((x) => x.hosts?.[0] ?? null);
   const compat = useApp((x) => x.compat);
   const theme = useThemeChoice();
+  const voiceSend = useSendStraightAway();
   const look = useTheme().name;
   const [alerts, setAlerts] = useState<PhoneAlerts | null>(null);
   const [alertError, setAlertError] = useState(false);
@@ -93,6 +96,11 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           </Group>
         </View>
         {alertNote ? <T style={[TYPE.footnote, foot, { color: alertError ? c['danger-text'] : c['muted-foreground'] }]} accessibilityRole={alertError ? 'alert' : undefined}>{alertNote}</T> : null}
+        {/* IDX-1247: this iPhone only. Off (default): a voice note's text waits in the message box to be checked first. */}
+        <SectionTitle plain title={VOICE_NOTES.copy.settings.title} />
+        <Group>
+          <SwitchRow first label={VOICE_NOTES.copy.sendStraightAway} hint={VOICE_NOTES.copy.sendStraightAwayHint} value={voiceSend} onChange={setSendStraightAway} testID="voice-send" />
+        </Group>
         <SectionTitle plain title={PHONE_USAGE.copy.title} />
         <Group>
           <Row variant="setting" first title={PHONE_USAGE.copy.title} onPress={() => go({ name: 'usage' })} testID="settings-usage" accessibilityLabel={PHONE_USAGE.copy.title} />

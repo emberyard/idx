@@ -14,6 +14,7 @@ import { createFakeHost } from '../src/test/fakeHost';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
 import { setUsagePanelOpen } from '../src/usage/usagePanel';
 import { usePrefs } from '../src/theme/prefs';
+import { threadMessages } from './threadFixture';
 
 /**
  * the bypass colour rule (D04): the bypass-notice story must paint in both themes. `usePrefs.setState` does not write localStorage, so a
@@ -61,6 +62,8 @@ export type LabScene =
   | 'reports-empty'
   | 'files-code'
   | 'files-binary'
+  | 'thread'
+  | 'thread-running'
   | 'sidebar-busy';
 
 const COMMAND = {
@@ -234,10 +237,11 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
   const fresh = scene === 'new-chat' || scene === 'claude-missing';
-  const running = scene === 'turn-empty' || scene === 'quiet';
+  const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running';
+  const thread = scene === 'thread' || scene === 'thread-running';
   const sidebar = scene === 'sidebar';
   const session = makeSession({
-    id: 's1', projectId: 'p1', profileId: 'personal', title: 'Composer',
+    id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : 'Composer',
     kind: agy ? 'gemini' : 'claude',
     permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
     status: running ? 'working' : 'idle',
@@ -256,8 +260,14 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     makeSession({ id: 's5', projectId: 'p1', title: 'Waiting', status: 'needs_you', createdAt: ago(240_000), updatedAt: ago(240_000), lastEventAt: ago(240_000), lastActivityAt: ago(240_000) }),
     makeSession({ id: 's6', projectId: 'p2', title: 'Index', status: 'idle', createdAt: ago(300_000), updatedAt: ago(300_000), lastEventAt: ago(300_000), lastActivityAt: ago(300_000) }),
   ] : [];
-  const sessions = [session, ...sidebarSessions];
-  const projects = sidebar ? { p1: project, p2: project2 } : { p1: project };
+  // ticket 1259: New chat lists recent chats under the box; a realistic set (two projects, a long title, older ages).
+  const recentSessions = fresh ? [
+    makeSession({ id: 'r1', projectId: 'p1', title: 'Fix the flaky upload test that times out on slow CI runners', status: 'done', createdAt: ago(CAPTURE_FIXTURE.hourMs * 2), updatedAt: ago(CAPTURE_FIXTURE.hourMs * 2), lastEventAt: ago(CAPTURE_FIXTURE.hourMs * 2), lastActivityAt: ago(CAPTURE_FIXTURE.hourMs * 2) }),
+    makeSession({ id: 'r2', projectId: 'p2', title: 'Index search results by project', status: 'idle', createdAt: ago(CAPTURE_FIXTURE.dayMs), updatedAt: ago(CAPTURE_FIXTURE.dayMs), lastEventAt: ago(CAPTURE_FIXTURE.dayMs), lastActivityAt: ago(CAPTURE_FIXTURE.dayMs) }),
+    makeSession({ id: 'r3', projectId: 'p1', title: 'Release notes for 0.1.88', status: 'done', createdAt: ago(CAPTURE_FIXTURE.dayMs * 3), updatedAt: ago(CAPTURE_FIXTURE.dayMs * 3), lastEventAt: ago(CAPTURE_FIXTURE.dayMs * 3), lastActivityAt: ago(CAPTURE_FIXTURE.dayMs * 3) }),
+  ] : [];
+  const sessions = [session, ...sidebarSessions, ...recentSessions];
+  const projects = sidebar || fresh ? { p1: project, p2: project2 } : { p1: project };
   const sidebarAttention = [{ sessionId: 's4', projectId: 'p1', kind: 'done' as const, since: ago(180_000) }];
   const user = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Make the message box flat and keep the time on the row.')], ts: now - CAPTURE_FIXTURE.twoMinMs });
   const assistant = makeMessage({
@@ -283,7 +293,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   ]) : null);
   const labFiles = scene === 'changes' || scene === 'changes-one' ? LAB_FILES[scene] : null;
   if (labFiles) assistant.parts.push({ type: 'files_changed', files: labFiles.map((f) => ({ path: f.path, add: f.add, del: f.del })), diff: true } as never);
-  const messages = fresh ? [] : [user, assistant];
+  const messages = fresh ? [] : thread ? threadMessages(now, scene === 'thread-running') : [user, assistant];
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
   const command = approval ? COMMAND[approval] : null;
   const judged = command ? approvalForCommand(command, { cwd: projectPath, home: '/private/tmp/idx-lab/home' }) : null;
@@ -297,6 +307,9 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     : null;
   if (scene === 'quiet') noteSignals([{ type: 'status', sessionId: 's1' } as never], now - CAPTURE_FIXTURE.hourMs);
   seedLabPrefs(scene);
+  if (agy) {
+    useAccountMeta.setState({ loaded: true, details: { personal: { email: 'ada@example.com', plan: 'Pro' } }, usage: {} });
+  }
   if (scene === 'usage') {
     useAccountMeta.setState({
       loaded: true,

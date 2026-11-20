@@ -467,6 +467,11 @@ export const REVIEW = {
     upToDate: (branch: string): string => `Up to date with origin/${branch}`,
     commitsNotPushed: (n: number): string => `${n} ${n === 1 ? 'commit' : 'commits'} not pushed`,
     turnRunning: 'Reply running: changes so far',
+    /** A running turn with nothing to diff yet. One line. The steps stay in the chat. */
+    turnLive: 'No file changes yet',
+    /** The two groups on the changes bar. */
+    scopeGroup: 'Which changes',
+    readGroup: 'How to read the diff',
     // ---- 4. line comments ----
     commentPlaceholder: 'Comment for the agent',
     commentAdd: 'Add',

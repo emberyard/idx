@@ -39,7 +39,8 @@ describe('ticket 155 model per turn: footer', () => {
     const items = buildTimeline(turn(usage({ model: 'gemini-4-argon' }), true), false);
     const work = items.find((i) => i.kind === 'work') as Extract<typeof items[number], { kind: 'work' }>;
     renderWithIdx(<WorkRow item={work} now={0} />);
-    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', 'Gemini 4 Argon · 21.8k in · 13 out · 6s · cost not measured');
+    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('aria-description', 'Gemini 4 Argon · 21.8k in · 13 out · 6s · cost not measured');
+    expect(screen.getByRole('button', { name: /Worked/ })).not.toHaveAttribute('title');
   });
 
   it('a Claude turn names its resolved id from the chat list on the Worked title; a turn without a model has no prefix', () => {
@@ -48,12 +49,14 @@ describe('ticket 155 model per turn: footer', () => {
     const state = { sessions: { s1: makeSession({ id: 's1' }) }, models };
     const { unmount } = renderWithIdx(<WorkRow item={work} now={0} sessionId="s1" />, { state });
     expect(screen.queryByTestId('answer-usage')).toBeNull();
-    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', 'Big · 21.8k in · 13 out · 6s');
+    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('aria-description', 'Big · 21.8k in · 13 out · 6s');
+    expect(screen.getByRole('button', { name: /Worked/ })).not.toHaveAttribute('title');
     unmount();
     const plainItems = buildTimeline(turn(usage(), true), false);
     const plain = plainItems.find((i) => i.kind === 'work') as Extract<typeof plainItems[number], { kind: 'work' }>;
     renderWithIdx(<WorkRow item={plain} now={0} sessionId="s1" />, { state });
-    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', '21.8k in · 13 out · 6s · cost not measured');
+    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('aria-description', '21.8k in · 13 out · 6s · cost not measured');
+    expect(screen.getByRole('button', { name: /Worked/ })).not.toHaveAttribute('title');
   });
 });
 
