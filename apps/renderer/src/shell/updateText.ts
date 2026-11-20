@@ -1,5 +1,12 @@
-import { BEHIND_MARK, CHANGELOG_SECTIONS, UPDATE_UI, WHATS_NEW, type ChangelogEntry } from '#config';
+import { BEHIND_MARK, CHANGELOG_SECTIONS, UPDATE_UI, WHATS_NEW, userNoteFor, type ChangelogEntry } from '#config';
 import type { UpdateStatus } from '../host/preload';
+
+/** Words that belong in the engineering log, not in the notes a person reads. */
+const DEVELOPER_NOTE = /relay socket|--staging|--yes|TestFlight|screen lab|display check|live check|live batch|usage popover|free slots|harness/i;
+
+export function isDeveloperNote(line: string): boolean {
+  return DEVELOPER_NOTE.test(line);
+}
 
 /** One What's new version, split so a person can see what shipped in the product and what did not. */
 export function whatsNewGroups(entry: ChangelogEntry): {
@@ -7,11 +14,22 @@ export function whatsNewGroups(entry: ChangelogEntry): {
   seeSections: { key: string; label: string; lines: string[] }[];
   behind: string[];
 } {
+  const note = userNoteFor(entry.version);
+  if (note) {
+    // A hand-written note replaces the changelog's lines for this version; the changelog lines go under Behind the scenes.
+    const all = [...(entry.headlines ?? []), ...(entry.new ?? []), ...(entry.improved ?? []), ...(entry.fixed ?? []), ...(entry.removed ?? [])];
+    return {
+      seeHeadlines: [note.summary, ...(note.lines ?? [])],
+      seeSections: [],
+      behind: [...(entry.behind ?? []), ...all.filter((l) => !l.startsWith(BEHIND_MARK))],
+    };
+  }
   const behind = [...(entry.behind ?? [])];
   const take = (lines: readonly string[] | undefined): string[] => {
     const see: string[] = [];
     for (const line of lines ?? []) {
       if (line.startsWith(BEHIND_MARK)) behind.push(line.slice(BEHIND_MARK.length));
+      else if (isDeveloperNote(line)) behind.push(line);
       else see.push(line);
     }
     return see;

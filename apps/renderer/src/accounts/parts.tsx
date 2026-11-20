@@ -1,4 +1,4 @@
-import { ACCOUNTS, UNITS, usageLimitLabel, type AccountKindId } from '#config';
+import { ACCOUNTS, ANTIGRAVITY, UNITS, usageLimitLabel, type AccountKindId } from '#config';
 import { brandIconForAccountKind, type BrandIconId } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { CircleAlert, DollarSign } from 'lucide-react';
@@ -118,13 +118,14 @@ export function StatusLine({ status, pending = false, omit, compact = false, hid
   // ticket 274: a check in progress always says so, even when an older answer is on screen.
   if (pending) return <span role="status" data-testid="account-checking" className="text-xs text-muted-foreground">Checking…{status ? ` (last: ${stateLabel(status).toLowerCase()}, ${clockText(status.checkedAt)})` : ''}</span>;
   if (!status) return <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.unknown}</span>;
-  const label = stateLabel(status);
-  const detail = hideDetail ? '' : detailWithout(status.detail, omit);
+  const usageUnknown = status.detail === ANTIGRAVITY.copy.unknownCheck;
+  const label = usageUnknown ? ANTIGRAVITY.copy.unknownCheck : stateLabel(status);
+  const detail = usageUnknown || hideDetail ? '' : detailWithout(status.detail, omit);
   const when = `checked ${clockText(status.checkedAt)}${status.elapsedMs !== undefined ? ` in ${tookText(status.elapsedMs)}` : ''}`;
   return (
     <span data-account-state={status.state} data-account-problem={status.problem} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.problem ? 'bg-muted-foreground' : STATE_TONE[status.state])} />
-      <span className="min-w-0 truncate" title={`${label}${status.detail ? ` · ${status.detail}` : ''} · ${when}`}>{label}{detail ? ` · ${detail}` : ''}{compact ? null : <> · <span data-testid="account-checked-at">{when}</span></>}</span>
+      <span className="min-w-0 truncate" title={`${label}${status.detail ? ` · ${status.detail}` : ''}${usageUnknown ? '' : ` · ${when}`}`}>{label}{detail ? ` · ${detail}` : ''}{compact || usageUnknown ? null : <> · <span data-testid="account-checked-at">{when}</span></>}</span>
     </span>
   );
 }

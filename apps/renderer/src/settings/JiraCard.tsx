@@ -3,7 +3,7 @@ import type { JiraStatus } from '@idx/protocol/schemas';
 import { useEffect, useRef, useState } from 'react';
 import { useClient } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, Dialog, DialogFooter, InlineCode, Input, Card as KitCard } from '../ui';
+import { Button, Dialog, DialogFooter, Fold, InlineCode, Input, Card as KitCard } from '../ui';
 import { Section, SettingRow } from './row';
 
 /**
@@ -72,9 +72,9 @@ export function JiraCard() {
       </Dialog>
       {lab.state === 'off' ? <p data-jira-off className="text-xs text-muted-foreground">{c.switchOff}</p> : null}
       {error ? <p role="alert" data-jira-error className="text-xs text-error-foreground">{error}</p> : null}
-      <KitCard padded={false} data-jira-where><ul aria-label="Where credentials live" className="flex flex-col gap-1.5 px-4 py-3 type-meta text-muted-foreground">
+      <Fold id="jira-where" label="Details"><KitCard padded={false} data-jira-where><ul aria-label="Where credentials live" className="flex flex-col gap-1.5 px-4 py-3 type-meta text-muted-foreground">
         {c.whereLines.map((l) => <li key={l}><InlineCode text={l} /></li>)}
-      </ul></KitCard>
+      </ul></KitCard></Fold>
     </div>
   );
 }
