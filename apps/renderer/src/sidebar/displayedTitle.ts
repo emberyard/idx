@@ -1,9 +1,6 @@
-import { DEFAULT_SESSION_TITLE, LAYOUT, resolveAboutChars } from '#config';
+import { DEFAULT_SESSION_TITLE } from '#config';
 import type { Message, Session } from '../host/rpc';
-import { useMediaQuery } from '../lib/useMediaQuery';
-import { useSimpler } from '../store/labs';
 import { sessionLabel } from '../store/selectors';
-import { usePrefs } from '../theme/prefs';
 import { aboutLine, aboutPlacement, withLabelTicket } from './aboutLine';
 import { rowTitleFor } from './rawTitle';
 
@@ -19,19 +16,20 @@ export function displayedChatTitle(
   opts: { about: boolean; wide: boolean; chars: number },
 ): string {
   const stored = sessionLabel(session);
-  // A placeholder name ("New chat") stays that name in the header and the row. The first message stays in the hover.
-  if (stored === DEFAULT_SESSION_TITLE) return stored;
   const named = rowTitleFor(session, stored, messages);
   const about = opts.about && opts.wide ? aboutLine(session, messages, opts.chars) : '';
   return about && aboutPlacement(session) === 'title' ? withLabelTicket(session, about) : named;
 }
 
-export function useDisplayedChatTitle(session: Pick<Session, 'title' | 'titleSource' | 'smart' | 'preview' | 'titleFull' | 'pinned' | 'labels'>, messages: readonly Message[] | undefined): string {
-  const simpler = useSimpler();
-  const rowLineOn = usePrefs((p) => p.rowLine !== false);
-  const legacyAboutOn = usePrefs((p) => p.chatAboutLine !== false);
-  const about = simpler ? rowLineOn : legacyAboutOn;
-  const chars = usePrefs((p) => resolveAboutChars(p.chatAboutChars));
-  const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
-  return displayedChatTitle(session, messages, { about, wide, chars });
+/**
+ * The header shows the chat's name only, at every window width: never the first-ask-to-latest-ask line the wide
+ * sidebar row uses. A placeholder name stays the placeholder; the first message stays in the hover.
+ */
+export function headerChatTitle(
+  session: Pick<Session, 'title' | 'titleSource' | 'smart' | 'preview' | 'titleFull' | 'pinned' | 'labels'>,
+  messages: readonly Message[] | undefined,
+): string {
+  const stored = sessionLabel(session);
+  if (stored === DEFAULT_SESSION_TITLE) return stored;
+  return displayedChatTitle(session, messages, { about: false, wide: false, chars: 0 });
 }

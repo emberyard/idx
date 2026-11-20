@@ -15,7 +15,7 @@ import { useAccountCapabilities } from '../accounts/capabilities';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
-import { useDisplayedChatTitle } from '../sidebar/displayedTitle';
+import { headerChatTitle } from '../sidebar/displayedTitle';
 import { hasPlaceholderName, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { useSessionActions } from '../store/sessionActions';
@@ -253,7 +253,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     return () => { live = false; };
   }, [client, sessionId, messagesHere, metered]);
   // The header and the selected row share one helper. A placeholder name is not replaced by the first message.
-  const shownTitle = useDisplayedChatTitle(session ?? { title: '', pinned: false }, messagesHere);
+  const shownTitle = headerChatTitle(session ?? { title: '', pinned: false }, messagesHere);
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
