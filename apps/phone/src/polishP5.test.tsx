@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Attention, Message, Permission, Project, Session } from '@idx/protocol/schemas';
 import { ConnContext } from './app';
+import { setBadge } from './alerts';
 import type { Connection } from './connection';
 import { Home } from './screens/Home';
 import { ChatScreen, QUIET_AFTER_MS, turnSteps, workingLine } from './screens/Chat';
@@ -178,7 +179,7 @@ describe('the live line', () => {
     usePhone.setState({ conn: 'online', projects: [project], sessions: { r: s }, attention: [], profiles: [], chats: { r: { messages: msgs(now - 5_000), pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
     withConn(<ChatScreen id="r" />);
     expect(screen.getByTestId('working')).toHaveTextContent('Working · 2 steps');
-    expect(screen.getByTestId('live-steps').textContent).toContain('Working on pnpm test');
+    expect(screen.getByTestId('live-steps').textContent).toContain('Running pnpm test');
     expect(screen.getByTestId('live-steps').querySelectorAll('li')).toHaveLength(2);
   });
 });
@@ -216,7 +217,7 @@ describe('delivery and queue edits tell the truth', () => {
     expect(screen.queryByTestId('msg-delivery')).toBeNull();
   });
   it('editing a queued message the agent already took keeps it queued, says so and leaves the box empty', async () => {
-    const failing = { call: vi.fn(async (m: string) => { if (m === 'session.cancelQueued') throw new Error('gone'); return {}; }), retryNow: vi.fn() } as unknown as Connection;
+    const failing = { call: vi.fn(async (m: string) => { if (m === 'session.cancelQueued') throw new Error('gone'); return m === 'session.messages' ? { messages: [{ id: 'q', sessionId: 'r', role: 'user', ts: now, queued: true, parts: [{ type: 'text', text: 'Also update the OG image' }] }], pendingPermissions: [] } : {}; }), retryNow: vi.fn() } as unknown as Connection;
     seedChat([{ id: 'q', sessionId: 'r', role: 'user', ts: now, queued: true, parts: [{ type: 'text', text: 'Also update the OG image' }] } as Message]);
     render(<ConnContext.Provider value={failing}><ChatScreen id="r" /></ConnContext.Provider>);
     fireEvent.click(screen.getByTestId('queue-edit'));
@@ -226,7 +227,78 @@ describe('delivery and queue edits tell the truth', () => {
   });
 });
 
+describe('queue Edit against the real host answers', () => {
+  const queuedMsg = { id: 'q', sessionId: 'r', role: 'user', ts: now, queued: true, parts: [{ type: 'text', text: 'Also update the OG image' }] } as Message;
+  const seed = () => usePhone.setState({ conn: 'online', projects: [project], sessions: { r: session('r', { status: 'idle' }) }, attention: [], profiles: [], chats: { r: { messages: [queuedMsg], pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
+  const hostSays = (answer: { cancelled: boolean }) => ({ call: vi.fn(async (m: string) => (m === 'session.cancelQueued' ? answer : m === 'session.messages' ? { messages: [queuedMsg], pendingPermissions: [] } : {})), retryNow: vi.fn() }) as unknown as Connection;
+  it('{cancelled:false} (the agent already read it) keeps the row, says so and puts nothing in the box', async () => {
+    seed();
+    const c = hostSays({ cancelled: false });
+    render(<ConnContext.Provider value={c}><ChatScreen id="r" /></ConnContext.Provider>);
+    fireEvent.click(screen.getByTestId('queue-edit'));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Already sent/);
+    expect((screen.getByTestId('composer') as HTMLTextAreaElement).value).toBe('');
+    expect(screen.getByTestId('will-send-next')).toBeTruthy();
+  });
+  it('{cancelled:true} moves the text into the box and keeps a half-typed reply above it', async () => {
+    seed();
+    const c = hostSays({ cancelled: true });
+    render(<ConnContext.Provider value={c}><ChatScreen id="r" /></ConnContext.Provider>);
+    fireEvent.change(screen.getByTestId('composer'), { target: { value: 'Half a thought' } });
+    fireEvent.click(screen.getByTestId('queue-edit'));
+    await vi.waitFor(() => expect((screen.getByTestId('composer') as HTMLTextAreaElement).value).toBe('Half a thought\nAlso update the OG image'));
+    expect(c.call).toHaveBeenCalledWith('session.cancelQueued', { id: 'r', messageId: 'q' });
+  });
+  it('both buttons are off while the take-back is in flight, so a double tap makes one call', async () => {
+    seed();
+    let release!: (v: { cancelled: boolean }) => void;
+    const c = { call: vi.fn(() => new Promise((res) => { release = res as typeof release; })), retryNow: vi.fn() } as unknown as Connection;
+    render(<ConnContext.Provider value={c}><ChatScreen id="r" /></ConnContext.Provider>);
+    fireEvent.click(screen.getByTestId('queue-edit'));
+    await vi.waitFor(() => expect((screen.getByTestId('queue-remove') as HTMLButtonElement).disabled).toBe(true));
+    fireEvent.click(screen.getByTestId('queue-edit'));
+    expect((c.call as ReturnType<typeof vi.fn>).mock.calls.filter((x) => x[0] === 'session.cancelQueued')).toHaveLength(1);
+    release({ cancelled: true });
+  });
+});
+
+describe('delivery label and Not sent', () => {
+  const user = (id: string, text: string): Message => ({ id, sessionId: 'r', role: 'user', ts: now, parts: [{ type: 'text', text }] } as Message);
+  const seed = (messages: Message[]) => usePhone.setState({ conn: 'online', projects: [project], sessions: { r: session('r', { status: 'idle' }) }, attention: [], profiles: [], chats: { r: { messages, pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
+  it('only the message the host acknowledged says Sent, whatever the Mac clock says', async () => {
+    seed([user('old', 'earlier'), user('new', 'just now')]);
+    const c = { call: vi.fn(async (m: string) => (m === 'session.send' ? { messageId: 'new' } : m === 'session.messages' ? { messages: [user('old', 'earlier'), user('new', 'just now')], pendingPermissions: [] } : {})), retryNow: vi.fn() } as unknown as Connection;
+    render(<ConnContext.Provider value={c}><ChatScreen id="r" /></ConnContext.Provider>);
+    fireEvent.change(screen.getByTestId('composer'), { target: { value: 'just now' } });
+    fireEvent.submit(screen.getByTestId('composer').closest('form')!);
+    await vi.waitFor(() => expect(screen.getAllByTestId('msg-delivery')).toHaveLength(1));
+    expect(within(screen.getAllByTestId('msg-user')[1]!.parentElement ?? document.body).getByTestId('msg-delivery').textContent).toBe('Sent');
+  });
+  it('a failed send says Not sent with Try again, which resends the same text', async () => {
+    seed([]);
+    let fail = true;
+    const c = { call: vi.fn(async (m: string) => { if (m === 'session.send') { if (fail) throw new Error('boom'); return { messageId: 'x' }; } return m === 'session.messages' ? { messages: [], pendingPermissions: [] } : {}; }), retryNow: vi.fn() } as unknown as Connection;
+    render(<ConnContext.Provider value={c}><ChatScreen id="r" /></ConnContext.Provider>);
+    fireEvent.change(screen.getByTestId('composer'), { target: { value: 'ship it' } });
+    fireEvent.submit(screen.getByTestId('composer').closest('form')!);
+    const state = await screen.findByTestId('send-state');
+    expect(state.textContent).toMatch(/Not sent/);
+    fail = false;
+    fireEvent.click(within(state).getByTestId('send-retry'));
+    await vi.waitFor(() => expect(screen.queryByTestId('send-state')).toBeNull());
+    expect((c.call as ReturnType<typeof vi.fn>).mock.calls.filter((x) => x[0] === 'session.send')).toHaveLength(2);
+    expect((screen.getByTestId('composer') as HTMLTextAreaElement).value).toBe('');
+  });
+});
+
 describe('the Inbox tab badge', () => {
+  it('the page title counts what needs you and keeps the name from the page', () => {
+    document.title = 'Name';
+    setBadge(2);
+    expect(document.title).toBe('(2) Name');
+    setBadge(0);
+    expect(document.title).toBe('Name');
+  });
   it('counts only chats that need you; an unread finished reply adds nothing', () => {
     usePhone.setState({ projects: [project], sessions: { d: session('d', { status: 'idle' }) }, attention: [{ sessionId: 'd', projectId: 'p1', kind: 'done', since: 1 } as Attention], profiles: [] });
     render(<TabBar current="home" />);

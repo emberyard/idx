@@ -1456,6 +1456,8 @@ export const PHONE_REMOTE = {
   methods: [
     'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
     'session.create', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
+    // Taking back one's own still-queued message (Edit / Remove). It only withdraws a message this chat has not delivered; it sends and approves nothing.
+    'session.cancelQueued',
     'project.create', 'project.createSandbox', 'phone.folders',
     // IDX-679: Bypass from a phone follows the desktop's rules. `safety.get` is read-only (the project defaults and which projects confirmed Bypass); `safety.set` stays Mac-only.
     'session.setMode', 'safety.get',
@@ -1792,6 +1794,12 @@ export const PHONE_REMOTE = {
     steps: {
       Bash: 'Ran', Read: 'Read', Edit: 'Edited', MultiEdit: 'Edited', Write: 'Wrote', NotebookEdit: 'Edited', Grep: 'Searched for', Glob: 'Listed',
       WebFetch: 'Opened', WebSearch: 'Searched the web for', Task: 'Agent:', Agent: 'Agent:', TodoWrite: 'Updated the to-do list', ExitPlanMode: 'Proposed a plan',
+    } as Readonly<Record<string, string>>,
+    /** The same steps in the present tense, for the one that is still running. A command reads "Running npm test". */
+    stepsNow: {
+      Bash: 'Running', Read: 'Reading', Edit: 'Editing', MultiEdit: 'Editing', Write: 'Writing', NotebookEdit: 'Editing',
+      Grep: 'Searching for', Glob: 'Listing', WebFetch: 'Opening', WebSearch: 'Searching the web for',
+      Task: 'Starting', Agent: 'Starting', TodoWrite: 'Updating the to-do list', ExitPlanMode: 'Proposing a plan',
     } as Readonly<Record<string, string>>,
   },
   /**

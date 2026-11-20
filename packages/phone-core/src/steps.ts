@@ -29,15 +29,9 @@ export function stepTitle(name: string, input: unknown): string {
   return what ? `${verb} ${firstLine(what)}` : verb;
 }
 
-const NOW: Readonly<Record<string, string>> = {
-  Bash: 'Working on', Read: 'Reading', Edit: 'Editing', MultiEdit: 'Editing', Write: 'Writing', NotebookEdit: 'Editing',
-  Grep: 'Searching for', Glob: 'Listing', WebFetch: 'Opening', WebSearch: 'Searching the web for',
-  Task: 'Starting', Agent: 'Starting', TodoWrite: 'Updating the to-do list', ExitPlanMode: 'Proposing a plan',
-};
-
 /** Present tense for the step that is still running. */
 export function stepTitleNow(name: string, input: unknown): string {
-  const verb = NOW[name];
+  const verb = PHONE_REMOTE.app.stepsNow[name];
   if (!verb) return stepTitle(name, input);
   const path = field(input, 'file_path', 'notebook_path', 'path');
   const what =

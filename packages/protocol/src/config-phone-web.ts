@@ -102,8 +102,11 @@ export const PHONE_WEB = {
     removeQueued: 'Remove',
     sent: 'Sent',
     sending: 'Sending',
-    sendFailed: 'Failed',
+    sendFailed: 'Not sent',
+    retrySend: 'Try again',
     alreadySent: 'Already sent. It can no longer be changed.',
+    /** The call itself failed (offline, or an older Mac): the message is still queued. */
+    queueChangeFailed: 'Could not change it. It is still queued. Try again.',
     seeAll: (n: number): string => `See all ${n}`,
     /** A running chat's live line: how long since the last step, then what it last did. */
     runningFor: (ago: string | null): string => (ago ? `Working · ${ago}` : 'Working'),

@@ -110,9 +110,12 @@ export function ChatScreen({ id }: { id: string }) {
   const online = usePhone((s) => s.conn === 'online');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
-  const [sendFailed, setSendFailed] = useState(false);
-  // Only a message sent while this screen is open says how it was delivered; older history says nothing.
-  const openedAt = useRef(Date.now());
+  /** The text of a send that failed, kept so Try again resends exactly that. */
+  const [failedText, setFailedText] = useState<string | null>(null);
+  /** The message this phone sent last (by id, from the host's answer): only it says "Sent". The Mac's clock is never compared with the phone's. */
+  const [sentId, setSentId] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const formRef = useRef<HTMLFormElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [queued, setQueued] = useState<readonly string[]>(() => readOutbox()[id] ?? []);
   const flushing = useRef(false);
@@ -234,10 +237,11 @@ export function ChatScreen({ id }: { id: string }) {
   };
   const submit = async (t: string, alreadyQueued = false): Promise<'sent' | 'queued' | 'failed'> => {
     setSending(true);
-    setSendFailed(false);
+    setFailedText(null);
     setError(null);
     try {
-      await conn.call('session.send', { id, input: { text: t } });
+      const r = await conn.call('session.send', { id, input: { text: t } }) as { messageId?: string } | undefined;
+      if (r?.messageId) setSentId(r.messageId);
       stick.current = true;
       return 'sent';
     } catch (e) {
@@ -250,21 +254,32 @@ export function ChatScreen({ id }: { id: string }) {
         return 'queued';
       }
       setError(raw);
-      setSendFailed(true);
+      setFailedText(t);
       return 'failed';
     } finally {
       setSending(false);
     }
   };
-  /** Take a queued message back from the Mac. If the agent already took it, keep the row and say so: nothing is re-sent. */
+  /** Take a queued message back from the Mac. Only a confirmed take-back counts: `{cancelled:false}` means the agent already read it, so the row stays and nothing is re-sent. */
   const dropQueued = async (messageId: string): Promise<boolean> => {
+    if (dropping) return false;
+    setDropping(true);
+    setError(null);
     try {
-      await conn.call('session.cancelQueued', { id, messageId });
+      const r = await conn.call('session.cancelQueued', { id, messageId }) as { cancelled?: boolean } | undefined;
+      if (r?.cancelled !== true) { setError(W.alreadySent); return false; }
       return true;
     } catch {
-      setError(W.alreadySent);
+      setError(W.queueChangeFailed);
       return false;
+    } finally {
+      setDropping(false);
     }
+  };
+  /** Edit puts the queued text in the box; a half-typed reply is kept above it, never replaced. */
+  const intoBox = (t: string) => {
+    setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n${t}` : t));
+    formRef.current?.querySelector('textarea')?.focus();
   };
   const send = async () => {
     const t = text.trim();
@@ -383,10 +398,12 @@ export function ChatScreen({ id }: { id: string }) {
         {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
         <div className="thread-fill" ref={fillRef}>
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
-        {shown.map((m) => <MessageView key={m.id} m={m} results={results} hideTools={hideTools} {...(m.role === 'user' && m.ts >= openedAt.current ? { delivery: W.sent } : {})} />)}
+        {shown.map((m) => <MessageView key={m.id} m={m} results={results} hideTools={hideTools} {...(m.role === 'user' && m.id === sentId ? { delivery: W.sent } : {})} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
-        {sending ? <p className="msg-meta msg-meta-end" data-testid="send-state">{W.sending}</p> : sendFailed ? <p className="msg-meta msg-meta-end" data-testid="send-state">{W.sendFailed}</p> : null}
+        {sending ? <p className="msg-meta msg-meta-end" data-testid="send-state">{W.sending}</p> : failedText !== null ? (
+          <p className="msg-meta msg-meta-end" data-testid="send-state" role="status">{W.sendFailed} · <Button variant="quiet" small data-testid="send-retry" onClick={() => { const t = failedText; void submit(t).then((how) => { if (how !== 'failed') setText((cur) => (cur.trim() === t ? '' : cur)); }); }}>{W.retrySend}</Button></p>
+        ) : null}
         {queuedNotes.length > 0 || queued.length > 0 ? (
           <div className="will-send" data-testid="will-send-next">
             <p className="will-send-label">{W.willSend}</p>
@@ -394,8 +411,8 @@ export function ChatScreen({ id }: { id: string }) {
               <div key={m.id} className="will-send-item">
                 <MessageView m={m} results={results} />
                 <div className="will-send-actions">
-                  <Button small data-testid="queue-edit" onClick={() => { const t = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim(); void dropQueued(m.id).then((ok) => { if (ok) setText(t); }); }}>{W.editQueued}</Button>
-                  <Button small data-testid="queue-remove" onClick={() => { void dropQueued(m.id); }}>{W.removeQueued}</Button>
+                  <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { const t = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim(); void dropQueued(m.id).then((ok) => { if (ok) intoBox(t); }); }}>{W.editQueued}</Button>
+                  <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => { void dropQueued(m.id); }}>{W.removeQueued}</Button>
                 </div>
               </div>
             ))}
@@ -403,8 +420,8 @@ export function ChatScreen({ id }: { id: string }) {
               <div key={`out-${i}`} className="will-send-item">
                 <div className="msg msg-user" data-testid="msg-user"><p>{t}</p></div>
                 <div className="will-send-actions">
-                  <Button small data-testid="queue-edit" onClick={() => { setText(t); remember(queued.filter((_, j) => j !== i)); }}>{W.editQueued}</Button>
-                  <Button small data-testid="queue-remove" onClick={() => remember(queued.filter((_, j) => j !== i))}>{W.removeQueued}</Button>
+                  <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { intoBox(t); remember(queued.filter((_, j) => j !== i)); }}>{W.editQueued}</Button>
+                  <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => remember(queued.filter((_, j) => j !== i))}>{W.removeQueued}</Button>
                 </div>
               </div>
             ))}
@@ -417,7 +434,7 @@ export function ChatScreen({ id }: { id: string }) {
       {pending.length > 0 ? <div className="dock-card" data-testid="approval-dock">{pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}</div> : null}
       {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
       {session?.permissionMode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(projectId); setNoticeOff(true); }} /> : null}
-      <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      <form className="composer" ref={formRef} onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         <div className="composer-row">
