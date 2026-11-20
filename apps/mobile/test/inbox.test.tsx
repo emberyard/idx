@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { render, screen } from '@testing-library/react-native';
+import { render, screen, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Attention, Session } from '@idx/protocol/schemas';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -25,9 +25,11 @@ describe('Inbox screen', () => {
     });
     await render(<SafeAreaProvider initialMetrics={frame}><InboxScreen /></SafeAreaProvider>);
     const order = screen.getAllByTestId(/^(needs|chat|away)-(?!open|command)/).map((n) => String(n.props.testID));
-    expect(order.indexOf('needs-b')).toBeLessThan(order.indexOf('needs-reply-a'));
-    expect(order.indexOf('needs-reply-a')).toBeLessThan(order.indexOf('chat-q'));
-    expect(order).not.toContain('chat-a');
+    expect(order.indexOf('needs-b')).toBeLessThan(order.indexOf('chat-a'));
+    expect(order.indexOf('chat-a')).toBeLessThan(order.indexOf('chat-q'));
+    // The unread reply is listed once, inside the Needs you group, never again in the quiet list.
+    expect(within(screen.getByTestId('inbox-waiting-extra')).getByTestId('chat-a')).toBeTruthy();
+    expect(order.filter((id) => id === 'chat-a')).toHaveLength(1);
     expect(order).not.toContain('chat-b');
     expect(order).not.toContain('chat-z');
     expect(order).toContain('away-z');

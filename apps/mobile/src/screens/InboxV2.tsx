@@ -40,6 +40,15 @@ function DoneRow({ r, word, first, projectName }: { r: { session: { id: string; 
       onPress={() => go({ name: 'chat', id: r.session.id })} />
   );
 }
+/** A chat that waits for a reason other than a request (an unread reply, failing checks): one row in Needs you, with its pull request chip when it has one. */
+function ExtraRow({ session, why, first, eyebrow }: { session: { id: string; kind: string; title?: string | null; lastEventAt: number }; why: keyof typeof PHONE_NATIVE.needs.extra; first: boolean; eyebrow: string }) {
+  const { pr, checks } = usePr(session.id);
+  const ship = pr ? phoneShip(pr, checks) : null;
+  return (
+    <Row testID={`chat-${session.id}`} first={first} kind={session.kind} strong eyebrow={eyebrow} age={ago(session.lastEventAt)} title={session.title || GLOSSARY.newChat}
+      detail={PHONE_NATIVE.needs.extra[why]} footer={ship ? <View style={st.prChip}><PrChip ship={ship} /></View> : undefined} onPress={() => go({ name: 'chat', id: session.id })} />
+  );
+}
 const N = PHONE_REMOTE.native.copy;
 const V = PHONE_V2.copy;
 const I = PHONE_NATIVE.inbox;
@@ -260,8 +269,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         {extras.length > 0 ? (
           <View style={st.extras}><Group tone="needs" testID="inbox-waiting-extra">
             {extras.map((e, i) => (
-              <Row key={e.session.id} testID={`needs-${e.why}-${e.session.id}`} first={i === 0} kind={e.session.kind} strong eyebrow={projectName(projects.find((p) => p.id === e.session.projectId))}
-                age={ago(e.session.lastEventAt)} title={e.session.title || GLOSSARY.newChat} detail={PHONE_NATIVE.needs.extra[e.why]} onPress={() => go({ name: 'chat', id: e.session.id })} />
+              <ExtraRow key={e.session.id} session={e.session} why={e.why} first={i === 0} eyebrow={projectName(projects.find((p) => p.id === e.session.projectId))} />
             ))}
           </Group></View>
         ) : null}
