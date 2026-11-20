@@ -8,6 +8,7 @@ import { stepTitle } from '../steps';
 import { RichText } from './rich';
 import { Disclosure, IconButton, LinkButton, Notice } from '../kit';
 import { Icon } from './icons';
+import { elapsed } from './ui';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -86,6 +87,10 @@ function partView(p: Part, results: Map<string, StepResult>, key: number, hideTo
 function agentBody(parts: readonly Part[], results: Map<string, StepResult>, hideTools?: ReadonlySet<string>): ReactNode[] {
   const out: ReactNode[] = [];
   let tools: Array<{ part: Part; key: number }> = [];
+  // IDX-1256: the turn's "worked" part names the last fold ("Worked for 1m 04s · 5 steps", the desktop's row) instead of a second line.
+  const worked = parts.find((p): p is Extract<Part, { type: 'worked' }> => p.type === 'worked');
+  const lastToolIndex = parts.reduce((last, p, i) => (p.type === 'tool_use' || p.type === 'task' ? i : last), -1);
+  let workedUsed = false;
   const flush = () => {
     if (tools.length === 0) return;
     const failed = tools.some((t) => t.part.type === 'tool_use' && results.get(t.part.id)?.isError);
@@ -97,7 +102,9 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>, hid
       tools = [];
       return;
     }
-    const label = PHONE_WEB.copy.work(n);
+    const isLast = tools[tools.length - 1]!.key === lastToolIndex;
+    const label = worked && isLast ? PHONE_WEB.copy.workedFor(elapsed(worked.durationMs), n) : PHONE_WEB.copy.work(n);
+    if (worked && isLast) workedUsed = true;
     out.push(
       <Disclosure key={`work-${tools[0]!.key}`} className="work" defaultOpen={failed} data-testid="work-fold" summary={label}>
         {tools.map((t) => partView(t.part, results, t.key, hideTools))}
@@ -109,6 +116,7 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>, hid
     if (p.type === 'tool_use' && hideTools?.has(p.id)) return;
     if (p.type === 'tool_use' || p.type === 'task') { tools.push({ part: p, key: i }); return; }
     flush();
+    if (p.type === 'worked' && (workedUsed || i > lastToolIndex && lastToolIndex >= 0)) return;
     const node = partView(p, results, i, hideTools);
     if (node) out.push(node);
   });

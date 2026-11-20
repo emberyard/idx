@@ -729,9 +729,9 @@ b, strong, .rich strong { font-weight: 600; }
  * From 768 px wide the app is two panes: the list on a panel surface at the left, the chosen screen on the page at the right.
  * ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 :root {
-  --accent: var(--idx-accent-solid, var(--idx-primary));
-  --on-accent: var(--idx-accent-on, var(--idx-primary-foreground));
-  --accent-tint: var(--idx-accent-surface, var(--idx-overlay-selected));
+  --accent: var(--idx-accent-solid);
+  --on-accent: var(--idx-accent-on);
+  --accent-tint: var(--idx-accent-surface);
   /* The reading column: 760 for prose, on every width that has room for it. */
   --read: calc(var(--s) * 190);
   --pane: clamp(calc(var(--s) * 80), 34vw, calc(var(--s) * 100));
@@ -743,8 +743,8 @@ b, strong, .rich strong { font-weight: 600; }
 
 /* The primary action carries the accent; everything else is ink on its surface. */
 .btn-primary, .round-primary { background: var(--accent); color: var(--on-accent); }
-.btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--idx-background)); }
-.btn-primary:active:not(:disabled), .round-primary:active:not(:disabled) { background: color-mix(in srgb, var(--accent) 76%, var(--idx-background)); }
+.btn-primary:hover:not(:disabled), .round-primary:hover:not(:disabled) { background: var(--idx-accent-strong); }
+.btn-primary:active:not(:disabled), .round-primary:active:not(:disabled) { background: var(--idx-accent-strong); transform: scale(0.97); }
 .btn:not(.btn-primary):not(.btn-danger):not(.btn-hold):hover:not(:disabled) { background: var(--idx-hover); }
 .btn, .round-btn, .icon-btn, .row, .needs-card, .composer-box { transition: background-color var(--idx-motion-fast) var(--ease-out), border-color var(--idx-motion-fast) var(--ease-out), transform var(--idx-motion-fast) var(--ease-out); }
 
@@ -757,7 +757,7 @@ b, strong, .rich strong { font-weight: 600; }
 /* The message box: one raised box above the safe area. The field on top; under it + at the left, what the chat runs on, the mic slot and Send. */
 .composer { background: var(--idx-background); padding: calc(var(--s) * 2) var(--pad-x-right) calc(var(--s) * 3 + env(safe-area-inset-bottom)) var(--pad-x-left); }
 .composer > * { width: 100%; max-width: var(--read); margin-left: auto; margin-right: auto; }
-.composer-box { display: flex; flex-direction: column; min-width: 0; border-radius: calc(var(--s) * 5); background: var(--idx-card); border: var(--idx-size-phone-hairline) solid var(--idx-border); box-shadow: var(--idx-shadow-menu); }
+.composer-box { display: flex; flex-direction: column; min-width: 0; border-radius: calc(var(--s) * 5); background: var(--idx-composer); border: var(--idx-size-phone-hairline) solid var(--idx-border); box-shadow: var(--idx-shadow-composer); }
 .composer-box:focus-within { border-color: var(--idx-field-border); }
 .composer-box textarea { display: block; width: 100%; min-width: 0; min-height: calc(var(--touch) + var(--s) * 2); max-height: calc(var(--idx-ios-leading-body) * 6 + var(--s) * 4); padding: calc(var(--s) * 3.5) calc(var(--s) * 4) calc(var(--s) * 1); border: 0; background: none; color: var(--idx-foreground); font-size: var(--idx-ios-body); line-height: var(--idx-ios-leading-body); resize: none; outline: none; overflow-y: auto; field-sizing: content; }
 .composer-box textarea::placeholder { color: var(--idx-composer-placeholder); }
@@ -921,3 +921,98 @@ b, strong, .rich strong { font-weight: 600; }
 .composer-box > .voice-lane .voice-lane-hint { order: 98; margin-left: auto; }
 .composer-box > .voice-lane.is-error { align-content: center; padding: calc(var(--s) * 2) calc(var(--s) * 3); overflow-y: auto; }
 .composer-box > .voice-lane[data-phase='working'] .voice-lane-text { flex: 1; }
+
+/* ─── IDX-1256 round 3 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+/* Stop is not the primary action: a neutral raised button with the square glyph and the word. Send is the accent. */
+.composer-bar .composer-stop { background: var(--idx-popover); color: var(--idx-foreground); border: var(--idx-size-phone-hairline) solid var(--idx-border); box-shadow: none; }
+.composer-bar .composer-stop:hover { background: var(--idx-hover); }
+.composer-box > .voice-lane { background: var(--idx-composer); }
+
+/* Work rows, the desktop's grammar: one quiet collapsed line ("Worked for 1m 04s · 5 steps" / "Working · …"), a chevron that turns,
+   and one-line steps on one grid under it (mark, then the step), the running one in the present tense and in ink. */
+.work [data-fold-summary], .live [data-fold-summary] { gap: calc(var(--s) * 2); }
+.work [data-fold-summary]::after { content: ''; width: calc(var(--s) * 1.5); height: calc(var(--s) * 1.5); border-right: var(--idx-size-focus-ring) solid currentColor; border-bottom: var(--idx-size-focus-ring) solid currentColor; transform: rotate(-45deg); opacity: 0.6; transition: transform var(--idx-motion-fast) var(--ease-out); }
+.work[data-open] [data-fold-summary]::after { transform: rotate(45deg); }
+.work [data-fold-panel], .live-steps { margin-left: calc(var(--s) * 1); padding-left: calc(var(--s) * 4); border-left: var(--idx-size-phone-hairline) solid var(--idx-border); display: flex; flex-direction: column; gap: calc(var(--s) * 0.5); }
+.work .step, .live-steps li { min-height: calc(var(--s) * 7); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); }
+.live-steps li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; line-height: calc(var(--s) * 7); }
+.live-steps .step-running { color: var(--idx-foreground); font-weight: 400; }
+
+/* The open chat in the list: the accent tint with a 3 px accent edge; its secondary lines stay readable on the tint. */
+.row { position: relative; }
+.row[aria-current='page']::before, .needs-card[data-open]::after { content: ''; position: absolute; left: 0; top: calc(var(--s) * 2); bottom: calc(var(--s) * 2); width: calc(var(--s) * 0.75); border-radius: var(--idx-radius-full); background: var(--accent); }
+.row[aria-current='page'] :is(.row-sub, .row-meta, .row-summary, .row-detail) { color: color-mix(in srgb, var(--idx-foreground) 82%, transparent); }
+/* A question's options wrap in the list; an answer choice is never cut. */
+.needs-options span { white-space: normal; overflow: visible; text-overflow: clip; }
+.needs-options li { align-items: flex-start; }
+
+/* Settings, Usage, Alerts: grouped raised cards, section titles as quiet captions, one rhythm. */
+:is(.screen-settings, .screen-edge) .section-head h2 { font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); font-weight: 600; color: var(--idx-muted-foreground); letter-spacing: 0; }
+:is(.screen-settings, .screen-edge) .list { background: var(--idx-card); }
+.usage-head { display: flex; align-items: baseline; gap: calc(var(--s) * 2); }
+.usage-pct { font-size: var(--idx-ios-title3); line-height: var(--idx-ios-leading-title3); font-weight: 600; letter-spacing: -0.01em; color: var(--idx-foreground); }
+.usage-head[data-state='near'] .usage-pct { color: var(--idx-attn-text); }
+.usage-head[data-state='reached'] .usage-pct { color: var(--idx-danger-text); }
+.usage-window { color: var(--idx-muted-foreground); font-size: var(--idx-ios-subhead); }
+[data-testid='usage-meter'] { display: flex; flex-direction: column; gap: calc(var(--s) * 1.5); padding: calc(var(--s) * 2) 0; }
+[data-testid='usage-meter'] + [data-testid='usage-meter'] { border-top: var(--line); }
+.alert-steps { counter-reset: none; }
+.alert-step { display: grid; grid-template-columns: calc(var(--s) * 7) minmax(0, 1fr); gap: calc(var(--s) * 3); align-items: start; padding: calc(var(--s) * 3.5) calc(var(--s) * 4); }
+.alert-step-mark { display: grid; place-items: center; width: calc(var(--s) * 6); height: calc(var(--s) * 6); border-radius: var(--idx-radius-full); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); font-weight: 600; }
+.alert-step-mark .icon { width: calc(var(--s) * 4); height: calc(var(--s) * 4); }
+.alert-step[data-done] .alert-step-mark { border-color: transparent; background: var(--idx-ok-surface); color: var(--idx-ok-text); }
+.alert-step-body { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--s) * 2); min-width: 0; padding-top: calc(var(--s) * 0.5); }
+.alert-step-body b { font-weight: 600; }
+.alert-step[data-done] .alert-step-body b { color: var(--idx-muted-foreground); font-weight: 400; }
+
+/* Motion. On a phone the chat slides in from the side and the list fades back; new text fades in. Reduced motion turns it off. */
+@keyframes screen-in { from { opacity: 0; transform: translateX(calc(var(--s) * 6)); } }
+@keyframes fade-in { from { opacity: 0; } }
+@media (max-width: 767px) {
+  .screen-host > .screen-chat, .screen-host > .screen-edge, .screen-host > .screen-settings, .screen-host > .screen-form { animation: screen-in var(--idx-motion-panel) var(--ease-out) both; }
+  .screen-host > .screen-root { animation: fade-in var(--idx-motion-base) var(--ease-out) both; }
+}
+.msg-streaming { animation: fade-in var(--idx-motion-stream-fade) var(--ease-out) both; }
+.needs-card, .dock-card .card { animation: msg-in var(--idx-motion-base) var(--ease-out) both; }
+.needs-card[data-leaving], .dock-card .card[data-leaving] { animation: card-out var(--idx-motion-panel) var(--ease-out) both; pointer-events: none; }
+@keyframes card-out { to { opacity: 0; transform: translateY(calc(var(--s) * -1)) scale(0.98); } }
+
+/* A tablet or a computer from 1024 px: the tab bar becomes a slim rail at the left of the list, not a phone bar at the bottom of a pane. */
+@media (min-width: 1024px) {
+  .split { grid-template-columns: calc(var(--pane) + var(--s) * 16) minmax(0, 1fr); }
+  .split-list { display: grid; grid-template-columns: calc(var(--s) * 16) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .split-list > .screen-host { grid-column: 2; grid-row: 1; min-height: 0; overflow-y: auto; }
+  .split-list .tabbar { grid-column: 1; grid-row: 1; height: 100dvh; padding: calc(var(--s) * 4) 0 0; border-right: var(--idx-size-phone-hairline) solid var(--idx-sidebar-border); align-items: flex-start; }
+  .split-list .tabbar-row { flex-direction: column; align-items: center; gap: calc(var(--s) * 2); border-top: 0; }
+  .split-list .tab { flex: none; width: calc(var(--s) * 13); min-height: calc(var(--s) * 13); border-radius: var(--idx-radius-lg); }
+  .split-list .tab:hover { background: var(--idx-hover); }
+  .split-list .tab[aria-current='page'] { background: var(--accent-tint); color: var(--idx-foreground); }
+  .split-list .tab-label { font-size: var(--idx-ios-caption); font-weight: 600; }
+  /* Desktop type roles in a wide window: UI 14, reading 16, meta 13. */
+  :root {
+    --idx-ios-body: var(--idx-text-ui); --idx-ios-leading-body: var(--idx-leading-ui);
+    --idx-ios-subhead: var(--idx-text-ui); --idx-ios-leading-subhead: var(--idx-leading-ui);
+    --idx-ios-footnote: var(--idx-text-meta); --idx-ios-leading-footnote: var(--idx-leading-meta);
+    --idx-ios-headline: var(--idx-text-base); --idx-ios-leading-headline: var(--idx-leading-base);
+    --idx-ios-prose: var(--idx-text-read); --idx-ios-leading-prose: var(--idx-leading-read);
+  }
+  .rich, .msg-user, .composer-box textarea { font-size: var(--idx-ios-prose); line-height: var(--idx-ios-leading-prose); }
+  .large-bar h1 { font-size: var(--idx-ios-title3); line-height: var(--idx-ios-leading-title3); }
+}
+/* 44 px targets are for fingers. A mouse or trackpad on a wide window gets the desktop's 32-36 px rows and controls. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :root { --touch: calc(var(--s) * 9); }
+  .row { min-height: calc(var(--s) * 9); padding-top: calc(var(--s) * 1.5); padding-bottom: calc(var(--s) * 1.5); }
+  .btn { min-height: calc(var(--s) * 9); padding-top: calc(var(--s) * 1); padding-bottom: calc(var(--s) * 1); }
+  .actions .btn, .card .actions .btn, .card-risk .actions-row .btn { min-height: calc(var(--s) * 9); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .needs-card[data-leaving], .dock-card .card[data-leaving] { animation: none; opacity: 0; }
+}
+.leaving-wrap[data-leaving] { animation: card-out var(--idx-motion-panel) var(--ease-out) both; pointer-events: none; }
+/* The live line reads like the closed one: the chevron follows the words, it is not pushed to the far edge. */
+.live [data-fold-summary] { justify-content: flex-start; font-size: var(--idx-ios-footnote); }
+.live .live-text { flex: 0 1 auto; }
+.live .live-chev { margin-left: 0; width: calc(var(--s) * 3.5); height: calc(var(--s) * 3.5); opacity: 0.6; }
+/* A setting's one-line description may wrap; it is never cut ("Off: the text waits in the message box…"). */
+.row-meta-wrap { white-space: normal; overflow: visible; text-overflow: clip; }

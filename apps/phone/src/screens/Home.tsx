@@ -19,6 +19,10 @@ import { CliMark, Section, SnoozedList, shortModel, when } from '../parts/ui';
 import { Badge, Button, ButtonLink, EmptyAction, EmptyBlock, EmptyState, Loader, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowPr, RowSub, RowSummaryText, RowTitle, SearchField, Skeleton as SkeletonRows } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { useV2 } from '../v2';
+import { useLeaving } from '../leaving';
+
+/** How long a card that went away stays for its exit (the panel motion token, 220 ms). */
+const LEAVE_MS = 220;
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
@@ -152,6 +156,8 @@ export function Home() {
   // IDX-1180: every waiting request, most urgent first (serious, medium, question, low), each with its own buttons.
   const waiting = usePhone((s) => s.waiting);
   const needs = useMemo(() => byUrgency(inbox.needsYou, waiting), [inbox.needsYou, waiting]);
+  // IDX-1256: an answered card fades out instead of vanishing.
+  const leavingNeeds = useLeaving(needs, (r) => r.session.id, LEAVE_MS);
   const lowBatch = useMemo(() => needs.flatMap((row) => {
     const p = waiting[row.session.id];
     if (!p || riskFor(p) !== 'low' || !swipeApprovable(p)) return [];
@@ -196,7 +202,7 @@ export function Home() {
         <>
           {inbox.needsYou.length > 0 ? (
             <Section title={W.needs.heading(load.count)} action={allowAll} tone="needs">
-              <div className={`cards${needs.length === 1 ? ' cards-solo' : ''}`} data-testid="needs-you" aria-label={PHONE_WORDS.groups.needs}>{needs.map((r) => <NeedsCard key={r.session.id} row={r} now={now} quiet={r.session.id === openId} current={r.session.id === openId} result={results.get(r.session.id)} />)}</div>
+              <div className={`cards${needs.length === 1 ? ' cards-solo' : ''}`} data-testid="needs-you" aria-label={PHONE_WORDS.groups.needs}>{leavingNeeds.map(({ item: r, leaving }) => (leaving ? <div key={`gone-${r.session.id}`} className="leaving-wrap" data-leaving aria-hidden inert><NeedsCard row={r} now={now} quiet={r.session.id === openId} current={r.session.id === openId} result={results.get(r.session.id)} /></div> : <NeedsCard key={r.session.id} row={r} now={now} quiet={r.session.id === openId} current={r.session.id === openId} result={results.get(r.session.id)} />))}</div>
             </Section>
           ) : inbox.running.length > 0 ? null : load.count === 0 && (known || fromCache || state === 'offline') ? (
             <EmptyAction style={split ? { width: '100%' } : { alignItems: 'center', textAlign: 'center', justifyContent: 'center', minHeight: '40vh', width: '100%' }}>

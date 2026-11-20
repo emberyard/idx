@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, DEV_MARKER, PHONE_REMOTE } from '@idx/protocol/config';
 import type { BrandIconId } from '@idx/protocol/brand-icons';
-import { usageResetLine, usageUsedLine } from '@idx/phone-core';
+import { usageResetIn, usageResetLine, usageUsedLine } from '@idx/phone-core';
 import { useConn } from '../app';
 import { usePhone } from '../store';
 import { BrandIcon, Header, Section, ago } from '../parts/ui';
 import { loadUsage, useV2, usageRows, type UsageRow } from '../v2';
 import { MacCard } from '../parts/MacCard';
 import { Skeleton } from './Home';
-import { Button, EmptyState, Meter, MeterLine, Notice, RowButton, RowItem, RowTitle, Sheet } from '../kit';
+import { Button, EmptyState, Meter, Notice, RowButton, RowItem, RowTitle, Sheet } from '../kit';
 
 const U = PHONE_REMOTE.v2.usage;
 const MARKS = new Set<string>(['claude', 'gemini', 'grok', 'cursor', 'codex', 'kimi', 'opencode', 'antigravity']);
@@ -35,10 +35,16 @@ function Meters({ row, onSwitch }: { row: UsageRow; onSwitch?: (() => void) | un
     <>
       {row.meters.map((m) => {
         const reached = m.reached || m.percent >= 100;
-        const reset = usageResetLine(m.resetsAt ?? null);
+        const reset = usageResetIn(m.resetsAt ?? null) ?? usageResetLine(m.resetsAt ?? null);
         return (
           <Meter key={m.id} data-testid="usage-meter" percent={m.percent} state={reached ? 'reached' : m.warn ? 'near' : 'ok'} label={`${row.profile.label} ${m.label}`}
-            head={<MeterLine label={m.label} state={reached ? 'reached' : m.warn ? 'near' : 'ok'} value={usageUsedLine(m.percent)} />}>
+            head={(
+              /* IDX-1256: the percent is the first read; the window's name sits beside it, quieter. */
+              <div className="usage-head" data-state={reached ? 'reached' : m.warn ? 'near' : 'ok'}>
+                <b className="usage-pct">{usageUsedLine(m.percent)}</b>
+                <span className="usage-window">{m.label}</span>
+              </div>
+            )}>
             {reset ? <Notice as="small" data-testid="usage-reset">{reset}</Notice> : null}
             {reached && onSwitch ? <Button data-testid="switch-account" onClick={onSwitch}>{ACCOUNTS.copy.switchAccount}</Button> : null}
           </Meter>
