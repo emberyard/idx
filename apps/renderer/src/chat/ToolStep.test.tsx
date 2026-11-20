@@ -25,7 +25,7 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     expect(container.querySelector('[data-exit]')).toBeNull();
     expect(container.querySelector('[data-elapsed]')).toHaveTextContent('2.5s');
     await user.click(header('Ran'));
-    expect(screen.getAllByText('Count to 30')).toHaveLength(1); // never printed twice
+    expect(screen.getAllByText((_, el) => el?.hasAttribute('data-tool-summary') === true && el.textContent === 'Count to 30')).toHaveLength(1); // never printed twice
     expect(screen.queryByText('$ seq 30')).toBeNull(); // the command is behind "Command"
     await user.click(screen.getByRole('button', { name: 'Command' }));
     expect(screen.getByText('$ seq 30')).toBeInTheDocument();

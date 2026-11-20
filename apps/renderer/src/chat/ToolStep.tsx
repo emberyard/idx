@@ -223,7 +223,7 @@ function StepFact({ call }: { call: ToolCall }) {
     if (!lines) return null;
     const { add, del } = diffCounts(lines);
     return (
-      <span data-counts className="shrink-0 text-xs tabular-nums">
+      <span data-counts className="shrink-0 text-xs tabular-nums invisible group-hover/step:visible group-focus-within/step:visible">
         <span data-count-scope className="mr-1 font-sans text-muted-foreground">{CHANGED_FILES.thisEdit} </span><span className="text-success-foreground">+{add}</span>{del > 0 ? <span className="ml-1 text-diff-del">−{del}</span> : null}
       </span>
     );
@@ -248,7 +248,7 @@ export function CommandSection({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => { void navigator.clipboard.writeText(command).then(() => setCopied(true), () => setCopied(false)); };
   return (
-    <div data-command-section className={cn('group/cmd min-w-0', STEP_GRID.pull)}>
+    <div data-command-section className="group/cmd min-w-0">
       <div className="flex items-center gap-1">
         <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className={cn('justify-start font-normal text-muted-foreground min-w-0', STEP_GRID.button)}>
           <FoldChevron open={open} className={STEP_GRID.chevron} /><span>{QUIET_WORK.commandLabel}</span>
@@ -344,6 +344,12 @@ const hostOf = (url: string): string => {
   try { return new URL(url).host; } catch { return ''; }
 };
 
+/** The first word of a step's description and the rest of it. */
+function splitLead(title: string): { lead: string; rest: string } {
+  const at = title.indexOf(' ');
+  return at < 0 ? { lead: title, rest: '' } : { lead: title.slice(0, at), rest: title.slice(at) };
+}
+
 /** Open the file a Read / Edit / Write step touched, in the user's editor. */
 function OpenFile({ path }: { path: string }) {
   const editor = useEditor();
@@ -407,6 +413,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
   const showVerb = !(bash && bash.described && !unrun);
+  // A described shell step starts with its own verb ("Run the tests"): that word is bold like the verb of every other row.
+  const described = splitLead(bash?.title ?? '');
   const verb = QUIET_WORK.stepVerb[call.name as keyof typeof QUIET_WORK.stepVerb] ?? toolTitle(call.name, call.input);
   // ticket 392: what was retried and why, in the header (the tool's own words, one line); the full text stays in the detail.
   const retriedText = unrun ? [call.name === 'Bash' ? bash?.title : toolSummary(call.name, call.input, rel), QUIET_WORK.toolRetried(retryReason(call.output))].filter(Boolean).join(' · ') : '';
@@ -420,13 +428,13 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       {/* A described shell step already starts with its own verb ("Run the tests"): no second one before it. */}
       <span className={cn('type-verb shrink-0 text-foreground', !showVerb && 'sr-only')}>{verb}</span>
       {/* The summary is always sans. A shell command with no description shows a short phrase, and the command in mono under it. The file name leads; its parent is quieter. */}
-      <span data-tool-summary className="type-ui min-w-0 text-foreground">
-        {shownFile && !unrun ? <span className="truncate">{shownFile.name}{shownFile.dir ? <span data-tool-dir className="text-muted-foreground">{` ${shownFile.dir}`}</span> : null}</span> : unrun ? <span className="truncate">{retriedText}</span> : bash && !bash.described ? (
-          <span className="flex min-w-0 flex-col">
+      <span className="type-ui min-w-0 text-foreground">
+        {shownFile && !unrun ? <span data-tool-summary className="truncate">{shownFile.name}{shownFile.dir ? <span data-tool-dir className="text-muted-foreground">{` ${shownFile.dir}`}</span> : null}</span> : unrun ? <span data-tool-summary className="truncate">{retriedText}</span> : bash && !bash.described ? (
+          <span data-tool-summary className="flex min-w-0 flex-col">
             <span className="truncate">{QUIET_WORK.unnamedCommand}</span>
             <span data-command-preview className="truncate type-code text-muted-foreground">{str(call.input, 'command') ?? ''}</span>
           </span>
-        ) : <span className="truncate">{bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}</span>}
+        ) : bash ? <span data-tool-summary className="truncate"><span data-step-lead className="type-verb">{described.lead}</span>{described.rest}</span> : <span data-tool-summary className="truncate">{isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}</span>}
       </span>
       <StepFact call={call} />
       {status === 'error' && !unrun && !blocked && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}

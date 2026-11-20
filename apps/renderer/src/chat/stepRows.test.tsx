@@ -29,7 +29,11 @@ describe('step rows', () => {
     await user.click(screen.getByRole('button', { name: /Ran/ }));
     await user.click(screen.getByRole('button', { name: 'Command' }));
     expect(container.querySelector('[data-command-section] pre')).toHaveTextContent('$ pnpm test');
-    expect(container.querySelector('[data-command-section]')?.className).toContain(STEP_GRID.pull);
+    // A step's own fold is a child of its step: it sits on the step's label column (inside the step body), not back on the step's chevron.
+    const section = container.querySelector('[data-command-section]') as HTMLElement;
+    expect(section.className).not.toMatch(/-ml-/);
+    expect(section.closest('[data-step-output]')?.className).toContain(STEP_GRID.body);
+    expect(section.querySelector(':scope > div:last-child')?.className).toContain(STEP_GRID.body);
   });
 
   it('a described shell step keeps the description and does not print the command until Command opens', () => {
@@ -40,6 +44,9 @@ describe('step rows', () => {
     );
     expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('Run the tests');
     expect(container.querySelector('[data-command-preview]')).toBeNull();
+    // The first word carries the verb weight, as "Read" and "Edited" do on the other rows.
+    expect(container.querySelector('[data-step-lead]')).toHaveTextContent(/^Run$/);
+    expect(container.querySelector('[data-step-lead]')?.className).toContain('type-verb');
   });
 
   it('a long folder keeps the elision mark and a home path keeps the tilde', () => {
@@ -93,6 +100,9 @@ describe('step rows', () => {
       </ProjectRootContext.Provider>,
     );
     expect(container.querySelector('[data-counts]')).toHaveTextContent('this edit +1−1');
+    // One number per file is visible (the card's turn total); this edit's own count shows on hover or focus.
+    expect(container.querySelector('[data-counts]')?.className).toContain('invisible');
+    expect(container.querySelector('[data-counts]')?.className).toContain('group-hover/step:visible');
     expect(screen.getByText('Edited')).toBeInTheDocument();
     expect(container.textContent).not.toContain('in this step');
   });
