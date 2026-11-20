@@ -1,14 +1,17 @@
-import type { ReactNode } from 'react';
-import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, MODE_BARS, modeTone, permissionModeDescription, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
+import { useId, useSyncExternalStore, type ReactNode } from 'react';
+import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, MODE_BARS, permissionModeDescription, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
 import { ACCOUNT_KIND_INFO, CHAT_IDENTITY, CLI_MARK, MODELS, SNOOZE, type AgentChoice } from '@idx/protocol/config';
-import { BRAND_ICONS, type BrandIconId } from '@idx/protocol/brand-icons';
+import { BRAND_COLOUR, BRAND_DOMINANT, BRAND_ICONS, brandColourMarkup, type BrandIconId } from '@idx/protocol/brand-icons';
+import { contrast, paint, parseColor, type ThemeName } from '@idx/tokens';
 import { useConn } from '../app';
 import { usePhone } from '../store';
+import { useV2, type ThemeChoice } from '../v2';
 import { Icon } from './icons';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { Badge, Button, IconButton, Loader, RowItem, RowMainLink, RowSub, RowTitle, Sheet, SheetActions, type BadgeStatus } from '../kit';
+import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
+import { Badge, Button, IconButton, Loader, Notice, RowItem, RowMainLink, RowSub, RowTitle, Sheet, SheetActions, type BadgeStatus } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 export { Loader };
@@ -45,8 +48,8 @@ export function ChatTag({ status, unread }: { status: Session['status']; unread:
   return <><span className="unread-dot" aria-hidden /><Badge status="new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</Badge></>;
 }
 
-/** IDX-1171: the CSS class that paints a mode's colour on the phone web app: `mode-danger` for Bypass (red), none for every other mode (ink). Amber is never a mode. */
-export const modeClass = (mode: string | undefined): string => (mode && modeTone(mode) === 'danger' ? ' mode-danger' : '');
+/** Every permission mode, including Bypass, is ink. Amber is never a mode. */
+export const modeClass = (_mode: string | undefined): string => '';
 
 /** IDX-1171: the 4-bar exposure glyph, the desktop's: a mode fills `step` of the bars. */
 export function ModeBars({ mode }: { mode: string }) {
@@ -63,14 +66,14 @@ export function ModeMark({ mode, word = true }: { mode: string; word?: boolean }
   const info = permissionModeInfo(mode as PermissionModeId);
   return (
     <span className={`mode-mark${modeClass(mode)}`} data-testid="mode-mark" data-mode={info.id}>
-      {word ? <span className={`mode-word${info.dangerous ? ' word-danger' : ''}`}>{info.label}</span> : null}
+      {word ? <span className="mode-word">{info.label}</span> : null}
     </span>
   );
 }
 
 /**
  * IDX-679: the mode badge, by the desktop's rule: only a mode other than the one the project starts new chats in. IDX-1171: except a mode
- * that never asks (Bypass), which is always badged, red, with its shield-alert icon, bars and word, never colour alone.
+ * that never asks (Bypass), which is always badged, in ink, with its word, never in red and never by colour alone.
  */
 export function ModeBadge({ mode, projectId }: { mode: string | undefined; projectId: string }) {
   const facts = usePhone((s) => s.safety);
@@ -78,7 +81,7 @@ export function ModeBadge({ mode, projectId }: { mode: string | undefined; proje
   const info = permissionModeInfo(mode as PermissionModeId);
   if (!info.dangerous && mode === startOf(facts, projectId)) return null;
   const description = mode === 'bypass' ? permissionModeDescription('bypass', 'claude', facts.bypassHeld) : info.description;
-  return <Badge status="mode" variant={info.dangerous ? 'danger' : 'neutral'} data-testid="mode-badge" title={`Permission mode: ${info.label}. ${description}`}><ModeMark mode={mode} word={false} />{GLOSSARY.chip.mode(info.label, mode)}</Badge>;
+  return <Badge status="mode" variant="neutral" data-testid="mode-badge" title={`Permission mode: ${info.label}. ${description}`}><ModeMark mode={mode} word={false} />{GLOSSARY.chip.mode(info.label, mode)}</Badge>;
 }
 
 /** The mode new chats in this project start in (the desktop's project default, not limited to what a phone may pick). */
@@ -90,12 +93,12 @@ export function startOf(facts: ReturnType<typeof usePhone.getState>['safety'], p
 export function BypassSheet({ onCancel, onConfirm, scope = 'thisProject' }: { onCancel(): void; onConfirm(): void; scope?: keyof typeof DANGER_DIALOGS.bypass.scope }) {
   const C = DANGER_DIALOGS;
   return (
-    <Sheet variant="confirm" serious onClose={onCancel} aria-labelledby="bypass-title" data-testid="bypass-confirm">
+    <Sheet variant="confirm" onClose={onCancel} aria-labelledby="bypass-title" data-testid="bypass-confirm">
       <h2 id="bypass-title">{C.bypass.title(C.bypass.scope[scope])}</h2>
       <p>{C.bypass.body}</p>
       <SheetActions>
         <Button autoFocus data-testid="bypass-cancel" onClick={onCancel}>{C.cancel}</Button>
-        <Button variant="danger" data-testid="bypass-ok" onClick={onConfirm}>{C.bypass.confirm}</Button>
+        <Button variant="primary" data-testid="bypass-ok" onClick={onConfirm}>{C.bypass.confirm}</Button>
       </SheetActions>
     </Sheet>
   );
@@ -181,18 +184,79 @@ export function agentOf(session: Pick<Session, 'kind' | 'profileId'>, profiles: 
   return session.kind === 'gemini' && kind !== undefined && ACCOUNT_KIND_INFO[kind as keyof typeof ACCOUNT_KIND_INFO]?.agent === 'antigravity' ? 'antigravity' : session.kind;
 }
 
+/** Ticket 1190: colour is the desktop default. A vendor fill that misses 3:1 on the window stays ink. */
+function brandReaches(id: BrandIconId, theme: ThemeName): boolean {
+  const hex = BRAND_DOMINANT[id];
+  if (!hex) return true;
+  return contrast(parseColor(hex), paint(theme, ['background'])) >= 3;
+}
+
+/** System follows the phone. Light and Dark are the saved choice. */
+export function resolvedPhoneTheme(choice: ThemeChoice, system: ThemeName): ThemeName {
+  return choice === 'light' || choice === 'dark' ? choice : system;
+}
+
+function systemScheme(): ThemeName {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'dark';
+  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+
+function useResolvedPhoneTheme(): ThemeName {
+  const choice = useV2((s) => s.theme);
+  const system = useSyncExternalStore(
+    (onChange) => {
+      if (typeof window.matchMedia !== 'function') return () => undefined;
+      const mq = window.matchMedia('(prefers-color-scheme: light)');
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    },
+    systemScheme,
+    () => 'dark' as ThemeName,
+  );
+  return resolvedPhoneTheme(choice, system);
+}
+
 /**
- * Ticket 813 / ticket 837 / IDX-1180: the company mark from the shared registry (same ids as the desktop). One colour: the surrounding ink
- * (`currentColor`), the desktop's default (CLI marks ▸ Colour is off). Vendor colour would be a fifth hue beside the four status hues
- * (COLOUR-TYPE 3.1), so the phone never paints it.
+ * Ticket 813 / IDX-1193: the company mark from the shared registry, in the vendor's colours (the desktop default).
+ * A black-or-white mark uses the foreground. Colour is never the only name: the accessible name stays beside it.
  */
 export function BrandIcon({ id, label }: { id: BrandIconId; label?: string }) {
   const icon = BRAND_ICONS[id];
+  const uid = useId();
+  const colour = brandReaches(id, useResolvedPhoneTheme()) ? BRAND_COLOUR[id] : undefined;
   return (
-    <svg data-brand-icon={id} data-brand-tone="mono" viewBox={icon.viewBox} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
-      className="brand-icon" fill="currentColor">
-      {icon.paths.map((d) => <path key={d.slice(0, 16)} d={d} />)}
+    <svg data-brand-icon={id} data-brand-tone={colour ? 'colour' : 'mono'} viewBox={icon.viewBox} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
+      className={`brand-icon${colour?.kind === 'ink' ? ' brand-ink' : ''}`} fill={colour?.kind === 'flat' ? colour.fill : 'currentColor'}>
+      {colour?.kind === 'art'
+        ? <g dangerouslySetInnerHTML={{ __html: brandColourMarkup(colour.markup, uid) }} />
+        : icon.paths.map((d) => <path key={d.slice(0, 16)} d={d} />)}
     </svg>
+  );
+}
+
+const BYPASS_NOTICE_KEY = 'idx.phone.bypassNoticeDismissed';
+
+/** Closing the sentence hides it for this project only. Another project still shows it. */
+export function bypassNoticeKey(projectId: string): string {
+  return `${BYPASS_NOTICE_KEY}.${projectId}`;
+}
+
+export function bypassNoticeDismissed(projectId: string): boolean {
+  if (!projectId) return false;
+  try { return window.localStorage.getItem(bypassNoticeKey(projectId)) === '1'; } catch { return false; }
+}
+
+export function dismissBypassNotice(projectId: string): void {
+  if (!projectId) return;
+  try { window.localStorage.setItem(bypassNoticeKey(projectId), '1'); } catch { /* private mode: gone for this visit via state */ }
+}
+
+export function BypassOnce({ held, onDismiss }: { held: Parameters<typeof bypassAsksSentence>[0] | undefined; onDismiss(): void }) {
+  return (
+    <div className="bypass-once" data-bypass-notice data-testid="bypass-notice">
+      <Notice data-testid="bypass-asks">{`Bypass is on. ${bypassAsksSentence(held ?? BYPASS_HELD.defaultHeld)}`}</Notice>
+      <IconButton variant="quiet" aria-label="Close" data-testid="bypass-notice-close" onClick={onDismiss}><Icon name="x" /></IconButton>
+    </div>
   );
 }
 

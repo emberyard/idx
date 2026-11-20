@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeDescription, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
 import { BrandIcon } from '../parts/ui';
 import type { Profile } from '@idx/protocol/schemas';
 import { go, loadSafety, useConn } from '../app';
 import { upsertSession, usePhone } from '../store';
-import { BypassSheet, Header, ModeMark } from '../parts/ui';
+import { BypassOnce, BypassSheet, Header, ModeMark, bypassNoticeDismissed, dismissBypassNotice } from '../parts/ui';
 import { useV2 } from '../v2';
 import { NewChatSheet } from './NewChatSheet';
 import { useListsKnown } from './Home';
@@ -44,6 +44,8 @@ function NewChatV1({ projectId }: { projectId: string }) {
   const safety = usePhone((s) => s.safety);
   const [mode, setMode] = useState<PhoneMode>(PHONE_REMOTE.defaultMode);
   const [confirming, setConfirming] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'bypass');
+  const [noticeOff, setNoticeOff] = useState(() => bypassNoticeDismissed(projectId));
+  useEffect(() => { setNoticeOff(bypassNoticeDismissed(projectId)); }, [projectId]);
   const [confirmed, setConfirmed] = useState(false);
   const touched = useRef(false);
   // The same project defaults as the desktop (Trust level, Always use Bypass, the Settings default) until the person picks.
@@ -92,11 +94,12 @@ function NewChatV1({ projectId }: { projectId: string }) {
         <fieldset className="pick pick-row-chips">
           <legend>{A.mode}</legend>
           {PHONE_REMOTE.modes.map((m) => (
-            <Chip key={m} variant="filter" big danger={permissionModeInfo(m).dangerous} aria-pressed={mode === m} onClick={() => pick(m)} data-testid={`mode-${m}`}>
+            <Chip key={m} variant="filter" big aria-pressed={mode === m} onClick={() => pick(m)} data-testid={`mode-${m}`}>
               <ModeMark mode={m} />
             </Chip>
           ))}
           <Notice as="small" className="pick-note">{permissionModeDescription(mode, 'claude', safety.bypassHeld)}</Notice>
+          {mode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(projectId); setNoticeOff(true); }} /> : null}
         </fieldset>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
       </form>
