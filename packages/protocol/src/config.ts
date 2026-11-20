@@ -13915,7 +13915,7 @@ export const LABS = {
       // IDX-1247 (VOICE_NOTES in config-voice.ts): starts whisper.cpp on this Mac or talks to AssemblyAI, so it is a Labs switch. It ships On
       // (the labs test's rule): nothing runs until the person records a note on a paired phone, and AssemblyAI only after they save a key.
       id: 'phone.voice-notes', name: 'Voice notes from the phone',
-      what: 'Record a voice note on the phone and get it back as text in the message box. The iPhone app uses its own speech when it can; otherwise this Mac turns the note into text with AssemblyAI (your key) or whisper.cpp.',
+      what: 'Record a voice note on the phone and get it back as text in the message box. The iPhone app uses its own speech when it can; otherwise this Mac writes it down with AssemblyAI (your key) or whisper.cpp.',
       writes: 'Keeps the audio in memory and in one temporary file while it is turned into text, then deletes both. Sends the audio to AssemblyAI only when a key is saved in Settings ▸ Phone, and deletes the transcript there after. Nothing is stored.',
       since: '0.1.89', ships: 'on', limited: { kind: 'projects' },
     },

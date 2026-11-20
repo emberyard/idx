@@ -14,20 +14,20 @@ type Sleep = (ms: number) => Promise<void>;
 export function assemblyaiTranscriber(key: () => Promise<string>, opts: { fetch?: Fetch; sleep?: Sleep; deadlineMs?: number } = {}): Transcriber {
   const doFetch: Fetch = opts.fetch ?? ((url, init) => fetch(url, init as RequestInit) as unknown as ReturnType<Fetch>);
   const sleep: Sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
-  const deadline = opts.deadlineMs ?? VOICE_NOTES.transcribeTimeoutMs - 10_000;
+  const deadline = opts.deadlineMs ?? VOICE_NOTES.transcribeTimeoutMs - A.deadlineMarginMs;
   return {
     async run({ bytes, lang }) {
       const k = await key();
       const headers = (extra: Record<string, string> = {}): Record<string, string> => ({ authorization: k, ...extra });
       const call = async (path: string, method: string, body?: Uint8Array | string, type?: string): Promise<{ status: number; body: Record<string, unknown> }> => {
         const res = await doFetch(`${A.base}${path}`, { method, headers: headers(type ? { 'content-type': type } : {}), ...(body !== undefined ? { body } : {}), redirect: 'manual', signal: AbortSignal.timeout(A.requestTimeoutMs) });
-        if (res.status === 401 || res.status === 403) throw new VoiceFailure('keyRefused');
+        if (res.status === A.http.unauthorized || res.status === A.http.forbidden) throw new VoiceFailure('keyRefused');
         const b = (await res.json().catch(() => ({}))) as Record<string, unknown>;
         return { status: res.status, body: b ?? {} };
       };
       const up = await call(A.uploadPath, 'POST', new Uint8Array(bytes), 'application/octet-stream');
       const audioUrl = up.body.upload_url;
-      if (up.status !== 200 || typeof audioUrl !== 'string') throw new Error(`upload ${up.status}`);
+      if (up.status !== A.http.ok || typeof audioUrl !== 'string') throw new Error(`upload ${up.status}`);
       const language = lang?.split('-')[0]?.toLowerCase();
       const ask = await call(A.transcriptPath, 'POST', JSON.stringify({
         audio_url: audioUrl, speech_models: A.speechModels,
@@ -35,7 +35,7 @@ export function assemblyaiTranscriber(key: () => Promise<string>, opts: { fetch?
         punctuate: true, format_text: true,
       }), 'application/json');
       const id = ask.body.id;
-      if (ask.status !== 200 || typeof id !== 'string' || !/^[A-Za-z0-9-]{1,80}$/.test(id)) throw new Error(`submit ${ask.status}`);
+      if (ask.status !== A.http.ok || typeof id !== 'string' || !/^[A-Za-z0-9-]{1,80}$/.test(id)) throw new Error(`submit ${ask.status}`);
       const started = Date.now();
       try {
         for (;;) {

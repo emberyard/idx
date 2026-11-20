@@ -47,7 +47,7 @@ export async function sendVoiceNote(call: VoiceCall, note: { bytes: Uint8Array; 
   if (note.bytes.length === 0) throw new VoiceLocalError('empty');
   if (note.bytes.length > VOICE_NOTES.maxBytes) throw new VoiceLocalError('tooBig');
   const parts = voiceParts(note.bytes.length);
-  const durationMs = Math.min(Math.round(note.durationMs), VOICE_NOTES.maxSeconds * 1000);
+  const durationMs = Math.min(Math.round(note.durationMs), VOICE_NOTES.maxDurationMs);
   for (let part = 0; part < parts; part += 1) {
     const slice = note.bytes.subarray(part * VOICE_NOTES.chunkBytes, Math.min(note.bytes.length, (part + 1) * VOICE_NOTES.chunkBytes));
     const last = part === parts - 1;
