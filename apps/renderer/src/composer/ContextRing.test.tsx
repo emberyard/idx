@@ -1,4 +1,4 @@
-import { CONTEXT_RING } from '#config';
+import { CONTEXT_MAP, CONTEXT_RING } from '#config';
 import { claudeContextMap } from '@idx/protocol/context-map';
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -6,7 +6,7 @@ import { makeMessage, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
-import { contextRingRows, ContextRing } from './ContextRing';
+import { contextFacts, contextRingRows, ContextRing } from './ContextRing';
 
 /** Captured shape of getContextUsage({ detail: 'full' }) (Claude Code 2.1.295 / SDK categories behind /context). */
 const captured = () => ({
@@ -48,7 +48,8 @@ describe('ticket 810: context ring', () => {
     const client = createFakeHost({ 'session.contextMap': () => map } as never);
     const { user } = renderWithIdx(<ContextRing sessionId="s1" />, { state: chat('claude', 40_000, 1_000_000), client });
     const ring = screen.getByTestId('context-ring');
-    expect(ring).toHaveAttribute('title', CONTEXT_RING.tooltip('40k', '1M'));
+    expect(ring).toHaveAccessibleName(CONTEXT_RING.tooltip('40k', '1M'));
+    expect(ring).not.toHaveAttribute('title'); // no browser tooltip (design v3)
     expect(ring).toHaveAttribute('data-tone', 'calm');
     expect(ring.className).not.toMatch(/transition|animate/);
     expect(client.calls.some((c) => c.method === 'session.contextMap')).toBe(false);
@@ -62,11 +63,11 @@ describe('ticket 810: context ring', () => {
     expect(screen.queryByRole('dialog', { name: 'Context 40k/1M' })).toBeNull();
   });
 
-  it('steps aside once the header shows the percent', () => {
+  it('ticket 1259 (owner issue 8): the ring stays beside Attach whether or not the header is shown, calm or near full', () => {
     renderWithIdx(<Composer />, { state: chat('claude', 40_000, 1_000_000) });
-    expect(screen.queryByTestId('context-ring')).toBeNull();
+    expect(screen.getByTestId('context-ring')).toHaveAttribute('data-tone', 'calm');
     renderWithIdx(<Composer />, { state: chat('claude', 720_000, 1_000_000) });
-    expect(screen.queryByTestId('context-ring')).toBeNull();
+    expect(screen.getAllByTestId('context-ring').at(-1)).toHaveAttribute('data-tone', 'near');
   });
 
   it('turns amber only near the limit', () => {
@@ -85,8 +86,38 @@ describe('ticket 810: context ring', () => {
     expect(client.calls.some((c) => c.method === 'session.contextMap')).toBe(false);
   });
 
-  it('stays hidden until the CLI reports a window', () => {
-    renderWithIdx(<ContextRing sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1' }) }, messages: { s1: [] } } });
-    expect(screen.queryByTestId('context-ring')).toBeNull();
+  it('ticket 1259: with no reading yet the ring is empty and says so plainly; a CLI that never reports says that instead', async () => {
+    const { user } = renderWithIdx(<ContextRing sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) }, messages: { s1: [] } } });
+    const ring = screen.getByTestId('context-ring');
+    expect(ring).toHaveAttribute('data-tone', 'unknown');
+    expect(ring).toHaveAccessibleName(CONTEXT_RING.unknownLabel);
+    await user.click(ring);
+    expect(screen.getByTestId('context-ring-unknown')).toHaveTextContent(CONTEXT_RING.waiting('Claude'));
+    expect(screen.queryByRole('meter')).toBeNull();
+  });
+
+  it('ticket 1259: a CLI that never reports the window says so, never a made-up number', async () => {
+    const { user } = renderWithIdx(<ContextRing sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', kind: 'gemini' as 'claude' }) }, messages: { s1: [] } } });
+    await user.click(screen.getByTestId('context-ring'));
+    expect(screen.getByTestId('context-ring-unknown')).toHaveTextContent(CONTEXT_MAP.cli.gemini.note);
+    expect(screen.getByTestId('context-ring-panel')).not.toHaveTextContent('%');
+  });
+
+  it('ticket 1259: the popover lists what the chat itself shows: images sent and the last compaction', async () => {
+    const state = chat('claude', 40_000, 1_000_000);
+    state.messages.s1.unshift(
+      makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [{ type: 'text', text: 'see' }, { type: 'image', path: '/tmp/a.png' }, { type: 'image', path: '/tmp/b.png' }] }),
+      makeMessage({ id: 'n1', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'compact', title: 'Context compacted', preTokens: 75_800, postTokens: 13_300 }] }),
+    );
+    const { user } = renderWithIdx(<ContextRing sessionId="s1" />, { state, client: createFakeHost({ 'session.contextMap': () => claudeContextMap(captured(), 's1', 1) } as never) });
+    await user.click(screen.getByTestId('context-ring'));
+    const facts = screen.getByTestId('context-ring-facts');
+    expect(facts).toHaveTextContent(CONTEXT_RING.images(2));
+    expect(facts).toHaveTextContent(CONTEXT_RING.compacted('75.8k', '13.3k'));
+  });
+
+  it('ticket 1259: contextFacts says "not compacted yet" for a fresh chat and "compacting now" while it runs', () => {
+    expect(contextFacts([], false)).toEqual([CONTEXT_RING.neverCompacted]);
+    expect(contextFacts([], true)).toEqual([CONTEXT_RING.compacting]);
   });
 });

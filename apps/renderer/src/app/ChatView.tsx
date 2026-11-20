@@ -27,6 +27,7 @@ import { HomeHero } from '../home/HomeHero';
 
 import { NewChatHeading } from '../newchat/NewChatHeading';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
+import { RecentChats } from '../newchat/RecentChats';
 import { TicketStart } from '../newchat/TicketStart';
 import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
@@ -229,13 +230,14 @@ export function ChatView() {
           <NewChatHeading />
         </div>
       ) : null}
-      <div ref={composerSlot} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0')}>
+      <div ref={composerSlot} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}
       {/* ticket 705 O2: a draft (New chat, or a new chat in a project) suggests a matching recent chat; never in a chat. */}
       {centred && !sessionId && !termDraft && !agyDraft ? <TicketStart /> : null}
       {centred && !sessionId && !termDraft && !agyDraft ? <ChatSuggestions /> : null}
+      {centred && !sessionId && !termDraft && !agyDraft && !home ? <RecentChats /> : null}
       <DockFlip target={composerSlot} centred={centred} />
       <div data-testid="chat-below" aria-hidden={home ? undefined : true}
         className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0')} />

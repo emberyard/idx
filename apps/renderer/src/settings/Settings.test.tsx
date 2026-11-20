@@ -7,10 +7,10 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
-import { SettingsNav } from './SettingsNav';
-import { SettingsView } from './SettingsView';
+import { SettingsShell } from './SettingsView';
 
-const ui = <><SettingsNav /><SettingsView /></>;
+// ticket 1259: the whole Settings dialog (header with the way back, page list, page).
+const ui = <SettingsShell />;
 const openAdvanced = async (user: { click: (el: Element) => Promise<void> }, id = 'general') => {
   const toggle = document.querySelector(`[data-advanced-toggle="${id}"]`);
   if (toggle && toggle.getAttribute('aria-expanded') !== 'true') await user.click(toggle);

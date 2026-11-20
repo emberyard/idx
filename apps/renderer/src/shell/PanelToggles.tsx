@@ -2,6 +2,7 @@ import { keysFor, PANEL_MENU, TOP_BAR } from '#config';
 import { FileDiff, FolderTree, Globe, type LucideIcon, SquareTerminal } from 'lucide-react';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
+import { selectPanelOpen } from '../store/selectors';
 import { Button, IconButton, Tooltip } from '../ui';
 
 type ToggleTab = (typeof TOP_BAR.panelToggles)[number];
@@ -14,7 +15,7 @@ const KEY = { diff: 'panel.diff', files: 'panel.files', browser: 'panel.browser'
  */
 export function PanelToggles() {
   const actions = useActions();
-  const open = useIdx((s) => s.rightPanel.open);
+  const open = useIdx(selectPanelOpen);
   const tab = useIdx((s) => s.rightPanel.tab);
   const labelled = useWindowSize().width >= TOP_BAR.panelLabelsFrom;
   return (

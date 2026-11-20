@@ -127,7 +127,7 @@ try {
       const img = li.querySelector('img[data-image-chip]');
       const err = li.querySelector('[data-image-error]');
       return { loaded: !!img && img.complete && img.naturalWidth > 0, w: img?.naturalWidth ?? 0, h: img?.naturalHeight ?? 0, src: img ? decodeURIComponent(img.src) : null,
-        title: li.querySelector('button[aria-label^=Preview]')?.title ?? null, error: err ? { name: err.getAttribute('aria-label'), text: err.innerText } : null,
+        title: (() => { const b = li.querySelector('button[aria-label^=Preview]'); return b?.getAttribute('aria-description') || b?.getAttribute('title') || null; })(), error: err ? { name: err.getAttribute('aria-label'), text: err.innerText } : null,
         boxH: img ? Math.round(img.getBoundingClientRect().height) : 0, boxW: img ? Math.round(img.getBoundingClientRect().width) : 0 };
     });
   })()`);

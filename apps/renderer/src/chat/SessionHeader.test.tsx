@@ -129,7 +129,7 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
     const group = title.closest('.text-sm')!;
     expect(group).toHaveClass('flex-nowrap');
     expect(group).not.toHaveClass('flex-wrap');
-    expect(title.querySelector('.truncate')).not.toBeNull();
+    expect(title.querySelector('[data-kit="truncate"].line-clamp-1')).not.toBeNull();
   });
   it('IDX-1143: the CLI mark sits right after the title on the same line, and the title sizes to its text (a growing title box ran over the mark)', () => {
     renderWithIdx(<SessionHeader />, { state });
@@ -406,7 +406,7 @@ describe('IDX-1183 (R2A2): a long title ends in an ellipsis and carries its full
       renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, title: long, titleFull: long, status: 'needs_you' }) } } });
       const header = screen.getByRole('banner', { name: 'Chat' });
       const cell = within(header).getByRole('button', { name: /^Rename chat/ }).querySelector('[data-kit="truncate"]')!;
-      expect(cell).toHaveClass('truncate');
+      expect(cell).toHaveClass('line-clamp-1');
       expect(cell).toHaveAttribute('title', long);
       expect(within(header).getByTestId('chat-status-pill')).toHaveClass('shrink-0');
     } finally {

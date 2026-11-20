@@ -320,6 +320,74 @@ export function commandHeadline(d: CommandDescription, agent: string, heldTexts?
   return c.mixed(agent, counted.length, parts.join(', '));
 }
 
+const VALUE_FLAGS = ['--dir', '-C', '--filter', '-F', '--prefix', '--cwd', '-w', '--workspace'];
+const PLAIN_PUSH_FLAGS = ['-u', '--set-upstream'];
+
+/** The first word after the program name that is not a flag or a flag's value (`pnpm --dir apps/x test` -> `test`). */
+function subcommandOf(words: readonly string[]): { sub: string; rest: string[] } {
+  for (let i = 1; i < words.length; i++) {
+    const w = words[i]!;
+    if (VALUE_FLAGS.includes(w)) { i++; continue; }
+    if (isFlag(w)) continue;
+    return { sub: w, rest: words.slice(i + 1) };
+  }
+  return { sub: '', rest: [] };
+}
+
+/** One simple command in plain words, or null when IDX cannot name it without guessing (an unknown flag, a program it does not know). */
+function plainPhrase(raw: readonly string[]): string | null {
+  const P = APPROVAL_CARD.copy.plain;
+  const redirects = raw.filter((w) => w.startsWith('>')).map((w) => w.slice(1)).filter((r) => r !== '' && r !== '/dev/null');
+  const words = raw.filter((w) => !w.startsWith('>'));
+  const cmd = (words[0] ?? '').split('/').pop() ?? '';
+  if (redirects.length === 1 && STEP_TRIVIAL.includes(cmd)) return P.writeFile(redirects[0]!);
+  if (redirects.length > 0) return null;
+  const { sub, rest } = subcommandOf(words);
+  const flags = words.slice(1).filter(isFlag);
+  const operands = rest.filter((w) => !isFlag(w));
+  if (cmd === 'git') {
+    if (sub === 'push' && flags.every((f) => PLAIN_PUSH_FLAGS.includes(f))) return P.push(operands[0] ?? null);
+    if ((sub === 'pull' || sub === 'fetch') && flags.length === 0) return P.pull(operands[0] ?? null);
+    if (sub === 'commit' && flags.every((f) => ['-m', '-a', '-am'].includes(f))) return P.commit;
+    return null;
+  }
+  const bare = words.slice(1).filter((w) => !isFlag(w));
+  if (cmd === 'mkdir' && bare.length === 1 && flags.every((f) => f === '-p')) return P.makeFolder(bare[0]!);
+  if (cmd === 'touch' && words.length === 2 && !isFlag(words[1]!)) return P.touch(words[1]!);
+  if (['npm', 'pnpm', 'yarn', 'bun'].includes(cmd)) {
+    const script = sub === 'run' || sub === 'run-script' ? operands[0] ?? '' : sub;
+    if (script === 'test') return P.runTests;
+    if (script === 'build') return P.runBuild;
+    if (['install', 'i', 'add', 'ci'].includes(script)) return P.install;
+    if (/^[a-z][a-z0-9:_-]*$/.test(script) && script !== '' && (sub === 'run' || sub === 'run-script')) return P.runScript(script);
+    return null;
+  }
+  if ((cmd === 'curl' || cmd === 'wget') && flags.every((f) => ['-s', '-S', '-L', '-sS', '-sL', '-fsSL', '-O', '-o'].includes(f))) {
+    const url = words.find((w) => /^https?:\/\//.test(w));
+    try { return url ? P.download(new URL(url).hostname) : null; } catch { return null; }
+  }
+  return null;
+}
+
+/**
+ * Plain words for the whole command ("Claude wants to create the folder notes and write notes/today.md"), or null when any
+ * step cannot be named exactly: the count line then stays. Never softens risk: the chip and the hold rules read the tags, not this text.
+ */
+export function commandPlainSentence(d: CommandDescription, agent: string, heldTexts?: readonly string[]): string | null {
+  if (heldTexts && heldTexts.length > 0) return null;
+  const steps = d.counted;
+  if (steps.length === 0 || steps.length > 3 || d.danger) return null;
+  const parts: string[] = [];
+  for (const s of steps) {
+    const cmds = simpleCommands(s.text).filter((w) => !tagWords(w).trivial || w.some((x) => x.startsWith('>')));
+    if (cmds.length !== 1) return null;
+    const p = plainPhrase(cmds[0]!);
+    if (p === null) return null;
+    parts.push(p);
+  }
+  return APPROVAL_CARD.copy.plain.sentence(agent, parts);
+}
+
 /**
  * ticket 838: true when the line really pipes a download into a shell (`curl … | sh`, `bash <(curl …)`): read off the steps the shell
  * will run, never off text inside a quoted string, a here-doc body or a JSON payload sent to an API.
