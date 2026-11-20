@@ -15,6 +15,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { SEARCH } from '../../packages/protocol/src/config.ts';
 import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts, stallWatch } from './lib.mjs';
 
 const DIR = mkdtempSync(join(tmpdir(), 'idx-search-scratch-'));
@@ -163,7 +164,11 @@ try {
   const sw = `document.querySelector('[data-testid=search-index-switch]')`;
   await until('switch enabled', () => C.eval(`!!${sw} && !${sw}.disabled`), 8000);
   check('settings: "Index chat text for search" is on by default', await C.eval(`${sw}.checked`));
-  check('settings: it says how many messages are indexed', await C.eval(`/Ready\\. [\\d,]+ messages indexed\\./.test(document.body.innerText)`));
+  // IDX-1225 dropped the count from the line (plain words: just "Ready."); the count itself is asserted from search.status below and after Rebuild.
+  const readyLine = SEARCH.copy.ready(0);
+  check('settings: the index line says it is ready', await C.eval(`document.body.innerText.includes(${JSON.stringify(readyLine)})`), readyLine);
+  const stNow = await host.call('search.status', {});
+  check('settings: the index holds every message the backfill counted', stNow.state === 'ready' && stNow.indexed === stNow.total && stNow.indexed >= 130, stNow);
   await C.shot(join(OUT, 'settings-data-on-1440.png'));
   // Rebuild left Data for Diagnostics ▸ Rebuild indexes (one Rebuild button runs search.rebuild).
   await C.eval(`window.__idxTest.actions.openSettings('diagnostics')`);
