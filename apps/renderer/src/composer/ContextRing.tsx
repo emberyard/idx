@@ -73,12 +73,12 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
         aria-label={tip}
         onClick={() => setOpen(!open)}
         className={cn(
-          'inline-flex size-control-sm shrink-0 items-center justify-center rounded-full hover:bg-overlay-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'inline-flex h-control min-w-control shrink-0 items-center justify-center gap-1 rounded-full px-1.5 hover:bg-overlay-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           full ? 'text-danger' : near ? 'text-attn' : 'text-muted-foreground hover:text-foreground',
         )}
       >
         <svg viewBox="0 0 20 20" className="size-icon" aria-hidden>
-          <circle cx="10" cy="10" r="7" fill="none" stroke="var(--idx-border)" strokeWidth="2" strokeDasharray={known ? undefined : '2 2.4'} />
+          <circle cx="10" cy="10" r="7" fill="none" stroke="var(--idx-border)" strokeWidth="2" />
           {known ? (
             <circle
               cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="2" pathLength={100}
@@ -86,6 +86,8 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
             />
           ) : null}
         </svg>
+        {/* ticket 1259: the ring is never a bare glyph: with a reading it carries its number; without one the popover says why. */}
+        {known ? <span data-context-pct className="type-meta tabular-nums">{CONTEXT_RING.pct(Math.round(pct))}</span> : <span data-context-word className="type-meta">{CONTEXT_RING.word}</span>}
       </button>
       </Tooltip>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top" align="start">

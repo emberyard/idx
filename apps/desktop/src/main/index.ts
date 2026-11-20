@@ -51,6 +51,7 @@ import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostComma
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { pathInfo } from './shell/path-info';
 import { readMarkdown } from './shell/read-markdown';
+import { fileThumbnail } from './shell/file-thumbnail';
 import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, saveTextFile, revealInFinder, saveClipboardImageTo, screenshotFolder, prepareAttachmentsIn } from './shell/electron';
 import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
@@ -850,6 +851,7 @@ async function main(): Promise<void> {
       openInEditor: openPathInEditor,
       pathInfo,
       readMarkdown,
+      fileThumbnail: (abs) => fileThumbnail(abs, async () => previewRoots),
       listEditors: listInstalledEditors,
       openRuntimeLicences,
       resetSavedKeys: () => secretsProvider.reset(),

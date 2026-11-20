@@ -10,7 +10,7 @@ import { placeOf, sessionLabel } from '../store/selectors';
 import { Row } from '../ui';
 
 /**
- * ticket 1259 (design v3, New chat): under the box, up to four recent chats (title, then project and age on the right), so the page is
+ * ticket 1259 (design v3, New chat): under the box, up to five recent chats (title, then project and age on the right), so the page is
  * useful and not an empty field. It steps aside while the person types: the matching-chat suggestions take that place.
  */
 export function RecentChats() {
@@ -36,9 +36,9 @@ export function RecentChats() {
           return (
             <li key={x.id}>
               <Row variant="list" size="md" title={title} leading={<MessageSquare aria-hidden />}
-                meta={<span className="flex items-center gap-2"><span className="max-w-48 truncate">{place}</span><span aria-hidden>·</span><span>{age}</span></span>}
+                meta={<span className="flex items-center gap-2 text-subtle-foreground"><span className="max-w-48 truncate">{place}</span><span aria-hidden>·</span><span>{age}</span></span>}
                 onClick={() => { void actions.openChat(x.projectId, x.id); }}
-                controlProps={{ 'aria-label': PROJECTS_PAGE.recentOpen(title, place, age), 'data-recent-chat': x.id }} />
+                controlProps={{ 'aria-label': PROJECTS_PAGE.recentOpen(title, place, age), 'data-recent-chat': x.id, className: 'min-h-9' }} />
             </li>
           );
         })}
