@@ -118,6 +118,7 @@ function doneLine(session: Session, r: ChatResult | undefined, failed: boolean):
  * (with how recently it moved) and Done today (the answer's own first sentence, files changed, unread dot). Rows never jump on a tap.
  * Projects moved to their own tab. The Mac's state is on top; nothing claims "nothing needs you" until the Mac said so.
  */
+/** On a tablet or a computer the chat open beside the list is marked; its card shrinks to a quiet row (the decision lives in the open chat). */
 export function Home() {
   const projects = usePhone((s) => s.projects);
   const sessions = usePhone((s) => s.sessions);
@@ -193,7 +194,7 @@ export function Home() {
         <>
           {inbox.needsYou.length > 0 ? (
             <Section title={W.needs.heading(load.count)} action={allowAll} tone="needs">
-              <div className={`cards${needs.length === 1 ? ' cards-solo' : ''}`} data-testid="needs-you" aria-label={PHONE_WORDS.groups.needs}>{needs.map((r) => <NeedsCard key={r.session.id} row={r} now={now} current={r.session.id === openId} result={results.get(r.session.id)} />)}</div>
+              <div className={`cards${needs.length === 1 ? ' cards-solo' : ''}`} data-testid="needs-you" aria-label={PHONE_WORDS.groups.needs}>{needs.map((r) => <NeedsCard key={r.session.id} row={r} now={now} quiet={r.session.id === openId} current={r.session.id === openId} result={results.get(r.session.id)} />)}</div>
             </Section>
           ) : inbox.running.length > 0 ? null : load.count === 0 && (known || fromCache || state === 'offline') ? (
             <EmptyAction style={split ? { width: '100%' } : { alignItems: 'center', textAlign: 'center', justifyContent: 'center', minHeight: '40vh', width: '100%' }}>

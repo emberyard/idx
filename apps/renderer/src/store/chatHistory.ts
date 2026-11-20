@@ -42,15 +42,19 @@ export function historyFromSaved(raw: unknown, max: number = CHAT_HISTORY.max): 
   const r = raw as Record<string, unknown>;
   if (!Array.isArray(r.places)) return EMPTY_CHAT_HISTORY;
   const places: HistoryPlace[] = [];
-  for (const p of r.places) {
+  const savedIndex = typeof r.index === 'number' && Number.isInteger(r.index) ? r.index : null;
+  let keptBefore = 0;
+  for (let i = 0; i < r.places.length; i++) {
+    const p = r.places[i];
     if (!p || typeof p !== 'object') continue;
     const o = p as Record<string, unknown>;
     if (typeof o.projectId !== 'string' || o.projectId === '') continue;
+    if (savedIndex !== null && i < savedIndex) keptBefore += 1;
     places.push({ projectId: o.projectId, sessionId: typeof o.sessionId === 'string' && o.sessionId !== '' ? o.sessionId : null });
   }
   const cut = places.slice(-max);
   if (cut.length === 0) return EMPTY_CHAT_HISTORY;
-  const at = typeof r.index === 'number' && Number.isInteger(r.index) ? r.index - (places.length - cut.length) : cut.length - 1;
+  const at = savedIndex !== null ? keptBefore - (places.length - cut.length) : cut.length - 1;
   return { places: cut, index: Math.min(Math.max(at, 0), cut.length - 1) };
 }
 
@@ -79,7 +83,7 @@ export function currentPlace(s: Pick<IdxState, 'view' | 'activeProjectId' | 'act
 
 export function recordPlace(h: ChatHistory, place: HistoryPlace, max: number = CHAT_HISTORY.max): ChatHistory {
   const at = h.places[h.index];
-  if (at && at.sessionId === null && place.sessionId !== null && at.projectId === place.projectId && h.index === h.places.length - 1) {
+  if (at && at.sessionId === null && place.sessionId !== null && at.projectId === place.projectId) {
     return pushPlace({ places: h.places.slice(0, h.index), index: h.index - 1 }, place, max);
   }
   return pushPlace(h, place, max);

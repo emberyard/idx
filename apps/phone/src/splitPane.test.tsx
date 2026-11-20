@@ -17,12 +17,11 @@ const session = (id: string, over: Partial<Session> = {}): Session => ({
 } as Session);
 const conn = { call: vi.fn(async () => ({})), retryNow: vi.fn() } as unknown as Connection;
 const withConn = (ui: React.ReactElement) => render(<ConnContext.Provider value={conn}>{ui}</ConnContext.Provider>);
-const wide = (on: boolean) => {
-  window.matchMedia = ((q: string) => ({ matches: on && q.includes('min-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
-};
+// The split follows the window width (IDX-1219's tablet rule, 768 px). test-setup puts jsdom at a phone's 390.
+const wide = (on: boolean) => { Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: on ? 1024 : 390 }); };
 
 beforeEach(() => { wide(true); });
-afterEach(() => { cleanup(); window.location.hash = ''; usePhone.setState({ conn: 'connecting', chats: {}, waiting: {} }); });
+afterEach(() => { cleanup(); wide(false); window.location.hash = ''; usePhone.setState({ conn: 'connecting', chats: {}, waiting: {} }); });
 
 describe('the right pane before a chat is chosen', () => {
   it('offers the oldest chat that waits on you', () => {

@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGE_LABELS, COMPACT_TIME, DAY_MS, UNITS, USAGE_ACTIVITY } from '#config';
+import { ACCOUNTS, AGE_LABELS, COMPACT_TIME, DAY_MS, UNITS, USAGE_ACTIVITY, USAGE_SAMPLES } from '#config';
 import { capabilitiesOf } from '../accounts/capabilities';
 import { chatReach } from '../accounts/limit';
 import type { AccountUsage, Message, Profile, Session } from '../host/rpc';
@@ -33,7 +33,7 @@ export function accountState(a: StripAccount): LimitState {
 }
 
 export type CardKind = 'plan' | 'metered' | 'failed' | 'unread';
-export interface LimitCard { account: StripAccount; profile: Profile | undefined; kind: CardKind; state: LimitState; headline: number | undefined; failure: string | undefined }
+export interface LimitCard { account: StripAccount; profile: Profile | undefined; kind: CardKind; state: LimitState; headline: number | undefined; /** The plain cause of a failed check, from `USAGE_SAMPLES.copy.failure`; the raw message never reaches the card. */ failure: string | undefined }
 
 /** Plan accounts with figures, accounts whose check failed, and pay-per-token accounts get a card. Everything else is a muted line or nothing. */
 export function limitCards(accounts: readonly StripAccount[], profiles: readonly Profile[]): { cards: LimitCard[]; noLimit: StripAccount[]; unread: StripAccount[] } {
@@ -45,7 +45,7 @@ export function limitCards(accounts: readonly StripAccount[], profiles: readonly
     const base = { account: a, profile, state: accountState(a), headline: (tightestWindow(a) ?? headlineWindow(a))?.percent };
     if (a.planWindows || caps?.usageStyle === 'plan-windows') {
       if (a.reported) cards.push({ ...base, kind: 'plan', failure: undefined });
-      else if (a.check?.ok === false) cards.push({ ...base, kind: 'failed', failure: a.check.failure?.message ?? 'the check failed' });
+      else if (a.check?.ok === false) cards.push({ ...base, kind: 'failed', failure: USAGE_SAMPLES.copy.failure[a.check.failure?.kind ?? ''] ?? USAGE_SAMPLES.copy.failure.failed });
       else unread.push(a);
     } else if (caps?.usageStyle === 'tokens-cost' && caps.billing === 'per-token') cards.push({ ...base, kind: 'metered', failure: undefined });
     else noLimit.push(a);

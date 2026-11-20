@@ -152,8 +152,12 @@ export const PHONE_WEB = {
       dismiss: 'Dismiss',
       changeAnswer: 'Change answer',
       why: 'Why',
+      /** When it was asked, and which Mac. One fact, not a second clock. */
+      context: (asked: string, mac: string): string => `Asked ${asked} · ${mac}`,
+      alwaysChat: 'Always allow in this chat',
     },
     composer: {
+      replyInstead: 'Reply instead…',
       send: 'Send',
       stop: 'Stop',
       offline: 'Your Mac is not reachable. A message you send waits here until it is back.',
@@ -172,7 +176,6 @@ export const PHONE_WEB = {
     /** IDX-1256: the right pane on a tablet or a computer before a chat is chosen. */
     split: {
       pickChat: 'Choose a chat',
-      pickChatHint: 'Open one from the list, or start a new one.',
       pickProject: 'Choose a project',
       pickProjectHint: 'Its chats open here.',
       openOldest: 'Open the oldest',

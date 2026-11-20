@@ -5,6 +5,7 @@ import { RENDERER } from '#config';
 import { size } from '@idx/tokens';
 import { CircleAlert, MoreHorizontal, TriangleAlert, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
 import { uid } from '../lib/uid';
@@ -147,13 +148,26 @@ function useClearOfComposer(ref: React.RefObject<HTMLElement | null>, count: num
   return max;
 }
 
+/** The sidebar's passive tip slot (`data-hint-slot`), looked up again whenever the toast list changes; null with the sidebar hidden. */
+function useHintSlot(count: number): HTMLElement | null {
+  const [slot, set] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => { set(document.querySelector<HTMLElement>('[data-hint-slot]')); }, [count]);
+  return slot;
+}
+
 export function ToastViewport() {
   // Outside IdxProvider (the crash notice) there is no open chat, so every toast shows. Inside, a toast stays with its chat.
   const scope = useToastSession();
   const items = useToasts((s) => s.items).filter((t) => !scope.present || t.sessionId === undefined || t.sessionId === scope.id);
   const dismiss = useToasts((s) => s.dismiss);
   const hold = useToasts((s) => s.hold);
-  const aboveComposer = useAboveComposer(items.some((t) => t.placement === 'bottom'));
+  // A shortcut tip (a one-line bottom toast) is passive: it sits in the sidebar's footer slot, in the flow, and never floats over the composer or the chat.
+  // With the sidebar hidden there is no slot and the tip is simply not drawn; it still counts and expires.
+  const hintSlot = useHintSlot(items.length);
+  const isTip = (t: ToastItem): boolean => t.placement === 'bottom' && Boolean(t.line);
+  const tips = items.filter(isTip);
+  const bottomItems = items.filter((t) => t.placement === 'bottom' && !isTip(t));
+  const aboveComposer = useAboveComposer(bottomItems.length > 0);
   // A native browser page draws over any HTML: while one is on screen, toasts sit just left of it.
   const nativeLeft = useOverlayStore((s) => s.nativeLeft);
   const topRef = useRef<HTMLDivElement>(null);
@@ -178,8 +192,9 @@ export function ToastViewport() {
         // ticket 617: above the composer even while a native browser page is open (the composer sits left of it), so a tip never covers it.
         // ticket 631: and never under the native page itself (it draws over any HTML): `right` is clamped to the page's left edge.
         style={aboveComposer ? { bottom: `calc(${aboveComposer.bottom}px + var(--spacing) * 2)`, right: tipRight(aboveComposer.right, nativeLeft), maxWidth: aboveComposer.width > 0 ? aboveComposer.width : undefined } : style}>
-        {view(items.filter((t) => t.placement === 'bottom'))}
+        {view(bottomItems)}
       </div>
+      {hintSlot ? createPortal(tips.map((t) => <ToastCard key={t.id} t={t} onDismiss={dismiss} onHold={hold} inline />), hintSlot) : null}
     </>
   );
 }
@@ -191,7 +206,7 @@ function ToastMark({ tone }: { tone: NonNullable<ToastInput['tone']> }) {
   return null;
 }
 
-function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: string) => void; onHold: (id: string, on: boolean) => void }) {
+function ToastCard({ t, onDismiss, onHold, inline = false }: { t: ToastItem; onDismiss: (id: string) => void; onHold: (id: string, on: boolean) => void; inline?: boolean }) {
   const tone = t.tone ?? 'neutral';
   const lead = toastLead(tone, t.title);
   const single = Boolean(t.line) || (!t.description && !t.action && !t.secondaryAction);
@@ -199,11 +214,12 @@ function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: str
     <div role={tone === 'error' ? 'alert' : 'status'} data-kit="toast" data-variant={tone === 'error' ? 'error' : t.undo ? 'undo' : 'info'} data-closing={t.leaving || undefined}
       onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDismiss(t.id); } }}
-      className={cn('pointer-events-auto flex animate-toast-in rounded-lg border border-border bg-card shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out', single ? 'items-center gap-2 px-3 py-1.5' : 'items-start gap-2.5 p-3')}>
+      data-inline={inline || undefined}
+      className={cn('pointer-events-auto flex rounded-lg border border-border bg-card', inline ? 'mb-1' : 'animate-toast-in shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out', single ? 'items-center gap-2 px-3 py-1.5' : 'items-start gap-2.5 p-3')}>
       {/* Neutral and success stay as words. Needs you keeps its triangle. A warning keeps an ink triangle. An error keeps the alert. */}
       {!t.line ? <ToastMark tone={tone} /> : null}
-      <div className={cn('min-w-0 flex-1', t.line && 'truncate')}>
-        <p className={cn('text-sm', t.line && 'truncate')}>{lead ? <span className="sr-only">{lead}</span> : null}{t.title}</p>
+      <div className={cn('min-w-0 flex-1', t.line && !inline && 'truncate')}>
+        <p className={cn(inline ? 'text-xs' : 'text-sm', t.line && !inline && 'truncate')}>{lead ? <span className="sr-only">{lead}</span> : null}{t.title}</p>
         {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
         {t.action || t.secondaryAction ? (
           // ticket 631: the actions wrap in a narrow card instead of running past its edge (a clipped "Turn off all hints").

@@ -41,7 +41,7 @@ export function SplitEmpty() {
       <div className="split-empty-body">
         <span className="split-empty-mark" aria-hidden><Icon name={projects ? 'folder' : 'inbox'} /></span>
         <h1>{projects ? S.pickProject : oldest ? PHONE_WEB.copy.glance(load.rows.length, 0) : anyChats || !online ? S.pickChat : PHONE_REMOTE.app.nothingNeedsYou}</h1>
-        <p>{projects ? S.pickProjectHint : S.pickChatHint}</p>
+        <p data-testid="tablet-pick">{projects ? S.pickProjectHint : PHONE_WORDS.tablet.pick}</p>
         <div className="split-empty-actions">
           {!projects && oldest ? <Button variant="primary" data-testid="open-oldest" onClick={() => go({ name: 'chat', id: oldest.session.id })}>{S.openOldest}</Button> : null}
           {projects ? null : <ButtonLink variant={oldest ? 'secondary' : 'primary'} href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="split-new-chat">{PHONE_WEB.copy.newChat}</ButtonLink>}

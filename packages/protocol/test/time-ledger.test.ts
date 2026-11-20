@@ -31,9 +31,19 @@ describe('time ledger arithmetic (IDX-732)', () => {
     ];
     const s = summarizeSpans(rows, { from: DAY0, to: DAY0 + 48 * H, now: DAY0 + 48 * H, since: DAY0, enabled: true });
     expect(TimeSummary.safeParse(s).success).toBe(true);
-    expect(s.totals).toMatchObject({ focus: 2 * H, agent: 2 * H, agentWall: 1.5 * H, agentOutput: H, wait: 12 * M, waits: 2, medianWaitMs: 6 * M, review: 5 * M });
+    expect(s.totals).toMatchObject({ focus: 2 * H, agent: 2 * H, agentWall: 1.5 * H, agentOutput: H, wait: 12 * M, waitWall: 12 * M, waits: 2, medianWaitMs: 6 * M, review: 5 * M });
     expect(s.days.map((d) => [d.day, d.focus])).toEqual([['2026-10-30', H], ['2026-10-31', H]]);
     expect(s.days[0]!.lanes.agents).toEqual([[DAY0 + 10 * H, DAY0 + 11 * H + 30 * M]]);
+    const overlap = summarizeSpans([
+      span('wait', DAY0 + 12 * H, DAY0 + 12 * H + 10 * M, { sessionId: 's1' }),
+      span('wait', DAY0 + 12 * H, DAY0 + 12 * H + 10 * M, { sessionId: 's2' }),
+      span('agent', DAY0 + 12 * H, DAY0 + 12 * H + 4 * M),
+    ], { from: DAY0, to: DAY0 + 24 * H, now: DAY0 + 24 * H, since: DAY0, enabled: true });
+    // Chats waiting at the same time count once. The sum would be longer than the agents worked; the wall time is not.
+    expect(overlap.totals.wait).toBe(20 * M);
+    expect(overlap.totals.waitWall).toBe(10 * M);
+    expect(overlap.totals.waitWall).toBeLessThanOrEqual(overlap.totals.agent + 10 * M);
+    expect(overlap.totals.waitWall).toBeLessThan(overlap.totals.wait);
     expect(s.sessions.map((r) => r.sessionId).sort()).toEqual(['s1', 's2']);
     expect(s.tickets).toEqual([expect.objectContaining({ ticketKey: 'IDX-1', focus: 2 * H })]);
     expect(s.clis.find((c) => c.cli === 'gemini')).toMatchObject({ agent: H });

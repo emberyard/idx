@@ -24,9 +24,9 @@ describe('direction: token keys', () => {
     for (const t of Object.values(titles)) expect(['400', '500', '600']).toContain(t.weight);
     expect(Object.keys(ios.weight)).toContain('semibold');
   });
-  it('a card title is 14/500', () => {
-    expect(text[titles.card.text]).toEqual(['14px', '20px']);
-    expect(titles.card.weight).toBe('500');
+  it('a card title is 17/600 (IDX-1259; was 14/500)', () => {
+    expect(text[titles.card.text]).toEqual(['17px', '24px']);
+    expect(titles.card.weight).toBe('600');
   });
   it('the kit has no coloured-rail card and no tinted primary badge', () => {
     expect(KIT.Card.variants).toEqual(['plain', 'raised']);

@@ -205,6 +205,14 @@
         "apps/mobile/src/",
         "packages/protocol/src/"
       ]
+    },
+    {
+      "test": "packages/tokens/test/usageContrast.test.ts",
+      "scans": [
+        "apps/renderer/src/",
+        "apps/phone/src/",
+        "apps/mobile/src/"
+      ]
     }
   ],
   "notGuards": {

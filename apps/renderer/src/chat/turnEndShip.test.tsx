@@ -1,5 +1,5 @@
 import { REVIEW } from '@idx/protocol/config-review';
-import { SNAPSHOTS } from '#config';
+import { CHANGED_FILES, SNAPSHOTS } from '#config';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,12 +31,22 @@ const ship = async (): Promise<HTMLElement> => screen.findByTestId('turn-end-shi
 const calls = (c: FakeHost, m: string): unknown[] => c.calls.filter((x) => x.method === m).map((x) => x.params);
 
 describe('turn-end card: every state (spec 2)', () => {
+  it('one file: the reply total is in the header once, and the row repeats no second number', () => {
+    mount({}, { files: [{ path: '/proj/src/sort.py', add: 12, del: 3 }] });
+    const card = screen.getByTestId('turn-end-card');
+    expect(card.textContent!.split(CHANGED_FILES.thisTurn).length - 1).toBe(1);
+    expect(card.querySelectorAll('[data-testid="diff-counts"]')).toHaveLength(1);
+    expect(card.querySelector('[data-changed-file] [data-testid="diff-counts"]')).toBeNull();
+  });
   it('changed: "3 files changed +a −b", rows, Review rightmost with Undo left of it, "Uncommitted on <branch>" and [Commit…]', async () => {
     mount();
     const card = screen.getByTestId('turn-end-card');
     expect(screen.getByTestId('turn-end-head')).toHaveTextContent('3 files changed');
     expect(card).toHaveTextContent('+26');
     expect(card).toHaveTextContent('−3');
+    // "this reply" is printed once, in the header; the rows carry plain counts under it.
+    expect(card.textContent!.split(CHANGED_FILES.thisTurn).length - 1).toBe(1);
+    expect(card.querySelectorAll('[data-changed-file] [data-testid="diff-counts"]')).toHaveLength(3);
     expect(card.querySelectorAll('[data-changed-file]')).toHaveLength(3);
     const row = await ship();
     expect(card).toHaveAttribute('data-state', 'changed');
