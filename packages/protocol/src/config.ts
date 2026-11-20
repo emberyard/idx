@@ -11942,29 +11942,40 @@ export const APPROVALS = {
  * `legacy` maps the stored values of older builds (Normal / Wide / Full): Normal was the untouched default and Medium's look,
  * so it becomes Auto (identical below 1550 px); Wide and Full keep their meaning.
  */
-export const CHAT_WIDTH_IDS = ['auto', 'narrow', 'medium', 'wide', 'full'] as const;
+/**
+ * IDX-1259 (owner issue 11): three widths and Auto. Standard is the reading column (760 to 880, prose about 85 characters, code and tables to
+ * 1100). Wide lets prose run to 1040 px and code, tables and diffs to 1400. Full fills the chat area less 32 px each side. Auto is Wide on a
+ * window at least `autoWideFrom` px wide and Standard below. The message box always matches the column.
+ */
+export const CHAT_WIDTH_IDS = ['auto', 'standard', 'wide', 'full'] as const;
 export type ChatWidthId = (typeof CHAT_WIDTH_IDS)[number];
 export const CHAT_WIDTH = {
   default: 'auto' as ChatWidthId,
   /** The order the shortcut cycles through. */
-  cycle: ['auto', 'narrow', 'medium', 'wide', 'full'] as readonly ChatWidthId[],
-  labels: { auto: 'Auto', narrow: 'Narrow', medium: 'Medium', wide: 'Wide', full: 'Full' } as Readonly<Record<ChatWidthId, string>>,
+  cycle: ['auto', 'standard', 'wide', 'full'] as readonly ChatWidthId[],
+  labels: { auto: 'Auto', standard: 'Standard', wide: 'Wide', full: 'Full' } as Readonly<Record<ChatWidthId, string>>,
   hints: {
-    auto: 'Follows the window: wider on a big screen, never too long to read',
-    narrow: 'A fixed, narrow column',
-    medium: 'A comfortable column that grows a little with the window',
-    wide: 'A wide column',
-    full: 'The whole width of the chat',
+    auto: 'Wide on a big window, Standard on a laptop',
+    standard: 'A reading column; lines stay short',
+    wide: 'Longer lines; code and tables get more room',
+    full: 'The whole chat area',
   } as Readonly<Record<ChatWidthId, string>>,
-  /** Stored by older builds: `normal` was the default, with Medium's look. */
-  legacy: { normal: 'auto' } as Readonly<Record<string, ChatWidthId>>,
+  /** Stored by older builds: `normal` was the default; Narrow and Medium are now Standard. */
+  legacy: { normal: 'auto', narrow: 'standard', medium: 'standard' } as Readonly<Record<string, ChatWidthId>>,
+  /** Auto is Wide from this window width (real px) up. */
+  autoWideFrom: 1600,
+  /** Wide: the longest line of prose and the widest code block, table or diff (CSS px). */
+  wideProse: 1040,
+  wideBlock: 1400,
+  /** Full: the space kept each side of the chat area (CSS px). */
+  fullMargin: 32,
   /** The most characters a line of answer text may reach in Auto (the new look at the 1800 px cap measures about 267); live:display checks it. */
   autoMaxLineChars: 280,
   /** IDX-406: Reset in Settings puts the width back to `default`. */
   resetLabel: 'Reset',
   copy: {
     section: 'Chat width',
-    settingsHint: 'How much of the window the chat uses. Auto follows the window. Narrow, Medium, Wide and Full pin it.',
+    settingsHint: 'How much of the window the chat uses. Auto is Wide on a big window and Standard on a laptop.',
     menu: 'Chat width',
     thisWindow: 'Only this window',
     thisProject: 'Remember for this project',

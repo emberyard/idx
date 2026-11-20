@@ -601,20 +601,22 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
      inside its own box. Room = column width minus the prose's left offset minus a margin; pure CSS, no measuring. */
   /* ticket 801: a wide table or code block scrolls inside this box. width max-content (and a cap wider than the prose) made the prose's
      scroll width the table's, so the answer pushed the column at 1440. The box is the prose's width; the table scrolls inside it. */
-  /* Design v3 / owner issue 11: a code block or table starts at the prose's left edge, is at least the column wide, and grows to the right only as far as
-     its content needs, up to the breakout edge: half the way from the column to `chat-wide-block` (1100) on each side, or the chat column less its
-     gutters. Past that it scrolls inside its own box. `cqw` is the chat column (`@container` in ChatView), which already excludes a docked right panel. */
+  /* IDX-1259: a code block, table or diff that needs more room than the column grows the same amount each side of the column's centre, up to
+     the chat width's block cap (`--chat-block`: 1100 Standard, 1400 Wide, the chat area in Full) or the chat column less its gutters. The shift
+     is measured (`useWideBlockCentre` sets `--wide-shift`); a block that fits keeps the prose's left edge. Past the cap it scrolls in its box.
+     `cqw` is the chat column (`@container` in ChatView), which already excludes a docked right panel. */
   & > [data-wide-block] {
-    --wide-w: max(100%, min(var(--idx-size-chat-wide-block), 100cqw - 2 * var(--idx-size-gutter)));
+    --wide-w: max(100%, min(var(--chat-block, var(--idx-size-chat-wide-block)), 100cqw - 2 * var(--idx-size-gutter)));
     width: fit-content;
     min-width: 100%;
-    max-width: calc(100% + (var(--wide-w) - 100%) / 2);
+    max-width: var(--wide-w);
+    margin-left: calc(-1 * var(--wide-shift, 0px));
   }
   /* A table is only as wide as its content (it may be narrower than the column). */
   & > [data-table] { width: fit-content; }
   & > [data-table][data-wide-block] { min-width: 0; }
   /* ticket 926: sentences stop at a readable line; code, tables and cards keep the whole reading column. */
-  & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: min(var(--idx-size-prose-measure), var(--chat-measure)); }
+  & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: min(var(--chat-prose, var(--idx-size-prose-measure)), var(--chat-measure)); }
   /* ticket 1173: answers read at `read` (15/24) at every width, the size of the message box. Headings step down h1 20 > h2 17 > h3 15 (semibold) > h4 15 (medium),
      all below the 22 page title, so a heading is a heading and not body text with a heavier weight. Sizes come from the `md-*` type roles in packages/tokens. */
   & h1 { font-size: var(--idx-text-md-h1); line-height: var(--idx-leading-md-h1); font-weight: 600; }

@@ -85,7 +85,7 @@ describe('Settings', () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
     await user.click(screen.getByRole('button', { name: `${CHAT_WIDTH.copy.section}: Auto` }));
-    expect(screen.getAllByRole('menuitemcheckbox').map((t) => t.textContent)).toEqual(['Auto', 'Narrow', 'Medium', 'Wide', 'Full']);
+    expect(screen.getAllByRole('menuitemcheckbox').map((t) => t.textContent)).toEqual(['Auto', 'Standard', 'Wide', 'Full']);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Wide' }));
     expect(usePrefs.getState().chatWidth).toBe('wide');
   });

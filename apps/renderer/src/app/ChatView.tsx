@@ -12,7 +12,7 @@ import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdo
 import { runLastShell } from '../chat/RunShell';
 import { copySessionMarkdown, useSessionCopyPrefs } from '../chat/copySession';
 import { useShortcuts } from '../keys/shortcuts';
-import { cycleChatWidth, useReadingWidth } from '../lib/readingWidth';
+import { cycleChatWidth, useChatWidthFrame, useReadingWidth } from '../lib/readingWidth';
 import { cycleChatDetailLevel, setAllFolds } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { copyText } from '../lib/clipboard';
@@ -62,6 +62,7 @@ export function ChatView() {
   const actions = useActions();
   const scroller = useRef<HTMLDivElement>(null);
   const chatRoot = useRef<HTMLDivElement>(null);
+  const widthFrame = useChatWidthFrame();
   // ticket 697: a two-finger sideways swipe on the chat area goes Back / Forward (the same trail as ⌘[ / ⌘]).
   useSwipeHistory(chatRoot);
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
@@ -192,7 +193,7 @@ export function ChatView() {
   }
   return (
     // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
-    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={(home || (centred && !sessionId)) || undefined} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
+    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={(home || (centred && !sessionId)) || undefined} data-chat-width={widthFrame.drawn} style={widthFrame.style} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
       onDragEnter={(e) => { if (hasFiles(e)) setDragDepth((d) => d + 1); }}
       onDragLeave={(e) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)); }}
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}

@@ -320,7 +320,7 @@ describe('ticket 231: chat width control', () => {
     expect(btn).toHaveAttribute('data-width', 'auto');
     await user.click(btn);
     const menu = screen.getByRole('menu', { name: 'Chat width' });
-    expect(within(menu).getAllByRole('menuitemcheckbox').slice(0, 5).map((i) => /^(Auto|Narrow|Medium|Wide|Full)/.exec(i.textContent ?? '')?.[0])).toEqual(['Auto', 'Narrow', 'Medium', 'Wide', 'Full']);
+    expect(within(menu).getAllByRole('menuitemcheckbox').slice(0, 4).map((i) => /^(Auto|Standard|Wide|Full)/.exec(i.textContent ?? '')?.[0])).toEqual(['Auto', 'Standard', 'Wide', 'Full']);
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: /^Full/ }));
     expect(usePrefs.getState().chatWidthByProject).toEqual({ p1: 'full' });
     expect(usePrefs.getState().chatWidth).toBe('auto');
@@ -334,8 +334,8 @@ describe('ticket 231: chat width control', () => {
     await user.click(within(screen.getByRole('menu', { name: 'Chat width' })).getByRole('menuitemcheckbox', { name: /Only this window/ }));
     expect(Object.values(usePrefs.getState().chatWidthByWindow)).toEqual(['auto']);
     await user.click(screen.getByTestId('chat-width-button'));
-    await user.click(within(screen.getByRole('menu', { name: 'Chat width' })).getByRole('menuitemcheckbox', { name: /^Narrow/ }));
-    expect(Object.values(usePrefs.getState().chatWidthByWindow)).toEqual(['narrow']);
+    await user.click(within(screen.getByRole('menu', { name: 'Chat width' })).getByRole('menuitemcheckbox', { name: /^Standard/ }));
+    expect(Object.values(usePrefs.getState().chatWidthByWindow)).toEqual(['standard']);
     expect(usePrefs.getState().chatWidthByProject).toEqual({});
     await user.click(screen.getByTestId('chat-width-button'));
     await user.click(within(screen.getByRole('menu', { name: 'Chat width' })).getByRole('menuitem', { name: /Use the Settings default/ }));

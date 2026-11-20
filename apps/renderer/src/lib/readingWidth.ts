@@ -1,24 +1,68 @@
 import { CHAT_WIDTH, LAYOUT, type ChatWidthId } from '#config';
+import { size } from '@idx/tokens';
 import { autoSize, scaleOf } from '../display/displayScale';
 import { preload } from '../host/preload';
 import { readingColumnPx } from './readingFrame';
 import { useIdx } from '../store/context';
 import { type ChatWidth, usePrefs } from '../theme/prefs';
 import { toast } from '../ui/Toast';
+import { useEffect, useState } from 'react';
 
 /**
- * Reading-column max width per chat width (ticket 231, see `CHAT_WIDTH` in config). The chat column is the `@container`; the
- * transcript, the composer, the limit banner and the new-chat hero share this class so their edges line up, and the blocks
- * inside (tool steps, tables, code) fill that column.
- * - `auto`    the reading column that grows with the window, 760 to 880 px (`READING_FRAME`, `readingFrame.ts`), or the whole column when that is narrower
- * - `narrow`  `chat` (736 px)
- * - `medium`  what Normal was: 62% of the column, 736 to 960 px
- * - `wide`    `chat-wide` (1152 px)
- * - `full`    the whole column
+ * Reading-column max width per chat width (ticket 231, IDX-1259). The chat column is the `@container`; the transcript, the composer, the
+ * limit banner and the new-chat hero share this one class so their edges line up. What differs per width is the CSS variables the chat
+ * column carries (`chatWidthVars`): the column (`--chat-measure`), the longest prose line (`--chat-prose`) and the widest code block,
+ * table or diff (`--chat-block`). Standard keeps the window's reading frame from `:root` (`useReadingFrame`).
  */
 export const READING_WIDTH: Readonly<Record<ChatWidth, string>> = {
-  auto: 'max-w-chat-auto', narrow: 'max-w-chat', medium: 'max-w-chat-fluid', wide: 'max-w-chat-wide', full: 'max-w-none',
+  auto: 'max-w-chat-auto', standard: 'max-w-chat-auto', wide: 'max-w-chat-auto', full: 'max-w-chat-auto',
 };
+
+export type ChatWidthDrawn = Exclude<ChatWidth, 'auto'>;
+
+/** The width actually drawn: Auto is Wide on a window at least `CHAT_WIDTH.autoWideFrom` real px wide, Standard below. */
+export function effectiveChatWidth(width: ChatWidth, windowPx: number): ChatWidthDrawn {
+  if (width !== 'auto') return width;
+  return windowPx >= CHAT_WIDTH.autoWideFrom ? 'wide' : 'standard';
+}
+
+/** The CSS variables the chat column carries for a drawn width. `cqw` is the chat column (`@container` in ChatView). */
+export function chatWidthVars(drawn: ChatWidthDrawn): Record<string, string> {
+  if (drawn === 'wide') return { '--chat-measure': `${CHAT_WIDTH.wideProse}px`, '--chat-prose': `${CHAT_WIDTH.wideProse}px`, '--chat-block': `${CHAT_WIDTH.wideBlock}px` };
+  if (drawn === 'full') {
+    const fill = `calc(100cqw - ${2 * CHAT_WIDTH.fullMargin}px)`;
+    return { '--chat-measure': fill, '--chat-prose': fill, '--chat-block': fill };
+  }
+  return {};
+}
+
+/**
+ * The column the CSS draws (gutters included) for a drawn width, a window `windowPx` real px wide and a chat area `panePx` CSS px wide:
+ * the same `min(100%, measure + 2 gutters)` as `container-chat-auto`. Pure, for tests and the live sweep.
+ */
+export function chatColumnPx(drawn: ChatWidthDrawn, windowPx: number, panePx: number): number {
+  const gutter = Number.parseFloat(size.gutter);
+  const measure = drawn === 'wide' ? CHAT_WIDTH.wideProse : drawn === 'full' ? panePx - 2 * CHAT_WIDTH.fullMargin : readingColumnPx(windowPx) - 2 * gutter;
+  return Math.min(panePx, measure + 2 * gutter);
+}
+
+/** The real window width (Display size zoom never changes it), kept current. */
+function useRealWindowWidth(): number {
+  const [w, setW] = useState(() => (typeof window === 'undefined' ? 0 : window.outerWidth || window.innerWidth));
+  useEffect(() => {
+    const on = () => setW(window.outerWidth || window.innerWidth);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return w;
+}
+
+/** The drawn width here and the style the chat column carries for it. */
+export function useChatWidthFrame(): { drawn: ChatWidthDrawn; style: Record<string, string> } {
+  const { width } = useChatWidth();
+  const drawn = effectiveChatWidth(width, useRealWindowWidth());
+  return { drawn, style: chatWidthVars(drawn) };
+}
 
 /**
  * The Auto reading column in CSS px for a window `windowPx` wide (real px) at Display size Auto: what the CSS draws (`container-chat-auto`),
