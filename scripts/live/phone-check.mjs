@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE } from '../../packages/protocol/src/config.ts';
 import { Cdp, hold, hostRpc, killLeftovers, launch, livePorts, log, rendererFor, results, sleep, until } from './lib.mjs';
 import { makeReceiver, startFakePush } from './fake-push.mjs';
 
@@ -170,11 +171,11 @@ try {
   await tap('[data-testid=new-chat]');
   await until('new chat', () => has('[data-testid=first-message]'), 10000);
   await P.eval(`document.querySelector('details.fold')?.setAttribute('open', '')`);
-  check('New chat offers the agent and the phone modes (Bypass included, Auto and Don\'t ask stay on the Mac)', await P.eval(`(() => { const t = document.body.innerText; return /Claude/.test(t) && /Ask first/.test(t) && /Accept edits/.test(t) && /Plan only/.test(t) && /Bypass/.test(t) && !document.querySelector('[data-testid=mode-auto], [data-testid=mode-dont-ask]'); })()`));
+  check('New chat offers the agent and the phone modes (Bypass included, Auto and Don\'t ask stay on the Mac)', await P.eval(`(() => { const t = document.body.innerText; return /Claude/.test(t) && /Ask first/.test(t) && /Accept edits/.test(t) && /Plan only/.test(t) && t.includes(${JSON.stringify(GLOSSARY.bypass)}) && !document.querySelector('[data-testid=mode-auto], [data-testid=mode-dont-ask]'); })()`));
   // IDX-679: Bypass asks first (the desktop's wording); Cancel keeps the mode.
   await tap('[data-testid=mode-bypass]');
   await until('bypass confirmation', () => has('[data-testid=bypass-confirm]'), 5000);
-  check('choosing Bypass shows the confirmation in the desktop wording', /Turn on Bypass in this project\?/.test(await text()) && /nothing can be stopped before it happens/.test(await text()));
+  check('choosing Bypass shows the confirmation in the desktop wording', (await text()).includes(DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)) && (await text()).includes('nothing can be stopped before it happens'));
   await shot('2a-bypass-confirm');
   await tap('[data-testid=bypass-cancel]');
   check('Cancel leaves the mode on Ask first', await P.eval(`document.querySelector('[data-testid=mode-ask]').getAttribute('aria-pressed') === 'true'`));
@@ -228,7 +229,7 @@ try {
   await until('bypass confirmation (chat)', () => has('[data-testid=bypass-confirm]'), 5000);
   await tap('[data-testid=bypass-ok]');
   // IDX-1185: Bypass from a phone is refused until Face ID. The confirm still asks; nothing is recorded and the chat stays put.
-  const refused = await until('Bypass refused', () => P.eval(`document.body.innerText.includes('Change to Bypass on the Mac') ? true : null`), 8000).catch(() => false);
+  const refused = await until('Bypass refused', () => P.eval(`document.body.innerText.includes(${JSON.stringify(PHONE_REMOTE.copy.bypassOnMac)}) ? true : null`), 8000).catch(() => false);
   const modeNow = (await host.call('session.list', {})).find((x) => x.id === sid)?.permissionMode;
   check('switching to Bypass from the phone is refused and the chat stays as it was', !!refused && modeNow !== 'bypass', { refused, modeNow });
   check('a refused Bypass records nothing for the project', Object.keys((await host.call('safety.get', {})).bypassConfirmed).length === 0);
@@ -367,7 +368,7 @@ try {
   await P.send('Page.navigate', { url: `${base}/#/` });
   const caught = await until('done today with the new answer', () => P.eval(`(() => { const t = document.querySelector('[data-testid=done]')?.innerText ?? ''; return t.includes('Notes edit') ? t : null; })()`), 10000)
     .catch(() => P.eval(`document.querySelector('[data-testid=done]')?.innerText ?? null`));
-  check('P0: the Inbox lists what finished today, with its summary', !!caught && caught.includes('Notes edit') && (caught.includes(resR?.spokenSummary ?? '\u0000') || caught.includes('Finished without a written answer')), caught?.slice(0, 200)); // IDX-955: IDX-922 (#744) a done row shows the answer's first sentence, or says it finished without a written answer
+  check('P0: the Inbox lists what finished today, with its summary', !!caught && caught.includes('Notes edit') && (caught.includes(resR?.spokenSummary ?? '\u0000') || caught.includes('Finished without a written answer') || caught.includes('Done. No message from the agent.')), caught?.slice(0, 200)); // IDX-955: IDX-922 (#744) a done row shows the answer's first sentence, or says it finished without a written answer
   await shot('p0-3-catch-up');
 
   // IDX-674 P0: quiet while you are at the Mac; the held alert goes when you step away (still waiting), and one answered meanwhile never does.

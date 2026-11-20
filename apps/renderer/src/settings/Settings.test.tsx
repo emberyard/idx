@@ -52,9 +52,9 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Keyboard' }));
     for (const g of ['Everywhere', 'Composer', 'Permission cards', 'In the ⌘K palette']) expect(screen.getByRole('heading', { name: g })).toBeInTheDocument();
     for (const s of SHORTCUTS) expect(screen.getByRole('group', { name: s.label })).toBeInTheDocument();
-    for (const l of ['Redirect: stop the turn, even a running tool, and send', 'New line', 'Previous / next prompt', 'Allow once', 'Stop the running turn']) expect(screen.getByText(l)).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Stop the running turn' })).toHaveTextContent('⌘.');
-    expect(screen.getByRole('group', { name: 'Close the open layer. With none open, send queued messages together. With nothing queued, stop the turn only if "Stop with a single Esc" is on' })).toHaveTextContent('Esc');
+    for (const l of ['Redirect: stop the reply, even a running tool, and send', 'New line', 'Previous / next prompt', 'Allow once', 'Stop the running reply']) expect(screen.getByText(l)).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Stop the running reply' })).toHaveTextContent('⌘.');
+    expect(screen.getByRole('group', { name: 'Close the open layer. With none open, send queued messages together. With nothing queued, stop the reply only if "Stop with a single Esc" is on' })).toHaveTextContent('Esc');
   });
   it('IDX-293: New chats open as offers Chat, Terminal and Same as last time (default); a pick is stored as chosen', async () => {
     usePrefs.getState().update({ chatSurface: 'last', chatSurfaceChosen: false });
@@ -97,11 +97,11 @@ describe('Settings', () => {
     expect(within(group).getByRole('tab', { name: 'Last used' })).toHaveAttribute('aria-selected', 'true');
     await user.click(within(group).getByRole('tab', { name: 'Ask first' }));
     expect(usePrefs.getState()).toMatchObject({ rememberModeChoice: false, defaultMode: 'ask', alwaysBypass: false });
-    await user.click(within(group).getByRole('tab', { name: 'Bypass' }));
+    await user.click(within(group).getByRole('tab', { name: 'Run without asking' }));
     expect(usePrefs.getState().alwaysBypass).toBe(false);
     await user.click(screen.getByRole('button', { name: DANGER_DIALOGS.bypass.confirm }));
     expect(usePrefs.getState().alwaysBypass).toBe(true);
-    expect(within(group).getByRole('tab', { name: 'Bypass' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(group).getByRole('tab', { name: 'Run without asking' })).toHaveAttribute('aria-selected', 'true');
   });
   it('sandbox cleanup (IDX-191): Never is the default and says so; a number is a choice from the list, a saved custom one stays listed', async () => {
     let days = 0;
@@ -162,7 +162,7 @@ describe('Settings', () => {
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(within(theme).getByRole('radio', { name: 'Light' })).toBeChecked();
   });
-  it('accounts (ticket 68): built-ins and added accounts by CLI, metered badge, status from safe checks, Sign in only where a CLI login exists', async () => {
+  it('accounts (ticket 68): built-ins and added accounts by agent, metered badge, status from safe checks, Sign in only where an agent login exists', async () => {
     const client = createFakeHost({
       'profile.list': () => [
         makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default', env: { API_KEY_21ST: '••••' } }),
@@ -174,7 +174,7 @@ describe('Settings', () => {
         : { id: p.id, state: 'signed-in', detail: 'Claude Max', checkedAt: 1 }),
     });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
-    expect(await screen.findByRole('heading', { name: 'Accounts & CLIs' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Accounts & agents' })).toBeInTheDocument();
     const bedrock = await screen.findByText('Bedrock', { selector: '[data-testid="account-name"]' }); // the at-a-glance strip names it too
     const row = bedrock.closest('[data-account]') as HTMLElement;
     expect(within(row).getByText('Metered')).toBeInTheDocument();

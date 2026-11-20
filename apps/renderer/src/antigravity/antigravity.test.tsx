@@ -24,7 +24,7 @@ describe('ticket 275: Antigravity is a first-class agent in the account picker',
     const { user } = renderWithIdx(<ProfilePicker />, {
       state: { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, gemini, agy, agyPro], draft: { model: null, mode: 'ask', profileId: 'pro1' } },
     });
-    const trigger = screen.getByRole('button', { name: 'CLI: Antigravity · Pro one' });
+    const trigger = screen.getByRole('button', { name: 'Agent: Antigravity · Pro one' });
     expect(trigger.getAttribute('title')).toContain(ANTIGRAVITY.copy.explain);
     expect(trigger.getAttribute('title')).toContain('does not allow wrapping agy');
     await user.click(trigger);
@@ -53,7 +53,7 @@ describe('ticket 275: the Antigravity note and start surface', () => {
     const actions = createActions(client, store);
     await actions.startAntigravity();
     // IDX-734: the draft's mode is kept (here Bypass, which agy has as --dangerously-skip-permissions); the model is still never sent.
-    expect(client.calls.find((c) => c.method === 'session.create')?.params).toEqual({ projectId: PROJECT, profileId: 'pro1', kind: 'gemini', permissionMode: 'bypass' });
+    expect(client.calls.find((c) => c.method === 'session.create')?.params).toEqual({ projectId: PROJECT, profileId: 'pro1', kind: 'gemini', permissionMode: 'bypass', asPicked: true });
     const { user } = renderWithIdx(<AntigravityStart />, { store, client });
     expect(screen.getByText(ANTIGRAVITY.copy.explain)).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).toBeNull();

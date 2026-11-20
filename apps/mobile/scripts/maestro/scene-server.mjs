@@ -1,33 +1,30 @@
 #!/usr/bin/env node
-// IDX-1164 K5: serves ONE scene id to the fixture-only shots build (EXPO_PUBLIC_PHONE_SHOTS=1) on 127.0.0.1:8765, so a Maestro flow can drive that scene by testID.
+// Serves the scene id to the fixture-only shots build (EXPO_PUBLIC_PHONE_SHOTS=1) on 127.0.0.1, so a Maestro flow or the shots script can drive a scene.
 //   node apps/mobile/scripts/maestro/scene-server.mjs chat-medium &   then   maestro test apps/mobile/scripts/maestro/k5-kit.yaml
 // Scene ids are the keys of SCENES in src/shots.tsx. Stop it (kill the process) when the flow is done.
+// The port is EXPO_PUBLIC_SHOT_PORT (default 8765). Port 0 picks a free one and prints it as `port <n>`.
+// GET /set?id=<scene> switches scene (n goes up, the app redraws), GET /ack?id=<scene:n> is the app saying the scene has been drawn,
+// GET /fail?id=<scene:n>&why=<text> is the app refusing a scene, GET /status shows where it stands.
 import { createServer } from 'node:http';
 
 let id = process.argv[2] ?? 'inbox';
 let n = 1;
-const port = Number(process.env.EXPO_PUBLIC_SHOT_PORT ?? 8765);
 let acked = null;
-// Text the app measured as cut on the current scene (reported by the shots build; see src/truncation.ts).
+let failed = null;
+// Text the app measured as cut on the current scene (shots build only; see src/truncation.ts).
 let truncated = [];
-createServer((req, res) => {
+const port = Number(process.env.EXPO_PUBLIC_SHOT_PORT ?? 8765);
+const server = createServer((req, res) => {
   const u = new URL(req.url ?? '/', 'http://x');
-  if (u.pathname === '/scene' && req.method === 'POST') {
-    const chunks = [];
-    req.on('data', (c) => chunks.push(c));
-    req.on('end', () => {
-      try { id = JSON.parse(Buffer.concat(chunks).toString() || '{}').id || id; } catch { /* keep the current scene */ }
-      n += 1;
-      acked = null;
-      truncated = [];
-      res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ id, n }));
-    });
-    return;
-  }
-  if (u.pathname === '/scene') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ id, n })); return; }
-  if (u.pathname === '/ack') { acked = u.searchParams.get('id'); res.end('ok'); return; }
-  if (u.pathname === '/truncated') { const text = u.searchParams.get('text') ?? ''; if (text && !truncated.includes(text)) truncated.push(text); res.end('ok'); return; }
-  if (u.pathname === '/status') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ id, n, acked, truncated })); return; }
+  const json = (body) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)); };
+  if (u.pathname === '/scene') return json({ id, n });
+  if (u.pathname === '/set') { id = u.searchParams.get('id') ?? id; n += 1; acked = null; failed = null; truncated = []; return json({ id, n }); }
+  if (u.pathname === '/ack') { acked = u.searchParams.get('id'); res.end('ok'); return undefined; }
+  if (u.pathname === '/fail') { failed = { id: u.searchParams.get('id'), why: u.searchParams.get('why') ?? '' }; res.end('ok'); return undefined; }
+  if (u.pathname === '/truncated') { const text = u.searchParams.get('text') ?? ''; if (text && !truncated.includes(text)) truncated.push(text); res.end('ok'); return undefined; }
+  if (u.pathname === '/status') return json({ id, n, acked, failed, truncated });
   res.statusCode = 404; res.end();
-}).listen(port, '127.0.0.1', () => console.log(`scene ${id} on 127.0.0.1:${port}`));
+  return undefined;
+});
+server.on('error', (e) => { console.error(`scene server cannot listen on ${port}: ${e.message}`); process.exit(1); });
+server.listen(port, '127.0.0.1', () => console.log(`port ${server.address().port}\nscene ${id} on 127.0.0.1:${server.address().port}`));

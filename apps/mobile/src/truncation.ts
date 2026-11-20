@@ -1,3 +1,4 @@
+import { Settings } from 'react-native';
 /**
  * Cut text is a layout fact. The accessibility text keeps the whole string, so it can never show a cut; the line boxes can.
  * `cutText` compares what the layout drew with what the Text was given.
@@ -30,6 +31,8 @@ export function cutText(m: Measure): boolean {
 export const reportsCutText = (): boolean => process.env.EXPO_PUBLIC_PHONE_SHOTS === '1';
 
 export function reportCut(source: string): void {
-  const port = process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765';
+  // The capture run hands its port as a launch argument (read as a user default); the build's port is the fallback.
+  let port = process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765';
+  try { const v: unknown = Settings.get('IDX_SHOT_PORT'); if ((typeof v === 'string' && /^\d+$/.test(v)) || typeof v === 'number') port = String(v); } catch { /* no user defaults */ }
   void fetch(`http://127.0.0.1:${port}/truncated?text=${encodeURIComponent(source.slice(0, 80))}`).catch(() => undefined);
 }

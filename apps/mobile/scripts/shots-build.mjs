@@ -6,6 +6,7 @@
 //   pnpm --dir apps/mobile shots:build
 //   IDX_MOBILE_APP=<printed .app> node apps/mobile/scripts/shots.mjs <outDir>
 //
+// The scene server port is chosen per run by shots.mjs and passed to the app as a launch argument; EXPO_PUBLIC_SHOT_PORT is only the fallback.
 // ios/ is generated and gitignored. Derived data stays out of the repo (IDX_SHOTS_DERIVED or a temp dir).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -17,7 +18,6 @@ const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const derived = resolve(process.env.IDX_SHOTS_DERIVED ?? join(tmpdir(), 'mobile-shots-derived'));
 const config = JSON.parse(readFileSync(join(app, 'app.json'), 'utf8')).expo;
 const scheme = config.name;
-const pod = process.env.IDX_POD ?? 'pod';
 const env = {
   ...process.env,
   CI: '1',
@@ -30,7 +30,18 @@ delete env.GEM_PATH;
 delete env.GEM_HOME;
 delete env.RUBYOPT;
 delete env.RUBYLIB;
-env.PATH = `/opt/homebrew/bin:${env.PATH ?? ''}`;
+// CocoaPods: IDX_POD, else the one in Homebrew's bin (an old pod on PATH is common), else pod on PATH. The choice is printed.
+function findPod() {
+  if (process.env.IDX_POD) return process.env.IDX_POD;
+  const brew = spawnSync('brew', ['--prefix'], { encoding: 'utf8' });
+  const prefix = brew.status === 0 ? brew.stdout.trim() : '';
+  if (prefix && existsSync(join(prefix, 'bin', 'pod'))) {
+    env.PATH = `${join(prefix, 'bin')}:${env.PATH ?? ''}`;
+    return join(prefix, 'bin', 'pod');
+  }
+  return 'pod';
+}
+const pod = findPod();
 
 const log = (m) => console.log(`[shots-build] ${m}`);
 mkdirSync(derived, { recursive: true });
@@ -40,7 +51,7 @@ if (!existsSync(join(app, 'ios', `${scheme}.xcworkspace`))) {
   execFileSync('npx', ['expo', 'prebuild', '--platform', 'ios', '--no-install'], { cwd: app, env, stdio: 'inherit' });
 }
 if (!existsSync(join(app, 'ios', 'Pods'))) {
-  log(`pod install (${pod})`);
+  log(`pod install (${pod}, ${spawnSync(pod, ['--version'], { encoding: 'utf8', env }).stdout.trim() || 'version unknown'})`);
   execFileSync(pod, ['install'], { cwd: join(app, 'ios'), env, stdio: 'inherit' });
 }
 

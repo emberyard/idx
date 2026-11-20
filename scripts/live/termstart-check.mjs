@@ -16,6 +16,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { GEMINI_TERMINAL_START } from '../../packages/protocol/src/config.ts';
 import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termstart-'));
@@ -79,14 +80,14 @@ try {
   await act(M, `a.newTerminalChat()`);
   await until('Start card', () => M.eval(`!!document.querySelector('[data-testid=terminal-draft]')`), 8000);
   const card = await M.eval(`document.querySelector('[data-testid=terminal-draft]').innerText`);
-  check('the card is titled "New chat in terminal" and says in one line that Gemini is chat view only', /New chat in terminal/.test(card) && /Gemini is chat view only/.test(card), card);
+  check('the card is titled "New chat in terminal" and says in one line that Gemini is chat view only', /New chat in terminal/.test(card) && card.includes(GEMINI_TERMINAL_START.card.split(':')[0]), card);
   await M.eval(`document.querySelector('[data-picker=profile]').click()`);
   const rows = await until('cli menu rows', () => M.eval(`(() => { const rows = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => { const desc = e.getAttribute('aria-describedby'); const extra = desc ? (document.getElementById(desc)?.textContent || '') : (e.getAttribute('title') || ''); return { t: ((e.textContent || '') + ' ' + extra).replace(/\\s+/g, ' ').trim(), dis: e.getAttribute('aria-disabled') }; }); return rows.some((r) => r.t.startsWith('Gemini')) ? rows : null; })()`), 8000);
   const row = (n) => rows.find((r) => r.t.startsWith(n));
   const gem = row('Gemini');
-  const chatViewOnly = gem?.dis === 'true' && /Chat view only/.test(gem.t) && /names its own session/.test(gem.t);
+  const chatViewOnly = gem?.dis === 'true' && /Chat view only/.test(gem.t) && gem.t.includes(GEMINI_TERMINAL_START.reason);
   const notInstalled = /Not installed/.test(gem?.t ?? '') && gem?.dis !== 'false';
-  check('CLI menu lists Grok and Cursor as pickable, Gemini as "Chat view only" with its reason', row('Grok')?.dis == null && row('Cursor')?.dis == null && (chatViewOnly || notInstalled) && /names its own session/.test(card), { gem, grok: row('Grok'), cursor: row('Cursor') });
+  check('CLI menu lists Grok and Cursor as pickable, Gemini as "Chat view only" with its reason', row('Grok')?.dis == null && row('Cursor')?.dis == null && (chatViewOnly || notInstalled) && card.includes(GEMINI_TERMINAL_START.card), { gem, grok: row('Grok'), cursor: row('Cursor') });
   check('the Start card says once that the CLI asks to trust the folder and IDX does not answer', /asks to trust the folder/.test(card) && /does not answer/.test(card), card);
   await shot('start-card-menu.png');
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
