@@ -1,20 +1,45 @@
 import { LAYOUT } from '#config';
-import { screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { CommandPalette } from '../palette/CommandPalette';
 import { SettingsShell } from '../settings/SettingsView';
 import { Sidebar } from '../sidebar/Sidebar';
 import { renderWithIdx } from '../test/render';
-import { pageColumnMax } from './pageFrame';
+import { pageColumnMax, usePageColumn } from './pageFrame';
 
 describe('page column', () => {
-  it('uses one width for every top-level page, and a wider column on a large window', () => {
-    expect(pageColumnMax(1440)).toBe(LAYOUT.activityColumnWidth);
-    expect(pageColumnMax(1440)).toBe(960);
+  it('steps the column up with the MAIN AREA width, and never narrows as it grows', () => {
+    expect(pageColumnMax(1100)).toBe(LAYOUT.pageColumnBase);
     expect(pageColumnMax(LAYOUT.pageColumnWideAt)).toBe(LAYOUT.pageColumnWide);
-    expect(pageColumnMax(2560)).toBe(LAYOUT.projectsColumnWidth);
+    expect(pageColumnMax(LAYOUT.pageColumnFourKAt)).toBe(LAYOUT.pageColumnFourK);
     expect(pageColumnMax(LAYOUT.pageColumnUltraAt)).toBe(LAYOUT.pageColumnUltra);
-    expect(pageColumnMax(3840)).toBeGreaterThan(pageColumnMax(1440));
+    let last = 0;
+    for (let w = 600; w <= 5200; w += 50) {
+      const m = pageColumnMax(w);
+      expect(m).toBeGreaterThanOrEqual(last);
+      last = m;
+    }
+  });
+
+  it('a 2560 window (about 2280 of main area) gets a wider column than a 1440 one', () => {
+    expect(pageColumnMax(2560 - 280)).toBeGreaterThan(pageColumnMax(1440 - 280));
+  });
+
+  it('measures the main area, not the window', () => {
+    const wide = (w: number) => {
+      const prev = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => w });
+      return () => { if (prev) Object.defineProperty(HTMLElement.prototype, 'clientWidth', prev); else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth; };
+    };
+    function Probe() {
+      const { ref, max } = usePageColumn<HTMLDivElement>();
+      return <div><div ref={ref} data-testid="col" data-max={max} /></div>;
+    }
+    const restore = wide(LAYOUT.pageColumnFourKAt);
+    try {
+      render(<Probe />);
+      expect(screen.getByTestId('col').getAttribute('data-max')).toBe(String(LAYOUT.pageColumnFourK));
+    } finally { restore(); }
   });
 
   it('settings fills its parent and keeps a stable scrollbar gutter', () => {

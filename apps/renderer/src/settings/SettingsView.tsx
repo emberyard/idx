@@ -125,7 +125,7 @@ export function SettingsShell() {
       <div data-settings-dialog data-settings-pane="full" className="flex h-full min-h-0 w-full overflow-hidden bg-background text-foreground" style={{ borderRadius: 0 }}>
         {topNav ? null : (
           <div data-settings-nav-slot className="w-72 shrink-0 overflow-y-auto border-e border-border">
-            <SettingsNav plain />
+            <SettingsNav />
           </div>
         )}
         <SettingsView inDialog />

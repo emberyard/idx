@@ -212,7 +212,7 @@ const light: Table = {
      .94 lands on the amber permission card (1.03:1, under the 1.08 floor). .96 is the darker step that still clears it. */
   well: n(0.96, 0.004),
   ...onWellLight,
-  backdrop: n(0.3, 0.02, 0.45),
+  backdrop: n(0.3, 0.02, 0.3),
   ...projectAccents(0.55, 0.13),
   ...cliAccents(0.55, 0.13),
 };

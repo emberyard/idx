@@ -1,7 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LAYOUT, USAGE_ACTIVITY } from '#config';
-import { pageColumnMax } from '../shell/pageFrame';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { ActivityPage } from './ActivityPage';
@@ -11,7 +10,7 @@ describe('IDX-1183 round 2: Activity', () => {
     renderWithIdx(<ActivityPage />, { client: createFakeHost({}), state: { view: 'activity' } });
     const column = await screen.findByTestId('activity-column');
     expect(LAYOUT.activityColumnWidth).toBe(960);
-    expect(column.style.maxWidth).toBe(`${pageColumnMax(window.innerWidth)}px`);
+    expect(column.style.maxWidth).toBe(`${LAYOUT.pageColumnBase}px`);
     await screen.findByTestId('activity-time');
     const ids = [...column.children].map((c) => c.getAttribute('data-testid')).filter((x): x is string => x !== null && x.startsWith('activity-') && ['activity-limits', 'activity-time', 'activity-cost', 'activity-scheduled'].includes(x));
     const order = ['activity-limits', 'activity-time', 'activity-cost', 'activity-scheduled'];

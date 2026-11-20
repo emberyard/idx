@@ -1,0 +1,8 @@
+{
+  "headline": "Inbox, Activity and Projects pages size to the space beside the sidebar, and project names stay readable on wide windows.",
+  "behind": [
+    "The page column steps up with the main area width (960, 1120, 1360, 1600), never with the window.",
+    "The Projects name column takes the larger share and keeps a 12 rem floor on wide pages.",
+    "The chat options chip moves to the overflow on a narrow message box; the dimmed backdrop in the light theme is lighter."
+  ]
+}

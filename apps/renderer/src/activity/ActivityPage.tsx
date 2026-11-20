@@ -3,8 +3,7 @@ import { Ellipsis } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPACT_TIME } from '#config';
 import { useAsync } from '../lib/useAsync';
-import { useWindowSize } from '../lib/useWindowSize';
-import { pageColumnMax } from '../shell/pageFrame';
+import { usePageColumn } from '../shell/pageFrame';
 import { useActions, useClient, useIdx } from '../store/context';
 import { DateRange, Dialog, DropdownMenu, IconButton, Segmented, toast, type MenuEntry } from '../ui';
 import { buildQuery, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, periodOf, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
@@ -46,8 +45,7 @@ export function ActivityPage() {
   const [rangeOpen, setRangeOpen] = useState(false);
   const timeRef = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const { width: windowWidth } = useWindowSize();
-  const column = pageColumnMax(windowWidth);
+  const { ref: columnRef, max: column } = usePageColumn<HTMLDivElement>();
   const { busy, run } = useRecheck();
   useEffect(() => { saveFilters(filters); }, [filters]);
   const set = (patch: Partial<ActivityFilters>): void => setFilters((f) => ({ ...f, ...patch }));
@@ -112,7 +110,7 @@ export function ActivityPage() {
         <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><Ellipsis /></IconButton>} />
        </div>
       </div>
-      <div data-page-column data-testid="activity-column" style={{ maxWidth: column }} className="mx-auto flex w-full flex-col gap-6 px-page-gutter pt-6 pb-12">
+      <div ref={columnRef} data-page-column data-testid="activity-column" style={{ maxWidth: column }} className="mx-auto flex w-full flex-col gap-6 px-page-gutter pt-6 pb-12">
         <LimitsRegion nonce={nonce} />
         <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
         <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />

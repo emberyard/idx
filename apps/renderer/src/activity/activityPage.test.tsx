@@ -1,7 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { USAGE_ABSENT, USAGE_ACTIVITY } from '#config';
-import { pageColumnMax } from '../shell/pageFrame';
+import { LAYOUT, USAGE_ABSENT, USAGE_ACTIVITY } from '#config';
 import type { ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import type { ScheduledJob } from '@idx/protocol/scheduled';
 import { summarizeSpans } from '@idx/protocol/time-ledger';
@@ -310,7 +309,7 @@ describe('IDX-1183: Activity when no cost is reported', () => {
   it('Activity is one centred column of the configured width, and its regions are cards', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     const column = await screen.findByTestId('activity-column');
-    expect(column.style.maxWidth).toBe(`${pageColumnMax(window.innerWidth)}px`);
+    expect(column.style.maxWidth).toBe(`${LAYOUT.pageColumnBase}px`);
     expect(screen.getByTestId('activity-time').className).toContain('bg-card');
   });
 });
