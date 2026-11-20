@@ -17,16 +17,8 @@ describe('workingLine', () => {
       msg('a', 'assistant', 70_000),
       msg('q', 'user', 110_000, { queued: true }),
     ], now);
-    expect(line).toContain('Usage.tsx');
+    expect(line).toContain('1 step');
     expect(line).toContain('1m');
     expect(line).not.toContain('10s');
-  });
-
-  it('names the running step in present tense, and not a step that already has its result', () => {
-    const msgs = [msg('u', 'user', 60_000), msg('a', 'assistant', 70_000)];
-    expect(workingLine(msgs, 120_000)).toContain('Editing Usage.tsx');
-    expect(workingLine(msgs, 120_000)).not.toContain('Edited');
-    const done = new Map([['t', { isError: false, output: 'ok' }]]);
-    expect(workingLine(msgs, 120_000, undefined, done)).not.toContain('Usage.tsx');
   });
 });

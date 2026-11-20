@@ -1,12 +1,12 @@
 import { memo, useState, type ReactNode } from 'react';
-import { agentNoteOf, commentRef, reviewCommentsOf, tail } from '@idx/phone-core';
-import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
-import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { agentNoteOf, commentRef, reviewCommentsOf } from '@idx/phone-core';
+import { PHONE_CHAT_V2, PHONE_REMOTE, STOP_ERROR, UNITS } from '@idx/protocol/config';
 import { plainToolFailure } from '@idx/protocol/tool-failure';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
 import { RichText } from './rich';
-import { Button, IconButton, Notice } from '../kit';
+import { Disclosure, IconButton, LinkButton, Notice } from '../kit';
 import { Icon } from './icons';
 
 const A = PHONE_REMOTE.app;
@@ -25,53 +25,44 @@ export interface StepResult { isError: boolean; output: string }
  * IDX-922: a failed step's output, open: the last lines (where a test run says what failed), wrapped, never sideways. Show all opens
  * the rest in place; Copy takes all of it.
  */
-export function FailedOutput({ output }: { output: string }) {
+export function FailedOutput({ output, command }: { output: string; command?: string }) {
   const O = PHONE_WEB.copy.output;
-  const [all, setAll] = useState(false);
+  const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const t = tail(output, PHONE_WEB.failedTailLines);
-  if (t.lines.length === 0) return null;
-  const total = t.lines.length + t.hidden;
+  const mapped = plainToolFailure(output, command);
+  if (!mapped.detail.trim()) return null;
   return (
     <div className="output output-failed" data-testid="failed-output">
-      <pre><code>{all ? output.replace(/\s+$/, '') : t.lines.join('\n')}</code></pre>
-      <div className="output-bar">
-        {t.hidden > 0 ? <Button small variant="quiet" data-testid="output-all" onClick={() => setAll((v) => !v)}>{all ? O.showLess : O.showAll(total)}</Button> : <span />}
-        <IconButton variant="quiet" aria-label={copied ? O.copied : O.copy} data-testid="output-copy" onClick={() => { copyText(output); setCopied(true); }}><Icon name="copy" /></IconButton>
-      </div>
+      {open ? (
+        <div className="output-head">
+          <pre><code>{mapped.detail}</code></pre>
+          <IconButton variant="quiet" aria-label={copied ? O.copied : O.copy} data-testid="output-copy" onClick={() => { copyText(mapped.detail); setCopied(true); }}><Icon name="copy" /></IconButton>
+        </div>
+      ) : null}
+      <LinkButton data-testid="output-details" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.showDetail}</LinkButton>
     </div>
   );
 }
 
-function partView(p: Part, results: Map<string, StepResult>, key: number): ReactNode {
+function partView(p: Part, results: Map<string, StepResult>, key: number, hideTools?: ReadonlySet<string>): ReactNode {
   switch (p.type) {
     case 'text':
       return p.text.trim() ? <RichText key={key} text={p.text} /> : null;
     case 'tool_use': {
+      if (hideTools?.has(p.id)) return null;
       const r = results.get(p.id);
-      if (r?.isError) {
-        // A failed step leads with one plain sentence; the command and the raw log are behind "Show details".
-        const command = typeof (p.input as { command?: unknown } | null)?.command === 'string' ? (p.input as { command: string }).command : undefined;
-        return (
-          <div key={key} className="step-wrap">
-            <p className="step step-failed" data-testid="step">
-              <Icon name="x" />
-              <span className="step-text" data-testid="step-failed-sentence">{plainToolFailure(r.output, command).sentence}</span>
-            </p>
-            <details className="fold step-details" data-testid="step-details">
-              <summary>{C.showDetails}</summary>
-              <p className="step-command">{stepTitle(p.name, p.input)}</p>
-              <FailedOutput output={r.output} />
-            </details>
-          </div>
-        );
-      }
+      const command = p.name === 'Bash' && typeof p.input === 'object' && p.input !== null && typeof (p.input as { command?: unknown }).command === 'string'
+        ? (p.input as { command: string }).command : undefined;
+      const mapped = r?.isError ? plainToolFailure(r.output, command) : null;
+      const summarized = mapped !== null && mapped.sentence.replace(/\.$/, '') !== r!.output.trim();
+      const failedLine = summarized ? mapped.sentence : null;
       return (
         <div key={key} className="step-wrap">
-          <p className="step" data-testid="step">
-            <span className="step-dot" aria-hidden />
-            <span className="step-text">{stepTitle(p.name, p.input)}</span>
+          <p className={`step${r?.isError ? ' step-failed' : ''}`} data-testid="step">
+            {r?.isError ? <Icon name="x" /> : <span className="step-dot" aria-hidden />}
+            <span className="step-text">{failedLine ?? `${stepTitle(p.name, p.input)}${r?.isError ? ` · ${A.toolFailed}` : ''}`}</span>
           </p>
+          {r?.isError ? <FailedOutput output={r.output} {...(command ? { command } : {})} /> : null}
         </div>
       );
     }
@@ -92,7 +83,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number): React
  * Consecutive tool steps fold into one quiet row (Claude and Codex do this; the answer stays open).
  * A failed step keeps the group open so the error is not hidden.
  */
-function agentBody(parts: readonly Part[], results: Map<string, StepResult>, live: boolean): ReactNode[] {
+function agentBody(parts: readonly Part[], results: Map<string, StepResult>, hideTools?: ReadonlySet<string>): ReactNode[] {
   const out: ReactNode[] = [];
   let tools: Array<{ part: Part; key: number }> = [];
   const flush = () => {
@@ -102,25 +93,23 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>, liv
     const first = tools[0]!.part;
     // One failed step is one line (the X and the word), not a summary that repeats the same title.
     if (n === 1 && failed) {
-      out.push(partView(first, results, tools[0]!.key));
+      out.push(partView(first, results, tools[0]!.key, hideTools));
       tools = [];
       return;
     }
     const label = PHONE_WEB.copy.work(n);
     out.push(
-      <details key={`work-${tools[0]!.key}`} className="work" open={failed} data-testid="work-fold">
-        <summary>{label}</summary>
-        {tools.map((t) => partView(t.part, results, t.key))}
-      </details>,
+      <Disclosure key={`work-${tools[0]!.key}`} className="work" defaultOpen={failed} data-testid="work-fold" summary={label}>
+        {tools.map((t) => partView(t.part, results, t.key, hideTools))}
+      </Disclosure>,
     );
     tools = [];
   };
   parts.forEach((p, i) => {
-    // While the chat works, a step that has not finished is the live line's (present tense, spinner), never a second row.
-    if (live && p.type === 'tool_use' && !results.has(p.id)) return;
+    if (p.type === 'tool_use' && hideTools?.has(p.id)) return;
     if (p.type === 'tool_use' || p.type === 'task') { tools.push({ part: p, key: i }); return; }
     flush();
-    const node = partView(p, results, i);
+    const node = partView(p, results, i, hideTools);
     if (node) out.push(node);
   });
   flush();
@@ -128,7 +117,7 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>, liv
 }
 
 /** One message: the person's text as a bubble; an agent's text, steps and notices in reading order. */
-export const MessageView = memo(function MessageView({ m, results, live = false }: { m: Msg; results: Map<string, StepResult>; live?: boolean }) {
+export const MessageView = memo(function MessageView({ m, results, hideTools, delivery }: { m: Msg; results: Map<string, StepResult>; hideTools?: ReadonlySet<string>; delivery?: string }) {
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
@@ -139,10 +128,9 @@ export const MessageView = memo(function MessageView({ m, results, live = false 
     return (
       <>
         {note ? (
-          <details className="agent-note" data-testid="agent-note">
-            <summary>{note.label}</summary>
+          <Disclosure className="agent-note" data-testid="agent-note" summary={note.label}>
             <Notice>{note.note}</Notice>
-          </details>
+          </Disclosure>
         ) : null}
         {text ? (
           <div className="msg msg-user" data-testid="msg-user">
@@ -150,16 +138,16 @@ export const MessageView = memo(function MessageView({ m, results, live = false 
               <div className="review-bubble" data-testid="review-comments-bubble">
                 <span className="review-label">{comments.label}</span>
                 <ul>{comments.items.map((c) => <li key={c.id}><code>{commentRef(c)}</code><span>{c.text}</span></li>)}</ul>
-                <details className="fold"><summary>{PHONE_WEB.copy.changes.showFullMessage}</summary><RichText text={text} /></details>
+                <Disclosure className="fold" summary={PHONE_WEB.copy.changes.showFullMessage}><RichText text={text} /></Disclosure>
               </div>
             ) : <RichText text={text} />}
-            {m.queued ? <span className="msg-meta">{A.queued}</span> : null}
+            {m.queued ? <span className="msg-meta">{A.queued}</span> : delivery ? <span className="msg-meta" data-testid="msg-delivery">{delivery}</span> : null}
           </div>
         ) : null}
       </>
     );
   }
-  const body = agentBody(m.parts, results, live);
+  const body = agentBody(m.parts, results, hideTools);
   if (body.length === 0) return null;
   const answer = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
   return (

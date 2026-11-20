@@ -1,23 +1,19 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { NewChatHeading } from './NewChatHeading';
 
 describe('NewChatHeading (IDX-1178 E1)', () => {
-  it('names the project when the new chat has one', () => {
-    renderWithIdx(<NewChatHeading project={makeProject({ id: 'p1', name: 'Billing', kind: 'repo' })} />);
-    expect(screen.getByTestId('new-chat-heading')).toHaveTextContent('What should we work on in Billing?');
+  it('never names the project; the place chip does', () => {
+    renderWithIdx(<NewChatHeading />);
+    expect(screen.getByTestId('new-chat-heading')).toHaveTextContent('What should we work on?');
+    expect(screen.getByTestId('new-chat-heading')).not.toHaveTextContent('Billing');
   });
   it('R2-16: the heading is the centred 28/34 hero, not a left-aligned section title', () => {
-    renderWithIdx(<NewChatHeading project={undefined} />);
+    renderWithIdx(<NewChatHeading />);
     expect(screen.getByTestId('new-chat-heading').className).toMatch(/hero-title/);
     expect(screen.getByTestId('new-chat-heading').className).toMatch(/text-center/);
     expect(screen.getByTestId('new-chat-heading').className).not.toMatch(/section-title/);
-  });
-  it('says today with no project', () => {
-    renderWithIdx(<NewChatHeading project={undefined} />);
-    expect(screen.getByTestId('new-chat-heading')).toHaveTextContent('What should we work on today?');
   });
 });
 

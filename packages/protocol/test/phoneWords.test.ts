@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_WORDS } from '../src/config-phone-words.js';
 import { PHONE_V2 } from '../src/config-phone-v2.js';
-import { ATTENTION_STATE, CHAT_PILL } from '../src/config.js';
+import { ATTENTION_STATE, BACKGROUND_WORK, CHAT_PILL } from '../src/config.js';
 
 // ticket 1164 (wave 3 kit, lane K0): the shared phone vocabulary. Every key resolves to a real word, the dropped words stay dropped, and the words are the ones
 // the desktop and the phones already show (this file adds no text of its own).
@@ -24,6 +24,10 @@ describe('PHONE_WORDS', () => {
   });
   it('reads the same words as the desktop: states, risk levels and the Needs you / Working / Failed / Done set', () => {
     expect(PHONE_WORDS.state).toEqual({ needs_you: 'Needs you', running: 'Working', failed: 'Failed', done: 'Done', snoozed: 'Snoozed', new_reply: 'New reply' });
+    expect(CHAT_PILL.label.error).toBe('Failed');
+    expect(BACKGROUND_WORK.stopped).toBe('Stopped');
+    expect(CHAT_PILL.label.error).not.toBe(BACKGROUND_WORK.stopped);
+    expect(PHONE_WORDS.state.failed).toBe('Failed');
     expect(PHONE_WORDS.state.needs_you).toBe(ATTENTION_STATE.states.needs_you.word);
     expect(PHONE_WORDS.state.failed).toBe(CHAT_PILL.label.error);
     expect(PHONE_WORDS.risk).toEqual({ safe: 'Low risk', caution: 'Medium risk', serious: 'High risk', question: 'Question', plan: 'Plan', unrated: 'Checking…' });

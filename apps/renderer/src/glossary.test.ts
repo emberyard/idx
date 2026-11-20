@@ -38,7 +38,7 @@ describe('glossary (IDX-457)', () => {
   });
 
   it('names each idea once', () => {
-    expect(GLOSSARY).toMatchObject({ chats: 'Chats', projects: 'Projects', archive: 'Archive', bypass: 'Bypass', noProject: 'No project', newChatTitle: 'New chat' });
+    expect(GLOSSARY).toMatchObject({ chats: 'Chats', projects: 'Projects', archive: 'Archive', bypass: 'Run without asking', noProject: 'No project', newChatTitle: 'New chat' });
     expect(GLOSSARY.moveToProject).toBe('Move to a project…');
     expect([GLOSSARY.goToProject, GLOSSARY.importFromYantra]).toEqual(['Go to project…', 'Import from Yantra…']); // IDX-469
     expect(YANTRA_IMPORT.copy.command).toBe(YANTRA_IMPORT.copy.menu); // one name for the one action

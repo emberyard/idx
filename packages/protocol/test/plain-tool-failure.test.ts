@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PHONE_REMOTE, TOOL_FAILURE } from '../src/config.js';
+import { PHONE_REMOTE, STOP_ERROR, TOOL_FAILURE } from '../src/config.js';
 import { plainToolFailure } from '../src/tool-failure.js';
 
 /** Output captured from the real runners (jest 30, vitest 5, pytest 9) on a scratch project. */
@@ -19,7 +19,7 @@ describe('plainToolFailure', () => {
   });
 
   it('falls back to the stop-error words for an API failure', () => {
-    expect(plainToolFailure('API Error: 529 overloaded').sentence).toBe('The model service is overloaded. Try again in a moment.');
+    expect(plainToolFailure('API Error: 529 overloaded').sentence).toBe(STOP_ERROR.statuses[529]);
   });
 });
 

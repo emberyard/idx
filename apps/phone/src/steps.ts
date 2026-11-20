@@ -1,7 +1,5 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
 
-export { stepTitleNow } from '@idx/phone-core';
-
 const field = (input: unknown, ...keys: string[]): string | undefined => {
   if (typeof input !== 'object' || input === null) return undefined;
   for (const k of keys) {
