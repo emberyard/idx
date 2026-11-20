@@ -20,7 +20,7 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
   const full = `${what}: ${when.toLocaleString()}`;
   return (
     <Tooltip label={full}>
-      <time data-age dateTime={when.toISOString()} aria-label={full} className="type-caption text-muted-foreground opacity-40 tabular-nums">
+      <time data-age dateTime={when.toISOString()} aria-label={full} className="type-caption text-muted-foreground tabular-nums">
         {formatAge(now - at)}
       </time>
     </Tooltip>
