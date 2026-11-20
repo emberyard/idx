@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, TRUST, modeTone, permissionModeInfo, permissionModeDescription, AGY_MODES } from '#config';
+import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, TRUST, permissionModeInfo, permissionModeDescription, AGY_MODES } from '#config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { Brain, Check, ChevronDown, Cpu, Gauge, Palette, ShieldCheck, ShieldOff, SlidersHorizontal, UserRound, Zap, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
@@ -19,7 +19,7 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import type { Profile } from '../host/rpc';
 import { Button } from '../ui';
-import { ModeGlyph, modeClass } from '../ui/ModeGlyph';
+import { ModeGlyph } from '../ui/ModeGlyph';
 import { type ChatOptionControls, effortControl, effortLabel, useChatOptionControls, useChatOptionsState } from './ChatOptionsPickers';
 import { chipModel, isAutoChoice, buildModelMenu, modelChipLabel, useChatAgent, useChatModels } from './models';
 import { useAllowedModes } from './Pickers';
@@ -121,7 +121,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
   {
     const info = permissionModeInfo(mode);
     rows.push({
-      id: 'mode', label: R.mode, icon: modeIcon(info.icon), mode, tone: modeTone(mode) === 'danger' ? 'danger' : undefined, value: GLOSSARY.chip.mode(info.label, mode),
+      id: 'mode', label: R.mode, icon: modeIcon(info.icon), mode, value: GLOSSARY.chip.mode(info.label, mode),
       ...(cli === 'antigravity' && started ? { note: AGY_MODES.appliesNext } : {}),
       options: PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): Option => ({
         id: m.id, mode: m.id, label: m.label, description: permissionModeDescription(m.id, cli === 'antigravity' ? 'antigravity' : agent, held), checked: m.id === mode,
@@ -233,7 +233,7 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
               <button type="button" role="radio" aria-checked={o.checked} onClick={() => { o.onSelect(); }}
                 className="flex w-full items-start gap-2 rounded-md px-2 py-1 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <Check aria-hidden className={cn('mt-0.5 size-icon-sm shrink-0 text-foreground', !o.checked && 'invisible')} />
-                <span className="flex min-w-0 flex-col"><span className={cn('flex items-center gap-1.5 text-sm text-foreground', o.mode && modeClass(o.mode, 'text'))}>{o.label}{o.mode ? <ModeGlyph mode={o.mode} /> : null}</span>{o.description ? <span className="text-xs text-muted-foreground wrap-anywhere">{o.description}</span> : null}</span>
+                <span className="flex min-w-0 flex-col"><span className={'flex items-center gap-1.5 text-sm text-foreground'}>{o.label}{o.mode ? <ModeGlyph mode={o.mode} /> : null}</span>{o.description ? <span className="text-xs text-muted-foreground wrap-anywhere">{o.description}</span> : null}</span>
               </button>
             </li>
           ))}

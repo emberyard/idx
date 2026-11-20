@@ -232,7 +232,7 @@ export const BYPASS_ASK_PHRASE: Readonly<Record<SettableHeld, string>> = {
 };
 
 /** The sentence when the held list is empty, and the quiet link beside it. */
-export const BYPASS_ASKS_NONE = 'Runs everything without asking, including publishing, spending, force-pushing main and deleting outside the project.';
+export const BYPASS_ASKS_NONE = 'This chat runs every command without asking first, including publishing, spending, rewriting main and deleting outside the project.';
 export const BYPASS_ASKS_CHOOSE = 'Choose what to hold';
 
 const joinOr = (parts: readonly string[]): string => {
@@ -1456,6 +1456,8 @@ export const PHONE_REMOTE = {
   methods: [
     'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
     'session.create', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
+    // Taking back one's own still-queued message (Edit / Remove). It only withdraws a message this chat has not delivered; it sends and approves nothing.
+    'session.cancelQueued',
     'project.create', 'project.createSandbox', 'phone.folders',
     // IDX-679: Bypass from a phone follows the desktop's rules. `safety.get` is read-only (the project defaults and which projects confirmed Bypass); `safety.set` stays Mac-only.
     'session.setMode', 'safety.get',
@@ -1792,6 +1794,12 @@ export const PHONE_REMOTE = {
     steps: {
       Bash: 'Ran', Read: 'Read', Edit: 'Edited', MultiEdit: 'Edited', Write: 'Wrote', NotebookEdit: 'Edited', Grep: 'Searched for', Glob: 'Listed',
       WebFetch: 'Opened', WebSearch: 'Searched the web for', Task: 'Agent:', Agent: 'Agent:', TodoWrite: 'Updated the to-do list', ExitPlanMode: 'Proposed a plan',
+    } as Readonly<Record<string, string>>,
+    /** The same steps in the present tense, for the one that is still running. A command reads "Running npm test". */
+    stepsNow: {
+      Bash: 'Running', Read: 'Reading', Edit: 'Editing', MultiEdit: 'Editing', Write: 'Writing', NotebookEdit: 'Editing',
+      Grep: 'Searching for', Glob: 'Listing', WebFetch: 'Opening', WebSearch: 'Searching the web for',
+      Task: 'Starting', Agent: 'Starting', TodoWrite: 'Updating the to-do list', ExitPlanMode: 'Proposing a plan',
     } as Readonly<Record<string, string>>,
   },
   /**
@@ -2585,7 +2593,7 @@ export interface PermissionModeInfo {
    * the number of filled bars in the 4-bar glyph (Plan 0, Ask first and Don't ask 1, Accept edits 2, Auto 3, Bypass 4).
    */
   readonly step: 0 | 1 | 2 | 3 | 4;
-  /** Runs tools without any approval: red (the `danger` colour, "stop and read") and a confirm-once-per-project dialog. Only step 4. */
+  /** Runs tools without any approval: still asks once per project. The label is ink, like every other mode. Only step 4. */
   readonly dangerous: boolean;
 }
 
@@ -2606,15 +2614,9 @@ export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
 export const MODE_BARS = 4;
 
 /**
- * IDX-1171: the ONE colour rule for a mode, read by every place that shows one (composer chip, menu row, chat settings, sidebar rows,
- * header chip, Settings, phone web, native). Amber never marks a mode (amber is Needs you); Bypass is the only red one; the rest are ink.
- * The shape (icon and bars) and the word say which mode it is, so colour is never the only cue.
+ * There is no colour rule for a mode: every mode, including Bypass, is drawn in the ink of the place that shows it. Amber is Needs you;
+ * red is a failed chat, an error, or a destructive confirm. The icon, the word and the bars say which mode it is.
  */
-export type ModeTone = 'danger' | 'ink';
-export function modeTone(id: string): ModeTone {
-  return PERMISSION_MODES.find((m) => m.id === id)?.dangerous ? 'danger' : 'ink';
-}
-
 /**
  * IDX-793: the mode menu shows Ask first, Accept edits, Plan only and Bypass.
  * Auto and Don't ask stay available under More modes (a CLI that can do them). A mode the CLI cannot do stays dimmed in the main list.
@@ -2691,10 +2693,8 @@ export const LAYOUT = {
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
    */
   headerPhoneLabelMinWidth: 640,
-  /** ticket 1183: a sidebar chat row keeps at least this many px of its title readable; the state word, then the PR number and a quiet mode badge, yield before the title gets narrower. */
+  /** A sidebar chat row keeps at least this many px of its title readable; the state word, then the PR number, yield before the title gets narrower. */
   sidebarRowMinTitle: 150,
-  /** ticket 1183: below this title width (px) the Bypass badge on a chat row drops its word and keeps its red shield. */
-  sidebarRowMinTitleBypass: 96,
   /** ticket 1183: the chat header's chips yield in order as it narrows, so the title keeps its room: the check words beside the PR number go below this header width (px), the area chips below the next, every chip below `headerPhoneLabelMinWidth`. */
   headerChipWordsMinWidth: 1100,
   headerAreaChipsMinWidth: 1000,
@@ -3518,7 +3518,7 @@ export const PROJECTS_PAGE = {
   addProject: 'Add project',
   addProjectHint: 'Pick a folder, or choose one found on this Mac',
   noProjectRow: (n: number) => `${GLOSSARY.noProject} \u00b7 ${n} ${n === 1 ? 'chat' : 'chats'}`,
-  noProjectAbout: 'Quick chats that belong to no folder',
+  noProjectAbout: 'Chats that belong to no folder',
   allChats: 'All chats\u2026',
   backToProjects: 'Back to Projects',
   statesColumn: 'State',
@@ -4108,7 +4108,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'CLI mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which CLI a chat runs on. Always in the row\u2019s hover text.', default: false },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
-  { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A mode other than the project\u2019s, on the row. Bypass stays on the composer chip.', default: true },
+  { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A small ink mark when this chat is not in the project\u2019s mode. The row\u2019s hover text still names the mode when the mark is off.', default: true },
 ] as const;
 export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
@@ -4256,6 +4256,8 @@ export const COMPOSER = {
   startingPlaceholder: 'Starting a new chat…',
   dropToAttach: 'Drop to attach',
   attachFiles: 'Attach files',
+  /** The composer control that ends the running turn. The square is the mark; this word shows on hover and focus. */
+  stop: 'Stop',
   /**
    * A paste over either limit becomes a "Pasted text" chip (sent as a fenced block) instead of inline text. Lines
    * decide for code and logs; the character limit is high because Wispr Flow dictation arrives as one long pasted
@@ -10770,6 +10772,14 @@ export const USAGE_BAR = {
     unavailable: (name: string) => `Usage unavailable for ${name}`,
     /** IDX-925: on the bar the account's name is already beside it ("Personal unavailable", not "Personal Usage unavailable for Personal"). */
     unavailableShort: 'unavailable',
+    /** Sidebar footer: the account's own name, then the window. The product name is only the fallback when the account has no name. */
+    sidebarOf: (who: string, pct: number, window: string) => `${who} · ${pct}% of ${window}`,
+    sidebarLimit: (who: string, window: string) => `${who} · limit of ${window}`,
+    sidebarMissing: (who: string, missing: string) => `${who} · ${missing}`,
+    /** The plan word stays in the hover, not on the line. */
+    sidebarTip: (line: string, plan: string) => `${line} · ${plan}`,
+    windowWeek: 'this week',
+    windowSession: 'this session',
     openAccounts: 'Open Accounts',
     noWindows: 'No plan limits to show for this account.',
     autoNote: 'Refreshes when a chat sends or replies, and when you press Re-check.',

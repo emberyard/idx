@@ -29,6 +29,21 @@ export function stepTitle(name: string, input: unknown): string {
   return what ? `${verb} ${firstLine(what)}` : verb;
 }
 
+/** Present tense for the step that is still running. */
+export function stepTitleNow(name: string, input: unknown): string {
+  const verb = PHONE_REMOTE.app.stepsNow[name];
+  if (!verb) return stepTitle(name, input);
+  const path = field(input, 'file_path', 'notebook_path', 'path');
+  const what =
+    name === 'Bash' ? field(input, 'command')
+      : name === 'Grep' || name === 'Glob' ? field(input, 'pattern')
+        : name === 'WebFetch' ? field(input, 'url')
+          : name === 'WebSearch' ? field(input, 'query')
+            : name === 'Task' || name === 'Agent' ? field(input, 'description', 'prompt')
+              : path ? base(path) : undefined;
+  return what ? `${verb} ${firstLine(what)}` : verb;
+}
+
 /** The text a permission card shows under its title: the command, file or URL it asks about. */
 export function requestDetail(input: unknown): string | undefined {
   return field(input, 'command', 'file_path', 'path', 'url', 'pattern', 'query');
