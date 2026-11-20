@@ -119,7 +119,8 @@ function NeedsCard({ r, p, online, commandLines, tight, onAllow, onDeny, onDenyN
   // IDX-1256: the same 3 pt risk stripe as the card in the chat, so a request looks the same wherever it is answered.
   const stripe = chip === 'serious' ? c.danger : chip === 'caution' ? c.attn : chip === 'safe' ? c.ok : c.link;
   return (
-    <View style={[st.card, { backgroundColor: c.raised, borderColor: c.separator, borderLeftColor: stripe }]} testID={`needs-${id}`}>
+    <View style={[st.card, { backgroundColor: c.raised, borderColor: c.separator }]} testID={`needs-${id}`}>
+      <View style={[st.stripe, { backgroundColor: stripe }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
       <Press label={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} hitSlop={0} style={[st.cardTop, tight ? st.cardTopTight : null]}>
         <View style={st.meta}>
           <CliMark kind={r.session.kind} />
@@ -256,7 +257,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           {lowBatch.length > 0 ? <Button variant="quiet" label={ALLOW_ALL_SAFE.copy.button(lowBatch.length)} disabled={!online} onPress={() => { if (online) pendingAllows.pressAllowAll(lowBatch); }} testID={APPROVAL_TEST_IDS.allowAll} /> : null}
         </View>
         {inbox.needsYou.length === 0
-          ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
+          ? <T style={[TYPE.subhead, st.empty, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
           : (
             <View style={st.cards}>
               {inbox.needsYou.map((r) => {
@@ -386,11 +387,14 @@ const st = StyleSheet.create({
   headTitle: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexShrink: 1 },
   attnDot: { width: SPACE.sm + SPACE.xs / 2, height: SPACE.sm + SPACE.xs / 2, borderRadius: SPACE.sm },
   list: { flexGrow: 1, paddingBottom: SPACE.xl },
-  next: { marginTop: SPACE.xxl },
+  next: { marginTop: SPACE.xl },
   note: { marginHorizontal: SPACE.lg + SPACE.lg },
+  /** Under the Needs you heading, on its edge. */
+  empty: { marginHorizontal: SPACE.lg, marginBottom: SPACE.sm },
   cards: { gap: SPACE.sm, marginHorizontal: SPACE.lg },
   actionsTight: { paddingVertical: SPACE.xs },
-  card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE, borderLeftWidth: HAIRLINE * 3, overflow: 'hidden' },
+  card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
+  stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: HAIRLINE * 3 },
   well: { borderRadius: RADIUS.code, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, overflow: 'hidden' },
   /** An invisible copy of the command with no line limit, only to read how many lines it needs. */
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },

@@ -48,5 +48,5 @@ const st = StyleSheet.create({
   segTab: { flex: 1, minHeight: TABS_SIZES.regular, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -SPACE.xs, right: -SPACE.md, minWidth: SPACE.lg + SPACE.xs, height: SPACE.lg + SPACE.xs, paddingHorizontal: SPACE.xs, borderRadius: SPACE.md, borderWidth: HAIRLINE * 2, alignItems: 'center', justifyContent: 'center' },
   badgeText: { lineHeight: SPACE.lg },
-  trailing: { justifyContent: 'center', paddingHorizontal: SPACE.lg },
+  trailing: { justifyContent: 'center', paddingHorizontal: SPACE.lg, paddingTop: SPACE.xs },
 });

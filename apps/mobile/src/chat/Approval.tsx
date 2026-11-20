@@ -186,7 +186,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const edge = c.separator;
   // IDX-1256: a 3 pt stripe on the left edge says the risk before the words do (never colour alone: the pill names it too).
   const stripe = p.isQuestion || isPlan ? c.link : serious ? c.danger : risk === 'medium' ? c.attn : c.ok;
-  const box = [st.card, { backgroundColor: c.raised, borderColor: edge }, sheet ? st.flat : { borderLeftWidth: STRIPE, borderLeftColor: stripe }, shot ? st.shotOnly : null];
+  const box = [st.card, { backgroundColor: c.raised, borderColor: edge }, sheet ? st.flat : null, shot ? st.shotOnly : null];
   const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
   const head = <RiskPill risk={risk} question={!!p.isQuestion} plan={isPlan} />;
   const heading = <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={qs.length === 1 ? undefined : 3}>{qs.length === 1 ? qs[0]!.question : title}</T>;
@@ -345,6 +345,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const sheetUp = confirm !== null || holdPreview !== undefined;
   return (
     <View style={box} testID="permission">
+      {sheet ? null : <View style={[st.stripe, { backgroundColor: stripe }]} testID="risk-stripe" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />}
       {cap ? <ScrollView style={{ maxHeight: cap, flexGrow: 0 }} contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
       {sheetUp ? null : footer}
       {offline}
@@ -356,7 +357,9 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
 /** The risk stripe on the card's left edge (DESIGN-V3: 3 px). */
 const STRIPE = HAIRLINE * 3;
 const st = StyleSheet.create({
-  card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE * 2 },
+  card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
+  /** Straight, inside the rounded edge (a coloured left border would curve with the corners). */
+  stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: STRIPE },
   flat: { borderWidth: 0, padding: 0 },
   /** Pictures only: the sheet is the subject, the card behind it takes no room. */
   shotOnly: { position: 'absolute', left: 0, right: 0, opacity: 0 },
