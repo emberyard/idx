@@ -58,7 +58,7 @@ describe('responsive panel', () => {
 });
 
 describe('wide windows (ticket 211)', () => {
-  it('an undragged sidebar stays 280 on a wide window (IDX-1191) and the panel default is a bigger share; a dragged sidebar wins', () => {
+  it('an undragged sidebar takes the wide default on a wide window (320 from 2200 px) and the panel default is a bigger share; a dragged sidebar wins', () => {
     expect(sidebarWidthFor(DEFAULT_SIZES.sidebar, 1440)).toBe(DEFAULT_SIZES.sidebar);
     expect(sidebarWidthFor(DEFAULT_SIZES.sidebar, 2560)).toBe(LAYOUT.wide.sidebarDefault);
     expect(sidebarWidthFor(320, 2560)).toBe(320);

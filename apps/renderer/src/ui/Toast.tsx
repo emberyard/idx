@@ -148,11 +148,16 @@ function useClearOfComposer(ref: React.RefObject<HTMLElement | null>, count: num
   return max;
 }
 
-/** The sidebar's passive tip slot (`data-hint-slot`), looked up again whenever the toast list changes; null with the sidebar hidden. */
-function useHintSlot(count: number): HTMLElement | null {
-  const [slot, set] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => { set(document.querySelector<HTMLElement>('[data-hint-slot]')); }, [count]);
-  return slot;
+/**
+ * The sidebar's passive tip slot (`data-hint-slot`). ticket 1207: the sidebar registers it (ref callback), so a tip that arrived while the
+ * sidebar was hidden shows as soon as the sidebar comes back (looking it up only when the toast list changed left it undrawn).
+ */
+export const useHintSlotStore = create<{ el: HTMLElement | null; set(el: HTMLElement | null): void }>((set) => ({
+  el: null,
+  set: (el) => set((s) => (s.el === el ? s : { el })),
+}));
+function useHintSlot(): HTMLElement | null {
+  return useHintSlotStore((s) => s.el);
 }
 
 export function ToastViewport() {
@@ -163,7 +168,7 @@ export function ToastViewport() {
   const hold = useToasts((s) => s.hold);
   // A shortcut tip (a one-line bottom toast) is passive: it sits in the sidebar's footer slot, in the flow, and never floats over the composer or the chat.
   // With the sidebar hidden there is no slot and the tip is simply not drawn; it still counts and expires.
-  const hintSlot = useHintSlot(items.length);
+  const hintSlot = useHintSlot();
   const isTip = (t: ToastItem): boolean => t.placement === 'bottom' && Boolean(t.line);
   const tips = items.filter(isTip);
   const bottomItems = items.filter((t) => t.placement === 'bottom' && !isTip(t));

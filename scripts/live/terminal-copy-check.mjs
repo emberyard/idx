@@ -129,14 +129,16 @@ try {
   await until('alt tab shown', () => W.eval(`window.__idxTerm.inspect('copy-alt')?.attached === true`), 8000);
   const hintShown = await until('select hint shows (the program has the mouse)', () => W.eval(`[...document.querySelectorAll('[data-testid=terminal-select-hint]')].some((h) => h.offsetParent !== null && h.textContent.includes('Option-drag'))`), 8000).then(() => true, () => false);
   check('the Option-drag select hint shows while the program has the mouse', hintShown && await W.eval(`[...document.querySelectorAll('[data-testid=terminal-select-hint]')].some((h) => h.offsetParent !== null && h.textContent.includes('Option-drag'))`));
-  // Edit ▸ Select All (⌘A) with the focus in the terminal selects its whole scrollback
+  // IDX-1247: ⌘A with the focus in a terminal selects its whole scrollback (the terminal's own key handler, which also stops the native Edit ▸ Select All
+  // from running on the hidden input). Edit ▸ Select All itself is now the native role, so it carries the shortcut for every other field.
   await W.eval(`[...document.querySelectorAll('[data-testid=terminal-view] .xterm-helper-textarea')].find((t) => t.offsetParent !== null || t.closest('[data-testid=terminal-view]')?.offsetParent !== null)?.focus()`);
-  const accel = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const edit = Menu.getApplicationMenu().items.find((i) => i.label === 'Edit'); const it = edit.submenu.items.find((i) => i.label === 'Select All'); it.click(); return it.accelerator; })()`).catch((e) => String(e));
+  const menuRole = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const edit = Menu.getApplicationMenu().items.find((i) => i.label === 'Edit'); const it = edit.submenu.items.find((i) => i.role === 'selectAll' || i.label === 'Select All'); return { role: it?.role ?? null, n: edit.submenu.items.filter((i) => i.role === 'selectAll' || i.label === 'Select All').length }; })()`).catch((e) => ({ error: String(e) }));
+  await key(W, 'a', 'KeyA', 65, META);
   await sleep(500);
   await W.eval(`window.__clip.length = 0`);
   await pick('Current selection');
   await until('clipboard (select all)', async () => (await clip()).length >= 1, 8000).catch(() => null);
-  check('Edit ▸ Select All (⌘A) in a terminal selects the whole scrollback', accel === 'CmdOrCtrl+A' && (await lastClip() ?? '').includes('TUI header') && (await lastClip() ?? '').includes('footer prompt >'), { accel, got: await lastClip() });
+  check('⌘A in a terminal selects the whole scrollback (Edit ▸ Select All is the one native role)', menuRole.n === 1 && /^selectall$/i.test(menuRole.role ?? '') && (await lastClip() ?? '').includes('TUI header') && (await lastClip() ?? '').includes('footer prompt >'), { menuRole, got: await lastClip() });
   await W.eval(`window.__clip.length = 0`);
   await pick('Visible screen only');
   await until('clipboard (alt screen)', async () => (await clip()).length >= 1, 8000);

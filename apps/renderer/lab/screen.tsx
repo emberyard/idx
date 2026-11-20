@@ -75,6 +75,7 @@ export type LabScene =
   | 'files-binary'
   | 'thread'
   | 'thread-running'
+  | 'agy-new'
   | PageScene;
 
 const COMMAND = {
@@ -249,11 +250,11 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const now = Date.now();
   const projectPath = '/private/tmp/idx-lab/repo';
   const project = makeProject({ id: 'p1', name: 'Repo', path: projectPath, kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.minuteMs });
-  const agy = scene === 'chat-options';
+  const agy = scene === 'chat-options' || scene === 'agy-new';
   const profile = agy
     ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
-  const fresh = scene === 'new-chat' || scene === 'claude-missing' || scene === 'model-new';
+  const fresh = scene === 'new-chat' || scene === 'claude-missing' || scene === 'agy-new' || scene === 'model-new';
   const sw = isSwitchScene(scene);
   const carried = scene === 'carried';
   const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running';
@@ -329,6 +330,9 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
       risk: { level: judged?.level ?? 'caution', reason: judged?.reason ?? 'Runs a script from package.json' },
     })
     : null;
+  // ticket 1259 (large display): the Antigravity new chat also has a chat waiting on an approval, so the page shows Needs you beside Recent.
+  const deckWait = scene === 'agy-new' ? makePermission({ id: 'permr1', sessionId: 'r1', tool: 'Bash', input: { command: 'git push origin fix/upload-retry' }, ts: now - CAPTURE_FIXTURE.twoMinMs, risk: { level: 'caution', reason: 'Pushes commits' } }) : null;
+  const deckAttention = deckWait ? [{ sessionId: 'r1', projectId: 'p1', kind: 'permission', since: deckWait.ts }] as never : null;
   if (scene === 'quiet') noteSignals([{ type: 'status', sessionId: 's1' } as never], now - CAPTURE_FIXTURE.hourMs);
   seedLabPrefs(scene);
   if (agy) {
@@ -380,7 +384,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
         limited: { kind: 'projects' as const }, state: 'off' as const, projects: [], cap: null,
       }],
     }),
-    'attention.list': () => (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : []),
+    'attention.list': () => (deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [])),
   });
   const store = createIdxStore('w1', {
     connection: 'open',
@@ -394,8 +398,8 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'], otherOpen: true } } : {}),
     messages: { s1: messages },
     messagesLoad: { s1: { status: 'ready', error: null } },
-    permissions: permission ? { s1: [permission] } : {},
-    attention: sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [],
+    permissions: deckWait ? { r1: [deckWait] } : permission ? { s1: [permission] } : {},
+    attention: deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : []),
     sidebarOpen: scene !== 'sidebar-hidden',
     view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',

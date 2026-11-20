@@ -10,13 +10,15 @@ import {
   INBOX_COMMAND_LINES,
   questionsOf,
   requestDetail,
-  riskOf,
   wrappedCommandLines,
   type Connection,
-  type Risk,
 } from '@idx/phone-core';
 import { useShotSheet } from '../shotFixture';
-import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { APPROVAL_CARD, APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { judgeContextOf, requestTier, shellCommandOf, type RequestTier } from '@idx/protocol/approval-tier';
+import { commandTitle } from '@idx/protocol/command-title';
+import { heldShellSteps } from '@idx/protocol/bypass-policy';
+import { RISK_RULE, RISK_STRIPE } from '@idx/tokens';
 import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
@@ -25,9 +27,9 @@ import { allowSentHaptic, denyHaptic, holdCancelHaptic, holdStartHaptic } from '
 import { bindAllowSender, pendingAllows, PendingAllowToast } from '../safeAllow';
 import { copyText } from '../screens/ChatParts';
 import { useApp } from '../store';
-import { BIG, HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { BIG, CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { s } from '../ui';
-import { Button, Input, Press, RiskChip, T, TextButton, Textarea } from '../kit';
+import { Button, Icon, Input, Press, T, TextButton, Textarea, type IconName } from '../kit';
 import { Sheet } from './Sheet';
 
 const A = PHONE_REMOTE.app;
@@ -45,11 +47,59 @@ export function commandLines(text: string): number {
 
 export { commandClippedOnCard, INBOX_COMMAND_LINES };
 
-/** The small risk label: words, never colour alone. Serious is red (danger); medium is amber; low is neutral. */
-export function RiskPill({ risk, question, plan }: { risk: Risk; question?: boolean; plan?: boolean }) {
-  const text = PHONE_WORDS.risk[question ? 'question' : plan ? 'plan' : risk === 'high' ? 'serious' : risk === 'medium' ? 'caution' : 'safe'];
-  const level = question ? 'question' : plan ? 'plan' : risk === 'high' ? 'serious' : risk === 'medium' ? 'caution' : 'safe';
-  return <RiskChip level={level} text={text} />;
+/** What a card asks for: a tool request at a risk tier, or a question / plan / form, which waits on you (amber). */
+export type CardKind = RequestTier | 'question' | 'plan';
+
+/** The shape that goes with the words (the desktop's shield, triangle, octagon; a question mark and a list for the asks). */
+const KIND_ICON: Readonly<Record<CardKind, IconName>> = { low: 'shield', medium: 'warn', high: 'octagon', question: 'question', plan: 'plan' };
+
+/** The ink of the risk words and the stripe, from the shared risk table: Low is quiet ink (never green), Medium and asks amber, High red. */
+export function kindInk(c: Palette, kind: CardKind): { text: string; stripe: string } {
+  if (kind === 'question' || kind === 'plan') return { text: c['attn-text'], stripe: c[RISK_STRIPE.ask] };
+  return { text: c[RISK_RULE[kind].ink], stripe: c[RISK_STRIPE[kind]] };
+}
+
+/** The risk tier of a tool request, from the same rating the desktop card uses (the Mac's level is a floor; the command can raise it). */
+export function tierOf(p: Permission): RequestTier {
+  return requestTier(p);
+}
+
+/** The words for a kind: "Low risk", "Medium risk", "High risk", "Question", "Plan". */
+export function kindWord(kind: CardKind): string {
+  return kind === 'question' || kind === 'plan' ? PHONE_WORDS.risk[kind] : APPROVAL_FLOW.copy.risk[kind];
+}
+
+/** The risk in words at the top of a card: the shape and the word in the risk ink, on no chip. Never colour alone. */
+export function RiskLabel({ kind, testID = 'risk-pill' }: { kind: CardKind; testID?: string }) {
+  const { c } = useTheme();
+  const ink = kindInk(c, kind).text;
+  const word = kindWord(kind);
+  return (
+    <View style={st.kicker} accessible accessibilityLabel={word} testID={testID}>
+      <Icon name={KIND_ICON[kind]} color={ink} size={TYPE.footnote.fontSize!} />
+      <T style={[TYPE.footnote, SEMIBOLD, { color: ink }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{word}</T>
+    </View>
+  );
+}
+
+/** Older name, kept for the Inbox sheet: a risk tier, or a question or plan. */
+export function RiskPill({ risk, question, plan }: { risk: RequestTier; question?: boolean; plan?: boolean }) {
+  return <RiskLabel kind={question ? 'question' : plan ? 'plan' : risk} />;
+}
+
+/**
+ * The card's one plain title, the same words as the desktop card: what a shell command does ("Run tests", "Delete build folders"),
+ * "Answer a question", "Review the plan", or the request's own title.
+ */
+export function cardTitle(p: Permission): string {
+  if (p.isQuestion) return APPROVAL_CARD.copy.titles.question(Math.max(1, questionsOf(p.input).length));
+  if (p.tool === 'ExitPlanMode') return APPROVAL_CARD.copy.titles.plan;
+  const command = shellCommandOf(p);
+  if (command) {
+    const held = p.held ? heldShellSteps(command, { cwd: '/', home: '/' }).map((h) => h.text) : [];
+    return commandTitle(command, judgeContextOf(p), held);
+  }
+  return p.title ?? p.displayName ?? p.tool;
 }
 
 /**
@@ -176,20 +226,26 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       setBusy(false);
     }
   };
-  const risk = riskOf(p);
+  const risk = tierOf(p);
   const serious = risk === 'high' || !!p.held;
-  const title = p.title ?? p.displayName ?? p.tool;
+  const title = cardTitle(p);
   const qs = p.isQuestion ? questionsOf(p.input) : [];
   const isPlan = p.tool === 'ExitPlanMode';
   const formOnMac = !!p.elicitation && qs.length === 0;
   const off = busy || !online;
   const edge = c.separator;
-  // IDX-1256: a 3 pt stripe on the left edge says the risk before the words do (never colour alone: the pill names it too).
-  const stripe = p.isQuestion || isPlan ? c.link : serious ? c.danger : risk === 'medium' ? c.attn : c.ok;
+  // A 3 pt stripe on the left edge says the risk before the words do (never colour alone: the words name it too). Same table as the desktop.
+  const kind: CardKind = p.isQuestion || formOnMac ? 'question' : isPlan ? 'plan' : serious ? 'high' : risk;
+  const stripe = kindInk(c, kind).stripe;
   const box = [st.card, { backgroundColor: c.raised, borderColor: edge }, sheet ? st.flat : null, shot ? st.shotOnly : null];
   const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
-  const head = <RiskPill risk={risk} question={!!p.isQuestion} plan={isPlan} />;
-  const heading = <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={qs.length === 1 ? undefined : 3}>{qs.length === 1 ? qs[0]!.question : title}</T>;
+  const head = <RiskLabel kind={kind} />;
+  const heading = (
+    <>
+      <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={3}>{title}</T>
+      {qs.length === 1 ? <T style={[TYPE.body, { color: c.foreground }]} testID="question-text">{qs[0]!.question}</T> : null}
+    </>
+  );
   const err = error ? <T style={[TYPE.footnote, { color: c['danger-text'] }]} accessibilityRole="alert">{error}</T> : null;
   const offline = online ? null : <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="approval-offline">{P.offline}</T>;
   const moreLine = more ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="approval-more">{C.more(more)}</T> : null;
@@ -265,7 +321,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     const reason = p.risk?.reason;
     const press = () => {
       if (serious) { setConfirm('serious'); return; }
-      if (allowPath(p) === 'undo') pendingAllows.pressAllow(p.id, sessionId);
+      // The tier can only be higher than the Mac's own level, so a request it raised gets the confirm sheet, never the one-press Undo.
+      if (risk === 'low' && allowPath(p) === 'undo') pendingAllows.pressAllow(p.id, sessionId);
       else setConfirm('medium');
     };
     const always = () => {
@@ -297,7 +354,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
             </>
           }>
           <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{C.confirmTitle}</T>
-          <RiskPill risk="medium" />
+          <RiskLabel kind={risk === 'low' ? 'low' : 'medium'} />
           <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{title}</T>
           <CommandWell text={command} full testID="allow-confirm-command" />
           {reason ? <T style={muted}>{reason}</T> : null}
@@ -314,7 +371,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
           }>
           <View style={st.headRow}>
             <T style={[TYPE.title3, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header">{P.seriousTitle}</T>
-            <RiskPill risk="high" />
+            <RiskLabel kind="high" />
           </View>
           <T style={[TYPE.subhead, { color: c.foreground }]}>{title}</T>
           {reason ? <T style={muted}>{reason}</T> : null}
@@ -364,6 +421,8 @@ const st = StyleSheet.create({
   /** Pictures only: the sheet is the subject, the card behind it takes no room. */
   shotOnly: { position: 'absolute', left: 0, right: 0, opacity: 0 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  /** The risk words at the top: shape, then word, one line. */
+  kicker: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs + SPACE.xs / 2, alignSelf: 'flex-start' },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.md },
   /** Side by side until the words no longer fit, then each takes the row. The label wraps; it is never cut. */

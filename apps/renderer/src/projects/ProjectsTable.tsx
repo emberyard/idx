@@ -1,6 +1,6 @@
 import { ACTION_COPY, PROJECTS_PAGE, RENDERER } from '#config';
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
-import { FlaskConical, FolderPlus, MessageSquare, MessageSquarePlus, Pin } from 'lucide-react';
+import { FlaskConical, Folder, FolderPlus, GitBranch, MessageSquare, MessageSquarePlus, MessagesSquare, Pin } from 'lucide-react';
 import { type KeyboardEvent, useMemo, useRef } from 'react';
 import { ProjectManageMenu } from '../browse/RowMenus';
 import { shortPath, useListKeys } from '../browse/Browser';
@@ -15,7 +15,8 @@ import type { OpenMode } from '../store/actions';
 import { type BrowserSort, chatsByProject, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
 import type { AgentChoice } from '#config';
 import { agentOfSession, CliMark } from '../ui/CliMark';
-import { Badge, Button, Card, EmptyState, IconButton, SearchField, Segmented, Skeleton, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, TruncatePath, type VirtualListHandle, VirtualList } from '../ui';
+import { EmptyShowcase } from '../shell/EmptyShowcase';
+import { Badge, Button, Card, IconButton, SearchField, Segmented, Skeleton, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, TruncatePath, type VirtualListHandle, VirtualList } from '../ui';
 import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
 
@@ -267,11 +268,24 @@ export function ProjectsTable({ onAllChats, onAdd }: { onAllChats(projectId: str
       {firstLoad ? <SkeletonList rows={3} rowClassName="h-session-card" label="Loading projects" /> : items.length === 0 ? (
         infos.length === 0 ? (
           // First launch: one centred block with the two ways to start (the polish pass's empty state).
-          <EmptyState variant="page" icon={FolderPlus} title={PROJECTS_PAGE.emptyTitle} description={PROJECTS_PAGE.emptyHint}
+          // ticket 1259 (large display): what a project gives you, the two ways to start, and beside them a small projects table in use (invented rows).
+          <EmptyShowcase icon={FolderPlus} title={PROJECTS_PAGE.emptyTitle} meaning={PROJECTS_PAGE.emptyHint}
+            benefits={PROJECTS_PAGE.emptyBenefits.map((b, i) => ({ icon: [MessagesSquare, GitBranch, FlaskConical][i] ?? FolderPlus, text: b }))}
             action={<div className="flex items-center gap-2" data-testid="projects-empty-actions">
-              <Button size="sm" onClick={onAdd}><FolderPlus aria-hidden />{ACTION_COPY.addFolder}</Button>
-              <Button size="sm" variant="secondary" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{ACTION_COPY.newSandbox}</Button>
-            </div>} />
+              <Button onClick={onAdd}><FolderPlus aria-hidden />{ACTION_COPY.addFolder}</Button>
+              <Button variant="secondary" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{ACTION_COPY.newSandbox}</Button>
+            </div>}
+            example={(
+              <Card padded={false} className="flex flex-col overflow-hidden">
+                {PROJECTS_PAGE.emptyExample.map((r, i) => (
+                  <div key={r.name} className={cn('flex items-center gap-3 px-4 py-3', i > 0 && 'border-t border-border')}>
+                    <Folder className="size-icon shrink-0 text-muted-foreground" />
+                    <span className="flex min-w-0 flex-col"><span className="type-ui font-medium text-foreground">{r.name}</span><span className="type-caption text-subtle-foreground">{r.path}</span></span>
+                    <span className={cn('ml-auto type-meta', r.attn ? 'text-foreground' : 'text-muted-foreground')}>{r.state}</span>
+                  </div>
+                ))}
+              </Card>
+            )} />
         ) : <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{ACTION_COPY.noMatch('projects', query)}</p>
       ) : (
         // The card is as tall as its rows (never a tall empty box under four projects) and scrolls inside once the page is full.

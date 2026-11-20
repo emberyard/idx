@@ -33,7 +33,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step as libStep, stallWatch, until, openAllProjects, livePorts } from './lib.mjs';
-import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX, READING_FRAME } from '../../packages/protocol/src/config.ts';
+import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX, READING_FRAME, SETTINGS_NAV, TOP_BAR } from '../../packages/protocol/src/config.ts';
 import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
 
 const args = process.argv.slice(2);
@@ -348,6 +348,9 @@ try {
   /** The sidebar overlay (a narrow window) is not the screen under test: close it. A docked sidebar has its own column. */
   const settleOverlay = async () => {
     if (await M.eval(`!!document.querySelector('nav[aria-label=Sidebar]') && !document.querySelector('[data-testid=sidebar-column]')`)) { await click('^Toggle sidebar$'); await sleep(400); }
+    // IDX-1207: the audit measures a still screen. A pane opening (220 ms), a status pill sliding in or sidebar rows re-sorting (FLIP) were
+    // caught half way and read as overlaps. Wait (at most 3 s) until no finite animation or transition is running; loops (spinners) are ignored.
+    await until('animations settled', () => M.eval(`document.getAnimations().filter((a) => a.playState === 'running' && (a.effect?.getTiming?.().iterations ?? 1) !== Infinity).length === 0 || null`), 3000).catch(() => null);
   };
   const reset = async () => { await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await M.eval(`document.querySelectorAll('[role=status] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(200); };
   // In a narrow window the Settings list is a drawer: open it, pick the section, and (IDX app fix) it closes itself again.
@@ -360,7 +363,9 @@ try {
   };
   /** An approval card of the open chat: the tool card with its Allow / Deny buttons (not an auto-allowed note). */
   const cardUp = () => M.eval(`(() => { /* IDX-955: a serious request leads with Deny and offers Review, not Allow (#753) */ return !!document.querySelector('[data-testid=approval-allow],[data-testid=approval-review]') && !!document.querySelector('[data-testid=approval-deny]'); })()`);
-  const panelTab = (re) => async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(400); await click(re); await sleep(900); };
+  // IDX-1207 (#1152): the generic "Toggle right panel" icon left the header; a named panel button (Changes, Files, Browser, Terminal) opens it.
+  const openPanelBtn = () => M.eval(`(() => { const b = document.querySelector('button[data-panel-toggle=files]') || document.querySelector('button[aria-label="Toggle right panel"]'); b?.click(); return !!b; })()`);
+  const panelTab = (re) => async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await openPanelBtn(); await sleep(400); await click(re); await sleep(900); };
   const SCREENS = [
     ['projects', async () => { await clickNav('^Projects'); }],
     ['new-chat', async () => { await click('^New chat$'); await sleep(600); }],
@@ -377,7 +382,7 @@ try {
       await until('gemini approval card', cardUp, 12000).catch(() => null);
     }, { card: true }],
     ['terminal-view', async () => { await openChat('chat-claude'); await click('^Terminal$', '[role=tab], button'); await sleep(900); }],
-    ['chat+terminal', async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(400); await click('^Terminal$'); await sleep(900); }],
+    ['chat+terminal', async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await openPanelBtn(); await sleep(400); await click('^Terminal$'); await sleep(900); }],
     ['chat+files', panelTab('^Files$')],
     ['chat+diff', panelTab('^Diff$')],
     ['project-menu', async () => { await M.eval(`(() => { const r = document.querySelector('[data-project-open]'); const b = r?.getBoundingClientRect(); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 40, clientY: b.top + 10 })); })()`); await sleep(400); }],
@@ -456,6 +461,7 @@ try {
             a2.small += smallN > 0 ? 1 : 0; a2.targets += tgt > 0 ? 1 : 0; a2.low += low > 0 ? 1 : 0; a2.clipped += m.clipped.length ? 1 : 0; a2.page += m.page ? 1 : 0; a2.menus += bad; a2.layout += layout.length ? 1 : 0;
             const ok = smallN === 0 && tgt === 0 && low === 0 && m.clipped.length === 0 && !m.page && bad === 0 && layout.length === 0;
             const matrixCheck = STRICT ? check : (name, good, detail) => { if (good) check(name, good, detail); else log('WARN', name, JSON.stringify(detail ?? '').slice(0, 300)); };
+            if (process.env.IDX_DEBUG_HEADER && !ok) log('HEADER ' + await M.eval(`JSON.stringify([...document.querySelectorAll('header[role=banner] *')].filter((e) => e.children.length < 4 || e.dataset.testid).map((e) => { const r = e.getBoundingClientRect(); return [e.tagName, e.dataset.testid || e.getAttribute('aria-label') || (e.className && String(e.className).slice(0, 50)), Math.round(r.left), Math.round(r.width), (e.innerText || '').slice(0, 20)]; }).filter((x) => x[3] > 0).slice(0, 80))`));
             matrixCheck(`${id} ${screen}: text >= ${MIN_TEXT_PX}px, targets >= ${MIN_TARGET_PX}px, contrast, no clipping, layout audit, menus anchored`, ok, ok ? undefined : { smallChars: smallN, targets: tgt, ...(tgt ? { targetNames: Object.entries(m.targets).slice(0, 3).map(([k, v]) => `${k} ${v.size}`) } : {}), lowContrastChars: low, clipped: m.clipped.slice(0, 2), page: m.page, menus: bad, layout: layout.slice(0, 3) });
             if (opt?.card) matrixCheck(`${id} ${screen}: a real approval card is on screen`, await cardUp());
           }
@@ -485,8 +491,9 @@ try {
       await sleep(500);
       return opened && chosen;
     };
-    // IDX-1165 labels: profiles is "Accounts & CLIs", shortcuts is "Keyboard".
-    for (const label of ['Accounts & CLIs', 'Appearance', 'Data', 'Keyboard']) {
+    // IDX-1165 labels, read from the Settings list (profiles is "Accounts & agents" since tonight, shortcuts is "Keyboard").
+    const navLabel = (id) => SETTINGS_NAV.entries.find((e) => e.id === id).label;
+    for (const label of [navLabel('profiles'), navLabel('appearance'), navLabel('data'), navLabel('shortcuts')]) {
       const chosen = await pick(label);
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
       const shows = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Settings page:/i.test(x.getAttribute('aria-label') || '')); return b ? b.getAttribute('aria-label') : ''; })()`);
@@ -496,7 +503,8 @@ try {
     await M.eval(`window.__idxTest.actions.openArchive()`); await sleep(500);
     {
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
-      const onArchive = await M.eval(`(() => { const tab = [...document.querySelectorAll('[role=tab]')].find((t) => /^Archived\\b/i.test((t.textContent || '').trim())); return tab?.getAttribute('aria-selected') === 'true'; })()`);
+      // IDX-1221 (#1100): the Archive is its own page (view 'archive', titled Archive in the header), no longer a Projects tab.
+      const onArchive = await M.eval(`(() => { const tab = [...document.querySelectorAll('[role=tab]')].find((t) => /^Archived\\b/i.test((t.textContent || '').trim())); return tab?.getAttribute('aria-selected') === 'true' || (window.__idxTest.getState().view === 'archive' && document.querySelector('[data-testid=topbar-title]')?.textContent.trim() === ${JSON.stringify(TOP_BAR.viewTitle.archive)}); })()`);
       check('narrow Settings: the Archive page leaves no drawer covering it', onArchive && !(await navUp('Settings')) && !(await navUp('Sidebar')) && bad.length === 0, { onArchive, bad: bad.slice(0, 2) });
     }
     await click('^Back to chats$');
@@ -506,6 +514,7 @@ try {
   if (flag('--matrix-only') || SHARD_I === 1) throw MATRIX_ONLY;
 
   step('shortcut tip toast');
+  const TIP_SEL = '[data-hint-slot] [role=status], [data-hint-slot] [data-toast]';
   // Shortcut-tip toast (IDX-218): a tip must never cover the composer's Send / Attach row, in short windows too.
   if (OTHER_SECTIONS) {
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
@@ -540,10 +549,16 @@ try {
       for (let i = 0; i < 8; i++) {
         await M.eval(`(() => { const b = [...document.querySelectorAll('button[aria-label="Toggle sidebar"], button[aria-label="Open sidebar"]')].find((e) => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; }); b?.click(); })()`);
         await sleep(500);
-        if (await M.eval(`!!document.querySelector('[data-toast-region="bottom"] [role=status], [data-toast-region="top"] [role=status]')`)) break;
+        if (await M.eval(`!!document.querySelector(${JSON.stringify(TIP_SEL)})`)) break;
+      }
+      // IDX-1207 (#1141/#1143): a shortcut tip is passive: it sits in the sidebar's footer slot (data-hint-slot), never over the chat. With
+      // the sidebar hidden it is not drawn (it still counts), so the sidebar is brought back once to read it.
+      if (!(await M.eval(`!!document.querySelector(${JSON.stringify(TIP_SEL)})`))) {
+        await M.eval(`(() => { const b = [...document.querySelectorAll('button[aria-label="Toggle sidebar"], button[aria-label="Open sidebar"]')].find((e) => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; }); b?.click(); })()`);
+        await until('tip in the sidebar', () => M.eval(`!!document.querySelector(${JSON.stringify(TIP_SEL)})`), 3000).catch(() => null);
       }
       const r = await M.eval(`(() => {
-        const t = document.querySelector('[data-toast-region="bottom"] [role=status], [data-toast-region="top"] [role=status]'); if (!t) return { shown: false };
+        const t = document.querySelector(${JSON.stringify(TIP_SEL)}); if (!t) return { shown: false };
         const b = t.getBoundingClientRect(); const hit = [];
         for (const e of document.querySelectorAll('[data-testid=composer-slot] :is(button, textarea, input, [role=tab], [contenteditable=true])')) {
           if (t.contains(e)) continue; const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
@@ -551,10 +566,15 @@ try {
           const ow = Math.min(b.right, r.right) - Math.max(b.left, r.left); const oh = Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top);
           if (ow > 1 && oh > 1) hit.push((e.getAttribute('aria-label') || e.innerText || e.tagName).trim().slice(0, 24));
         }
-        return { shown: true, text: t.textContent.slice(0, 60), covers: hit, inside: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight };
+        // A narrow window shows the sidebar as an overlay over the chat (the user opened it; it closes on a pick): the tip is part of it then,
+        // so only a docked sidebar (beside the chat, not over it) must keep the tip clear of the composer.
+        const nav = t.closest('nav[aria-label=Sidebar]') ?? document.querySelector('nav[aria-label=Sidebar]'); const nr = nav?.getBoundingClientRect();
+        const slot = document.querySelector('[data-testid=composer-slot]')?.getBoundingClientRect();
+        const overlay = !!(nr && slot && nr.right > slot.left + 1);
+        return { shown: true, inSidebar: !!t.closest('[data-hint-slot]'), overlay, text: t.textContent.slice(0, 60), covers: overlay ? [] : hit, coveredInOverlay: overlay ? hit : undefined, inside: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight };
       })()`);
       if (flag('--shots') || !r.shown || r.covers?.length) { const sc = await M.send('Page.captureScreenshot', { format: 'png' }).catch(() => null); if (sc) writeFileSync(join(OUT, `tip-${w}x${h}.png`), Buffer.from(sc.data, 'base64')); }
-      check(`tip toast ${w}x${h}: shown, inside the window, covers no composer control (Send, Attach, pickers, the text field)`, r.shown && r.inside && r.covers.length === 0, r);
+      check(`tip ${w}x${h}: shown in the sidebar's tip slot, inside the window, covers no composer control (Send, Attach, pickers, the text field)`, r.shown && r.inSidebar && r.inside && r.covers.length === 0, r);
       await key('Escape'); await M.eval(`document.querySelector('button[aria-label="Toggle sidebar"]')?.click()`); await sleep(400);
     }
     await reset();
@@ -790,7 +810,7 @@ try {
   // the real DOM; then the header button, the key, the palette, per-project memory and the window override are driven for real.
   if (!SWEEP_ONLY) {
     const px = (v) => parseFloat(v);
-    // IDX-1259: the column each drawn width aims for (gutters included). Standard follows the real window (READING_FRAME), Wide is 1040 of prose,
+    // IDX-1259: the column each drawn width aims for (gutters included). Standard follows the real window (READING_FRAME), Wide is CHAT_WIDTH.wideProse of column,
     // Full is the chat area less 12 px each side (32 px to the text). Auto draws Wide from CHAT_WIDTH.autoWideFrom real px, Standard below.
     const standardPx = (realW) => { const { columnMin, columnMax, growFrom, growTo } = READING_FRAME; const t = Math.min(1, Math.max(0, (realW - growFrom) / (growTo - growFrom))); return Math.round(columnMin + t * (columnMax - columnMin)); };
     const WCAP = (drawn, R, realW) => (drawn === 'full' ? R - 2 * (CHAT_WIDTH.fullMargin - px(TOKEN_SIZE.gutter)) : drawn === 'wide' ? CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter) : standardPx(realW));
@@ -890,7 +910,7 @@ try {
     for (const [k, v] of Object.entries(wFail).slice(0, 12)) log('WIDTH', k, JSON.stringify(v).slice(0, 260));
     const at = (id, size, sidebar) => wRows.find((r) => r.tag === `dark ${size[0]}x${size[1]} sidebar ${sidebar} columns off ${CHAT_WIDTH.labels[id]}`);
     const a4k = at('auto', [3840, 2160], 'closed'); const s4k = at('standard', [3840, 2160], 'closed');
-    check('width: at 3840 with both sidebars closed Auto draws Wide (1080 px column) and Standard stays at its 880 px reading column', a4k && s4k && Math.abs(a4k.log[0] - (CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter))) <= 1.5 && Math.abs(s4k.log[0] - READING_FRAME.columnMax) <= 1.5, { auto: a4k?.log, standard: s4k?.log });
+    check(`width: at 3840 with both sidebars closed Auto draws Wide (${CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter)} px column) and Standard stays at its 880 px reading column`, a4k && s4k && Math.abs(a4k.log[0] - (CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter))) <= 1.5 && Math.abs(s4k.log[0] - READING_FRAME.columnMax) <= 1.5, { auto: a4k?.log, standard: s4k?.log });
     const a13 = at('auto', [1280, 800], 'open');
     check('width: on a laptop-size window Auto is the Standard reading column (760 px)', a13 && Math.abs(a13.log[0] - READING_FRAME.columnMin) <= 1.5, { auto: a13?.log });
     const f4k = at('full', [3840, 2160], 'closed');
@@ -936,7 +956,7 @@ try {
     check('width control: Cmd-K lists "Chat width: next size" and one command per width', ['next size', 'Auto', 'Standard', 'Wide', 'Full'].every((t) => palRows.some((r) => r.includes('Chat width') && r.includes(t))), palRows.slice(0, 8));
     await M.eval(`[...document.querySelectorAll('[role=option]')].find((o) => /Chat width: Wide/.test(o.innerText))?.click()`);
     await until('width Wide', async () => (await btnState()) === 'wide' ? true : null, 4000);
-    check('width control: the palette command "Chat width: Wide" applies a 1080px column (1040 of prose), or the chat area when narrower', (await btnState()) === 'wide' && Math.abs((await logW()) - Math.min(1080, await availW())) <= 1, { state: await btnState(), log: await logW() });
+    check(`width control: the palette command "Chat width: Wide" applies a ${CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter)}px column, or the chat area when narrower`, (await btnState()) === 'wide' && Math.abs((await logW()) - Math.min(CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter), await availW())) <= 1, { state: await btnState(), log: await logW() });
     // chat menu entry
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
     await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
@@ -957,12 +977,13 @@ try {
     check('width memory: the project\'s width survives a reload (Wide)', (await btnState()) === 'wide', { state: await btnState(), prefs: await prefsNow() });
     // window override: Only this window beats the project; Use the Settings default clears both
     await pick('Only this window');
-    await pick('Narrow');
+    // IDX-1207 (#1141): Narrow and Medium became Standard.
+    await pick(CHAT_WIDTH.labels.standard);
     pf = await prefsNow();
-    check('width window: "Only this window" keeps the pick in this window; the project keeps its own', Object.values(pf.byWindow).join() === 'narrow' && pf.byProject[main.id] === 'wide' && (await btnState()) === 'narrow', pf);
+    check('width window: "Only this window" keeps the pick in this window; the project keeps its own', Object.values(pf.byWindow).join() === 'standard' && pf.byProject[main.id] === 'wide' && (await btnState()) === 'standard', pf);
     await pick('Use the Settings default');
     pf = await prefsNow();
-    check('width window: "Use the Settings default" clears the window and project picks', Object.keys(pf.byWindow).length === 0 && !pf.byProject[main.id] && (await btnState()) === 'auto', pf);
+    check('width window: "Use the Settings default" clears the window and project picks', Object.keys(pf.byWindow).length === 0 && !pf.byProject[main.id] && pf.chatWidth === 'auto' && ['standard', 'wide'].includes(await btnState()), { ...pf, drawn: await btnState() }); // the column carries the DRAWN width: Auto draws Standard or Wide
     // Settings page
     await key(',', 'metaKey: true,'); await sleep(600); await clickNav('^Appearance'); await sleep(500);
     // IDX-1165: Chat width is a select (DropdownMenu), not a tab list. The button's name is "Chat width: <current>".
@@ -1033,7 +1054,7 @@ try {
       }
     };
     const SWEEP_SCREENS = [
-      ['chat + panel', async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(250); }],
+      ['chat + panel', async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await openPanelBtn(); await sleep(250); }],
       // ticket 217: three chats in columns (the row steps down to what fits), panel closed.
       ['chat columns', async () => { await openChat('chat-claude'); await M.eval(`(() => { const t = window.__idxTest; const s = t.getState(); const p = s.activeProjectId; if (s.rightPanel.open) t.actions.togglePanel(); t.setState({ columns: { ...s.columns, [p]: { slots: ['chat-claude', 'chat-gemini', 'chat-m0'], focus: 0 } } }); })()`); await sleep(450); }],
       ['projects', async () => { await click('^Projects'); await sleep(250); }],

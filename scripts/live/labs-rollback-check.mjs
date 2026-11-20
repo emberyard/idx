@@ -101,7 +101,12 @@ try {
   const pick = (W, label) => W.eval(`(() => {
     const li = document.querySelector('[data-lab="test.fixture"]');
     if (!li) return false;
-    if (${JSON.stringify(label)} === 'Limited') { const t = [...li.querySelectorAll('button, a')].find((x) => /Limited to/.test(x.textContent || '')); if (!t) return false; t.click(); return true; }
+    if (${JSON.stringify(label)} === 'Limited') {
+      // IDX-1225: the row is a switch plus a "Limited to…" link that only shows once the switch is on, so Limited is reached from On.
+      const sw0 = li.querySelector('input[role="switch"]');
+      if (sw0 && !sw0.checked) sw0.click();
+      const t = [...li.querySelectorAll('button, a')].find((x) => /Limited to/.test(x.textContent || '')); if (!t) return false; t.click(); return true;
+    }
     const sw = li.querySelector('input[role="switch"]');
     if (!sw) return false;
     const wantOn = ${JSON.stringify(label)} === 'On';
@@ -119,7 +124,7 @@ try {
   check('2 Off in window B reaches window A, no reload', (await stateIn(A)) === 'off' && (await A.eval('window.__idx708')) === 'same page');
 
   // ---------- 3. Limited + a project ----------
-  await pick(A, 'Limited');
+  await until('Limited link', async () => ((await pick(A, 'Limited')) ? true : null), 5000, 150);
   await until('B Limited', async () => ((await stateIn(B)) === 'limited' ? true : null), 5000, 100);
   const tick = (W) => W.eval(`(() => { const c = document.querySelector('[data-lab="test.fixture"] input[type="checkbox"][aria-label="alpha"]'); if (!c) return null; c.click(); return true; })()`);
   check('3 the project list shows in Limited', (await until('checkbox', () => tick(A), 5000)) === true);
@@ -141,10 +146,12 @@ try {
     check(`3b ${name} is listed and ships Off`, st === 'off' && text.includes(name), { st, text: text.slice(0, 80) });
   }
   const tab = (id, label) => A.eval(`(() => { const li = document.querySelector(${JSON.stringify(`[data-lab="${id}"]`)}); const sw = li?.querySelector('input[role="switch"]'); if (!sw) return false; const wantOn = ${JSON.stringify(label)} === 'On'; if (sw.checked !== wantOn) sw.click(); return true; })()`);
+  // Settings is itself a dialog now; a confirm is any OTHER dialog.
+  const OTHER_DIALOG = `[...document.querySelectorAll('[role="dialog"]')].some((d) => !d.querySelector('[data-settings-dialog]') && !d.hasAttribute('data-settings-dialog'))`;
   for (const id of ['chats.gemini-terminal']) {
-    check(`3b ${id} On has no confirm`, await tab(id, 'On') && !(await A.eval(`!!document.querySelector('[role="dialog"]')`)));
+    check(`3b ${id} On has no confirm`, await tab(id, 'On') && !(await A.eval(OTHER_DIALOG)));
     await until(`${id} on`, async () => ((await hostState(id)) === 'on' ? true : null), 5000, 100);
-    check(`3b ${id} Off again, still no confirm`, await tab(id, 'Off') && !(await A.eval(`!!document.querySelector('[role="dialog"]')`)));
+    check(`3b ${id} Off again, still no confirm`, await tab(id, 'Off') && !(await A.eval(OTHER_DIALOG)));
     await until(`${id} off`, async () => ((await hostState(id)) === 'off' ? true : null), 5000, 100);
   }
   check('3b auto-park On asks before it parks', await tab('chats.auto-park', 'On'));
