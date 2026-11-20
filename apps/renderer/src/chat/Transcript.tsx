@@ -262,16 +262,27 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>
-          {windowed.map((item, i) => (
-            <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && '-mt-3')}>
-              {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
-              {item.kind === 'finished-agents'
-                ? <FinishedAgentsRow group={item} sessionId={sessionId} />
-                : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
-            </div>
-          ))}
-          {/* ticket 1161: the live line sits directly under the turn while a reply runs: step, its elapsed time, last output age. */}
-          <LiveStatusLine sessionId={sessionId} items={items} />
+          {(() => {
+            // Queued messages are always the trailing items; the live line sits between the steps and them.
+            const firstQueued = windowed.findIndex((it) => it.kind === 'user' && it.queued);
+            const split = firstQueued < 0 ? windowed.length : firstQueued;
+            const row = (item: (typeof windowed)[number], i: number) => (
+              <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && '-mt-3')}>
+                {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
+                {item.kind === 'finished-agents'
+                  ? <FinishedAgentsRow group={item} sessionId={sessionId} />
+                  : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
+              </div>
+            );
+            return (
+              <>
+                {windowed.slice(0, split).map((item, i) => row(item, i))}
+                {/* The live line sits directly under the turn while a reply runs: step, its elapsed time, last output age. */}
+                <LiveStatusLine sessionId={sessionId} items={items} />
+                {windowed.slice(split).map((item, i) => row(item, split + i))}
+              </>
+            );
+          })()}
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
