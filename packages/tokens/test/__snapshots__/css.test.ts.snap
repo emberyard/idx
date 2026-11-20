@@ -112,6 +112,10 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-grok: oklch(0.55 0.13 216);
   --idx-cli-cursor: oklch(0.55 0.13 150);
   --idx-cli-kimi: oklch(0.55 0.13 115);
+  --idx-chart-1: oklch(0.55 0.13 250);
+  --idx-chart-2: oklch(0.55 0.13 160);
+  --idx-chart-3: oklch(0.55 0.13 336);
+  --idx-chart-4: oklch(0.55 0.13 205);
   --idx-ansi-black: #282622;
   --idx-ansi-red: #ba2936;
   --idx-ansi-green: #137738;
@@ -271,6 +275,10 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-grok: oklch(0.78 0.15 216);
   --idx-cli-cursor: oklch(0.78 0.15 150);
   --idx-cli-kimi: oklch(0.78 0.15 115);
+  --idx-chart-1: oklch(0.78 0.15 250);
+  --idx-chart-2: oklch(0.78 0.15 160);
+  --idx-chart-3: oklch(0.78 0.15 336);
+  --idx-chart-4: oklch(0.78 0.15 205);
   --idx-ansi-black: #3a3833;
   --idx-ansi-red: #f57377;
   --idx-ansi-green: #6ccd83;
@@ -431,6 +439,10 @@ exports[`toCss > is stable 1`] = `
     --idx-cli-grok: oklch(0.78 0.15 216);
     --idx-cli-cursor: oklch(0.78 0.15 150);
     --idx-cli-kimi: oklch(0.78 0.15 115);
+    --idx-chart-1: oklch(0.78 0.15 250);
+    --idx-chart-2: oklch(0.78 0.15 160);
+    --idx-chart-3: oklch(0.78 0.15 336);
+    --idx-chart-4: oklch(0.78 0.15 205);
     --idx-ansi-black: #3a3833;
     --idx-ansi-red: #f57377;
     --idx-ansi-green: #6ccd83;
@@ -572,7 +584,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-icon-sm: 14px;
   --idx-size-icon-status: 12px;
   --idx-size-icon-lg: 20px;
-  --idx-size-prose-measure: 80ch;
+  --idx-size-prose-measure: 41em;
   --idx-size-chat-measure: 680px;
   --idx-size-chat-wide-block: 1100px;
   --idx-size-chat: 736px;
@@ -826,6 +838,10 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-grok: oklch(0.55 0.13 216);
   --idx-cli-cursor: oklch(0.55 0.13 150);
   --idx-cli-kimi: oklch(0.55 0.13 115);
+  --idx-chart-1: oklch(0.55 0.13 250);
+  --idx-chart-2: oklch(0.55 0.13 160);
+  --idx-chart-3: oklch(0.55 0.13 336);
+  --idx-chart-4: oklch(0.55 0.13 205);
   --idx-ansi-black: #282622;
   --idx-ansi-red: #ba2936;
   --idx-ansi-green: #137738;
@@ -986,6 +1002,10 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-grok: oklch(0.78 0.15 216);
   --idx-cli-cursor: oklch(0.78 0.15 150);
   --idx-cli-kimi: oklch(0.78 0.15 115);
+  --idx-chart-1: oklch(0.78 0.15 250);
+  --idx-chart-2: oklch(0.78 0.15 160);
+  --idx-chart-3: oklch(0.78 0.15 336);
+  --idx-chart-4: oklch(0.78 0.15 205);
   --idx-ansi-black: #3a3833;
   --idx-ansi-red: #f57377;
   --idx-ansi-green: #6ccd83;
@@ -1146,6 +1166,10 @@ exports[`toCss > is stable 1`] = `
     --idx-cli-grok: oklch(0.78 0.15 216);
     --idx-cli-cursor: oklch(0.78 0.15 150);
     --idx-cli-kimi: oklch(0.78 0.15 115);
+    --idx-chart-1: oklch(0.78 0.15 250);
+    --idx-chart-2: oklch(0.78 0.15 160);
+    --idx-chart-3: oklch(0.78 0.15 336);
+    --idx-chart-4: oklch(0.78 0.15 205);
     --idx-ansi-black: #3a3833;
     --idx-ansi-red: #f57377;
     --idx-ansi-green: #6ccd83;
@@ -1307,6 +1331,10 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-grok: oklch(0.78 0.15 216);
   --idx-cli-cursor: oklch(0.78 0.15 150);
   --idx-cli-kimi: oklch(0.78 0.15 115);
+  --idx-chart-1: oklch(0.78 0.15 250);
+  --idx-chart-2: oklch(0.78 0.15 160);
+  --idx-chart-3: oklch(0.78 0.15 336);
+  --idx-chart-4: oklch(0.78 0.15 205);
   --idx-ansi-black: #3a3833;
   --idx-ansi-red: #f57377;
   --idx-ansi-green: #6ccd83;
@@ -1472,6 +1500,10 @@ exports[`toCss > is stable 1`] = `
   --color-cli-grok: var(--idx-cli-grok);
   --color-cli-cursor: var(--idx-cli-cursor);
   --color-cli-kimi: var(--idx-cli-kimi);
+  --color-chart-1: var(--idx-chart-1);
+  --color-chart-2: var(--idx-chart-2);
+  --color-chart-3: var(--idx-chart-3);
+  --color-chart-4: var(--idx-chart-4);
   --font-sans: var(--idx-font-sans);
   --font-mono: var(--idx-font-mono);
   --text-caption: var(--idx-text-caption);

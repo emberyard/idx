@@ -195,7 +195,11 @@ describe('Low risk: Allow waits 5 s and Undo really cancels', () => {
   });
   it('a stopped chat is not held back: its Allow says Resume and allow and goes at once, no countdown', () => {
     renderWithIdx(<ApprovalCard permission={LOW} variant="full" active />, { state: { sessions: { s1: makeSession({ id: 's1', status: 'idle' }) }, permissions: { s1: [LOW] }, live: {}, liveKnown: true } });
-    expect(tid('approval-allow')).toHaveTextContent('Resume and allow');
+    expect(tid('approval-allow')).toHaveTextContent('Allow');
+    expect(screen.getByTestId('approval-deny')).toHaveTextContent('Deny');
+    expect(document.querySelector('[data-stopped-note]')?.textContent).toContain('Chat stopped · Your answer is kept.');
+    expect(document.querySelector('[data-stopped-note]')?.textContent).not.toContain('Session stopped · Session stopped');
+    expect(document.querySelector('details')).toBeNull();
     mouse(tid('approval-allow'));
     expect(maybe('approval-undo-line')).toBeNull();
     expect(tid('approval-card')).toHaveAttribute('data-state', 'sent');
@@ -518,9 +522,14 @@ describe('IDX-1183 UX-15: one Deny while the note box is open', () => {
 
 describe('a Low card carries no danger mark; a recursive delete is never Low', () => {
   it('a Low-rated delete shows no red step mark, a Medium one still does', () => {
-    const low = show(mk('lowrm', 'safe', 'rm -rf build'));
+    // IDX-1212: a recursive delete can no longer be Low on the card (the command raises a Low host rating), so the Low case is a plain one-file delete.
+    const low = show(mk('lowrm', 'safe', 'rm a.txt'));
+    expect(document.querySelector('[data-risk-chip]')?.getAttribute('data-risk-chip')).toBe('low');
     expect(document.querySelector('[data-step-risk]')).toBeNull();
     low.unmount();
+    const raised = show(mk('lowrmrf', 'safe', 'rm -rf build'));
+    expect(document.querySelector('[data-risk-chip]')?.getAttribute('data-risk-chip')).toBe('high');
+    raised.unmount();
     show(mk('medrm', 'caution', 'rm -rf build'));
     expect(document.querySelector('[data-step-risk]')).not.toBeNull();
   });
