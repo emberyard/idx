@@ -21,7 +21,14 @@ const server = createServer((req, res) => {
   if (u.pathname === '/set') { id = u.searchParams.get('id') ?? id; n += 1; acked = null; failed = null; truncated = []; return json({ id, n }); }
   if (u.pathname === '/ack') { acked = u.searchParams.get('id'); res.end('ok'); return undefined; }
   if (u.pathname === '/fail') { failed = { id: u.searchParams.get('id'), why: u.searchParams.get('why') ?? '' }; res.end('ok'); return undefined; }
-  if (u.pathname === '/truncated') { const text = u.searchParams.get('text') ?? ''; if (text && !truncated.includes(text)) truncated.push(text); res.end('ok'); return undefined; }
+  if (u.pathname === '/truncated') {
+    const text = u.searchParams.get('text') ?? '';
+    // cut=0: a later layout drew the whole text, so it is no longer cut.
+    if (u.searchParams.get('cut') === '0') truncated = truncated.filter((t) => t !== text);
+    else if (text && !truncated.includes(text)) truncated.push(text);
+    res.end('ok');
+    return undefined;
+  }
   if (u.pathname === '/status') return json({ id, n, acked, failed, truncated });
   res.statusCode = 404; res.end();
   return undefined;

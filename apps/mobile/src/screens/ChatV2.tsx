@@ -7,6 +7,7 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
+import { Composer } from '../chat/Composer';
 import { decisionScroll } from './decisionScroll';
 import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
@@ -19,6 +20,7 @@ import { loadSpeech, sendStraightAway, useVoiceNote } from '../chat/voice';
 import { joinVoiceText } from '@idx/protocol/config-voice';
 import { voiceStatusWords } from '@idx/phone-core';
 import { loadChat, loadSafety } from '../net';
+import { sendHaptic } from '../haptic';
 import { back, go, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
@@ -186,6 +188,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const send = async () => {
     const t = text.trim();
     if (!t || sending) return;
+    sendHaptic();
     if (!online) {
       remember(t);
       setText('');
@@ -278,39 +281,25 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             </Press>
           ) : null}
         </View>
-        <View style={[st.composer, { backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
-          {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
-          {offline ? <T style={[TYPE.footnote, st.status, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}
-          {error ? <View style={st.status}><RpcNote raw={error} /></View> : null}
-          <VoiceLane v={voice} />
-          <View style={[st.box, { backgroundColor: c.card, borderColor: c.separator }]}>
-            <Textarea style={[st.input, { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} value={text} onChangeText={setText}
-              placeholder={A.messagePlaceholder} accessibilityLabel={A.messagePlaceholder} testID="composer" />
-            <View style={st.meta}>
-              <Press label={`${C.model}: ${label.full}`} hint={label.full} onPress={() => setSettings(true)} testID="chip-model"
-                style={[st.chip, { backgroundColor: c.muted }]}>
-                <T style={[TYPE.footnote, MEDIUM, s.shrink, { color: c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label.chip}</T>
-                <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
-              </Press>
-              <Press label={`${C.modeHeading}: ${modeLabel}`} onPress={() => setSettings(true)} testID="chip-mode"
-                style={[st.chip, { backgroundColor: modeInk(c, mode?.id).bg ?? c.muted }]}>
-                <T style={[TYPE.footnote, MEDIUM, s.shrink, { color: modeInk(c, mode?.id).fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{modeLabel}</T>
-                {mode ? <ModeBars mode={mode.id} color={modeInk(c, mode.id).fg} /> : null}
-                <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
-              </Press>
-              <View style={s.grow} />
-              {/* IDX-1247: the mic takes the Send button's place while the box is empty (Send has nothing to send then), so the row keeps its room at 375 pt. */}
-              {text.trim() === '' || voice.st.phase !== 'idle' ? <VoiceMic v={voice} /> : null}
-              {working ? <StopButton onPress={stop} /> : null}
-              {text.trim() !== '' ? (
-                <Press label={offline ? CN.offline : A.send} disabled={!sendEnabled}
-                  onPress={() => void send()} testID="send"
-                  style={[st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }]}>
-                  <Icon name="arrow-up" color={sendEnabled ? c['on-accent'] : c['subtle-foreground']} size={SPACE.xl} />
-                </Press>
-              ) : null}
-            </View>
-          </View>
+        <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
+          <Composer value={text} onChangeText={setText} placeholder={A.messagePlaceholder}
+            onSend={() => void send()} sendEnabled={sendEnabled} sendLabel={offline ? CN.offline : A.send}
+            working={!!working} onStop={stop} optionsLabel={CN.options} onOptions={() => setSettings(true)}
+            chips={[
+              { label: label.chip, a11y: `${C.model}: ${label.full}`, testID: 'chip-model' },
+              { label: modeLabel, a11y: `${C.modeHeading}: ${modeLabel}`, testID: 'chip-mode', ink: modeInk(c, mode?.id).fg, ...(modeInk(c, mode?.id).bg ? { bg: modeInk(c, mode?.id).bg } : {}),
+                ...(mode ? { trailing: <ModeBars mode={mode.id} color={modeInk(c, mode.id).fg} /> } : {}) },
+            ]}
+            micSlot={<VoiceMic v={voice} />}
+            notice={offline || error || voice.st.phase !== 'idle' ? (
+              <View style={st.status}>
+                {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
+                {offline ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}
+                {error ? <RpcNote raw={error} /> : null}
+                {/* IDX-1247: the voice-note lane (recording, writing it down, or why it failed) sits right above the box. */}
+                <VoiceLane v={voice} />
+              </View>
+            ) : null} />
         </View>
         </View>
       </KeyboardAvoidingView>
@@ -368,7 +357,7 @@ function LiveLine({ messages, cards }: { messages: readonly { role: string; ts: 
   return (
     <View testID="live-line">
       <Press label={line} state={{ expanded: open }} onPress={() => setOpen((o) => !o)} testID="live-line-toggle" hitSlop={0}
-        style={[st.fold, { backgroundColor: c.card, borderColor: c.separator }]}>
+        style={st.fold}>
         <Loader size="tiny" testID="live-spinner" />
         <T style={[TYPE.subhead, TYPE.num, s.shrink, { color: c.foreground }]} numberOfLines={1}>
           {step}{age ? <T style={[TYPE.footnote, TYPE.num, { color: c['muted-foreground'] }]}>{` \u00b7 ${age}`}</T> : null}
@@ -376,7 +365,7 @@ function LiveLine({ messages, cards }: { messages: readonly { role: string; ts: 
         <Chevron color={c['muted-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
       </Press>
       {open ? (
-        <View testID="live-steps">
+        <View testID="live-steps" style={[st.foldBody, { borderLeftColor: c.separator }]}>
           {cards.map((card, i) => {
             const running = card.state === 'running' || (card.state !== 'done' && card.state !== 'failed' && i === cards.length - 1);
             return <T key={card.id} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{running ? stepTitleNow(card.name, card.input) : stepTitle(card.name, card.input)}</T>;
@@ -433,26 +422,28 @@ function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: str
   return (
     <View testID="tool-fold">
       <Press state={{ expanded: open }} label={label} onPress={() => setOpen((o) => !o)} testID="tool-fold-toggle" hitSlop={0}
-        style={[st.fold, { backgroundColor: c.card, borderColor: c.separator }]}>
+        style={st.fold}>
         <T style={[TYPE.footnote, s.shrink, { color: c['muted-foreground'] }]}>{label}</T>
         <Chevron color={c['muted-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
       </Press>
-      {open ? <View style={st.foldBody}>{cards.map((card) => <ToolCard key={card.id} card={card} />)}</View> : null}
+      {open ? <View style={[st.foldBody, { borderLeftColor: c.separator }]}>{cards.map((card) => <ToolCard key={card.id} card={card} />)}</View> : null}
     </View>
   );
 }
 
 const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
-  thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
-  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
+  /** 24 pt between turns (DESIGN-V3), 16 pt side margins. */
+  thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.xl },
+  user: { alignSelf: 'flex-end', maxWidth: '80%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   userWrap: { alignItems: 'flex-end', gap: SPACE.xs },
   noteWrap: { maxWidth: '85%', gap: SPACE.xs, alignItems: 'flex-end' },
   noteTap: { minHeight: HIT, justifyContent: 'center' },
   commentRow: { flexDirection: 'row', gap: SPACE.sm, alignItems: 'baseline' },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT },
-  flowCard: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
+  /** Full width of the thread, like every other card in it. */
+  flowCard: { paddingBottom: SPACE.sm },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, gap: SPACE.xs },
   status: { paddingHorizontal: SPACE.sm },
   box: { borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },
@@ -461,7 +452,8 @@ const st = StyleSheet.create({
   input: { minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
   round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
   jump: { position: 'absolute', alignSelf: 'center', bottom: SPACE.md, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT - SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
-  fold: { minHeight: HIT - SPACE.sm, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.control, borderWidth: HAIRLINE },
+  /** IDX-1256: the work of a turn is one quiet line (no box): a mark, the plain words, a chevron that opens the steps. 44 pt to touch. */
+  fold: { minHeight: HIT, alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   failActions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, paddingBottom: SPACE.md },
-  foldBody: { gap: SPACE.sm, marginTop: SPACE.sm },
+  foldBody: { gap: SPACE.sm, marginTop: SPACE.xs, paddingLeft: SPACE.md, borderLeftWidth: HAIRLINE * 2 },
 });

@@ -144,6 +144,8 @@ export const APPROVAL_CARD = {
     waiting: 'Needs your OK to continue',
     /** Headline: one step, all read-only, mixed. */
     one: (agent: string, what: string) => `${agent} wants to run ${what}`,
+    /** A delete is a finished sentence. "a command that deletes" stops before saying what. */
+    deleteFiles: (agent: string) => `${agent} wants to delete files`,
     allRead: (agent: string, n: number, cloud: string | null) => `${agent} wants to run ${n} read-only ${n === 1 ? 'check' : 'checks'}${cloud ? ` on ${cloud}` : ''}`,
     someCloud: (n: number, provider: string) => ` (${n} on ${provider})`,
     mixed: (agent: string, n: number, parts: string) => `${agent} wants to run ${n} steps: ${parts}`,

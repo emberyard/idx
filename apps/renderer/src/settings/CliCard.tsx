@@ -103,7 +103,7 @@ export function CliCard({ id, title, brand, cli, forget, rows, more, moreKeys = 
       )}
       {confirming && forget ? <ForgetConfirm cli={forget} name={title} onDone={() => setConfirming(false)} /> : null}
       {cli ? <CliPathLine cli={cli} /> : null}
-      {rows}
+      {rows ? <div data-cli-card-rows className="px-4">{rows}</div> : null}
       {children}
       {more ? <CardMore keys={moreKeys}>{more}</CardMore> : null}
       {foot ? <footer className="flex items-center border-t border-border/70 px-4 py-2">{foot}</footer> : null}
