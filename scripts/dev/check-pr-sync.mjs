@@ -23,11 +23,13 @@ export function normalizeBase(name, remote = 'origin') {
 }
 
 /** The open pull request of the current branch, via gh. Never throws: no gh, no network, no PR all mean null. */
-export function ghPullRequest(root) {
+export function ghPullRequest(root, branch) {
+  if (!branch) return null;
   try {
-    const out = execFileSync('gh', ['pr', 'view', '--json', 'baseRefName,title,number'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000 });
+    // By branch NAME, not by upstream: a branch cut with `-b x origin/dev` tracks dev, and a bare `gh pr view` then finds the dev to main promotion PR.
+    const out = execFileSync('gh', ['pr', 'view', branch, '--json', 'baseRefName,title,number,headRefName,state'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000 });
     const j = JSON.parse(out);
-    return j && j.baseRefName ? { base: String(j.baseRefName), title: String(j.title ?? ''), number: j.number ?? null } : null;
+    return j && j.baseRefName && j.headRefName === branch && j.state === 'OPEN' ? { base: String(j.baseRefName), title: String(j.title ?? ''), number: j.number ?? null } : null;
   } catch { return null; }
 }
 
@@ -48,7 +50,7 @@ export function resolveBase(root, { baseArg = '', env = process.env, remote = 'o
   if (fromEnv) return { base: fromEnv, source: 'env', reason: 'from CHECK_PR_BASE', pr: null };
 
   const branch = runGit(root, ['rev-parse', '--abbrev-ref', 'HEAD']).out;
-  const pr = branch && branch !== 'HEAD' ? pullRequest(root) : null;
+  const pr = branch && branch !== 'HEAD' ? pullRequest(root, branch) : null;
   const prBase = normalizeBase(pr?.base, remote);
   if (prBase) return { base: prBase, source: 'pr', reason: `base of the open pull request${pr.number ? ` #${pr.number}` : ''}`, pr };
 
