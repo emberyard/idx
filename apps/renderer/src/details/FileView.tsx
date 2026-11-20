@@ -122,7 +122,12 @@ export function FileView({ path, root, timeline = NO_EDITS, showPath = true }: {
     content = kind === 'image' || kind === 'svg' ? <ImagePreview abs={abs} />
       : kind === 'pdf' ? <NoPreview abs={abs} why={C.noPreviewWhy(FILE_KIND_LABEL.pdf)} thumbnail />
       : <MediaPreview abs={abs} kind={kind === 'audio' ? 'audio' : 'video'} />;
-  } else if (rel === null && !(kind === 'markdown' && (text.status === 'loading' || text.data != null))) content = calm(C.outside, C.outsideHint);
+  } else if (rel === null && !(kind === 'markdown' && (text.status === 'loading' || text.data != null))) {
+    // ticket 510, 1247 r2: a file outside the project leads with its one way to be read: the Browser tab.
+    content = links
+      ? <EmptyState compact icon={FileQuestion} title={C.outside} description={C.outsideHint} action={<Button size="sm" variant="secondary" onClick={() => links.openInPanel(fileHref(abs))}><Globe />{C.openBrowser}</Button>} />
+      : calm(C.outside, C.outsideHint);
+  }
   else if (text.status === 'error') content = calm(C.gone, C.goneHint, true);
   else {
     content = (

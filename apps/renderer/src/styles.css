@@ -188,6 +188,7 @@
     animation: none;
   }
   [data-table],
+  [data-hscroll-fade],
   [data-transcript-scroller] {
     animation: none;
   }
