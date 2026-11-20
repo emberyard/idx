@@ -33,6 +33,7 @@ describe('size tokens behind the bar (R1 / R2 / R12)', () => {
     expect(size['focus-ring']).toBe('2px');
     expect(size['focus-offset']).toBe('2px');
     expect(size['composer-min']).toBe('24px');
+    expect(size['composer-slab']).toBe('72px');
     expect(size['prose-gap']).toBe('12px');
   });
   it('icons come in four sizes', () => {

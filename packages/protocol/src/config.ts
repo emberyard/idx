@@ -2792,7 +2792,7 @@ export const MODELS = {
   autoLabel: 'Default model',
   /** One line under Auto, per agent. `now` is the model the alias resolves to today, when known. */
   autoHint: {
-    claude: (now: string | null) => (now ? `Claude Code picks (now ${now})` : 'Claude Code picks the model'),
+    claude: (now: string | null) => (now ? `Claude Code chooses (now ${now})` : 'Claude Code chooses the model'),
     gemini: () => 'Gemini CLI picks Pro or Flash per message',
     grok: () => 'Grok uses its own default model',
     // IDX-459: Cursor has no auto model IDX trusts (its router may choose a per-token model), so the row means "an included one".
@@ -12337,7 +12337,8 @@ export const START_OVER = {
     noConversation: 'The Claude CLI has no saved conversation for this chat. Starting it over keeps the title and settings but not earlier history, which the CLI does not have.',
     working: 'Starting over…',
     toast: 'Started this chat over. Earlier history is not carried; the CLI had none.',
-    emptyChatTitle: 'Write below. This chat is empty.',
+    // Owner proposal 14 Nov, pending his final word. One constant so a later wording change is one line.
+    emptyChatTitle: 'What should we work on?',
     emptyChatHint: '',
   },
 } as const;
@@ -12431,7 +12432,7 @@ export const NEW_CHAT_CLI = {
   default: 'last' as StartCliId,
   label: 'New chats start with',
   lastLabel: 'Last used',
-  hint: 'The CLI a new chat opens on. Last used follows the chat you started most recently.',
+  hint: 'Which assistant a new chat uses. Last used follows the chat you started most recently.',
   projectHint: 'Overrides Settings for this project only.',
   followSettings: 'Follow Settings',
   /** Project menu row. */
