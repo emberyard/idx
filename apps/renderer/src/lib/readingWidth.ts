@@ -1,7 +1,7 @@
 import { CHAT_WIDTH, LAYOUT, type ChatWidthId } from '#config';
-import { size } from '@idx/tokens';
 import { autoSize, scaleOf } from '../display/displayScale';
 import { preload } from '../host/preload';
+import { readingColumnPx } from './readingFrame';
 import { useIdx } from '../store/context';
 import { type ChatWidth, usePrefs } from '../theme/prefs';
 import { toast } from '../ui/Toast';
@@ -10,7 +10,7 @@ import { toast } from '../ui/Toast';
  * Reading-column max width per chat width (ticket 231, see `CHAT_WIDTH` in config). The chat column is the `@container`; the
  * transcript, the composer, the limit banner and the new-chat hero share this class so their edges line up, and the blocks
  * inside (tool steps, tables, code) fill that column.
- * - `auto`    the one measure (`chat-measure`, 680 px of content) plus the gutters, at every window size where it fits (ticket 1191)
+ * - `auto`    the reading column that grows with the window, 760 to 1100 px (`READING_FRAME`, `readingFrame.ts`), or the whole column when that is narrower
  * - `narrow`  `chat` (736 px)
  * - `medium`  what Normal was: 62% of the column, 736 to 960 px
  * - `wide`    `chat-wide` (1152 px)
@@ -20,18 +20,16 @@ export const READING_WIDTH: Readonly<Record<ChatWidth, string>> = {
   auto: 'max-w-chat-auto', narrow: 'max-w-chat', medium: 'max-w-chat-fluid', wide: 'max-w-chat-wide', full: 'max-w-none',
 };
 
-const px = (v: string): number => Number.parseFloat(v);
-
 /**
  * The Auto reading column in CSS px for a window `windowPx` wide (real px) at Display size Auto: what the CSS draws (`container-chat-auto`),
- * the one measure (`chat-measure`) plus the two side gutters, or the whole chat column when that is narrower. The column = the window in
+ * the reading column for that window (`readingColumnPx`, gutters included), or the whole chat column when that is narrower. The column = the window in
  * CSS px (after the Display size zoom) minus the sidebar. Returns the width and the share of the real window it covers.
  */
 export function autoReadingWidth(windowPx: number): { cssPx: number; share: number } {
   const zoom = scaleOf(autoSize(windowPx));
   const css = windowPx / zoom;
   const column = css - (css >= LAYOUT.wide.minWidth ? LAYOUT.wide.sidebarDefault : LAYOUT.sidebar.default);
-  const cssPx = Math.min(column, px(size['chat-measure']) + 2 * px(size.gutter));
+  const cssPx = Math.min(column, readingColumnPx(windowPx));
   return { cssPx, share: (cssPx * zoom) / windowPx };
 }
 

@@ -2665,7 +2665,7 @@ export const LAYOUT = {
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
    * right panel (Files / Diff / Terminal beside the chat). Only an undragged size follows these; a dragged one wins.
    */
-  wide: { minWidth: 2200, sidebarDefault: 280, /** IDX-1191: a fresh 2560 window stays on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3, /** a brand-new window at least this wide (real px) opens with the right panel docked */ autoPanelMinWidth: 2400 },
+  wide: { minWidth: 2200, sidebarDefault: 280, /** IDX-1191: a fresh 2560 window stays on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3 },
   /*
    * IDX-18: below `sidebar.default + mainMin + rightPanel.min` the three columns cannot all sit side by side; the
    * sidebar docks only at or above `breakpoints.wide` (tokens), and a right panel that would push the chat column
@@ -11819,6 +11819,22 @@ export const CHAT_WIDTH = {
     scopeWindow: 'this window',
     scopeDefault: 'everywhere',
   },
+} as const;
+
+/**
+ * The reading column that grows with the window (Auto chat width), and the type that steps up on a big window. All sizes are
+ * for the window's real width (`outerWidth`, which Display size zoom never changes). The column is the whole reading width,
+ * gutters included: `columnMin` at `growFrom` and below, `columnMax` at `growTo` and above, a straight line between.
+ * `typeSteps` are the answer-text size (CSS px) from each window width up. Changes opens by itself from `panelMinWidth`,
+ * only when the chat has file changes.
+ */
+export const READING_FRAME = {
+  columnMin: 760,
+  columnMax: 1100,
+  growFrom: 1280,
+  growTo: 3840,
+  typeSteps: [{ minWidth: 3840, px: 18, leading: 28 }, { minWidth: 2560, px: 17, leading: 27 }, { minWidth: 1920, px: 16, leading: 25 }] as readonly { minWidth: number; px: number; leading: number }[],
+  panelMinWidth: 1920,
 } as const;
 
 /**

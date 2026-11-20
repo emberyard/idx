@@ -8,22 +8,21 @@ const { READING_WIDTH, autoReadingWidth, clearChatWidth, currentChatWidth, cycle
 
 beforeEach(() => usePrefs.getState().update({ chatWidth: 'auto', chatWidthByProject: {}, chatWidthByWindow: {} }));
 
-describe('Auto reading column by window width (ticket 1161)', () => {
-  const measure = Number.parseFloat(size['chat-measure']);
-  const gutters = 2 * Number.parseFloat(size.gutter);
-  it('is the one measure plus the gutters wherever the window has room for it', () => {
-    for (const w of [1440, 1920, 2560, 3840, 5120]) expect(autoReadingWidth(w).cssPx).toBe(measure + gutters);
+describe('Auto reading column by window width', () => {
+  it('grows from 760 px at 1280 to 1100 px at 3840 and stays there', () => {
+    const at = (w: number) => autoReadingWidth(w).cssPx;
+    expect(at(1440)).toBeLessThan(at(2560));
+    expect(at(2560)).toBeLessThan(at(3840));
+    expect(at(3840)).toBe(1100);
+    expect(at(5120)).toBe(1100);
   });
   it('fills the column of a narrow window (never below 600 of content on the smallest laptop)', () => {
-    expect(autoReadingWidth(1024).cssPx).toBeGreaterThanOrEqual(600 + gutters);
-    expect(autoReadingWidth(1024).cssPx).toBeLessThanOrEqual(measure + gutters);
+    expect(autoReadingWidth(1024).cssPx).toBeGreaterThanOrEqual(600 + 2 * Number.parseFloat(size.gutter));
+    expect(autoReadingWidth(1024).cssPx).toBeLessThanOrEqual(760);
   });
   it('never narrower as the window grows', () => {
     const at = [1024, 1440, 1920, 2560, 3840, 5120].map((w) => autoReadingWidth(w).cssPx);
     expect(at).toEqual([...at].sort((a, b) => a - b));
-  });
-  it('the measure is 680 CSS pixels (styles.css aliases it as --chat-measure)', () => {
-    expect(measure).toBe(680);
   });
 });
 
