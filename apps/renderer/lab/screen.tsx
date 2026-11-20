@@ -192,7 +192,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     profiles: [profile],
     windowProjectIds: sidebar ? ['p1', 'p2'] : ['p1'],
     activeProjectId: 'p1',
-    ...(scene === 'claude-missing' ? { claudeNotice: { key: 'lab', cli: 'claude' as const } } : {}),
+    ...(scene === 'claude-missing' ? { claudeNotice: { key: 'p1', cli: 'claude' as const } } : {}),
     sessions: Object.fromEntries(sessions.map((s) => [s.id, s])),
     activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' },
     ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'], otherOpen: true } } : {}),
