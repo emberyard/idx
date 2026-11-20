@@ -360,7 +360,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
   const withRisk = (level: 'safe' | 'caution' | 'serious', reason: string, command = 'x', ruleId?: string) => makePermission({ id: `r-${level}-${command}`, sessionId: 's1', tool: 'Bash', input: { command }, risk: { level, reason, ...(ruleId ? { ruleId } : {}) } });
   const rail = (card: HTMLElement) => card.getAttribute('data-attn-edge');
   it('a command that deletes is red, with its reason', () => {
-    renderWithIdx(<PermissionCard permission={withRisk('serious', 'Deletes the whole project folder', 'rm -rf ~/Documents/archive')} active />);
+    renderWithIdx(<PermissionCard permission={withRisk('serious', 'Deletes ~/Documents/archive', 'rm -rf ~/Documents/archive')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-risk', 'high');
     expect(card).toHaveAttribute('data-accent', 'danger');
