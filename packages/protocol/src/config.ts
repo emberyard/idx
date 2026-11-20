@@ -8246,7 +8246,7 @@ export const STOP_ERROR = {
   /** IDX-1158: the card always shows the end of the CLI's own output (where it says what failed): at most this many lines and characters; the rest is behind "Show the full message". */
   excerptLines: 6,
   excerptChars: 400,
-  /** Plain reasons for the API status codes Claude Code reports as "API Error: <code> …". */
+  /** Plain reasons for the API status codes Claude Code reports as "API Error: <code> …". No "Try again": the card beside it always carries a Retry button. */
   statuses: {
     400: 'The model service refused the request.',
     401: 'The account is not signed in, or its key was refused.',
@@ -8254,12 +8254,12 @@ export const STOP_ERROR = {
     404: 'The model or the service address was not found.',
     408: 'The model service took too long to answer.',
     413: 'The request was too large for the model.',
-    429: 'Too many requests: the account hit a rate limit. Try again in a minute.',
-    500: 'The model service had an internal error. Try again.',
-    502: 'The model service was unreachable. Try again.',
-    503: 'The model service is unavailable right now. Try again in a moment.',
-    504: 'The model service timed out. Try again.',
-    529: 'The model service is overloaded. Try again in a moment.',
+    429: 'Too many requests: the account hit a rate limit.',
+    500: 'The model service had an internal error.',
+    502: 'The model service was unreachable.',
+    503: 'The model service is unavailable right now.',
+    504: 'The model service timed out.',
+    529: 'The model service is overloaded.',
   } as Readonly<Record<number, string>>,
   network: 'The network connection to the model service failed.',
   networkPattern: /\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed)\b/i,
@@ -8320,12 +8320,14 @@ export function plainToolFailure(output: string, command?: string): { sentence: 
   const file = TOOL_FILE.exec(text);
   const tests = command !== undefined && /\b(test|vitest|jest|pytest|go test)\b/i.test(command);
   const where = file ? (file[1]!.split('/').pop() ?? file[1]) : null;
-  const stated = /\b(\d+)\s+(?:failing|failed|errors?)\b/i.exec(text);
+  const stated = /\b(\d+)\s+(?:(failing|failed)|(errors?))\b/i.exec(text);
   const count = stated ? Number(stated[1]) : null;
   if (where && file && (text.includes('\n') || /\b[A-Z][A-Za-z]*Error\b/.test(text))) {
-    const lead = tests
-      ? (count !== null && count > 0 ? `Tests failed: ${count} ${count === 1 ? 'error' : 'errors'} in ${where}` : `Tests failed in ${where}`)
-      : `Something failed in ${where}`;
+    let lead: string;
+    if (!tests) lead = `Something failed in ${where}`;
+    else if (count === null || count <= 0) lead = `Tests failed in ${where}`;
+    else if (stated![3]) lead = `${count} ${count === 1 ? 'error' : 'errors'} in the tests (first in ${where})`;
+    else lead = `${count} ${count === 1 ? 'test' : 'tests'} failed (first in ${where})`;
     return { sentence: `${lead}.`, detail: text };
   }
   const mapped = describeStopError(text);

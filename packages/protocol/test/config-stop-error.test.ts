@@ -25,8 +25,14 @@ describe('IDX-926 describeStopError', () => {
       detail: raw,
     });
     expect(plainToolFailure(raw).sentence).toBe('Something failed in gateway.ts.');
-    expect(plainToolFailure('2 failed\n at gateway.ts:1\n', 'pnpm test').sentence).toBe('Tests failed: 2 errors in gateway.ts.');
+    expect(plainToolFailure('2 failed\n at gateway.ts:1\n', 'pnpm test').sentence).toBe('2 tests failed (first in gateway.ts).');
+    expect(plainToolFailure('1 failed\n at gateway.ts:1\n', 'pnpm test').sentence).toBe('1 test failed (first in gateway.ts).');
+    expect(plainToolFailure('3 errors\n at gateway.ts:1\n', 'pnpm test').sentence).toBe('3 errors in the tests (first in gateway.ts).');
     expect(plainToolFailure(raw, 'pnpm -r test').sentence).not.toMatch(/Try again/);
+  });
+  it('a status sentence never repeats the Retry button (N73-01)', () => {
+    for (const sentence of Object.values(STOP_ERROR.statuses)) expect(sentence).not.toMatch(/try again/i);
+    expect(describeStopError('API Error: 529 overloaded').reason).toBe('The model service is overloaded.');
   });
   it('a reply is hidden only when it equals the mapped reason', () => {
     const raw = 'API Error: 529 The service was busy. Send a message to start it again.';
