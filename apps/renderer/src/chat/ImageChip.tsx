@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { REASONS } from '../composer/attachments';
 import { preload } from '../host/preload';
 import { basename, fileUrl } from '../lib/fileUrl';
-import { Dialog, IconButton } from '../ui';
+import { Dialog, IconButton, Tooltip } from '../ui';
 
 /** ticket 224: what a picture that cannot be shown says (never a blank box). */
 export const IMAGE_LOAD_FAILED = "The picture couldn't be loaded";
@@ -60,8 +60,9 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
   };
 
   if (error !== null) {
-    return (
-      <div role="group" aria-label={mark ? `Couldn't load ${name}, ${mark}` : `Couldn't load ${name}`} data-image-error="" title={source ?? path}
+    const where = source ?? path;
+    const row = (
+      <div role="group" aria-label={mark ? `Couldn't load ${name}, ${mark}` : `Couldn't load ${name}`} aria-description={where || undefined} data-image-error=""
         className="flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-border bg-card py-1 pl-2 pr-1 text-xs">
         <ImageOff aria-hidden className="size-icon-sm shrink-0 text-error-foreground" />
         <span className="min-w-0 truncate font-medium text-foreground">{name}</span>
@@ -74,23 +75,27 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
         {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="quiet" onClick={onRemove}><X /></IconButton> : null}
       </div>
     );
+    return where ? <Tooltip label={where} className="block w-full min-w-0 max-w-full">{row}</Tooltip> : row;
   }
 
   const label = dims ? `${name} · ${dims.w} × ${dims.h}` : name;
+  const previewTip = mark ? `${label} · ${mark}` : label;
   return (
     // ticket 1183 (UX-34): a chip with a remove button is ONE chip, the × inside its edge (like a file chip), not a button floating beside it.
     <div data-image-chip-frame={onRemove ? 'removable' : undefined} className={cn('flex min-w-0 items-center gap-1', onRemove && !mark && 'rounded-lg border border-border bg-card')}>
-      <button type="button" aria-label={mark ? `Preview ${name}, ${mark}` : `Preview ${name}`} title={mark ? `${label} · ${mark}` : label} onClick={() => setOpen(true)}
-        className={mark
-          ? 'flex min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs text-muted-foreground outline-none transition-quick hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring'
-          : cn('flex min-w-0 items-center gap-2 rounded-lg p-1 pr-2.5 text-left text-xs outline-none transition-quick hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring', !onRemove && 'border border-border bg-card')}>
-        {mark ? null : <img src={nonce > 0 ? `${fileUrl(shown)}?r=${nonce}` : fileUrl(shown)} alt={showName ? '' : name} data-image-chip=""
-          onLoad={(e) => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-          onError={() => setError(IMAGE_LOAD_FAILED)}
-          className="block h-attachment w-auto max-w-attachment-max shrink-0 rounded-md bg-well object-contain" />}
-        {showName ? <span className="max-w-attachment-name-max truncate text-muted-foreground">{name}</span> : null}
-        {showName && mark ? <span data-image-mark className="shrink-0 text-subtle-foreground">· {mark}</span> : null}
-      </button>
+      <Tooltip label={previewTip} className="min-w-0 max-w-full">
+        <button type="button" aria-label={mark ? `Preview ${name}, ${mark}` : `Preview ${name}`} aria-description={previewTip} onClick={() => setOpen(true)}
+          className={mark
+            ? 'flex min-w-0 max-w-full items-center gap-1 rounded-md px-1 text-left text-xs text-muted-foreground outline-none transition-quick hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring'
+            : cn('flex min-w-0 max-w-full items-center gap-2 rounded-lg p-1 pr-2.5 text-left text-xs outline-none transition-quick hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring', !onRemove && 'border border-border bg-card')}>
+          {mark ? null : <img src={nonce > 0 ? `${fileUrl(shown)}?r=${nonce}` : fileUrl(shown)} alt={showName ? '' : name} data-image-chip=""
+            onLoad={(e) => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+            onError={() => setError(IMAGE_LOAD_FAILED)}
+            className="block h-attachment w-auto max-w-attachment-max shrink-0 rounded-md bg-well object-contain" />}
+          {showName ? <span className="max-w-attachment-name-max truncate text-muted-foreground">{name}</span> : null}
+          {showName && mark ? <span data-image-mark className="shrink-0 text-subtle-foreground">· {mark}</span> : null}
+        </button>
+      </Tooltip>
       {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="quiet" onClick={onRemove}><X /></IconButton> : null}
       <Dialog open={open} onOpenChange={setOpen} title={basename(name) || 'Image'} {...(dims || mark ? { description: [mark, dims ? `${dims.w} × ${dims.h} px` : ''].filter(Boolean).join(' · ') } : {})} className="w-auto max-w-lightbox-w">
         <div className="p-4 pt-3">

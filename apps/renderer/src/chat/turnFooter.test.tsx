@@ -39,7 +39,8 @@ describe('ticket 187: a footer on every reply', () => {
     renderWithIdx(<Transcript sessionId="s1" />, state(msgs));
     expect(screen.queryByTestId('answer-usage')).toBeNull();
     const worked = screen.getAllByRole('button', { name: /Worked|Thought/ });
-    expect(worked.some((b) => (b.getAttribute('title') ?? '').includes('Vendor'))).toBe(true);
+    expect(worked.some((b) => (b.getAttribute('aria-description') ?? '').includes('Vendor'))).toBe(true);
+    expect(worked.every((b) => !b.hasAttribute('title'))).toBe(true);
   });
   it('the timeline marks a tool-only turn\'s work row for a footer, and an answer with its usage even after a Thought', () => {
     const items = buildTimeline(msgs, false);
