@@ -174,7 +174,7 @@ export function ProjectStrip() {
         data-fade={fade === 'none' ? undefined : fade}
         onScroll={() => { updateFade(); measureHidden(); }}
         onWheel={onWheel}
-        // The scroller clips overflow on both axes: a breathing inset (cancelled by the negative margin) keeps
+        // The scroller clips overflow on both axes: a breathing inset (cancelled by the negative margin on the top and left; the right edge stays inside its column) keeps
         // a focused tab's ring whole.
         onKeyDown={(e) => {
           const tab = rovingTab(e.nativeEvent);
@@ -183,7 +183,7 @@ export function ProjectStrip() {
           activate(id);
           tab.focus();
         }}
-        className="app-no-drag scrollbar-none edge-fade -m-1 flex min-w-0 items-center gap-1 overflow-x-auto p-1"
+        className="app-no-drag scrollbar-none edge-fade -my-1 -ml-1 flex min-w-0 items-center gap-1 overflow-x-auto p-1"
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes(PROJECT_MIME)) {
             e.preventDefault();
