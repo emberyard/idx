@@ -134,7 +134,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {sidebarHere && claimed && crumb ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : strip && !sidebarHere && claimed ? <span aria-hidden data-testid="topbar-divider" className="mx-2 h-4 w-px shrink-0 bg-border" /> : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
       {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}
-      <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-40 flex-1 items-center" />
+      {/* IDX-1207: the chat slot keeps room for a readable title plus its marks; the project tabs give way (they fold into "N more"). */}
+      <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-header-chat flex-1 items-center" />
       {/* ticket 626: the usage strip when the person put it in the top bar (Settings ▸ General ▸ Usage strip). */}
       <UsageStrip place="topbar" />
       <LockToggle />

@@ -2202,6 +2202,9 @@ export const STOPPED_ASK = {
  * (apps/renderer/src/glossary.test.ts) searches renderer and desktop copy for: an old term reappearing fails the build.
  */
 /** ticket 1160: the one slim header row (44 px). Names for the pages that have no chat, and the words of the menu that took over the bar's extra buttons. */
+/** IDX-1207: a long chat title in the header is cut in the middle (`tailChars` at its end always stay) and keeps room for about `minChars` characters (the header-title-min token); a shorter title is its own width. */
+export const HEADER_TITLE = { tailChars: 8, minChars: 12 } as const;
+
 export const TOP_BAR = {
   /**
    * IDX-1259: the right side of the header names the four panels it can open (in this order) as buttons with their shortcut on hover;
@@ -4357,6 +4360,8 @@ export const COMPOSER = {
   placeholderNew: 'Ask anything. @ for files, / for commands',
   /** IDX-1259: the left of the status row under a started chat's box: the project and the branch it runs on. */
   where: (project: string, branch: string): string => `${project}, branch ${branch}`,
+  /** IDX-1207 (lead ruling): on a started chat the row names only the branch; the header crumb is the one place for the project. */
+  branchOnly: (branch: string): string => `Branch ${branch}`,
   whereMenu: 'Where this chat runs',
   whereFixed: 'The project is fixed for this chat',
   copyBranch: 'Copy branch name',

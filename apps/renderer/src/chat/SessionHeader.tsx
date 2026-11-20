@@ -1,5 +1,5 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, DETAILS, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, TURN, WORKING_RULES } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, DETAILS, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -149,6 +149,23 @@ function checklistCount(messages: readonly Message[]): string {
   let v = checklistCounts.get(messages);
   if (v === undefined) { const c = chatChecklist(messages); v = `${c.done}/${c.items.length}`; checklistCounts.set(messages, v); }
   return v;
+}
+
+/**
+ * IDX-1207: a header title cut in the middle. The tail (its last few characters) never shrinks; the head ellipsizes, so a narrow header reads
+ * "Fix the upload re…in Safari" instead of losing the end. A short title is one piece. The full text is the hover title.
+ */
+export function MiddleTitle({ text, full }: { text: string; full: string }) {
+  const tailChars = HEADER_TITLE.tailChars;
+  if (text.length <= tailChars * 2) return <Truncate text={text} full={full} />;
+  const head = text.slice(0, text.length - tailChars);
+  const tail = text.slice(text.length - tailChars);
+  return (
+    <span data-middle-title title={full} className="flex min-w-0 max-w-full whitespace-pre">
+      <span className="min-w-0 overflow-hidden text-ellipsis">{head}</span>
+      <span className="shrink-0">{tail}</span>
+    </span>
+  );
 }
 
 export const SessionHeader = memo(function SessionHeader({ embedded = false }: { embedded?: boolean } = {}) {
@@ -391,12 +408,13 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.
           <TitleEditor className={noDrag} initial={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
         ) : (
-          <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
-            {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
-            <button type="button" aria-label={`Rename chat: ${shownTitle}`} onClick={() => setEditing(true)}
-              className={cn('inline-flex h-control-sm min-w-0 max-w-full shrink items-center overflow-hidden rounded-md px-1 text-foreground transition-quick', inBar ? 'header-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+          // IDX-1207: the title never collapses (it keeps room for about 12 characters, the marks after it give way first) and a long one
+          // is cut in the middle, so both its start and its end stay readable (full text on hover).
+          <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className={cn('max-w-full', shownTitle.length > HEADER_TITLE.minChars ? 'min-w-header-title shrink' : 'min-w-0 shrink-0')}>
+            <button type="button" aria-label={`Rename chat: ${shownTitle}`} onClick={() => setEditing(true)} data-testid="header-title"
+              className={cn('inline-flex h-control-sm w-full min-w-0 max-w-full items-center overflow-hidden rounded-md px-1 text-foreground transition-quick', inBar ? 'header-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
-              <Truncate text={shownTitle} full={session.titleFull ?? shownTitle} />
+              <MiddleTitle text={shownTitle} full={session.titleFull ?? shownTitle} />
             </button>
           </Tooltip>
         )}

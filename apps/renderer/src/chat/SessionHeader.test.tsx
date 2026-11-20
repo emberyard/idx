@@ -1,4 +1,4 @@
-import { ATTENTION_STATE, CHAT_TERMINAL } from '#config';
+import { ATTENTION_STATE, CHAT_TERMINAL, HEADER_TITLE } from '#config';
 import { contrast, effect, lookPalette, paint } from '@idx/tokens';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -129,7 +129,11 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
     const group = title.closest('.text-sm')!;
     expect(group).toHaveClass('flex-nowrap');
     expect(group).not.toHaveClass('flex-wrap');
-    expect(title.querySelector('[data-kit="truncate"].line-clamp-1')).not.toBeNull();
+    // IDX-1207: a long title is cut in the middle: the head ellipsizes on one line, the tail stays.
+    const middle = title.querySelector('[data-middle-title]')!;
+    expect(middle).toHaveClass('whitespace-pre');
+    expect(middle.firstElementChild).toHaveClass('text-ellipsis');
+    expect(title.closest('[class*="min-w-header-title"]')).not.toBeNull();
   });
   it('IDX-1143: the CLI mark sits right after the title on the same line, and the title sizes to its text (a growing title box ran over the mark)', () => {
     renderWithIdx(<SessionHeader />, { state });
@@ -405,8 +409,10 @@ describe('IDX-1183 (R2A2): a long title ends in an ellipsis and carries its full
     try {
       renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, title: long, titleFull: long, status: 'needs_you' }) } } });
       const header = screen.getByRole('banner', { name: 'Chat' });
-      const cell = within(header).getByRole('button', { name: /^Rename chat/ }).querySelector('[data-kit="truncate"]')!;
-      expect(cell).toHaveClass('line-clamp-1');
+      // IDX-1207: cut in the middle (head ellipsized, the last characters kept); the hover title is the whole title.
+      const cell = within(header).getByRole('button', { name: /^Rename chat/ }).querySelector('[data-middle-title]')!;
+      expect(cell.textContent).toBe(long);
+      expect(cell.lastElementChild?.textContent).toBe(long.slice(-HEADER_TITLE.tailChars));
       expect(cell).toHaveAttribute('title', long);
       expect(within(header).getByTestId('chat-status-pill')).toHaveClass('shrink-0');
     } finally {
@@ -464,5 +470,19 @@ describe('the header names the chat at every width', () => {
     ] };
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: auto }, messages } });
     expect(screen.getByRole('button', { name: /^Rename chat: Fix the login redirect$/ })).toBeInTheDocument();
+  });
+});
+
+describe('IDX-1207: the header title never collapses', () => {
+  it('a long title keeps a 12-character floor and is cut in the middle; a short one is its own width', () => {
+    const long = makeSession({ ...s1, title: 'Fix the upload retry that loops forever in Safari' });
+    const { unmount } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: long } } });
+    const title = screen.getByTestId('header-title');
+    expect(title.parentElement).toHaveClass('min-w-header-title');
+    expect(title.querySelector('[data-middle-title]')?.lastElementChild?.textContent).toBe('n Safari');
+    unmount();
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, title: 'Short one' }) } } });
+    expect(screen.getByTestId('header-title').parentElement).not.toHaveClass('min-w-header-title');
+    expect(screen.getByTestId('header-title').querySelector('[data-middle-title]')).toBeNull();
   });
 });
