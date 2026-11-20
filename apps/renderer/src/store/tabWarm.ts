@@ -1,5 +1,6 @@
 import { HISTORY, TAB_WARM } from '#config';
 import type { HostClient } from '../host/rpc';
+import { mergePage } from './hydrate';
 import { projectSessions } from './selectors';
 import { READY, type IdxState, type IdxStore } from './store';
 
@@ -95,10 +96,15 @@ export function createTabWarmer(client: HostClient, store: IdxStore, opts?: { de
     let list;
     try { list = await client.call('session.list', { projectId }); } catch { return; }
     if (cancelled(mine) || store.getState().sessionsLoad[projectId]?.status === 'ready') return;
-    store.setState((s) => ({
-      sessions: { ...s.sessions, ...Object.fromEntries(list.map((x) => [x.id, x])) },
-      sessionsLoad: { ...s.sessionsLoad, [projectId]: READY },
-    }));
+    store.setState((s) => {
+      if (cancelled(mine) || s.sessionsLoad[projectId]?.status === 'ready') return {};
+      const sessions = { ...s.sessions };
+      for (const x of list) {
+        const cur = s.sessions[x.id];
+        sessions[x.id] = cur && cur.lastEventAt >= x.lastEventAt ? cur : x;
+      }
+      return { sessions, sessionsLoad: { ...s.sessionsLoad, [projectId]: READY } };
+    });
   }
 
   async function ensurePage(projectId: string, mine: number): Promise<void> {
@@ -108,12 +114,19 @@ export function createTabWarmer(client: HostClient, store: IdxStore, opts?: { de
     let page;
     try { page = await client.call('session.messages', { sessionId: sid, limit: HISTORY.pageSize }); } catch { return; }
     if (cancelled(mine) || store.getState().messagesLoad[sid]?.status === 'ready') return;
-    store.setState((s) => ({
-      messages: { ...s.messages, [sid]: page.messages },
-      permissions: { ...s.permissions, [sid]: page.pendingPermissions.filter((p) => !p.resolvedAs) },
-      messagesLoad: { ...s.messagesLoad, [sid]: READY },
-      history: { ...s.history, [sid]: { hasMore: page.messages.length >= HISTORY.pageSize, loadingOlder: false } },
-    }));
+    let wrote = false;
+    store.setState((s) => {
+      if (cancelled(mine) || s.messagesLoad[sid]?.status === 'loading' || s.messagesLoad[sid]?.status === 'ready') return {};
+      wrote = true;
+      const kept = s.permissions[sid];
+      return {
+        messages: { ...s.messages, [sid]: mergePage(page.messages, s.messages[sid] ?? []) },
+        permissions: { ...s.permissions, [sid]: Array.isArray(kept) ? kept : page.pendingPermissions.filter((p) => !p.resolvedAs) },
+        messagesLoad: { ...s.messagesLoad, [sid]: READY },
+        history: { ...s.history, [sid]: { hasMore: page.messages.length >= HISTORY.pageSize, loadingOlder: false } },
+      };
+    });
+    if (!wrote) return;
     owned.set(projectId, sid);
     touch(projectId);
   }

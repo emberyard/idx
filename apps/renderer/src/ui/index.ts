@@ -43,6 +43,7 @@ export * from './Textarea';
 export * from './Select';
 export * from './SearchField';
 export * from './DateRange';
+export * from './DateTime';
 export * from './Popover';
 export * from './kitImpl';
 export * from './TextLink';

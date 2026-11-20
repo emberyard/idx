@@ -47,7 +47,7 @@ describe('IDX-693 actuals on the Worked line', () => {
     expect(note.getAttribute('aria-description')).toContain('IDX measured 3m 12s, more than 25% over');
     expect(note).not.toHaveAttribute('title');
     expect(workLabel().textContent).toContain('Worked');
-    expect(workLabel().textContent).not.toContain('3m 12s');
+    expect(workLabel().textContent).toContain('Worked for 3m 12s'); // the phrase and its time are one string
   });
 
   it('IDX-739: the "Expected:" line is not shown in the reply (the chip carries it); the other words and the stored text stay', () => {

@@ -97,7 +97,7 @@ function Item({ a, now, compact = false, profile, plan }: { a: StripAccount; now
   const reset = resetText(w.resetsAt, now);
   const measure = sidebarUsageLine(a, w, profile);
   const tip = sidebarUsageTip(measure, plan);
-  const figure = w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported;
+  const figure = w.reached ? S.limitWord : w.percent !== undefined ? S.used(w.percent) : S.notReported;
   return (
     <span data-bar-account={a.id} className="flex min-w-0 shrink-0 items-center gap-1.5">
       {compact ? (
@@ -110,7 +110,6 @@ function Item({ a, now, compact = false, profile, plan }: { a: StripAccount; now
       )}
       {compact ? null : (
         <>
-          <span className="text-muted-foreground">{w.short}</span>
           <Bar w={w} className="w-9 flex-none" />
         </>
       )}
@@ -178,7 +177,7 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
   const summary = shown.map((a) => {
     if (absentCommand(a) !== undefined && !headlineWindow(a)) return `${a.label} ${USAGE_ABSENT.notReported}`;
     const w = headlineWindow(a);
-    return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`;
+    return `${a.label} ${w?.percent !== undefined ? USAGE_STRIP.copy.usedOf(w.percent, w.short ?? S.planWord) : S.notReported}`;
   }).join(', ');
   return (
     <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className={cn('app-no-drag flex items-center gap-2 text-xs text-muted-foreground', place === 'sidebar' ? 'min-w-0 flex-1' : 'h-control-sm shrink-0 border-t border-border bg-sidebar px-3')}>
@@ -241,7 +240,7 @@ function UsagePanel({ accounts, profiles, now, bestName, checked, busy, onRefres
 }
 
 /** Chevron, mark, name, bar, percent, reset. Every row keeps all six so a row with no chevron still lines up. */
-const USAGE_ROW_COLUMNS = '1rem 1rem minmax(0,1fr) 3rem 2.75rem max-content';
+const USAGE_ROW_COLUMNS = '1rem 1rem minmax(0,1fr) 3rem 4.5rem max-content';
 
 function statusWords(message: string): string {
   return /not signed in/i.test(message) ? 'Not signed in' : message;
@@ -278,14 +277,14 @@ function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: Strip
     );
   }
   if (!lead) return null;
-  const pct = lead.reached ? 'limit' : lead.percent !== undefined ? `${lead.percent}%` : '';
+  const pct = lead.reached ? S.limitWord : lead.percent !== undefined ? S.used(lead.percent) : '';
   return (
     <section data-bar-detail={a.id} data-usage-window={lead.id} className="col-span-full grid grid-cols-subgrid">
       <button type="button" aria-expanded={others.length > 0 ? open : undefined} onClick={() => { if (others.length > 0) setOpen((v) => !v); }} onKeyDown={(e) => { if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && others.length > 0) { e.preventDefault(); setOpen(e.key === 'ArrowRight'); } }}
         className="col-span-full grid h-7 grid-cols-subgrid items-center text-left focus-ring">
         {others.length > 0 ? <ChevronRight aria-hidden className={cn('size-icon-sm justify-self-center text-muted-foreground transition-quick', open && 'rotate-90')} /> : <span aria-hidden />}
         {agent ? <CliMark agent={agent} always surface="panel" bare /> : <span aria-hidden />}
-        <span className="truncate text-foreground">{a.label}</span>
+        <span className="truncate text-foreground">{a.label}{lead.short ? <span data-usage-window-name className="text-muted-foreground"> · {lead.short}</span> : null}</span>
         <Bar w={lead} className="w-full" />
         <span className="text-right tabular-nums text-foreground">{pct}</span>
         <span className="text-right text-muted-foreground">{reset}</span>
@@ -296,7 +295,7 @@ function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: Strip
 }
 
 function OtherWindow({ w, now }: { w: StripWindow; now: number }) {
-  const pct = w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported;
+  const pct = w.reached ? S.limitWord : w.percent !== undefined ? S.used(w.percent) : S.notReported;
   const reset = w.resetsAt !== undefined ? `resets ${clockText(w.resetsAt, now).replace(/^Today /, '')}` : '';
   return (
     <li data-usage-window={w.id} title={w.applies ? `${w.label}. ${w.applies}` : w.label} className="col-span-full grid h-7 grid-cols-subgrid items-center">

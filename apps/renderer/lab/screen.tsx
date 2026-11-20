@@ -85,6 +85,7 @@ const mcpPermission = (now: number): Permission => makePermission({
         when: { type: 'string', format: 'date', title: 'Day' },
         count: { type: 'integer', title: 'How many', minimum: 1, maximum: 9 },
         room: { type: 'string', title: 'Room', enum: ['Oak', 'Elm'] },
+        note: { type: 'string', title: 'Note' },
       },
     },
   },
@@ -148,6 +149,10 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     parts: [
       { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pnpm test' } },
       { type: 'tool_result', id: 't1', output: 'Tests passed', isError: false },
+      ...(scene === 'work' ? [
+        { type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'pnpm typecheck', description: 'Check the types' } },
+        { type: 'tool_result', id: 't2', output: 'ok', isError: false },
+      ] : []),
       textPart('The time stays on the row. The box is an opaque field.'),
     ] as never,
     ts: now - CAPTURE_FIXTURE.minuteMs,
@@ -199,7 +204,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     'git.status': () => ({ repo: true, branch: 'main', copy: false, protected: false, defaultBranch: 'main', upstream: 'origin/main', ahead: 1, behind: 0, dirty: labFiles?.length ?? 0, lastCommit: null }),
     'labs.get': () => ({
       features: [{
-        id: 'test.fixture', name: 'Sample lab', what: 'A switch used only in the screen lab.', writes: 'Nothing.', since: '0.1.56', ships: 'off' as const,
+        id: 'test.fixture', name: 'Sample lab', what: 'A feature you can try in the projects you pick.', writes: 'Nothing.', since: '0.1.56', ships: 'off' as const,
         limited: { kind: 'projects' as const }, state: 'off' as const, projects: [], cap: null,
       }],
     }),
@@ -253,7 +258,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
   }, [boot, scene]);
   useEffect(() => {
     if (scene !== 'model' && scene !== 'usage') return undefined;
-    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="thin-usage-bar"] button';
+    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="thin-usage-bar"] button, [data-testid="usage-strip"] button, [data-testid="plan-usage"]';
     const id = window.setInterval(() => {
       const el = document.querySelector<HTMLElement>(sel);
       if (!el) return;
