@@ -3511,7 +3511,7 @@ export const PROJECTS_PAGE = {
   title: 'Projects',
   tabs: { projects: GLOSSARY.projects, past: 'Past chats', archived: 'Archived', noProject: 'Chats with no project', chats: 'All chats' },
   /** One list of chats with a filter: what the CLIs saved on this Mac, or what was archived here. */
-  chatFilters: { label: 'Show', inIdx: 'In IDX', saved: 'Saved on this Mac', archived: (n: number | null) => (n ? `Archived \u00b7 ${n}` : 'Archived') },
+  chatFilters: { label: 'Show', inIdx: 'In IDX', saved: 'Saved on this Mac', archived: 'Archived' },
   /** IDX-1165: the sort control, the table columns that are new, and the Add project dialog. */
   sorts: [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }, { id: 'status', label: 'Needs you' }] as const,
   tablist: 'Projects page',
