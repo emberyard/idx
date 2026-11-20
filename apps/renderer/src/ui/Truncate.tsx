@@ -94,7 +94,7 @@ export const Truncate = memo(function Truncate({ text, full, lines = 1, children
   // One ellipsis, from CSS. A string that already ends in dots must not grow a second one when the box also cuts it.
   // A title that fits is shown as written, its own dots included (it is the whole title).
   const shown = over ? text.replace(/(?:\s*(?:\.{3}|\u2026))+\s*$/u, '').trimEnd() : text;
-  // Clamped lines, not `text-overflow` on one nowrap line: a nowrap box cuts at the pixel, so the cut can land
+  // Clamped lines, not text-overflow on one nowrap line: a nowrap box cuts at the pixel, so the cut can land
   // after a space and read "column …". A clamped box breaks at a word first, so the dots follow the word.
   return <span ref={ref} data-kit="truncate" data-variant={lines > 1 ? 'multi-line' : 'one-line'} {...data} title={title} className={cn('min-w-0 text-ellipsis whitespace-normal [overflow-wrap:anywhere]', lines > 1 ? 'line-clamp-2' : 'line-clamp-1', className)}>{children ?? shown}</span>;
 });

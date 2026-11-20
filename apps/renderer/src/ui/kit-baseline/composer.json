@@ -6,11 +6,7 @@
     "kit-override": 1
   },
   "composer/ChatSettings.tsx": {
-    "kit-override": 1,
-    "raw-button": 3
-  },
-  "composer/ComposerMenu.tsx": {
-    "raw-button": 1
+    "kit-override": 1
   },
   "composer/ContextRing.tsx": {
     "raw-button": 1

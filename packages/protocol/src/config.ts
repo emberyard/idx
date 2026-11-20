@@ -6111,14 +6111,14 @@ export const AGY_CHAT = {
   deniedBody: 'agy runs without prompts here, so it skipped this. Allow it to re-run the reply with approvals on, or open the chat in the terminal to approve each step.',
   copy: {
     consumerTerminalOnly: 'Antigravity opens in the terminal for this account. Turn on "Use Antigravity in the chat view" in Settings to chat here.',
-    businessChat: 'Antigravity chats open here.',
+    businessChat: 'Antigravity chats open in the chat view.',
     signedOut: 'Antigravity CLI is installed but not signed in.',
     /** Settings ▸ Accounts, on a Gemini sign-in account: declares agy's sign-in a business one (IDX_AGY_ACCOUNT). */
     businessToggle: 'Antigravity sign-in is a business account',
-    businessToggleHint: 'Gemini Enterprise, Google Cloud or Workspace: Antigravity chats open here and your administrator\'s terms apply. Leave off for a personal Google account.',
+    businessToggleHint: 'Gemini Enterprise, Google Cloud or Workspace: Antigravity chats open in the chat view and your administrator\'s terms apply. Leave off for a personal Google account.',
     /** Ticket 830, personal accounts only: off by default; the help text quotes Google's FAQ and the suspension risk. */
     personalChatToggle: 'Use Antigravity in the chat view',
-    personalChatHint: 'Off: chats with this account open in the terminal. On: they open here, which runs Antigravity for you. Google says running Antigravity inside other apps is not supported on personal accounts, so your Google account may be at risk.',
+    personalChatHint: 'Off: chats with this account open in the terminal. On: they open in the chat view, which runs Antigravity for you. Google says running Antigravity inside other apps is not supported on personal accounts, so your Google account may be at risk.',
     /** Turning the chat view off while a chat of this account waits on the person: refused, so nothing is cancelled. */
     switchOffWaiting: 'A chat with this account is waiting for you. Answer it first, then switch back to the terminal.',
     kindBusiness: 'Business account',

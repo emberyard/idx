@@ -62,7 +62,7 @@ describe('transcript rhythm (IDX-27)', () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, chat(msgs));
     const bubble = log().querySelector('[data-bubble]') as HTMLElement;
     expect(bubble).toHaveClass('border-border', 'text-read', 'px-3', 'py-2', 'rounded-xl');
-    expect(bubble).not.toHaveClass('bg-message');
+    expect(bubble).toHaveClass('bg-message'); // IDX-1259 (#1127, DESIGN-V3): your message sits on the raised `message` surface
     expect(bubble.parentElement).toHaveClass('max-w-bubble-max'); // ticket 326: the cap is on the column
     const chips = within(bubble).getByRole('list', { name: 'Attached images' });
     const thumb = chips.querySelector('img') as HTMLImageElement;

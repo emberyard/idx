@@ -42,7 +42,7 @@ describe('IDX-757 Since last turn', () => {
     const shown = { ...view, diff: diffContextSnapshots(view.previous, view.current!) };
     renderWithIdx(<ContextChangesSection view={shown} cliName="Claude Code" variant="details" />);
     const box = screen.getByTestId('context-changes');
-    expect(box).toHaveTextContent('Since last turn');
+    expect(box).toHaveTextContent(CONTEXT_CHANGES.title);
     expect(box).toHaveTextContent('CLAUDE.md edited · memory file');
     expect(box).toHaveTextContent('Skill added · review');
     expect(box).toHaveTextContent('Memory line added');
