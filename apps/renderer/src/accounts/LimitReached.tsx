@@ -101,7 +101,8 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
                 {L.resumeTick}
               </label>
             )}
-            {reach.resetsAt !== undefined ? (
+            {/* The reminder is for a chat that will not continue by itself; a scheduled continue already acts at the reset. */}
+            {reach.resetsAt !== undefined && !armed ? (
               waiting ? (
                 <span data-testid="limit-waiting" className="flex items-center gap-1 text-muted-foreground" title={C.waitingNote}>
                   <BellRing aria-hidden className="size-icon-sm" />{C.waiting(whenText(reach.resetsAt, now))}

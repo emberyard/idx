@@ -56,6 +56,7 @@ export const RemoveDialog: Story = scene('remove');
 export const ChatOptions: Story = scene('chat-options');
 export const ChatAge: Story = scene('age');
 export const SnoozeTime: Story = scene('snooze');
+export const LimitWait: Story = scene('limit-wait');
 export const QuestionChoices: Story = scene('question');
 export const McpFields: Story = scene('mcp');
 export const AllChats: Story = scene('all-chats');
