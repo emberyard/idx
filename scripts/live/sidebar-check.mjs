@@ -17,6 +17,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { GLOSSARY } from '../../packages/protocol/src/config.ts';
 import { hold, hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -246,7 +247,9 @@ try {
     await until('menu2', () => C.eval(`!!document.querySelector('[role=menuitem]')`), 3000);
     await clickText(C, '[role=menuitem]', '^Collapse all');
     check('Collapse all closes them', await until('all shut', () => C.eval(`!document.querySelector('[data-project-row][data-expanded]')`), 4000).catch(() => false));
-    await clickText(C, 'button[aria-expanded]', '^No project'); // Other projects stays open; chats with no project open
+    // Other projects stays open; the Chats fold (chats with no project) is opened by hand if it is not already (it starts closed).
+    if ((await C.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.getAttribute('aria-expanded')`)) !== 'true') await clickText(C, '[data-sidebar-section=quick-chats] button[aria-expanded]', `^${GLOSSARY.chats}`);
+    await until('Chats fold open', async () => (await C.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.getAttribute('aria-expanded')`)) === 'true', 4000).catch(() => null);
     await sleep(900);
 
     // 4. reorder: menu, keyboard, drag
@@ -255,7 +258,7 @@ try {
     await sleep(300);
     await clickText(C, '[role=menuitem]', '^More$');
     await until('row menu', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /^Move to top/.test(e.innerText))`), 4000);
-    check('the row menu keeps Move to top / up / down under More, and Archive is not in that list', await C.eval(`(() => { const menu = [...document.querySelectorAll('[role=menu]')].at(-1); if (!menu) return false; const t = [...menu.querySelectorAll('[role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); return t.some((x) => /^Move to top/.test(x)) && t.some((x) => /^Move up/.test(x)) && t.some((x) => /^Move down/.test(x)) && !t.some((x) => /^Archive/.test(x)); })()`));
+    check('the row menu keeps Move to top / up / down under More, and the plain Archive action is not in that list (the put-away submenu is)', await C.eval(`(() => { const menu = [...document.querySelectorAll('[role=menu]')].at(-1); if (!menu) return false; const t = [...menu.querySelectorAll('[role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); return t.some((x) => /^Move to top/.test(x)) && t.some((x) => /^Move up/.test(x)) && t.some((x) => /^Move down/.test(x)) && ![...menu.querySelectorAll('[role=menuitem]')].some((e) => /^Archive/.test(e.innerText) && !e.querySelector('.lucide-chevron-right')); })()`), await C.eval(`[...([...document.querySelectorAll('[role=menu]')].at(-1)?.querySelectorAll('[role=menuitem]') ?? [])].map((e) => e.innerText.replace(/\\s+/g, ' '))`));
     await clickText(C, '[role=menuitem]', '^Move to top');
     const afterTop = await until('moved', async () => { const o = await chatsOf(C, `chats:${ids.alpha}:recent`); return o[0] === '00000000-0000-4000-8000-000000000003' ? o : null; }, 4000).catch(() => null);
     check('Move to top puts the chat first and the others keep their order', JSON.stringify(afterTop) === JSON.stringify(['00000000-0000-4000-8000-000000000003', ...before.filter((x) => x !== '00000000-0000-4000-8000-000000000003')]), { before, afterTop });
@@ -404,7 +407,9 @@ try {
     const orderAfter = { strip: await stripIds(C), side: await sideIds(C) };
     check('4c after a relaunch the project order (strip and sidebar) is still there', JSON.stringify(orderAfter) === JSON.stringify(orderBefore), { orderBefore, orderAfter });
     check('after a relaunch Open projects is still open', await C.eval(`document.querySelector('[data-sidebar-section=other-projects] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
-    check('after a relaunch Chats is still open', await C.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
+    const chatsOpen = () => C.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.getAttribute('aria-expanded')`);
+    await until('Chats fold open after relaunch', async () => (await chatsOpen()) === 'true', 8000).catch(() => null);
+    check('after a relaunch Chats is still open', (await chatsOpen()) === 'true', { aria: await chatsOpen(), nav: await T(C, `return s.getState().nav.quickOpen`) });
     const navBefore = await T(C, `return s.getState().nav.otherOpen`);
     const clicked = await clickText(C, 'button[aria-expanded]', '^Other projects');
     const navAfter = await T(C, `return s.getState().nav.otherOpen`);

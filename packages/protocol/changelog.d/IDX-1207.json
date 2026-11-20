@@ -1,0 +1,6 @@
+{
+  "headline": "This update brings the 0.1.87 changes, which were not sent out: Failed and Stopped labels, one word for each idea, and a new chat that starts with the CLI and mode you picked.",
+  "behind": [
+    "The live checks read their wording from the shared word lists, so a rename no longer turns them red."
+  ]
+}
