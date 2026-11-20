@@ -100,9 +100,9 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
         {/* ticket 1183: one link for the rest of the list (it was "See N more" and "View all N chats", two links for one list). */}
         {away.length > 0 ? (
           <>
-            <Row variant="list" size="sm" className={nested ? ROW_NESTED : undefined} title={PUT_AWAY.copy.row(away.length)} onClick={() => setSnoozedOpen(!snoozedOpen)}
+            <Row variant="list" size="sm" title={PUT_AWAY.copy.row(away.length)} onClick={() => setSnoozedOpen(!snoozedOpen)}
               leading={<ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', snoozedOpen && 'rotate-90')} />}
-              controlProps={{ 'data-put-away-chats': projectId ?? 'quick', 'aria-expanded': snoozedOpen, 'aria-description': PUT_AWAY.copy.rowHint }} />
+              controlProps={{ ...(nested ? { className: ROW_NESTED } : {}), 'data-put-away-chats': projectId ?? 'quick', 'aria-expanded': snoozedOpen, 'aria-description': PUT_AWAY.copy.rowHint }} />
             {shown.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}<PutAwayLine sessionId={snoozedId(x)} pad={pad} /></Fragment>)}
           </>
         ) : null}
