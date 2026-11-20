@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * IDX-1232 UI defect sweep.
+ * UI defect sweep.
  *
  *   node scripts/ui-sweep/sweep.mjs --out <dir> [--lab <storybook-static>] [--phone <url>] [--real] [--check]
  *

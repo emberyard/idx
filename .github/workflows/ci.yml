@@ -262,7 +262,7 @@ jobs:
     needs: [changes]
     if: always() && (needs.changes.result != 'success' || needs.changes.outputs.heavy == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -313,13 +313,6 @@ jobs:
       - name: Phone protocol is compatible with the last release
         run: node scripts/compat/snapshot.mjs --check
 
-      # IDX-1232: overflow, clipped text, overlap, cramped gaps, small targets, low contrast, one-letter wrap.
-      # Fails when a hit is not in scripts/ui-sweep/allow.json. The sweep drives Chrome; ubuntu-latest does not ship it.
-      - name: Chrome for the UI sweep
-        uses: browser-actions/setup-chrome@v2
-      - name: UI defect sweep
-        run: node scripts/ci/ui-sweep.mjs
-
       # Everything except the renderer (226 s of the old 320 s gate): that one is sharded in its own jobs below.
       # Typecheck, build and the headless smoke are `check-build`, so they overlap this step instead of sitting
       # in front of it and after it (run 43389901107: typecheck 114s, tests 536s, build 26s, smoke 3s).
@@ -349,6 +342,29 @@ jobs:
       - name: Headless host smoke (Linux)
         timeout-minutes: 5
         run: node scripts/headless/smoke.mjs
+
+  # Overflow, clipped text, overlap, cramped gaps, small targets, low contrast and one-letter wraps on the lab and the phone scenes.
+  # Its own job: the lab imports the built workspace packages, so it builds them first, and it never delays the tests.
+  ui-sweep:
+    needs: [changes]
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.heavy == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build the workspace packages
+        run: pnpm -r --if-present build
+      - name: Chrome for the sweep
+        uses: browser-actions/setup-chrome@v2
+      - name: UI defect sweep
+        run: node scripts/ci/ui-sweep.mjs
 
   # Renderer tests (jsdom, 149 files) are the long pole, so they run as parallel shards.
   renderer-test:
@@ -401,7 +417,7 @@ jobs:
   # run on the tagged commit to skip a duplicate test run (scripts/release-gate-status.sh).
   # packages/protocol/test/ci-classify.test.ts runs this script against every combination.
   gate:
-    needs: [changes, check, check-build, renderer-test, release-bump-fast, light, light-build, renderer-test-light, guards, promotion-regression]
+    needs: [changes, check, check-build, renderer-test, release-bump-fast, light, light-build, renderer-test-light, guards, promotion-regression, ui-sweep]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -418,6 +434,7 @@ jobs:
           GUARDS_JOB: ${{ needs.guards.result }}
           PROMO: ${{ needs.promotion-regression.result }}
           CHANGES: ${{ needs.changes.result }}
+          SWEEP: ${{ needs.ui-sweep.result }}
           HEAVY: ${{ needs.changes.outputs.heavy }}
           FAST: ${{ needs.changes.outputs.fast }}
           LIGHT: ${{ needs.changes.outputs.light }}
@@ -426,6 +443,7 @@ jobs:
           REGRESSION: ${{ needs.changes.outputs.regression }}
         run: |
           echo "check=$CHECK check-build=$CHECK_BUILD renderer=$RENDER fast-job=$FAST_JOB light-job=$LIGHT_JOB light-build=$LIGHT_BUILD renderer-light-job=$RLIGHT_JOB guards-job=$GUARDS_JOB promo=$PROMO changes=$CHANGES heavy=$HEAVY fast=$FAST light=$LIGHT renderer=$RLIGHT guards=${GUARDS:+yes} regression=$REGRESSION"
+          if [ "$SWEEP" = failure ] || [ "$SWEEP" = cancelled ]; then echo "ui-sweep=$SWEEP"; exit 1; fi
           if [ "$CHANGES" != success ]; then
             [ "$CHECK" = success ] && [ "$CHECK_BUILD" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$LIGHT_BUILD" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
             exit 1

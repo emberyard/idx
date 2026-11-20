@@ -1,4 +1,4 @@
-// IDX-1232: in-page UI defect probe. Returns plain data. The sweep crops each hit.
+// in-page UI defect probe. Returns plain data. The sweep crops each hit.
 // Checks: overflow, clipped, ellipsis, overlap, gap, target, outside, contrast, wrap.
 
 export const CHECKS = ['overflow', 'clipped', 'ellipsis', 'overlap', 'gap', 'target', 'outside', 'contrast', 'wrap'];

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// IDX-1232: CI check. Builds the lab if needed, serves the phone shots, runs the sweep, fails on defects that allow.json does not excuse.
+// CI check. Builds the lab if needed, serves the phone shots, runs the sweep, fails on defects that allow.json does not excuse.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';

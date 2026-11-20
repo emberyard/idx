@@ -72,7 +72,7 @@ a { color: inherit; text-decoration: none; }
   border-bottom: var(--line);
 }
 .bar-title { flex: 1; min-width: 0; }
-/* IDX-1232: a screen title wraps onto two lines instead of ending in an ellipsis. The full words stay on the title attribute. */
+/* a screen title wraps onto two lines instead of ending in an ellipsis. The full words stay on the title attribute. */
 .bar-title h1 { margin: 0; font-size: var(--idx-ios-headline); line-height: var(--idx-ios-leading-headline); font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
 .bar-title p { margin: 0; font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-title-center { text-align: center; }
@@ -638,7 +638,7 @@ b, strong, .rich strong { font-weight: 600; }
 .rich td, .rich th { overflow-wrap: normal; word-break: normal; hyphens: auto; }
 
 /* IDX-922: one composer bar: the box grows to five lines then scrolls inside; Stop and Send sit inside it (Send is ink only with text). */
-/* IDX-1232: the message box keeps a full row. Model and mode chips wrap above it instead of squeezing the text to one letter. */
+/* the message box keeps a full row. Model and mode chips wrap above it instead of squeezing the text to one letter. */
 .composer-row { align-items: flex-end; flex-wrap: wrap; gap: var(--s); padding: var(--s); border-radius: var(--idx-radius-xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); }
 .composer-row textarea { flex: 1 1 calc(100% - var(--touch) - var(--s)); min-width: calc(100% - var(--touch) - var(--s)); }
 .composer-row:has(:focus-visible) { border-color: var(--idx-ring); }

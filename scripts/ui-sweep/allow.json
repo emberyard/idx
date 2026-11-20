@@ -1,5 +1,5 @@
 {
-  "why": "IDX-1232. A defect the sweep still reports is listed here with a reason, or it fails the CI check. Rules match a class of hits. Entries match one fingerprint from ui-sweep.json.",
+  "why": "A defect the sweep still reports is listed here with a reason, or it fails the CI check. Rules match a class of hits. Entries match one fingerprint from ui-sweep.json.",
   "rules": [
     {
       "check": "target",

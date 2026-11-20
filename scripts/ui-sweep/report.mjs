@@ -1,4 +1,4 @@
-// IDX-1232: JSON + HTML report. Defects group by root component.
+// JSON + HTML report. Defects group by root component.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
