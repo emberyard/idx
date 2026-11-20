@@ -80,3 +80,39 @@ export function line(name, ok, ms, fix) {
   const secs = (ms / 1000).toFixed(1).padStart(5);
   return `${ok === 'skip' ? 'SKIP' : ok ? 'PASS' : 'FAIL'}  ${secs}s  ${name}${ok === false && fix ? `\n          fix: ${fix}` : ''}`;
 }
+
+/**
+ * IDX-1207: every job of .github/workflows/ci.yml and the local step that reproduces it. A test keeps the keys equal to the jobs in ci.yml,
+ * so a new CI job cannot be added without deciding what `check:pr` does about it. `local` is a plain-words pointer into check-pr.mjs.
+ */
+export const CI_JOBS = {
+  'ticket-key': 'step "PR title has a Jira key" (reads the open PR title with gh; skipped when there is no PR yet)',
+  changes: 'the lane line (scripts/ci/classify-changes.mjs run on your diff) and the "product docs pack" step',
+  'release-bump-fast': 'the release-notes, README version, personal-strings, rollback, protocol compat and notices steps (they run on any change that can break them)',
+  light: 'tests related to each changed package, plus "stale live selectors"',
+  'light-build': 'typecheck steps; add --build to also build the changed packages and their dependents',
+  guards: 'the "guard tests" step (scripts/ci/guard-map.json: tests in another package that read the files you changed)',
+  'renderer-test-light': 'step "renderer tests" (vitest related on the changed renderer files; --full runs the whole suite as CI does)',
+  'promotion-regression': 'not run here: only for dev to main promotion PRs',
+  check: 'the changelog, README, personal-strings, rollback, drift-fakes, compat and live:stale steps, plus related tests',
+  'check-build': 'typecheck steps (--build adds the build); the headless smoke is not run here',
+  'renderer-test': 'step "renderer tests" (same as renderer-test-light)',
+  appearance: 'step "appearance" (tokens build first when tokens or a consumer changed, then pnpm test:appearance)',
+  gate: 'all of the above together: check:pr PASSED means the same jobs would be green',
+};
+
+/** Pure: `--base x`, `--base=x`, `--rebase`, `--no-fetch`, `--build`, `--full`. Unknown flags are reported, not ignored. */
+export function parseArgs(argv, env = {}) {
+  const o = { base: '', rebase: false, fetch: !env.CHECK_PR_NO_FETCH, build: false, full: false, unknown: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--base') o.base = argv[++i] ?? '';
+    else if (a.startsWith('--base=')) o.base = a.slice(7);
+    else if (a === '--rebase') o.rebase = true;
+    else if (a === '--no-fetch') o.fetch = false;
+    else if (a === '--build') o.build = true;
+    else if (a === '--full') o.full = true;
+    else o.unknown.push(a);
+  }
+  return o;
+}

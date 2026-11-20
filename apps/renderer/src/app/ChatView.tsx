@@ -27,7 +27,7 @@ import { HomeHero } from '../home/HomeHero';
 
 import { NewChatHeading } from '../newchat/NewChatHeading';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
-import { RecentChats } from '../newchat/RecentChats';
+import { NewChatDeck } from '../newchat/NewChatDeck';
 import { TicketStart } from '../newchat/TicketStart';
 import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
@@ -151,7 +151,8 @@ export function ChatView() {
   const agyDraft = useIsAntigravityDraft(sessionId);
   const termDraft = useIsTerminalDraft(sessionId) && !home;
   const introBox = useRef<HTMLDivElement>(null);
-  const intro = useExitHold(centred && !sessionId && !termDraft && !agyDraft, introBox);
+  // ticket 1259 (large display): a terminal or Antigravity draft keeps the greeting too, so its start card sits in the same composition as the box.
+  const intro = useExitHold(centred && !sessionId, introBox);
   // ticket 531: a chat that has really answered is the account New chat falls back to after a failed start.
   const answered = useIdx((st) => { const x = sessionId ? st.sessions[sessionId] : undefined; return x !== undefined && x.status !== 'error' && (st.messages[x.id] ?? []).some((m) => m.role === 'assistant'); });
   const answeredProfile = useIdx((st) => (sessionId ? st.sessions[sessionId]?.profileId : undefined));
@@ -238,7 +239,8 @@ export function ChatView() {
       {/* ticket 705 O2: a draft (New chat, or a new chat in a project) suggests a matching recent chat; never in a chat. */}
       {centred && !sessionId && !termDraft && !agyDraft ? <TicketStart /> : null}
       {centred && !sessionId && !termDraft && !agyDraft ? <ChatSuggestions /> : null}
-      {centred && !sessionId && !termDraft && !agyDraft && !home ? <RecentChats /> : null}
+      {/* ticket 1259 (large display): under the box (or a terminal CLI's start card), what needs you and the recent chats, on Home too. */}
+      {centred && !sessionId ? <NewChatDeck starters={!termDraft && !agyDraft} /> : null}
       <DockFlip target={composerSlot} centred={centred} />
       <div data-testid="chat-below" aria-hidden={home ? undefined : true}
         className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0')} />

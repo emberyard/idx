@@ -44,14 +44,15 @@ describe('settings, projects, usage copy', () => {
     expect(USAGE_STRIP.copy.usedOf(88, 'Weekly')).toBe('88% of the weekly limit used');
   });
 
-  it('ticket 1259: the header names Settings and holds the way back; the column stays one readable width', () => {
+  it('ticket 1259: the header names Settings and holds the way back; the column is one readable width per window size', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 2560 });
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
     const header = document.querySelector('[data-settings-header]') as HTMLElement;
     expect(header).toHaveTextContent('Settings');
     expect(header.querySelector('[data-testid="settings-back"]')).not.toBeNull();
     const column = screen.getByTestId('settings-column');
-    expect(column.style.maxWidth).toBe(`${LAYOUT.settingsColumnWidth}px`);
+    // ticket 1259 (large display): from the huge breakpoint the dialog grows and its page column with it; under it the column is the laptop one.
+    expect(column.style.maxWidth).toBe(`${LAYOUT.settingsColumnWidthLarge}px`);
     // N10-81-02: inside the 1030 dialog the page area is only ~817 px, so the column is centred there; nav and column are one group.
     expect(column.className).toContain('mx-auto');
   });
