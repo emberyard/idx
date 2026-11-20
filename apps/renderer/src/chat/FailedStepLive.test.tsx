@@ -14,18 +14,18 @@ const tool = (c: Partial<ToolCall>) => ({ kind: 'tool' as const, call: call(c) }
 describe('a failed step opens itself, live (IDX-283)', () => {
   it('a step that mounts running and then fails opens by itself', () => {
     const { container, rerender } = render(<ToolStep call={call({})} live now={0} />);
-    expect(screen.getByRole('button', { name: /Ran/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /Ran|Running/ })).toHaveAttribute('aria-expanded', 'false');
     rerender(<ToolStep call={call({ output: 'Exit code 1\nboom', isError: true })} live now={0} />);
-    expect(screen.getByRole('button', { name: /Ran/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /Ran|Running/ })).toHaveAttribute('aria-expanded', 'true');
     expect(container.querySelector('[data-output][data-error]')).toHaveTextContent('boom');
   });
   it('a click by the user wins over the default, before and after the failure', async () => {
     const user = userEvent.setup();
     const { rerender } = render(<ToolStep call={call({})} live now={0} />);
-    await user.click(screen.getByRole('button', { name: /Ran/ }));
-    await user.click(screen.getByRole('button', { name: /Ran/ }));
+    await user.click(screen.getByRole('button', { name: /Ran|Running/ }));
+    await user.click(screen.getByRole('button', { name: /Ran|Running/ }));
     rerender(<ToolStep call={call({ output: 'Exit code 1\nboom', isError: true })} live now={0} />);
-    expect(screen.getByRole('button', { name: /Ran/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /Ran|Running/ })).toHaveAttribute('aria-expanded', 'false');
   });
 });
 
