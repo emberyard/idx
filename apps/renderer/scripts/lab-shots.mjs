@@ -130,21 +130,19 @@ for (const story of stories) {
         ).catch(() => {});
       }
       const height = await page.evaluate(() => {
-        const dialog = document.querySelector('[data-settings-dialog]');
-        if (!(dialog instanceof HTMLElement)) return 900;
-        dialog.style.height = 'auto';
-        dialog.style.maxHeight = 'none';
-        dialog.style.overflow = 'visible';
-        for (const node of dialog.querySelectorAll('.overflow-y-auto')) {
-          if (!(node instanceof HTMLElement)) continue;
-          node.style.overflow = 'visible';
-          node.style.height = 'auto';
-          node.style.maxHeight = 'none';
+        // ticket 1259: Settings is the kit Dialog. Grow the dialog box itself and let its page area and list show all their rows.
+        const inner = document.querySelector('[data-settings-dialog]');
+        const box = inner?.closest('[data-kit="dialog"]');
+        if (!(inner instanceof HTMLElement) || !(box instanceof HTMLElement)) return 900;
+        for (const el of [box, inner, ...inner.querySelectorAll('.overflow-y-auto'), ...inner.querySelectorAll('.min-h-0')]) {
+          if (!(el instanceof HTMLElement)) continue;
+          el.style.height = 'auto';
+          el.style.maxHeight = 'none';
+          el.style.overflow = 'visible';
         }
-        const scrim = dialog.parentElement;
-        if (scrim instanceof HTMLElement) scrim.style.alignItems = 'flex-start';
-        const box = dialog.getBoundingClientRect();
-        return Math.ceil(box.height + 64);
+        const layer = box.parentElement;
+        if (layer instanceof HTMLElement) { layer.style.alignItems = 'start'; layer.style.placeItems = 'start center'; }
+        return Math.ceil(box.getBoundingClientRect().bottom + 64);
       });
       if (height > 900) await page.setViewportSize({ width: 1440, height: Math.min(height, 12_000) });
     }
