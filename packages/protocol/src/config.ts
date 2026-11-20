@@ -12347,7 +12347,8 @@ export const START_OVER = {
     noConversation: 'The Claude CLI has no saved conversation for this chat. Starting it over keeps the title and settings but not earlier history, which the CLI does not have.',
     working: 'Starting over…',
     toast: 'Started this chat over. Earlier history is not carried; the CLI had none.',
-    emptyChatTitle: 'Write below. This chat is empty.',
+    // Owner proposal 14 Nov, pending his final word. One constant so a later wording change is one line.
+    emptyChatTitle: 'What should we work on?',
     emptyChatHint: '',
   },
 } as const;

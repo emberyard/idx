@@ -16,7 +16,7 @@ import { loadChat, loadSafety } from '../net';
 import { back, go, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
-import { Chevron, ContextMenu, Icon, Press, T, Textarea, TextButton } from '../kit';
+import { Chevron, ContextMenu, Icon, Press, StopButton, T, Textarea, TextButton } from '../kit';
 import { Prose, copyText } from './ChatParts';
 import { ModeBars, modeInk } from '../ModeMark';
 
@@ -244,11 +244,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
                 <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
               </Press>
               <View style={s.grow} />
-              {working ? (
-                <Press label={A.stop} onPress={stop} testID="stop" style={[st.round, { backgroundColor: c['danger-surface'] }]}>
-                  <Icon name="stop" color={c['danger-text']} size={SPACE.xl} />
-                </Press>
-              ) : null}
+              {working ? <StopButton label={A.stop} onPress={stop} /> : null}
               {!working || text.trim() !== '' ? (
                 <Press label={offline ? CN.offline : A.send} disabled={!sendEnabled}
                   onPress={() => void send()} testID="send"

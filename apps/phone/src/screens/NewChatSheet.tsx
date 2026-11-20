@@ -7,7 +7,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { useListsKnown } from './Home';
 import { upsertSession, usePhone } from '../store';
 import { loadModels, useV2 } from '../v2';
-import { BypassSheet } from '../parts/ui';
+import { BypassOnce, BypassSheet, bypassNoticeDismissed, dismissBypassNotice } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { takeShareDraft } from '../share';
 import { accountFor, agentsOf } from './NewChat';
@@ -44,6 +44,8 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const [mode, setMode] = useState<PhoneMode>(PHONE_REMOTE.defaultMode);
   const touched = useRef(false);
   const [confirming, setConfirming] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'bypass');
+  const [noticeOff, setNoticeOff] = useState(() => bypassNoticeDismissed(pid));
+  useEffect(() => { setNoticeOff(bypassNoticeDismissed(pid)); }, [pid]);
   const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
   const [text, setText] = useState(() => takeShareDraft());
   const [busy, setBusy] = useState(false);
@@ -127,11 +129,12 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
           <legend>{N.mode}</legend>
           {PHONE_REMOTE.modes.map((m) => (
             <Chip key={m} variant="filter" big aria-pressed={mode === m} onClick={() => pick(m)} data-testid={`mode-${m}`}>
-              <span className={permissionModeInfo(m).dangerous ? 'word-danger' : undefined}>{permissionModeInfo(m).label}</span>
+              <span>{permissionModeInfo(m).label}</span>
               {mode === m ? <Icon name="check" /> : null}
             </Chip>
           ))}
           <Notice as="small" className="pick-note" data-testid="mode-note">{permissionModeDescription(mode, 'claude', safety.bypassHeld)}</Notice>
+          {mode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(pid); setNoticeOff(true); }} /> : null}
         </fieldset>
         <div className="chips" data-testid="sheet-templates" role="group" aria-label={N.templates}>
           {N.templatesList.map((t) => <Chip key={t.id} variant="value" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</Chip>)}

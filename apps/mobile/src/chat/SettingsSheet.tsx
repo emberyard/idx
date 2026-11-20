@@ -40,11 +40,11 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
       </View>
       {confirming ? (
         <View style={st.gap} testID="bypass-confirm">
-          <T style={[TYPE.headline, { color: c['danger-text'] }]}>{DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)}</T>
+          <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)}</T>
           <T style={[TYPE.subhead, { color: c.foreground }]}>{DANGER_DIALOGS.bypass.body}</T>
           <View style={st.row}>
             <Button size="big" label={DANGER_DIALOGS.cancel} onPress={() => setConfirming(false)} testID="bypass-cancel" style={s.grow} />
-            <Button size="big" variant="danger" label={DANGER_DIALOGS.bypass.confirm} onPress={() => { setConfirming(false); onMode('bypass', true); }} testID="bypass-ok" style={s.grow} />
+            <Button size="big" variant="primary" label={DANGER_DIALOGS.bypass.confirm} onPress={() => { setConfirming(false); onMode('bypass', true); }} testID="bypass-ok" style={s.grow} />
           </View>
         </View>
       ) : (

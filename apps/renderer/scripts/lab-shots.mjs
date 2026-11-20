@@ -62,8 +62,14 @@ for (const story of stories) {
       if (target) await target.hover();
     }
     if (mode === 'focus-visible') {
-      const target = await page.$('[data-force] button, [data-force] input, [data-force] textarea');
-      if (target) await target.focus();
+      // Chromium's ElementHandle.focus() does not match :focus-visible. The ring is that selector.
+      // A text field hides that ring until a key has moved focus (data-focus-kbd on the document).
+      await page.evaluate(() => {
+        document.documentElement.setAttribute('data-focus-kbd', '');
+        const root = document.querySelector('[data-force]');
+        const target = root?.querySelector('input, textarea, button');
+        if (target instanceof HTMLElement) target.focus({ focusVisible: true });
+      });
     }
     if (id.startsWith('screens')) {
       await page.waitForFunction(() => {
@@ -73,6 +79,7 @@ for (const story of stories) {
       await page.waitForTimeout(500);
     }
     if (id.includes('model-menu') || id.includes('usage-popover')) await page.waitForTimeout(800);
+    if (id.includes('toast')) await page.waitForSelector('[data-kit="toast"]', { timeout: 5_000 });
     const file = join(out, `${id}--${theme}.png`);
     await page.screenshot({ path: file });
     n += 1;

@@ -35,8 +35,7 @@ export function SubagentTree({ session, nested }: { session: Session; nested: bo
     <div data-sub-tree={session.id} data-updated-at={at} className="flex min-w-0 flex-col overflow-hidden">
       {/* ticket 926: one line, cut with its full text on hover (at 13 px "3 background jobs · 3 running" wrapped under its chevron). */}
       <Row size="sm" title={summary} titleData={{ 'data-sub-count': '' }} leading={<ChevronRight aria-hidden className={cn('transition-quick', open && 'rotate-90')} />}
-        onClick={() => setOpen(!open)} controlProps={{ 'aria-expanded': open, 'aria-label': open ? SUBAGENT_BOARD.copy.treeToggleHide : SUBAGENT_BOARD.copy.treeToggle }}
-        {...(nested ? { className: ROW_NESTED } : {})} />
+        onClick={() => setOpen(!open)} controlProps={{ ...(nested ? { className: ROW_NESTED } : {}), 'aria-expanded': open, 'aria-label': open ? SUBAGENT_BOARD.copy.treeToggleHide : SUBAGENT_BOARD.copy.treeToggle }} />
       {open ? (
         <div className="flex flex-col">
           {shown.map((r) => <SubagentLine key={r.key} row={r} session={session} now={now} surface="sidebar" indent={labelPad} onOpen={() => void openRow(r.ref)()} />)}
