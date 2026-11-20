@@ -1317,10 +1317,14 @@ export const PHONE_USAGE = {
     unknownHint: 'Not reported yet. It shows after a chat on this account runs.',
     notReported: 'Not reported by this agent',
     resets: (when: string): string => `Resets ${when}`,
+    /** IDX-1256: how long until the window resets, then when: "Resets in 3 h 20 m · Fri 09:00". */
+    resetsIn: (left: string, when: string): string => `Resets in ${left} · ${when}`,
     /** Short weekday, used when a reset is more than a day away. */
     weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as readonly string[],
     reported: (age: string): string => `Reported ${age}`,
     used: (pct: number): string => `${pct}% used`,
+    /** The word after the big percent on the iPhone's Usage card (IDX-1256): "81% used". */
+    usedWord: 'used',
     /** Share still available (the bar is how much is used; the words say what is left). */
     left: (pct: number): string => `${pct}% left`,
     state: { limited: 'At the limit', near: 'Close to the limit', ok: 'Room left', unknown: 'Unknown' } as Readonly<Record<'limited' | 'near' | 'ok' | 'unknown', string>>,

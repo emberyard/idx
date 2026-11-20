@@ -63,7 +63,7 @@ export function Bar({ title, subtitle, onBack, backLabel, action }: { title: str
           </Press>
         ) : <View style={s.barSide} />}
         <View style={s.barTitle}>
-          <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={2} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
+          <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk accessibilityRole="header" accessibilityLabel={title} maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
           {subtitle ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
         </View>
         <View style={s.barSide}>{action}</View>
@@ -182,7 +182,8 @@ export const s = StyleSheet.create({
   barTitle: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0 },
   largeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs, gap: SPACE.sm, minHeight: HIT + SPACE.md },
   largeCompact: { minHeight: HIT, paddingTop: 0, borderBottomWidth: HAIRLINE },
-  section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg + SPACE.lg, letterSpacing: 0.4 },
+  /** IDX-1256: every section heading sits on the page edge (16 pt), the same line as the cards and the Needs you heading. */
+  section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg, letterSpacing: 0.4 },
   flush: { marginHorizontal: SPACE.xs, marginTop: SPACE.md, marginBottom: 0 },
   listTop: { paddingTop: SPACE.sm },
   group: { marginHorizontal: SPACE.lg, borderRadius: RADIUS.card, overflow: 'hidden' },
