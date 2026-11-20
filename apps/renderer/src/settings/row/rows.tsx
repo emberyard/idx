@@ -83,9 +83,9 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
   return (
     <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined}
       onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
-      className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-border/70 px-0', hasHelp ? 'min-h-12 py-1.5' : 'min-h-control',
+      className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-border px-4 last:border-b-0', hasHelp ? 'min-h-14 py-2.5' : 'min-h-12 py-2',
         stack ? 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)]' : 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)_auto]', onActivate && !disabled && 'cursor-pointer')}>
-      <div className="min-w-0 type-ui text-foreground">
+      <div className="min-w-0 type-ui text-foreground-strong">
         <span>{w.label}</span>
         {changed ? <ChangedDot def={defaultLabel} /> : null}
       </div>
@@ -93,7 +93,7 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
       {children ? <div className={cn('flex min-w-0 items-center justify-end gap-2', stack && 'col-span-2 justify-start')}>{children}</div> : null}
       {legacyHelp && !error ? <div data-setting-help className="col-span-full min-w-0"><LegacyHelp text={legacyHelp} /></div> : null}
       {hasHelp && !legacyHelp ? (
-        <p data-setting-help className={cn('col-span-full min-w-0 type-meta', error ? 'text-danger-text' : 'text-muted-foreground')}>
+        <p data-setting-help className={cn('col-span-full min-w-0 pt-0.5 type-meta', error ? 'text-danger-text' : 'text-muted-foreground')}>
           <span>{error ?? (w.help ? <InlineCode text={w.help} /> : null)}</span>
           {!error && (more ?? w.more) ? <MoreIcon open={open} controls={moreId} onToggle={() => setOpen(!open)} /> : null}
         </p>
@@ -339,15 +339,15 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
 export function Section({ name, title, menu, menuKey, more, bare = false, heading = true, children }: { name: string; title?: string; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no extra group around them. */ bare?: boolean; /** False when the only row already names the setting, so the page does not say it twice. */ heading?: boolean; children: ReactNode }) {
   return (
     <section data-settings-section={name} aria-label={title ?? name} className="flex flex-col gap-2">
-      <div className={cn('flex h-6 items-center justify-between gap-2', !heading && !menu?.length && 'hidden')}>
-        {heading ? <h2 className="group-label px-0 text-muted-foreground">{title ?? name}</h2> : <span />}
+      <div className={cn('flex h-7 items-center justify-between gap-2', !heading && !menu?.length && 'hidden')}>
+        {heading ? <h2 data-settings-section-title className="type-ui font-semibold text-foreground-strong">{title ?? name}</h2> : <span />}
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
             trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="sm" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         ) : null}
       </div>
       {more ? <p className="type-meta text-muted-foreground">{typeof more === 'string' ? <InlineCode text={more} /> : more}</p> : null}
-      {bare ? <div className="flex flex-col gap-3">{children}</div> : <div data-settings-group className="flex flex-col">{children}</div>}
+      {bare ? <div className="flex flex-col gap-3">{children}</div> : <div data-settings-group className="flex flex-col overflow-hidden rounded-lg border border-border bg-card">{children}</div>}
     </section>
   );
 }
@@ -372,7 +372,7 @@ export function AdvancedFold({ count, children }: { count: number; children: Rea
   );
 }
 
-/** Gaps between sections: 16. With the 24 px heading and 8 px under it, one card to the next is 48. */
+/** IDX-1259: 28 px between groups, so each titled card reads as its own block. */
 export function Sections({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-4">{children}</div>;
+  return <div className="flex flex-col gap-7">{children}</div>;
 }

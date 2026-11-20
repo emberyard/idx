@@ -2717,11 +2717,11 @@ export const LAYOUT = {
    * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size (IDX-1183 r2: 760; 880 was tried and put controls too far from their labels). The wide 1400 column (IDX-814) is gone:
    * it put a control about 1500 pt from its label. Under `settingsTopNavBelow` window px the nav is a Select at the top of the column.
    */
-  settingsColumnWidth: 720,
+  settingsColumnWidth: 760,
   /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen); IDX-1183 r2: Activity is one 960 column of full-width cards. */
   activityColumnWidth: 960,
   projectsColumnWidth: 1280,
-  settingsTopNavBelow: 1100,
+  settingsTopNavBelow: 760,
   /**
    * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
    * IDX-577: raised from 720 to 1200: open, the card took about 130 px of a 1440x900 sidebar and the lower rows sat under it; it now opens by default
@@ -4118,7 +4118,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'chats', kind: 'section', label: 'Chats', help: 'Chats that are not in a project. Each one has its own folder. Move it into a project any time.', default: true },
   { id: 'openProjects', kind: 'section', label: 'Open projects', help: 'One line for each other open project.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
-  { id: 'cliMark', kind: 'detail', label: 'agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: false },
+  { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: false },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
   { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A small ink mark when this chat is not in the project\u2019s mode. The row\u2019s hover text still names the mode when the mark is off.', default: true },
 ] as const;
@@ -9880,7 +9880,7 @@ export const CLI_MARK = {
     /** IDX-712: the CLI, then the model and the account where known (a part nobody reported is left out, never guessed). */
     tooltip: (product: string, model: string | null, account: string | null): string => [`Runs on ${product}`, model, account].filter(Boolean).join(' · '),
     /** Settings ▸ Appearance. */
-    section: 'agent marks',
+    section: 'Agent marks',
     colourLabel: 'Company colours',
     colourHelp: 'The company mark names the agent a chat runs on. In colour, each mark keeps its own company colours. Monochrome follows the text colour.',
     mono: 'Monochrome',
@@ -14025,8 +14025,10 @@ export const SETTINGS_NAV = {
     { id: 'about', label: 'About', icon: 'Info' },
   ],
   copy: {
+    /** IDX-1259: the dialog's own name, in its header. */
+    title: 'Settings',
     advanced: 'Advanced',
-    /** The foot of the nav: where Esc goes. `place` is the view the person came from. */
+    /** The close button in the dialog header: where it and Esc go. `place` is the view the person came from. */
     backTo: (place: string) => `Back to ${place}`,
     places: { chat: 'chat', home: 'Inbox', cockpit: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'Chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
     /** The 1024 fallback: the nav is a Select at the top of the column and search is an icon that opens its field in place. */

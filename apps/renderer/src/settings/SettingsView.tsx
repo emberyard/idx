@@ -1,11 +1,11 @@
-import { ChevronDown, Ellipsis, Search } from 'lucide-react';
+import { ChevronDown, Ellipsis, Search, X } from 'lucide-react';
 import { LAYOUT, SETTINGS_NAV } from '#config';
 import { useEffect, useRef, useState } from 'react';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
-import { Button, DropdownMenu, IconButton, useOverlayStore, Card as KitCard } from '../ui';
+import { Button, DropdownMenu, IconButton, Tooltip, useOverlayStore, Card as KitCard } from '../ui';
 import { cn } from '../lib/cn';
 import { PAGES } from './pages';
 import { HostSettingsProvider, PageContext } from './row';
@@ -13,7 +13,7 @@ import { StackContext } from './row/context';
 import { HeadSlotContext } from './pages/headSlot';
 import { useRevealOnPage } from './reveal';
 import { pageLabel, PAGE_LIST } from './settingsIndex';
-import { SettingsNav } from './SettingsNav';
+import { SettingsNav, useBackLabel } from './SettingsNav';
 import { SettingsSearch, SettingsSearchResults } from './SettingsSearch';
 import { useSettingsSearch } from './searchStore';
 import { useSettingsReset } from './SettingsReset';
@@ -88,12 +88,12 @@ export function SettingsView({ inDialog = false }: { inDialog?: boolean } = {}) 
   return (
     <div ref={outer} onScroll={fade.onScroll} data-fade={fade.fade === 'none' ? undefined : fade.fade} className={cn('edge-fade-y @container min-h-0 flex-1 overflow-y-auto overscroll-contain', inDialog ? 'h-full px-0' : 'h-0 px-gutter')}>
       <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-testid="settings-column" style={{ maxWidth: LAYOUT.settingsColumnWidth }}
-        className={cn('flex w-full flex-col gap-8 pb-12', inDialog ? 'mx-auto px-6 pt-6' : 'ml-12 mr-auto pt-8')}>
+        className={cn('flex w-full flex-col gap-6 pb-12', inDialog ? 'mx-auto px-8 pt-7' : 'ml-12 mr-auto pt-8')}>
         {topNav ? <TopNav section={section} /> : null}
         {listing ? <SettingsSearchResults /> : (
           <>
             <div className="flex items-center justify-between gap-2">
-              <h1 className="page-title">{title}</h1>
+              <h1 data-settings-page-title className="section-title">{title}</h1>
               <div className="flex items-center gap-2">
                 <div ref={setHeadSlot} data-testid="settings-head-actions" className="flex items-center gap-2" />
                 <PageMenu section={section} title={title} />
@@ -114,22 +114,34 @@ export function SettingsView({ inDialog = false }: { inDialog?: boolean } = {}) 
 }
 
 /**
- * Settings fills the window. A centred card clipped the last rows and cut "Back to …" in a 213 px rail.
- * Esc and Back still leave it. The page fades where more content sits past the edge.
+ * IDX-1259 (DESIGN-V3 §2): Settings is a centred dialog over the app, about 1030 × 805 and never larger than the window less a margin.
+ * A header names it and holds the one way back (the close button, which Esc also takes). The page list sits in a 213 px panel on the
+ * left with the search box at its top; the page is on the dialog's page surface, its groups on raised cards.
  */
 export function SettingsShell() {
   const { width } = useWindowSize();
   const topNav = width < LAYOUT.settingsTopNavBelow;
+  const actions = useActions();
+  const back = useBackLabel();
   return (
-    <div data-settings-scrim className="app-no-drag fixed inset-0 z-40 flex flex-col bg-background">
-      <div aria-hidden data-settings-titlebar className="app-drag h-topbar w-full shrink-0" />
-      <div data-settings-dialog data-settings-pane="full" className="flex min-h-0 w-full flex-1 overflow-hidden rounded-none bg-background text-foreground">
-        {topNav ? null : (
-          <div data-settings-nav-slot className="w-settings-nav shrink-0 overflow-y-auto">
-            <SettingsNav />
-          </div>
-        )}
-        <SettingsView inDialog />
+    <div data-settings-scrim className="dialog-backdrop app-no-drag fixed inset-0 z-40 flex items-center justify-center p-6"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) actions.closeSettings(); }}>
+      <div role="dialog" aria-modal="true" aria-label={SETTINGS_NAV.copy.title} data-settings-dialog data-settings-pane="dialog"
+        className="flex h-settings-dialog-h max-h-full min-h-0 w-settings-dialog max-w-full flex-col overflow-hidden rounded-xl border border-border bg-background text-foreground shadow-dialog">
+        <header data-settings-header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar pr-2 pl-5">
+          <h2 className="type-ui font-medium text-foreground-strong">{SETTINGS_NAV.copy.title}</h2>
+          <Tooltip label={back} keys="esc" side="bottom">
+            <IconButton label={back} size="sm" variant="quiet" data-testid="settings-back" onClick={() => actions.closeSettings()}><X aria-hidden /></IconButton>
+          </Tooltip>
+        </header>
+        <div className="flex min-h-0 flex-1">
+          {topNav ? null : (
+            <div data-settings-nav-slot className="w-settings-nav shrink-0 overflow-y-auto border-e border-border bg-sidebar">
+              <SettingsNav />
+            </div>
+          )}
+          <SettingsView inDialog />
+        </div>
       </div>
     </div>
   );

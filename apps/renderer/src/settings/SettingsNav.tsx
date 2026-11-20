@@ -2,7 +2,8 @@ import { ACTION_COPY, keysFor, SETTINGS_NAV } from '#config';
 import { cn } from '../lib/cn';
 import { foldMemory, useFoldMemory } from '../store/foldMemory';
 import { useActions, useIdx } from '../store/context';
-import { FoldToggle, Kbd, Row } from '../ui';
+import { FoldToggle, Row } from '../ui';
+import { navIcon } from './navIcons';
 import { sessionLabel } from '../store/selectors';
 import { PAGE_LIST } from './settingsIndex';
 import { SettingsSearch } from './SettingsSearch';
@@ -25,9 +26,8 @@ export function useBackLabel(): string {
 }
 
 /**
- * ticket 1165: the Settings list takes the sidebar slot at its width, so the left edge never jumps. A search box, the 10 entries, a hairline, one closed
- * Advanced group (Labs, Diagnostics, About; it opens itself when one of them is shown, and remembers its state) and the way back, which Esc also takes.
- * Words on the dialog's own surface. No per-row icon, no second fill.
+ * IDX-1259: the page list of the Settings dialog (213 px). A search box, the 10 pages with their icons, a hairline, and one closed Advanced group
+ * (Labs, Diagnostics, About; it opens itself when one of them is shown, and remembers its state). The way back is the dialog header's close button.
  */
 export function SettingsNav() {
   const current = useIdx((s) => s.settingsSection);
@@ -35,11 +35,11 @@ export function SettingsNav() {
   const stored = useFoldMemory(FOLD_SCOPE, FOLD_ID);
   const inAdvanced = ADVANCED_IDS.includes(current);
   const open = inAdvanced || stored === true;
-  const back = useBackLabel();
   const row = (id: string, label: string, indent: boolean) => {
     const on = id === current;
+    const Icon = navIcon(PAGE_LIST.find((p) => p.id === id)?.icon ?? '');
     return (
-      <Row key={id} variant="nav" size="md" title={label} selected={on} onClick={() => actions.openSettings(id as never)}
+      <Row key={id} variant="nav" size="md" title={label} selected={on} onClick={() => actions.openSettings(id as never)} leading={<Icon aria-hidden />}
         controlProps={{ 'data-testid': `settings-nav-${id}` }} className={cn(indent && 'ml-3')} />
     );
   };
@@ -55,8 +55,6 @@ export function SettingsNav() {
           {open ? PAGE_LIST.filter((p) => p.advanced).map((p) => row(p.id, p.label, true)) : null}
           <div className="flex-1" />
       </>
-      <Row variant="nav" size="md" title={back} meta={<Kbd keys="esc" />} onClick={() => actions.closeSettings()}
-        controlProps={{ 'data-testid': 'settings-back', 'aria-label': back }} />
     </nav>
   );
 }
