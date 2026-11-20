@@ -31,8 +31,8 @@ const row = (id: string) => document.querySelector(`[data-sidebar-section="other
 describe('rollupOf / attentionByProject', () => {
   const st = (state: 'needs_you' | 'running' | 'parked' | 'new_reply' | 'quiet') => ({ state });
   it('needs you wins, then new reply, then nothing; running, parked and quiet add nothing', () => {
-    expect(rollupOf([st('new_reply'), st('needs_you'), st('new_reply')])).toEqual({ state: 'needs_you', count: 1 });
-    expect(rollupOf([st('new_reply'), st('running'), st('new_reply')])).toEqual({ state: 'new_reply', count: 2 });
+    expect(rollupOf([st('new_reply'), st('needs_you'), st('new_reply')])).toMatchObject({ state: 'needs_you', count: 1 });
+    expect(rollupOf([st('new_reply'), st('running'), st('new_reply')])).toMatchObject({ state: 'new_reply', count: 2 });
     expect(rollupOf([st('running'), st('parked'), st('quiet')])).toBeNull();
     expect(rollupOf([])).toBeNull();
   });
@@ -74,8 +74,10 @@ describe('ticket 652 the roll-up on tabs and folded sidebar headers', () => {
     expect(head().querySelector('[data-rollup="new_reply"]')).not.toBeNull();
     act(() => store.setState({ sessions: { ...sessions, b: { ...sessions.b, status: 'needs_you' } }, attention: [done('c', 'p3'), ask('b', 'p2')] }));
     expect(head().querySelector('[data-rollup="needs_you"]')).not.toBeNull();
-    expect(head().querySelector('[data-rollup="needs_you"]')!.textContent).toContain('1');
-    expect(head().querySelector(`[aria-label="${NEEDS_YOU.count(1)}"]`)).not.toBeNull();
+    // IDX-1264: three small dots (waiting, failed, new reply), the counts in words.
+    expect(head().querySelector('[data-rollup="needs_you"] [data-rollup-dot="waiting"]')).not.toBeNull();
+    expect(head().querySelector('[data-rollup="needs_you"] [data-rollup-dot="fresh"]')).not.toBeNull();
+    expect(head().querySelector('[data-rollup="needs_you"]')).toHaveAccessibleName('1 waits on you, 1 new reply');
     act(() => store.setState({ nav: { ...DEFAULT_NAV, otherOpen: true } }));
     expect(head().querySelector('[data-rollup]')).toBeNull();
   });

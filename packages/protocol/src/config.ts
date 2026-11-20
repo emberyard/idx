@@ -2568,6 +2568,9 @@ export const PROJECT_ROLLUP = {
   copy: {
     /** Hover text and screen-reader name of the roll-up dot. */
     newReplies: (n: number): string => (n === 1 ? '1 new reply' : `${n} new replies`),
+    /** IDX-1264: the folded group's dots, in words. */
+    waiting: (n: number): string => (n === 1 ? '1 waits on you' : `${n} wait on you`),
+    failed: (n: number): string => (n === 1 ? '1 failed' : `${n} failed`),
   },
 } as const;
 
@@ -3846,11 +3849,99 @@ export const CHAT_LIST = {
     sortManual: 'Chats: Manual (your order)',
     settingsTitle: 'Sidebar chats',
     perProjectLabel: 'Chats shown per project',
-    perProjectHelp: 'How many chats a project lists in the sidebar before See more and View all. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
+    perProjectHelp: 'How many chats a project lists in the sidebar before Show more. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
     invalid: (min: number, max: number) => `Enter a whole number from ${min} to ${max}.`,
     reset: 'Reset to default',
   },
 } as const;
+
+/**
+ * IDX-1264: the All chats page (main window, never a dialog) and the sidebar's Pinned group. One list of every chat in every project: search,
+ * filters, sort, select many and act on them. Chats are never deleted here (only archived, as everywhere else).
+ */
+export const ALL_CHATS = {
+  /** The filters across the top, in order. `active` = working or waiting on you. */
+  filters: ['all', 'active', 'needsYou', 'pinned', 'settled', 'archived'] as const,
+  /**
+   * IDX-1264 Settled: a chat settles by itself when it is finished and quiet: nothing running, nothing waiting on you, no reply you have not read, not
+   * pinned, flagged, snoozed or in front, and idle for `settleIdleMs` (or its own pull request merged and it stayed quiet `settleMergedQuietMs`). It leaves
+   * its project group for one folded "Settled N" group at the end of the sidebar list and comes back the moment it has activity. Nothing is stored,
+   * stopped or archived: Archive stays the one way to take a chat out of view.
+   */
+  settleIdleMs: 2 * 24 * 60 * 60_000,
+  settleMergedQuietMs: 60 * 60_000,
+  sorts: ['recent', 'name', 'project'] as const,
+  /** Row height (px) of the list: two lines (title, then project and preview). */
+  rowPx: 56,
+  /** The preview pane shows from this page width (px); narrower pages show the list alone. */
+  previewMinPx: 1100,
+  /** The last messages the preview pane reads for the highlighted chat, and the wait before it asks (ms) while the arrow keys move. */
+  previewMessages: 6,
+  previewDelayMs: 120,
+  /** Message search (the search index) joins in from this many characters, after this pause (ms). */
+  contentSearchDelayMs: 200,
+  contentSearchLimit: 200,
+  copy: {
+    title: 'All chats',
+    summary: (n: number, waiting: number, working: number): string => [n === 1 ? '1 chat' : `${n.toLocaleString('en-US')} chats`, waiting > 0 ? `${waiting} need you` : '', working > 0 ? `${working} working` : ''].filter(Boolean).join(' \u00b7 '),
+    filters: { all: 'All', active: 'Active', needsYou: 'Needs you', pinned: 'Pinned', settled: 'Settled', archived: 'Archived' } as Readonly<Record<'all' | 'active' | 'needsYou' | 'pinned' | 'settled' | 'archived', string>>,
+    filterLabel: 'Show',
+    sorts: { recent: 'Recent', name: 'Name', project: 'Project' } as Readonly<Record<'recent' | 'name' | 'project', string>>,
+    sortLabel: 'Sort chats',
+    sortBy: 'Sort',
+    search: 'Search chats, projects and messages',
+    anyProject: 'All projects',
+    projectLabel: 'Project',
+    anyCli: 'Every CLI',
+    cliLabel: 'CLI',
+    noProject: 'No project',
+    empty: 'No chats yet. Start one with New chat.',
+    emptyFilter: (what: string): string => `No ${what.toLowerCase()} chats.`,
+    noMatch: (q: string): string => `No chat matches \u201c${q}\u201d.`,
+    clearFilters: 'Clear search and filters',
+    loadingArchived: 'Loading archived chats\u2026',
+    messageHit: 'In a message',
+    selected: (n: number): string => (n === 1 ? '1 selected' : `${n} selected`),
+    selectRow: (title: string): string => `Select ${title}`,
+    selectAll: 'Select all shown',
+    clearSelection: 'Clear selection',
+    pin: (n: number): string => (n === 1 ? 'Pin' : `Pin ${n}`),
+    unpin: (n: number): string => (n === 1 ? 'Unpin' : `Unpin ${n}`),
+    archive: (n: number): string => (n === 1 ? 'Archive' : `Archive ${n}`),
+    restore: (n: number): string => (n === 1 ? 'Restore' : `Restore ${n}`),
+    confirmArchiveTitle: (n: number): string => `Archive ${n} chats?`,
+    confirmArchiveBody: (working: number): string => `They move to Archive, where you can restore them. Nothing is deleted.${working > 0 ? ` ${working === 1 ? '1 of them is' : `${working} of them are`} working and will be left alone.` : ''}`,
+    confirmArchiveGo: (n: number): string => (n === 1 ? 'Archive 1 chat' : `Archive ${n} chats`),
+    archivedMany: (n: number): string => (n === 1 ? 'Archived 1 chat' : `Archived ${n} chats`),
+    pinnedMany: (n: number): string => (n === 1 ? 'Pinned 1 chat' : `Pinned ${n} chats`),
+    unpinnedMany: (n: number): string => (n === 1 ? 'Unpinned 1 chat' : `Unpinned ${n} chats`),
+    cancel: 'Cancel',
+    open: 'Open',
+    openNewWindow: 'Open in new window',
+    previewTitle: 'Preview',
+    previewNone: 'Pick a chat to see its last messages here.',
+    previewEmpty: 'No messages yet.',
+    previewLoading: 'Loading the last messages\u2026',
+    previewFailed: 'Could not read this chat\u2019s messages.',
+    facts: { project: 'Project', cli: 'CLI', model: 'Model', created: 'Started', last: 'Last activity', status: 'Status' },
+    you: 'You',
+    agent: 'Agent',
+    keysHint: { move: 'Move', open: 'Open', select: 'Select', range: 'Select a range', all: 'Select all', clear: 'Clear' },
+    /** The sidebar rows that open this page. */
+    viewAll: 'View all chats',
+    viewAllIn: (project: string): string => `View all chats in ${project}`,
+    showMore: 'Show more',
+    findInProject: (project: string): string => `Find a chat in ${project}`,
+    newChatIn: (project: string): string => `New chat in ${project}`,
+    pinnedGroup: 'Pinned',
+    settledGroup: 'Settled',
+    settledHint: 'Finished chats that have been quiet for two days, or whose pull request merged. One comes back here by itself when something happens in it.',
+    pinnedHint: 'Chats you pinned, from every project, newest activity first. Unpin one from its menu.',
+    foldHint: 'Click to show or hide this group.',
+  },
+} as const;
+export type AllChatsFilter = (typeof ALL_CHATS.filters)[number];
+export type AllChatsSort = (typeof ALL_CHATS.sorts)[number];
 
 export type ChatListSort = (typeof CHAT_LIST.sorts)[number];
 
@@ -4218,7 +4309,7 @@ export const SIDEBAR_LAYOUT = {
   /** The sections that can be moved, in the default order. */
   movable: ['thisProject', 'chats', 'openProjects'] as readonly SidebarSectionId[],
   /** The sections that fold (header click), with their default state. Chats and Open projects keep their own remembered folds (nav). */
-  folds: { thisProject: true, watch: true } as Readonly<Record<string, boolean>>,
+  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false } as Readonly<Record<string, boolean>>, // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
   copy: {
     title: 'Sidebar',
     intro: 'Show or hide parts of the sidebar. Right-click a section header in the sidebar for Hide this, Move up and Move down.',
@@ -7870,6 +7961,8 @@ export const SHORTCUTS = [
   // IDX-1165: Activity (limits, cost, scheduled work and time) is a place, not a Settings page. ⌘⇧Y was free (checked by the conflict test).
   { id: 'activity.go', keys: ['mod+shift+y'], label: 'Activity', scope: 'app', menu: 'go', menuLabel: 'Activity', command: 'go-activity' },
   { id: 'inbox.go', keys: ['mod+shift+i', 'mod+shift+h'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
+  // IDX-1264: All chats, the full list of every chat (search, filters, select many). ⌘⇧K was free (checked by the conflict test); ⌘K searches everything.
+  { id: 'chats.go', keys: ['mod+shift+k'], label: 'All chats', scope: 'app', menu: 'go', menuLabel: 'All Chats', command: 'go-all-chats' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
@@ -8018,7 +8111,7 @@ export interface ShortcutGuideInfo {
 const G = (group: ShortcutGuideGroup, standard?: true): ShortcutGuideInfo => (standard ? { group, standard } : { group });
 export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   palette: G('everywhere'), 'shortcuts.guide': G('everywhere'), 'settings.open': G('everywhere', true), 'close.focused': G('everywhere', true),
-  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'projects.go': G('project'), 'inbox.go': G('project'), 'activity.go': G('project'),
+  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'projects.go': G('project'), 'inbox.go': G('project'), 'chats.go': G('project'), 'activity.go': G('project'),
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),

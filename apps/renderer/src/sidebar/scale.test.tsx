@@ -2,7 +2,8 @@ import { act, renderHook, screen, within } from '@testing-library/react';
 import { CHAT_LIST, DAY_MS, LISTS } from '#config';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChatsPage, ProjectBrowserList } from '../browse/Browser';
+import { ProjectBrowserList } from '../browse/Browser';
+import { AllChatsPage } from '../browse/AllChatsPage';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
@@ -160,8 +161,8 @@ describe('ticket 76 sidebar windows', () => {
     expect(screen.getByRole('button', { name: /^Chats/ })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: /New chat in this project/ })).toBeInTheDocument();
     expect(document.querySelector('[data-new-chat-in]')).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Show all 31/ }));
-    expect(store.getState().view).not.toBe('chats'); // IDX-1183 (R3-22): Show all expands in the sidebar
+    await user.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(store.getState().view).not.toBe('chats'); // IDX-1183 (R3-22), IDX-1264: Show more expands in the sidebar (the next page)
     expect(screen.getAllByRole('button', { name: /Thread/ }).length).toBeGreaterThan(10);
     // ticket 112: switching project from a project window is the ⌘K switcher (projects and chats), not a modal list.
     await user.click(screen.getByRole('button', { name: 'Project: project-002. Switch project' }));
@@ -188,18 +189,18 @@ describe('ticket 112 All chats page (in the window, never a modal)', () => {
     }
     return { ...s, attention: [makeAttention({ sessionId: 'x7', projectId: 'p1', kind: 'permission' })] };
   };
-  it('lists hundreds virtualised; search, status filter; ↵ opens and leaves the page; Esc on an empty search goes back', async () => {
-    const { user, store } = renderWithIdx(<ChatsPage />, { state: { ...ready, ...big(), view: 'chats', chatsFor: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1' } });
-    expect(screen.getByRole('region', { name: 'All chats: project-001' })).toBeInTheDocument();
-    const list = screen.getByRole('listbox', { name: 'Chats' });
-    expect(Number(list.getAttribute('data-total'))).toBe(401);
-    expect(Number(list.getAttribute('data-rendered'))).toBeLessThan(100);
+  it('lists hundreds virtualised; search, status filter; Esc clears the search, then goes back (IDX-1264: every project, one page)', async () => {
+    const { user, store } = renderWithIdx(<AllChatsPage />, { state: { ...ready, ...big(), view: 'chats', chatsFor: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1' } });
+    expect(screen.getByRole('region', { name: 'All chats' })).toBeInTheDocument();
+    const list = () => screen.getByRole('listbox', { name: 'All chats' });
+    expect(Number(list().getAttribute('data-total'))).toBe(401);
+    expect(Number(list().getAttribute('data-rendered'))).toBeLessThan(100);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('searchbox', { name: 'Search chats' })).toHaveFocus();
-    await user.click(screen.getByRole('radio', { name: 'Needs you' }));
-    expect(list.getAttribute('data-total') ?? screen.getByRole('listbox', { name: 'Chats' }).getAttribute('data-total')).toBe('1');
-    await user.click(screen.getByRole('radio', { name: 'All' }));
-    const box = screen.getByRole('searchbox', { name: 'Search chats' });
+    const box = screen.getByRole('searchbox', { name: 'Search chats, projects and messages' });
+    expect(box).toHaveFocus();
+    await user.click(screen.getByRole('radio', { name: /^Needs you/ }));
+    expect(list().getAttribute('data-total')).toBe('1');
+    await user.click(screen.getByRole('radio', { name: /^All/ }));
     await user.type(box, 'Thread 13');
     await user.keyboard('{Escape}');
     expect(box).toHaveValue('');
@@ -207,13 +208,13 @@ describe('ticket 112 All chats page (in the window, never a modal)', () => {
     await user.keyboard('{Escape}');
     expect(store.getState().view).toBe('chat');
   });
-  it('quick chats get the same page (chatsFor null)', () => {
+  it('chats with no project are on the same page, under No project', () => {
     const s = seed(1, 1);
     s.projects.q1 = makeProject({ id: 'q1', name: 'hi', kind: 'sandbox' });
     s.sessions.qs = makeSession({ id: 'qs', projectId: 'q1', title: 'hi' });
-    renderWithIdx(<ChatsPage />, { state: { ...ready, ...s, view: 'chats', chatsFor: null } });
-    expect(screen.getByRole('region', { name: 'All chats: Chats' })).toBeInTheDocument();
-    expect(screen.getByRole('listbox', { name: 'Chats' }).getAttribute('data-total')).toBe('1');
+    renderWithIdx(<AllChatsPage />, { state: { ...ready, ...s, view: 'chats', chatsFor: null } });
+    expect(screen.getByRole('region', { name: 'All chats' })).toBeInTheDocument();
+    expect(document.querySelector('[data-all-chat="qs"]')).not.toBeNull();
   });
 });
 

@@ -39,19 +39,24 @@ describe('IDX-295 sidebar sections', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
     // ticket 879: an empty No project fold is not drawn. IDX-1163: Needs you is pinned first again, from the one list.
-    expect(names).toEqual(['needs-you', 'this-project', 'other-projects']);
+    // IDX-1264: Pinned (every project's pinned chats) sits under Needs you, above the project groups.
+    expect(names).toEqual(['needs-you', 'pinned', 'this-project', 'other-projects']);
     expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Hero copy')).toBeInTheDocument();
   });
 
-  it('This project shows the project in front with pinned chats first and New chat; it is not repeated in Other projects', () => {
+  it('This project shows the project in front; its pinned chat is in Pinned (IDX-1264), not repeated here; it is not repeated in Other projects', () => {
     renderWithIdx(<Sidebar />, { state });
     const mine = screen.getByRole('region', { name: 'This project' });
     expect(within(mine).getByText('idx')).toBeInTheDocument();
     const chats = [...mine.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'));
-    expect(chats).toEqual(['b', 'a']);
-    // With chats the text row is gone and there is no hover + either: the sidebar's New chat row, the key and the palette start a chat.
+    expect(chats).toEqual(['a']);
+    const pinned = screen.getByRole('region', { name: 'Pinned' });
+    expect([...pinned.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))).toEqual(['b']);
+    expect(pinned.querySelector('[data-row-place]')).toHaveTextContent('idx');
+    // With chats the text row is gone. IDX-1264: the open group's header carries + (a new chat in it) and the filter (its chats on All chats), on hover.
     expect(mine.querySelector('[data-new-chat-in="p1"]')).toBeNull();
-    expect(mine.querySelector('[data-row-new-chat]')).toBeNull();
+    expect(mine.querySelector('[data-row-new-chat]')).toHaveAccessibleName('New chat in idx');
+    expect(mine.querySelector('[data-row-find]')).toHaveAccessibleName('Find a chat in idx');
     const other = screen.getByRole('region', { name: 'Other projects' });
     expect([...other.querySelectorAll('[data-project-row]')].map((e) => e.getAttribute('data-project-row')).sort()).toEqual(['p2']); // notes is not open: it is one All projects… away
     expect(other.querySelector('[data-project-row="p1"]')).toBeNull();

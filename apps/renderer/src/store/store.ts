@@ -1,3 +1,4 @@
+import type { AllChatsFilter } from '#config';
 import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, View as PoppedView, OutsideCli } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
@@ -232,8 +233,12 @@ export interface IdxState {
   windowLocks: Record<string, boolean>;
   /** ticket 165: a move or Bring Here targeted this locked window: the project to ask about ("Unlock this window to add it?"). */
   unlockFor: string | null;
-  /** ticket 112: whose chats the All chats page lists (a project id, or null = quick chats) while `view` is 'chats'. */
+  /** ticket 112 / IDX-1264: the All chats page's starting project filter (a project id, or null = every project) while `view` is 'chats'. */
   chatsFor: string | null;
+  /** IDX-1264: bumped each time the All chats page is opened, so a new door starts with its own filter. */
+  chatsOpened: number;
+  /** IDX-1264: the filter the page starts on (a door can open straight on Settled, Pinned…); null = All. */
+  chatsStartFilter: AllChatsFilter | null;
   /** ticket 63 / ticket 113: the project whose terminal chats the Import dialog lists (any place's menu opens it). */
   importFor: string | null;
   /** ticket 716: the chat started elsewhere to show expanded when the dialog opens (a ⌘K hit), else null. */
@@ -337,6 +342,8 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     windowLocks: {},
     unlockFor: null,
     chatsFor: null,
+    chatsOpened: 0,
+    chatsStartFilter: null,
     importFor: null,
     importFocus: null,
     outsideRev: 0,

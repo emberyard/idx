@@ -1,0 +1,160 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { CAPTURE_FIXTURE } from '#config';
+import { useEffect, useState, type ReactNode } from 'react';
+import { App } from '../src/app/App';
+import { installCapturePreload } from '../harness/preloadStub';
+import type { HostClient, Session } from '../src/host/rpc';
+import { DEFAULT_NAV } from '../src/store/nav';
+import { createIdxStore, type IdxStore } from '../src/store/store';
+import { createFakeHost } from '../src/test/fakeHost';
+import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
+
+/**
+ * IDX-1264: the All chats page and the sidebar's Pinned / Settled groups, on realistic content: many projects, long titles, pinned, working,
+ * waiting, failed, settled and archived chats. `n` chats in all (2,000 for the frame-time check).
+ */
+const meta = { title: 'Chats' } satisfies Meta;
+export default meta;
+type Story = StoryObj;
+
+type Scene = 'page' | 'selected' | 'empty' | 'archived' | 'sidebar' | 'big';
+
+const PROJECTS = ['idx', 'billing-service', 'marketing-site', 'ios-app', 'data-pipeline', 'design-system', 'infra', 'docs'];
+const TITLES = [
+  'Sidebar overhaul: rows, marks and the usage footer',
+  'Approve the migration that moves put-away chats into Archive',
+  'Invoice PDF renders the wrong currency symbol for JPY',
+  'Which port should the preview server use?',
+  'Typecheck failed in the protocol package after the schema change',
+  'Release notes for 0.1.89',
+  'One status and title model for sidebar and Inbox',
+  'Lighthouse score below 90 on mobile',
+  'Push notifications for approvals',
+  'Refund flow for partial captures',
+  'Rename customer_id to account_id everywhere in the billing service and its tests',
+  'Dynamic Type at the largest size',
+  'Nightly export to the warehouse',
+  'Cookie banner wording',
+  'Load test the checkout endpoint at 2k rps',
+  'Haptics on send and allow',
+  'Hero copy and pricing table',
+  'Diagnostics: name live agent processes apart from chats',
+  'Image CDN migration',
+  'TestFlight build 214 crashes on launch',
+];
+const PREVIEWS = [
+  'can you look at why the rows jump when a reply lands and make them hold still under the pointer',
+  'the PDF shows ¥ as a box on the Linux renderer, fonts maybe?',
+  'write the migration and a dry run first, nothing destructive',
+  'run the suite and tell me which tests are flaky on CI',
+  'draft the release notes from the merged PRs since 0.1.88',
+];
+
+let preloadReady = false;
+
+function build(scene: Scene): { host: HostClient; store: IdxStore } {
+  if (!preloadReady) { installCapturePreload(); preloadReady = true; }
+  const now = Date.now();
+  const n = scene === 'big' ? 2000 : 160;
+  const ago = (min: number) => now - min * CAPTURE_FIXTURE.minuteMs;
+  const projects = Object.fromEntries(PROJECTS.map((name, i) => [`p${i}`, makeProject({ id: `p${i}`, name, kind: 'repo', path: `/private/tmp/idx-lab/${name}`, createdAt: now - 30 * CAPTURE_FIXTURE.dayMs, lastOpenedAt: ago(i * 30) })]));
+  const personal = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
+  const gemini = makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' });
+  const sessions: Session[] = [];
+  for (let i = 0; i < n; i++) {
+    // Activity spreads from a minute ago to a few weeks ago.
+    const min = i < 12 ? i * 3 + 1 : Math.round(30 + i * i * 0.9);
+    const status: Session['status'] = i === 0 || i === 4 || i === 9 ? 'working' : i === 2 || i === 6 ? 'needs_you' : i === 7 ? 'error' : i % 5 === 0 ? 'done' : 'idle';
+    const g = i % 7 === 3;
+    sessions.push(makeSession({
+      id: `s${i}`, projectId: `p${i % PROJECTS.length}`, title: TITLES[i % TITLES.length]!, titleSource: 'user', status, preview: PREVIEWS[i % PREVIEWS.length],
+      profileId: g ? 'gemini' : 'personal', kind: g ? 'gemini' : 'claude', model: g ? undefined : 'claude-opus',
+      pinned: i === 1 || i === 5 || i === 15 || i === 33, createdAt: ago(min + 40), updatedAt: ago(min), lastEventAt: ago(min), lastActivityAt: ago(min),
+    }));
+  }
+  const archived = Array.from({ length: 24 }, (_, i) => makeSession({
+    id: `z${i}`, projectId: `p${i % PROJECTS.length}`, title: `${TITLES[(i + 7) % TITLES.length]!} (old)`, titleSource: 'user', archived: true, archivedAt: ago(5000 + i * 60),
+    createdAt: ago(9000 + i * 60), updatedAt: ago(9000 + i * 60), lastEventAt: ago(9000 + i * 60), lastActivityAt: ago(9000 + i * 60),
+  }));
+  const attention = [
+    { sessionId: 's2', projectId: 'p2', kind: 'permission', since: ago(7) },
+    { sessionId: 's6', projectId: 'p6', kind: 'question', since: ago(19) },
+    { sessionId: 's7', projectId: 'p7', kind: 'error', since: ago(22), summary: 'Typecheck failed' },
+    { sessionId: 's3', projectId: 'p3', kind: 'done', since: ago(10) },
+    { sessionId: 's11', projectId: 'p3', kind: 'done', since: ago(34) },
+  ] as never;
+  const permissions = { s2: [makePermission({ id: 'pa', sessionId: 's2', tool: 'Bash', input: { command: 'pnpm migrate --archive-put-away' }, ts: ago(7) })] };
+  const messages = (sessionId: string) => [
+    makeMessage({ id: `${sessionId}-1`, sessionId, role: 'user', parts: [textPart(PREVIEWS[0]!)], ts: ago(30) }),
+    makeMessage({ id: `${sessionId}-2`, sessionId, role: 'assistant', parts: [textPart('The rows re-sort the moment a reply lands, so the one under your pointer moves. I hold the order while the pointer or focus is in the sidebar and apply it a moment after you leave; the rows slide into place instead of jumping.')], ts: ago(28) }),
+    makeMessage({ id: `${sessionId}-3`, sessionId, role: 'user', parts: [textPart('good. also keep the open chat selected while it moves')], ts: ago(20) }),
+    makeMessage({ id: `${sessionId}-4`, sessionId, role: 'assistant', parts: [textPart('Done: the selection follows the chat, not the row index. Tests cover hover, keyboard focus and a re-sort during both.')], ts: ago(18) }),
+  ];
+  const ids = PROJECTS.map((_, i) => `p${i}`);
+  const nav = { ...DEFAULT_NAV, expanded: ['p1', 'p2'], otherOpen: true };
+  const host = createFakeHost({
+    'project.list': () => Object.values(projects),
+    'profile.list': () => [personal, gemini],
+    'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
+    'window.list': () => [{ id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height }, projectIds: ids.slice(0, 4), activeProjectId: 'p0',
+      layout: { sidebarOpen: true, activeSessionByProject: { p0: 's0' }, rightPanel: 'closed', windowRole: 'detached', nav } } as never],
+    'session.list': (p: { includeArchived?: boolean }) => (p?.includeArchived ? [...sessions, ...archived] : sessions),
+    'session.messages': (p: { sessionId: string }) => ({ messages: messages(p.sessionId), pendingPermissions: [] }),
+    'session.search': () => [],
+    'session.mergedPrs': () => [],
+    'attention.list': () => attention,
+  } as never);
+  const store = createIdxStore('w1', {
+    connection: 'open', projects, profiles: [personal, gemini], windowProjectIds: ids.slice(0, 4), activeProjectId: 'p0',
+    sessions: Object.fromEntries(sessions.map((x) => [x.id, x])), activeSessionByProject: { p0: 's0' }, nav,
+    permissions, attention, sidebarOpen: true, view: scene === 'sidebar' ? 'chat' : 'chats', chatsFor: null,
+    archiveByProject: { p0: 3, p1: 3, p2: 3, p3: 3, p4: 3, p5: 3, p6: 3, p7: 3 },
+    recentLoad: { status: 'ready', error: null },
+    messages: { s0: messages('s0') }, messagesLoad: { s0: { status: 'ready', error: null } },
+    draft: { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
+  });
+  return { host, store };
+}
+
+function ChatsScreen({ scene }: { scene: Scene }): ReactNode {
+  const [boot] = useState(() => build(scene));
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let done = false;
+    const put = () => {
+      if (done || boot.store.getState().boot.status !== 'ready') return;
+      done = true;
+      boot.store.setState(scene === 'sidebar' ? { view: 'chat', activeProjectId: 'p0' } : { view: 'chats', chatsFor: null, chatsOpened: 1, chatsStartFilter: scene === 'archived' ? 'archived' : null });
+      window.setTimeout(() => {
+        if (scene === 'selected') {
+          const boxes = [...document.querySelectorAll<HTMLInputElement>('[data-all-chat] input[type="checkbox"]')];
+          boxes[1]?.click();
+          boxes[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          boxes[5]?.click();
+          document.querySelector<HTMLElement>('[data-all-chat="s5"]')?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        }
+        if (scene === 'empty') {
+          const el = document.querySelector<HTMLInputElement>('[data-all-chats-page] input[type="search"], [data-all-chats-page] input');
+          if (el) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, 'kubernetes autoscaler'); el.dispatchEvent(new Event('input', { bubbles: true })); }
+        }
+        if (scene === 'sidebar') document.querySelector<HTMLElement>('[data-testid="settled-fold"]')?.click();
+        window.setTimeout(() => setReady(true), 400);
+      }, 700);
+    };
+    put();
+    return boot.store.subscribe(put);
+  }, [boot, scene]);
+  return (
+    <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={`chats-${scene}`} data-lab-ready={ready ? '1' : '0'}>
+      <App client={boot.host} store={boot.store} />
+    </div>
+  );
+}
+
+const scene = (name: Scene): Story => ({ render: () => <ChatsScreen scene={name} /> });
+export const AllChats: Story = scene('page');
+export const AllChatsSelected: Story = scene('selected');
+export const AllChatsNoMatch: Story = scene('empty');
+export const AllChatsArchived: Story = scene('archived');
+export const AllChats2000: Story = scene('big');
+export const SidebarPinnedSettled: Story = scene('sidebar');

@@ -29,6 +29,8 @@ import { FrecencyEngine } from './FrecencyEngine';
 import { ObserverEngine } from './ObserverEngine';
 import { SupervisorEngine } from './SupervisorEngine';
 import { NeedsYouRail } from './NeedsYouRail';
+import { PinnedSection, SettledSection } from './PinnedSection';
+import { ViewAllChatsRow } from './ChatListTail';
 import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { useAutoUnpark } from './park';
@@ -155,6 +157,8 @@ export function Sidebar() {
           className="scroll-overlay edge-fade-y min-h-0 flex-1 px-2 py-2 @max-3xs:[--spacing-tree-indent:--spacing(4)]">
           {/* ticket 1163: Needs you is pinned here, above This project: every chat that waits, from the one list the header count and the palette also read. */}
           <NeedsYouRail />
+          {/* IDX-1264: pinned chats from every project, above the project groups (a pinned chat is listed here only). */}
+          {turnFiltered ? null : <PinnedSection />}
           {turnFiltered ? <TurnList /> : null}
           <div hidden={turnFiltered}>
             {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. Owner issue 12: 8 px between sections (was 12); each section head already carries its own row of air. */}
@@ -166,6 +170,9 @@ export function Sidebar() {
                 : focused || !showOpen ? null : <SectionMenu key={id} label={sidebarItem('openProjects').label} hideId="openProjects" moveId={id}><OtherProjects currentId={current} /></SectionMenu>
               ))}
             </div>
+            {/* IDX-1264: the one door to every chat (search, filters, select many), at the end of the list. */}
+            <SettledSection />
+            <ViewAllChatsRow />
           </div>
         </div>
         {/* ticket 626: the usage strip (Settings ▸ General ▸ Usage strip: sidebar footer, top bar or off). */}

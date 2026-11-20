@@ -1,4 +1,4 @@
-import { Ellipsis, Plus } from 'lucide-react';
+import { Ellipsis, ListFilter, Plus } from 'lucide-react';
 import type { DragEvent, MouseEvent, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { CHAT_DRAG_MIME } from '../store/columns';
@@ -13,10 +13,12 @@ export const OPEN_NEW_COLUMN = 'Open in new column';
  * ticket 565: no "open in new window / tab" button lives on a row any more (it was clicked by mistake); that action is in the menu
  * (placeMenu for a project, the one chat-actions builder for a chat), ⌘-click, the drag-out and ⌘K. Opacity only (design language §7.0).
  */
-export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries, dotsRef, className, inRow = false }: {
+export function RowActions({ label, newChat, find, menuOpen, onMenuOpenChange, entries, dotsRef, className, inRow = false }: {
   label: string;
   /** ticket 382: a project row's "+": a new chat in it (on hover and focus, so it is not repeated under every project). */
   newChat?: { label: string; keys?: string | undefined; run: () => void } | undefined;
+  /** IDX-1264: an open project group's filter: its chats on the All chats page (search, filters, select many). */
+  find?: { label: string; run: () => void } | undefined;
   menuOpen: boolean;
   onMenuOpenChange(open: boolean): void;
   entries: () => MenuEntry[];
@@ -28,6 +30,11 @@ export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries
   return (
     <div className={inRow ? cn('flex items-center gap-0.5 opacity-0 transition-quick group-hover/row:opacity-100 focus-within:opacity-100', menuOpen && 'opacity-100') : cn('absolute right-1 top-1 flex items-center gap-0.5 opacity-0 transition-quick group-hover:opacity-100 focus-within:opacity-100',
       menuOpen && 'opacity-100', className)}>
+      {find ? (
+        <Tooltip label={find.label}>
+          <IconButton label={find.label} size="xs" variant="quiet" data-row-find onClick={find.run}><ListFilter /></IconButton>
+        </Tooltip>
+      ) : null}
       {newChat ? (
         <Tooltip label={newChat.label} {...(newChat.keys ? { keys: newChat.keys } : {})}>
           <IconButton label={newChat.label} size="xs" variant="quiet" data-row-new-chat onClick={newChat.run}><Plus /></IconButton>
