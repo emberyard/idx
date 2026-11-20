@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { useWaiting } from './waiting';
+import { useAttentionCount } from './attention';
 import { goTab, useApp, type Tab } from './store';
 import { Tabs, type IconName } from './kit';
 
@@ -33,7 +33,7 @@ export function ShellFrame({ children }: { children: React.ReactNode }) {
 export function TabBar() {
   const insets = useSafeAreaInsets();
   const tab = useApp((x) => x.tab);
-  const count = useWaiting().count;
+  const count = useAttentionCount();
   const items = BAR.map((t) => ({ id: t.id, label: t.label, icon: ICON[t.id as Tab], count: t.id === 'inbox' ? count : undefined }));
   return <Tabs variant="underline" items={items} value={tab} onChange={(id) => goTab(id as Tab)} bottomInset={insets.bottom} testID="tab-bar" />;
 }

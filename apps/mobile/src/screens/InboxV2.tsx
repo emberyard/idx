@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { APPROVAL_TEST_IDS, denyNoteMessage, has, inboxV2Of, lowRiskBatch, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
+import { APPROVAL_TEST_IDS, attentionLoad, denyNoteMessage, has, inboxV2Of, lowRiskBatch, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Permission } from '@idx/protocol/schemas';
 import { Sheet } from '../chat/Sheet';
 import { PrChip } from '../chat/ShipCard';
 import { usePr } from '../ship';
+import { useNeedsFacts } from '../attention';
 import { Approval, CommandWell } from '../chat/Approval';
 import { unpairMac } from '../cache';
 import { allowSentHaptic, denyHaptic } from '../haptic';
@@ -19,7 +21,6 @@ import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } 
 import { bindAllowSender, pendingAllows, PendingAllowToast, UndoToast, useArmedAction } from '../safeAllow';
 import { copyText } from './ChatParts';
 import { narrowInbox } from '../links';
-import { useWaiting } from '../waiting';
 import { go, useApp } from '../store';
 import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Group, LargeHeader, Screen, SectionTitle, ago, clock, s, statusWord, useCompactHeader } from '../ui';
@@ -38,15 +39,6 @@ function DoneRow({ r, word, first, projectName }: { r: { session: { id: string; 
       eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)} title={r.session.title || GLOSSARY.newChat}
       detail={detail} detailTone={r.unread ? 'new' : r.failed || ship?.kind === 'failing' ? 'error' : undefined} footer={ship ? <View style={st.prChip}><PrChip ship={ship} /></View> : undefined}
       onPress={() => go({ name: 'chat', id: r.session.id })} />
-  );
-}
-/** A chat that waits for a reason other than a request (an unread reply, failing checks): one row in Needs you, with its pull request chip when it has one. */
-function ExtraRow({ session, why, first, eyebrow }: { session: { id: string; kind: string; title?: string | null; lastEventAt: number }; why: keyof typeof PHONE_NATIVE.needs.extra; first: boolean; eyebrow: string }) {
-  const { pr, checks } = usePr(session.id);
-  const ship = pr ? phoneShip(pr, checks) : null;
-  return (
-    <Row testID={`chat-${session.id}`} first={first} kind={session.kind} strong eyebrow={eyebrow} age={ago(session.lastEventAt)} title={session.title || GLOSSARY.newChat}
-      detail={PHONE_NATIVE.needs.extra[why]} footer={ship ? <View style={st.prChip}><PrChip ship={ship} /></View> : undefined} onPress={() => go({ name: 'chat', id: session.id })} />
   );
 }
 const N = PHONE_REMOTE.native.copy;
@@ -108,7 +100,7 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onDenyNote, onReview }: { r:
   const error = r.item.kind === 'error';
   const action = cardAction(error, p);
   const risk = error ? null : riskKind(p);
-  const title = r.session.title || GLOSSARY.newChat;
+  const title = r.why === 'checks' ? PHONE_WEB.copy.needs.checks : r.why === 'send' ? PHONE_WEB.copy.needs.sendFailed : (r.session.title || GLOSSARY.newChat);
   const command = p ? requestDetail(p.input) ?? p.description : undefined;
   const what = error ? (r.item.summary ?? PHONE_WORDS.state.failed) : action.kind === 'answer' ? action.label : (p?.title ?? r.item.summary ?? A.waiting);
   const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
@@ -172,15 +164,12 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const query = useApp((x) => x.inboxQuery);
   const chrome = useApp((x) => x.nativeChrome);
   const hasResults = has(useApp((x) => x.compat), 'results.v1');
-  const load = useWaiting();
-  // A chat that waits for another reason (unread reply, failing checks) is listed once, in Needs you, and counted there.
-  const extras = useMemo(() => narrowInbox(load.extras, query), [load.extras, query]);
+  const facts = useNeedsFacts();
+  const load = useMemo(() => attentionLoad({ sessions, attention, projects, snoozes }, facts), [sessions, attention, projects, snoozes, facts]);
   const inbox = useMemo(() => {
-    const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now());
-    const moved = new Set(load.extras.map((e) => e.session.id));
-    const rest = <T extends { session: { id: string } }>(rows: T[]): T[] => rows.filter((r) => !moved.has(r.session.id));
-    return { ...base, needsYou: narrowInbox(base.needsYou, query), running: narrowInbox(rest(base.running), query), done: narrowInbox(rest(base.done), query), putAway: narrowInbox(base.putAway, query) };
-  }, [sessions, attention, projects, snoozes, query, load.extras]);
+    const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now(), undefined, facts);
+    return { ...base, needsYou: narrowInbox(base.needsYou, query), running: narrowInbox(base.running, query), done: narrowInbox(base.done, query), putAway: narrowInbox(base.putAway, query) };
+  }, [sessions, attention, projects, snoozes, query, facts]);
   const [more, setMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [confirm, setConfirm] = useState<{ id: string; permissionId: string; command: string; title: string } | null>(null);
@@ -228,8 +217,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     if (!p || riskKind(p) !== 'low') return [];
     return [{ requestId: p.id, sessionId: r.session.id, risk: 'low' as const }];
   }));
-  const waitingCount = inbox.needsYou.length + extras.length;
-  const total = waitingCount + inbox.running.length + inbox.done.length + inbox.putAway.length;
+  const total = inbox.needsYou.length + inbox.running.length + inbox.done.length + inbox.putAway.length;
   const done = more ? inbox.done : inbox.done.slice(0, PHONE_V2.doneMax);
   let body;
   if (!loaded) {
@@ -244,10 +232,10 @@ export function InboxV2({ conn }: { conn?: Connection }) {
       <>
         {note ? <T style={[TYPE.subhead, st.note, { color: c['danger-text'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
         <View style={st.sectionHead}>
-          <SectionTitle plain title={waitingCount > 0 ? I.needYou(waitingCount) : A.needsYou} />
+          <SectionTitle plain title={load.count > 0 ? I.needYou(load.count) : A.needsYou} />
           {lowBatch.length > 0 ? <Button variant="quiet" label={ALLOW_ALL_SAFE.copy.button(lowBatch.length)} onPress={() => { pendingAllows.pressAllowAll(lowBatch); }} testID={APPROVAL_TEST_IDS.allowAll} /> : null}
         </View>
-        {waitingCount === 0
+        {inbox.needsYou.length === 0
           ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
           : (
             <View style={st.cards}>
@@ -268,14 +256,6 @@ export function InboxV2({ conn }: { conn?: Connection }) {
               })}
             </View>
           )}
-
-        {extras.length > 0 ? (
-          <View style={st.extras}><Group tone="needs" testID="inbox-waiting-extra">
-            {extras.map((e, i) => (
-              <ExtraRow key={e.session.id} session={e.session} why={e.why} first={i === 0} eyebrow={projectName(projects.find((p) => p.id === e.session.projectId))} />
-            ))}
-          </Group></View>
-        ) : null}
 
         {inbox.running.length > 0 ? (
           <View style={st.next}>
@@ -373,7 +353,6 @@ const st = StyleSheet.create({
   next: { marginTop: SPACE.xxl },
   note: { marginHorizontal: SPACE.lg + SPACE.lg },
   cards: { gap: SPACE.md, marginHorizontal: SPACE.lg },
-  extras: { marginTop: SPACE.md },
   card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE * 1.5, overflow: 'hidden' },
   cardTop: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },
   meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
