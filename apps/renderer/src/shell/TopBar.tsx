@@ -3,11 +3,11 @@ import { attentionBadge } from '@idx/protocol/chat-facts';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
-import { ChevronRight, CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
+import { ChevronRight, CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, Plus, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { focusedProjectId, isQuickChat, projectLabel, selectActiveSessionId, selectPanelOpen } from '../store/selectors';
+import { focusedProjectId, isQuickChat, projectLabel, selectActiveSessionId } from '../store/selectors';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
@@ -77,9 +77,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const view = useIdx((s) => s.view);
   const tilesOn = view === 'tiles';
   const projectCount = useIdx((s) => s.windowProjectIds.length);
-  // ticket 1181 (1b-10): the toggle shows when the panel is open (the selected fill), not only in its tooltip.
-  const panelShown = useIdx(selectPanelOpen);
-  const hasProject = useIdx((s) => s.activeProjectId !== null && s.view !== 'settings');
+  const chatView = useIdx((s) => s.activeProjectId !== null && s.view === 'chat');
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the labelled New chat button drops its label first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);
@@ -140,6 +138,12 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* Needs you lives in the sidebar group and the Inbox only; the Dock badge and the window title carry the count. */}
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
       {sidebarHere ? null : <span className="mx-1 flex"><UpdatePill compact={compact} /></span>}
+      {/* ticket 1259 (header): the right zone is the four panel buttons (the one in front selected), then ⋯. They open beside a chat,
+          so a page (Inbox, Projects, Activity, Settings) has none. The generic panel toggle left the bar: each button toggles its own tab,
+          and ⌘J and View ▸ Toggle Right Panel still toggle the panel. */}
+      {chatView ? <PanelToggles /> : null}
+      {/* The chat's ⋯ menu draws here (SessionHeader portals into this slot), so ⋯ is always the last control. */}
+      <span ref={useHeaderSlot.getState().setMoreEl} data-testid="topbar-more-slot" className="flex shrink-0 items-center empty:hidden" />
       {claimed ? null : (
         <DropdownMenu label="More" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen}
           onOpenChange={(o) => { if (o) void actions.refreshWindowLocks().catch(() => {}); setMenuOpen(o); }}
@@ -147,13 +151,6 @@ export function TopBar({ strip }: { strip: ReactNode }) {
             <Tooltip label={TOP_BAR.copy.moreMenu}><IconButton {...p} label={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="sm" variant="quiet" className="app-no-drag"><Ellipsis /></IconButton></Tooltip>
           )} />
       )}
-      {/* ticket 1259: the panels you can open, named, the one in front selected; then the panel toggle. A page without a project has no panels. */}
-      {hasProject ? <PanelToggles /> : null}
-      <Tooltip label="Toggle right panel" keys={keysFor('panel.toggle')}>
-        <IconButton label="Toggle right panel" size="sm" variant="quiet" className="app-no-drag" aria-pressed={panelShown} onClick={() => actions.togglePanel()}>
-          <PanelRight />
-        </IconButton>
-      </Tooltip>
     </header>
   );
 }

@@ -72,7 +72,8 @@ describe('IDX-1183 R3-27 collapsed header', () => {
     expect(within(bar).getByRole('button', { name: 'Toggle sidebar' })).toBeInTheDocument();
     expect(within(bar).queryByRole('button', { name: 'New chat' })).toBeNull();
     expect(within(bar).queryByRole('button', { name: 'Search' })).toBeNull();
-    expect(within(bar).getByRole('button', { name: 'Toggle right panel' })).toBeInTheDocument();
+    // IDX-1259: the panel buttons replace the generic toggle (⌘J still toggles).
+    expect(within(bar).queryByRole('button', { name: 'Toggle right panel' })).toBeNull();
     await user.click(within(bar).getByRole('button', { name: 'More: search, project tabs, window' }));
     expect(await screen.findByRole('menuitem', { name: /^Search/ })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /New chat/ })).toBeNull();
