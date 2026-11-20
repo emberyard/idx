@@ -708,7 +708,6 @@ b, strong, .rich strong { font-weight: 600; }
 .ship-row { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s) * 2); padding-top: calc(var(--s) * 3); border-top: var(--line); font-size: var(--idx-ios-subhead); }
 .ship-text { min-width: 0; flex: 1 1 12ch; overflow-wrap: anywhere; }
 .ship-muted { color: var(--idx-muted-foreground); }
-@media (max-width: 359px) { .ship-open { flex-basis: 100%; margin-left: 0; } }
 .ship-fix, .ship-mac { margin: 0; }
 .ship-fix { font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 /* Review on the left, the primary action on the right and last, both full size, at the bottom of the card where a thumb rests. */
@@ -725,6 +724,7 @@ b, strong, .rich strong { font-weight: 600; }
 .check-glyph[data-glyph='pending'] { color: var(--idx-muted-foreground); }
 .check-glyph[data-glyph='merged'] { color: var(--idx-ok-text); }
 .ship-open { margin-left: auto; flex: none; display: inline-flex; align-items: center; min-height: var(--touch); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 359px) { .ship-open { flex-basis: 100%; margin-left: 0; } }
 .ship-mac { display: flex; align-items: flex-start; gap: calc(var(--s) * 2); color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); }
 .ship-mac .icon { width: calc(var(--s) * 4); height: calc(var(--s) * 4); margin-top: calc(var(--s) * 0.5); }
 .bar-sub { display: flex; flex-wrap: wrap; align-items: center; overflow: visible; }
