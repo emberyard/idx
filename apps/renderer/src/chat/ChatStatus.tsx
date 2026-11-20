@@ -288,7 +288,7 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
           </Button>
           {mapOpen && cli ? <ContextMapView sessionId={sessionId} cli={cli} cliName={CLI_FEATURES.names[cli]} /> : null}
           <p className="text-xs text-muted-foreground">Compacting summarises the conversation so far to free space. Claude Code also does it on its own when the context fills up.</p>
-          <Button size="sm" variant="secondary" disabled={working} title={working ? 'Available when Claude finishes this turn' : undefined} onClick={compact} className="self-start">
+          <Button size="sm" variant="secondary" disabled={working} title={working ? 'Available when Claude finishes this reply' : undefined} onClick={compact} className="self-start">
             <Minimize2 />Compact now
           </Button>
         </div>

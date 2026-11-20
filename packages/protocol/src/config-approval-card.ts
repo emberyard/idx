@@ -168,7 +168,7 @@ export const APPROVAL_CARD = {
     alwaysHintProject: 'Saved to this project’s Claude settings',
     alwaysHintGrok: 'For the rest of this chat; Grok may also remember it for this project',
     /** Shown when the chat is in Bypass and the CLI asked anyway (Grok keeps its own safety prompts, IDX-660 finding). */
-    bypassNote: (agent: string) => `This chat is in Bypass, and ${agent} asked anyway.`,
+    bypassNote: (agent: string) => `This chat is in Run without asking, and ${agent} asked anyway.`,
     /**
      * IDX-1183: the quiet decision line of an answer nobody pressed for, naming the rule the person chose that gave it. Every answer IDX gives
      * on its own writes one (a press writes "… by you from your Mac / phone").

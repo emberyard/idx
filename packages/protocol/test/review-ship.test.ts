@@ -23,15 +23,15 @@ import { PrCheck } from '../src/schemas/jira-links.js';
 const SPEC_TABLE: readonly { id: ShipActionId; action: string; risk: string; asks: string; shows: string; undo: string; never: string }[] = [
   { id: 'accept', action: 'Accept / unaccept', risk: 'none', asks: 'no', shows: 'n/a', undo: 'toggle', never: 'touch git or files' },
   { id: 'revert-hunk', action: 'Revert hunk', risk: 'Low', asks: 'no (press = done)', shows: 'toast with the file and change number', undo: '"Undo revert" (host restores the bytes it replaced, only while the file still equals what the revert wrote)', never: 'write when the region changed since; revert while Whitespace is hidden' },
-  { id: 'revert-file', action: 'Revert file', risk: 'Low', asks: 'no', shows: 'toast', undo: 'same', never: 'delete a file the turn did not create; touch files outside the chat\'s folder (`relativeIn`)' },
+  { id: 'revert-file', action: 'Revert file', risk: 'Low', asks: 'no', shows: 'toast', undo: 'same', never: 'delete a file the reply did not create; touch files outside the chat\'s folder (`relativeIn`)' },
   { id: 'revert-untracked', action: 'Revert untracked file (Since last commit)', risk: 'Medium', asks: 'yes', shows: 'path + "This file is not in git; it will be deleted"', undo: 'snapshot before (`snapshotBefore \'before-revert\'`) + Undo revert', never: 'delete without the pre-revert snapshot succeeding' },
-  { id: 'undo-turn', action: 'Undo turn', risk: 'Medium', asks: 'yes', shows: 'per-file plan (existing `SnapshotRestore` preview)', undo: '"Undo the undo" (existing)', never: 'run while the chat works (`SNAPSHOTS.copy.working`)' },
+  { id: 'undo-turn', action: 'Undo reply', risk: 'Medium', asks: 'yes', shows: 'per-file plan (existing `SnapshotRestore` preview)', undo: '"Undo the undo" (existing)', never: 'run while the chat works (`SNAPSHOTS.copy.working`)' },
   { id: 'create-branch', action: 'Create branch', risk: 'Low', asks: 'no (part of the commit sheet)', shows: 'branch name in the sheet', undo: '`git branch -m` back before push; the branch itself stays', never: 'switch branches in a folder where another chat is working' },
   { id: 'commit', action: 'Commit', risk: 'Low (Medium on a protected branch)', asks: 'sheet is the review; Medium confirms again', shows: 'files, message, branch', undo: '"Undo commit" (`git reset --soft HEAD~1`, only while HEAD is that sha and it is not pushed)', never: 'commit unticked files; use `-a`, `--amend`, `--no-verify`; commit a secret finding without the High hold' },
   { id: 'push', action: 'Push', risk: 'Medium (inside Push and open PR)', asks: 'yes', shows: 'remote URL, repo + visibility, exact command, commit list', undo: 'none from IDX (say so: "Pushes cannot be undone from IDX")', never: '`--force`, `--force-with-lease`, `+refspec`, `--delete`, `--mirror`, `--tags`; push to a protected branch' },
   { id: 'open-pr', action: 'Open PR', risk: 'Medium; High if the repo is public', asks: 'yes', shows: 'title, body, base, head, draft, repo, exact command', undo: '"Close PR" link in the toast opens the PR in the browser (IDX does not close it)', never: 'sign in; use `--dry-run` (it may push); open without the owner\'s press' },
   { id: 'rerun-checks', action: 'Re-run failed checks', risk: 'Medium (spends CI minutes)', asks: 'yes', shows: '`gh run rerun <id> --failed` + "uses GitHub Actions minutes"', undo: 'none', never: 're-run on a timer' },
-  { id: 'send-failure', action: 'Send failure to agent', risk: 'Low (Medium from the 3rd)', asks: '3rd+', shows: 'the report text (fold)', undo: 'the message can be withdrawn while queued (existing)', never: 'send without a press; let the agent push during the fix turn without the owner\'s Allow' },
+  { id: 'send-failure', action: 'Send failure to agent', risk: 'Low (Medium from the 3rd)', asks: '3rd+', shows: 'the report text (fold)', undo: 'the message can be withdrawn while queued (existing)', never: 'send without a press; let the agent push during the fix reply without the owner\'s Allow' },
   { id: 'send-comments', action: 'Send review comments', risk: 'Low', asks: 'no', shows: 'the pending list is the review', undo: 'withdraw while queued (existing)', never: 'send drafts on their own' },
 ];
 
@@ -92,17 +92,17 @@ describe('IDX-1166 safety table (spec section 7)', () => {
     expect(REVIEW.holdMs).toBe(SERIOUS_APPROVAL.holdMs);
   });
 
-  it('Bypass changes none of it: no mode is an input, and the agent\'s own push is held in every mode during a fix turn', () => {
+  it('Run without asking changes none of it: no mode is an input, and the agent\'s own push is held in every mode during a fix reply', () => {
     expect(REVIEW.bypassChangesOwnerActions).toBe(false);
     expect(REVIEW.shipHold).toEqual({ git: ['push'], gh: ['pr create', 'pr edit', 'pr merge', 'pr ready'], category: 'always-ask', level: 'serious' });
     expect(REVIEW.shipHoldReason).toBe('You asked to review fixes before they are pushed');
-    expect(REVIEW.safety['agent-push-held'].riskText).toContain('Bypass');
+    expect(REVIEW.safety['agent-push-held'].riskText).toContain('Run without asking');
     expect(REVIEW.askFromSend).toBe(3);
   });
 });
 
 describe('IDX-1166 nothing existing changed', () => {
-  it('permission modes, Bypass\'s held list and trust settings keep their values', () => {
+  it('permission modes, Run without asking\'s held list and trust settings keep their values', () => {
     expect(PERMISSION_MODE_IDS).toEqual(['ask', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass']);
     expect(PHONE_REMOTE.modes).toEqual(['ask', 'accept-edits', 'plan', 'bypass']);
     expect(BYPASS_HELD.defaultHeld).toEqual([]);
@@ -116,7 +116,7 @@ describe('IDX-1166 nothing existing changed', () => {
     expect(APPROVAL_FLOW.copy.risk).toMatchObject({ low: 'Low risk', medium: 'Medium risk', high: 'High risk' });
   });
 
-  it('the protected-branch list is Bypass\'s own plus dev and release/*', () => {
+  it('the protected-branch list is Run without asking\'s own plus dev and release/*', () => {
     expect(REVIEW.protectedBranches).toEqual([...BYPASS_HELD.protectedBranches, 'dev', 'release/*']);
   });
 });
@@ -601,7 +601,7 @@ describe('IDX-1166 words', () => {
 
   it('the note after a revert is the spec\'s section 4.4', () => {
     const note = C.agentNote.build([C.agentNote.file('src/a.ts', 3), C.agentNote.hunk('src/b.ts', 2, 3, 40, 52)], 'Now add tests.');
-    expect(note).toBe('Note from IDX: since your last turn the owner reverted some of your changes. src/a.ts: whole file put back to before turn 3. src/b.ts: change 2 of 3 put back (lines 40-52). Re-read these files before editing them again.\n\nNow add tests.');
+    expect(note).toBe('Note from IDX: since your last reply the owner reverted some of your changes. src/a.ts: whole file put back to before reply 3. src/b.ts: change 2 of 3 put back (lines 40-52). Re-read these files before editing them again.\n\nNow add tests.');
     expect(C.toldTheAgent(2)).toBe('Told the agent: 2 files reverted');
   });
 
@@ -631,7 +631,7 @@ describe('IDX-1166 words', () => {
     expect(C.card.prPassing(894)).toBe('PR #894 · Checks passed');
     expect(C.card.prFailing(894, 2, ['build', 'lint'])).toBe('PR #894 · 2 checks failing: build, lint');
     expect(C.card.prMerged(894)).toBe('PR #894 merged');
-    expect(C.card.unknownEdits).toBe('This CLI did not report file edits');
+    expect(C.card.unknownEdits).toBe('This agent did not report file edits');
     expect(C.chip.running(3, 9)).toBe('Checks running 3 of 9');
     expect(C.chip.failing(2)).toBe('2 checks failing');
     expect(C.notify(894, 2)).toBe('PR #894: 2 checks failing');
@@ -641,7 +641,7 @@ describe('IDX-1166 words', () => {
     expect(C.ship.ghSignedOut).toBe('gh is not signed in: run gh auth login in a terminal');
     expect(C.sheet.noIdentity).toBe('Git has no name and email for this folder. Set them with git config, then commit.');
     expect(C.sheet.otherWriter('Fix sort')).toBe('Fix sort is working in this folder. Wait for it, or start this work in a chat copy.');
-    expect(C.revertRefused).toBe('Changed since this turn. Revert it in Since last commit, or by hand.');
+    expect(C.revertRefused).toBe('Changed since this reply. Revert it in Since last commit, or by hand.');
     expect(C.generatedRow(4210, 3900)).toBe('Generated · +4,210 −3,900 · Show');
     expect(C.showAllLines(12340)).toBe('Show all 12,340 lines');
     expect(C.binary('24 KB', '31 KB')).toBe('Binary file · 24 KB → 31 KB');

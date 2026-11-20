@@ -46,7 +46,7 @@ export function AnswerActions({ sessionId, answer, latest, ended = false }: { se
           </IconButton>
         </Tooltip>
         {answer.promptId ? (
-          <Tooltip side="bottom" label={working ? 'Retry (wait for this turn to end)' : 'Retry'}>
+          <Tooltip side="bottom" label={working ? 'Retry (wait for this reply to end)' : 'Retry'}>
             <IconButton label="Retry" size="sm" variant="quiet" disabled={working}
               onClick={() => { if (answer.promptId) void sa.retryPrompt(sessionId, answer.promptId); }}>
               <RefreshCw />

@@ -77,7 +77,7 @@ describe('IDX-933 email system', () => {
   it('forty actions stay under Gmail’s clipping size and count what is not listed', () => {
     const m = renderBypassActivity(forty(), CTX);
     expect(new TextEncoder().encode(m.html).length).toBeLessThanOrEqual(EMAIL.maxHtmlBytes);
-    expect(m.subject).toBe('Bypass ran 40 risky commands in storefront, mobile-app and api and 2 more');
+    expect(m.subject).toBe('Run without asking ran 40 risky commands in storefront, mobile-app and api and 2 more');
     expect(m.text).toContain('🚀 Ship the 支払い flow');
     expect(m.html).not.toContain('sk-proj-AbCdEf');
     expect(m.preheader).toContain('A chat needs you.');
@@ -115,7 +115,7 @@ describe('IDX-933 email system', () => {
     expect(renderChatResult(failed, CTX)).toMatchObject({ purpose: 'alerts', tier: 'urgent' });
     expect(renderUsageLimit(limitNear, CTX).subject).toBe('Usage limit: Claude Max at 91%, resets 15:47');
     expect(renderUsageLimit(limitHit, CTX)).toMatchObject({ purpose: 'alerts', tier: 'urgent' });
-    expect(renderRelease(release, CTX)).toMatchObject({ purpose: 'releases', subject: 'IDX 0.1.74: Bypass never stops to ask: it runs and tells you, with how to undo' });
+    expect(renderRelease(release, CTX)).toMatchObject({ purpose: 'releases', subject: 'IDX 0.1.74: Run without asking never stops to ask: it runs and tells you, with how to undo' });
   });
 
   it('senders: by purpose on the person’s domain, their own override, else the test sender', () => {

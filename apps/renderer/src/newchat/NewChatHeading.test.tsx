@@ -15,9 +15,9 @@ describe('NewChatHeading (IDX-1178 E1)', () => {
     expect(screen.getByTestId('new-chat-heading').className).toMatch(/text-center/);
     expect(screen.getByTestId('new-chat-heading').className).not.toMatch(/section-title/);
   });
-  it('says today with no project', () => {
+  it('says the plain question with no project', () => {
     renderWithIdx(<NewChatHeading project={undefined} />);
-    expect(screen.getByTestId('new-chat-heading')).toHaveTextContent('What should we work on today?');
+    expect(screen.getByTestId('new-chat-heading')).toHaveTextContent('What should we work on?');
   });
 });
 

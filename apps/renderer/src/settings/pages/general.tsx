@@ -74,7 +74,7 @@ export function General() {
       <AdvancedFold count={advancedCount('general')}>
         <Section name="Terminals"><Terminals /></Section>
         <Section name="Browser"><BrowserRows /></Section>
-        <Section name="Turn summary"><TurnSummaryRows /></Section>
+        <Section name="Reply summary"><TurnSummaryRows /></Section>
         <Section name="Fine tuning"><TuningRows /></Section>
         <Section name="Sub-agent progress lines"><SwitchRow k="agentProgressSummaries" more={AGENT_ACTIVITY.progressSummaries.description} /></Section>
       </AdvancedFold>

@@ -39,8 +39,8 @@ const order = () => Array.from(document.querySelectorAll<HTMLElement>('[data-pic
 // ticket 710: the flat model list (Latest models first: Off); the split is latestModels.test.tsx.
 beforeEach(() => usePrefs.setState(sanitizePrefs({ latestModelsFirst: false })));
 
-describe('ticket 472: CLI chip first, named by the CLI', () => {
-  it('composer order is CLI, Model, Mode (effort stays in the palette)', async () => {
+describe('ticket 472: agent chip first, named by the agent', () => {
+  it('composer order is agent, Model, Mode (effort stays in the palette)', async () => {
     renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
     await waitFor(() => expect(document.querySelector('[data-picker=mode]')).not.toBeNull());
     const visible = Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).filter((e) => !e.closest('[data-composer-palette]')).map((e) => e.dataset.picker);
@@ -48,15 +48,15 @@ describe('ticket 472: CLI chip first, named by the CLI', () => {
     expect(document.querySelector('[data-composer-palette] [data-picker=profile]')).toBeNull();
     expect(document.querySelector('[data-composer-palette] [data-picker=effort]')).not.toBeNull();
   });
-  it('the Start card keeps the same order (CLI, Model, Effort, Mode)', async () => {
+  it('the Start card keeps the same order (agent, Model, Effort, Mode)', async () => {
     renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
     await waitFor(() => expect(document.querySelector('[data-picker=effort]')).not.toBeNull());
     expect(order()).toEqual(['profile', 'model', 'effort', 'mode']);
   });
-  it('the Antigravity card leads with the CLI chip', () => {
+  it('the Antigravity card leads with the agent chip', () => {
     renderWithIdx(<AntigravityStart />, { state: draftState('agy') as never });
     expect(order()).toEqual(['profile', 'mode']); // IDX-734: the Antigravity card has a Mode menu
-    expect(screen.getByRole('button', { name: 'CLI: Antigravity' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agent: Antigravity' })).toBeInTheDocument();
   });
   for (const [id, cli] of [['personal', 'claude'], ['gem', 'gemini'], ['agy', 'antigravity'], ['grok', 'grok'], ['cur', 'cursor']] as const) {
     it(`the chip reads "${AGENT_CHOICE_LABEL[cli]}" for ${cli}`, () => {
@@ -65,13 +65,13 @@ describe('ticket 472: CLI chip first, named by the CLI', () => {
       expect(chip.querySelector('[data-picker-label]')).toHaveTextContent(new RegExp(`^${AGENT_CHOICE_LABEL[cli]}$`));
     });
   }
-  it('the account name follows the CLI name only when that CLI has two accounts', () => {
+  it('the account name follows the agent name only when that agent has two accounts', () => {
     renderWithIdx(<CliPicker />, { client: host([]), state: { ...draftState('work'), profiles: [personal, work, gem] } as never });
-    expect(screen.getByRole('button', { name: 'CLI: Claude · Work' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agent: Claude · Work' })).toBeInTheDocument();
   });
-  it('the menu lists each CLI with its accounts; one account = the CLI row, several = a heading and one row per account', async () => {
+  it('the menu lists each agent with its accounts; one account = the agent row, several = a heading and one row per account', async () => {
     const { user } = renderWithIdx(<CliPicker />, { client: host([]), state: { ...draftState('personal'), profiles: [personal, work, gem, cur] } as never });
-    await user.click(screen.getByRole('button', { name: /^CLI: / }));
+    await user.click(screen.getByRole('button', { name: /^Agent: / }));
     const menu = screen.getByRole('menu', { name: CLI_CHIP.menuLabel });
     expect(within(menu).getByText('Claude')).toBeInTheDocument(); // heading
     expect(within(menu).getByRole('menuitemcheckbox', { name: /^Personal/ })).toBeInTheDocument();
@@ -79,40 +79,40 @@ describe('ticket 472: CLI chip first, named by the CLI', () => {
     expect(within(menu).getByRole('menuitemcheckbox', { name: /^Gemini/ })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitemcheckbox', { name: /^Cursor/ })).toBeInTheDocument();
   });
-  it('IDX-1117: switching the CLI in a draft keeps the typed text and attachments stay on the draft', async () => {
+  it('IDX-1117: switching the agent in a draft keeps the typed text and attachments stay on the draft', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
     const box = await screen.findByRole('textbox', { name: 'Message' });
     await user.type(box, 'keep this');
-    await user.click(screen.getByRole('button', { name: /^CLI: / }));
+    await user.click(screen.getByRole('button', { name: /^Agent: / }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Grok/ }));
     expect(store.getState().draft.profileId).toBe('grok');
     expect(box).toHaveValue('keep this');
   });
-  it('picking a CLI before the first send goes through the existing switch (setDraftProfile)', async () => {
+  it('picking an agent before the first send goes through the existing switch (setDraftProfile)', async () => {
     const { user, store } = renderWithIdx(<CliPicker />, { client: host([]), state: draftState('personal') as never });
-    await user.click(screen.getByRole('button', { name: /^CLI: / }));
+    await user.click(screen.getByRole('button', { name: /^Agent: / }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Grok/ }));
     expect(store.getState().draft.profileId).toBe('grok');
   });
 });
 
-describe('ticket 472: the CLI is fixed once the chat has started', () => {
+describe('ticket 472: the agent is fixed once the chat has started', () => {
   const started = (profileId: string, kind: 'claude' | 'cursor', profiles = ALL) => renderWithIdx(<CliPicker />, { client: host([]), state: {
     activeProjectId: 'p1', projects: { p1: project('p1') }, profiles, activeSessionByProject: { p1: 's1' },
     sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind, profileId }) }, draft: { model: null, mode: 'ask', profileId },
   } as never });
-  it('read-only with the reason on hover when there is no other account of that CLI', () => {
+  it('read-only with the reason on hover when there is no other account of that agent', () => {
     started('cur', 'cursor');
-    const chip = screen.getByRole('button', { name: 'CLI: Cursor' });
+    const chip = screen.getByRole('button', { name: 'Agent: Cursor' });
     expect(chip).toBeDisabled();
     expect(chip).toHaveAttribute('data-locked', 'true');
     expect(chip.getAttribute('title')).toContain(CLI_CHIP.fixed('Cursor'));
     // IDX-793: a started chat still shows the CLI name. A compact slab is what drops it.
     expect(chip.querySelector('[data-picker-label]')).toHaveTextContent('Cursor');
   });
-  it('with a second account of the same CLI the chip opens a menu of only that CLI, after the warning', async () => {
+  it('with a second account of the same agent the chip opens a menu of only that agent, after the warning', async () => {
     const { user } = started('personal', 'claude', [personal, work, gem]);
-    const chip = screen.getByRole('button', { name: 'CLI: Claude · Personal' });
+    const chip = screen.getByRole('button', { name: 'Agent: Claude · Personal' });
     expect(chip).toBeEnabled();
     expect(chip.getAttribute('title')).toContain(CLI_CHIP.fixed('Claude'));
     await user.click(chip);
@@ -122,11 +122,11 @@ describe('ticket 472: the CLI is fixed once the chat has started', () => {
   });
 });
 
-describe('ticket 472 / ticket 476: the Start card only offers CLIs that can start a terminal chat', () => {
+describe('ticket 472 / ticket 476: the Start card only offers agents that can start a terminal chat', () => {
   it('Claude, Antigravity, Grok and Cursor are pickable; Gemini says why it is chat view only and cannot be picked', async () => {
     const { user, store } = renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
     expect(TERMINAL_START_CLIS).toEqual({ claude: true, codex: false, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false, dsh: false });
-    await user.click(screen.getByRole('button', { name: /^CLI: / }));
+    await user.click(screen.getByRole('button', { name: /^Agent: / }));
     const menu = screen.getByRole('menu', { name: CLI_CHIP.menuLabel });
     const row = within(menu).getByRole('menuitemcheckbox', { name: /^Gemini/ });
     expect(row).toHaveAttribute('aria-disabled', 'true');
@@ -136,7 +136,7 @@ describe('ticket 472 / ticket 476: the Start card only offers CLIs that can star
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: /^Grok/ }));
     expect(store.getState().draft.profileId).toBe('grok');
     expect(store.getState().draft.surface).toBe('terminal'); // still the terminal Start card
-    expect(screen.getByTestId('terminal-draft')).toHaveTextContent('Runs the Grok CLI in a terminal');
+    expect(screen.getByTestId('terminal-draft')).toHaveTextContent('Runs the Grok agent in a terminal');
   });
   it('the card says in one line that Gemini is chat view only', () => {
     renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
@@ -197,7 +197,7 @@ describe('ticket 472: a Cursor model that bills per token asks once per project'
     expect(isBilledModel(billedOnly, 'gpt-5.3-codex-high')).toBe(true);
     expect(isBilledModel(billedOnly, 'an-id-the-list-does-not-know')).toBe(true); // never presented as free
   });
-  it('only Cursor asks: other CLIs never do', () => {
+  it('only Cursor asks: other agents never do', () => {
     expect(isBilledModel(buildModelMenu(CLAUDE, 'claude'), 'default')).toBe(false);
   });
 });
@@ -209,8 +209,8 @@ describe('ticket 472: the Cursor account is not "flat"', () => {
   });
 });
 
-describe('IDX-1183 UX-03: CLIs the host cannot find are not choices', () => {
-  it('on a project page, opening the CLI menu groups a missing CLI under "Not installed"; picking it opens setup and never changes the CLI', async () => {
+describe('IDX-1183 UX-03: agents the host cannot find are not choices', () => {
+  it('on a project page, opening the agent menu groups a missing agent under "Not installed"; picking it opens setup and never changes the agent', async () => {
     const { CLI_READINESS } = await import('#config');
     const client = createFakeHost({
       'account.models': () => ({ models: CLAUDE, source: 'cli' }), 'session.models': () => CLAUDE,
@@ -219,7 +219,7 @@ describe('IDX-1183 UX-03: CLIs the host cannot find are not choices', () => {
       'cursor.check': () => ({ found: true, tried: [] }) as never,
     });
     const { user, store } = renderWithIdx(<CliPicker />, { client, state: draftState('personal') });
-    await user.click(screen.getByRole('button', { name: /^CLI: / }));
+    await user.click(screen.getByRole('button', { name: /^Agent: / }));
     expect(await screen.findByText(CLI_READINESS.notInstalledGroup)).toBeInTheDocument();
     const row = screen.getByRole('menuitem', { name: new RegExp(`^${AGENT_CHOICE_LABEL.gemini}`) });
     expect(row).toHaveAttribute('title', CLI_READINESS.notInstalledRowHint(AGENT_CHOICE_LABEL.gemini));

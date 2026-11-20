@@ -52,7 +52,7 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
     if (e.key === 'Escape' && back && !t.closest('[role="menu"],[role="listbox"],[role="dialog"]')) { e.preventDefault(); e.stopPropagation(); back(); return; }
     if (e.key === 'Enter' && !retry.busy && (t === e.currentTarget || t.tagName === 'DIV')) { e.preventDefault(); retry.onClick(); }
   };
-  const text = details ?? [info.title, info.reason, cliName ? `CLI: ${cliName}` : null, `Reported: ${message}`].filter(Boolean).join('\n');
+  const text = details ?? [info.title, info.reason, cliName ? `agent: ${cliName}` : null, `Reported: ${message}`].filter(Boolean).join('\n');
   return (
     <div data-testid={idPrefix} data-start-failure data-kind={kind} role="alert" tabIndex={-1} onKeyDown={onKeyDown}
       className={cn('mx-auto flex w-full max-w-prose flex-col items-start gap-3 px-gutter py-6 text-left outline-none', className)}>

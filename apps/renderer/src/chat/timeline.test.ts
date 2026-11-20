@@ -69,7 +69,7 @@ it('IDX-1143: a background sub-agent updated inside a finished turn shows its ne
   expect(after?.task?.summary).toBe('done: nothing to fix');
 });
 
-it('reuses the item objects of turns whose messages did not change (rows can skip re-rendering)', () => {
+it('reuses the item objects of replies whose messages did not change (rows can skip re-rendering)', () => {
   const m = [
     makeMessage({ id: 'u1', role: 'user', parts: [textPart('one')], ts: 1 }),
     makeMessage({ id: 'a1', role: 'assistant', parts: [tool('t1')], ts: 2 }),
@@ -86,7 +86,7 @@ it('reuses the item objects of turns whose messages did not change (rows can ski
   expect(after.at(-1)).toMatchObject({ kind: 'text', text: 'Partial answer', streaming: true });
 });
 
-it('rebuilds the last turn when the session stops working (live → settled)', () => {
+it('rebuilds the last reply when the session stops working (live → settled)', () => {
   const m = [
     makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 1 }),
     makeMessage({ id: 'a1', role: 'assistant', parts: [textPart('done')], ts: 2 }),
@@ -142,7 +142,7 @@ it('ticket 80: the context meter skips a reading without usable numbers and show
   expect(latestContext([...base.slice(0, -1), tail])).toBe(first);
 });
 
-it("ticket 380: files Claude sent come under the turn's last text, not above it; with no text they stay under the work row", () => {
+it("ticket 380: files Claude sent come under the reply's last text, not above it; with no text they stay under the work row", () => {
   const send: Part = { type: 'tool_use', id: 's1', name: 'SendUserFile', input: { files: ['a.png'] } };
   const done: Part = { type: 'tool_result', id: 's1', output: '1 file delivered', isError: false };
   const withText = buildTimeline([
@@ -230,7 +230,7 @@ describe('IDX-661: the agent\'s words between steps stay in the flow', () => {
     expect(w.kind === 'work' && w.entries[0]?.kind === 'tool' && w.entries[0].call.output).toBe('a.txt');
   });
 
-  it('one run of steps with words around it keeps the turn\'s time and file count (nothing changes for a plain turn)', () => {
+  it('one run of steps with words around it keeps the reply\'s time and file count (nothing changes for a plain turn)', () => {
     const items = buildTimeline([
       makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 0 }),
       makeMessage({ id: 'a1', role: 'assistant', parts: [say('Running the tests.'), tool('t1'), tool('t2')], ts: 1 }),
@@ -245,7 +245,7 @@ describe('IDX-661: the agent\'s words between steps stay in the flow', () => {
   });
 });
 
-it('ticket 823: only the first agent row of a turn is the lead; a turn with no prompt says it went on by itself', () => {
+it('ticket 823: only the first agent row of a reply is the lead; a reply with no prompt says it went on by itself', () => {
   const items = buildTimeline([
     makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 1 }),
     makeMessage({ id: 'a1', role: 'assistant', parts: [textPart('Looking.'), tool('t1')], ts: 2 }),
@@ -274,12 +274,12 @@ it('IDX-999: Not sent is only for a warning on a picture', () => {
   expect(plain[0]).not.toHaveProperty('held');
 });
 
-describe('IDX-941: Bypass lines', () => {
-  const risky = (id: string, ts: number) => makeMessage({ id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', tone: 'warning', title: 'Ran in Bypass: Publish or deploy', bypassRan: { kinds: ['publish'] }, approval: { command: 'npm publish', level: 'serious', reason: 'Publishes a package' } }] });
-  const routine = (id: string, ts: number) => makeMessage({ id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', title: 'Allowed by Bypass', approval: { command: "python3 -c '", level: 'caution', reason: 'Runs a program: python3 -c', ruleId: 'bash.script' } }] });
+describe('IDX-941: Run without asking lines', () => {
+  const risky = (id: string, ts: number) => makeMessage({ id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', tone: 'warning', title: 'Ran in Run without asking: Publish or deploy', bypassRan: { kinds: ['publish'] }, approval: { command: 'npm publish', level: 'serious', reason: 'Publishes a package' } }] });
+  const routine = (id: string, ts: number) => makeMessage({ id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', title: 'Allowed by Run without asking', approval: { command: "python3 -c '", level: 'caution', reason: 'Runs a program: python3 -c', ruleId: 'bash.script' } }] });
   const notices = (items: TimelineItem[]) => items.filter((i): i is Extract<TimelineItem, { kind: 'notice' }> => i.kind === 'notice');
 
-  it('older routine "Allowed by Bypass" lines are not shown', () => {
+  it('older routine "Allowed by Run without asking" lines are not shown', () => {
     const items = buildTimeline([makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 1 }), routine('b1', 2), routine('b2', 3), routine('b3', 4)], true);
     expect(notices(items)).toEqual([]);
   });

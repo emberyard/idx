@@ -56,7 +56,7 @@ export const JIRA_LINKS = {
     /** One line per credential: where it lives. */
     whereLines: [
       'Jira API token: sealed (AES-256-GCM) in IDX\'s own database, key in the macOS Keychain. It is sent only to your Jira site, as the sign-in header of a read request, and never logged.',
-      'GitHub: not stored by IDX. Pull requests are read by running your own `gh` CLI in the chat\'s folder, with the sign-in `gh` already has.',
+      'GitHub: not stored by IDX. Pull requests are read by running your own `gh` agent in the chat\'s folder, with the sign-in `gh` already has.',
     ] as readonly string[],
     loadTicket: (key: string): string => `Load ${key} from Jira`,
     loadTicketHelp: 'Reads the title and description (read-only) and puts them in the message box. Nothing is sent.',

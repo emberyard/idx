@@ -16,7 +16,7 @@ beforeEach(() => usePrefs.getState().update({ latestModelsFirst: false }));
 /** The brand word from config: names come from the id's shape (IDX-92), never a list in IDX. */
 const B = MODELS.gemini.brands[0]![0];
 const GEM_LIST = [
-  { value: MODELS.autoAlias, displayName: 'Auto', description: 'Let the CLI decide' },
+  { value: MODELS.autoAlias, displayName: 'Auto', description: 'Let the agent decide' },
   ...[`${B}-3.1-pro-preview`, `${B}-3-flash-preview`, `${B}-2.5-pro`, `${B}-3.8-flash`, `${B}-3.5-flash-lite`].map((v) => ({ value: v, displayName: v })),
 ];
 
@@ -107,7 +107,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: /other-y/ })).toBeInTheDocument();
   });
 
-  it('IDX-94: a started Gemini quick chat has no fixed CLI chip', async () => {
+  it('IDX-94: a started Gemini quick chat has no fixed agent chip', async () => {
     const gem = makeProfile({ id: 'gemini', label: 'Gemini (your setup)', provider: 'gemini', kind: 'gemini-default' });
     const client = createFakeHost({ 'account.models': () => ({ models: GEM_LIST, source: 'acp' }) });
     renderWithIdx(<Composer />, { client, state: {
@@ -118,7 +118,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
     } });
     // IDX-1162: a started chat whose CLI is fixed has no CLI chip; the model chip is still there.
     await screen.findByRole('button', { name: /^Model: / });
-    expect(screen.queryByRole('button', { name: /^CLI: / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Agent: / })).toBeNull();
   });
 
   it('Claude chats get no custom id item', async () => {
@@ -169,7 +169,7 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     expect(screen.getByRole('menuitemcheckbox', { name: /^Fam A 5\.5/ })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     // Pick Gemini in the account menu.
-    await user.click(screen.getByRole('button', { name: /^CLI: Claude/ }));
+    await user.click(screen.getByRole('button', { name: /^Agent: Claude/ }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /^Gemini/ }));
     // The Claude pick is not a Gemini model: back to Auto; Claude's "auto" mode has no Gemini twin: the draft takes the mode a Gemini chat starts in (nothing remembered: the Settings default).
     await vi.waitFor(() => expect(store.getState().draft).toMatchObject({ model: null, mode: 'accept-edits', profileId: 'gemini' })); // A new Gemini chat uses the remembered mode, or the Settings default when nothing is remembered.
@@ -183,18 +183,18 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     expect(modeLabels()).not.toContain(permissionModeInfo('auto').label);
     await user.keyboard('{Escape}');
     // And back to Claude: Claude's list and every mode.
-    await user.click(screen.getByRole('button', { name: /^CLI: Gemini/ }));
+    await user.click(screen.getByRole('button', { name: /^Agent: Gemini/ }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /^Claude/ }));
     await user.click(await screen.findByRole('button', { name: /^Model: / }));
     expect(await screen.findByRole('menuitemcheckbox', { name: /^Fam A 5\.5/ })).toBeInTheDocument();
     expect(screen.queryByRole('menuitemcheckbox', { name: /Gemini 3\.1/ })).toBeNull();
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: /^Mode:/ }));
-    expect(modeLabels()).toEqual(['Ask first', 'Accept edits', 'Plan only', 'Bypass']);
+    expect(modeLabels()).toEqual(['Ask first', 'Accept edits', 'Plan only', 'Run without asking']);
     expect(screen.getByRole('menuitem', { name: 'More modes' })).toBeInTheDocument();
   });
 
-  it('plan is offered only when the CLI reports it', async () => {
+  it('plan is offered only when the agent reports it', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(() => ({ models: GEM_LIST, source: 'acp' as const, modes: ['default', 'autoEdit', 'yolo'] })), state: draftState('gemini') });
     await screen.findByRole('button', { name: 'Model: Default model' });
     await vi.waitFor(() => expect(screen.getByRole('button', { name: /^Mode:/ })).toBeInTheDocument());

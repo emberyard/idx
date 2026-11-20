@@ -29,7 +29,7 @@ describe('format', () => {
 });
 
 describe('usage on the Worked row and the session total (audit Next)', () => {
-  it('the work item carries the turn usage; hovering Worked for… shows tokens, time and cost', () => {
+  it('the work item carries the reply usage; hovering Worked for… shows tokens, time and cost', () => {
     const items = buildTimeline(turn(1, usage()), false);
     const work = items.find((i) => i.kind === 'work');
     expect(work && work.kind === 'work' ? work.usage : null).toMatchObject({ inputTokens: 7000, costUsd: 0.05 });
@@ -53,7 +53,7 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
     const total = screen.getByTestId('session-usage');
     expect(total).toHaveTextContent('$0.08');
     expect(total.getAttribute('title')).toMatch(/estimate/i);
-    expect(total.getAttribute('title')).toMatch(/15\.7k tokens processed across all turns/);
+    expect(total.getAttribute('title')).toMatch(/15\.7k tokens processed across all replies/);
   });
   it('ticket 147: a subscription (Max/Pro/Team) chat shows no dollar figure and no cumulative total', () => {
     const messages = [...turn(1, usage({ costUsd: 0.18, totalCostUsd: 0.85, totalTokens: 587_374 }))];
@@ -82,8 +82,8 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
   });
 });
 
-describe('usage on text-only turns (no Worked row)', () => {
-  it('the answer carries the turn usage; the action row does not print a token line', async () => {
+describe('usage on text-only replies (no Worked row)', () => {
+  it('the answer carries the reply usage; the action row does not print a token line', async () => {
     const { AnswerActions } = await import('./AnswerActions');
     const textOnly: Message[] = [
       makeMessage({ id: 'u9', sessionId: 's1', role: 'user', parts: [textPart('hi')], ts: 1 }),
@@ -101,7 +101,7 @@ describe('usage on text-only turns (no Worked row)', () => {
   });
 });
 
-describe('IDX-505: one footer rule for every CLI', () => {
+describe('IDX-505: one footer rule for every agent', () => {
   const u = (o: Partial<Extract<Part, { type: 'usage' }>>) => usage(o) as Extract<Part, { type: 'usage' }>;
   it('a one-call turn (or unknown) still says "in"', () => {
     expect(usageLine(u({ inputTokens: 7000 }))).toBe('7k in · 300 out · 43s');
@@ -116,7 +116,7 @@ describe('IDX-505: one footer rule for every CLI', () => {
 
 describe('IDX-594: measured actuals in the footer, never an invented or zero cost', () => {
   const u = (o: Record<string, unknown> = {}) => ({ type: 'usage', inputTokens: 7000, outputTokens: 300, durationMs: 163_000, costUsd: 0, totalCostUsd: 0, totalTokens: 7300, ...o }) as Extract<Part, { type: 'usage' }>;
-  it('time is the app-measured duration (2m 43s), and a cost the CLI did not report says "cost not measured", not $0', () => {
+  it('time is the app-measured duration (2m 43s), and a cost the agent did not report says "cost not measured", not $0', () => {
     expect(usageLine(u())).toBe('7k in · 300 out · 2m 43s · cost not measured');
     expect(usageLine(u(), { metered: true })).toBe('7k in · 300 out · 2m 43s · cost not measured');
     expect(usageLine(u())).not.toMatch(/\$0|free/i);

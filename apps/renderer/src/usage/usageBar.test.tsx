@@ -36,7 +36,7 @@ beforeEach(() => { usePrefs.setState(sanitizePrefs({})); setUsagePanelOpen(false
 afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); useLabsStore.setState({ snapshot: null, load: 'loading' }); setUsagePanelOpen(false); });
 
 describe('IDX-780: cloud credit stays off the headline', () => {
-  it('weekly 6% is the headline; the dated 98% credit is named Cloud session credit and ignored for headroom', () => {
+  it('weekly 6% is the headline; the dated 98% credit is named Cloud chat credit and ignored for headroom', () => {
     const thu = NOW + 2 * 24 * HOUR;
     const u: AccountUsage = {
       accountId: 'personal', updatedAt: NOW - 458 * 60_000,
@@ -47,8 +47,8 @@ describe('IDX-780: cloud credit stays off the headline', () => {
       ],
     };
     const [row] = stripAccounts(profiles, { personal: u }, {}, NOW);
-    expect(row!.windows.map((w) => w.label)).toEqual(['This week', 'Cloud session credit', 'Usage credits']);
-    expect(row!.windows[1]).toMatchObject({ role: 'cloud', short: 'Cloud session credit', applies: 'Applies to: cloud sessions only', tooltip: 'iguana necktie' });
+    expect(row!.windows.map((w) => w.label)).toEqual(['This week', 'Cloud chat credit', 'Usage credits']);
+    expect(row!.windows[1]).toMatchObject({ role: 'cloud', short: 'Cloud chat credit', applies: 'Applies to: cloud chats only', tooltip: 'iguana necktie' });
     expect(row!.windows[2]).toMatchObject({ role: 'usage', applies: 'Applies to: any chat past the plan limit' });
     expect(headlineWindow(row!)!.percent).toBe(6);
     expect(headlineWindow(row!)!.short).toBe('Weekly');
@@ -106,7 +106,7 @@ describe('IDX-747: the usage bar', () => {
     expect(within(bar).getByTestId('usage-bar-checked')).toHaveTextContent('Checked 2 min ago');
     expect(within(bar).queryByRole('button', { name: 'Re-check all' })).toBeNull();
   });
-  it('the panel lists every window, Best now, "Not reported by <CLI>", and a failed check says why while the old figure stays (never 0)', async () => {
+  it('the panel lists every window, Best now, "Not reported by <agent>", and a failed check says why while the old figure stays (never 0)', async () => {
     useAccountMeta.setState({
       usage: {
         personal: usage('personal', 93, undefined, { check: { at: NOW - 60_000, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'rate_limited', message: USAGE_SAMPLES.copy.failure.rate_limited! } } }),
@@ -194,7 +194,7 @@ describe('IDX-747: the usage bar', () => {
     expect(screen.queryByTestId('thin-usage-bar')).toBeNull();
     expect(document.body.textContent).not.toMatch(/unavailable/i);
   });
-  it('ticket 925 + 941: a CLI with no plan limit that the app has read is on the bar as "No plan limit from this CLI"; one never read or not installed is not', async () => {
+  it('ticket 925 + 941: an agent with no plan limit that the app has read is on the bar as "No plan limit from this agent"; one never read or not installed is not', async () => {
     useAccountMeta.setState({
       usage: { gemini: { accountId: 'gemini', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: true } } },
       details: { gemini: { plan: 'Google' } as never },

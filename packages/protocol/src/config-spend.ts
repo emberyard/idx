@@ -20,7 +20,7 @@ export const SPEND_ALERTS = {
   paceMinPercent: 10,
   copy: {
     settingsTitle: 'Spend alerts',
-    settingsNote: 'For accounts billed per token (API key). Amounts are the CLI\'s own cost figure, so they lag by one turn. Leave a box empty for the default; 0 turns that alert off.',
+    settingsNote: 'For accounts billed per token (API key). Amounts are the agent\'s own cost figure, so they lag by one reply. Leave a box empty for the default; 0 replies that alert off.',
     day: 'Alert when one day passes',
     month: 'Alert when the month passes',
     chat: 'Alert when one chat passes',

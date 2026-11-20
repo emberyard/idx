@@ -24,7 +24,7 @@ const models = [
 beforeEach(() => usePrefs.setState(sanitizePrefs({})));
 
 describe('new-session preselection: project last → global last → default', () => {
-  it('model: CLI default, then the global last, then the project pick', () => {
+  it('model: agent default, then the global last, then the project pick', () => {
     expect(preferredModel('p1')).toBeNull(); // CLI default
     rememberModel('p2', 'fam-b');
     expect(preferredModel('p1')).toBe('fam-b'); // last used anywhere
@@ -93,7 +93,7 @@ describe('the pickers show the preselected choice as checked', () => {
     await user.click(screen.getByRole('button', { name: 'Mode: Plan only' }));
     expect(screen.getByRole('menuitemcheckbox', { name: /Plan only/ })).toHaveAttribute('aria-checked', 'true');
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: 'CLI: Claude · Work' }));
+    await user.click(screen.getByRole('button', { name: 'Agent: Claude · Work' }));
     expect(screen.getByRole('menuitemcheckbox', { name: /^Work/ })).toHaveAttribute('aria-checked', 'true');
   });
 });

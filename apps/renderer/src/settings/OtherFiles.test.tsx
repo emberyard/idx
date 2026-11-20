@@ -35,7 +35,7 @@ describe('Let Claude read AGENTS.md (IDX-703)', () => {
 });
 
 describe('Quiet files: the question (ticket 623, IDX-643 inline)', () => {
-  it('sits inline in the chat flow (never fixed or absolute); Show change shows the file and the exact change; Allow once sends that answer, then the next CLI is asked', async () => {
+  it('sits inline in the chat flow (never fixed or absolute); Show change shows the file and the exact change; Allow once sends that answer, then the next agent is asked', async () => {
     const { user, client } = renderWithIdx(<OtherFileAskBar projectId="p1" />, { state, client: createFakeHost({ 'otherFiles.decide': () => ({ outcome: 'trusted' }) }) });
     act(() => useOtherFileAsks.getState().offer([ask('claude'), ask('gemini')]));
     const dlg = await screen.findByRole('region', { name: C.askTitle('Claude Code') });

@@ -58,13 +58,13 @@ async function finish(client: Pick<HostClient, 'call'>, accountId: string): Prom
     if (cur.mode === 'logout') {
       patch(accountId, st.state === 'not-signed-in'
         ? { phase: 'signed-out', status: st, endedAt: now, message: 'Signed out.', shown: false }
-        : { phase: 'failed', status: st, endedAt: now, message: `Sign-out did not finish${code}. The CLI still says this account is signed in.` });
+        : { phase: 'failed', status: st, endedAt: now, message: `Sign-out did not finish${code}. The agent still says this account is signed in.` });
     } else if (st.state === 'signed-in') {
       patch(accountId, { phase: 'signed-in', status: st, endedAt: now, shown: false, message: `Signed in as ${st.details?.email ?? st.detail ?? 'this account'}` });
     } else if (st.problem) {
       patch(accountId, { phase: 'failed', status: st, endedAt: now, message: st.detail ?? 'The check could not finish.' });
     } else {
-      patch(accountId, { phase: 'failed', status: st, endedAt: now, message: `The sign-in ended${code} but the CLI still says not signed in. Look at what it printed below, then Retry.` });
+      patch(accountId, { phase: 'failed', status: st, endedAt: now, message: `The sign-in ended${code} but the agent still says not signed in. Look at what it printed below, then Retry.` });
     }
   } catch (e) {
     patch(accountId, { phase: 'failed', endedAt: Date.now(), message: e instanceof Error ? e.message : String(e) });

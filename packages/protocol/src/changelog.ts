@@ -1466,7 +1466,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A small server (a new package) forwards five tools to the background service, which checks the switches and the allow-list. No tool answers a permission request or a question, sends a message or starts a chat.',
     ],
     switches: [
-      'Let CLIs talk to IDX',
+      'Let agents talk to IDX',
     ],
   },
   {
@@ -1959,14 +1959,14 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   },
   {
     version: '0.1.59', date: '2026-10-31',
-    headlines: ['Simpler IDX: one Put away for chats you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections.', 'Rewind can put a project folder back to how it was before any turn, in every CLI, and undo that (Settings > Labs > Turn snapshots).'],
+    headlines: ['Simpler IDX: one Put away for chats you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 9 sections.', 'Rewind can put a project folder back to how it was before any turn, in every CLI, and undo that (Settings > Labs > Reply snapshots).'],
     new: [
       'Autonomous: new chats can start in a mode that runs without asking except for the held list (publishing, spending, secrets, deletes outside the project). It is the default for new installs; existing installs get a one-time offer. Settings > Labs > Answer for me when away makes IDX pick the recommended option of a simple agent question or plan after a wait (3 minutes) while you are away, with a note in the chat you can change.',
       'Settings > Labs > New look (Off): the first step of the new look. New colours (blue for working, finer lines and a Balanced theme between Light and Dark), the Inter and JetBrains Mono fonts that now ship inside the app, and Display size Large on a 4K window. It flips at once, without a restart; Off keeps the look you have today.',
       'Put away a chat from its menu, the chat header or the command bar: until it replies, 1 hour, this evening, tomorrow morning, or a time you pick. It folds into one quiet "N put away" row under its project, with Bring back. A chat that needs you is always listed.',
       'Chats you parked with Done with this, and come-back reminders still in the future, are moved into Put away once. Nothing is deleted.',
       'For the next 7 days, Settings > General and the command bar have "Use the old layout", which brings every old control back with its old setting (Settings > Labs > Simpler IDX turns it on again).',
-      'Settings > Labs > Turn snapshots (Limited to the projects you pick): IDX saves the project folder at the start and end of every turn, for every CLI, in its own data folder (nothing is added to your folder; files over 50 MB and .env files are left out; kept 30 days). Rewind then offers "Restore files to before this turn" in any chat, and the restore can itself be undone. When a second chat starts editing a folder another chat is editing, it says so.',
+      'Settings > Labs > Reply snapshots (Limited to the projects you pick): IDX saves the project folder at the start and end of every turn, for every CLI, in its own data folder (nothing is added to your folder; files over 50 MB and .env files are left out; kept 30 days). Rewind then offers "Restore files to before this turn" in any chat, and the restore can itself be undone. When a second chat starts editing a folder another chat is editing, it says so.',
       'Home: the page a window opens on when no chat is in front (and in the sidebar and ⌘K). It lists what needs you, unread replies and pull requests to look at, what is working, the last chats you touched with what you last asked, old folders holding unsaved work, and the tickets your chats name. Nothing on it moves while your pointer is there. Projects stays one click or ⌘0 away.',
       'The coming iPhone app looks and feels like an iPhone app: a pairing screen with three short steps, a calmer Inbox where only Needs you stands out, and bigger Allow and Deny buttons.',
     ],
@@ -1985,7 +1985,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Settings has 9 sections instead of 15 (General, Chats, Appearance, Accounts & CLIs, Phone, Rules & memory, Trust, Data, About); rarely changed rows are under Advanced. The Chat header and Show usage of each turn switches are gone (the header always shows; usage is on hover).',
       'The clock in the sidebar and Settings > Time are gone: open Where did my time go from Settings > About > Diagnostics or the command bar.',
     ],
-    switches: ['Turn snapshots', 'Simpler IDX', 'New look', 'Answer for me when away'],
+    switches: ['Reply snapshots', 'Simpler IDX', 'New look', 'Answer for me when away'],
   },
   {
     version: '0.1.58', date: '2026-10-31',
@@ -2032,7 +2032,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'Shared context now works with Claude Code in a project that has a CLAUDE.md: Claude ignores AGENTS.md there, so IDX asks "Let Claude read AGENTS.md?", shows the one line it would add at the top of CLAUDE.md, and adds it only when you say so. It is listed in Settings > Files IDX changed with Undo.',
       'Each chat now carries a few facts read from it on your Mac, with no AI and no cost: its ticket, branch, the folders it changed, the CLI and model, any pull request seen, and a line such as "7 files · +210 −40 · PR #123". They show as small chips in the chat header and on the second line of the chat row (Settings > General > Sidebar). In ⌘K, type ticket: or label: and a word to list just the matching chats.',
       'A chat whose title IDX made for you now starts with its ticket, then the title. A name you gave a chat is never touched.',
-      'Settings > Labs: bigger new features will arrive here behind one switch each (Off, Limited or On). Turning one Off works at once, without a restart, and keeps what it made. The first two, Auto-park old chats and Reopen cost hint, come with this version.',
+      'Settings > Labs: bigger new features will arrive here behind one switch each (Off, Limited or On). Turning one Off works at once, without a restart, and keeps what it made. The first two, Auto-archive old chats and Reopen cost hint, come with this version.',
       'Settings > About > Install previous version: goes back to the release before this one. When that version cannot read your current data, IDX first puts back the backup taken just before the update and lists exactly what is lost (chats since then) before you confirm. If the built-in updater cannot do it, it offers the DMG and a guided restore.',
       'The model menu shows each CLI\'s newest models first and puts older ones under More models, so nothing is lost. A chat on an older model still shows it, marked Older. Turn it off in Settings > General > Latest models first.',
       'Cursor chats can use Auto: Cursor\'s Smart Auto, where Cursor itself runs safe steps and asks you about the rest. Antigravity\'s Auto mode is passed through too.',
@@ -2040,7 +2040,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'From that card: Continue, Done with this, or Fresh with hand-off, which opens a new chat in the same project on the same CLI with a hand-off message made from those quotes and where the old transcript is. Nothing is sent until you press Enter.',
       'While you type in New chat, up to 3 chats from the last 14 days that name the same ticket, branch or several of the same words appear under the box. Pick one to send your text there; ignore them to start fresh.',
       'Settings > General: switches for the chat recap (with its idle minutes) and for the New chat suggestions, both on, each with Reset.',
-      'Settings > Labs > Auto-park old chats (Off): folds chats idle for 7 days, or that merged their own pull request, into the parked row on their own. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back, and Undo is one click. Before you first turn it on, it shows what it would park.',
+      'Settings > Labs > Auto-archive old chats (Off): folds chats idle for 7 days, or that merged their own pull request, into the parked row on their own. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back, and Undo is one click. Before you first turn it on, it shows what it would park.',
       'Settings > Labs > Reopen cost hint (Off): on the recap of a big chat idle for over an hour, says how much the CLI would re-read to continue and puts Fresh with hand-off first. A CLI that does not report its size says so.',
       'Where did my time go: a day or week view of your time in chats, the time agents worked, and how long they waited on you, per project, chat, CLI and ticket. Time nobody measured (idle, screen locked, Mac asleep, app closed) is shown as such, never as zero. Open it from the clock in the sidebar footer, the command bar or Settings > Time.',
       'Your time counts only while an app window is in front and you used the keyboard or pointer in the last 3 minutes. It stays on this Mac, records times and ids only, and follows the Record usage switch in Settings > Diagnostics, where the time ledger also has Export (JSON or CSV) and Reset.',
@@ -2054,7 +2054,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A scroll up or down in a chat that curved sideways at the end could go Back. Only a sideways two-finger swipe does now.',
       'Redraw terminal could leave a scrambled screen as it was when the Mac or the program was busy. The program in the terminal now always gets the chance to repaint itself.',
     ],
-    switches: ['Auto-park old chats', 'Reopen cost hint', 'Chats started elsewhere', 'Found folders', 'Chat memory record'],
+    switches: ['Auto-archive old chats', 'Reopen cost hint', 'Chats started elsewhere', 'Found folders', 'Chat memory record'],
   },
   {
     version: '0.1.56', date: '2026-10-31',

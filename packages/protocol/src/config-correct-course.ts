@@ -21,7 +21,7 @@ export const CORRECT_COURSE = {
     label: 'Correct course',
     /** The composer button's hover text starts with this; the per-CLI sentence follows. */
     tooltip: 'Turn what you typed into a short correction and send it the strongest safe way for this agent. Nothing is stopped.',
-    redirectNote: 'To stop the turn and send, use Redirect (⌘↵).',
+    redirectNote: 'To stop the reply and send, use Redirect (⌘↵).',
     /** Why the action is dimmed or absent. */
     noChat: 'Correct course needs a chat that is working.',
     terminalOnly: `Antigravity runs in a terminal only: ${PRODUCT_NAME} never types into it. Correct it in its terminal.`,
@@ -63,9 +63,9 @@ export function correctionPlan(kind: string | undefined): { ok: true; plan: Corr
   }
   const name = MODELS.providerLabel[kind];
   const mode = SEND_MODE[kind as SendingKind];
-  if (mode === 'steer') return { ok: true, plan: { method: 'now', when: `${name} reads it in this turn; a running command or agent moves to the background and keeps running.` } };
-  if (mode === 'native-queue') return { ok: true, plan: { method: 'queue', when: `${name} queues it and runs it when this turn ends (it cannot take one mid-step yet). ${CORRECT_COURSE.copy.redirectNote}` } };
-  return { ok: true, plan: { method: 'queue', when: `${name} cannot take a message mid-turn, so IDX holds it and sends it when the turn ends. ${CORRECT_COURSE.copy.redirectNote}` } };
+  if (mode === 'steer') return { ok: true, plan: { method: 'now', when: `${name} reads it in this reply; a running command or agent moves to the background and keeps running.` } };
+  if (mode === 'native-queue') return { ok: true, plan: { method: 'queue', when: `${name} queues it and runs it when this reply ends (it cannot take one mid-step yet). ${CORRECT_COURSE.copy.redirectNote}` } };
+  return { ok: true, plan: { method: 'queue', when: `${name} cannot take a message midway, so IDX holds it and sends it when the reply ends. ${CORRECT_COURSE.copy.redirectNote}` } };
 }
 
 /**

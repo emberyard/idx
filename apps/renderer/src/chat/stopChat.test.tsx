@@ -100,7 +100,7 @@ describe('ticket 232: sidebar', () => {
     fireEvent.click(within(openMenu('Fix login')).getByRole('menuitem', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: /^Stop/ }));
     const dialog = await screen.findByRole('dialog', { name: CHAT_STOP.copy.confirmTitle });
-    expect(dialog).toHaveAccessibleDescription(/It is working on a turn/);
+    expect(dialog).toHaveAccessibleDescription(/It is working on a reply/);
     await user.click(within(dialog).getByRole('button', { name: CHAT_STOP.copy.confirmKeep }));
     expect(host.calls.some((c) => c.method === 'processes.stop')).toBe(false);
     fireEvent.click(within(openMenu('Fix login')).getByRole('menuitem', { name: 'More' }));

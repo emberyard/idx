@@ -104,7 +104,7 @@ describe('Bypass on the phone screens', () => {
     await waitFor(() => expect(call).toHaveBeenCalledWith('session.setMode', { id: 's1', mode: 'bypass', confirmBypass: true }));
     await waitFor(() => expect(usePhone.getState().sessions.s1?.permissionMode).toBe('bypass'));
     const button = await screen.findByTestId('mode-button');
-    expect(button).toHaveTextContent('Bypass');
+    expect(button).toHaveTextContent('Run without asking');
     expect(button.querySelector('.word-danger')).not.toBeNull();
   });
 
@@ -125,7 +125,7 @@ describe('mode badge', () => {
     const { rerender } = render(<ModeBadge mode="ask" projectId="p1" />);
     expect(screen.queryByTestId('mode-badge')).toBeNull();
     rerender(<ModeBadge mode="bypass" projectId="p1" />);
-    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Bypass');
+    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Run without asking');
     expect(screen.getByTestId('mode-badge')).toHaveClass('tag-danger');
     usePhone.setState({ safety: { ...NO_SAFETY, alwaysBypass: true } });
     rerender(<ModeBadge mode="bypass" projectId="p1" />);

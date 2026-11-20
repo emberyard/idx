@@ -62,7 +62,7 @@ const ROWS: Readonly<Record<ShipActionId, ShipActionRow>> = {
   },
   'revert-file': {
     action: 'Revert file', risk: 'low', riskText: 'Low', asks: 'never', asksText: 'no', confirmationShows: 'toast', undo: 'same',
-    mustNever: 'delete a file the turn did not create; touch files outside the chat\'s folder (`relativeIn`)',
+    mustNever: 'delete a file the reply did not create; touch files outside the chat\'s folder (`relativeIn`)',
   },
   'revert-untracked': {
     action: 'Revert untracked file (Since last commit)', risk: 'medium', riskText: 'Medium', asks: 'always', asksText: 'yes',
@@ -70,7 +70,7 @@ const ROWS: Readonly<Record<ShipActionId, ShipActionRow>> = {
     undo: 'snapshot before (`snapshotBefore \'before-revert\'`) + Undo revert', mustNever: 'delete without the pre-revert snapshot succeeding',
   },
   'undo-turn': {
-    action: 'Undo turn', risk: 'medium', riskText: 'Medium', asks: 'always', asksText: 'yes', confirmationShows: 'per-file plan (existing `SnapshotRestore` preview)',
+    action: 'Undo reply', risk: 'medium', riskText: 'Medium', asks: 'always', asksText: 'yes', confirmationShows: 'per-file plan (existing `SnapshotRestore` preview)',
     undo: '"Undo the undo" (existing)', mustNever: 'run while the chat works (`SNAPSHOTS.copy.working`)',
   },
   'create-branch': {
@@ -102,7 +102,7 @@ const ROWS: Readonly<Record<ShipActionId, ShipActionRow>> = {
   'send-failure': {
     action: 'Send failure to agent', risk: 'low', riskText: 'Low (Medium from the 3rd)', asks: 'from-third', asksText: '3rd+', confirmationShows: 'the report text (fold)',
     undo: 'the message can be withdrawn while queued (existing)',
-    mustNever: 'send without a press; let the agent push during the fix turn without the owner\'s Allow',
+    mustNever: 'send without a press; let the agent push during the fix reply without the owner\'s Allow',
   },
   'send-comments': {
     action: 'Send review comments', risk: 'low', riskText: 'Low', asks: 'never', asksText: 'no', confirmationShows: 'the pending list is the review',
@@ -110,7 +110,7 @@ const ROWS: Readonly<Record<ShipActionId, ShipActionRow>> = {
   },
   // Section 6.5 #2: not an owner action. The agent's own push or PR write, held while a fix from a failed check runs, in every mode including Bypass.
   'agent-push-held': {
-    action: 'Agent push or pull request write during a fix turn', risk: 'high', riskText: 'High (held in every mode, including Bypass)', asks: 'always', asksText: 'yes',
+    action: 'Agent push or pull request write during a fix reply', risk: 'high', riskText: 'High (held in every mode, including Run without asking)', asks: 'always', asksText: 'yes',
     confirmationShows: 'the command, with the reason "You asked to review fixes before they are pushed"',
     undo: 'the Allow on the card still works', mustNever: 'run unasked while the flag is set',
   },
@@ -222,7 +222,7 @@ export interface SecretPattern { id: string; label: string; /** RegExp source. F
 /** Numbers the word builders need; `REVIEW` re-exports them where lanes read them. */
 const LIMITS = { maxQuotedLines: 6, bodyTurnsMax: 8, prWhatMax: 8, prFilesMax: 30, subjectMax: 72, errorChars: 300 } as const;
 const AGENT_NOTE = {
-  head: 'Note from IDX: since your last turn the owner reverted some of your changes.',
+  head: 'Note from IDX: since your last reply the owner reverted some of your changes.',
   tail: 'Re-read these files before editing them again.',
 } as const;
 
@@ -369,7 +369,7 @@ export const REVIEW = {
       notCommitted: (n: number): string => `${n} ${n === 1 ? 'file' : 'files'} not committed`,
       committedMark: (sha: string): string => `Committed ${sha}`,
       undone: (n: number): string => `Undone · ${n} ${n === 1 ? 'file' : 'files'} put back`,
-      unknownEdits: 'This CLI did not report file edits',
+      unknownEdits: 'This agent did not report file edits',
       showUncommitted: 'Show uncommitted changes',
       uncommitted: (branch: string): string => `Uncommitted on ${branch}`,
       committed: (sha: string, branch: string): string => `Committed ${sha} on ${branch}`,
@@ -406,11 +406,11 @@ export const REVIEW = {
       letAgentPush: 'Let the agent push',
     },
     // ---- 3. the Changes view ----
-    scope: { turn: 'This turn', commit: 'Since last commit', chat: 'Whole chat' },
-    scopeLatestTurn: 'Latest turn',
-    scopeTurnPick: (n: number, files: number): string => `Turn ${n} · ${files} ${files === 1 ? 'file' : 'files'}`,
-    scopeDisabled: { notGit: 'Not a git repository', snapshotsOff: 'Turn snapshots are off for this project', tooOld: 'The start of this chat is older than 30 days of snapshots' },
-    chatReadOnly: 'Read only: revert in This turn or Since last commit',
+    scope: { turn: 'This reply', commit: 'Since last commit', chat: 'Whole chat' },
+    scopeLatestTurn: 'Latest reply',
+    scopeTurnPick: (n: number, files: number): string => `Reply ${n} · ${files} ${files === 1 ? 'file' : 'files'}`,
+    scopeDisabled: { notGit: 'Not a git repository', snapshotsOff: 'Snapshots are off for this project', tooOld: 'The start of this chat is older than 30 days of snapshots' },
+    chatReadOnly: 'Read only: revert in This reply or Since last commit',
     notFromChat: 'Not from this chat',
     notReviewed: (n: number): string => `Not reviewed (${n} ${n === 1 ? 'change' : 'changes'})`,
     untracked: 'Untracked',
@@ -427,11 +427,11 @@ export const REVIEW = {
     undoRevert: 'Undo revert',
     needWhitespace: 'Show whitespace to revert',
     /** The card above lists files but there is no per-turn copy to compare with (the files were read from the folder, not reported by the tool): say so, and where they can be seen. */
-    turnNotSaved: 'No line-by-line view of this turn',
+    turnNotSaved: 'No line-by-line view of this reply',
     /** Review opened on "Since last commit" because this turn has no copy to compare with. */
-    turnFellBack: 'No line-by-line view of this turn. Showing the changes since the last commit.',
-    turnNotSavedWhy: 'This turn did not report its edits one by one, so there is no copy to compare with. The files it changed are in Since last commit and Whole chat.',
-    revertRefused: 'Changed since this turn. Revert it in Since last commit, or by hand.',
+    turnFellBack: 'No line-by-line view of this reply. Showing the changes since the last commit.',
+    turnNotSavedWhy: 'This reply did not report its edits one by one, so there is no copy to compare with. The files it changed are in Since last commit and Whole chat.',
+    revertRefused: 'Changed since this reply. Revert it in Since last commit, or by hand.',
     /** IDX-1166 lane B: the other reasons a revert writes nothing. */
     revertErrors: {
       stale: 'The changes were updated since you looked at them. Reload them and try again.',
@@ -456,11 +456,11 @@ export const REVIEW = {
     showAllLines: (n: number): string => `Show all ${n.toLocaleString('en-US')} lines`,
     generatedRow: (add: number, del: number): string => `Generated · +${add.toLocaleString('en-US')} −${del.toLocaleString('en-US')} · Show`,
     emptyChat: 'No changes in this chat yet',
-    emptyTurn: 'Nothing changed in this turn',
+    emptyTurn: 'Nothing changed in this reply',
     nothingToCommit: 'Nothing to commit',
     upToDate: (branch: string): string => `Up to date with origin/${branch}`,
     commitsNotPushed: (n: number): string => `${n} ${n === 1 ? 'commit' : 'commits'} not pushed`,
-    turnRunning: 'Turn running: changes so far',
+    turnRunning: 'Reply running: changes so far',
     // ---- 4. line comments ----
     commentPlaceholder: 'Comment for the agent',
     commentAdd: 'Add',
@@ -487,7 +487,7 @@ export const REVIEW = {
     // ---- 4.4 the note after a revert or undo ----
     agentNote: {
       head: AGENT_NOTE.head,
-      file: (path: string, turn: number): string => `${path}: whole file put back to before turn ${turn}.`,
+      file: (path: string, turn: number): string => `${path}: whole file put back to before reply ${turn}.`,
       hunk: (path: string, change: number, of: number, from: number, to: number): string => `${path}: change ${change} of ${of} put back (lines ${from}-${to}).`,
       /** IDX-1166 lane B: the same two sentences for a revert in "Since last commit" (the file went back to the last commit, not to before a turn). */
       commitFile: (path: string): string => `${path}: whole file put back to the last commit.`,
@@ -627,9 +627,9 @@ export const SHIP_UI = {
   undoCommitFailed: 'Could not undo the commit',
   prOpened: (n: number): string => `Opened PR #${n}`,
   keyTitleHint: 'Start the title with the ticket key',
-  undoHead: 'Undo this turn?',
-  undoWhat: 'Puts the files this turn changed back to how they were before it.',
-  undoNone: 'Nothing in this turn can be put back',
+  undoHead: 'Undo this reply?',
+  undoWhat: 'Puts the files this reply changed back to how they were before it.',
+  undoNone: 'Nothing in this reply can be put back',
   rerunHead: 'Re-run the failed checks?',
   sendFixHead: 'Send the failure to the agent?',
   sendFixWhat: 'The agent gets the failed checks and the end of their logs. It will not push.',

@@ -86,7 +86,7 @@ export const TRY_N_WAYS = {
     portLine: (p: number) => `Port ${p}`,
     portAsk: (p: number) => `If you start a dev server, use port ${p} (other agents are using nearby ports).`,
     installFailed: 'The install command failed in this copy. The agent still ran.',
-    keepNote: 'The other runs were put away. Their chats stay in Archive; use Discard copy on each to free its folder.',
+    keepNote: 'The other runs were archived. Their chats stay in Archive; use Discard copy on each to free its folder.',
     discardNote: 'Unsaved work in the copy was saved to its branch first.',
     cannotDiscardWorking: 'Stop this run first.',
     cannotDiscardKept: 'The kept run is yours to continue; remove it from the terminal when you are done.',

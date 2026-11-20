@@ -143,7 +143,7 @@ export const DEPRECATIONS: readonly Deprecation[] = [];
  * older value is still a failure. Each `key` is a `CompatProblem.key`.
  */
 export const ADDITIVE_OUTPUT_UNIONS: readonly { key: string; note: string }[] = [
-  { key: 'event:session.event.payload.event', note: 'Next-step chips add a next_steps session event. An older phone skips that one event.' },
+  { key: 'event:session.event.payload.event', note: 'Next-step chips add a next_steps chat event. An older phone skips that one event.' },
   { key: 'session.messages.result.messages[].parts[]', note: 'IDX-1166 adds review_comments and agent_note message parts. An older phone skips the part and still shows the message text.' },
 ];
 

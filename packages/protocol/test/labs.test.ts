@@ -51,8 +51,8 @@ describe('Labs (IDX-708)', () => {
   });
 
   it('the release notes name the switch', () => {
-    const e: ChangelogEntry = { version: '9.9.9', date: '2026-10-31', headlines: ['Auto-park.'], new: ['A thing.'], switches: ['Auto-park'] };
-    expect(renderReleaseNotes(e)).toContain(`\n${switchLine(['Auto-park'])}\n`);
+    const e: ChangelogEntry = { version: '9.9.9', date: '2026-10-31', headlines: ['Auto-archive.'], new: ['A thing.'], switches: ['Auto-archive'] };
+    expect(renderReleaseNotes(e)).toContain(`\n${switchLine(['Auto-archive'])}\n`);
     expect(switchLine(['A', 'B'])).toBe('Switch: Settings ▸ Labs ▸ A, B');
     expect(changelogProblems([{ ...e, switches: [' x'] }])).toEqual(['entry 9.9.9: a switch name is empty or has stray spaces']);
     const { switches: _s, ...plain } = e;

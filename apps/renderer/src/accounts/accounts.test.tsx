@@ -35,24 +35,24 @@ describe('ticket 68: a metered account is never picked on its own', () => {
     const { user, store } = renderWithIdx(<ProfilePicker />, {
       client, state: { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, work, bedrock], draft: { model: null, mode: 'ask', profileId: 'personal' } },
     });
-    await user.click(screen.getByRole('button', { name: 'CLI: Claude · Personal' }));
+    await user.click(screen.getByRole('button', { name: 'Agent: Claude · Personal' }));
     expect(screen.getByRole('menuitemcheckbox', { name: /AWS/ })).toHaveTextContent(ACCOUNTS.copy.meteredBadge);
     await user.click(screen.getByRole('menuitemcheckbox', { name: /AWS/ }));
     const dialog = await screen.findByRole('dialog', { name: ACCOUNTS.copy.meteredTitle('AWS') });
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(store.getState().draft.profileId).toBe('personal');
     expect(client.calls.some((c) => c.method === 'account.consent')).toBe(false);
-    await user.click(screen.getByRole('button', { name: 'CLI: Claude · Personal' }));
+    await user.click(screen.getByRole('button', { name: 'Agent: Claude · Personal' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /AWS/ }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: ACCOUNTS.copy.meteredConfirm }));
     expect(client.calls).toContainEqual({ method: 'account.consent', params: { id: 'aws', projectId: PROJECT } });
     await waitFor(() => expect(store.getState().draft.profileId).toBe('aws'));
-    expect(screen.getByRole('button', { name: 'CLI: Claude · AWS' })).toHaveAttribute('data-metered', 'true');
+    expect(screen.getByRole('button', { name: 'Agent: Claude · AWS' })).toHaveAttribute('data-metered', 'true');
   });
 
   it('on Home (no project) the confirm rides on the quick chat (meteredConsent) instead of a stored consent', async () => {
     const { user, store } = renderWithIdx(<ProfilePicker />, { state: { activeProjectId: null, profiles: [personal, bedrock], draft: { model: null, mode: 'ask', profileId: 'personal' } } });
-    await user.click(screen.getByRole('button', { name: 'CLI: Claude · Personal' }));
+    await user.click(screen.getByRole('button', { name: 'Agent: Claude · Personal' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /AWS/ }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: ACCOUNTS.copy.meteredConfirm }));
     await waitFor(() => expect(store.getState().draft).toMatchObject({ profileId: 'aws', consentFor: 'aws' }));
@@ -86,7 +86,7 @@ describe('ticket 68: account on Home and on a usage limit', () => {
     await waitFor(() => expect(store.getState().terminals[PROJECT]?.at(-1)?.launch).toEqual({ type: 'account-login', accountId: 'work' }));
   });
 
-  it('a usage limit offers "Continue with another account…" (same CLI only); picking one calls session.setAccount', async () => {
+  it('a usage limit offers "Continue with another account…" (same agent only); picking one calls session.setAccount', async () => {
     const s = makeSession({ id: 's1', profileId: 'personal', projectId: PROJECT });
     const gem = makeProfile({ id: 'g', label: 'G', provider: 'gemini', kind: 'gemini-api-key', metered: true });
     const client = createFakeHost({ 'session.setAccount': (p) => ({ ...s, profileId: p.profileId }) });

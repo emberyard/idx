@@ -27,7 +27,7 @@ describe('IDX-751 changelog fragments', () => {
     ])[1]?.fixed).toBeUndefined();
   });
 
-  it('keeps at most the headline cap and turns the rest into New lines', () => {
+  it('keeps at most the headline cap and replies the rest into New lines', () => {
     expect(CHANGELOG_LIMITS.maxHeadlines).toBe(2);
     const folded = foldNextEntry(entry(), [
       { key: 'IDX-9', fragment: { headline: 'Ninth', new: ['nine'] } },

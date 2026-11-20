@@ -21,14 +21,14 @@ const chatState = (mode: PermissionMode = 'ask') => ({
   draft: { model: null, mode, profileId: 'personal' },
 });
 
-describe('Always use Bypass (IDX-26)', () => {
-  it('is off by default and only a literal true turns it on', () => {
+describe('Always use Run without asking (IDX-26)', () => {
+  it('is off by default and only a literal true replies it on', () => {
     expect(DEFAULT_PREFS.alwaysBypass).toBe(false);
     expect(sanitizePrefs({ alwaysBypass: 'yes' }).alwaysBypass).toBe(false);
     expect(sanitizePrefs({ alwaysBypass: true }).alwaysBypass).toBe(true);
   });
 
-  it('default resolution: off = project memory → last used → Settings default; on = Bypass, memory ignored and not written', () => {
+  it('default resolution: off = project memory → last used → Settings default; on = Run without asking, memory ignored and not written', () => {
     usePrefs.getState().update({ defaultMode: 'plan', modeByProject: { p1: 'accept-edits' }, lastMode: 'auto' });
     expect(modeForProject('p1')).toBe('accept-edits');
     expect(modeForProject('p2')).toBe('auto');
@@ -42,7 +42,7 @@ describe('Always use Bypass (IDX-26)', () => {
     expect(modeForProject('p1')).toBe('accept-edits'); // switching it off returns to the memory from before
   });
 
-  it('every new session starts in Bypass: ⌘T after switching one session to Ask, New chat, opening a project, Home', async () => {
+  it('every new session starts in Run without asking: ⌘T after switching one session to Ask, New chat, opening a project, Home', async () => {
     usePrefs.getState().update({ alwaysBypass: true, modeByProject: { p1: 'plan' } });
     const client = createFakeHost({
       'session.create': (p) => makeSession({ id: 's2', projectId: p.projectId, permissionMode: p.permissionMode }),
@@ -68,15 +68,15 @@ describe('Always use Bypass (IDX-26)', () => {
     actions.dispose();
   });
 
-  it('the composer chip skips the Bypass confirm and stays red; it still switches a single session', async () => {
+  it('the composer chip skips the Run without asking confirm and stays red; it still switches a single session', async () => {
     usePrefs.getState().update({ alwaysBypass: true });
     const { user, client, store } = renderWithIdx(<ModePicker />, { state: chatState('ask') });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /Bypass/ }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /Run without asking/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'bypass' } });
     store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, permissionMode: 'bypass' } } }));
-    const chip = await screen.findByRole('button', { name: 'Mode: Bypass' });
+    const chip = await screen.findByRole('button', { name: 'Mode: Run without asking' });
     expect(chip).toHaveClass('text-danger-text');
   });
 
@@ -88,15 +88,15 @@ describe('Always use Bypass (IDX-26)', () => {
     const group = screen.getByRole('tablist', { name: 'Trust level' });
     expect(within(group).getByRole('tab', { name: 'Ask first' })).toHaveAttribute('aria-selected', 'true');
 
-    await user.click(within(group).getByRole('tab', { name: 'Bypass' }));
-    const sheet = screen.getByRole('dialog', { name: /Turn on Bypass for every project\?/ });
+    await user.click(within(group).getByRole('tab', { name: 'Run without asking' }));
+    const sheet = screen.getByRole('dialog', { name: /Turn on Run without asking for every project\?/ });
     expect(sheet).toHaveTextContent('without asking');
     expect(sheet).toHaveTextContent('folders you trust');
     expect(within(sheet).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await user.click(within(sheet).getByRole('button', { name: 'Cancel' }));
     expect(usePrefs.getState().alwaysBypass).toBe(false);
 
-    await user.click(within(group).getByRole('tab', { name: 'Bypass' }));
+    await user.click(within(group).getByRole('tab', { name: 'Run without asking' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: DANGER_DIALOGS.bypass.confirm }));
     expect(usePrefs.getState()).toMatchObject({ alwaysBypass: true, alwaysBypassIntroduced: true });
     expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}')).not.toHaveProperty('alwaysBypass'); // ticket 412: the host holds it, not localStorage
@@ -105,21 +105,21 @@ describe('Always use Bypass (IDX-26)', () => {
 
     await user.click(within(group).getByRole('tab', { name: 'Accept edits' }));
     expect(usePrefs.getState()).toMatchObject({ alwaysBypass: false, defaultMode: 'accept-edits' });
-    await user.click(within(group).getByRole('tab', { name: 'Bypass' }));
+    await user.click(within(group).getByRole('tab', { name: 'Run without asking' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(usePrefs.getState().alwaysBypass).toBe(true);
   });
 
-  it('with it on, the Bypass tab stays selected and there is no second mode dropdown', async () => {
+  it('with it on, the Run without asking tab stays selected and there is no second mode dropdown', async () => {
     usePrefs.getState().update({ alwaysBypass: true, defaultMode: 'ask' });
     renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'permissions' } });
     expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Bypass' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Run without asking' })).toHaveAttribute('aria-selected', 'true');
   });
 });
 
 describe('Trust levels (ticket 169)', () => {
-  it('map to the CLI modes and a fresh install is Balanced', () => {
+  it('map to the agent modes and a fresh install is Balanced', () => {
     expect(DEFAULT_PREFS.defaultMode).toBe('accept-edits');
     expect(trustLevelMode('careful')).toBe('ask');
     expect(trustLevelMode('balanced')).toBe('accept-edits');
@@ -141,7 +141,7 @@ describe('Trust levels (ticket 169)', () => {
     expect(modeForProject('p1')).toBe('bypass');
   });
 
-  it('a project set to Full access needs no further Bypass confirm; junk trust values are dropped', () => {
+  it('a project set to Full access needs no further Run without asking confirm; junk trust values are dropped', () => {
     setProjectTrust('p1', 'full');
     expect(bypassConfirmed('p1')).toBe(true);
     expect(sanitizePrefs({ trustByProject: { a: 'full', b: 'root', c: 5 } }).trustByProject).toEqual({ a: 'full' });
@@ -158,7 +158,7 @@ describe('Trust levels (ticket 169)', () => {
     expect(modeForProject('p1')).toBe('plan');
   });
 
-  it('setGlobalTrust: Full is Always use Bypass; the other two set the default mode', () => {
+  it('setGlobalTrust: Full is Always use Run without asking; the other two set the default mode', () => {
     setGlobalTrust('full');
     expect(globalTrust()).toBe('full');
     setGlobalTrust('careful');

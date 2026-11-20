@@ -17,7 +17,7 @@ const homeHelp = (k: string): string => { const h = SETTING_HOMES[k]; return h?.
 const changeLabel = (c: CliBridgeChange): string => c.what ?? `${c.key}: ${String(c.from)} → ${String(c.to)}`;
 
 /**
- * Tickets 831, 932 and 1165: Settings ▸ Connections ▸ "Let CLIs talk to the app". The master switch is the Labs switch (Off by default); under it one
+ * Tickets 831, 932 and 1165: Settings ▸ Connections ▸ "Let agents talk to the app". The master switch is the Labs switch (Off by default); under it one
  * switch per key (Project memory, then Read, Chat titles, Change settings, Run chats, Act for me), the exact command to copy and the tools per group
  * (folded), then every change a CLI made, with Undo where it can be undone. The host enforces all of it; this only shows and flips it. The heading ⋯ holds
  * "Reset switches…", which asks first and names what changes (it takes the app back to Read only).

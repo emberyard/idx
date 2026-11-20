@@ -4,7 +4,7 @@ import { buildChatActions, type ChatActionOps, type ChatFacts, chatMenuEntries }
 
 const facts = (over: Partial<ChatFacts> = {}): ChatFacts => ({
   sessionId: 's1', cli: 'claude', started: true, live: true, pinned: false, working: false, inFront: true, inViewWindow: false, poppedViewId: null,
-  chatTerm: false, toggle: { state: 'offered', hint: 'The claude CLI in a terminal' }, hasMessages: true, lastPromptId: 'u1', hasAnswer: true, hasShellBlock: true, hasResume: true, flagged: false, turn: 'idle', turnCause: 'nothing', ...over,
+  chatTerm: false, toggle: { state: 'offered', hint: 'The claude agent in a terminal' }, hasMessages: true, lastPromptId: 'u1', hasAnswer: true, hasShellBlock: true, hasResume: true, flagged: false, turn: 'idle', turnCause: 'nothing', ...over,
 });
 const ops = (): ChatActionOps => ({
   rename: vi.fn(), pin: vi.fn(), fork: vi.fn(), retry: vi.fn(), rewind: vi.fn(), stop: vi.fn(), archive: vi.fn(), popOut: vi.fn(), dockBack: vi.fn(), goToWindow: vi.fn(),
@@ -38,7 +38,7 @@ describe('chat actions builder (ticket 529)', () => {
     expect(get('sidebar', facts({ inFront: false }))('fork')?.keys).toBeUndefined();
     expect(get('sidebar', facts())('fork')?.keys).toBe(keysFor('session.fork'));
   });
-  it('Fork is dimmed with the reason, never removed: other CLIs, and a chat with nothing said', () => {
+  it('Fork is dimmed with the reason, never removed: other agents, and a chat with nothing said', () => {
     expect(get('palette', facts({ cli: 'gemini' }))('fork')).toMatchObject({ disabled: true, reason: expect.stringContaining('Gemini') });
     expect(get('palette', facts({ started: false }))('fork')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.nothingToFork });
     expect(get('palette', facts({ cli: null }))('fork')).toMatchObject({ disabled: true, reason: CLI_FEATURES.unavailable });
@@ -90,10 +90,10 @@ describe('chat actions builder (ticket 529)', () => {
     expect(none('showTerminal')).toBeUndefined();
     expect(none('showChat')).toBeUndefined();
   });
-  it('Put away replaces Come back, Done with this and Snooze; Until it replies is the plain click', () => {
+  it('Archive replaces Come back, Done with this and Snooze; Until it replies is the plain click', () => {
     const o = ops();
     const a = get('sidebar', facts(), o)('putAway')!;
-    expect(a.label).toBe('Put away');
+    expect(a.label).toBe('Archive');
     for (const id of ['comeBack', 'clearComeBack', 'markHandled', 'park', 'unpark', 'snoozeChat', 'wakeChat'] as const) expect(get('sidebar', facts(), o)(id)).toBeUndefined();
     expect(a.submenu?.map((e) => (e.kind === 'item' ? e.label : ''))[0]).toBe(PUT_AWAY.copy.untilReply);
     a.run();
@@ -106,7 +106,7 @@ describe('chat actions builder (ticket 529)', () => {
     away('bringBack')?.run();
     expect(o.bringBack).toHaveBeenCalledOnce();
   });
-  it('Put away is dimmed while the chat waits on you, and it is not in the menu bar', () => {
+  it('Archive is dimmed while the chat waits on you, and it is not in the menu bar', () => {
     const waiting = get('palette', facts({ turn: 'you', turnCause: 'approval' }));
     expect(waiting('putAway')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.answerFirst });
     expect(waiting('markHandled')).toBeUndefined();

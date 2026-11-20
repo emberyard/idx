@@ -35,7 +35,7 @@ export interface SharedTarget {
 
 export const SHARED_INSTRUCTIONS = {
   section: 'Shared instructions',
-  intro: `Claude Code reads your CLAUDE.md. The other CLIs do not. ${PRODUCT_NAME} can point each of them at the same file, so you keep one set of instructions and edit it in one place. Your CLAUDE.md is only read and never changed. Nothing is written until you press Apply for a CLI, after you have seen the exact lines.`,
+  intro: `Claude Code reads your CLAUDE.md. The other agents do not. ${PRODUCT_NAME} can point each of them at the same file, so you keep one set of instructions and edit it in one place. Your CLAUDE.md is only read and never changed. Nothing is written until you press Apply for an agent, after you have seen the exact lines.`,
   /** The block added inside a file that is the person's own. Removal looks for these two lines only. */
   markers: { begin: '<!-- idx-shared-instructions:begin -->', end: '<!-- idx-shared-instructions:end -->' },
   /** The line a rule file created by IDX carries, so IDX can tell it from one the person wrote. */
@@ -102,10 +102,10 @@ export const SHARED_INSTRUCTIONS = {
     projectLabel: 'Project',
     noProjects: 'Add a project to set up its instructions.',
     sourceLabel: 'Source',
-    sourceNone: (where: string): string => `No CLAUDE.md found ${where}. Create one and the other CLIs can follow it.`,
+    sourceNone: (where: string): string => `No CLAUDE.md found ${where}. Create one and the other agents can follow it.`,
     sourceLine: (path: string, tokens: number): string => `${path} · about ${tokens} tokens · only read, never changed`,
     sourceBlocked: (reason: string): string => `The source cannot be used: ${reason}`,
-    secretWarn: (kinds: string): string => `The source looks like it contains ${kinds}. Every CLI would read it, so nothing is written until that is removed.`,
+    secretWarn: (kinds: string): string => `The source looks like it contains ${kinds}. Every agent would read it, so nothing is written until that is removed.`,
     previewButton: 'Preview and apply',
     reviewButton: 'Preview',
     updateButton: 'Preview and update',
@@ -127,12 +127,12 @@ export const SHARED_INSTRUCTIONS = {
     listedIn: `Every change is listed in Settings > Files ${PRODUCT_NAME} changed, with Undo.`,
     changeMark: (cli: string, project: string | null): string => `${cli}: read your CLAUDE.md${project ? ` in ${project}` : ' for every project'}`,
     later: 'Not in this version: Claude’s saved memory, .claude/rules, skills and MCP servers.',
-    pickHint: 'Choose a project to see its CLIs.',
+    pickHint: 'Choose a project to see its agents.',
   },
   /** What the import line says for each CLI's block (the path is relative to the file that holds it, or absolute for the user scope). */
   importLine: (path: string): string => `@${path}`,
   blockLines: {
     heading: '## Shared instructions',
-    intro: (product: string): string => `Added by ${product} from its Settings. It points at your own instructions file so every CLI reads the same text. Edit that file, not this block. Remove it from Settings (Undo), or delete the lines between the two markers.`,
+    intro: (product: string): string => `Added by ${product} from its Settings. It points at your own instructions file so every agent reads the same text. Edit that file, not this block. Remove it from Settings (Undo), or delete the lines between the two markers.`,
   },
 } as const;

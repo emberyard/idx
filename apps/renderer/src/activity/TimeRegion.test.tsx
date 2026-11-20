@@ -54,7 +54,7 @@ describe('Where did my time go (ticket 732)', () => {
     // groups: by CLI and by ticket
     const { user } = view;
     await user.click((await screen.findAllByRole('button', { name: 'Details' }))[0]!);
-    await user.click(screen.getByRole('button', { name: /By CLI/ }));
+    await user.click(screen.getByRole('button', { name: /By agent/ }));
     await user.click(screen.getByRole('button', { name: /By ticket/ }));
     const clis = document.querySelector('[data-time-group=clis]') as HTMLElement;
     expect(within(clis).getByText('gemini')).toBeInTheDocument();

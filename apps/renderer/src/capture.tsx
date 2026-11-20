@@ -88,7 +88,7 @@ function history(n: number) {
     out.push(makeMessage({ id: `a${i}`, sessionId: 's1', role: 'assistant', parts, ts: now - (n - i) * UNITS.minuteMs + UNITS.minuteMs / LONG_CHAT.railMinPrompts }));
   }
   if (scene === 'queued') {
-    out.push(makeMessage({ id: 'q1', sessionId: 's1', role: 'user', parts: [textPart('Send this after the current turn.')], ts: now + UNITS.secondMs, queued: true }));
+    out.push(makeMessage({ id: 'q1', sessionId: 's1', role: 'user', parts: [textPart('Send this after the current reply.')], ts: now + UNITS.secondMs, queued: true }));
   }
   return out;
 }

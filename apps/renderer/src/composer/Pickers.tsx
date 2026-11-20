@@ -295,9 +295,9 @@ export function ModePicker() {
   const extra = PERMISSION_MODES.filter((m) => (MODE_MENU.extra as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow);
   return (
     <>
-      <DropdownMenu label="Permissions · this session" side="top"
+      <DropdownMenu label="Permissions · this chat" side="top"
         entries={[
-          { kind: 'label', id: 'perm-title', label: 'Permissions · this session' },
+          { kind: 'label', id: 'perm-title', label: 'Permissions · this chat' },
           ...PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow),
           ...(extra.length > 0 ? [{ kind: 'item', id: 'more-modes', label: MODE_MENU.more, submenu: extra, onSelect: () => undefined } as MenuEntry] : []),
           // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
@@ -344,7 +344,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
   const metaDetails = useAccountMeta((s) => s.details);
   const plan = current ? planOf(metaDetails[current.id]) : undefined;
   // The account name rides along only when this CLI has a second account to tell it from.
-  const label = current || locked ? CLI_CHIP.label(cliName, current && sameCli.length > 1 ? current.label : undefined) : 'No CLI';
+  const label = current || locked ? CLI_CHIP.label(cliName, current && sameCli.length > 1 ? current.label : undefined) : 'No agent';
   const choose = (p: Profile) => {
     if (isMetered(p) && !consentedIn(p, projectId) && consentFor !== p.id) { setConfirming(p); return; }
     actions.setDraftProfile(p.id);

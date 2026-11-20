@@ -12,7 +12,7 @@ import { buildModelMenu, cursorAutoTarget } from './models';
 // ticket 710: these cases check the flat list (Settings > Latest models first: Off); the Latest / More split is latestModels.test.tsx.
 beforeEach(() => usePrefs.getState().update({ latestModelsFirst: false }));
 
-/** IDX-470: one name, "Auto", for "the CLI picks the model", on every CLI, draft and started; Cursor's menu in two groups. */
+/** IDX-470: one name, "Auto", for "the agent picks the model", on every CLI, draft and started; Cursor's menu in two groups. */
 const B = MODELS.gemini.brands[0]![0];
 const CLAUDE = [{ value: 'default', displayName: 'Default (recommended)', resolvedModel: 'fam-a-5-5', isDefault: true }, { value: 'fam-a', displayName: 'Fam A 5.5', resolvedModel: 'fam-a-5-5' }];
 const GEMINI = [{ value: MODELS.autoAlias, displayName: 'Auto' }, { value: `${B}-3.8-flash`, displayName: `${B}-3.8-flash` }];
@@ -92,7 +92,7 @@ describe('IDX-470: Cursor model menu, two groups', () => {
     expect(items.filter((t) => t.includes(CURSOR_CLI.copy.meteredBadge))).toHaveLength(0);
     expect(buildModelMenu(CURSOR as never, 'cursor').autoTarget).toBe('composer-2.5');
   });
-  it('a model the CLI gives a name for keeps that name; its id stays in the second line', () => {
+  it('a model the agent gives a name for keeps that name; its id stays in the second line', () => {
     const menu = buildModelMenu([{ value: 'composer-2.5', displayName: 'Composer 2.5', description: CURSOR_CLI.copy.includedBadge }], 'cursor');
     expect(menu.rows[0]).toMatchObject({ label: 'Composer 2.5', billing: 'included', description: `\`composer-2.5\` · ${MODELS.noCliDescription(MODELS.providerLabel.cursor)}`, unsourced: true });
   });
@@ -101,7 +101,7 @@ describe('IDX-470: Cursor model menu, two groups', () => {
   });
 });
 
-describe('IDX-470: mode copy per CLI', () => {
+describe('IDX-470: mode copy per agent', () => {
   const claudeAuto = PERMISSION_MODES.find((m) => m.id === 'auto')!.description;
   it("Claude's classifier line stays on Claude and is not on Grok or Cursor", () => {
     expect(permissionModeDescription('auto', 'claude')).toBe(claudeAuto);
@@ -109,7 +109,7 @@ describe('IDX-470: mode copy per CLI', () => {
     expect(permissionModeDescription('auto', 'grok')).toBe(GROK_CLI.modeCopy.auto);
     for (const id of ['ask', 'accept-edits', 'plan', 'bypass'] as const) expect(permissionModeDescription(id, 'cursor')).toBe(CURSOR_CLI.modeCopy[id]);
   });
-  it('Cursor Accept edits and Bypass, and Grok Accept edits, say the product does it', () => {
+  it('Cursor Accept edits and Run without asking, and Grok Accept edits, say the product does it', () => {
     expect(permissionModeDescription('accept-edits', 'cursor')).toMatch(/^Done by /);
     expect(permissionModeDescription('bypass', 'cursor')).toMatch(/^Runs everything without asking/);
     expect(permissionModeDescription('accept-edits', 'grok')).toMatch(/^Done by /);
@@ -127,10 +127,10 @@ describe('IDX-470: mode copy per CLI', () => {
     expect(auto).toHaveTextContent(GROK_CLI.modeCopy.auto!);
     expect(auto).not.toHaveTextContent(/classifier/i);
   });
-  it('the Cursor mode menu says IDX handles Accept edits and Bypass', async () => {
+  it('the Cursor mode menu says IDX handles Accept edits and Run without asking', async () => {
     const { user } = render('cursor', 'draft');
     await user.click(await screen.findByRole('button', { name: /Mode: Ask first/ }));
     expect(screen.getByRole('menuitemcheckbox', { name: /^Accept edits/ })).toHaveTextContent(CURSOR_CLI.modeCopy['accept-edits']!);
-    expect(screen.getByRole('menuitemcheckbox', { name: /^Bypass/ })).toHaveTextContent(CURSOR_CLI.modeCopy.bypass!);
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Run without asking/ })).toHaveTextContent(CURSOR_CLI.modeCopy.bypass!);
   });
 });

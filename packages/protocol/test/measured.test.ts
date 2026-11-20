@@ -7,7 +7,7 @@ const usage = (o: Partial<Extract<Part, { type: 'usage' }>> = {}): Part => ({ ty
 const sys = (...parts: Part[]) => ({ role: 'system', parts });
 
 describe('IDX-662 measured figures', () => {
-  it('a turn: IDX clock time, steps from worked, tokens and cost only where reported', () => {
+  it('a reply: IDX clock time, steps from worked, tokens and cost only where reported', () => {
     expect(turnMeasure(sys({ type: 'worked', durationMs: 833_000, toolCount: 48 }, usage({ costUsd: 0.42, cliDurationMs: 830_000 })))).toEqual({ ms: 833_000, steps: 48, outTokens: 12_400, costUsd: 0.42, cliMs: 830_000 });
     // IDX-755: when the CLI's duration and IDX wall time disagree, the worked part is the one clock.
     expect(turnMeasure(sys({ type: 'worked', durationMs: 360_000, toolCount: 2 }, usage({ durationMs: 277_000 })))?.ms).toBe(360_000);
@@ -17,37 +17,37 @@ describe('IDX-662 measured figures', () => {
     expect(turnMeasure({ role: 'user', parts: [{ type: 'text', text: 'hi' }] })).toBeNull();
   });
   it('figures leave out what was not reported, never 0 or "not measured"', () => {
-    expect(measureFigures({ ms: 833_000, steps: 48, outTokens: 12_400, costUsd: 0.42 })).toBe('13m 53s, 48 steps, 12.4k tokens out, ≈ $0.42 CLI estimate');
+    expect(measureFigures({ ms: 833_000, steps: 48, outTokens: 12_400, costUsd: 0.42 })).toBe('13m 53s, 48 steps, 12.4k tokens out, ≈ $0.42 agent estimate');
     expect(measureFigures({ ms: 4_000, steps: 1 })).toBe('4s, 1 step');
     expect(measureFigures({ ms: 3_720_000, steps: 0 })).toBe('1h 2m, 0 steps');
   });
-  it('IDX-693: the calibration line after a real task: last turn only, hidden, told not to report it; never "use these as your actuals"', () => {
+  it('IDX-693: the calibration line after a real task: last reply only, hidden, told not to report it; never "use these as your actuals"', () => {
     const chat = chatMeasure([sys({ type: 'worked', durationMs: 60_000, toolCount: 2 }), sys({ type: 'worked', durationMs: 833_000, toolCount: 48 })]);
     const line = measuredContext([chat.last!], { metered: false });
-    expect(line).toBe('<system-reminder>\nIDX timing, for calibrating your own future estimates only: last turn 13m 53s, 48 steps. The user already sees these figures in IDX. Do not quote, restate or comment on them, and do not write about the previous turn, unless the user asks.\n</system-reminder>');
+    expect(line).toBe('<system-reminder>\nIDX timing, for calibrating your own future estimates only: last reply 13m 53s, 48 steps. The user already sees these figures in IDX. Do not quote, restate or comment on them, and do not write about the previous reply, unless the user asks.\n</system-reminder>');
     for (const gone of ['actuals', 'this chat so far', 'not measured', 'reports no cost']) expect(line).not.toContain(gone);
   });
-  it('IDX-693: a quick turn (under 2 minutes) gives no line at all; several turns since the person wrote are summed first', () => {
+  it('IDX-693: a quick reply (under 2 minutes) gives no line at all; several replies since the person wrote are summed first', () => {
     // The reply Rahul flagged narrated an 8 s, $0.08 turn: that turn now hands the agent nothing.
     expect(measuredContext([{ ms: 7_522, steps: 0, outTokens: 536, costUsd: 0.084716 }], { metered: false })).toBe('');
     expect(measuredContext([{ ms: TURN_ACTUALS.measured.calibrationMinMs - 1, steps: 3 }], { metered: true })).toBe('');
     const a = { ms: 60_000, steps: 1, costUsd: 0.1 }; const b = { ms: 70_000, steps: 2, costUsd: 0.2 };
-    expect(measuredContext([a, b], { metered: true })).toContain('last 2 turns 2m 10s, 3 steps, ≈ $0.30 CLI estimate.');
+    expect(measuredContext([a, b], { metered: true })).toContain('last 2 replies 2m 10s, 3 steps, ≈ $0.30 agent estimate.');
     expect(measuredContext([], { metered: true })).toBe('');
   });
   it('IDX-693 / ticket 147: a dollar figure only for a metered account (on a plan it is not a charge)', () => {
     const t = { ms: 300_000, steps: 4, outTokens: 2_000, costUsd: 0.42 };
     expect(measuredContext([t], { metered: false })).not.toContain('$');
-    expect(measuredContext([t], { metered: true })).toContain('≈ $0.42 CLI estimate');
+    expect(measuredContext([t], { metered: true })).toContain('≈ $0.42 agent estimate');
     const chat = sumMeasures([t]);
     expect(measuredTitle(chat, 'Grok')).not.toContain('$');
-    expect(measuredTitle(chat, 'Grok', { metered: true })).toContain('≈ $0.42 CLI estimate');
+    expect(measuredTitle(chat, 'Grok', { metered: true })).toContain('≈ $0.42 agent estimate');
   });
-  it('the CLI time sums only when every turn reported one; the header title names it beside IDX clock', () => {
+  it('the agent time sums only when every reply reported one; the header title names it beside IDX clock', () => {
     expect(sumMeasures([{ ms: 1, steps: 0, cliMs: 1 }, { ms: 1, steps: 0 }]).cliMs).toBeUndefined();
     const chat = sumMeasures([{ ms: 833_000, steps: 48, cliMs: 830_000 }]);
-    expect(measuredTitle(chat, 'Claude')).toContain('This chat, measured by IDX: 13m 53s, 48 steps over 1 turn.');
-    expect(measuredTitle(chat, 'Claude')).toContain('Claude itself reported 13m 50s for the same turns.');
+    expect(measuredTitle(chat, 'Claude')).toContain('This chat, measured by IDX: 13m 53s, 48 steps over 1 reply.');
+    expect(measuredTitle(chat, 'Claude')).toContain('Claude itself reported 13m 50s for the same replies.');
   });
 });
 
@@ -84,7 +84,7 @@ describe('IDX-693 the agent\'s expectation, read from its reply', () => {
   it('reads the first "Expected" line and its first duration, in the agent\'s own words', () => {
     // Real lines from the chat in IDX-693 (Grok, 28 Oct 2026).
     expect(parseExpectation('I’ll read the repo.\nExpected: about 8 minutes of agent time, a few minutes for you to read the map, clock finish around 8 minutes.')).toEqual({ loMs: 480_000, hiMs: 480_000, label: 'about 8 minutes' });
-    expect(parseExpectation('Expected this turn: about 3 minutes, a few minutes for you to read it, roughly 3–4k tokens out and about $0.40.')).toMatchObject({ hiMs: 180_000, label: 'about 3 minutes' });
+    expect(parseExpectation('Expected this reply: about 3 minutes, a few minutes for you to read it, roughly 3–4k tokens out and about $0.40.')).toMatchObject({ hiMs: 180_000, label: 'about 3 minutes' });
     expect(parseExpectation('**Expected:** 3–4 min')).toEqual({ loMs: 180_000, hiMs: 240_000, label: '3–4 min' });
     expect(parseExpectation('- Expected time: ~20m, then a review')).toMatchObject({ hiMs: 1_200_000, label: '~20m' });
     expect(parseExpectation('Expected: 1.5 hours')).toMatchObject({ hiMs: 5_400_000 });
@@ -92,7 +92,7 @@ describe('IDX-693 the agent\'s expectation, read from its reply', () => {
   });
   it('never reads a time out of other prose, a cost, a token count or step count', () => {
     expect(parseExpectation('I expected 3 minutes, it took 5 minutes.')).toBeNull();
-    expect(parseExpectation('Last turn was 8s and about $0.08, against no fresh estimate in that reply.')).toBeNull();
+    expect(parseExpectation('Last reply was 8s and about $0.08, against no fresh estimate in that reply.')).toBeNull();
     expect(parseExpectation('Expected: about $0.15 and 3k tokens, 5 steps')).toBeNull();
     expect(parseExpectation('')).toBeNull();
   });
@@ -107,7 +107,7 @@ describe('IDX-739 the Expected line is display-only', () => {
   it('drops only the line parseExpectation reads, keeping every other word and line', () => {
     expect(withoutExpectation('Checking.\nExpected: about 8 minutes\nStarting.')).toBe('Checking.\nStarting.');
     expect(withoutExpectation('Expected: 3-4 min')).toBe('');
-    expect(withoutExpectation('**Expected this turn:** 3\u20134 min\n\nThen the work.')).toBe('Then the work.');
+    expect(withoutExpectation('**Expected this reply:** 3\u20134 min\n\nThen the work.')).toBe('Then the work.');
     expect(withoutExpectation('Para one.\n\nExpected: 2m\n\nPara two.')).toBe('Para one.\n\nPara two.');
   });
   it('leaves text without a readable expectation exactly as written', () => {

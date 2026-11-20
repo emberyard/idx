@@ -50,7 +50,7 @@ function Daily({ bars }: { bars: DayBar[] }) {
       </div>
       <ul className="flex items-end gap-1" style={{ height: `${P.dailyHeightRem}rem` }}>
         {bars.map((b, bi) => {
-          const tip = b.turns === 0 ? 'no turns' : byTurns ? b.parts.map((p) => `${cliLabel(p.cli)} ${p.turns} ${p.turns === 1 ? 'turn' : 'turns'}`).join(', ') : b.cost === null ? C.dayNone : b.parts.filter((p) => p.cost !== null).map((p) => `${cliLabel(p.cli)} ${formatUsd(p.cost!)} · ${p.turns} ${p.turns === 1 ? 'turn' : 'turns'}`).join(', ');
+          const tip = b.turns === 0 ? 'no replies' : byTurns ? b.parts.map((p) => `${cliLabel(p.cli)} ${p.turns} ${p.turns === 1 ? 'reply' : 'replies'}`).join(', ') : b.cost === null ? C.dayNone : b.parts.filter((p) => p.cost !== null).map((p) => `${cliLabel(p.cli)} ${formatUsd(p.cost!)} · ${p.turns} ${p.turns === 1 ? 'reply' : 'replies'}`).join(', ');
           const summary = C.dayTip(label(b.day), tip);
           return (
             <li key={b.day} tabIndex={0} aria-label={summary} data-day={b.day} data-cost={b.cost ?? ''} className="group/day relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-sm focus-ring">

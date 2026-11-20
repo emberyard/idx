@@ -15,7 +15,7 @@ export { whenText };
  * ticket 314: "is this account's plan limit reached right now, which one, and when does it reset": from the usage the CLI last
  * reported (rate_limit_event, the same data as the composer chip) and, for a chat, from the chat's own limit notice.
  */
-export interface LimitReach { windowId: string | null; /** "Weekly", "Session"… */ name: string; resetsAt: number | undefined }
+export interface LimitReach { windowId: string | null; /** "Weekly", "5-hour"… */ name: string; resetsAt: number | undefined }
 
 export const windowNameOf = (id: string | null | undefined): string => (id ? LIMIT_REACHED.windowName[id] : undefined) ?? LIMIT_REACHED.fallbackName;
 

@@ -60,7 +60,7 @@ it('R2-16: the New chat page is the hero heading, the In choices and the box; no
   const { createFakeHost } = await import('../test/fakeHost');
   const client = createFakeHost({ 'settings.get': () => ({}) as never });
   renderWithIdx(<ChatView />, { client, state: { activeProjectId: null, windowProjectIds: [], projects: {} } });
-  expect(screen.getByTestId('new-chat-heading')).toHaveTextContent('What should we work on today?');
+  expect(screen.getByTestId('new-chat-heading')).toHaveTextContent('What should we work on?');
   await new Promise((r) => setTimeout(r, 50));
   expect(screen.queryByText(/Start new chats in Bypass/)).toBeNull();
   expect(client.calls.some((c) => c.method === 'settings.set')).toBe(false);

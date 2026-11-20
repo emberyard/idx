@@ -46,7 +46,7 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
   });
 
   // IDX-551: a CLI that never spoke ACP: the host's own sentence is the reason, the CLI's last lines are open, the usual exits stay.
-  it('IDX-551: garbage output shows the plain reason and the CLI\'s last lines, with the usual exits', () => {
+  it('IDX-551: garbage output shows the plain reason and the agent\'s last lines, with the usual exits', () => {
     const message = 'Grok printed something IDX could not read: "Welcome to Grok Build v9.9 (fake)"\nLast lines from Grok:\n  Welcome to Grok Build v9.9 (fake)\n  segmentation fault (core dumped)';
     mount(message, { surface: 'chat' });
     expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'garbage');
@@ -55,14 +55,14 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(screen.getByTestId('start-failure-message').closest('details')).toHaveAttribute('open');
     expect(exits()).toEqual(['retry', 'cli', 'back', 'copy']); // chat on a profile with no terminal switch here: Retry, Choose another CLI, Back, Copy details
   });
-  it('IDX-551: a hung CLI says how long IDX waited', () => {
+  it('IDX-551: a hung agent says how long IDX waited', () => {
     mount('Cursor did not answer within 15 seconds, so IDX stopped it.', { surface: 'chat' });
     expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'hung');
     expect(screen.getByTestId('start-failure-reason')).toHaveTextContent('did not answer within 15 seconds');
   });
 
-  it('exits come in the fixed order: Retry, Switch, Choose another CLI, Back, Copy details (Fix only when a fix exists)', () => {
-    mount('the CLI exited with code 2'); // kind exited: no fix
+  it('exits come in the fixed order: Retry, Switch, Choose another agent, Back, Copy details (Fix only when a fix exists)', () => {
+    mount('the agent exited with code 2'); // kind exited: no fix
     expect(exits()).toEqual(['retry', 'switch', 'cli', 'back', 'copy']);
   });
 
@@ -82,7 +82,7 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(1));
   });
 
-  it('missing CLI: install command to copy (never run), Set path in Settings, Retry checks again', async () => {
+  it('missing agent: install command to copy (never run), Set path in Settings, Retry checks again', async () => {
     const { store } = mount('spawn /nope/cursor-agent ENOENT');
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     expect(exits()).toContain('fix');
@@ -99,15 +99,15 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
   });
 
   it('trust refused: explains that the app never answers for you; Retry starts it again', () => {
-    mount('Workspace trust was declined; the CLI quit.');
+    mount('Workspace trust was declined; the agent quit.');
     expect(screen.getByTestId('start-failure-fix-body')).toHaveTextContent('does not answer that for you');
     expect(exits()[0]).toBe('retry');
   });
 
-  it('resume failed (spawn EBADF): says the earlier work is still in the CLI, Retry resumes', () => {
+  it('resume failed (spawn EBADF): says the earlier work is still in the agent, Retry resumes', () => {
     const { onRetry } = mount('spawn EBADF');
     expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'resume-failed');
-    expect(screen.getByTestId('start-failure-reason')).toHaveTextContent('still in the CLI');
+    expect(screen.getByTestId('start-failure-reason')).toHaveTextContent('still in the agent');
     fireEvent.click(screen.getByRole('button', { name: C.retry }));
     expect(onRetry).toHaveBeenCalled();
   });
@@ -119,7 +119,7 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(c.calls.some((x) => x.method === 'session.returnToChat')).toBe(true);
   });
 
-  it('Choose another CLI starts a NEW chat on it and leaves this one in place', async () => {
+  it('Choose another agent starts a NEW chat on it and leaves this one in place', async () => {
     const { store, user } = mount('boom');
     await user.click(screen.getByTestId('start-failure-cli'));
     await user.click(await screen.findByRole('menuitem', { name: /Grok/ }));
@@ -142,7 +142,7 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(store.getState().view).toBe('projects');
   });
 
-  it('Copy details puts the reason and the CLI words on the clipboard', async () => {
+  it('Copy details puts the reason and the agent words on the clipboard', async () => {
     mount('spawn EBADF');
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     fireEvent.click(screen.getByRole('button', { name: C.copyDetails }));
@@ -183,7 +183,7 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
 describe('ticket 531: New chat never reopens a failed start', () => {
   const store0 = () => createIdxStore('w1', { ...state, activeSessionByProject: { p1: 'bad' }, draft: { model: null, mode: 'ask' as const, profileId: 'cur' } });
 
-  it('after a failed Cursor start, New chat opens on the last WORKING CLI and mode and says why in one line', async () => {
+  it('after a failed Cursor start, New chat opens on the last WORKING agent and mode and says why in one line', async () => {
     markWorking({ sessionId: 'ok', profileId: 'grok', surface: 'terminal', mode: 'plan' });
     usePrefs.getState().update({ lastProfileId: 'cur', profileByProject: { p1: 'cur' }, lastTerminalProfileId: 'cur' });
     noteStartFailure({ sessionId: 'bad', profileId: 'cur', projectId: 'p1', kind: 'no-model' });
@@ -199,7 +199,7 @@ describe('ticket 531: New chat never reopens a failed start', () => {
     actions.dispose();
   });
 
-  it('New chat in terminal (the CLI that just failed was the last terminal CLI) opens on the working one, not the failed one', async () => {
+  it('New chat in terminal (the agent that just failed was the last terminal agent) opens on the working one, not the failed one', async () => {
     markWorking({ profileId: 'grok', surface: 'terminal', mode: 'plan' });
     usePrefs.getState().update({ lastTerminalProfileId: 'cur' });
     noteStartFailure({ sessionId: 'bad', profileId: 'cur', projectId: 'p1', kind: 'no-model' });
@@ -210,7 +210,7 @@ describe('ticket 531: New chat never reopens a failed start', () => {
     actions.dispose();
   });
 
-  it('with no working CLI on record it falls back to the default account and says so', async () => {
+  it('with no working agent on record it falls back to the default account and says so', async () => {
     usePrefs.getState().update({ profileByProject: { p1: 'cur' }, lastProfileId: 'cur' });
     noteStartFailure({ sessionId: 'bad', profileId: 'cur', projectId: 'p1', kind: 'cli-missing' });
     const store = store0();
@@ -221,7 +221,7 @@ describe('ticket 531: New chat never reopens a failed start', () => {
     actions.dispose();
   });
 
-  it('a failure that later worked is forgotten: New chat opens on that CLI again with no note', async () => {
+  it('a failure that later worked is forgotten: New chat opens on that agent again with no note', async () => {
     usePrefs.getState().update({ profileByProject: { p1: 'cur' }, lastProfileId: 'cur' });
     noteStartFailure({ sessionId: 'bad', profileId: 'cur', projectId: 'p1', kind: 'no-model' });
     markWorking({ sessionId: 'bad', profileId: 'cur', surface: 'terminal' });
@@ -251,7 +251,7 @@ describe('ticket 531: a terminal that cannot start (fake registry that fails eac
     ['no included model', NO_MODEL, 'no-model'],
     ['missing binary', 'spawn /nope/grok ENOENT', 'cli-missing'],
     ['spawn EBADF on resume', 'spawn EBADF', 'resume-failed'],
-    ['trust refused', 'Workspace trust was declined; the CLI quit.', 'trust'],
+    ['trust refused', 'Workspace trust was declined; the agent quit.', 'trust'],
   ];
   for (const [name, message, kind] of faults) {
     it(`${name}: the plain terminal gets reason + Retry + Copy details, never only a sentence`, async () => {
@@ -275,7 +275,7 @@ describe('ticket 531: a terminal that cannot start (fake registry that fails eac
     await act(async () => { fireEvent.click(resume); });
     expect(await screen.findByTestId('start-failure')).toHaveAttribute('data-kind', 'resume-failed');
   });
-  it('a chat CLI that ends right after it was opened (exit 127, command not found) is a failed start; Retry runs it again', async () => {
+  it('a chat agent that ends right after it was opened (exit 127, command not found) is a failed start; Retry runs it again', async () => {
     let fire: (x: { code: number | null; sinceOpenMs: number }) => void = () => undefined;
     const rerun = vi.fn().mockResolvedValue(undefined);
     const reg = { attach: vi.fn().mockResolvedValue({ terminalId: 't1', lease: 1 }), detach: vi.fn(), fitAndSync: vi.fn(), onViewport: () => () => {},

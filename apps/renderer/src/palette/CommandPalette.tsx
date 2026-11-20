@@ -222,11 +222,11 @@ export function CommandPalette() {
       cmd('composer.effort.default', `Effort: ${CHAT_OPTIONS.effortDefault}`, () => void actions.setChatOptions({ effort: null })),
       ...CHAT_OPTIONS.effortLevels.map((l) => cmd(`composer.effort.${l.id}`, `Effort: ${l.label}`, () => void actions.setChatOptions({ effort: l.id }))),
       // The CLI is fixed once a chat has started. Before the first send, each account is a row.
-      ...(!activeSession ? st.profiles.map((p) => cmd(`composer.cli.${p.id}`, `CLI: ${p.label}`, () => actions.setDraftProfile(p.id))) : []),
+      ...(!activeSession ? st.profiles.map((p) => cmd(`composer.cli.${p.id}`, `agent: ${p.label}`, () => actions.setDraftProfile(p.id))) : []),
       cmd('composer.options', 'Chat options', () => document.querySelector<HTMLElement>('[data-testid="chat-settings-chip"]')?.click()),
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
       sc('close.focused', 'Close the chat, panel or tab in focus', () => void actions.closeFocused('main')),
-      ...(turnRunning ? [sc('turn.stop', 'Stop the running turn', () => { if (activeSession) askStop(activeSession); })] : []),
+      ...(turnRunning ? [sc('turn.stop', 'Stop the running reply', () => { if (activeSession) askStop(activeSession); })] : []),
       ...(active ? [cmd('reveal-project', revealInFolderLabel(uiPlatform()).replace(/^(Reveal|Show) /, `$1 this ${noun} `), () => void preload().revealInFinder(active.path))] : []),
       // ticket 639: the project in front, the rows of its one menu (placeMenu): open in a new window, pin, terminal, move to a project,
       // import, archived chats, close, archive or discard. Same words and keys as the menu; settings stay in the menu.

@@ -7,7 +7,7 @@ import { CLI_PATH } from '#config';
 import { claudeStatusLine, shellEnvLine } from './ClaudeCodePath';
 import { SettingsView } from './SettingsView';
 
-/** ticket 1165: the path is the Claude card's line on Accounts & CLIs; Detect is in the card's ⋯ menu. */
+/** ticket 1165: the path is the Claude card's line on Accounts & agents; Detect is in the card's ⋯ menu. */
 const open = (client: ReturnType<typeof createFakeHost>) => renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles' } });
 
 describe('Settings ▸ Claude Code path (IDX-47)', () => {
@@ -26,7 +26,7 @@ describe('Settings ▸ Claude Code path (IDX-47)', () => {
     expect(await screen.findByText(/Claude Code 2\.1\.295 at \/opt\/homebrew\/bin\/claude \(from your shell PATH\) · signed in/)).toBeInTheDocument();
     const field = screen.getByRole('textbox', { name: 'Claude Code path' });
     expect(field).toHaveAttribute('placeholder', 'Automatic');
-    await user.click(screen.getByRole('button', { name: 'Claude CLI: more' }));
+    await user.click(screen.getByRole('button', { name: 'Claude agent: more' }));
     await user.click(await screen.findByRole('menuitem', { name: /^Detect/ }));
     await waitFor(() => expect(saved).toBe('/opt/homebrew/bin/claude'));
     expect(client.calls.find((c) => c.method === 'claude.check' && (c.params as { ignoreSetting?: boolean }).ignoreSetting)).toBeTruthy();

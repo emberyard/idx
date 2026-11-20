@@ -43,7 +43,7 @@ const settle = async (client: { calls: { method: string }[] }, methods: string[]
   waitFor(() => { for (const m of methods) expect(client.calls.some((c) => c.method === m)).toBe(true); });
 
 describe('IDX-475: config model', () => {
-  it('names all seven CLIs and one wording pattern', () => {
+  it('names all seven agents and one wording pattern', () => {
     expect([...CLI_IDS]).toEqual(['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'opencode', 'dsh']);
     for (const id of CLI_IDS as readonly CliId[]) expect((CLI_READINESS.names as Record<CliId, string>)[id]).toBeTruthy();
     expect(CLI_READINESS.line.missing('X')).toBe('X is not installed.');
@@ -59,7 +59,7 @@ describe('IDX-475: config model', () => {
   });
 });
 
-describe('IDX-475: New chat page, one line per CLI, hidden when fine', () => {
+describe('IDX-475: New chat page, one line per agent, hidden when fine', () => {
   it('all five fine: nothing is shown', async () => {
     const { client } = Object.assign({}, { client: host() });
     renderWithIdx(<HomeHero />, { client, state: { profiles } });
@@ -129,14 +129,14 @@ describe('IDX-475: New chat page, one line per CLI, hidden when fine', () => {
     expect(within(o).getByTestId('cursor-command')).toHaveTextContent(CURSOR_CLI.updateCommand);
   });
 
-  it('IDX-1162: CLIs the composer is not on fold away; the page draws no line, the CLI picker lists them and Set up… shows their cards', async () => {
+  it('IDX-1162: agents the composer is not on fold away; the page draws no line, the agent picker lists them and Set up… shows their cards', async () => {
     useCliReadiness.setState({ notSetUp: [], showCards: false });
     const client = host({ gemini: { found: false, auth: 'none', agyFound: false, tried: [] }, grok: { found: false, auth: 'none', tried: [] }, cursor: { ...cursorOk, signedIn: false } });
     const { user } = renderWithIdx(<><HomeHero /><CliPicker /></>, { client, state: { profiles, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     await waitFor(() => expect(useCliReadiness.getState().notSetUp).toEqual(['gemini', 'grok', 'cursor']));
     expect(screen.queryByTestId('cli-not-set-up')).toBeNull();
     for (const id of ['gemini', 'grok', 'cursor']) expect(screen.queryByTestId(`${id}-setup-notice`)).toBeNull();
-    await user.click(screen.getByRole('button', { name: /^CLI: / }));
+    await user.click(screen.getByRole('button', { name: /^Agent: / }));
     // IDX-1183: the CLIs that are not ready are one group ("Not set up") with a row each; there is no separate "Not set up: …" line.
     expect(await screen.findByText(/^Not (set up|installed)$/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByText(/cannot run yet|is not installed/)).toHaveLength(3));
@@ -145,19 +145,19 @@ describe('IDX-475: New chat page, one line per CLI, hidden when fine', () => {
     for (const id of ['gemini', 'grok', 'cursor']) expect(await screen.findByTestId(`${id}-setup-notice`)).toBeInTheDocument();
   });
 
-  it('IDX-1183 UX-03: a CLI that is not ready sits in its own group and picking it opens setup; it never becomes the chat\'s CLI', async () => {
+  it('IDX-1183 UX-03: an agent that is not ready sits in its own group and picking it opens setup; it never becomes the chat\'s agent', async () => {
     useCliReadiness.setState({ notSetUp: [], showCards: false });
     const client = host({ gemini: { found: false, auth: 'none', agyFound: false, tried: [] }, grok: { found: false, auth: 'none', tried: [] }, cursor: { ...cursorOk, signedIn: false } });
     const { user, store } = renderWithIdx(<><HomeHero /><CliPicker /></>, { client, state: { profiles, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     await waitFor(() => expect(useCliReadiness.getState().notSetUp).toEqual(['gemini', 'grok', 'cursor']));
-    await user.click(screen.getByRole('button', { name: /^CLI: / }));
+    await user.click(screen.getByRole('button', { name: /^Agent: / }));
     expect(await screen.findByText(/^Not (set up|installed)$/)).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: new RegExp(`^Gemini`) }));
     expect(store.getState().draft.profileId).toBe('personal');
     expect(await screen.findByTestId('gemini-setup-notice')).toBeInTheDocument();
   });
 
-  it('ticket 638: the CLI the composer is on keeps its full card; a fine CLI is never listed as not set up', async () => {
+  it('ticket 638: the agent the composer is on keeps its full card; a fine agent is never listed as not set up', async () => {
     useCliReadiness.setState({ notSetUp: [], showCards: false });
     home({ claude: { found: false, signedIn: null, tried: [] }, grok: { found: false, auth: 'none', tried: [] } });
     expect(await screen.findByTestId('claude-setup-notice')).toHaveAttribute('data-kind', 'missing');
@@ -172,7 +172,7 @@ describe('IDX-475: New chat page, one line per CLI, hidden when fine', () => {
   });
 });
 
-describe('IDX-475: composer, Grok and Cursor use the same inline notice as the other CLIs', () => {
+describe('IDX-475: composer, Grok and Cursor use the same inline notice as the other agents', () => {
   const stopped = (kind: 'grok' | 'cursor', lastError: string) => ({
     profiles, activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
     projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) },

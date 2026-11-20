@@ -58,7 +58,7 @@ describe('the only layout', () => {
 
 describe('one lifecycle verb (pure)', () => {
   const ids = (f: ChatFacts) => buildChatActions('header', f, ops()).map((a) => a.id);
-  it('Put away replaces the eight lifecycle rows; Bring back when put away or parked by the old layout', () => {
+  it('Archive replaces the eight lifecycle rows; Bring back when archive or parked by the old layout', () => {
     const listed = ids(facts());
     expect(listed).toContain('putAway');
     for (const id of LEGACY) expect(listed, id).not.toContain(id);
@@ -66,7 +66,7 @@ describe('one lifecycle verb (pure)', () => {
     expect(ids(facts({ parked: true }))).toEqual(expect.arrayContaining(['bringBack']));
     expect(ids(facts({ chatSnoozed: true }))).not.toContain('putAway');
   });
-  it('Put away offers Until it replies first, then the snooze times; dimmed while the chat waits on you', () => {
+  it('Archive offers Until it replies first, then the snooze times; dimmed while the chat waits on you', () => {
     const a = buildChatActions('header', facts(), ops()).find((x) => x.id === 'putAway')!;
     expect(a.submenu!.map((e) => (e.kind === 'item' ? e.label : ''))).toEqual([PUT_AWAY.copy.untilReply, '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…']);
     const waiting = buildChatActions('header', facts({ turn: 'you', turnCause: 'approval' }), ops()).find((x) => x.id === 'putAway')!;
@@ -83,7 +83,7 @@ describe('one lifecycle verb (pure)', () => {
   });
 });
 
-describe('the one-time copy into Put away (pure)', () => {
+describe('the one-time copy into Archive (pure)', () => {
   const st = { sessions: { a: s('a'), b: s('b'), c: s('c', { archived: true }), d: s('d') }, snoozes: { d: z('d') } };
   it('parked chats become "until it replies"; a future come-back reminder becomes its time; nothing else moves', () => {
     const plan = migrationPlan(st, { a: 1, c: 1, d: 1, gone: 1 }, { b: { flagAt: 1, remindAt: now + 7_200_000 }, a: { flagAt: 1 }, x: { flagAt: 1, remindAt: now + 7_200_000 } }, now);
@@ -101,8 +101,8 @@ describe('the one-time copy into Put away (pure)', () => {
   });
 });
 
-describe('Put away in the sidebar', () => {
-  it('the row menu has Put away (no Snooze, Done with this, Come back or Mark as handled); Until it replies asks the host with no time and offers Undo', async () => {
+describe('Archive in the sidebar', () => {
+  it('the row menu has Archive (no Snooze, Done with this, Come back or Mark as handled); Until it replies asks the host with no time and offers Undo', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: base(three()) });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
     for (const gone of [SNOOZE.copy.menu, CHAT_ACTIONS.park.label, CHAT_ACTIONS.comeBack.label, CHAT_ACTIONS.markHandled.label, CHAT_ACTIONS.snooze.label]) {
@@ -112,12 +112,12 @@ describe('Put away in the sidebar', () => {
     await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
     await user.click(await screen.findByRole('menuitem', { name: PUT_AWAY.copy.untilReply }));
     expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'b', wakeAt: null });
-    await waitFor(() => expect(useToasts.getState().items.at(-1)?.title).toContain('Put away “Chat b”'));
+    await waitFor(() => expect(useToasts.getState().items.at(-1)?.title).toContain('Archived “Chat b”'));
     act(() => useToasts.getState().items.at(-1)!.action!.onClick());
     await waitFor(() => expect(client.calls.some((c) => c.method === 'snooze.wake' && (c.params as { quiet?: boolean }).quiet === true)).toBe(true));
   });
 
-  it('snoozed and parked chats share ONE "N put away" fold, each with when it comes back and Bring back', async () => {
+  it('snoozed and parked chats share ONE "N archive" fold, each with when it comes back and Bring back', async () => {
     usePrefs.getState().update({ parked: { c: now } });
     const { user, client } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { b: z('b', now + 3_600_000) } }) });
     expect(rows()).toEqual(['a']);
@@ -133,7 +133,7 @@ describe('Put away in the sidebar', () => {
     expect(usePrefs.getState().parked).toEqual({});
   });
 
-  it('no Watch list, no Your turn filter and no clock, even when their old switches are on', () => {
+  it('no Watch list, no Your reply filter and no clock, even when their old switches are on', () => {
     usePrefs.getState().update({ sidebarItems: { watch: true, turnFilter: true } });
     renderWithIdx(<Sidebar />, { state: base(three()) });
     expect(screen.queryByText('Watch')).toBeNull();
@@ -141,15 +141,15 @@ describe('Put away in the sidebar', () => {
     expect(document.querySelector('[data-turn-filter]')).toBeNull();
   });
 
-  it('a stored "Your turn first" order reads as Latest activity', () => {
+  it('a stored "Your reply first" order reads as Latest activity', () => {
     expect(effectiveChatSort({ ...DEFAULT_NAV, chatSort: 'turn' }, 'p1')).toBe(CHAT_LIST.defaultSort);
     setSimplerForTest(false);
     expect(effectiveChatSort({ ...DEFAULT_NAV, chatSort: 'turn' }, 'p1')).toBe(CHAT_LIST.defaultSort);
   });
 
-  it('⌘K: one command per Put away choice for the chat in front', async () => {
+  it('⌘K: one command per Archive choice for the chat in front', async () => {
     const { user, client } = renderWithIdx(<CommandPalette />, { state: { ...base({ a: s('a') }), activeSessionByProject: { p1: 'a' }, paletteOpen: true } });
-    await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'Put away');
+    await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'Archive');
     const labels = screen.getAllByRole('option').map((o) => o.textContent ?? '');
     expect(labels.some((l) => l.startsWith(`${PUT_AWAY.copy.menu}: ${PUT_AWAY.copy.untilReply}`))).toBe(true);
     expect(labels.some((l) => l.startsWith('Snooze'))).toBe(false);
@@ -160,7 +160,7 @@ describe('Put away in the sidebar', () => {
 
 describe('one attention vocabulary', () => {
   const info = (turn: 'you' | 'ai' | 'idle' | 'unknown', cause = 'approval') => ({ turn, cause, text: 'x', basis: 'exact', flagged: false, remindAt: null, reminderDue: false }) as unknown as Parameters<typeof TurnTag>[0]['info'];
-  it('the header says Needs you (never Your turn); an unfocused column says Working, Not sure, and nothing for idle', () => {
+  it('the header says Needs you (never Your reply); an unfocused column says Working, Not sure, and nothing for idle', () => {
     const { container, rerender } = render(<TurnTag info={info('you')} variant="header" now={now} />);
     // The open chat already shows the request. The header does not repeat Needs you.
     expect(container.textContent).toBe('');

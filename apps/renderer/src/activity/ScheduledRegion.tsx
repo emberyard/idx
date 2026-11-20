@@ -80,8 +80,8 @@ export function ScheduledRegion({ nonce }: { nonce: number }) {
   const items = useMemo<ScheduledItem[]>(() => (failed ? localScheduled(sessions, messages, live, now) : byNextRun(data.data?.items ?? [])), [failed, data.data, sessions, messages, live, now]);
   const cancel = (i: ScheduledItem): void => {
     void client.call('session.send', { sessionId: i.sessionId, text: SCHEDULED_WORK.copy.cancelMessage(i.job.kind === 'cron' ? i.job.jobId : null), attachments: [] }).then(
-      () => { toast({ title: 'Asked the CLI to cancel the task' }); data.retry(); },
-      () => toast({ title: 'Could not ask the CLI to cancel', tone: 'error' }),
+      () => { toast({ title: 'Asked the agent to cancel the task' }); data.retry(); },
+      () => toast({ title: 'Could not ask the agent to cancel', tone: 'error' }),
     );
   };
   if (data.status !== 'loading' && !failed && items.length === 0) return null;

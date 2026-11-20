@@ -32,7 +32,7 @@ describe('IDX-284 what an account can do, in its information', () => {
 });
 
 describe('ticket 282 information model (pure)', () => {
-  it('every value is from the CLI or the app; what is missing reads Not reported (no tier is invented)', () => {
+  it('every value is from the agent or the app; what is missing reads Not reported (no tier is invented)', () => {
     const rows = infoRows({ account: main, details: { plan: 'Max', email: 'maria@northwind.example' }, status: undefined, usage: undefined, info: undefined, now: NOW, text: { status: undefined } });
     const v = (id: string) => rows.find((r) => r.id === id)!.value;
     expect(v('agent')).toBe('Claude Code');
@@ -103,7 +103,7 @@ describe('ticket 282 in Settings ▸ Accounts', () => {
     return { ...view, client };
   }
 
-  it('the strip of accounts is gone: the CLI cards below carry each account (ticket 1183 r2)', async () => {
+  it('the strip of accounts is gone: the agent cards below carry each account (ticket 1183 r2)', async () => {
     setup();
     await screen.findAllByRole('region');
     expect(screen.queryByTestId('glance-strip')).toBeNull();

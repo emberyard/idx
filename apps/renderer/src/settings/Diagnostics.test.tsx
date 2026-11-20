@@ -59,7 +59,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(pm().obs.clearErrors).toHaveBeenCalled();
   });
 
-  it('IDX-709: the daily real-CLI check is Off by default, switches on, and lists the last run per CLI', async () => {
+  it('IDX-709: the daily real-agent check is Off by default, switches on, and lists the last run per agent', async () => {
     let enabled = false;
     const runs = [{ at: 1_700_000_000_000, results: [
       { cli: 'claude', status: 'pass' as const, version: '2.1.296', ms: 4200, detail: 'ok', harness: 'verified' as const },
@@ -72,7 +72,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     h.handlers['smoke.last'] = async () => { await new Promise((r) => setTimeout(r, 50)); return { enabled, runs }; };
     h.handlers['settings.set'] = (p) => { enabled = p.dailyRealCliCheck ?? false; return { sandboxCleanupDays: 0, dailyRealCliCheck: enabled }; };
     const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: h });
-    const sw = await screen.findByRole('switch', { name: 'Daily real-CLI check' });
+    const sw = await screen.findByRole('switch', { name: 'Daily real-agent check' });
     await waitFor(() => { expect(sw).toBeEnabled(); });
     expect(sw).not.toBeChecked();
     await screen.findByTestId('smoke-claude');
@@ -83,7 +83,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.getByText('2 of 3 answered')).toBeInTheDocument();
     await user.click(sw);
     expect(h.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ dailyRealCliCheck: true });
-    await waitFor(() => { expect(screen.getByRole('switch', { name: 'Daily real-CLI check' })).toBeChecked(); });
+    await waitFor(() => { expect(screen.getByRole('switch', { name: 'Daily real-agent check' })).toBeChecked(); });
   });
 
   it('IDX-107: a Gemini CLI newer than the verified range gets a calm note; a verified one does not', async () => {
@@ -114,7 +114,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.getByRole('button', { name: 'Show logs' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Report an issue…' })).toBeInTheDocument();
     const names = [...document.querySelectorAll('[data-settings-section]')].map((n) => n.getAttribute('data-settings-section'));
-    const order = ['Health', 'Running now', 'Supervisor', 'Approvals log', 'Real CLI check', 'Versions', 'Recent errors', 'Mac permissions', 'Tools PATH', 'Rebuild indexes'];
+    const order = ['Health', 'Running now', 'Supervisor', 'Approvals log', 'Real agent check', 'Versions', 'Recent errors', 'Mac permissions', 'Tools PATH', 'Rebuild indexes'];
     expect(names.filter((n) => order.includes(n ?? ''))).toEqual(order);
     expect(screen.queryByText('Account usage')).toBeNull();
     expect(screen.queryByText('Your week')).toBeNull();

@@ -38,7 +38,7 @@ export const LAYERED_DEFAULTS = {
   items: [
     ...WORKING_RULES.rules.map((r): LayeredItem => ({ id: `${RULE_PREFIX}${r.id}`, kind: 'rules', title: r.title, summary: r.summary, text: r.text })),
     { id: 'template:handoff.heading', kind: 'templates', title: 'Hand-off: opening line', summary: 'The first line of the message that continues a chat in a fresh one.', text: RECAP.copy.handoff.heading },
-    { id: 'template:handoff.noTranscript', kind: 'templates', title: 'Hand-off: no transcript line', summary: 'Said when the earlier chat has no transcript the new CLI could read.', text: RECAP.copy.handoff.noTranscript },
+    { id: 'template:handoff.noTranscript', kind: 'templates', title: 'Hand-off: no transcript line', summary: 'Said when the earlier chat has no transcript the new agent could read.', text: RECAP.copy.handoff.noTranscript },
     { id: 'template:handoff.next', kind: 'templates', title: 'Hand-off: closing line', summary: 'The last line, where you type what to do next.', text: RECAP.copy.handoff.next },
     { id: 'instruction:pack.header', kind: 'instructions', title: 'Working rules: header', summary: 'The line above the rules that tells the agent where they come from.', text: WORKING_RULES.packHeader },
   ] as readonly LayeredItem[],

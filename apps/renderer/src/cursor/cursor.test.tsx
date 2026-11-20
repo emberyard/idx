@@ -17,7 +17,7 @@ describe('IDX-459: Cursor is a provider in the account picker, next to Claude an
     const { user } = renderWithIdx(<ProfilePicker />, {
       state: { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, gemini, cursor], draft: { model: null, mode: 'ask', profileId: 'cursor' } },
     });
-    const trigger = screen.getByRole('button', { name: 'CLI: Cursor' });
+    const trigger = screen.getByRole('button', { name: 'Agent: Cursor' });
     await user.click(trigger);
     const menu = screen.getByRole('menu');
     for (const head of ['Claude', 'Gemini']) expect(within(menu).getByText(head)).toBeInTheDocument();

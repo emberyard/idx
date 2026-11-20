@@ -157,7 +157,7 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
   const autoTarget = provider === 'cursor' ? cursorAutoTarget(models) : undefined;
   const cursorNow = autoTarget ? models.find((m) => m.value === autoTarget)?.displayName ?? autoTarget : null;
   const auto: ModelRow = {
-    value: def?.value ?? (provider !== 'claude' ? MODELS.autoAlias : MODELS.defaultAlias), // an agent's own alias, never the other CLI's
+    value: def?.value ?? (provider !== 'claude' ? MODELS.autoAlias : MODELS.defaultAlias), // an agent's own alias, never the other agent's
     label: provider === 'cursor' && autoTarget ? MODELS.cursorAutoLabel : MODELS.autoLabel,
     description: provider === 'claude' ? MODELS.autoHint.claude(now) : provider === 'grok' ? MODELS.autoHint.grok() : provider === 'cursor' ? (autoTarget ? MODELS.autoHint.cursor(cursorNow) : MODELS.cursorNoIncludedHint) : MODELS.autoHint.gemini(),
   };

@@ -7,7 +7,7 @@ describe('ticket 217 sidebar preview line', () => {
     const s = makeSession({ id: 's', status: 'needs_you' });
     expect(previewLine(s, [], [makePermission({ id: 'p', sessionId: 's', tool: 'Bash' })], 80)).toBe('Needs you: Allow Bash?');
     expect(previewLine(makeSession({ id: 's', status: 'working' }), [], undefined, 80)).toBe('Working…');
-    expect(previewLine(makeSession({ id: 's', status: 'error', lastError: 'Start failed: no CLI' }), [], undefined, 80)).toBe('Start failed: no CLI');
+    expect(previewLine(makeSession({ id: 's', status: 'error', lastError: 'Start failed: no agent' }), [], undefined, 80)).toBe('Start failed: no agent');
   });
   it('an idle chat shows the end of its last answer, else its first prompt', () => {
     const s = makeSession({ id: 's', status: 'idle', preview: 'first prompt here' });
@@ -22,9 +22,9 @@ describe('ticket 217 sidebar preview line', () => {
   });
 });
 
-describe('IDX-382 mode badge: only where the mode changes from its parent; ticket 1171: Bypass is always badged, red', () => {
-  it('a chat in its project\'s mode has no badge, except Bypass; another mode has one, red only for Bypass', () => {
-    expect(modeBadge('bypass', 'bypass')).toMatchObject({ mode: 'bypass', label: 'Bypass', danger: true });
+describe('IDX-382 mode badge: only where the mode changes from its parent; ticket 1171: Run without asking is always badged, red', () => {
+  it('a chat in its project\'s mode has no badge, except Run without asking; another mode has one, red only for Run without asking', () => {
+    expect(modeBadge('bypass', 'bypass')).toMatchObject({ mode: 'bypass', label: 'Run without asking', danger: true });
     expect(modeBadge('plan', 'plan')).toBeNull();
     expect(modeBadge(undefined, 'ask')).toBeNull();
     expect(modeBadge('bypass', 'ask')).toMatchObject({ mode: 'bypass', danger: true });

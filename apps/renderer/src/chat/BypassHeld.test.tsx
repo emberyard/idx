@@ -11,12 +11,12 @@ import { EmailRows } from '../settings/EmailRows';
 const BypassHeldList = () => <><BypassKinds /><EmailRows /></>;
 
 /** IDX-739: what the person sees of the Bypass held list. */
-describe('IDX-739 Bypass held list in the window', () => {
+describe('IDX-739 Run without asking held list in the window', () => {
   const state = { state: { sessions: { s1: makeSession({ id: 's1', kind: 'grok', permissionMode: 'bypass' }) } } };
-  it('a held card says "Held in Bypass: <reason>" instead of the generic Bypass note', () => {
+  it('a held card says "Held in Run without asking: <reason>" instead of the generic Run without asking note', () => {
     const p = makePermission({ id: 'h1', sessionId: 's1', tool: 'Bash', input: { command: 'npm publish' }, held: { reason: 'npm publish: publishes a package', label: 'Publish or deploy: npm publish', key: 'publish:npm publish' } });
     const { container } = renderWithIdx(<PermissionCard permission={p} active />, state);
-    expect(screen.getByText('Held in Bypass: npm publish: publishes a package')).toBeInTheDocument();
+    expect(screen.getByText('Held in Run without asking: npm publish: publishes a package')).toBeInTheDocument();
     expect(container.querySelector('[data-bypass-note]')).toBeNull();
   });
 

@@ -36,7 +36,7 @@ beforeEach(() => {
   act(() => { useAccountMeta.setState({ usage: {}, details: {}, loaded: true }); useLimitReminders.setState({ at: {} }); usePrefs.getState().update({ ...DEFAULT_PREFS }); });
 });
 
-describe('ticket 314: the limit state from what the CLI reported', () => {
+describe('ticket 314: the limit state from what the agent reported', () => {
   it('the weekly limit that blocks longest wins; a window past its reset, or below the limit, does not count', () => {
     const at = Date.now() + 2 * 24 * HOUR;
     expect(reachFromUsage(weekly(at))).toEqual({ windowId: 'seven_day', name: 'Weekly', resetsAt: at });
@@ -47,7 +47,7 @@ describe('ticket 314: the limit state from what the CLI reported', () => {
     expect(chatReach(undefined, [rejected('Usage limit reached · 5-hour limit', Date.now() - 5)])).toBeNull();
   });
   it('names the window in plain words and reads a limit message; the reset time reads "Sun 3:30 PM" away from today', () => {
-    expect([nameFromText('Usage limit reached · 5-hour limit'), nameFromText('weekly Opus limit'), nameFromText('x')]).toEqual(['Session', 'Weekly Opus', 'Usage']);
+    expect([nameFromText('Usage limit reached · 5-hour limit'), nameFromText('weekly Opus limit'), nameFromText('x')]).toEqual(['5-hour', 'Weekly Opus', 'Usage']);
     expect(isLimitText("You've hit your limit · resets 3pm")).toBe(true);
     expect(isLimitText('Exit code 1')).toBe(false);
     const now = new Date(2026, 9, 18, 10, 0).getTime();

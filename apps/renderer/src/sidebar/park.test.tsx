@@ -53,7 +53,7 @@ const state = (sessions: Record<string, ReturnType<typeof makeSession>>, extra: 
 const rows = (): string[] => [...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
 
 describe('park in the sidebar', () => {
-  it('Put away (until it replies) asks the host and offers Undo; a chat parked by an older build folds under N put away and Bring back clears it', async () => {
+  it('Archive (until it replies) asks the host and offers Undo; a chat parked by an older build folds under N archive and Bring back clears it', async () => {
     const sessions = { a: s('a', { createdAt: now - 1000 }), b: s('b', { createdAt: now - 2000 }), c: s('c', { createdAt: now - 3000 }) };
     const { user, client } = renderWithIdx(<Sidebar />, { state: state(sessions) });
     expect(rows()).toEqual(['a', 'b', 'c']);
@@ -62,7 +62,7 @@ describe('park in the sidebar', () => {
     await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
     await user.click(await screen.findByRole('menuitem', { name: PUT_AWAY.copy.untilReply }));
     expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'b', wakeAt: null });
-    await waitFor(() => expect(useToasts.getState().items.at(-1)?.title).toContain('Put away “Chat b”'));
+    await waitFor(() => expect(useToasts.getState().items.at(-1)?.title).toContain('Archived “Chat b”'));
     act(() => useToasts.getState().items.at(-1)!.action!.onClick());
     await waitFor(() => expect(client.calls.some((c) => c.method === 'snooze.wake' && (c.params as { quiet?: boolean }).quiet === true)).toBe(true));
     act(() => { parkChats(['b']); });
@@ -75,7 +75,7 @@ describe('park in the sidebar', () => {
     expect(rows()).toEqual(['a', 'b', 'c']);
   });
 
-  it('Put away stays for a working chat and is left out while the chat waits on you', () => {
+  it('Archive stays for a working chat and is left out while the chat waits on you', () => {
     const sessions = { a: s('a', { status: 'working' }), b: s('b', { status: 'needs_you' }) };
     renderWithIdx(<Sidebar />, { state: state(sessions, { attention: [makeAttention({ sessionId: 'b', projectId: 'p1', kind: 'permission' })] }) });
     fireEvent.contextMenu(screen.getAllByRole('button', { name: /Chat a/ }).find((x) => x.parentElement?.hasAttribute('data-chat-row'))!);
@@ -97,7 +97,7 @@ describe('park in the sidebar', () => {
     expect(rows()).toEqual(['a', 'b']);
   });
 
-  it('Put away chats not used for…: a preview with the count, then put away with one Undo', async () => {
+  it('Archive chats not used for…: a preview with the count, then archive with one Undo', async () => {
     const sessions = { a: s('a', { lastEventAt: now, createdAt: now }), b: s('b', { lastEventAt: now - 10 * DAY_MS, createdAt: now - 10 * DAY_MS }), c: s('c', { lastEventAt: now - 40 * DAY_MS, createdAt: now - 40 * DAY_MS }) };
     const { user, client } = renderWithIdx(<Sidebar />, { state: state(sessions) });
     await user.click(screen.getByRole('button', { name: 'Project list options' }));

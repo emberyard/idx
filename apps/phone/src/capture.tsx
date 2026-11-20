@@ -28,7 +28,7 @@ const messages: Message[] = [
     { type: 'image', path: '/tmp/invoice-shot.png' },
     { type: 'notice', kind: 'info', tone: 'warning', title: ACP_TURN.imagesLeftOutOne },
   ] } as Message,
-  { id: 'a1', sessionId: 's1', role: 'assistant', ts: now - 70_000, parts: [{ type: 'text', text: 'I started on the rounding, then you stopped the turn.' }] } as Message,
+  { id: 'a1', sessionId: 's1', role: 'assistant', ts: now - 70_000, parts: [{ type: 'text', text: 'I started on the rounding, then you stopped the reply.' }] } as Message,
   { id: 'stopped:1', sessionId: 's1', role: 'system', ts: now - 60_000, parts: [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }] } as Message,
 ];
 

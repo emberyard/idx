@@ -60,7 +60,7 @@ export const GUIDE = {
       id: 'usage',
       title: 'Usage',
       lines: [
-        'Usage is what each CLI reported for an account: how much was used and when it resets. A figure the app works out is marked estimated.',
+        'Usage is what each agent reported for an account: how much was used and when it resets. A figure the app works out is marked estimated.',
         'There is no key for this page. Open it from Settings.',
       ],
       shortcuts: [] as const satisfies readonly ShortcutId[],
@@ -123,9 +123,9 @@ export function renderKnowledgeTransfer(oldNav: readonly GuideSettingsPage[], si
   lines.push('');
   lines.push('- `apps/desktop` is the Mac app (Electron). It owns windows and menus.');
   lines.push('- `apps/renderer` is the window UI.');
-  lines.push('- `apps/host` is the local service: the database, chats, and the CLIs. It talks to the window over RPC.');
+  lines.push('- `apps/host` is the local service: the database, chats, and the agents. It talks to the window over RPC.');
   lines.push('- `packages/protocol` is the shared contract: message shapes, RPC names, and every user-facing word and limit.');
-  lines.push('- `packages/adapter-*` is one package per CLI. `apps/phone` is the browser phone. `apps/mobile` is the native phone app.');
+  lines.push('- `packages/adapter-*` is one package per agent. `apps/phone` is the browser phone. `apps/mobile` is the native phone app.');
   lines.push('');
   lines.push('## Where config lives');
   lines.push('');
@@ -156,7 +156,7 @@ export function renderKnowledgeTransfer(oldNav: readonly GuideSettingsPage[], si
   lines.push('');
   lines.push('- Build first: `pnpm build`.');
   lines.push('- One suite: `pnpm live:<name>`. The guide suite is `pnpm live:guide`. Layout is `pnpm live:layout`.');
-  lines.push('- Windows stay hidden. The suite uses a scratch data folder and a fake CLI. It does not touch your own data.');
+  lines.push('- Windows stay hidden. The suite uses a scratch data folder and a fake agent. It does not touch your own data.');
   lines.push('- Unit tests: `pnpm typecheck` and `pnpm test`.');
   lines.push('');
   lines.push('## Release');

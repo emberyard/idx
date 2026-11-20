@@ -105,7 +105,7 @@ describe('composer: pickers go icon-only on a compact slab', () => {
     ro.resizeAll(LAYOUT.composerCompactMaxWidth - 1);
     expect(toolbar).toHaveAttribute('data-compact', 'true');
     const model = screen.getByRole('button', { name: /^Model:/ });
-    const profile = screen.getByRole('button', { name: 'CLI: Claude' });
+    const profile = screen.getByRole('button', { name: 'Agent: Claude' });
     expect(model.querySelector('.truncate')).toBeNull();
     expect(profile).not.toHaveTextContent('Claude');
     expect(profile.getAttribute('title')).toMatch(/^Claude/); // the full name on hover
@@ -116,7 +116,7 @@ describe('composer: pickers go icon-only on a compact slab', () => {
     renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth);
     expect(screen.getByRole('group', { name: 'Message options' })).not.toHaveAttribute('data-compact');
-    expect(screen.getByRole('button', { name: 'CLI: Claude' })).toHaveTextContent('Claude');
+    expect(screen.getByRole('button', { name: 'Agent: Claude' })).toHaveTextContent('Claude');
   });
 });
 

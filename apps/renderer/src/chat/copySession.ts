@@ -21,7 +21,7 @@ export const useSessionCopyPrefs = create<{ tools: boolean; setTools(v: boolean)
 }));
 
 const scopeName = (s: SessionCopyScope): string =>
-  s.kind === 'whole' ? 'session' : s.kind === 'lastAnswer' ? 'last answer' : s.count === 1 ? 'last turn' : `last ${s.count} turns`;
+  s.kind === 'whole' ? 'session' : s.kind === 'lastAnswer' ? 'last answer' : s.count === 1 ? 'last reply' : `last ${s.count} replies`;
 
 export interface SessionCopyDeps { client: HostClient; store: IdxStore; sessionId: string; title: string }
 

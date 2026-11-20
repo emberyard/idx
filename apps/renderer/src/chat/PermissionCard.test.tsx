@@ -182,7 +182,7 @@ describe('plan approval (ExitPlanMode)', () => {
     expect(screen.getByRole('textbox', { name: /What should Claude change/ })).toBeInTheDocument();
     useClaudeDefaults.setState({ defaults: null });
   });
-  it('offers auto when the CLI suggests switching to it', () => {
+  it('offers auto when the agent suggests switching to it', () => {
     const suggested = makePermission({ ...plan, suggestions: [{ type: 'setMode', mode: 'auto', destination: 'session' }] });
     renderWithIdx(<PermissionCard permission={suggested} active />);
     expect(screen.getByRole('button', { name: /Approve and switch to Auto/ })).toBeInTheDocument();
@@ -190,7 +190,7 @@ describe('plan approval (ExitPlanMode)', () => {
   });
 });
 
-describe('plan and question cards name the chat\'s CLI (IDX-916)', () => {
+describe('plan and question cards name the chat\'s agent (IDX-916)', () => {
   const state = { sessions: { gs: makeSession({ id: 'gs', kind: 'gemini' }) } };
   it('a Gemini plan says Gemini, not Claude', () => {
     renderWithIdx(<PermissionCard permission={makePermission({ id: 'pl', sessionId: 'gs', tool: 'ExitPlanMode', input: { plan: '' } })} active />, { state });
@@ -511,11 +511,11 @@ describe('IDX-660 command card', () => {
     expect(screen.getAllByText('git status')).toHaveLength(1);
     expect(screen.queryByText('`git status`')).toBeNull();
   });
-  it('a Grok chat in Bypass that asks anyway says why', () => {
+  it('a Grok chat in Run without asking that asks anyway says why', () => {
     renderWithIdx(<PermissionCard permission={grokPerm} active />, grokState('bypass'));
-    expect(screen.getByText(/This chat is in Bypass, and Grok asked anyway/)).toBeInTheDocument();
+    expect(screen.getByText(/This chat is in Run without asking, and Grok asked anyway/)).toBeInTheDocument();
   });
-  it('Always allow says what it allows, per CLI', () => {
+  it('Always allow says what it allows, per agent', () => {
     const p = makePermission({ id: 'aw', sessionId: 'aw', tool: 'Bash', input: { command: 'git status' } });
     const label = (kind: 'claude' | 'gemini' | 'cursor', extra: object = {}) => {
       const r = renderWithIdx(<PermissionCard permission={{ ...p, ...extra }} active />, { state: { sessions: { aw: makeSession({ id: 'aw', kind }) } } });

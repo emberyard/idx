@@ -33,8 +33,8 @@ const CASES = [
   { agent: 'cursor', profileId: 'cur', kind: 'cursor' },
 ] as const;
 
-describe('CLI identity mark (IDX-474)', () => {
-  it('one source: nine CLIs, each with a two-letter mark and a name', () => {
+describe('agent identity mark (IDX-474)', () => {
+  it('one source: nine agents, each with a two-letter mark and a name', () => {
     expect(Object.keys(CLI_MARK.marks).sort()).toEqual(['antigravity', 'claude', 'codex', 'cursor', 'dsh', 'gemini', 'grok', 'kimi', 'opencode']);
     expect(Object.keys(CLI_MARK.names).sort()).toEqual(Object.keys(CLI_MARK.marks).sort());
     for (const m of Object.values(CLI_MARK.marks)) expect(m).toHaveLength(2);
@@ -45,7 +45,7 @@ describe('CLI identity mark (IDX-474)', () => {
     for (const m of Object.values(CLI_MARK.marks)) expect(m).not.toMatch(/[Il1O0]/);
   });
 
-  it('resolves the CLI from the account (Antigravity is a Gemini-family account), else the kind; a shell chat has none', () => {
+  it('resolves the agent from the account (Antigravity is a Gemini-family account), else the kind; a shell chat has none', () => {
     expect(agentOfSession(makeSession({ profileId: 'agy', kind: 'gemini' }), profiles)).toBe('antigravity');
     expect(agentOfSession(makeSession({ profileId: 'gem', kind: 'gemini' }), profiles)).toBe('gemini');
     expect(agentOfSession(makeSession({ profileId: 'gone', kind: 'grok' }), profiles)).toBe('grok');
@@ -63,7 +63,7 @@ describe('CLI identity mark (IDX-474)', () => {
     expect(mark).toHaveAttribute('data-cli-mark', agent);
   });
 
-  it('the default CLI is unmarked: a Claude-only list is unchanged', () => {
+  it('the default agent is unmarked: a Claude-only list is unchanged', () => {
     renderWithIdx(<CliMark session={makeSession({ profileId: 'personal', kind: 'claude' })} />, { state: { profiles } });
     expect(document.querySelector('[data-cli-mark]')).toBeNull();
   });
@@ -78,7 +78,7 @@ describe('CLI identity mark (IDX-474)', () => {
   });
 });
 
-describe('CLI mark in every list (IDX-474)', () => {
+describe('agent mark in every list (IDX-474)', () => {
   // ticket 617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); this block tests them shown.
   beforeEach(() => { usePrefs.setState({ sidebarItems: { cliMark: true, rowMeta: true } }); });
   afterEach(() => { usePrefs.setState({ sidebarItems: {} }); });
@@ -97,19 +97,19 @@ describe('CLI mark in every list (IDX-474)', () => {
     expect(row).toHaveTextContent(title);
   });
 
-  it('ticket 1159: a sidebar row of the default CLI shows no mark', () => {
+  it('ticket 1159: a sidebar row of the default agent shows no mark', () => {
     usePrefs.getState().update({ rowLine: false });
     renderWithIdx(<SessionRow session={makeSession({ title: 'Plain', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
     expect(document.querySelectorAll('[data-cli-mark]')).toHaveLength(0);
     usePrefs.getState().update({ rowLine: null });
   });
 
-  it('ticket 1159: with the about line on, the default CLI is still left unmarked', () => {
+  it('ticket 1159: with the about line on, the default agent is still left unmarked', () => {
     renderWithIdx(<SessionRow session={makeSession({ title: 'Plain', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
     expect(document.querySelector('[data-cli-mark]')).toBeNull();
   });
 
-  it('Needs you rail: marks the non-default CLI chat only', () => {
+  it('Needs you rail: marks the non-default agent chat only', () => {
     const now = Date.now();
     renderWithIdx(<NeedsYouRail />, {
       state: {
@@ -130,7 +130,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
   const models = [{ value: 'opus-x', displayName: 'Big Model', description: '' }];
   afterEach(() => { usePrefs.setState({ cliMarkColour: null }); });
 
-  it('the tooltip and accessible name say the CLI product, the model and the account', () => {
+  it('the tooltip and accessible name say the agent product, the model and the account', () => {
     renderWithIdx(<CliMark always session={makeSession({ profileId: 'personal', kind: 'claude', model: 'opus-x' })} />, { state: { profiles, models } });
     const mark = screen.getByRole('img', { name: 'Runs on Claude · Big Model · Personal' });
     expect(mark).toHaveAttribute('title', 'Runs on Claude · Big Model · Personal');
@@ -186,7 +186,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     expect(screen.getByRole('img', { name: 'Runs on Cursor CLI' })).toBeInTheDocument();
   });
 
-  it('chat header: names the CLI of every chat (the default one too), right after the title; a narrow header drops it', () => {
+  it('chat header: names the agent of every chat (the default one too), right after the title; a narrow header drops it', () => {
     const ro = installResizeObserver();
     try {
       const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Header chat', providerSessionId: 'prov-1', model: 'opus-x' });
@@ -205,7 +205,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     } finally { ro.restore(); }
   });
 
-  it('⌘K: only a chat on a non-default CLI carries a mark (IDX-1178 P3: no 13 identical marks)', () => {
+  it('⌘K: only a chat on a non-default agent carries a mark (IDX-1178 P3: no 13 identical marks)', () => {
     renderWithIdx(<CommandPalette />, {
       state: {
         profiles, paletteOpen: true, activeProjectId: 'p1',
@@ -223,7 +223,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     expect(within(grok).getByRole('img', { name: /^Runs on / })).toHaveAttribute('data-cli-mark', 'grok');
   });
 
-  it('Settings ▸ Appearance ▸ CLI marks: preview of all nine, Colour / Monochrome sets the pref', async () => {
+  it('Settings ▸ Appearance ▸ agent marks: preview of all nine, Colour / Monochrome sets the pref', async () => {
     const { user } = renderWithIdx(<SettingsView />, { state: { profiles, settingsSection: 'appearance' } as never });
     const section = await screen.findByRole('region', { name: CLI_MARK.copy.section });
     expect(within(section).getAllByRole('img', { name: /^Runs on / })).toHaveLength(9);
