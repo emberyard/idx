@@ -754,7 +754,7 @@ b, strong, .rich strong { font-weight: 600; }
 @keyframes msg-in { from { opacity: 0; transform: translateY(calc(var(--s) * 1)); } }
 
 /* The message box: one raised box above the safe area. The field on top; under it + at the left, what the chat runs on, the mic slot and Send. */
-.composer { background: linear-gradient(to bottom, transparent, var(--idx-background) calc(var(--s) * 3)); padding: calc(var(--s) * 2) var(--pad-x-right) calc(var(--s) * 3 + env(safe-area-inset-bottom)) var(--pad-x-left); }
+.composer { background: var(--idx-background); padding: calc(var(--s) * 2) var(--pad-x-right) calc(var(--s) * 3 + env(safe-area-inset-bottom)) var(--pad-x-left); }
 .composer > * { width: 100%; max-width: var(--read); margin-left: auto; margin-right: auto; }
 .composer-box { display: flex; flex-direction: column; min-width: 0; border-radius: calc(var(--s) * 5); background: var(--idx-card); border: var(--idx-size-phone-hairline) solid var(--idx-border); box-shadow: var(--idx-shadow-menu); }
 .composer-box:focus-within { border-color: var(--idx-field-border); }
