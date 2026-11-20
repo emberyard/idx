@@ -150,7 +150,7 @@ describe('Inbox', () => {
     render(<ConnContext.Provider value={conn}><Home /></ConnContext.Provider>);
     const empty = screen.getByTestId('nothing-needs-you');
     expect(empty.textContent).toBe(PHONE_REMOTE.app.nothingNeedsYou);
-    expect(screen.getByTestId('empty-new-chat')).toBeInTheDocument();
+    expect(screen.getByTestId('start-chat')).toBeInTheDocument();
     expect(screen.getByTestId('v2-new-chat')).toBeInTheDocument();
     expect((empty.parentElement as HTMLElement).style.textAlign).toBe('center');
   });
