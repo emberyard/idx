@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { cx } from './cx';
 import { Button } from './Button';
 
@@ -8,7 +8,7 @@ import { Button } from './Button';
 
 /**
  * Sheet: the bottom sheet of the phone. `action` picks from a list, `confirm` asks before something is allowed, `review` is the red read-this-first sheet with the hold
- * button, `tall` is a form. The backdrop closes it on tap, Escape is the caller's. The panel is a `role="alertdialog"` (it asks a question) or a plain `dialog`.
+ * button, `tall` is a form. The backdrop and the Escape key close it (a way out that sends nothing). The panel is a `role="alertdialog"` (it asks a question) or a plain `dialog`.
  */
 export const SHEET_VARIANTS = ['action', 'confirm', 'review', 'tall'] as const;
 export type SheetVariant = (typeof SHEET_VARIANTS)[number];
@@ -24,6 +24,13 @@ export function Sheet({ variant = 'confirm', onClose, asks = true, serious, edge
     if (target.tabIndex < 0) target.tabIndex = -1;
     target.focus({ preventScroll: true });
     root.scrollTop = 0;
+  }, []);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
   }, []);
   return (
     <div className="sheet-back" role="presentation" onClick={onClose} data-kit="sheet-backdrop">

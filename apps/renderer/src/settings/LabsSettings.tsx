@@ -1,8 +1,8 @@
 import { FlaskConical, TriangleAlert } from 'lucide-react';
-import { CLI_BRIDGE, LABS, type LabState } from '#config';
+import { AUTO_PARK, CLI_BRIDGE, LABS, type LabState } from '#config';
 import type { LabRow } from '@idx/protocol/schemas';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
-import { LAB_EXTRAS } from './labExtras';
+import { LAB_EXTRAS, useAutoParkPreview } from './labExtras';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
 import { setLab, useLabsStore } from '../store/labs';
@@ -48,9 +48,13 @@ function LabItem({ row }: { row: LabRow }) {
   const extra = LAB_EXTRAS[row.id];
   const [asking, setAsking] = useState<LabState | null>(null);
   const move = (next: LabState) => { if (extra?.confirmFirst?.(row, next) && extra.Confirm) setAsking(next); else void setLab({ id: row.id, state: next }); };
+  const park = useAutoParkPreview(row, row.state);
+  const parkLine = row.id === AUTO_PARK.labId && park ? AUTO_PARK.copy.previewLine(park.length) : '';
+  const line = [labLine(row), parkLine].filter(Boolean).join(' ');
+  const limitedOn = row.state !== 'off';
   const more = (
     <>
-      <span className="block"><LabText text={row.what} /></span>
+      {row.what.trim() !== line.trim() ? <span className="block"><LabText text={row.what} /></span> : null}
       <span className="mt-1 block">{C.writes}: {row.writes} {C.keepsData}</span>
     </>
   );
@@ -62,10 +66,10 @@ function LabItem({ row }: { row: LabRow }) {
   ) : null;
   return (
     <li data-lab={row.id} data-lab-state={row.state} className="relative">
-      <SettingRow label={row.name} help={labLine(row)} more={more} below={below}>
-        <span className="flex items-center gap-2">
+      <SettingRow label={row.name} help={line} more={more} below={below}>
+        <span className="grid grid-cols-[auto_minmax(4rem,auto)] items-center gap-2">
           <Switch aria-label={row.name} checked={row.state !== 'off'} onChange={(e) => move(e.target.checked ? 'on' : 'off')} />
-          <TextLink onClick={() => move('limited')}>Limited to…</TextLink>
+          {limitedOn ? <TextLink onClick={() => move('limited')}>Limited to…</TextLink> : null}
         </span>
       </SettingRow>
       {asking && extra?.Confirm ? <extra.Confirm row={row} next={asking} onDone={(ok) => { const next = asking; setAsking(null); if (ok) void setLab({ id: row.id, state: next }); }} /> : null}

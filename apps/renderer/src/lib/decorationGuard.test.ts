@@ -42,7 +42,6 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/renderer/src/styles.css": { "gradient used as a fill (mask fades and the checker are allowed)": 2, "inset shadow (no inner shadows)": 5, "backdrop blur": 4, "looping pulse": 2 },
   "apps/renderer/src/ui/Button.tsx": { "tinted emphasis background": 2 },
   "apps/renderer/src/ui/Kbd.tsx": { "tinted emphasis background": 1 },
-  "apps/renderer/src/ui/Segmented.tsx": { "inset shadow (no inner shadows)": 2 },
 };
 const count = (src: string, re: RegExp) => (src.match(re) ?? []).length;
 

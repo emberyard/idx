@@ -30,9 +30,10 @@ export function cutText(m: Measure): boolean {
 /** The shots build only. The scene server lists the cut strings so `shots.mjs` can fail the picture. */
 export const reportsCutText = (): boolean => process.env.EXPO_PUBLIC_PHONE_SHOTS === '1';
 
-export function reportCut(source: string): void {
+/** Says the text is cut now (`cut`), or whole again after a later layout (`cut: false` takes it off the list). */
+export function reportCut(source: string, cut = true): void {
   // The capture run hands its port as a launch argument (read as a user default); the build's port is the fallback.
   let port = process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765';
   try { const v: unknown = Settings.get('IDX_SHOT_PORT'); if ((typeof v === 'string' && /^\d+$/.test(v)) || typeof v === 'number') port = String(v); } catch { /* no user defaults */ }
-  void fetch(`http://127.0.0.1:${port}/truncated?text=${encodeURIComponent(source.slice(0, 80))}`).catch(() => undefined);
+  void fetch(`http://127.0.0.1:${port}/truncated?text=${encodeURIComponent(source.slice(0, 80))}${cut ? '' : '&cut=0'}`).catch(() => undefined);
 }

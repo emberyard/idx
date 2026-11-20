@@ -1,4 +1,5 @@
 import { ACTION_COPY, DANGER_DIALOGS, PROJECTS_PAGE } from '#config';
+import { folderShown } from '@idx/protocol/config';
 import { Ellipsis, FolderOpen, MessageSquare, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Project, Session } from '../host/rpc';
@@ -10,7 +11,7 @@ import { sessionRowEntries } from '../sidebar/SessionRow';
 import { preload } from '../host/preload';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { isSandbox, projectLabel, sessionLabel } from '../store/selectors';
-import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Input, type MenuEntry, toast } from '../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Input, type MenuEntry, toast, TruncatePath } from '../ui';
 
 /**
  * ticket 565: the ⋯ menu of a row in a list (the Projects page, the project browser): "Open in new window", Pin and the rest of the place menu
@@ -162,7 +163,8 @@ function RemoveDialog({ project, onClose }: { project: Project; onClose: () => v
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} severity="danger" title={sandbox ? D.deleteTitle(name) : D.removeTitle(name)}
-      description={sandbox ? D.deleteLost(project.path) : D.removeLost(project.path)} initialFocusRef={cancel}>
+      description={sandbox ? D.deleteLost() : D.removeLost(project.path)} initialFocusRef={cancel}>
+      {project ? <p className="flex min-w-0 gap-1 px-4 pt-2 text-sm text-muted-foreground" data-testid="remove-folder"><span className="shrink-0">{D.folderLabel}:</span><TruncatePath path={folderShown(project.path)} className="font-mono text-foreground" /></p> : null}
       <DialogFooter>
         <Button ref={cancel} variant="secondary" onClick={onClose}>{DANGER_DIALOGS.cancel}</Button>
         <Button variant="danger" onClick={() => void run()}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>
