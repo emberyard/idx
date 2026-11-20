@@ -75,3 +75,14 @@ describe('IDX-1247: reset read relative and absolute together', () => {
     expect(resetParts(undefined, base)).toBeUndefined();
   });
 });
+
+describe('ticket 1247: nothing read yet', () => {
+  it('names the account only: no "not read" words and no bar (ticket 1183 R2A2)', () => {
+    useAccountMeta.setState({ usage: {}, details: {} });
+    renderWithIdx(<SidebarUsage />, { state: world('personal') });
+    const footer = screen.getByTestId('sidebar-usage');
+    expect(within(footer).getByTestId('usage-who')).toHaveTextContent('Personal');
+    expect(within(footer).queryByTestId('usage-figure')).toBeNull();
+    expect(within(footer).queryByRole('meter')).toBeNull();
+  });
+});

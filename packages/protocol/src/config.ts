@@ -10936,7 +10936,6 @@ export const USAGE_BAR = {
     usedShort: (pct: number) => `${pct}%`,
     limitShort: 'Limit',
     noPlanLimit: 'No plan limit',
-    notReadYet: 'Not read yet',
     /** "used this week" under the big number. */
     usedOf: (window: string) => `used ${window}`,
     limitOf: (window: string) => `limit reached ${window}`,

@@ -31,12 +31,13 @@ const agentOf = (p: Profile | undefined): AgentChoice | null => (p ? (brandIconF
 const pctOf = (w: StripWindow | undefined): number | null => (w?.percent === undefined ? null : Math.min(100, Math.max(0, w.percent)));
 
 /** The short figure on the footer: "42%", "Limit", or why there is none. */
+/** Empty when nothing has been read yet: the footer then names the account only (ticket 1183 R2A2: no "not read" words on the footer). */
 export function previewFigure(a: StripAccount | undefined): string {
-  if (!a) return C.notReadYet;
+  if (!a) return '';
   const w = tightestWindow(a);
   if (w?.reached) return C.limitShort;
   if (w?.percent !== undefined) return C.usedShort(w.percent);
-  return a.planWindows ? C.notReadYet : C.noPlanLimit;
+  return a.planWindows ? '' : C.noPlanLimit;
 }
 
 /**
@@ -79,13 +80,13 @@ export function SidebarUsage() {
   const who = profile.label;
   return (
     <div data-testid="sidebar-usage" data-account={profile.id} className="app-no-drag min-w-0 flex-1">
-      <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={C.previewAria(who, hasFigure ? `${figure} ${w ? windowPhrase(w) : ''}`.trim() : figure)}
+      <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={C.previewAria(who, hasFigure ? `${figure} ${w ? windowPhrase(w) : ''}`.trim() : figure || C.notChecked)}
         onClick={() => setUsagePanelOpen(!open)}
         className="flex w-full min-w-0 flex-col gap-1 rounded-md px-2 py-1 text-left state-fill focus-ring">
         <span className="flex w-full min-w-0 items-center gap-2">
           {agent ? <CliMark agent={agent} always surface="sidebar" bare /> : null}
           <span data-testid="usage-who" className="min-w-0 flex-1 truncate type-meta text-sidebar-foreground" title={plan ? `${who} · ${plan}` : who}>{who}</span>
-          <span data-testid="usage-figure" className={cn('shrink-0 type-meta tabular-nums', hasFigure ? 'font-medium text-sidebar-foreground' : 'text-sidebar-muted-foreground')}>{figure}</span>
+          {figure ? <span data-testid="usage-figure" className={cn('shrink-0 type-meta tabular-nums', hasFigure ? 'font-medium text-sidebar-foreground' : 'text-sidebar-muted-foreground')}>{figure}</span> : null}
         </span>
         {hasFigure ? <Meter value={pctOf(w)} label={w ? `${w.label} usage` : C.barAria} valueText={figure} testId="usage-preview-meter" /> : null}
       </button>
