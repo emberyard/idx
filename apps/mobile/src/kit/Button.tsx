@@ -24,17 +24,17 @@ export function buttonColors(variant: ButtonVariant, c: Palette): { bg: string; 
   }
 }
 
-export function Button({ label, onPress, onLongPress, variant = 'secondary', size = 'regular', disabled, testID, style, accessibilityLabel, icon, labelStyle }: {
+export function Button({ label, onPress, onLongPress, variant = 'secondary', size = 'regular', disabled, testID, style, accessibilityLabel, accessibilityHint, icon, labelStyle }: {
   /** Only for a label that must keep the system's regular weight (the Back button). */ labelStyle?: StyleProp<TextStyle>;
   label: string; onPress: () => void; onLongPress?: () => void; variant?: ButtonVariant; size?: ButtonSize; disabled?: boolean; testID: string; style?: StyleProp<ViewStyle>;
-  accessibilityLabel?: string; icon?: ReactNode;
+  accessibilityLabel?: string; accessibilityHint?: string; icon?: ReactNode;
 }) {
   const { c } = useTheme();
   const { bg, fg } = buttonColors(variant, c);
   const big = size === 'big';
   const bare = variant === 'ghost' || variant === 'quiet';
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} testID={testID}
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} {...(accessibilityHint ? { accessibilityHint } : {})} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} testID={testID}
       style={({ pressed }) => [st.btn, big ? st.big : null, bare ? st.bare : null, { backgroundColor: bg, opacity: disabled ? 0.38 : pressed ? 0.72 : 1 }, style]}>
       {icon}
       <T style={[big ? TYPE.headline : [TYPE.body, SEMIBOLD], st.label, { color: fg }, labelStyle]}>{label}</T>
