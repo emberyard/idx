@@ -216,6 +216,15 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.88', date: '2026-11-20',
+    headlines: [
+      'This update brings the 0.1.87 changes, which were not sent out: Failed and Stopped labels, one word for each idea, and a new chat that starts with the CLI and mode you picked.',
+    ],
+    behind: [
+      'The live checks read their wording from the shared word lists, so a rename no longer turns them red.',
+    ],
+  },
+  {
     version: '0.1.87', date: '2026-11-20',
     headlines: [
       'A failed chat says Failed. A chat you stopped says Stopped.',
