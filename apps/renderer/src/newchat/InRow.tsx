@@ -1,5 +1,5 @@
-import { PROJECTS_PAGE } from '#config';
-import { ChevronDown, GitBranch } from 'lucide-react';
+import { ACTION_COPY, PROJECTS_PAGE } from '#config';
+import { ChevronDown, FolderPlus, GitBranch } from 'lucide-react';
 import { useMemo } from 'react';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdx } from '../store/context';
@@ -37,13 +37,15 @@ export function InRow() {
   return (
     <div data-testid="in-row" className="flex min-w-0 shrink items-center">
       <DropdownMenu label={PROJECTS_PAGE.inAria} entries={[
+        // ticket 1259: each folder shows its full path in secondary ink (two projects can share a name); search and Add folder like a folder picker.
         ...open.map((p) => ({
-          kind: 'item' as const, id: p.id, label: projectLabel(p), checked: target === p.id,
+          kind: 'item' as const, id: p.id, label: projectLabel(p), checked: target === p.id, description: p.path, searchExtra: p.path,
           glyph: <PlaceIcon project={p} className="size-icon-sm shrink-0" />,
           onSelect: () => { if (target !== p.id) pick(p.id); },
         })),
         { kind: 'item' as const, id: 'none', label: PROJECTS_PAGE.noProject, checked: target === null, onSelect: () => { if (target !== null) pick(null); } },
-      ]} trigger={(p) => (
+        { kind: 'item' as const, id: 'add-folder', label: ACTION_COPY.addFolder, icon: FolderPlus, pin: 'end' as const, onSelect: () => { void actions.addFolder(); } },
+      ]} search={{ label: PROJECTS_PAGE.inSearch, placeholder: PROJECTS_PAGE.inSearch, empty: PROJECTS_PAGE.inSearchEmpty }} trigger={(p) => (
         <button type="button" {...p} data-testid="in-chip" aria-label={`${PROJECTS_PAGE.inAria}: ${name}${branch ? `, ${branch}` : ''}`} className="flex h-control-sm max-w-full items-center gap-1.5 rounded-md px-2 type-meta text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring">
           {/* ticket 1259: the project shows once on New chat, here, as its folder and name (the header crumb steps aside). */}
           {current ? <PlaceIcon project={current} className="size-icon-sm shrink-0" /> : null}

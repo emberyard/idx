@@ -13,7 +13,7 @@ import { Row } from '../ui';
  * ticket 1259 (design v3, New chat): under the box, up to five recent chats (title, then project and age on the right), so the page is
  * useful and not an empty field. It steps aside while the person types: the matching-chat suggestions take that place.
  */
-export function RecentChats() {
+export function RecentChats({ bare = false, columns = false }: { bare?: boolean; columns?: boolean }) {
   const actions = useActions();
   const width = useReadingWidth();
   const typing = useNewChatText((t) => t.text.trim() !== '');
@@ -22,13 +22,15 @@ export function RecentChats() {
   const recent = useMemo(() => Object.values(sessions)
     .filter((x) => !x.archived && projects[x.projectId] && !projects[x.projectId]!.archived)
     .sort((a, b) => (b.lastActivityAt ?? b.lastEventAt) - (a.lastActivityAt ?? a.lastEventAt))
-    .slice(0, PROJECTS_PAGE.recentMax), [sessions, projects]);
+    .slice(0, columns ? PROJECTS_PAGE.recentMaxWide : PROJECTS_PAGE.recentMax), [sessions, projects, columns]);
   if (typing || recent.length === 0) return null;
   const now = Date.now();
   return (
-    <section aria-label={PROJECTS_PAGE.recentHeading} data-recent-chats className={cn('mx-auto flex w-full flex-col gap-1 px-gutter pt-6', width)}>
+    <section aria-label={PROJECTS_PAGE.recentHeading} data-recent-chats className={cn('flex min-w-0 flex-col gap-1', !bare && cn('mx-auto w-full px-gutter pt-6', width))}>
       <h3 className="group-label px-2">{PROJECTS_PAGE.recentHeading}</h3>
-      <ul className="flex flex-col">
+      {/* ticket 1259 (large display): alone under a wide box, the rows run in two columns (newest first, down the left column then the right). */}
+      <ul className={cn('flex flex-col', columns && '@3xl:grid @3xl:grid-flow-col @3xl:grid-cols-2 @3xl:gap-x-10')}
+        style={columns ? { gridTemplateRows: `repeat(${Math.ceil(recent.length / 2)}, auto)` } : undefined}>
         {recent.map((x) => {
           const title = sessionLabel(x);
           const place = placeOf(projects[x.projectId]);
