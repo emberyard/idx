@@ -93,6 +93,10 @@ describe('batch, plural, usage (IDX-1185 PH-19, PH-34, PH-54)', () => {
     const at = new Date(2026, 0, 2, 14, 20, 0).getTime();
     expect(usageResetLine(at)).toBe('Resets 14:20');
     expect(usageResetLine(null)).toBeNull();
+    const now = new Date(2026, 0, 2, 10, 0, 0).getTime();
+    expect(usageResetLine(at, now)).toBe('Resets 14:20');
+    const later = new Date(2026, 0, 5, 2, 51, 0).getTime();
+    expect(usageResetLine(later, now)).toBe('Resets Mon 02:51');
   });
 });
 
@@ -101,5 +105,19 @@ describe('approval test ids (IDX-1185 PH-69)', () => {
     expect(APPROVAL_TEST_IDS.hold).toBe('allow-confirm-send');
     expect(APPROVAL_TEST_IDS.undo).toBe('allow-undo');
     expect(new Set(Object.values(APPROVAL_TEST_IDS)).size).toBe(Object.values(APPROVAL_TEST_IDS).length);
+  });
+});
+
+describe('why an answer failed', () => {
+  it('only a reach problem is kept for Try again', async () => {
+    const { answerFailure } = await import('../src/approval-rules.ts');
+    expect(answerFailure('connection reset by socket')).toBe('unreached');
+    expect(answerFailure('Mac not reachable')).toBe('unreached');
+    expect(answerFailure('request timed out')).toBe('unreached');
+    expect(answerFailure('Permission already answered')).toBe('answered');
+    expect(answerFailure('permission not found: p1')).toBe('answered');
+    expect(answerFailure('Forbidden')).toBe('refused');
+    expect(answerFailure('connection reset')).toBe('unreached');
+    expect(answerFailure('unauthorized')).toBe('refused');
   });
 });

@@ -18,6 +18,7 @@ import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, us
 import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
 import { Chevron, ContextMenu, Icon, Press, StopButton, T, Textarea, TextButton } from '../kit';
 import { Prose, copyText } from './ChatParts';
+import { phoneOutbox } from '../outbox';
 import { ModeBars, modeInk } from '../ModeMark';
 
 const A = PHONE_REMOTE.app;
@@ -26,21 +27,7 @@ const CN = PHONE_NATIVE.chat;
 /** The pinned request may take up to this share of the screen, so a serious one shows its reason, command and answer without a scroll (the old cap while typing). */
 const PINNED_SHARE = 0.42;
 
-const OUTBOX_KEY = 'idx-phone-outbox';
-let outboxRaw = '';
-const outboxStorage: OutboxStorage = {
-  getItem: () => (outboxRaw ? outboxRaw : null),
-  setItem: (_key, value) => {
-    outboxRaw = value;
-    try { void new File(Paths.cache, 'idx-outbox.json').write(value); } catch { /* no disk in tests */ }
-  },
-  removeItem: () => {
-    outboxRaw = '';
-    try { const f = new File(Paths.cache, 'idx-outbox.json'); if (f.exists) f.delete(); } catch { /* already gone */ }
-  },
-};
-/** IDX-1185 PH-59: queued sends survive leaving the chat. The file copy is best-effort; memory is the source the next mount reads. */
-export const phoneOutbox = createOutbox(outboxStorage, OUTBOX_KEY);
+export { phoneOutbox };
 
 /** How long a running turn has gone, the same shape as the phone web line: 42s, 4m 07s, 16m, 1h 05m. */
 export function elapsed(ms: number): string {
@@ -136,11 +123,12 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     setError(null);
     try {
       await conn.call('session.send', { id, input: { text: t } });
+      phoneOutbox.clearFailed(id);
       return true;
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
       if (isReachabilityError(raw)) remember(t);
-      else setError(raw);
+      else { setError(raw); phoneOutbox.markFailed(id); }
       return false;
     } finally {
       setSending(false);
