@@ -51,7 +51,7 @@ import { drawerHeightFromSaved, sizesFromSaved } from '../shell/layout';
  */
 export interface RawRpcClient {
   readonly ready: Promise<void>;
-  call(method: string, params: unknown): Promise<unknown>;
+  call(method: string, params: unknown, options?: { timeoutMs?: number }): Promise<unknown>;
   on(event: string, handler: (payload: unknown) => void): () => void;
   onClose(handler: () => void): () => void;
   close(): void;
@@ -330,10 +330,10 @@ export function createHostClient(opts: { port: number; token: string | null }, d
   connect();
 
   return {
-    async call(method, params) {
+    async call(method, params, options) {
       const t = T[method];
       const wireParams = t?.params ? t.params(params as never) : params;
-      const result = await raw.call(t?.method ?? method, wireParams);
+      const result = await (options ? raw.call(t?.method ?? method, wireParams, options) : raw.call(t?.method ?? method, wireParams));
       return (t?.result ? t.result(result as never) : result) as never;
     },
     on(event, handler) {

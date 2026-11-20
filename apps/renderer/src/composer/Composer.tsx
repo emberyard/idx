@@ -53,6 +53,7 @@ import { usePrefs, tuned } from '../theme/prefs';
 import { useOverlayStore } from '../ui/overlay';
 import { useRewind } from '../rewind/rewindStore';
 import { SendChoice, type BlockedChoice } from './SendChoice';
+import { DictationButton } from './dictation/DictationButton';
 import { parseQuestions } from '../chat/toolSteps';
 import { useSessionActions } from '../store/sessionActions';
 import { queuedCount as countQueued } from './stopState';
@@ -1021,8 +1022,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
+          {/* ticket 1268: the mic sits just left of the send family and takes the free space (its recorder shrinks, the buttons never do), so the box never changes size. */}
+          {shell ? null : <DictationButton box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); }); }} />}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
-          <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
+          <div data-actions className={cn('flex shrink-0 items-center gap-1', shell && 'ml-auto')}>
             {canCorrect && correctPlan.ok ? (
               <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>
                 <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="md" variant="secondary" data-testid="correct-course" disabled={blocked || startingChat} className={FAMILY_IN}

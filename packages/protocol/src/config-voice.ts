@@ -171,3 +171,91 @@ export function joinVoiceText(current: string, said: string): string {
 
 /** Recorder states shared by the iPhone app and the phone web app (the composer's mic lane). */
 export type VoicePhase = 'idle' | 'recording' | 'working' | 'error';
+
+/**
+ * IDX-1268: dictation in the desktop message box. The same Mac service as phone voice notes (`voice.status` / `voice.transcribe`,
+ * the same engines, limits and Labs switch); only the recorder and the words differ. The renderer records with the browser's
+ * recorder, turns it into 16 kHz mono WAV itself (afconvert reads WAV on every Mac, so no extra tool is needed) and sends it in
+ * `VOICE_NOTES.chunkBytes` pieces. The text lands at the caret (replacing a selection), never sent on its own.
+ */
+export const DICTATION = {
+  /** The shortcut id in SHORTCUTS (config.ts). */
+  shortcutId: 'composer.dictate',
+  /** WAV the renderer writes: whisper.cpp's own input, so the Mac converts nothing. 5 min = 9.6 MB, under `VOICE_NOTES.maxBytes`. */
+  sampleRate: 16_000,
+  mime: 'audio/wav' as VoiceMime,
+  /** The clock shows how much is left from here on. */
+  warnAtMs: 270_000,
+  /** How often the level meter and the clock update. */
+  tickMs: 100,
+  /** Bars in the level meter. */
+  bars: 5,
+  /** The "added" note stays this long, then the mic goes back to idle. */
+  doneMs: 2_500,
+  copy: {
+    label: 'Dictate',
+    /** Tooltip: what it does, then where the speech is turned into text. */
+    tooltip: (keys: string, where: string): string => `Dictate (${keys}) · ${where}`,
+    whereLocal: 'Turned into text on this Mac',
+    whereCloud: 'Sent to AssemblyAI to turn into text',
+    whereUnknown: 'Turned into text by your Mac',
+    notReady: 'Not set up yet',
+    recording: 'Recording',
+    stop: 'Stop and add the text',
+    stopHint: (keys: string): string => `Stop and add the text (↵ or ${keys})`,
+    cancel: 'Cancel dictation',
+    cancelHint: 'Cancel dictation (Esc)',
+    left: (clock: string): string => `${clock} left`,
+    level: 'Microphone level',
+    working: 'Turning your voice into text…',
+    cancelWorking: 'Stop turning it into text',
+    added: 'Added. Check it, then send.',
+    stoppedAtLimit: 'Stopped at 5 minutes, the longest one dictation can be. Added what was said.',
+    announceStart: 'Recording. Press Enter to stop, Escape to cancel.',
+    announceCancel: 'Dictation cancelled.',
+    openSettings: 'Open Settings',
+    openPrivacy: 'Open Privacy settings',
+    tryAgain: 'Try again',
+    dismiss: 'Dismiss',
+    errors: {
+      micDenied: (app: string): string => `The microphone is off for ${app}. Turn it on in System Settings ▸ Privacy & Security ▸ Microphone, then reopen ${app}.`,
+      micMissing: 'No microphone found. Connect one, then try again.',
+      micBusy: 'The microphone is in use by another app. Close it, then try again.',
+      off: 'Dictation is off. Turn on Settings ▸ Labs ▸ Voice notes from the phone.',
+      noEngine: 'This Mac cannot turn speech into text yet. Set it up in Settings ▸ General ▸ Dictation.',
+      locked: 'Your saved keys are locked. Try again in a moment.',
+      keyRefused: 'AssemblyAI refused the saved key. Check it in Settings ▸ General ▸ Dictation.',
+      noSpeech: 'No speech heard. Try again a little closer to the microphone.',
+      tooMany: 'Too many dictations this hour. Try again later.',
+      unreachable: 'Lost the connection to the background service. Try again.',
+      failed: 'Could not turn that into text. Try again.',
+    },
+    /** Settings ▸ General: the same card as Settings ▸ Phone ▸ Voice notes (one engine for both). */
+    settings: {
+      name: 'Dictation',
+      title: 'Dictation and voice notes',
+      intro: 'Speak into the message box on this Mac, or record a voice note on the phone. Both use the engine chosen here. The audio is deleted as soon as the text is ready.',
+    },
+    /** Settings search words for the voice card (never shown). */
+    searchWords: 'dictation dictate voice microphone mic speech to text transcribe whisper assemblyai',
+  },
+} as const;
+
+export type DictationReason = keyof typeof DICTATION.copy.errors;
+
+/**
+ * Puts dictated text into a box at the selection: a selection is replaced, a caret inserts. A space is added between the text
+ * and a word on either side, never doubled. Returns the new text and where the caret goes (just after the inserted text).
+ */
+export function insertDictation(current: string, start: number, end: number, said: string): { text: string; caret: number } {
+  const t = said.trim();
+  const a = Math.max(0, Math.min(start, current.length));
+  const b = Math.max(a, Math.min(end, current.length));
+  if (!t) return { text: current, caret: b };
+  const before = current.slice(0, a);
+  const after = current.slice(b);
+  const lead = before === '' || /\s$/.test(before) ? '' : ' ';
+  const trail = after === '' || /^[\s.,;:!?)\]}]/.test(after) ? '' : ' ';
+  const piece = `${lead}${t}${trail}`;
+  return { text: `${before}${piece}${after}`, caret: before.length + lead.length + t.length };
+}
