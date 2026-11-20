@@ -20,7 +20,7 @@ async function openChip(user: { click: (el: Element) => Promise<void> }) {
 describe('New chat place chip', () => {
   it('shows In: No project when nothing is in front, and does not offer a project that is not open here', async () => {
     const { user } = renderWithIdx(<InRow />, { state: { projects, windowProjectIds: ['p2', 'p1'], activeProjectId: null, homeIn: null } });
-    expect(screen.getByTestId('in-chip')).toHaveTextContent('In: No project');
+    expect(screen.getByTestId('in-chip')).toHaveTextContent(/^No project$/);
     await openChip(user);
     expect(screen.getByRole('menuitemcheckbox', { name: 'idx' })).toBeInTheDocument();
     expect(screen.getByRole('menuitemcheckbox', { name: 'website' })).toBeInTheDocument();
@@ -29,12 +29,12 @@ describe('New chat place chip', () => {
 
   it('follows the project in front, and choosing No project is kept', async () => {
     const { user, store } = renderWithIdx(<InRow />, { state: { projects, windowProjectIds: ['p1', 'p2'], activeProjectId: 'p1', activeSessionByProject: { p1: null }, homeIn: 'p1' } });
-    expect(screen.getByTestId('in-chip')).toHaveTextContent('In: idx');
+    expect(screen.getByTestId('in-chip')).toHaveTextContent(/^idx$/);
     await openChip(user);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'No project' }));
     expect(store.getState().homeIn).toBeNull();
     expect(store.getState().activeProjectId).toBeNull();
-    expect(screen.getByTestId('in-chip')).toHaveTextContent('In: No project');
+    expect(screen.getByTestId('in-chip')).toHaveTextContent(/^No project$/);
   });
 
   it('choosing a project opens that project\'s blank chat and carries what was typed; nothing is created', async () => {
@@ -58,7 +58,7 @@ describe('a first message follows the place chip', () => {
     const quick = renderWithIdx(<ChatView />, {
       state: { projects, windowProjectIds: ['p2', 'p1'], activeProjectId: null, homeIn: null, profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id }, sessions: {}, messages: {} },
     });
-    expect(screen.getByTestId('in-chip')).toHaveTextContent('In: No project');
+    expect(screen.getByTestId('in-chip')).toHaveTextContent(/^No project$/);
     (quick.client.handlers as Record<string, (p: unknown) => unknown>)['session.quickStart'] = () => ({ project: makeProject({ id: 'q1', kind: 'sandbox', quick: true }), session: makeSession({ id: 's9', projectId: 'q1' }) });
     await quick.user.type(screen.getByRole('textbox', { name: 'Message' }), 'hello there{Enter}');
     await waitFor(() => expect(quick.client.calls.some((c) => c.method === 'session.quickStart')).toBe(true));
@@ -68,7 +68,7 @@ describe('a first message follows the place chip', () => {
     const inProject = renderWithIdx(<ChatView />, {
       state: { projects, windowProjectIds: ['p1', 'p2'], activeProjectId: 'p1', homeIn: 'p1', activeSessionByProject: { p1: null }, profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id }, sessions: {}, messages: {} },
     });
-    expect(screen.getByTestId('in-chip')).toHaveTextContent('In: idx');
+    expect(screen.getByTestId('in-chip')).toHaveTextContent(/^idx$/);
     (inProject.client.handlers as Record<string, (p: unknown) => unknown>)['session.create'] = () => makeSession({ id: 's1', projectId: 'p1' });
     await inProject.user.type(screen.getAllByRole('textbox', { name: 'Message' })[0]!, 'in the project{Enter}');
     await waitFor(() => expect(inProject.client.calls.some((c) => c.method === 'session.create')).toBe(true));

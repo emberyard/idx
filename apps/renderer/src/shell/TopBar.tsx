@@ -7,11 +7,12 @@ import { ChevronRight, CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquareP
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { focusedProjectId, isQuickChat, projectLabel, selectPanelOpen } from '../store/selectors';
+import { focusedProjectId, isQuickChat, projectLabel, selectActiveSessionId, selectPanelOpen } from '../store/selectors';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
 import { useKeepAwake } from './KeepAwakeNote';
+import { PanelToggles } from './PanelToggles';
 import { PlaceIcon } from './PlaceIcon';
 import { UsageStrip } from '../usage/UsageStrip';
 import { UpdatePill } from './UpdatePill';
@@ -71,12 +72,14 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const focusedId = useIdx((s) => focusedProjectId(s));
   const ownName = useIdx((s) => { const id = focusedProjectId(s); return id ? projectLabel(s.projects[id]) : null; });
   // A quick chat's sandbox is named after its first prompt: no project name to show.
-  const crumb = useIdx((s) => { const p = s.activeProjectId ? s.projects[s.activeProjectId] : undefined; return p && !p.archived && !isQuickChat(p) && s.view === 'chat' ? p : null; });
+  // ticket 1259: on New chat (a draft, no chat yet) the project shows once, in the status row under the box; the header stays quiet.
+  const crumb = useIdx((s) => { const p = s.activeProjectId ? s.projects[s.activeProjectId] : undefined; return p && !p.archived && !isQuickChat(p) && s.view === 'chat' && selectActiveSessionId(s) !== null ? p : null; });
   const view = useIdx((s) => s.view);
   const tilesOn = view === 'tiles';
   const projectCount = useIdx((s) => s.windowProjectIds.length);
   // ticket 1181 (1b-10): the toggle shows when the panel is open (the selected fill), not only in its tooltip.
   const panelShown = useIdx(selectPanelOpen);
+  const hasProject = useIdx((s) => s.activeProjectId !== null && s.view !== 'settings');
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the labelled New chat button drops its label first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);
@@ -142,6 +145,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
             <Tooltip label={TOP_BAR.copy.moreMenu}><IconButton {...p} label={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="sm" variant="quiet" className="app-no-drag"><Ellipsis /></IconButton></Tooltip>
           )} />
       )}
+      {/* ticket 1259: the panels you can open, named, the one in front selected; then the panel toggle. A page without a project has no panels. */}
+      {hasProject ? <PanelToggles /> : null}
       <Tooltip label="Toggle right panel" keys={keysFor('panel.toggle')}>
         <IconButton label="Toggle right panel" size="sm" variant="quiet" className="app-no-drag" aria-pressed={panelShown} onClick={() => actions.togglePanel()}>
           <PanelRight />

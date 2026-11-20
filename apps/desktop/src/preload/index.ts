@@ -158,6 +158,7 @@ const bridge: IdxBridge = {
     openInEditor: (absPath, editor) => invoke<boolean>(IPC.openInEditor, absPath, editor),
     pathInfo: (paths) => invoke<(PathInfo | null)[]>(IPC.pathInfo, paths),
     readMarkdown: (absPath) => invoke<MarkdownRead | null>(IPC.readMarkdown, absPath),
+    fileThumbnail: (absPath) => invoke<string | null>(IPC.fileThumbnail, absPath),
     listEditors: () => invoke<EditorId[]>(IPC.listEditors),
     openRuntimeLicences: () => invoke<boolean>(IPC.openRuntimeLicences),
     previewUrl: (absPath) => toIdxFileUrl(absPath),

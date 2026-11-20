@@ -6,7 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { IdxState } from '../store/store';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
-import { CLOSE_MANY, keysFor, LIST_CAPS, RENDERER, TERMINAL } from '#config';
+import { CLOSE_MANY, keysFor, LIST_CAPS, RENDERER, TERMINAL, PANEL_EMPTY } from '#config';
 import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
@@ -16,6 +16,7 @@ import { Dialog } from '../ui/Dialog';
 import { BrandIcon } from '../ui/BrandIcon';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
 import { useTerminalRegistry } from '../terminal';
+import { TerminalToolbar } from '../terminal/TerminalToolbar';
 import { TerminalView } from '../terminal/TerminalView';
 import { Button, DialogFooter, DropdownMenu, EmptyState, IconButton, menuModel, Tooltip, type MenuEntry } from '../ui';
 import { rovingTab } from '../ui/tablist';
@@ -110,11 +111,9 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   if (tabs.length === 0 || !current) {
     return (
       <>
-        <EmptyState variant="page" icon={SquareTerminal} title="No terminal yet" description="Opens in the project folder. A Claude terminal is the quieter button."
-          action={<div className="flex flex-col items-center gap-2">
-            <Button size="sm" onClick={() => void actions.openTerminal()}>New terminal</Button>
-            <Button size="sm" variant="ghost" onClick={() => void actions.startClaudeTerminal()}>New Claude terminal</Button>
-          </div>} />
+        {/* ticket 1247 r2: one sentence, one action (a Claude terminal is the + menu's second row and ⌥⌘T once a terminal is open). */}
+        <EmptyState variant="page" icon={SquareTerminal} title={PANEL_EMPTY.terminal.title} description={PANEL_EMPTY.terminal.body}
+          action={<Button size="sm" variant="secondary" onClick={() => void actions.openTerminal()}>{PANEL_EMPTY.terminal.action}</Button>} />
         {confirmDialog}
       </>
     );
@@ -144,12 +143,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         <Tooltip label="New Claude chat in a terminal" keys={keysFor('claude.terminal')}>
           <IconButton label="New Claude chat in a terminal" size="xs" variant="quiet" onClick={() => void actions.startClaudeTerminal()}><Bot /></IconButton>
         </Tooltip>
-        <div className="flex-1" />
-        {currentTab && !popped[currentTab.id] ? (
-          <Tooltip label={TERMINAL.recovery.copy.hint}>
-            <IconButton label={TERMINAL.recovery.copy.label} size="xs" variant="quiet" onClick={() => registry.redraw(currentTab.id)}><RefreshCw /></IconButton>
-          </Tooltip>
-        ) : null}
+        {/* ticket 1247 r2: ONE control row: the terminal's own Find, Redraw and Copy… sit at the right of its tab row, not on a second strip. */}
+        <div className="min-w-0 flex-1">{currentTab && !popped[currentTab.id] ? <TerminalToolbar terminalId={currentTab.id} ready /> : null}</div>
       </div>
       {tabMenu ? <DropdownMenu label={CLOSE_MANY.copy.terminalMenu} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
       <div className="relative min-h-0 flex-1">
@@ -158,7 +153,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           const open: OpenSpec = { projectId, cwd, ...RENDERER.terminalInitial, ...(t.launch ? { launch: t.launch } : {}), ...(t.restored ? { restore: true } : {}) };
           return (
             <div key={t.id} role="tabpanel" id={`terminal-panel-${t.id}`} aria-labelledby={`terminal-tab-${t.id}`} hidden={t.id !== current} className={cn('absolute inset-0 flex flex-col', popped[t.id] ? 'bg-background' : 'bg-well p-3')}>
-              {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} autoResume={autoResume} />}
+              {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} autoResume={autoResume} toolbar={false} />}
             </div>
           );
         })}

@@ -57,9 +57,9 @@ describe('Transcript', () => {
     expect(screen.getByText('add farewell').closest('[data-bubble]')).not.toBeNull();
     const fold = screen.getByRole('button', { name: /Worked/ });
     expect(fold).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('greet.js', { selector: '[data-tool-summary]' })).toBeNull();
+    expect(document.querySelector('[data-tool-summary]')).toBeNull();
     await user.click(fold);
-    expect(screen.getByText('greet.js', { selector: '[data-tool-summary]' })).toBeInTheDocument();
+    expect(document.querySelector('[data-tool-summary]')?.textContent).toContain('greet.js');
     const open = screen.getByRole('button', { name: 'Open in Details' });
     // IDX-1177 T4: the row actions sit beside the label and show on hover or focus (opacity, no reflow).
     expect(open.closest('[data-step-actions]')?.className ?? '').toContain('group-hover/step:opacity-100');

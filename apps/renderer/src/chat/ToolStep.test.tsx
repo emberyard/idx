@@ -22,17 +22,21 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     const user = userEvent.setup();
     const output = Array.from({ length: 30 }, (_, i) => `row ${i + 1}`).join('\n');
     const { container } = step({ input: { command: 'seq 30', description: 'Count to 30' }, output, startedAt: 1000, endedAt: 3500 });
-    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('Count to 30'); // IDX-392: the description is the title
+    // One line: "Ran" and the command in mono; the description is the row's hover title and the well's first line.
+    expect(container.querySelector('[data-step-label]')).toHaveTextContent('Ran');
+    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('seq 30');
+    expect(container.querySelector('[data-tool-summary]')?.className).toContain('type-code');
     expect(container.querySelector('[data-exit]')).toBeNull();
     expect(container.querySelector('[data-elapsed]')).toHaveTextContent('2.5s');
     await user.click(header('Ran'));
-    expect(screen.getAllByText((_, el) => el?.hasAttribute('data-tool-summary') === true && el.textContent === 'Count to 30')).toHaveLength(1); // never printed twice
-    expect(screen.queryByText('$ seq 30')).toBeNull(); // the command is behind "Command"
-    await user.click(screen.getByRole('button', { name: 'Command' }));
-    expect(screen.getByText('$ seq 30')).toBeInTheDocument();
-    expect(screen.getByText(/row 12$/m)).toBeInTheDocument();
+    // The command and its output in ONE well, no second fold inside the open step.
+    expect(screen.queryByRole('button', { name: 'Command' })).toBeNull();
+    const well = container.querySelector('[data-step-output] pre') as HTMLElement;
+    expect(well.textContent).toMatch(/^# Count to 30\n\$ seq 30\nrow 1/);
+    expect(screen.getByText(/row 6$/m)).toBeInTheDocument();
+    expect(screen.queryByText(/row 7$/m)).toBeNull();
     expect(screen.queryByText(/row 30/)).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Show 18 more lines/ }));
+    await user.click(screen.getByRole('button', { name: /Show 24 more lines/ }));
     expect(screen.getByText(/row 30/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show fewer' }));
     expect(screen.queryByText(/row 30/)).toBeNull();
@@ -82,22 +86,22 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
   it('Grep and Glob: pattern plus match count; results open on click', async () => {
     const user = userEvent.setup();
     step({ name: 'Grep', input: { pattern: 'TODO', path: '/repo/src' }, output: 'Found 2 files\nsrc/a.ts\nsrc/b.ts' });
-    expect(screen.getByText('TODO in src')).toBeInTheDocument();
+    expect(screen.getByText('TODO src')).toBeInTheDocument();
     expect(screen.getByText('2 files')).toBeInTheDocument();
-    await user.click(header('Grep'));
+    await user.click(header('Searched'));
     expect(screen.getByText(/src\/b\.ts/)).toBeInTheDocument();
   });
   it('WebFetch: URL and the result summary; WebSearch: query, result count and links', async () => {
     const user = userEvent.setup();
     const { unmount } = step({ name: 'WebFetch', input: { url: 'https://example.com/docs', prompt: 'What is new?' }, output: 'Version 2 adds X.' });
-    expect(screen.getByText('https://example.com/docs')).toBeInTheDocument();
-    await user.click(header('WebFetch'));
+    expect(screen.getByText('example.com/docs')).toHaveAttribute('title', 'https://example.com/docs');
+    await user.click(header('Fetched'));
     expect(screen.getByText('What is new?')).toBeInTheDocument();
     expect(screen.getByText('Version 2 adds X.')).toBeInTheDocument();
     unmount();
     step({ name: 'WebSearch', input: { query: 'vite 8' }, output: 'Links: [{"title":"Vite 8 is out","url":"https://vite.dev/blog"}]\n\nSummary' });
     expect(screen.getByText('1 result')).toBeInTheDocument();
-    await user.click(header('WebSearch'));
+    await user.click(header('Searched the web'));
     expect(screen.getByText('Vite 8 is out')).toBeInTheDocument();
     expect(screen.getByText('vite.dev')).toBeInTheDocument();
   });

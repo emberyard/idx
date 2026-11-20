@@ -54,7 +54,7 @@ describe('resizable shell', () => {
     expect(store.getState().sizes.sidebar).toBe(LAYOUT.sidebar.min);
   });
 
-  it('the right panel widens when dragged left, capped at 60% of the window; double-click resets', () => {
+  it('the right panel widens when dragged left, capped at 60% of the window and by the chat minimum; double-click resets', () => {
     mockMatchMedia(() => true);
     const { store } = renderWithIdx(shell(), { state: { ...ready, rightPanel: { open: true, tab: 'files' } } });
     const h = screen.getByRole('separator', { name: 'Resize panel' });
@@ -63,8 +63,10 @@ describe('resizable shell', () => {
     expect(store.getState().sizes.panel).toBe(start + 200);
     expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${start + 200}px` });
     drag(h, 'x', 800, 0);
-    expect(store.getState().sizes.panel).toBe(1600 * LAYOUT.rightPanel.maxFraction);
-    expect(h).toHaveAttribute('aria-valuemax', '960');
+    // IDX-1259: 60% of the window, or less when the chat would drop under mainMin (520).
+    const cap = Math.min(1600 * LAYOUT.rightPanel.maxFraction, 1600 - LAYOUT.sidebar.default - LAYOUT.mainMin);
+    expect(store.getState().sizes.panel).toBe(cap);
+    expect(h).toHaveAttribute('aria-valuemax', String(cap));
     fireEvent.doubleClick(h);
     expect(store.getState().sizes.panel).toBe(start);
   });

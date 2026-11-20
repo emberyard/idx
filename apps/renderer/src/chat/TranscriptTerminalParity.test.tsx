@@ -83,8 +83,8 @@ describe('ticket 63: "Updated from terminal" marker', () => {
     unmount();
     const thought = { ...reply, parts: [{ type: 'thinking' as const, text: 'Checking the files first' }, textPart('Hello.')] };
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, thought], 'idle') });
-    await user.click(screen.getByRole('button', { name: /^Thought/ })); // ticket 149: thinking only = "Thought"
-    await user.click(screen.getByRole('button', { name: /^Thinking/ }));
+    await user.click(screen.getAllByRole('button', { name: /^Thought/ })[0]!); // ticket 149: thinking only = "Thought"
+    await user.click(screen.getByRole('button', { name: /^Thought.*Checking the files first/ }));
     expect(screen.getByText('Checking the files first')).toBeInTheDocument();
   });
 });
