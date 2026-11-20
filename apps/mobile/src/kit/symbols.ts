@@ -10,6 +10,8 @@ export const SF_SYMBOL = {
   plus: 'plus',
   /** New chat (the floating button on the Inbox). */
   compose: 'square.and.pencil',
+  /** The paired Mac (Settings). */
+  desktop: 'desktopcomputer',
   gear: 'gearshape',
   'arrow-up': 'arrow.up',
   stop: 'stop.fill',

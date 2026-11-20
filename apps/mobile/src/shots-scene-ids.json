@@ -22,6 +22,8 @@
  "chat-question",
  "chat-plan",
  "chat-running",
+ "chat-keyboard",
+ "new-keyboard",
  "chat-running-many",
  "chat-error",
  "chat-offline",

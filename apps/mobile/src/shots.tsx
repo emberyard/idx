@@ -6,7 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import type { Attention, ChatResult, Message, Permission, PrCheck, PrInfo, Profile, Project, Session } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
 import { featureSince } from '@idx/protocol/config-compat';
-import { useShotSheet } from './shotFixture';
+import { useShotFocus, useShotSheet } from './shotFixture';
 import { NewChatScreen } from './screens/NewChat';
 import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
@@ -285,7 +285,7 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number } };
+type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number } };
 const tabbed = (node: React.ReactNode) => <Shell>{node}</Shell>;
 const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
 export const SCENES: Record<string, SceneDef> = {
@@ -313,6 +313,9 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
   'chat-plan': { data: base, pending: { n1: [P_PLAN] }, screen: chat('n1') },
   'chat-running': { data: base, screen: chat('r1') },
+  /** The keyboard up over a chat: the message box must sit right above it (IDX-1256). */
+  'chat-keyboard': { data: base, focus: true, screen: chat('d1') },
+  'new-keyboard': { data: base, focus: true, screen: () => <NewChatScreen conn={conn} autoFocus /> },
   'chat-running-many': { data: base, screen: chat('r2') },
   'chat-error': { data: base, screen: chat('d3') },
   'chat-offline': { data: base, net: 'offline', pending: { n2: [P_MED] }, screen: chat('n2') },
@@ -344,6 +347,7 @@ export function seed(id: string): void {
   prFor = sc.pr ?? {};
   usePrs.setState({ byChat: {}, fixSentAt: {} });
   useShotSheet.setState({ sheet: sc.sheet ?? null });
+  useShotFocus.setState({ focus: !!sc.focus });
   for (const [cid, v] of Object.entries(prFor)) putPr(cid, { pr: v.pr, checks: v.checks, loaded: true });
   waitingSeed = d.waiting;
   const loaded = sc.loaded ?? true;

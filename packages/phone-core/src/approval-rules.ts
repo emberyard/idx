@@ -157,6 +157,20 @@ export function usageResetLine(resetsAt: number | null, now = Date.now()): strin
   return PHONE_USAGE.copy.resets(`${day} ${clock}`);
 }
 
+/** IDX-1256: "Resets in 3 h 20 m · Fri 09:00" (the time left first, then the day and clock). Null when unknown or already past. */
+export function usageResetIn(resetsAt: number | null, now = Date.now()): string | null {
+  if (resetsAt === null || !Number.isFinite(resetsAt) || resetsAt <= now) return null;
+  const mins = Math.max(1, Math.round((resetsAt - now) / 60_000));
+  const days = Math.floor(mins / (24 * 60));
+  const hours = Math.floor((mins % (24 * 60)) / 60);
+  const rest = mins % 60;
+  const left = days > 0 ? `${days} d ${hours} h` : hours > 0 ? `${hours} h ${rest} m` : `${rest} m`;
+  const d = new Date(resetsAt);
+  const clock = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const day = PHONE_USAGE.copy.weekdays[d.getDay()] ?? '';
+  return PHONE_USAGE.copy.resetsIn(left, `${day} ${clock}`);
+}
+
 export type AnswerFailure = 'unreached' | 'answered' | 'refused';
 
 /**
