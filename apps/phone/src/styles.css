@@ -1013,3 +1013,5 @@ b, strong, .rich strong { font-weight: 600; }
 .live [data-fold-summary] { justify-content: flex-start; font-size: var(--idx-ios-footnote); }
 .live .live-text { flex: 0 1 auto; }
 .live .live-chev { margin-left: 0; width: calc(var(--s) * 3.5); height: calc(var(--s) * 3.5); opacity: 0.6; }
+/* A setting's one-line description may wrap; it is never cut ("Off: the text waits in the message box…"). */
+.row-meta-wrap { white-space: normal; overflow: visible; text-overflow: clip; }
