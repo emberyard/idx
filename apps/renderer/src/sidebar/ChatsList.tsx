@@ -63,7 +63,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const secondary = raw ? distinctPreview(title, raw) : '';
   // ticket 585: the glyph of a waiting chat takes the shape of its most serious request.
   const worst = useIdx((st) => (busy === 'needs_you' && row.session ? worstRisk(st.permissions[row.session.id]) : null));
-  const base = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : glyphFor(row.session?.status ?? 'idle', busy === 'done');
+  const base = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : glyphFor(row.session?.status ?? 'idle', busy === 'done', row.session?.lastError);
   const g = worst ? { ...base, kind: glyphOfRisk(worst) } : base;
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
   const limitTip = useLimitTip(row.session?.profileId, row.session?.model);
@@ -83,12 +83,12 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
       <Row variant="list" size="md" selected={active} className="w-full" trailingOnHover={false}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
         title={title} titleFull={row.session?.titleFull}
-        leading={<ChatMark kind={g.kind} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : {})} />}
+        leading={<ChatMark kind={g.kind} label={g.label} {...(g.hollow ? { hollow: true } : {})} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : {})} />}
         // ticket 1176: the meta sits on the Row's right edge; the hover actions overlay it. A waiting chat is in the pinned Needs you group, which says it.
         meta={
           <span data-row-trail className="flex items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {secondary ? <span data-chat-secondary className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
-            {busy === 'needs_you' ? null : <StateWord kind={g.kind} />}
+            {busy === 'needs_you' ? null : <StateWord kind={g.kind} stopped={g.hollow === true} />}
             <Age at={row.activity ?? row.lastAt} now={now} />
           </span>
         }
