@@ -7,6 +7,7 @@ import { useConn } from '../app';
 import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
 import { RichText } from './Message';
+import { askerOf, requestTitle } from './requestTitle';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { AnsweredNotice, CommandWell, RiskPill, ToolActions, answerUnsent, answeredElsewhere, answerWord, clearAnswerUnsent, riskFor, settleAnswerFailure, shownApproval, useAllowVersion } from './Approve';
 import { ago } from './ui';
@@ -55,7 +56,8 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   };
 
   const AnswerState = () => (elsewhere ? <AnsweredNotice sessionId={sessionId} requestId={p.id} /> : missed ? <div role="alert" data-testid="answer-unsent"><p className="error-text">{PHONE_WEB.copy.approval.unsentFor(answerWord(missed))}</p><div className="actions actions-row"><Button variant="primary" data-testid="answer-retry" disabled={busy} onClick={() => void answer({ decision: missed })}>{PHONE_WEB.copy.approval.unsentRetry}</Button><Button variant="quiet" data-testid="answer-change" disabled={busy} onClick={() => clearAnswerUnsent(p.id)}>{PHONE_WEB.copy.approval.changeAnswer}</Button></div></div> : error ? <p className="error-text" role="alert">{error}</p> : null);
-  const title = p.title ?? p.displayName ?? p.tool;
+  const title = requestTitle(p);
+  const asker = askerOf(usePhone.getState().sessions[sessionId]);
   const detail = p.description ?? requestDetail(p.input);
 
   if (p.elicitation) {
@@ -86,7 +88,8 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     return (
       <Card question data-testid="permission">
         <CardScroll>
-          <CardHead className="approval-top" aria-label={A.answerRequest}><RiskChip risk="quiet">{PHONE_WORDS.risk.question}</RiskChip></CardHead>
+          <CardHead className="approval-top" aria-label={A.answerRequest}><p className="approval-kicker">{asker} · <RiskChip risk="quiet">{PHONE_WORDS.risk.question}</RiskChip></p></CardHead>
+          <h3 className="approval-title">{title}</h3>
           {qs.map((q, i) => (
             <fieldset key={q.question} className="question">
               <legend>{q.question}</legend>
@@ -116,7 +119,8 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     return (
       <Card data-testid="permission">
         <CardScroll>
-          <CardHead><h3>{title}</h3><RiskChip risk="quiet">{PHONE_WORDS.risk.plan}</RiskChip></CardHead>
+          <CardHead className="approval-top"><p className="approval-kicker">{asker} · <RiskChip risk="quiet">{PHONE_WORDS.risk.plan}</RiskChip></p></CardHead>
+        <h3 className="approval-title">{title}</h3>
           {plan ? <div className="plan"><RichText text={plan} /></div> : null}
         </CardScroll>
         {AnswerState()}
@@ -151,7 +155,8 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     <Card risk={risk} data-testid="permission">
       <CardScroll>
         {/* IDX-1256: the risk in words on top, the ask as the title, then why (the reason, or the Bypass hold). Review N10-92-03. */}
-        <CardHead className="approval-top"><RiskPill risk={risk} /></CardHead>
+        {/* IDX-1256 (desktop #1140): the small line above the title says who asks and the risk in words. */}
+        <CardHead className="approval-top"><p className="approval-kicker">{asker} · <RiskPill risk={risk} /></p></CardHead>
         <h3 className="approval-title" dir="auto">{title}</h3>
         {reason && reason !== title ? <p className="approval-why" dir="auto" data-testid={p.held ? 'held' : 'risk-reason'}>{reason}</p> : null}
         <p className="muted" data-testid="approval-context">{PHONE_WEB.copy.approval.context(asked, macName)}</p>
