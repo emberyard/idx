@@ -99,7 +99,7 @@ try {
   // Settings card
   await C.eval(`window.__idxTest.actions.openSettings('connections')`);
   const card = await until('Jira card shows the saved connection', () => C.eval(`(() => { const c = document.querySelector('[data-jira-card]'); if (!c) return null; const text = c.innerText.replace(/\\s+/g, ' '); if (!/Connected:/.test(text)) return null; return { text, token: [...c.querySelectorAll('input')].map((i) => i.type + ':' + i.value) }; })()`), 15_000).catch(() => null);
-  check('Settings > Connections has the Jira card: connected line and both "where it lives" lines, token field is a password box that is empty', !!card && /Connected: me@example\.com at /.test(card.text) && /sealed/.test(card.text) && /your own `?gh`? CLI/.test(card.text) && card.token.some((t) => t.startsWith('password:') && !t.slice('password:'.length).includes(TOKEN)) && !card.text.includes(TOKEN), card);
+  check('Settings > Connections has the Jira card: connected line and both "where it lives" lines, token field is a password box that is empty', !!card && /Connected: me@example\.com at /.test(card.text) && /sealed/.test(card.text) && /your own `?gh`? agent/.test(card.text) && card.token.some((t) => t.startsWith('password:') && !t.slice('password:'.length).includes(TOKEN)) && !card.text.includes(TOKEN), card);
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, 'settings-jira.png'), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 

@@ -1,0 +1,8 @@
+{
+  "headline": "A new chat now starts with exactly the CLI, mode and model shown in the message box.",
+  "fixed": [
+    "Choosing where a new chat goes (a project or No project) no longer switches the CLI, mode or model you already picked.",
+    "Moving a new chat to No project takes what you typed with it, and an older unsent message no longer comes back and gets sent instead.",
+    "When the model shows Default model, the chat now starts on the CLI's default, not on the model that CLI used last time."
+  ]
+}

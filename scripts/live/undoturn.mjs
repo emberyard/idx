@@ -109,7 +109,7 @@ try {
   const rows = await C.eval(`[...document.querySelectorAll('[data-testid=snapshot-file]')].map((r) => ({ status: r.dataset.status, text: r.innerText.replace(/\\s+/g, ' ').trim() }))`);
   const row = (name) => rows.find((r) => r.text.startsWith(name));
   check('undo: every file the turn changed is listed (4)', rows.length === 4, rows);
-  check('undo: a.md says a later turn changed it again (turn 3)', row('a.md')?.status === 'changed' && /turn 3/i.test(row('a.md').text), row('a.md'));
+  check('undo: a.md says a later reply changed it again (reply 3)', row('a.md')?.status === 'changed' && /reply 3/i.test(row('a.md').text), row('a.md'));
   check('undo: b.md says it was changed by hand or another tool', row('b.md')?.status === 'changed' && /by hand/.test(row('b.md').text), row('b.md'));
   check('undo: c.md and f.txt are offered', row('c.md')?.status === 'ready' && row('f.txt')?.status === 'ready', rows);
   await C.eval(`[...document.querySelectorAll('[data-testid=snapshot-file]')].find((r) => r.innerText.startsWith('f.txt')).querySelector('[data-testid=snapshot-show-diff]').click()`);
@@ -123,7 +123,7 @@ try {
   const result = await until('undone', () => q('[data-testid=snapshot-result]'), 15000).catch(() => null);
   check('undo: c.md is gone; a.md, b.md and f.txt are exactly as they were', !existsSync(join(path, 'c.md')) && readFileSync(join(path, 'a.md'), 'utf8') === 'A2' && readFileSync(join(path, 'b.md'), 'utf8') === 'by hand' && readFileSync(join(path, 'f.txt'), 'utf8').includes('TWO'), { result, listing: listing(path) });
   const note = await until('record', () => C.eval(`[...document.querySelectorAll('[data-notice=rewind]')].map((e) => e.innerText).join(' | ') || null`), 8000).catch(() => null);
-  check('undo: the chat records it', /Undid the turn/.test(note ?? ''), note);
+  check('undo: the chat records it', /Undid the reply/.test(note ?? ''), note);
   check('undo: the pre-undo state is kept as a snapshot', jsonl(join(store, 'idx', 'snapshots.jsonl')).some((x) => x.reason === 'before-restore') && jsonl(join(store, 'idx', 'snapshots.jsonl')).some((x) => x.reason === 'after-restore'));
 
   // ---- the undo is itself undoable ----

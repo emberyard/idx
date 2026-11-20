@@ -88,7 +88,7 @@ describe('IDX-739 Bypass held list in the session service', () => {
     expect(env.attention.list().filter((a) => a.sessionId === s.id)).toEqual([]);
   });
 
-  it('IDX-916: by default nothing waits: publish, a delete outside, a downloaded script run, each with a "Ran in Bypass" line and a notice', async () => {
+  it('IDX-916: by default nothing waits: publish, a delete outside, a downloaded script run, each with a "Ran in Run without asking" line and a notice', async () => {
     const { approvals } = setup('default');
     const ran: string[] = [];
     (approvals as unknown as { d: { ran: (r: { id: string }) => void } }).d.ran = (r) => { ran.push(r.id); };
@@ -102,7 +102,7 @@ describe('IDX-739 Bypass held list in the session service', () => {
     expect(d.calls.filter((c) => c.method === 'answerPermission').map((c) => c.args[0]).sort()).toEqual(['dl', 'pub', 'rm']);
     expect(ran.sort()).toEqual(['dl', 'pub', 'rm']);
     const lines = env.sessions.messages(s.id).messages.flatMap((m) => m.parts).filter((p) => p.type === 'notice' && p.bypassRan !== undefined);
-    expect(lines.map((p) => p.type === 'notice' && p.title).sort()).toEqual(['Ran in Bypass: Delete outside the project', 'Ran in Bypass: Publish or deploy', 'Ran in Bypass: Run a downloaded script']);
+    expect(lines.map((p) => p.type === 'notice' && p.title).sort()).toEqual(['Ran in Run without asking: Delete outside the project', 'Ran in Run without asking: Publish or deploy', 'Ran in Run without asking: Run a downloaded script']);
     const pub = lines.find((p) => p.type === 'notice' && p.title.includes('Publish'));
     expect(pub).toMatchObject({ tone: 'warning', bypassRan: { kinds: ['publish'], undo: BYPASS_HELD.undo.publish }, approval: { command: 'npm publish', level: 'serious' } });
     expect(env.sessions.get(s.id).status).toBe('working');
@@ -128,7 +128,7 @@ describe('IDX-739 Bypass held list in the session service', () => {
     env.lastDriver().events.emit('bypassRan', { tool: 'Bash', input: { command: 'git push --force origin main' }, toolUseId: 'tu1', notices: [{ category: 'force-push', key: 'force-push:main', reason: 'Overwrites history on main', ruleId: 'force-push' }] });
     expect(ran).toEqual(['git push --force origin main']);
     const line = env.sessions.messages(s.id).messages.flatMap((m) => m.parts).find((p) => p.type === 'notice' && p.bypassRan !== undefined);
-    expect(line).toMatchObject({ title: 'Ran in Bypass: Force-push to main', bypassRan: { kinds: ['force-push'] } });
+    expect(line).toMatchObject({ title: 'Ran in Run without asking: Force-push to main', bypassRan: { kinds: ['force-push'] } });
     expect(approvals.entries().find((e) => e.id === 'tu1')).toMatchObject({ outcome: 'allowed-bypass', notices: [{ category: 'force-push' }] });
   });
 

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { clockDay, relTime } from '@idx/phone-core';
 import { Keyboard, Platform, StyleSheet, View, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
@@ -144,22 +145,8 @@ export function statusWord(st: Session['status']): string | null {
   return st === 'working' ? A.working : st === 'needs_you' ? A.waiting : st === 'error' ? PHONE_WORDS.state.failed : null;
 }
 
-const SEC = 1000;
-const MIN = 60;
-const HOUR = 3600;
-const DAY = 86400;
-/** The web phone app's compact age (`45s`, `3m`, `2h`, `4d`). */
-export function ago(ms: number, now = Date.now()): string {
-  const x = Math.max(0, Math.round((now - ms) / SEC));
-  if (x < 10) return 'now';
-  if (x < MIN) return `${x}s`;
-  if (x < HOUR) return `${Math.round(x / MIN)}m`;
-  if (x < DAY) return `${Math.round(x / HOUR)}h`;
-  return `${Math.round(x / DAY)}d`;
-}
-
-/** A clock time for "last seen" and "lists from" lines. */
-export const clock = (ms: number): string => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+export const ago = relTime;
+export const clock = clockDay;
 
 /** One quiet capsule under a screen's bar while the socket is not up (never a modal; the screen keeps what it showed). */
 export function ConnectionLine() {

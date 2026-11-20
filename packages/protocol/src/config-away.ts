@@ -36,7 +36,7 @@ export const AWAY_ANSWER = {
   /** The plan modes IDX may approve into. A chat already in one of these keeps it; otherwise Accept edits (never Auto, never Bypass from Plan). */
   planKeepModes: ['ask', 'accept-edits', 'auto', 'bypass'] as readonly string[],
   planFallbackMode: 'accept-edits',
-  planModeLabels: { ask: 'Ask first', 'accept-edits': 'Accept edits', auto: 'Auto', bypass: 'Bypass' } as Readonly<Record<string, string>>,
+  planModeLabels: { ask: 'Ask first', 'accept-edits': 'Accept edits', auto: 'Auto', bypass: 'Run without asking' } as Readonly<Record<string, string>>,
   /** `Recommended` in an option's label marks the agent's own pick. */
   recommendedPattern: /\(?\brecommended\b\)?/i,
   /** id prefix of the note rows in the chat. */
