@@ -83,7 +83,7 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
   return (
     <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined}
       onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
-      className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-border px-4 last:border-b-0', hasHelp ? 'min-h-14 py-2.5' : 'min-h-12 py-2',
+      className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-border px-4 last:border-b-0', hasHelp ? 'min-h-13 py-2' : 'min-h-11 py-1.5',
         stack ? 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)]' : 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)_auto]', onActivate && !disabled && 'cursor-pointer')}>
       <div className="min-w-0 type-ui text-foreground">
         <span>{w.label}</span>
@@ -340,7 +340,7 @@ export function Section({ name, title, menu, menuKey, more, bare = false, headin
   return (
     <section data-settings-section={name} aria-label={title ?? name} className="flex flex-col gap-2">
       <div className={cn('flex h-7 items-center justify-between gap-2', !heading && !menu?.length && 'hidden')}>
-        {heading ? <h2 data-settings-section-title className="type-ui font-medium text-foreground-strong">{title ?? name}</h2> : <span />}
+        {heading ? <h2 data-settings-section-title className="group-label text-muted-foreground">{title ?? name}</h2> : <span />}
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
             trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="sm" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
