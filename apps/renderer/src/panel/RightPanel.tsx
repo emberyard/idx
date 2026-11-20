@@ -10,7 +10,7 @@ import { useShell } from '../shell/AppShell';
 import { Button, IconButton, Tabs, Tooltip } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { menuModel } from '../ui/menuModel';
-import { activate, closePane, type DropZone, effectiveZone, MIN_SHARE, EMPTY_LAYOUT, fitLayout, hasPane, type Limits, limitsFor, movePane, openPane, type PaneLayout, resizeColumns, resizeStacks, type Stack } from '../panes/paneLayout';
+import { activate, closePane, drawnShares, type DropZone, effectiveZone, MIN_SHARE, EMPTY_LAYOUT, fitLayout, hasPane, type Limits, limitsFor, movePane, openPane, type PaneLayout, resizeColumns, resizeStacks, type Stack } from '../panes/paneLayout';
 import { paneKey, usePaneStore } from '../panes/paneStore';
 
 /**
@@ -197,6 +197,7 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
   };
 
   const lastCol = shown.columns.length - 1;
+  const drawn = useMemo(() => (size ? drawnShares(shown.columns.map((c) => c.size), size.w, PANES.infoIdeal) : shown.columns.map((c) => c.size)), [shown, size]);
   // Never crush a pane: a divider stops where the pane beside it would go under its minimum (Details may be narrower than a tool).
   const minCol = size ? Math.min(PANES.minShareMax, Math.max(MIN_SHARE, PANES.infoIdeal / size.w)) : MIN_SHARE;
   const minRow = size ? Math.min(PANES.minShareMax, Math.max(MIN_SHARE, PANES.rowMin / 2 / size.h)) : MIN_SHARE;
@@ -205,7 +206,7 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
       <div ref={area} className="relative flex min-h-0 flex-1">
         {shown.columns.map((c, ci) => (
           <Fragment key={c.id}>
-            <div data-pane-column={ci} className="flex min-h-0 min-w-0 flex-col" style={{ flex: `${c.size} 1 0%` }}>
+            <div data-pane-column={ci} className="flex min-h-0 min-w-0 flex-col" style={{ flex: `${drawn[ci] ?? c.size} 1 0%` }}>
               {c.stacks.map((s, si) => (
                 <Fragment key={s.id}>
                   <PaneStack stack={s} views={views} focused={s.tabs.includes(tab)} topRow={si === 0} docked={docked} corner={si === 0 && ci === lastCol}

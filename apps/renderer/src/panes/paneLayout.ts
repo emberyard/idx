@@ -233,3 +233,24 @@ export function parseLayout(raw: unknown): PaneLayout {
   }
   return tidy({ columns });
 }
+
+/**
+ * Shares as drawn in `width` px: each column at least `minPx` (never more than an equal split), the rest in the saved proportions.
+ * A folded layout keeps a column's saved share, which can fall under a readable width; this lifts it back without touching what is saved.
+ */
+export function drawnShares(sizes: readonly number[], width: number, minPx: number): number[] {
+  const n = sizes.length;
+  if (n === 0 || width <= 0) return [...sizes];
+  const floor = Math.min(1 / n, minPx / width);
+  let lifted = sizes.map((x) => Math.max(x, floor));
+  for (let pass = 0; pass < n; pass++) {
+    const fixed = lifted.map((x, i) => (sizes[i]! <= floor || x <= floor ? floor : null));
+    const fixedSum = fixed.reduce<number>((a, x) => a + (x ?? 0), 0);
+    const free = 1 - fixedSum;
+    const restSum = sizes.reduce((a, x, i) => a + (fixed[i] === null ? x : 0), 0);
+    const next = sizes.map((x, i) => fixed[i] ?? (restSum > 0 ? (x / restSum) * free : free / n));
+    if (next.every((x) => x >= floor - 1e-9)) return next;
+    lifted = next;
+  }
+  return lifted.map((x) => x / lifted.reduce((a, b) => a + b, 0));
+}

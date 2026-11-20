@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  activate, allPanes, closePane, effectiveZone, EMPTY_LAYOUT, fitLayout, findPane, isShown, limitsFor, MIN_SHARE, movePane, openPane, type PaneLayout,
+  activate, allPanes, closePane, drawnShares, effectiveZone, EMPTY_LAYOUT, fitLayout, findPane, isShown, limitsFor, MIN_SHARE, movePane, openPane, type PaneLayout,
   parseLayout, resizeColumns, resizeStacks,
 } from './paneLayout';
 
@@ -144,5 +144,18 @@ describe('effectiveZone and the pane minimum', () => {
   it('a divider stops at the given minimum share', () => {
     const l = resizeColumns(build('diff', 'files'), 0, 0.4, 0.3);
     expect(l.columns[1]!.size).toBeCloseTo(0.3);
+  });
+});
+
+describe('drawnShares: never under the readable width when drawn', () => {
+  it('lifts a narrow column to the minimum and keeps the others in proportion', () => {
+    const d = drawnShares([0.25, 0.75], 880, 360);
+    expect(d[0]! * 880).toBeCloseTo(360, 0);
+    expect(d[0]! + d[1]!).toBeCloseTo(1, 6);
+  });
+  it('leaves shares that are already wide enough alone, and never asks more than an equal split', () => {
+    expect(drawnShares([0.5, 0.5], 2000, 360)).toEqual([0.5, 0.5]);
+    const tight = drawnShares([0.1, 0.1, 0.8], 600, 360);
+    for (const x of tight) expect(x).toBeCloseTo(1 / 3, 6);
   });
 });
