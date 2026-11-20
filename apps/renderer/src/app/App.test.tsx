@@ -4,7 +4,7 @@ import { mockMatchMedia } from '../test/media';
 import { createFakeHost } from '../test/fakeHost';
 import { makeAttention, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { createIdxStore } from '../store/store';
-import { PRODUCT_NAME } from '#config';
+import { HOST_WINDOW, PRODUCT_NAME } from '#config';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { usePrefs } from '../theme/prefs';
@@ -50,6 +50,24 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     // No projects: the window launches into Home (ticket 727), not an empty state.
     expect(await screen.findByRole('heading', { name: HOME_PAGE.copy.title })).toBeInTheDocument();
+  });
+  it('host down: the window retries by itself on a countdown, offers the logs and lists the chats it last saw', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      localStorage.setItem(HOST_WINDOW.lastKnown.storageKey, JSON.stringify([{ id: 's1', title: 'Rename the column', project: 'Site' }]));
+      let calls = 0;
+      const client = createFakeHost({ 'project.list': () => { calls += 1; return Promise.reject(new Error('ECONNREFUSED')); } });
+      render(<App client={client} store={createIdxStore('w1')} />);
+      const down = await screen.findByTestId('host-down');
+      expect(within(down).getByText(HOST_WINDOW.nextTry(HOST_WINDOW.retryEverySec))).toBeInTheDocument();
+      expect(within(down).getByRole('region', { name: HOST_WINDOW.lastKnown.title })).toHaveTextContent('Rename the column');
+      fireEvent.click(within(down).getByRole('button', { name: HOST_WINDOW.showLogs }));
+      expect(pm().obs.revealLogs).toHaveBeenCalled();
+      const before = calls;
+      await act(async () => { await vi.advanceTimersByTimeAsync(HOST_WINDOW.retryEverySec * 1000 + 100); });
+      expect(calls).toBeGreaterThan(before);
+      expect(screen.getByTestId('host-down')).toBeInTheDocument(); // still the same screen, not the Starting skeleton
+    } finally { vi.useRealTimers(); localStorage.removeItem(HOST_WINDOW.lastKnown.storageKey); }
   });
   it('global shortcuts: ⌘K, ⌘2, ⌘⇧U, ⌘,', async () => {
     mockMatchMedia(() => true);

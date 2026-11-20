@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AlwaysAllowMemory, alwaysLabel, alwaysPatterns, alwaysScope, cloudAction, commandAllowedBy, commandHeadline, describeCommand, splitSteps } from '../src/command-steps.js';
+import { AlwaysAllowMemory, alwaysLabel, alwaysPatterns, alwaysScope, cloudAction, commandAllowedBy, commandHeadline, commandPlainSentence, describeCommand, splitSteps } from '../src/command-steps.js';
 import { STEP_TAGS } from '../src/config-approval-card.js';
 
 // IDX-660: the real request from Rahul's Grok chat (27 Oct 2026, 15:12 IST).
@@ -200,5 +200,21 @@ describe('ticket 838 always-allow patterns come from real commands', () => {
     mem.remember('Bash', DAYTONA);
     expect(mem.allows('Bash', DAYTONA_NEXT)).toBe(true);
     expect(mem.allows('Bash', 'rm -rf ../x')).toBe(false);
+  });
+});
+
+describe('commandPlainSentence', () => {
+  const say = (cmd: string): string | null => commandPlainSentence(describeCommand(cmd), 'Claude');
+  it('names a push, a folder plus a written file, and the test script in plain words', () => {
+    expect(say('git push origin HEAD')).toBe('Claude wants to send your latest commits to origin');
+    expect(say('mkdir -p notes && printf "hi\\n" > notes/today.md')).toBe('Claude wants to create the folder notes and write notes/today.md');
+    expect(say('pnpm --dir apps/renderer test')).toBe('Claude wants to run the tests');
+    expect(say('pnpm --dir apps/phone exec vite')).toBeNull();
+  });
+  it('never names what it cannot: a push with an unknown flag, an unknown program, a deleting step or a held one', () => {
+    expect(say('git push origin HEAD --mirror')).toBeNull();
+    expect(say('rm -rf dist')).toBeNull();
+    expect(say('./deploy.sh')).toBeNull();
+    expect(commandPlainSentence(describeCommand('git push origin HEAD'), 'Claude', ['git push origin HEAD'])).toBeNull();
   });
 });

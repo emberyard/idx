@@ -17,7 +17,9 @@ describe('Truncate', () => {
     ro = installResizeObserver();
     render(<Truncate text="a-rather-long-project-name" />);
     const el = screen.getByText('a-rather-long-project-name');
-    expect(el).toHaveClass('truncate');
+    // Clamped, never a nowrap pixel cut: that one can end "column …" (a space before the dots).
+    expect(el).toHaveClass('line-clamp-1', 'whitespace-normal');
+    expect(el).not.toHaveClass('truncate', 'whitespace-nowrap');
     expect(el).not.toHaveAttribute('title'); // fits (jsdom widths are 0)
     fakeWidths(el, 240, 120);
     ro.resizeAll(120);

@@ -107,7 +107,7 @@ function Row({ r, now, where, active, card, onHover, showWindow, showState, onAl
       <span className={COL.working} data-testid="projects-col-working" data-count={r.working}>
         {r.working > 0 ? <><StatusGlyph kind="working" label={PROJECTS_PAGE.workingCount(r.working)} /><span className="text-xs text-foreground">{r.working}</span></> : null}
       </span>
-      <span className={cn(COL.chats, 'text-xs text-muted-foreground')}>{i.chats}</span>
+      <span className={cn(COL.chats, 'text-xs text-muted-foreground')}>{i.chats > 0 ? i.chats : null}</span>
       <span className={cn(COL.activity, 'text-xs text-muted-foreground')}>{formatAge(now - i.lastAt)}</span>
       {showState ? <StateCell card={card} now={now} name={name} /> : null}
       <span className={COL.path}><MiddlePath path={i.project.path} /></span>

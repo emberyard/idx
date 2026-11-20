@@ -1,0 +1,13 @@
+{
+  "headline": "Inbox cards say what a command does in plain words, long titles never end in a space and dots, and the stopped-service screen retries by itself.",
+  "new": [
+    "Inbox cards describe a command in plain words when every step can be named, such as sending commits or running the tests.",
+    "When the background service stops, the window shows a countdown to the next try, a Show logs button and the chats it last saw.",
+    "A long message you sent folds to a few lines with Show all, however wide the window is."
+  ],
+  "fixed": [
+    "A cut-off title no longer ends in a space before the dots.",
+    "Show all sits in the title row of an Inbox card and every Deny and Allow button has the same width.",
+    "Right panel tabs show all labels or all icons, so none moves when another is picked."
+  ]
+}

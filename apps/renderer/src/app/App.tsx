@@ -1,3 +1,4 @@
+import { HOST_WINDOW } from '#config';
 import { VimSettingsLoad } from '../composer/vimSettings';
 import { UsageTimelineRecorder } from '../usage/UsageTimelineRecorder';
 import { AutoParkEngine } from '../sidebar/AutoParkEngine';
@@ -17,19 +18,67 @@ import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
-/** The window keeps its drag strip and traffic-light inset. The service failure fills the rest, with one next step. */
-function HostDown({ detail, onRetry }: { detail: string | null; onRetry: () => void }) {
+/**
+ * The window keeps its drag strip and traffic-light inset. The service failure fills the rest with one next step, tries again by itself
+ * (a visible countdown, "Try again" now), offers the logs, and lists the chats this window last saw so the work is still in sight.
+ */
+function HostDown({ detail, trying, onRetry }: { detail: string | null; trying: boolean; onRetry: () => void }) {
+  const [left, setLeft] = useState<number>(HOST_WINDOW.retryEverySec);
+  const retryRef = useRef(onRetry);
+  retryRef.current = onRetry;
+  useEffect(() => {
+    if (trying) return;
+    setLeft(HOST_WINDOW.retryEverySec);
+    const id = setInterval(() => {
+      setLeft((n) => {
+        if (n > 1) return n - 1;
+        retryRef.current();
+        return HOST_WINDOW.retryEverySec;
+      });
+    }, HOST_WINDOW.tickMs);
+    return () => clearInterval(id);
+  }, [trying]);
+  const known = useRef(readLastKnownChats()).current;
+  const detailRef = useRef(detail);
+  if (detail) detailRef.current = detail;
   return (
     <div data-testid="host-down" className="flex h-full min-h-0 flex-col bg-background">
       <div className="app-drag flex h-topbar shrink-0 items-center border-b border-border">
         <div aria-hidden className="w-traffic-inset shrink-0" />
       </div>
-      <div className="flex min-h-0 flex-1 items-center justify-center px-6">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-6 py-6">
         <EmptyState icon={PlugZap} title={HOST_WINDOW.title} description={HOST_WINDOW.what}
-          action={<div className="flex flex-col items-center gap-2"><Button onClick={onRetry}>{HOST_WINDOW.retry}</Button>{detail ? <Fold label={HOST_WINDOW.showDetails} data-host-down-details><p className="max-w-prose text-meta text-muted-foreground [overflow-wrap:anywhere]">{detail}</p></Fold> : null}</div>} />
+          action={<div className="flex flex-col items-center gap-2">
+            <div className="flex items-center gap-2">
+              <Button onClick={onRetry} disabled={trying}>{HOST_WINDOW.retry}</Button>
+              <Button variant="secondary" onClick={() => void preload().obs.revealLogs().catch(() => {})}>{HOST_WINDOW.showLogs}</Button>
+            </div>
+            <p role="status" data-host-down-countdown className="text-meta text-muted-foreground tabular-nums">{trying ? HOST_WINDOW.trying : HOST_WINDOW.nextTry(left)}</p>
+            {detailRef.current ? <Fold label={HOST_WINDOW.showDetails} data-host-down-details><p className="max-w-prose text-meta text-muted-foreground [overflow-wrap:anywhere]">{detailRef.current}</p></Fold> : null}
+          </div>} />
+        {known.length > 0 ? (
+          <section aria-label={HOST_WINDOW.lastKnown.title} data-host-down-chats className="w-full max-w-md">
+            <h2 className="group-label text-muted-foreground">{HOST_WINDOW.lastKnown.title} <span className="opacity-70">· {HOST_WINDOW.lastKnown.note}</span></h2>
+            <ul className="mt-1 divide-y divide-border rounded-lg border border-border">
+              {known.map((c) => (
+                <li key={c.id} className="flex min-w-0 items-center gap-2 px-3 py-1.5 text-sm text-muted-foreground">
+                  <Truncate text={c.title} className="flex-1" />
+                  {c.project ? <Truncate text={c.project} className="max-w-[40%] shrink-0 type-meta" /> : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
       </div>
     </div>
   );
+}
+
+/** Stays on screen from the first failure until the service answers, so the retry countdown is not reset by the brief "Starting" state of each attempt. */
+function useHostDown(status: string): { show: boolean; trying: boolean } {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => { if (status === 'error') setSeen(true); else if (status === 'ready') setSeen(false); }, [status]);
+  return { show: status === 'error' || (seen && status !== 'ready'), trying: status !== 'error' };
 }
 
 function RouteFallback() {
@@ -77,6 +126,8 @@ import { usePrefs } from '../theme/prefs';
 import { useBrowserPrefsSync } from '../settings/BrowserSettings';
 import { PendingAllowWatch } from '../approval/PendingAllowWatch';
 import { Button, EmptyState, Fold, ToastViewport } from '../ui';
+import { Truncate } from '../ui/Truncate';
+import { readLastKnownChats, useLastKnownChatsSnapshot } from './lastKnownChats';
 import { BootSkeleton, BootVeil } from '../shell/BootSkeleton';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
@@ -91,7 +142,7 @@ import { useTruncationTitles } from '../lib/useTruncationTitles';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
-import { HOST_WINDOW } from '#config';
+
 import { LinkBridge, LinkChooser } from '../links/LinkChooser';
 import { setHoveredTerminalLink, openTerminalLink, TerminalLinkMenu, TerminalFileLinkHost, terminalFileLinks } from '../links/TerminalLinks';
 import { DevTestHook } from './DevTestHook';
@@ -157,7 +208,8 @@ function useDesktopSignals() {
 function ViewRoot() {
   const retry = useHydration();
   const boot = useIdx((s) => s.boot);
-  if (boot.status === 'error') return <HostDown detail={boot.error} onRetry={retry} />;
+  const down = useHostDown(boot.status);
+  if (down.show) return <HostDown detail={boot.status === 'error' ? boot.error : null} trying={down.trying} onRetry={retry} />;
   if (boot.status !== 'ready') return <div role="status" aria-label={`Starting ${productName()}`} className="app-drag h-full bg-background" />;
   return <ViewWindow />;
 }
@@ -172,6 +224,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useObservability();
   useIdleArchiveNotice();
   useMarkSeen();
+  useLastKnownChatsSnapshot();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
   // ticket 636: its "(N)" and the Dock badge are both the single Needs you list (a finished reply never counts).
   const needsYou = useNeedsYouSurfaces();
@@ -180,6 +233,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useEffect(() => { document.title = shownTitle; }, [shownTitle]);
   // Polish A: fetch the markdown chunk early, so no transcript ever renders through its fallback…
   const boot = useIdx((s) => s.boot);
+  const down = useHostDown(boot.status);
   // …once the window is usable and the main thread is idle, so it never competes with startup.
   useEffect(() => {
     if (boot.status !== 'ready') return;
@@ -213,7 +267,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <BootSkeleton label={`Starting ${productName()}`} />
     );
   }
-  if (boot.status === 'error') return <HostDown detail={boot.error} onRetry={retry} />;
+  if (down.show) return <HostDown detail={boot.status === 'error' ? boot.error : null} trying={down.trying} onRetry={retry} />;
   return (
     <>
       <BootVeil />

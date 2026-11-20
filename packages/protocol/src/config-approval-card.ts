@@ -138,6 +138,24 @@ export const APPROVAL_CARD = {
   /** Longest pattern shown on the button before it is cut (the full list is in its hover text). */
   alwaysPatternChars: 48,
   copy: {
+    /**
+     * The plain-words line for a command whose every step IDX can name ("Claude wants to create the folder notes and write notes/today.md").
+     * A command it cannot name keeps the count line above; nothing is guessed.
+     */
+    plain: {
+      sentence: (agent: string, parts: readonly string[]) => `${agent} wants to ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] ?? ''}`,
+      push: (remote: string | null) => `send your latest commits to ${remote ?? 'the remote copy'}`,
+      pull: (remote: string | null) => `get the latest changes from ${remote ?? 'the remote copy'}`,
+      commit: 'save your changes as a commit',
+      makeFolder: (name: string) => `create the folder ${name}`,
+      writeFile: (name: string) => `write ${name}`,
+      touch: (name: string) => `create ${name}`,
+      runTests: 'run the tests',
+      runBuild: 'build the project',
+      runScript: (name: string) => `run the ${name} script`,
+      install: 'install packages',
+      download: (host: string) => `download from ${host}`,
+    },
     /** The live line above the card while an approval waits (IDX-646 wording, same as the Needs-you rail). */
     waiting: 'Needs your OK to continue',
     /** Headline: one step, all read-only, mixed. */

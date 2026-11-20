@@ -407,6 +407,17 @@ describe('an answer that did not go through', () => {
 });
 
 describe('the row form', () => {
+  it('Show all sits in the title row beside the age, and every row has Deny and Allow in the same fixed width', () => {
+    const long = `pnpm run ${'very-long-argument '.repeat(20)}`;
+    renderWithIdx(<ApprovalCard permission={mk('rowshow', 'caution', long)} variant="row" active />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Refactor billing' }) } } });
+    expect(tid('approval-row-head')).toContainElement(tid('approval-show-all'));
+    expect(tid('approval-deny').className).toContain('w-44');
+    expect(tid('approval-allow').className).toContain('w-44');
+  });
+  it('the row names a command in plain words when every step can be named, else keeps the count line', () => {
+    renderWithIdx(<ApprovalCard permission={mk('rowpush', 'caution', 'git push origin HEAD')} variant="row" active={false} />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Push' }) } } });
+    expect(document.querySelector('[data-plain-ask]')).toHaveTextContent('wants to send your latest commits to origin');
+  });
   it('shows a plain sentence first, the command folded, and Deny/Allow in one right column', () => {
     const long = `pnpm run ${'very-long-argument '.repeat(20)}`;
     renderWithIdx(<ApprovalCard permission={mk('rowlong', 'caution', long)} variant="row" active={false} />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Refactor billing' }) } } });

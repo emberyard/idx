@@ -2680,12 +2680,10 @@ export const LAYOUT = {
    */
   topBarCompactMaxWidth: 720,
   /**
-   * IDX-18: a right-panel header narrower than this stops showing every tab's label; IDX-218: first only the selected tab
-   * keeps its label, and under `panelActiveLabelMinWidth` all tabs are icon-only (name on hover and to screen readers).
-   * IDX-794: every tab keeps its short label from 360px. Narrower than that, only the selected tab keeps its label, then icons only.
+   * IDX-18: a right-panel header narrower than this shows every tab as an icon (name on hover and to screen readers); at or above it every tab
+   * shows its label. Never a mix: the tabs keep one fixed slot each, so none of them moves when another is picked.
    */
   panelTabLabelsMinWidth: 420,
-  panelActiveLabelMinWidth: 320,
   /**
    * IDX-218: the chat header drops the "Continue on phone" label as it narrows, so the title and the chat menu never get
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
@@ -9361,6 +9359,21 @@ export const HOST_WINDOW = {
   retry: 'Try again',
   /** The raw error sits behind this toggle. */
   showDetails: 'Show details',
+  showLogs: 'Show logs',
+  /** The window tries again by itself every this many seconds while the service is down. */
+  retryEverySec: 5,
+  /** The countdown ticks once a second. */
+  tickMs: 1000,
+  nextTry: (sec: number): string => `Trying again in ${sec} s`,
+  trying: 'Trying to connect\u2026',
+  /** The chats the window knew about last time it was connected, kept in this window's own storage (names only, never message text). */
+  lastKnown: {
+    storageKey: 'idx.lastKnownChats.v1',
+    title: 'Your chats as they were',
+    note: 'Read-only until the service is back',
+    max: 8,
+    saveDebounceMs: 2000,
+  },
 } as const;
 
 export const RESTART_RESUME = {

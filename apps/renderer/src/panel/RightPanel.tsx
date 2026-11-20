@@ -44,8 +44,7 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
   const diffPopped = useIdx((s) => (s.activeProjectId ? poppedElsewhere(s, { kind: 'diff', projectId: s.activeProjectId, ref: {} }) !== null : false));
   const { panelReplaces } = useShell();
   const header = useRef<HTMLDivElement>(null);
-  // a narrow panel steps down instead of clipping the last label off its edge: every label, then the selected tab's only
-  // (ticket 218), then icons only. The thresholds count the buttons on the right (the Diff tab has one more).
+  // a narrow panel steps down to icons instead of clipping the last label off its edge. The threshold counts the buttons on the right (the Diff tab has one more).
   const headerW = useElementWidth(header);
   useRegisterPopOut('diff', projectId && !diffPopped ? () => void actions.popOut({ kind: 'diff', projectId, ref: sessionId ? { sessionId } : {} }) : null);
   const popOut = usePanelPopOut((s) => s.byTab[tab]);
@@ -55,7 +54,8 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
     { kind: 'item', id: 'maximize', label: maximized ? PANEL_MENU.restore : PANEL_MENU.maximize, icon: maximized ? Minimize2 : Maximize2, keys: keysFor('panel.maximize'), onSelect: () => actions.toggleMaximizePanel() },
     { kind: 'item', id: 'close', label: PANEL_MENU.close, icon: X, keys: keysFor('panel.toggle'), onSelect: () => actions.closePanel() },
   ]);
-  const iconOnly = headerW === null || headerW >= LAYOUT.panelTabLabelsMinWidth ? false : headerW >= LAYOUT.panelActiveLabelMinWidth ? 'inactive' : true;
+  // Every tab keeps one fixed slot: all labels, or all icons. A step in between (only the selected tab labelled) made the others slide as the selection moved.
+  const iconOnly = headerW === null || headerW >= LAYOUT.panelTabLabelsMinWidth ? false : true;
   return (
     <>
       {/* ticket 59: the same row height as the chat header beside it, so the two hairlines line up across the window. */}
