@@ -39,10 +39,11 @@ export function inboxCounts(needs: number, failed: number, working: number, done
 }
 
 /** One badge. `total` already includes failed chats. The title names the failures; the number is still one number. */
-export function attentionBadge(total: number, failed: number): { count: number; label: string; title: string } {
+export function attentionBadge(total: number, failed: number): { count: number; label: string; title: string; allFailed: boolean } {
   const count = Math.max(0, total);
   const label = count === 0 ? NEEDS_YOU.nothing : NEEDS_YOU.count(count);
-  return { count, label, title: `${label}${NEEDS_YOU.failedNote(failed)}` };
+  // N9-96-06: when every waiting item is a failure, the badge reads as an error (shape and colour), not as an approval.
+  return { count, label, title: `${label}${NEEDS_YOU.failedNote(failed)}`, allFailed: count > 0 && failed >= count };
 }
 
 /** The name a chat keeps. Never a message, never a fresh derivation. Blank falls back to `fallback`. */

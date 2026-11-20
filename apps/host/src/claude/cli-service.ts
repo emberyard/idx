@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { CLAUDE_CLI, CLAUDE_EXECUTABLE_HOME_RELATIVE, expandHome } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -35,6 +36,19 @@ export interface ClaudeCliServiceDeps {
   log?: Log | undefined;
   /** OS the CLI search is for. Omitted keeps the Mac search (unit tests). The host passes `process.platform`. */
   platform?: string | undefined;
+  /**
+   * N9-96-05: the last path that answered like Claude Code, kept across app restarts so a thin PATH after a relaunch
+   * does not hide a working CLI again. Read once at start; it is re-checked as executable before use.
+   */
+  remembered?: { read: () => string | null; write: (path: string) => void } | undefined;
+}
+
+/** A small file store for `remembered` (one path, plain text). Read/write failures are ignored: it is only a hint. */
+export function fileRemembered(file: string): NonNullable<ClaudeCliServiceDeps['remembered']> {
+  return {
+    read: () => { try { const p = readFileSync(file, 'utf8').trim(); return p || null; } catch { return null; } },
+    write: (p) => { try { writeFileSync(file, `${p}\n`); } catch { /* a hint only */ } },
+  };
 }
 
 /** The RPC error a chat start/send gets when no `claude` is usable; `data` is the failed check. */
@@ -72,6 +86,13 @@ export class ClaudeCliService {
     this.home = deps.home ?? homedir();
     this.io = deps.io ?? realIo;
     this.run = deps.run ?? realRun;
+    this.lastFound = deps.remembered?.read() ?? null;
+  }
+
+  private found(path: string): void {
+    if (this.lastFound === path) return;
+    this.lastFound = path;
+    this.deps.remembered?.write(path);
   }
 
   /** The path the next driver should spawn: the last one found, else the native installer's default. */
@@ -94,7 +115,7 @@ export class ClaudeCliService {
       this.cached = { key, resolution };
       // A failed lookup is never cached: the user may install Claude Code and press Retry.
       void resolution.then((r) => {
-        if (r.found) this.lastFound = r.path;
+        if (r.found) this.found(r.path);
         else if (this.cached?.resolution === resolution) this.cached = null;
       }, () => { if (this.cached?.resolution === resolution) this.cached = null; });
     }
@@ -124,7 +145,7 @@ export class ClaudeCliService {
       }
       this.verified.add(r.path);
     }
-    this.lastFound = r.path;
+    this.found(r.path);
     return r.path;
   }
 

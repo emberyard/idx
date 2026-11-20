@@ -156,9 +156,9 @@ function NeedsYouCount() {
   return (
     <Tooltip label={badge.title} keys={keysFor('inbox.go')}>
       <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={badge.count} aria-label={`${badge.title}. ${inbox.label}`}
-        className="app-no-drag mx-1 shrink-0 gap-1.5 text-attn-text" onClick={() => actions.openHome()}>
-        <StatusGlyph kind="approval" label={NEEDS_YOU.label} />
-        {failed > 0 ? <span aria-hidden data-failed-dot className="size-1.5 shrink-0 rounded-full bg-error" /> : null}
+        className={`app-no-drag mx-1 shrink-0 gap-1.5 ${badge.allFailed ? 'text-danger' : 'text-attn-text'}`} onClick={() => actions.openHome()}>
+        <StatusGlyph kind={badge.allFailed ? 'error' : 'approval'} label={NEEDS_YOU.label} />
+        {failed > 0 && !badge.allFailed ? <span aria-hidden data-failed-dot className="size-1.5 shrink-0 rounded-full bg-error" /> : null}
         <span className="inline-grid tabular-nums">
           <span aria-hidden className="invisible col-start-1 row-start-1">{NEEDS_YOU.count(9)}</span>
           <span key={badge.count} className="col-start-1 row-start-1 animate-fade-fast text-left">{badge.label}</span>

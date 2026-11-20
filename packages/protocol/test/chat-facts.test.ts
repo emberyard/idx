@@ -13,8 +13,8 @@ describe('one chat reading', () => {
   });
 
   it('one badge number includes failed chats and names them in the title', () => {
-    expect(attentionBadge(6, 1)).toEqual({ count: 6, label: '6 need you', title: '6 need you, 1 failed' });
-    expect(attentionBadge(1, 0)).toEqual({ count: 1, label: '1 needs you', title: '1 needs you' });
+    expect(attentionBadge(6, 1)).toEqual({ count: 6, label: '6 need you', title: '6 need you, 1 failed', allFailed: false });
+    expect(attentionBadge(1, 0)).toEqual({ count: 1, label: '1 needs you', title: '1 needs you', allFailed: false });
     expect(attentionBadge(0, 0).count).toBe(0);
     expect(inboxCounts(6, 1, 1, 0)).toBe('6 need you, 1 failed · 1 working · 0 done today');
     expect(inboxCounts(0, 0, 1, 0)).toBe('Nothing needs you · 1 working · 0 done today');
@@ -36,5 +36,8 @@ describe('one chat reading', () => {
     expect(inboxCounts(0, 0, 2, 3)).toBe('Nothing needs you · 2 working · 3 done today');
     expect(inboxCounts(3, 1, 0, 0)).toBe('3 need you, 1 failed · 0 working · 0 done today');
     expect(attentionBadge(2, 2).title).toBe('2 need you, 2 failed');
+    // N9-96-06: only failures waiting reads as an error, not an approval.
+    expect(attentionBadge(2, 2).allFailed).toBe(true);
+    expect(attentionBadge(0, 0).allFailed).toBe(false);
   });
 });

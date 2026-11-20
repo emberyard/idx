@@ -160,6 +160,25 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(store.getState().view).toBe('home');
   });
 
+  it('N9-96-06: when the only waiting item is a failure, the Inbox count and the header pill read as an error, not an approval', () => {
+    const onlyFailed = { ...world, paletteOpen: false, sidebarOpen: false, permissions: {}, snoozes: {}, attention: [attention[2]!], sessions: { err: sessions.err, idle: sessions.idle } };
+    renderWithIdx(ui, { state: onlyFailed });
+    const pill = screen.getByTestId('needs-you-count');
+    expect(pill.querySelector('[data-glyph="error"]')).not.toBeNull();
+    expect(pill.querySelector('[data-glyph="approval"]')).toBeNull();
+    expect(pill.querySelector('[data-failed-dot]')).toBeNull();
+    expect(pill).toHaveClass('text-danger');
+  });
+
+  it('N9-96-06: the Inbox row count takes the error tone only when every waiting item failed', () => {
+    const { store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false } });
+    const count = () => screen.getByTestId('nav-inbox').querySelector('[data-nav-count]');
+    expect(count()).toHaveAttribute('data-tone', 'attn');
+    act(() => store.setState({ attention: [attention[2]!], permissions: {}, snoozes: {}, sessions: { err: sessions.err, idle: sessions.idle } }));
+    expect(count()).toHaveAttribute('data-tone', 'danger');
+    expect(screen.getByTestId('nav-inbox').querySelector('[data-failed-dot]')).toBeNull();
+  });
+
   it('the Inbox row opens the Inbox; a group row opens its chat', async () => {
     const { user, store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false } });
     await user.click(screen.getByTestId('nav-inbox'));

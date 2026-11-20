@@ -1958,6 +1958,8 @@ export const CLAUDE_REPORTED = {
  */
 export const CLAUDE_CLI = {
   binaryName: 'claude',
+  /** N9-96-05: the last path that answered like Claude Code (data root), re-checked before use after a restart. */
+  lastFoundFile: 'claude-last-found.txt',
   /** Searched after the setting, the env override and the login shell. `~/` is the user's home. */
   candidateDirs: [
     '~/.local/bin', // native installer (manages ~/.local/bin/claude)
