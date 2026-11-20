@@ -13,7 +13,7 @@ import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isListedProject, sessionLabel } from '../store/selectors';
-import { Check, CircleCheck, X } from 'lucide-react';
+import { Check, CircleCheck, MessageSquarePlus, X } from 'lucide-react';
 import { Button, Card, EmptyState, Kbd, Row } from '../ui';
 import { formatAge } from '../lib/format';
 import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
@@ -22,7 +22,6 @@ import { DoneRow } from './DoneRow';
 import { InboxLimitsLine } from '../activity/InboxLimitsLine';
 import { Fold, TicketItem, UnsavedItem } from './InboxFolds';
 import { handoffText } from './handoff';
-import { attentionBadge, inboxCounts } from '@idx/protocol/chat-facts';
 import { doneRows, listed, needsKind, riskTier, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
 import { NeedsRow } from './NeedsRow';
 import { useDoneToday } from './useDoneToday';
@@ -281,10 +280,10 @@ function CalmEmpty() {
   const kind = !hasProjects ? 'first' : front === null ? 'closed' : 'calm';
   return (
     <div data-testid="home-next" data-home-next={kind} className="min-h-0 flex-1">
-      <EmptyState variant="page" size="large" icon={CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
+      <EmptyState variant="page" size="large" icon={kind === 'first' ? MessageSquarePlus : CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
         action={<>
           {kind === 'first'
-            ? <Button data-testid="home-open-folder" onClick={() => void actions.addFolder()}>{C.calm.addProject}<Kbd keys={keysFor('project.open')} tone="on-primary" /></Button>
+            ? <Button data-testid="home-start-chat" onClick={() => void actions.newChat()}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>
             : kind === 'closed'
               ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
               : <Button data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>}
@@ -315,17 +314,10 @@ function Body({ width }: { width: number | null }) {
   const allowAll = useAllowAllSafe();
   const failedList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) === 'error'), [needsList, fetched]);
   const approvalList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) !== 'error'), [needsList, fetched]);
-  const queuedMap = useIdx((s) => s.queued);
-  const messageMap = useIdx((s) => s.messages);
-  const queuedIds = useMemo(() => {
-    const ids = new Set<string>(Object.keys(queuedMap));
-    for (const [id, list] of Object.entries(messageMap)) if (list.some((m) => m.queued)) ids.add(id);
-    return ids;
-  }, [queuedMap, messageMap]);
   const waitingIds = useMemo(() => new Set(needsList.map((e) => e.sessionId)), [needsList]);
-  const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds, queued: queuedIds }), [sessions, projects, pendingArchive, waitingIds, queuedIds]);
+  const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds }), [sessions, projects, pendingArchive, waitingIds]);
   const busy = useMemo(() => new Set([...waitingIds, ...working.map((w) => w.session.id)]), [waitingIds, working]);
-  const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy, queued: queuedIds }), [done.results, sessions, projects, pendingArchive, attention, busy, queuedIds]);
+  const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy }), [done.results, sessions, projects, pendingArchive, attention, busy]);
   const unsaved = useMemo(() => unsavedRows({ cards, projects }), [cards, projects]);
   const tickets = useMemo(() => ticketRows(Object.values(sessions).filter((x) => listed(x, { projects, pendingArchive })), { waiting: waitingIds, attention, now }), [sessions, projects, pendingArchive, waitingIds, attention, now]);
 
@@ -405,18 +397,18 @@ function Body({ width }: { width: number | null }) {
   const nothing = needsList.length === 0 && working.length === 0 && doneList.length === 0 && unsaved.length === 0 && tickets.length === 0;
   if (nothing && done.loaded) return <CalmEmpty />;
 
-  const badge = attentionBadge(needsList.length, failedList.length);
-  const needs = <NeedsColumn list={[...approvalList, ...failedList]} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} narrow={narrow} onCopied={markCopied} stacked copied={copied} otherRows={working.length > 0 || doneList.length > 0} />;
+  const needs = <NeedsColumn list={approvalList} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} narrow={narrow} onCopied={markCopied} stacked copied={copied} otherRows={working.length > 0 || doneList.length > 0 || failedList.length > 0} />;
+  const failed = failedList.length > 0 ? <NeedsColumn list={failedList} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} narrow={narrow} onCopied={markCopied} stacked copied={null} otherRows label={C.columns.failed} countTone="danger" testId="inbox-col-failed" /> : null;
   const work = <WorkingColumn rows={working} activeKey={live} narrow={narrow} stacked />;
   const finished = <DoneColumn rows={doneList} unsaved={unsaved} tickets={tickets} now={now} activeKey={live} stacked />;
-  const counts = inboxCounts(badge.count, failedList.length, working.length, doneList.length);
+  const counts = C.counts(approvalList.length, working.length, doneList.length, failedList.length);
   return (
     <>
       {/* ticket 1183: one 960 px column, Needs you then Working then Done today. Each head carries its count, so the counts line is for screen readers only. */}
       <h1 className="sr-only">{C.title}</h1>
       <p data-testid="inbox-counts" aria-live="polite" className="sr-only">{counts}</p>
       <div data-testid="inbox-columns" data-columns={1} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-page-gutter pt-3">
-        <div className="flex w-full max-w-chat-max flex-col gap-6 pb-6">{needs}{work}{finished}</div>
+        <div className="flex w-full max-w-chat-max flex-col gap-6 pb-6">{needs}{failed}{work}{finished}</div>
       </div>
     </>
   );

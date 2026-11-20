@@ -9,11 +9,11 @@ import type { NeedsYouRow } from '../store';
 import { go, hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
-import { RiskPill, ToolActions } from './Approve';
 import { PrChip } from './PrChip';
 import { usePr } from '../ship';
 import { phoneShip } from '@idx/phone-core';
 import { filesLine } from './ResultCard';
+import { RiskPill, RiskReason, ToolActions } from './Approve';
 import { CliMark, when } from './ui';
 import { Button, Notice, RiskChip, RowMeta } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -80,7 +80,7 @@ export function NeedsCard({ row, now, quiet = false, current = false, result }: 
               : kind === 'question' || kind === 'plan' ? <RiskChip risk="quiet">{PHONE_WORDS.risk[kind]}</RiskChip> : null}
         </div>
         {quiet ? lead : <a className="needs-link" href={hrefOf({ name: 'chat', id: row.session.id })} aria-label={identify ? chatName : `${ask}. ${chatName}`}>{lead}</a>}
-        {ship && ship.kind === 'failing' ? <p className="needs-ask"><PrChip ship={ship} plain /></p> : null}
+        {ship && ship.kind === 'failing' ? <p className="needs-ask"><PrChip ship={ship} plain short={row.why !== 'checks'} /></p> : null}
         {summary ? <Notice className="needs-consequence" dir="auto">{summary}</Notice> : null}
         {!online && !failed ? <Notice>{N.allowOffline}</Notice> : null}
         {shown.length > 0 ? (
@@ -89,6 +89,7 @@ export function NeedsCard({ row, now, quiet = false, current = false, result }: 
             {options.length > shown.length ? <li className="needs-more">{N.moreOptions(options.length - shown.length)}</li> : null}
           </ul>
         ) : null}
+        {p && (kind === 'low' || kind === 'medium' || kind === 'high') ? <RiskReason p={p} risk={kind} /> : null}
         {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 1 }}><code>{command}</code></pre> : null}
         {actions}
     </SwipeLater>

@@ -7,14 +7,13 @@ import { usePhone } from './store';
 /** One place that builds the facts behind the Inbox heading and the tab badge. */
 export function useNeedsFacts(): NeedsYouFacts {
   const version = useSyncExternalStore(subscribeOutbox, outboxVersion);
-  void version;
   const conn = usePhone((s) => s.conn);
   const prs = usePrs((s) => s.byChat);
   return useMemo((): NeedsYouFacts => ({
     failingChecks: failingCheckIds(prs),
     failedSends: new Set(readFailedSends()),
     macOffline: conn === 'offline',
-  }), [prs, conn]);
+  }), [prs, conn, version]);
 }
 
 export function useAttentionLoad(): ReturnType<typeof attentionLoad> {

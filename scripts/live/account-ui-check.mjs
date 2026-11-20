@@ -14,6 +14,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CLI_CHIP } from '../../packages/protocol/src/config.ts';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-acctui-'));
@@ -97,7 +98,7 @@ try {
   await until('warning again', () => M.eval(`!!document.querySelector('[data-testid=switch-warning]')`), 5000);
   await dlgBtn('^Continue with it$');
   check('Continue moves the chat to Switch B (by hand)', await until('moved', async () => (await sessOf(chat.id)).profileId === accB.id, 15000).catch(() => false));
-  check('and the button now names Switch B', await until('button renamed', () => M.eval(`/^CLI: Claude · Switch B/.test(document.querySelector('button[data-picker=profile]')?.getAttribute('aria-label') ?? '')`), 8000).catch(() => false));
+  check('and the button now names Switch B', await until('button renamed', () => M.eval(`new RegExp('^' + ${JSON.stringify(CLI_CHIP.ariaPrefix)} + ': Claude · Switch B').test(document.querySelector('button[data-picker=profile]')?.getAttribute('aria-label') ?? '')`), 8000).catch(() => false));
 
   // ---------- 2. the terminal line carries --mcp-config for a Share-my-setup account ----------
   const termId = 'acctui-term-b';

@@ -1,4 +1,6 @@
-import { NEEDS_YOU, PERMISSION_ANSWER, PHONE_USAGE } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { friendlyRpc, isReachabilityError } from './thread.ts';
+import { NEEDS_YOU, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_USAGE } from '@idx/protocol/config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import type { Risk } from './chatv2.ts';
 
@@ -127,4 +129,19 @@ export function usageResetLine(resetsAt: number | null, now = Date.now()): strin
   if (resetsAt - now < dayMs) return PHONE_USAGE.copy.resets(clock);
   const day = PHONE_USAGE.copy.weekdays[d.getDay()] ?? '';
   return PHONE_USAGE.copy.resets(`${day} ${clock}`);
+}
+
+export type AnswerFailure = 'unreached' | 'answered' | 'refused';
+
+/**
+ * Why `session.answerPermission` failed. `unreached`: the answer may not have arrived (offline, socket, timeout), so it is kept
+ * and can be sent again. `answered`: the Mac got there first or the request is gone, so the card goes away. `refused`: the Mac
+ * said no for another reason; the card stays and shows that reason.
+ */
+export function answerFailure(raw: string): AnswerFailure {
+  const hay = raw.toLowerCase();
+  if (PHONE_WEB.answeredMarks.some((m) => hay.includes(m))) return 'answered';
+  if (isReachabilityError(raw) || PHONE_WEB.unreachedMarks.some((m) => hay.includes(m))) return 'unreached';
+  // A refusal the phone has a sentence for (not paired, not allowed) is the Mac's answer. Anything it cannot read is treated as not delivered: keeping the answer is safe, because sending it again is refused as "already answered" if it did arrive.
+  return friendlyRpc(raw).text === PHONE_CHAT_V2.copy.errorGeneric ? 'unreached' : 'refused';
 }

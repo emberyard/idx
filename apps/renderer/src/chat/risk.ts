@@ -1,4 +1,5 @@
-import { ShieldAlert, ShieldCheck, OctagonAlert, type LucideIcon } from 'lucide-react';
+import { OctagonAlert, Shield, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { RISK_RULE, type RiskId } from '@idx/tokens';
 import { APPROVAL_RISK } from '#config';
 import type { Permission } from '../host/rpc';
 import type { GlyphKind } from '../ui';
@@ -17,9 +18,10 @@ export const RISK_STYLE = {
   danger: { shell: 'border-2 border-error bg-error-surface', head: 'text-error-foreground font-semibold', icon: 'text-error-foreground', reason: 'text-error-foreground font-medium', rail: 'border-2 border-error bg-error-surface' },
 } as const satisfies Record<(typeof APPROVAL_RISK)[RiskLevel]['tone'], Record<string, string>>;
 
-const ICONS: Record<(typeof APPROVAL_RISK)[RiskLevel]['icon'], LucideIcon> = { 'shield-check': ShieldCheck, 'shield-alert': ShieldAlert, 'octagon-alert': OctagonAlert };
+const RISK_ICON: Record<(typeof RISK_RULE)[RiskId]['icon'], LucideIcon> = { shield: Shield, triangle: TriangleAlert, octagon: OctagonAlert };
+const RISK_OF_LEVEL: Record<RiskLevel, RiskId> = { safe: 'low', caution: 'medium', serious: 'high' };
 
-export const riskIcon = (level: RiskLevel): LucideIcon => ICONS[APPROVAL_RISK[level].icon] ?? ShieldAlert;
+export const riskIcon = (level: RiskLevel): LucideIcon => RISK_ICON[RISK_RULE[RISK_OF_LEVEL[level]].icon];
 export const riskStyle = (level: RiskLevel) => RISK_STYLE[APPROVAL_RISK[level].tone];
 /** A request with no verdict (an older host, a question) looks like CAUTION: the look it always had. */
 export const levelOf = (p: Pick<Permission, 'risk'>): RiskLevel => p.risk?.level ?? 'caution';

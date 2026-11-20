@@ -2,7 +2,6 @@ import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
 import { keysFor, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
-import { attentionBadge } from '@idx/protocol/chat-facts';
 
 import { ChevronDown, Gauge, Inbox, LayoutList, Settings, SquarePen } from 'lucide-react';
 import type React from 'react';
@@ -39,7 +38,7 @@ import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
-function NavItem({ icon, label, keys, current, onClick, count, title, testId, roving, failedDot }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; title?: string | undefined; testId?: string; roving?: boolean; failedDot?: boolean }) {
+function NavItem({ icon, label, keys, current, onClick, count, failed, testId, roving }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; failed?: number | undefined; testId?: string; roving?: boolean }) {
   // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The count and the key hint share the right edge; the hint takes the count's place on hover (no shift).
   const hasMeta = count !== undefined || !!keys;
   return (
@@ -48,7 +47,7 @@ function NavItem({ icon, label, keys, current, onClick, count, title, testId, ro
       controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}) }}
       {...(hasMeta ? { meta: (
         <span className="grid text-right text-xs tabular-nums">
-          {count !== undefined ? <span className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick group-hover/row:opacity-0 group-focus-within/row:opacity-0">{failedDot ? <span aria-hidden data-failed-dot className="my-auto size-1.5 shrink-0 rounded-full bg-error" /> : null}<span data-nav-count={count} title={title} className="font-normal text-attn-text">{count}</span></span> : null}
+          {count !== undefined || (failed !== undefined && failed > 0) ? <span className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick group-hover/row:opacity-0 group-focus-within/row:opacity-0">{count !== undefined ? <span data-nav-count={count} className="font-normal text-attn-text">{count}</span> : null}{failed !== undefined && failed > 0 ? <span data-failed-count={failed} className="font-normal text-danger-text">{failed}<span className="sr-only"> Failed</span></span> : null}</span> : null}
           {keys ? <span className="col-start-1 row-start-1 opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100"><span className="text-muted-foreground">{formatShortcut(keys)}</span></span> : null}
         </span>
       ) } : {})} />
@@ -61,11 +60,12 @@ function NavItem({ icon, label, keys, current, onClick, count, title, testId, ro
  */
 function InboxNav({ current }: { current: boolean }) {
   const actions = useActions();
+  // Failures are counted apart from "needs you" (the Inbox page already splits them). The amber number is waits; the red number is failed chats.
   const items = useNeedsYouList();
   const failed = items.filter((i) => i.waiting.cause === 'error').length;
-  const badge = attentionBadge(items.length, failed);
+  const n = items.length - failed;
   return <NavItem testId="nav-inbox" roving icon={<Inbox aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')}
-    current={current} count={badge.count > 0 ? badge.count : undefined} title={badge.count > 0 ? badge.title : undefined} failedDot={failed > 0} onClick={() => actions.openHome()} />;
+    current={current} count={n > 0 ? n : undefined} failed={failed} onClick={() => actions.openHome()} />;
 }
 
 /**
@@ -165,7 +165,7 @@ export function Sidebar() {
         <ArchiveCounts />
         <UpdateFooter />
         {/* ticket 1176 (W3): one 44 px footer row: the account's usage left, the gear (and the time ledger) right. The strip under the main area is gone. */}
-        <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 px-2">
+        <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 py-0 pr-2 pl-4">
           <UsageBar place="sidebar" />
           {/* ticket 1165: Activity moved into the nav list above (ticket 1183). The pair is pushed right with ml-auto. */}
           <span className="ml-auto flex shrink-0 items-center gap-1">

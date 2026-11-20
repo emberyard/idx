@@ -4,6 +4,7 @@ import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Attention, ChatResult, Message, Permission, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
 import type { ConnState } from './connection';
+import { forgetRequest } from './unsent';
 
 export interface ChatState {
   messages: Message[];
@@ -126,6 +127,7 @@ export function applySessionEvent(s: PhoneState, sessionId: string, e: SessionEv
     case 'message_removed':
       return put({ ...c, messages: c.messages.filter((m) => m.id !== e.messageId) });
     case 'permission': {
+      if (e.permission.resolvedAs) forgetRequest(e.permission.id);
       const rest = c.pending.filter((p) => p.id !== e.permission.id);
       return put({ ...c, pending: e.permission.resolvedAs ? rest : [...rest, e.permission] });
     }
@@ -202,7 +204,7 @@ export function unreadIds(s: Pick<PhoneState, 'attention' | 'sessions'> & Partia
 
 /** The Home Screen badge: chats that need you plus unread replies (one per chat). */
 export function badgeCount(s: Pick<PhoneState, 'attention' | 'sessions' | 'projects'> & Partial<Pick<PhoneState, 'snoozes'>>, facts?: NeedsYouFacts): number {
-  return attentionLoad(s, facts).count;
+  return attentionLoad(s, facts).count + unreadIds(s).size;
 }
 
 /**

@@ -1,6 +1,5 @@
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { naturalCompare } from '@idx/protocol/chat-facts';
 import { phoneBadgeCount } from '@idx/protocol/phone-badge';
 import type { Attention, Message, Permission, PrCheck, PrInfo, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
 import { phoneShip } from './ship.ts';
@@ -91,8 +90,8 @@ const liveSession = (s: Pick<CoreState, 'sessions'>, id: string): Session | unde
 
 /**
  * What waits on the person, one row per live chat, oldest first.
- * An approval, a question, or an error. Also an unread reply, failing checks, and a send that did not reach the Mac.
- * A snoozed unread reply waits. Needs you still wins over a snooze when something more urgent is open.
+ * An approval, a question, or an error. Also failing checks on a finished chat, and a send that did not reach the Mac.
+ * An unread reply is not Needs you: its row says New reply. Needs you still wins over a snooze when something more urgent is open.
  */
 export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects'> & Partial<Pick<CoreState, 'snoozes'>>, facts?: NeedsYouFacts): NeedsYouRow[] {
   const seen = new Set<string>();
@@ -108,7 +107,8 @@ export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects
     const session = liveSession(s, item.sessionId);
     if (!session) continue;
     if (urgent.has(item.kind)) push(session, item, whyOf(item.kind));
-    else if (item.kind === 'done' && !snoozed.has(item.sessionId)) push(session, item, facts?.failingChecks?.has(session.id) ? 'checks' : 'reply');
+    // An unread reply is marked in place on its row (and adds nothing to the badge); only failing checks on it ask for you.
+    else if (item.kind === 'done' && !snoozed.has(item.sessionId) && facts?.failingChecks?.has(session.id)) push(session, item, 'checks');
   }
   const extra = (ids: ReadonlySet<string> | undefined, why: NeedsYouWhy, summary: string): void => {
     if (!ids) return;
@@ -201,7 +201,7 @@ export function inboxOf(s: Pick<CoreState, 'attention' | 'sessions' | 'projects'
 
 /** A project's live chats, newest activity first. */
 export function chatsOf(s: Pick<CoreState, 'sessions'>, projectId: string): Session[] {
-  return Object.values(s.sessions).filter((x) => x.projectId === projectId && listable(x)).sort((a, b) => b.lastEventAt - a.lastEventAt || naturalCompare(a.title, b.title));
+  return Object.values(s.sessions).filter((x) => x.projectId === projectId && listable(x)).sort((a, b) => b.lastEventAt - a.lastEventAt);
 }
 
 /** The account a phone starts a chat with: the CLI's first account that is not billed per token (else its first). Never Antigravity. */

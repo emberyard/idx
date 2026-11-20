@@ -107,3 +107,17 @@ describe('approval test ids (IDX-1185 PH-69)', () => {
     expect(new Set(Object.values(APPROVAL_TEST_IDS)).size).toBe(Object.values(APPROVAL_TEST_IDS).length);
   });
 });
+
+describe('why an answer failed', () => {
+  it('only a reach problem is kept for Try again', async () => {
+    const { answerFailure } = await import('../src/approval-rules.ts');
+    expect(answerFailure('connection reset by socket')).toBe('unreached');
+    expect(answerFailure('Mac not reachable')).toBe('unreached');
+    expect(answerFailure('request timed out')).toBe('unreached');
+    expect(answerFailure('Permission already answered')).toBe('answered');
+    expect(answerFailure('permission not found: p1')).toBe('answered');
+    expect(answerFailure('Forbidden')).toBe('refused');
+    expect(answerFailure('connection reset')).toBe('unreached');
+    expect(answerFailure('unauthorized')).toBe('refused');
+  });
+});
