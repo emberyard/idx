@@ -1,23 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
-import { APPROVAL_TEST_IDS, inboxV2Of, lowRiskBatch, phoneShip, riskKind, searchLocal, swipeApprovable } from '@idx/phone-core';
+import { APPROVAL_TEST_IDS, inboxV2Of, lowRiskBatch, phoneShip, searchLocal, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
-import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
 import { hrefOf, loadCatchUp, loadHome, loadWaiting, useConn, useRoute, useSplit } from '../app';
 import { stageDraft } from '../share';
 import { usePhone } from '../store';
-import { MessageView, resultsOf } from '../parts/Message';
 import { MacCard, clock } from '../parts/MacCard';
 import { filesLine } from '../parts/ResultCard';
-import { pressPendingAllowAll, riskFor, ToolActions } from '../parts/Approve';
+import { pressPendingAllowAll, riskFor } from '../parts/Approve';
 import { NeedsCard, byUrgency } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
 import { PrChip } from '../parts/PrChip';
 import { useAttentionLoad, useNeedsFacts } from '../attention';
 import { usePr } from '../ship';
-import { CliMark, Section, SnoozedList, ago, shortModel, statusWord, when } from '../parts/ui';
-import { Badge, Button, ButtonLink, EmptyAction, EmptyBlock, EmptyState, IconButton, Loader, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowPr, RowSub, RowSummaryText, RowTitle, SearchField, Skeleton as SkeletonRows, Textarea } from '../kit';
+import { CliMark, Section, SnoozedList, shortModel, when } from '../parts/ui';
+import { Badge, Button, ButtonLink, EmptyAction, EmptyBlock, EmptyState, Loader, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowPr, RowSub, RowSummaryText, RowTitle, SearchField, Skeleton as SkeletonRows } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { useV2 } from '../v2';
 
