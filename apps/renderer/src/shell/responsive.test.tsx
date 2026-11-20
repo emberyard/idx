@@ -130,19 +130,19 @@ describe('right panel: a narrow panel keeps words, never bare icons (ticket 1247
     expect(tabs.map((t) => t.textContent)).toEqual(['Changes', 'Files', 'Terminal']);
     for (const t of tabs) expect(t).not.toHaveAttribute('aria-label');
     await user.click(screen.getByRole('button', { name: /More/ }));
-    expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual(['Browser', 'Reports', 'Opened']);
+    // ticket 1259 polish: Opened joins More only once something was opened from the chat.
+    expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual(['Browser', 'Reports']);
   });
   it('a very narrow panel keeps only the tab in front', () => {
     renderWithIdx(<RightPanel views={views} />, { state });
     ro.resizeAll(260);
     expect(within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Terminal']);
   });
-  it('roomy panel: every tab, as a word; Opened (what you opened from the chat) waits under More until something brings it to the front', async () => {
-    const { user } = renderWithIdx(<RightPanel views={views} />, { state });
+  it('roomy panel: every tab, as a word; with nothing opened from the chat there is no More button (ticket 1259 polish)', () => {
+    renderWithIdx(<RightPanel views={views} />, { state });
     ro.resizeAll(700);
     expect(within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Changes', 'Files', 'Browser', 'Reports', 'Terminal']);
-    await user.click(screen.getByRole('button', { name: /More/ }));
-    expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual(['Opened']);
+    expect(screen.queryByRole('button', { name: /More/ })).toBeNull();
   });
 });
 

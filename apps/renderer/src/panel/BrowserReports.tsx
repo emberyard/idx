@@ -78,7 +78,7 @@ function ReportsList({ fill = false, projectId, reports, tabs, activeId, onOpen,
             {changedCount > 0 ? <span data-testid="reports-changed-any" className="absolute right-1 top-1 size-1.5 rounded-full bg-foreground"><span className="sr-only">{changedCount}</span></span> : null}
           </IconButton>
         </Tooltip>
-        {/* IDX-1259 polish: folded, the rail is still the list: one named button per report (the open one selected), never a bare strip. */}
+        {/* ticket 1259 polish: folded, the rail is still the list: one named button per report (the open one selected), never a bare strip. */}
         {reports.length > 0 ? <span aria-hidden className="my-0.5 h-px w-5 bg-border" /> : null}
         <div role="list" aria-label={COPY.listLabel} data-testid="reports-rail-list" className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
           {reports.map((r) => {

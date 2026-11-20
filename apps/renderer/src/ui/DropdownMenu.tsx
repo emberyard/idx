@@ -359,7 +359,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                   {e.trailing ?? null}
                   {e.checked ? <Check aria-hidden /> : null}
                   {e.submenu ? <ChevronRight aria-hidden className="shrink-0" /> : null}
-                  {/* IDX-1259 polish: a shortcut hint is quiet text at the row's right edge in tertiary ink; on the highlighted row it takes the row's ink. */}
+                  {/* ticket 1259 polish: a shortcut hint is quiet text at the row's right edge in tertiary ink; on the highlighted row it takes the row's ink. */}
                   {e.keys ? <Kbd keys={e.keys} className="ml-auto shrink-0 bg-transparent px-0 text-subtle-foreground group-data-[active]/mi:text-foreground" /> : null}
                   {e.onPin ? (
                     <button type="button" aria-label={e.pinned ? MODEL_MENU.copy.unpin : MODEL_MENU.copy.pin} aria-pressed={e.pinned === true} data-testid={`pin:${e.id}`}

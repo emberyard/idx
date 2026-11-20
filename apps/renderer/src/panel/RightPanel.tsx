@@ -19,14 +19,14 @@ import { useChatDetails } from '../details/detailsMemory';
  * while it is in front (an open from the chat brings it there, with a brief highlight); otherwise it waits under More.
  */
 /**
- * IDX-1259 polish: what the row really measures. `tabs` = each tab's drawn width (from an invisible copy of the row), `chrome` = everything
+ * ticket 1259 polish: what the row really measures. `tabs` = each tab's drawn width (from an invisible copy of the row), `chrome` = everything
  * else on the header line (padding, gaps, the ⋯ / maximize / close buttons), `more` = the More button. Without it the row falls back to an estimate.
  */
 export interface TabMeasure { tabs: Partial<Record<PanelTab, number>>; /** The header's inner width less everything that is not a tab. */ room: number; more: number }
 
 export function panelTabs(tab: PanelTab, headerW: number | null, measured?: TabMeasure | null, hasOpened = true): { shown: PanelTab[]; more: PanelTab[] } {
   const all = PANEL_MENU.tabOrder.filter((t) => t !== 'details' || tab === 'details') as PanelTab[];
-  // IDX-1259 polish: Opened waits under More only when something was opened from the chat; an empty Opened adds no More button.
+  // ticket 1259 polish: Opened waits under More only when something was opened from the chat; an empty Opened adds no More button.
   const aside: PanelTab[] = tab === 'details' || !hasOpened ? [] : ['details'];
   if (headerW === null) return { shown: all, more: aside };
   const f = PANEL_MENU.fit;
@@ -96,7 +96,7 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
     { kind: 'item', id: 'maximize', label: maximized ? PANEL_MENU.restore : PANEL_MENU.maximize, icon: maximized ? Minimize2 : Maximize2, keys: keysFor('panel.maximize'), onSelect: () => actions.toggleMaximizePanel() },
     { kind: 'item', id: 'close', label: PANEL_MENU.close, icon: X, keys: keysFor('panel.toggle'), onSelect: () => actions.closePanel() },
   ]);
-  // IDX-1259 polish: the tab row is fitted from measured widths (an invisible copy of the full row and the real header buttons), never
+  // ticket 1259 polish: the tab row is fitted from measured widths (an invisible copy of the full row and the real header buttons), never
   // from label length, so the default panel shows all five tabs and More appears only when a narrower panel truly runs out of room.
   const measureRow = useRef<HTMLDivElement>(null);
   const tail = useRef<HTMLDivElement>(null);
@@ -118,7 +118,8 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
       const back = head.querySelector<HTMLElement>('[data-panel-back]');
       const chrome = end.getBoundingClientRect().width + pad + gap * 2 + (back ? back.getBoundingClientRect().width + gap : 0);
       const next: TabMeasure = { tabs, room: Math.floor(head.getBoundingClientRect().width - chrome), more: Math.ceil((moreBtn?.getBoundingClientRect().width ?? 0) + gap) };
-      if (Object.keys(tabs).length === 0) return;
+      // Not laid out (a hidden window, a test DOM): keep the estimate rather than fit against zeros.
+      if (Object.keys(tabs).length === 0 || Object.values(tabs).some((w) => !w || w <= between) || head.getBoundingClientRect().width <= 0) { setMeasured(null); return; }
       setMeasured((prev) => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };
     read();

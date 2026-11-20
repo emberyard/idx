@@ -8967,6 +8967,8 @@ export const CONTEXT_MAP = {
  * The open header usage meter (weekly and 5-hour) is a different fact. This ring is the only place for the context figure.
  */
 export const CONTEXT_RING = {
+  /** IDX-1259 polish: the ring's track is its own ink faded: faint under a reading, stronger when empty (3:1 on the light box). */
+  trackOpacity: { known: 0.25, empty: 0.7 },
   tooltip: (used: string, max: string): string => `Context ${used} of ${max}`,
   title: (used: string, max: string): string => `Context ${used}/${max}`,
   bar: 'How full the window is',

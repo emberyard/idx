@@ -30,7 +30,7 @@ export function NoPreview({ abs, why, title = C.noPreviewTitle, thumbnail = fals
   return (
     // `my-auto` centres the card while it fits and lets it scroll from its top when it does not (justify-center would push the picture up
     // over the file's header).
-    // IDX-1259 polish: the picture is the part that gives way. In a short panel it shrinks (never below a readable stub) so the Open button
+    // ticket 1259 polish: the picture is the part that gives way. In a short panel it shrinks (never below a readable stub) so the Open button
     // stays on screen.
     <div data-testid="file-no-preview" className="flex min-h-0 flex-1 flex-col items-center">
       <div className="my-auto flex max-h-full min-h-0 w-full flex-col items-center gap-4 py-4">

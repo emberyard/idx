@@ -27,7 +27,7 @@ export function InRow() {
     actions.placeNewChat(projectId);
   };
   const current = target ? projects[target] : undefined;
-  // IDX-1259 polish: a draft in a git project shows the branch the first send will run on, read from the project's card (the host's
+  // ticket 1259 polish: a draft in a git project shows the branch the first send will run on, read from the project's card (the host's
   // cached project.cards answer the sidebar already asks for; no extra call). A folder that is not git, or not read yet, shows none.
   const branch = useIdx((s) => {
     const card = target ? s.projectCards[target] : undefined;

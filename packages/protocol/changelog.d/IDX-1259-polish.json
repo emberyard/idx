@@ -13,6 +13,7 @@
     "Menu rows are 32 px tall everywhere, with shortcut hints at the right edge in quiet ink.",
     "The right panel fits its tabs by measuring them, so Reports and Terminal no longer drop under More at the default width.",
     "A PDF's first-page picture gives way in a short panel so its Open button stays on screen.",
-    "The chat's button for a turn's changes says Open changes, the same word as the panel tab."
+    "The chat's button for a turn's changes says Open changes, the same word as the panel tab.",
+    "Usage reset times drop empty parts on the Mac and both phone apps: \"Resets in 3 d\" and \"in 1 h\", not \"3 d 0 h\" or \"1 h 0 m\"."
   ]
 }

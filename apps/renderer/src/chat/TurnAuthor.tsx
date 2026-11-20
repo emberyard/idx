@@ -24,7 +24,7 @@ export function TurnAuthor({ sessionId, lead }: { sessionId: string; lead: Lead 
   if (!agent && !lead.self) return null;
   // The session header already names this CLI and its model. The line earns its place when the turn used another model, or went on by itself.
   if (!lead.self && (model === undefined || model === chatModel)) return null;
-  // IDX-1259 polish: a turn the agent began by itself (a background helper finished) stays in the main thread under one quiet label:
+  // ticket 1259 polish: a turn the agent began by itself (a background helper finished) stays in the main thread under one quiet label:
   // a small mark and "Continued on its own" in tertiary ink (the header already names the agent), plus the model only if it changed.
   if (lead.self) {
     return (

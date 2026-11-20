@@ -151,6 +151,16 @@ describe('why an answer failed', () => {
   });
 });
 
+describe('timeLeftWords (IDX-1259 polish): no zero parts, two units only when the second is not zero', () => {
+  it.each([
+    [1, '1 m'], [25, '25 m'], [59, '59 m'], [60, '1 h'], [61, '1 h 1 m'], [200, '3 h 20 m'], [23 * 60, '23 h'],
+    [24 * 60, '1 d'], [3 * 24 * 60, '3 d'], [3 * 24 * 60 + 59, '3 d'], [3 * 24 * 60 + 60, '3 d 1 h'], [2 * 24 * 60 + 90, '2 d 1 h'], [0.2, '1 m'],
+  ])('%s minutes → %s', async (mins, words) => {
+    const { timeLeftWords } = await import('../src/approval-rules.ts');
+    expect(timeLeftWords(mins)).toBe(words);
+  });
+});
+
 describe('usageResetIn (IDX-1256)', () => {
   it('says the time left first, then the day and clock', async () => {
     const { usageResetIn } = await import('../src/approval-rules.ts');
@@ -159,6 +169,8 @@ describe('usageResetIn (IDX-1256)', () => {
     expect(usageResetIn(at, now)).toMatch(/^Resets in 3 h 20 m · \w+ 09:00$/);
     expect(usageResetIn(now + 25 * 60_000, now)).toMatch(/^Resets in 25 m · /);
     expect(usageResetIn(now + (2 * 24 * 60 + 90) * 60_000, now)).toMatch(/^Resets in 2 d 1 h · /);
+    expect(usageResetIn(now + 3 * 24 * 60 * 60_000, now)).toMatch(/^Resets in 3 d · /);
+    expect(usageResetIn(now + 60 * 60_000, now)).toMatch(/^Resets in 1 h · /);
     expect(usageResetIn(null, now)).toBeNull();
     expect(usageResetIn(now - 1, now)).toBeNull();
   });

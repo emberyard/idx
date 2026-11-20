@@ -112,7 +112,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   const sep = (after: boolean): string => (item.live && !after && !named ? '' : ' \u00b7 ');
   const took = !item.live && item.durationMs !== null && item.durationMs > 0 ? formatDuration(item.durationMs) : null;
   const lead = took ? WORK_ROW.workedFor : head;
-  // IDX-1259 polish: a finished run with nothing to open is quiet meta on the reading edge ("Worked for 18s"), not a fold header with
+  // ticket 1259 polish: a finished run with nothing to open is quiet meta on the reading edge ("Worked for 18s"), not a fold header with
   // an empty chevron slot that reads as an indented, broken row.
   const metaOnly = empty && !item.live && !exp;
   const workButton = metaOnly ? (

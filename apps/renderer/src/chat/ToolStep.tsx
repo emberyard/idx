@@ -289,7 +289,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
     : shownOutput !== null && shownOutput.trim() !== '' ? <OutputBlock text={shownOutput} error={err} {...(err ? { label: 'Error' } : {})} chipFor={call} markdown={resultFormat(name, shownOutput) === 'markdown'} /> : null;
   if (name === 'Bash') {
     const out = bashOutput(output);
-    // IDX-1259 polish: while it runs, the row above already names the command; the well shows only what it has printed so far.
+    // ticket 1259 polish: while it runs, the row above already names the command; the well shows only what it has printed so far.
     if (status === 'running') return out.trim() === '' ? null : <OutputBlock text={out.trimEnd()} chipFor={call} lines={QUIET_WORK.stepWellLines} />;
     return (
       // The command and what it printed, together in one well (no second fold inside an open step), cut after a few lines.
@@ -451,7 +451,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const levelOpen = useFoldDefault('tool', { failed: failedStep });
   // ticket 400 (Labs Follow mode): in the running block only the followed step opens by itself; a failed one stays open.
   const fold = useFold(call.id, failedStep || followToolDefault(useFollow(), call.id, levelOpen));
-  // IDX-1259 polish: a running command with nothing printed yet has nothing to show under it, so it does not read as open.
+  // ticket 1259 polish: a running command with nothing printed yet has nothing to show under it, so it does not read as open.
   const open = fold.open && !(status === 'running' && (call.output === null || call.output.trim() === ''));
   const rel = useRel();
   const elapsed = stepElapsed(call, status, now);
@@ -470,7 +470,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const failed = status === 'error' && !unrun && !blocked;
   const head = (
     <>
-      {/* IDX-1259 polish: a running step keeps its still icon in primary ink. The live line under the thread ("Working · 13s") is the
+      {/* ticket 1259 polish: a running step keeps its still icon in primary ink. The live line under the thread ("Working · 13s") is the
           turn's one moving mark; a spinner here as well was a second. */}
       {running ? <Icon aria-label="Running" role="img" data-running className={cn(STEP_GRID.icon, 'text-foreground')} />
         : <Icon aria-hidden data-step-icon className={cn(STEP_GRID.icon, failed ? 'text-error-foreground' : 'text-muted-foreground')} />}
