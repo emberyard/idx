@@ -23,6 +23,8 @@ const sceneBlock = sceneSrc.slice(sceneSrc.indexOf('export const SCENES'), scene
 const allScenes = [...sceneBlock.matchAll(/^\s+(?:'([^']+)'|([A-Za-z][\w-]*)):\s*\{/gm)].map((m) => m[1] || m[2]);
 if (allScenes.length < 5) throw new Error('could not read scene ids from src/shots.tsx');
 // IDX_SHOTS_SCENES=a,b limits the run to those scenes (a before/after pair for one change); unset = every scene.
+// The port is compiled into the app (EXPO_PUBLIC_SHOT_PORT at build time); IDX_SHOTS_PORT must match it so parallel runs do not share a scene server.
+const shotPort = process.env.IDX_SHOTS_PORT ?? '8765';
 const only = (process.env.IDX_SHOTS_SCENES ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 const unknown = only.filter((x) => !allScenes.includes(x));
 if (unknown.length > 0) throw new Error(`unknown scene id: ${unknown.join(', ')}`);
@@ -90,7 +92,7 @@ const made = [];
 let server;
 try {
   server = spawn(process.execPath, [join(here, 'maestro/scene-server.mjs'), 'inbox'], {
-    env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: '8765' },
+    env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: shotPort },
     stdio: 'ignore',
   });
   for (const phone of phones) {
@@ -105,7 +107,7 @@ try {
         server.kill();
         await sleep(200);
         server = spawn(process.execPath, [join(here, 'maestro/scene-server.mjs'), scene], {
-          env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: '8765' },
+          env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: shotPort },
           stdio: 'ignore',
         });
         await sleep(300);
@@ -117,7 +119,7 @@ try {
         while (Date.now() < deadline) {
           await sleep(400);
           try {
-            const status = await fetch('http://127.0.0.1:8765/status').then((r) => r.json());
+            const status = await fetch(`http://127.0.0.1:${shotPort}/status`).then((r) => r.json());
             if (status.acked === want) { settled = true; break; }
           } catch { /* server still coming up */ }
         }
