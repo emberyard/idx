@@ -348,6 +348,9 @@ try {
   /** The sidebar overlay (a narrow window) is not the screen under test: close it. A docked sidebar has its own column. */
   const settleOverlay = async () => {
     if (await M.eval(`!!document.querySelector('nav[aria-label=Sidebar]') && !document.querySelector('[data-testid=sidebar-column]')`)) { await click('^Toggle sidebar$'); await sleep(400); }
+    // IDX-1207: the audit measures a still screen. A pane opening (220 ms), a status pill sliding in or sidebar rows re-sorting (FLIP) were
+    // caught half way and read as overlaps. Wait (at most 3 s) until no finite animation or transition is running; loops (spinners) are ignored.
+    await until('animations settled', () => M.eval(`document.getAnimations().filter((a) => a.playState === 'running' && (a.effect?.getTiming?.().iterations ?? 1) !== Infinity).length === 0 || null`), 3000).catch(() => null);
   };
   const reset = async () => { await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await M.eval(`document.querySelectorAll('[role=status] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(200); };
   // In a narrow window the Settings list is a drawer: open it, pick the section, and (IDX app fix) it closes itself again.

@@ -119,7 +119,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* Ticket 1183 (R3-27): with the sidebar hidden the bar is toggle, title, CLI, one status, … and the panel. New chat is in the … menu (⌘N still works). Project tabs stay so a window with several projects can switch. */}
       {/* ticket 1259 (owner issue 5): the sidebar already lists the open projects, so with it (or its rail) on screen the header names only the
           project in front, as one switcher button (⌘1–9 and the project palette switch too). The tabs show only while the sidebar is closed. */}
-      {strip && !sidebarHere ? <div className="min-w-0 max-w-1/2 shrink">{strip}</div> : !sidebarHere ? null : crumb ? (
+      {/* IDX-1207: the strip never shrinks below its "N more" button (it overflowed under the chat title when the header was full). */}
+      {strip && !sidebarHere ? <div className="min-w-project-strip-min max-w-1/2 shrink">{strip}</div> : !sidebarHere ? null : crumb ? (
         <Tooltip label={crumb.path} className="min-w-0 max-w-1/3 shrink">
           <Button variant="quiet" size="sm" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))}
             onClick={() => actions.setPaletteOpen(true, 'projects')} className="app-no-drag min-w-0 max-w-full">
