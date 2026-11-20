@@ -140,6 +140,12 @@ describe('IDX-249 sidebar folds', () => {
     expect(store.getState().view).toBe('chat');
   });
 
+  it('ticket 1259: New chat always shows its key, with a project in front too (⌘N follows the project in front, ticket 1162)', () => {
+    const { store } = renderWithIdx(<Sidebar />, { state });
+    expect(store.getState().activeProjectId).toBe('p1');
+    expect(screen.getByTestId('sidebar-new-chat').querySelector('kbd')).not.toBeNull();
+  });
+
   it('ArrowRight on a project line opens its chats, ArrowLeft closes them', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state });
     const open = document.querySelector<HTMLElement>('[data-project-row="p2"] [data-project-open]')!;

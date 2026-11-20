@@ -12728,6 +12728,8 @@ export const START_OVER = {
     toast: 'Started this chat over. Earlier history is not carried; the agent had none.',
     // Owner proposal 14 Nov, pending his final word. One constant so a later wording change is one line.
     emptyChatTitle: 'What should we work on?',
+    /** ticket 1259: an opened chat with nothing in it yet (the greeting is for a new chat only). */
+    noMessagesYet: 'No messages yet',
     emptyChatHint: '',
   },
 } as const;
