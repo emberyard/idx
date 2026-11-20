@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import { createContext, type MouseEvent, type ReactNode, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { foldMemory, useFoldMemory } from '../store/foldMemory';
+import { Disclosure } from './Disclosure';
 
 /**
  * ticket 245: the one fold pattern (design: Confluence "Folds and detail level"). A right chevron on the LEFT of the label that
@@ -132,7 +133,9 @@ export function Fold({ id, memory, defaultOpen = false, label, disabled = false,
         </button>
         {actions}
       </div>
-      {fold.open || retain ? <div {...fold.panelProps} {...(fold.open ? {} : { inert: true, 'aria-hidden': true })} className={cn(!fold.open && 'h-0 overflow-hidden', panelClassName)}>{children}</div> : null}
+      {retain
+        ? <div {...fold.panelProps} {...(fold.open ? {} : { inert: true, 'aria-hidden': true })} className={cn(!fold.open && 'h-0 overflow-hidden', panelClassName)}>{children}</div>
+        : <Disclosure open={fold.open}><div {...fold.panelProps} className={panelClassName}>{children}</div></Disclosure>}
     </div>
   );
 }

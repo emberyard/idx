@@ -3330,7 +3330,7 @@ export const LIVE_REORDER = {
   settleOpacity: 0.55,
   settleScale: 1.015,
   /** Glide duration tokens (CSS custom properties from @idx/tokens `motion`): `base` for lists, `fast` (120 ms) for the project tab strip. */
-  glideToken: { base: '--idx-motion-base', fast: '--idx-motion-fast' },
+  glideToken: { base: '--idx-motion-list', fast: '--idx-motion-fast' },
   /** The pointer may stray this far (px) across the list's axis before the drop no longer lands in it: the rows return to rest and the line hides. */
   crossSlackPx: 24,
   /** After a drop the transforms / lift are kept until the new order has rendered, at most this long (ms), so the list never snaps back and forward. */
