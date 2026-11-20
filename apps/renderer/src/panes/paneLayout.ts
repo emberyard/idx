@@ -1,3 +1,4 @@
+import { PANES } from '#config';
 import type { PanelTab } from '../host/rpc';
 
 /**
@@ -17,12 +18,12 @@ export interface Limits { cols: number; rows: number }
 
 export const EMPTY_LAYOUT: PaneLayout = { columns: [] };
 /** A divider cannot make a column or a stack smaller than this share. */
-export const MIN_SHARE = 0.15;
+export const MIN_SHARE: number = PANES.minShare;
 /** A Details column's share next to one tool column (about 360 px beside 520). */
-export const INFO_WEIGHT = 0.7;
+export const INFO_WEIGHT: number = PANES.infoWeight;
 
 let seq = 0;
-const nid = (p: string): string => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
+const nid = (p: string): string => `${p}${Date.now()}-${seq++}`;
 
 const normal = <T extends { size: number }>(rows: T[]): T[] => {
   const sum = rows.reduce((n, r) => n + (r.size > 0 ? r.size : 0), 0);

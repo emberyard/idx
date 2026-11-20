@@ -148,7 +148,7 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
       d.rects = [...(area.current?.querySelectorAll<HTMLElement>('[data-stack-id]') ?? [])].map((el) => ({ id: el.dataset.stackId!, r: el.getBoundingClientRect() }));
       setDragging(d.kind);
     }
-    if (ghost.current) ghost.current.style.transform = `translate3d(${e.clientX + 12}px, ${e.clientY + 12}px, 0)`;
+    if (ghost.current) ghost.current.style.transform = `translate3d(${e.clientX + PANES.ghostOffsetPx}px, ${e.clientY + PANES.ghostOffsetPx}px, 0)`;
     const hit = d.rects.find((x) => e.clientX >= x.r.left && e.clientX <= x.r.right && e.clientY >= x.r.top && e.clientY <= x.r.bottom);
     const next = hit ? { stack: hit.id, zone: effectiveZone(saved, d.kind, hit.id, dropZone(hit.r, e.clientX, e.clientY), MAX), r: hit.r } : null;
     setDrop((p) => (p?.stack === next?.stack && p?.zone === next?.zone ? p : next));
@@ -193,13 +193,13 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
     const back = axis === 'x' ? 'ArrowLeft' : 'ArrowUp'; const fwd = axis === 'x' ? 'ArrowRight' : 'ArrowDown';
     if (e.key !== back && e.key !== fwd) return;
     e.preventDefault();
-    commitShown(apply(e.key === fwd ? 0.04 : -0.04));
+    commitShown(apply(e.key === fwd ? PANES.keyStep : -PANES.keyStep));
   };
 
   const lastCol = shown.columns.length - 1;
   // Never crush a pane: a divider stops where the pane beside it would go under its minimum (Details may be narrower than a tool).
-  const minCol = size ? Math.min(0.45, Math.max(MIN_SHARE, PANES.infoIdeal / size.w)) : MIN_SHARE;
-  const minRow = size ? Math.min(0.45, Math.max(MIN_SHARE, PANES.rowMin / 2 / size.h)) : MIN_SHARE;
+  const minCol = size ? Math.min(PANES.minShareMax, Math.max(MIN_SHARE, PANES.infoIdeal / size.w)) : MIN_SHARE;
+  const minRow = size ? Math.min(PANES.minShareMax, Math.max(MIN_SHARE, PANES.rowMin / 2 / size.h)) : MIN_SHARE;
   return (
     <div data-pane-workspace data-cols={shown.columns.length} className="relative flex min-h-0 flex-1 flex-col">
       <div ref={area} className="relative flex min-h-0 flex-1">
@@ -256,7 +256,7 @@ function Divider({ axis, label: name, onPointerDown, onKeyDown }: { axis: 'x' | 
       onPointerDown={onPointerDown} onKeyDown={onKeyDown}
       className={cn('group/div relative z-10 shrink-0 bg-border outline-none', axis === 'x' ? 'w-px cursor-col-resize' : 'h-px cursor-row-resize')}>
       <span aria-hidden className={cn('absolute', axis === 'x' ? '-inset-x-1 inset-y-0' : '-inset-y-1 inset-x-0')} />
-      <span aria-hidden data-ghost className={cn('pointer-events-none absolute bg-accent-solid opacity-0 will-change-transform group-hover/div:opacity-60 group-focus-visible/div:opacity-100 group-data-active/div:opacity-100 motion-safe:transition-[opacity] motion-safe:duration-120',
+      <span aria-hidden data-ghost className={cn('pointer-events-none absolute bg-accent-solid opacity-0 will-change-transform group-hover/div:opacity-60 group-focus-visible/div:opacity-100 group-data-active/div:opacity-100 transition-quick',
         axis === 'x' ? 'inset-y-0 -left-px w-0.5' : 'inset-x-0 -top-px h-0.5')} />
     </div>
   );

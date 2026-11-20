@@ -2382,6 +2382,15 @@ export const PANES = {
   dragThresholdPx: 4,
   /** The edge share of a pane that drops beside it rather than into it. */
   dropEdge: 0.28,
+  /** A divider never leaves a pane under this share; the measured pane minimum may ask for more, up to `minShareMax`. */
+  minShare: 0.15,
+  minShareMax: 0.45,
+  /** A new Details column's share next to one tool column (about 360 beside 520). */
+  infoWeight: 0.7,
+  /** One arrow-key press on a focused divider moves it by this share. */
+  keyStep: 0.04,
+  /** The dragged pane's name follows the pointer this far below and right of it (CSS px). */
+  ghostOffsetPx: 12,
   copy: {
     workspace: 'Panel',
     menu: (pane: string): string => `${pane} menu`,
