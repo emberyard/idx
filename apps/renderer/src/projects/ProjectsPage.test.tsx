@@ -59,6 +59,17 @@ describe('Projects page (ticket 1165)', () => {
     expect(rowsOf()[0]!.querySelector('[data-projects-open]')!.className).toMatch(/\bmin-w-16\b/);
   });
 
+  it('N10-95-03: the name floor rises to 10rem on a wide page, and "What it is" gets the larger share with its own 14rem floor, so neither is cut to a word', () => {
+    renderWithIdx(<ProjectsPage />, { state });
+    const cls = rowsOf()[0]!.querySelector('[data-projects-open]')!.className;
+    expect(cls).toMatch(/@2xl:min-w-40/);
+    expect(cls).toMatch(/\bflex-\[2\]/);
+    const about = rowsOf()[0]!.querySelector('[data-project-about]')!.className;
+    expect(about).toMatch(/\bflex-\[3\]/);
+    expect(about).toMatch(/\bmin-w-56\b/);
+    expect(about).toMatch(/@3xl:block/);
+  });
+
   it('Needs you and Working columns: counts per project, blank at 0', () => {
     renderWithIdx(<ProjectsPage />, { state });
     const [p1, p2, p3] = rowsOf();
@@ -232,7 +243,7 @@ describe('old routes land on the right place (ticket 1165)', () => {
 
   it('IDX-1183: one centred column, the row menu is on every row at rest and Open and Pin join it on hover', () => {
     renderWithIdx(<ProjectsPage />, { state });
-    expect((screen.getByTestId('projects-page') as HTMLElement).style.maxWidth).toBe(`${LAYOUT.projectsColumnWidth}px`);
+    expect((screen.getByTestId('projects-page') as HTMLElement).style.maxWidth).toBe(`${LAYOUT.pageColumnBase}px`);
     for (const row of rowsOf()) {
       const menu = within(row).getByRole('button', { name: /^Project actions/ });
       expect(menu.closest('[class*="opacity-0"]'), 'the menu is never inside the hover-only group').toBeNull();
