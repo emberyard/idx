@@ -124,7 +124,7 @@ describe('Composer', () => {
     const send = screen.getByTestId('composer-send');
     expect(send).toBeDisabled();
     expect(send).toHaveAttribute('data-send');
-    expect(send).not.toHaveClass('bg-primary');
+    expect(send).not.toHaveClass('bg-accent-solid');
     expect(send.className).not.toContain('disabled:opacity-100');
     expect(send.className).not.toContain('!');
   });
@@ -137,7 +137,7 @@ describe('Composer', () => {
     idle.unmount();
     renderWithIdx(<Composer />, { state: state('working') });
     expect(slot()).toHaveAttribute('data-stop');
-    expect(slot()).toHaveClass('size-control-sm', 'rounded-full', 'bg-primary', 'text-primary-foreground');
+    expect(slot()).toHaveClass('size-control-sm', 'rounded-full', 'bg-accent-solid', 'text-accent-on');
     expect(Number.parseFloat(size['control-sm'])).toBeGreaterThanOrEqual(28);
     expect(slot()).toHaveAccessibleName(COMPOSER.stop);
     const glyph = slot().querySelector('[data-stop-glyph]');
@@ -170,13 +170,13 @@ describe('Composer', () => {
     expect(names.at(-1)).toBe('Stop');
     expect(names.at(-2)).toBe('Send');
     expect(buttons.at(-1)).toHaveAttribute('data-stop');
-    expect(buttons.at(-1)).toHaveClass('bg-primary');
+    expect(buttons.at(-1)).toHaveClass('bg-accent-solid');
     const send = buttons.find((b) => b.getAttribute('aria-label') === 'Send');
     const sendNow = buttons.find((b) => b.getAttribute('aria-label') === SENDING.names.sendNow);
     expect(send).toHaveAttribute('data-variant', 'ghost');
-    expect(send).not.toHaveClass('bg-primary');
+    expect(send).not.toHaveClass('bg-accent-solid');
     expect(sendNow).toHaveAttribute('data-variant', 'ghost');
-    expect(sendNow).not.toHaveClass('bg-primary');
+    expect(sendNow).not.toHaveClass('bg-accent-solid');
   });
   it('recalls the previous prompt with ↑', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('idle') });

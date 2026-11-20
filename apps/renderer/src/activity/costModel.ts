@@ -8,6 +8,21 @@ import { dayString, parseDay } from '../usage/activityModel';
  * is adding rows and dividing one reported cost by the reported total. A figure no row reported is `null`, never 0.
  */
 
+/**
+ * The colour of a CLI's bars in the Daily chart: its own brand token where it has one, else a chart series by order. Literal class names so the
+ * stylesheet keeps them. The legend uses the same class, and the table row carries the same CLI mark.
+ */
+const CLI_SERIES: Record<string, string> = {
+  claude: 'bg-cli-claude', gemini: 'bg-cli-gemini', agy: 'bg-cli-antigravity', antigravity: 'bg-cli-antigravity', grok: 'bg-cli-grok', cursor: 'bg-cli-cursor', kimi: 'bg-cli-kimi',
+};
+const CHART_FALLBACK = ['bg-chart-1', 'bg-chart-2', 'bg-chart-3', 'bg-chart-4'] as const;
+export function cliSeriesClass(cli: string, order: readonly string[]): string {
+  const brand = CLI_SERIES[cli];
+  if (brand) return brand;
+  const unbranded = order.filter((c) => !CLI_SERIES[c]);
+  return CHART_FALLBACK[Math.max(0, unbranded.indexOf(cli)) % CHART_FALLBACK.length]!;
+}
+
 /** The mark of a CLI id from the ledger (`agy` is Antigravity). No mark for a CLI that has none. */
 export const cliMarkId = (cli: string): ReturnType<typeof brandIconForAccountKind> => brandIconForAccountKind(cli === 'agy' ? 'antigravity' : cli);
 
