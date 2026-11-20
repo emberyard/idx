@@ -197,6 +197,12 @@ const chatMessages = (id: string): Message[] => {
       { id: 'tr', sessionId: id, role: 'tool', ts: now - 2 * min, parts: [{ type: 'tool_result', id: 't1', output: 'ok', isError: false }, { type: 'tool_result', id: 't2', output: 'ok', isError: false }] },
     ] as Message[];
   }
+  if (id === 'r2') {
+    return [
+      { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Summarise yesterday’s interviews into themes.' }], ts: now - 4 * min },
+      { id: 'a', sessionId: id, role: 'assistant', ts: now - 3 * min, parts: ['one', 'two', 'three'].map((n, i) => ({ type: 'tool_use', id: `p${i}`, name: 'Read', input: { file_path: `interviews/${n}.md` } })) },
+    ] as Message[];
+  }
   if (id === 'e3' || id === 'e1') {
     return [
       { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: UNBROKEN }], ts: now - 5 * min },
@@ -311,6 +317,7 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
   'chat-plan': { data: base, pending: { n1: [P_PLAN] }, screen: chat('n1') },
   'chat-running': { data: base, screen: chat('r1') },
+  'chat-running-many': { data: base, screen: chat('r2') },
   'chat-error': { data: base, screen: chat('d3') },
   'chat-offline': { data: base, net: 'offline', pending: { n2: [P_MED] }, screen: chat('n2') },
   'inbox-edge': { data: edge, screen: () => tabbed(<InboxV2 conn={conn} />) },

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
@@ -71,9 +71,10 @@ export function turnStart(messages: readonly Message[]): number | null {
 export function workingLine(messages: readonly Message[], now: number, lastOutputAt?: number, results?: ReadonlyMap<string, unknown>): string {
   const since = turnStart(messages);
   const steps = turnSteps(messages);
-  // The step that is running, in present tense. With results known, a finished last step is not the live one.
+  // The step that is running, in present tense. With results known, only a step without a result runs; several at once are counted.
   const last = steps.length > 0 ? steps[steps.length - 1]! : null;
-  const step = last && !(results && results.has(last.id)) ? last.now : null;
+  const running = results ? steps.filter((x) => !results.has(x.id)) : last ? [last] : [];
+  const step = running.length > 1 ? PHONE_CHAT_V2.copy.runningMany(running.length) : running.length === 1 ? running[0]!.now : null;
   const quiet = lastOutputAt !== undefined && now - lastOutputAt >= QUIET_AFTER_MS ? `${W.quiet} ${elapsed(now - lastOutputAt)}` : null;
   return [step ?? PHONE_WORDS.state.running, since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null, quiet].filter(Boolean).join(' · ');
 }
@@ -91,9 +92,9 @@ function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray
         <Icon name="chevron" className="chev live-chev" />
       </summary>
       <ol className="live-steps" data-testid="live-steps">
-        {steps.map((st, i) => {
+        {steps.map((st) => {
           const r = results.get(st.id);
-          const running = r === undefined && i === steps.length - 1;
+          const running = r === undefined;
           return <li key={st.id} className={r?.isError ? 'step-failed' : running ? 'step-running' : undefined}>{r?.isError ? <Icon name="x" /> : null}{running ? st.now : st.title}{r?.isError ? ` · ${A.toolFailed}` : ''}</li>;
         })}
       </ol>

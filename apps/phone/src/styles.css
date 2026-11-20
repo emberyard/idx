@@ -325,6 +325,9 @@ a { color: inherit; text-decoration: none; }
 .jump { align-self: center; margin-bottom: calc(var(--s) * 2); min-height: var(--touch); padding: 0 calc(var(--s) * 4); border-radius: var(--idx-size-phone-pill); border: var(--line); background: var(--idx-card); color: var(--idx-foreground); font-size: var(--idx-ios-footnote); font-weight: 600; }
 .step-dot { flex: none; width: var(--idx-size-phone-dot); height: var(--idx-size-phone-dot); border-radius: var(--idx-size-phone-round); background: currentColor; opacity: 0.7; }
 .step-failed { color: var(--idx-danger-text); }
+.step-failed .step-text { color: var(--idx-foreground-strong); white-space: normal; font-weight: 600; }
+.step-details > summary { font-weight: 400; color: var(--idx-muted-foreground); padding: 0; }
+.step-command { margin: 0 0 calc(var(--s) * 2); font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); overflow-wrap: anywhere; }
 .step-failed .step-dot { opacity: 1; }
 .output { border-radius: var(--idx-radius-lg); background: var(--code-background); color: var(--code-foreground); border: var(--line); overflow: hidden; }
 .output-failed { border-color: color-mix(in srgb, var(--idx-danger) 45%, transparent); }

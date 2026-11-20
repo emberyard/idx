@@ -2,6 +2,7 @@ import { memo, useState, type ReactNode } from 'react';
 import { agentNoteOf, commentRef, reviewCommentsOf, tail } from '@idx/phone-core';
 import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { plainToolFailure } from '@idx/protocol/tool-failure';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
 import { RichText } from './rich';
@@ -48,13 +49,29 @@ function partView(p: Part, results: Map<string, StepResult>, key: number): React
       return p.text.trim() ? <RichText key={key} text={p.text} /> : null;
     case 'tool_use': {
       const r = results.get(p.id);
+      if (r?.isError) {
+        // A failed step leads with one plain sentence; the command and the raw log are behind "Show details".
+        const command = typeof (p.input as { command?: unknown } | null)?.command === 'string' ? (p.input as { command: string }).command : undefined;
+        return (
+          <div key={key} className="step-wrap">
+            <p className="step step-failed" data-testid="step">
+              <Icon name="x" />
+              <span className="step-text" data-testid="step-failed-sentence">{plainToolFailure(r.output, command).sentence}</span>
+            </p>
+            <details className="fold step-details" data-testid="step-details">
+              <summary>{C.showDetails}</summary>
+              <p className="step-command">{stepTitle(p.name, p.input)}</p>
+              <FailedOutput output={r.output} />
+            </details>
+          </div>
+        );
+      }
       return (
         <div key={key} className="step-wrap">
-          <p className={`step${r?.isError ? ' step-failed' : ''}`} data-testid="step">
-            {r?.isError ? <Icon name="x" /> : <span className="step-dot" aria-hidden />}
-            <span className="step-text">{stepTitle(p.name, p.input)}{r?.isError ? ` · ${A.toolFailed}` : ''}</span>
+          <p className="step" data-testid="step">
+            <span className="step-dot" aria-hidden />
+            <span className="step-text">{stepTitle(p.name, p.input)}</span>
           </p>
-          {r?.isError ? <FailedOutput output={r.output} /> : null}
         </div>
       );
     }

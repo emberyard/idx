@@ -163,8 +163,9 @@ describe('the live line', () => {
   });
   it('a running chat renders the line and its step list behind a tap', () => {
     const s = session('r', { status: 'working' });
-    usePhone.setState({ conn: 'online', projects: [project], sessions: { r: s }, attention: [], profiles: [], chats: { r: { messages: msgs(now - 5_000), pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { r: s }, attention: [], profiles: [], chats: { r: { messages: [...msgs(now - 5_000), { id: 'r1', sessionId: 's', role: 'tool', ts: now - 4_000, parts: [{ type: 'tool_result', id: 't1', output: 'ok', isError: false }] } as Message], pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
     withConn(<ChatScreen id="r" />);
+    // The Read has its result, so only the test run is still going.
     expect(screen.getByTestId('working')).toHaveTextContent('Running pnpm test');
     expect(screen.getByTestId('live-steps').querySelectorAll('li')).toHaveLength(2);
   });
