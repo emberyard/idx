@@ -8,9 +8,9 @@ import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { addHost, type PairedHost } from '../hosts';
 import { pair } from '../net';
 import { useApp } from '../store';
-import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Group, Screen, s } from '../ui';
-import { Button, Input, Loader, Press, T } from '../kit';
+import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { Screen, s } from '../ui';
+import { Button, Grouped, Input, Loader, Press, StripeCard, T } from '../kit';
 import { openInSafari } from './UpdateNeeded';
 
 const N = PHONE_REMOTE.native.copy;
@@ -87,49 +87,62 @@ export function PairScreen() {
     void run(t);
   };
 
-  const field = [st.field, TYPE.body, { color: c.foreground, backgroundColor: c.background, borderColor: c['field-border'] }];
-  const label = [TYPE.footnote, { color: c['muted-foreground'] }];
+  const field = [st.field, TYPE.rowTitle, { color: c.foreground, backgroundColor: c.background, borderColor: c['field-border'] }];
+  const label = [TYPE.meta, { color: c['ink-2'] }];
+  const marks = (
+    <View style={st.reticle} pointerEvents="none" testID="pair-reticle">
+      <View style={[st.corner, st.cornerTL, { borderColor: c['foreground-strong'] }]} />
+      <View style={[st.corner, st.cornerTR, { borderColor: c['foreground-strong'] }]} />
+      <View style={[st.corner, st.cornerBL, { borderColor: c['foreground-strong'] }]} />
+      <View style={[st.corner, st.cornerBR, { borderColor: c['foreground-strong'] }]} />
+    </View>
+  );
+  const quiet = typing || scanning || denied;
   return (
     <Screen testID="screen-pair">
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={[st.page, typing ? st.pageTyping : null]} keyboardShouldPersistTaps="handled">
-          <View style={[st.hero, typing ? st.heroTyping : null]}>
-            <T style={[TYPE.title, s.center, { color: c['foreground-strong'] }]} accessibilityRole="header">{N.pairTitle}</T>
-            <T style={[TYPE.body, s.center, { color: c['muted-foreground'] }]}>{N.pairWhy}</T>
-
-          </View>
+        <ScrollView style={s.fill} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
+          <T style={[TYPE.largeTitle, { color: c['foreground-strong'] }]} accessibilityRole="header">{N.pairTitle}</T>
+          {quiet ? null : (
+            <View style={st.steps} testID="pair-steps">
+              {N.pairSteps.map((step, n) => (
+                <View key={step} style={st.step}>
+                  <View style={[st.num, { backgroundColor: c.fill }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    <T style={[TYPE.metaStrong, TYPE.num, { color: c['ink-2'] }]}>{n + 1}</T>
+                  </View>
+                  <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]}>{step}</T>
+                </View>
+              ))}
+              <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{N.pairWhy}</T>
+            </View>
+          )}
 
           {denied ? (
-            <View style={[st.problem, { backgroundColor: c.card }]} accessibilityRole="alert" testID="pair-camera-denied">
-              <View style={s.grow}>
-                <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{N.pairErrorTitle.camera}</T>
-                <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{N.cameraDenied}</T>
+            <StripeCard stripe={c.attn} testID="pair-camera-denied">
+              <View accessibilityRole="alert" style={st.gap}>
+                <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]}>{N.pairErrorTitle.camera}</T>
+                <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{N.cameraDenied}</T>
                 <View style={st.updateActions}>
                   <Button variant="ghost" label={N.openSettings} onPress={() => void Linking.openSettings()} testID="pair-open-settings" />
                   <Button variant="ghost" label={N.typeInstead} onPress={() => { setDenied(false); setTyping(true); }} testID="pair-type" />
                 </View>
               </View>
-            </View>
+            </StripeCard>
           ) : scanning ? (
-            <View style={st.block}>
-              <View style={[st.camera, { borderColor: c.separator }]}>
+            <View style={st.gap}>
+              <View style={[st.camera, { borderColor: c.hairline }]}>
                 <CameraView style={s.fill} facing="back" enableTorch={torch} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={(r) => onScan(r.data)} testID="pair-camera" />
-                <View style={st.reticle} pointerEvents="none" testID="pair-reticle">
-                  <View style={[st.corner, st.cornerTL, { borderColor: c['foreground-strong'] }]} />
-                  <View style={[st.corner, st.cornerTR, { borderColor: c['foreground-strong'] }]} />
-                  <View style={[st.corner, st.cornerBL, { borderColor: c['foreground-strong'] }]} />
-                  <View style={[st.corner, st.cornerBR, { borderColor: c['foreground-strong'] }]} />
-                </View>
+                {marks}
               </View>
-              <T style={[TYPE.subhead, s.center, { color: c['muted-foreground'] }]} testID="pair-looking">{N.lookingForCode}</T>
+              <T style={[TYPE.secondary, s.center, { color: c['ink-2'] }]} testID="pair-looking">{N.lookingForCode}</T>
               <Press state={{ selected: torch }} hitSlop={SPACE.sm} onPress={() => setTorch((v) => !v)} testID="pair-torch" style={st.torch}>
-                <T style={[TYPE.subhead, SEMIBOLD, { color: c.link }]}>{torch ? N.torchOn : N.torch}</T>
+                <T style={[TYPE.secondary, SEMIBOLD, { color: c.link }]}>{torch ? N.torchOn : N.torch}</T>
               </Press>
             </View>
           ) : null}
 
           {typing && !scanning ? (
-            <Group>
+            <Grouped>
               <View style={st.form}>
                 <T style={label}>{N.addressLabel}</T>
                 <Input ref={addressField} style={field} value={address} onChangeText={(v) => {
@@ -145,23 +158,23 @@ export function PairScreen() {
                   returnKeyType="go" onSubmitEditing={() => { if (!busy && pairTargetFromTyped(address, code)) submitTyped(); }} />
                 </>
                 )}
-                <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{NS.pasteLink}</T>
+                <T style={[TYPE.meta, { color: c['ink-3'] }]}>{NS.pasteLink}</T>
               </View>
-            </Group>
+            </Grouped>
           ) : null}
 
           {busy && !typing ? (
             <View style={st.busy} testID="pair-busy">
               <Loader />
-              <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{N.pairing}</T>
+              <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{N.pairing}</T>
             </View>
           ) : null}
 
           {error ? (
-            <View style={[st.problem, { backgroundColor: error.update ? c['danger-surface'] : c['attn-surface'] }]} accessibilityRole="alert" testID="pair-error">
-              <View style={s.grow}>
-                <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{error.title}</T>
-                <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{error.text}</T>
+            <StripeCard stripe={error.update ? c.danger : c.attn} testID="pair-error">
+              <View accessibilityRole="alert" style={st.gap}>
+                <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]}>{error.title}</T>
+                <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{error.text}</T>
                 {error.update ? (
                   <View style={st.updateActions}>
                     <Button variant="ghost" label={PHONE_COMPAT.copy.tryAgain} onPress={() => void run(error.update!)} disabled={busy} testID="pair-retry" />
@@ -169,53 +182,47 @@ export function PairScreen() {
                   </View>
                 ) : null}
               </View>
-            </View>
+            </StripeCard>
           ) : null}
 
-          {typing || scanning || denied ? <View style={st.flex} /> : (
-            <View style={[st.finder, { borderColor: c.separator, backgroundColor: c.card }]}>
-              <View style={st.reticle} pointerEvents="none">
-                <View style={[st.corner, st.cornerTL, { borderColor: c['foreground-strong'] }]} />
-                <View style={[st.corner, st.cornerTR, { borderColor: c['foreground-strong'] }]} />
-                <View style={[st.corner, st.cornerBL, { borderColor: c['foreground-strong'] }]} />
-                <View style={[st.corner, st.cornerBR, { borderColor: c['foreground-strong'] }]} />
-              </View>
-              <T style={[TYPE.body, s.center, { color: c['foreground-strong'] }]}>{NS.pairHow}</T>
+          {quiet ? null : (
+            <View style={[st.finder, { borderColor: c.hairline, backgroundColor: c.raised }]} accessibilityLabel={NS.pairHow}>
+              {marks}
             </View>
           )}
-          <View style={st.actions}>
-            {scanning || denied ? <Button size="big" label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
-              : typing ? (
-                <>
-                  <Button size="big" variant="primary" label={busy ? N.pairing : N.pair} onPress={submitTyped} disabled={busy || !pairTargetFromTyped(address, code)} testID="pair-submit" />
-                  <Button variant="ghost" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
-                </>
-              ) : (
-                <>
-                  <Button size="big" variant="primary" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
-                  <Button variant="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
-                </>
-              )}
-          </View>
         </ScrollView>
+        <View style={st.actions}>
+          {scanning || denied ? <Button size="big" label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
+            : typing ? (
+              <>
+                <Button size="big" variant="primary" label={busy ? N.pairing : N.pair} onPress={submitTyped} disabled={busy || !pairTargetFromTyped(address, code)} testID="pair-submit" />
+                <Button variant="quiet" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
+              </>
+            ) : (
+              <>
+                <Button size="big" variant="primary" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
+                <Button variant="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
+              </>
+            )}
+        </View>
       </KeyboardAvoidingView>
     </Screen>
   );
 }
 
-const STROKE = HAIRLINE * 2;
+const STROKE = HAIRLINE * 3;
 const st = StyleSheet.create({
-  page: { flexGrow: 1, padding: SPACE.lg, gap: SPACE.lg },
-  flex: { flexGrow: 1, minHeight: SPACE.lg },
-  finder: { flexGrow: 1, borderWidth: HAIRLINE, borderRadius: RADIUS.card, padding: SPACE.xl, gap: SPACE.sm, alignItems: 'center', justifyContent: 'center', minHeight: SPACE.xxl * 6 },
-  pageTyping: { justifyContent: 'flex-start', paddingTop: SPACE.xl },
-  hero: { alignItems: 'center', gap: SPACE.sm, paddingTop: SPACE.lg, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm },
-  heroTyping: { paddingTop: SPACE.lg },
-
-  block: { gap: SPACE.sm },
-  camera: { aspectRatio: 1, borderRadius: RADIUS.card, overflow: 'hidden', borderWidth: HAIRLINE },
+  page: { flexGrow: 1, paddingHorizontal: SPACE.lg, paddingTop: SPACE.xl, paddingBottom: SPACE.lg, gap: SPACE.lg },
+  grow: { flex: 1 },
+  gap: { gap: SPACE.sm },
+  steps: { gap: SPACE.md },
+  step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
+  num: { width: SPACE.xl, height: SPACE.xl, borderRadius: SPACE.xl / 2, alignItems: 'center', justifyContent: 'center' },
+  /** The viewfinder: square, rounded 20, with corner marks. It is the same frame while idle and while the camera runs. */
+  finder: { aspectRatio: 1, borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, overflow: 'hidden' },
+  camera: { aspectRatio: 1, borderRadius: RADIUS.bubble, overflow: 'hidden', borderWidth: HAIRLINE },
   reticle: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  corner: { position: 'absolute', width: SPACE.xl, height: SPACE.xl, borderWidth: STROKE },
+  corner: { position: 'absolute', width: SPACE.xl, height: SPACE.xl, borderWidth: STROKE, borderRadius: SPACE.xs },
   cornerTL: { top: SPACE.lg, left: SPACE.lg, borderRightWidth: 0, borderBottomWidth: 0 },
   cornerTR: { top: SPACE.lg, right: SPACE.lg, borderLeftWidth: 0, borderBottomWidth: 0 },
   cornerBL: { bottom: SPACE.lg, left: SPACE.lg, borderRightWidth: 0, borderTopWidth: 0 },
@@ -225,8 +232,7 @@ const st = StyleSheet.create({
   gapTop: { marginTop: SPACE.sm },
   field: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md },
   busy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.sm },
-  problem: { flexDirection: 'row', gap: SPACE.md, padding: SPACE.lg, borderRadius: RADIUS.card },
-
-  actions: { gap: SPACE.xs, paddingBottom: SPACE.sm },
+  /** The primary action sits pinned at the bottom, in the thumb zone, whatever the content above does. */
+  actions: { gap: SPACE.xs, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm, paddingTop: SPACE.sm },
   updateActions: { flexDirection: 'row', gap: SPACE.md, marginTop: SPACE.xs },
 });
