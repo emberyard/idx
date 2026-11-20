@@ -108,7 +108,7 @@ describe('Inbox', () => {
     usePhone.setState({ conn: 'offline', waiting: { a: perm('a', 'safe') }, loadedAt: 1, fromCache: true });
     render(<ConnContext.Provider value={conn}><NeedsCard row={row('a')} now={Date.now()} /></ConnContext.Provider>);
     const card = screen.getByTestId('needs-card');
-    expect(card.textContent).toContain('run a');
+    expect(card.textContent).toContain(KNOWN.safe); // IDX-1241: the real command, not the description
     expect(card.querySelector('[data-testid="risk-pill"]')).toBeTruthy();
     expect(card.textContent?.match(/Resize the hero images/g)).toHaveLength(1);
     expect((screen.getByTestId(APPROVAL_TEST_IDS.allow) as HTMLButtonElement).disabled).toBe(true);

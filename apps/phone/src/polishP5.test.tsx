@@ -78,7 +78,8 @@ describe('Inbox: every waiting request, most urgent first', () => {
     // A serious card says why in words, above the command (the owner's rule).
     const text = c.textContent ?? '';
     expect(text.indexOf('Why c')).toBeGreaterThan(-1);
-    expect(text.indexOf('Why c')).toBeLessThan(text.indexOf('run c'));
+    // IDX-1241: the card shows the real command (from the input), never only the description.
+    expect(text.indexOf('Why c')).toBeLessThan(text.indexOf(KNOWN.serious));
   });
   it('one waiting request docks its buttons (solo)', () => {
     setHome({ projects: [project], sessions: [session('a')], attention: [att('a', 1)], profiles: [] }, now);
