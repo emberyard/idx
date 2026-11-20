@@ -121,6 +121,7 @@ describe('describeCommand + commandHeadline', () => {
   });
   it('mixed steps list their counts worst first', () => {
     expect(commandHeadline(describeCommand('ls; rm a.txt; cp b c; cat d'), 'Claude')).toBe('Claude wants to run 4 steps: 1 deletes, 1 changes files, 2 read-only');
+    expect(commandHeadline(describeCommand('rm -rf ./build'), 'Claude')).toBe('Claude wants to delete files');
   });
   it('tags', () => {
     const tag = (c: string) => describeCommand(c).steps[0]!.tag;

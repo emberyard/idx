@@ -2079,20 +2079,22 @@ export const ELICITATION = {
   /** A choice list longer than this becomes a select; shorter, radio buttons. */
   radioMax: 4,
   copy: {
-    title: (server: string) => `${server} needs some information`,
+    /** The server's own display name, exactly as it sent it (never re-cased: "github" stays "github"). */
+    title: (server: string) => `${server} asks`,
     titleUrl: (server: string) => `${server} wants you to open a page`,
-    from: (server: string) => `From the ${server} tool server`,
-    submit: 'Submit',
-    decline: 'Decline',
-    cancel: 'Cancel',
-    declineHint: 'Tells the server you do not want to answer.',
-    cancelHint: 'Closes this without answering; the server may ask again.',
+    submit: 'Send',
+    decline: "Don't answer",
+    declineHint: 'Tells them you will not answer.',
+    /** Closes the card without an answer; the server may ask again (the MCP `cancel` action). */
+    later: 'Not now',
+    laterHint: 'Closes this without answering. It may ask again.',
     openPage: 'Open in my browser',
     urlConsent: `Nothing opens until you choose. The page opens in your browser, never inside ${PRODUCT_NAME}, and ${PRODUCT_NAME} does not read it.`,
     urlWarnIdn: 'This address uses unusual characters (it can imitate another site). Check it carefully.',
     urlHost: 'Site',
-    secretWarn: 'Be careful: a tool server should not ask for a password or key in a form. Decline if you are unsure.',
+    secretWarn: 'Be careful: this form should not ask for a password or key. Don\'t answer if you are unsure.',
     required: 'Required',
+    optional: 'Optional',
     noFields: 'This request has no fields to fill in.',
     tooMany: (shown: number, total: number) => `Showing the first ${shown} of ${total} fields.`,
     badUrl: 'The server sent a link IDX will not open (only web links are opened).',
@@ -2105,6 +2107,8 @@ export const ELICITATION = {
 
 export const PERMISSION_ANSWER = {
   messageMaxChars: 4000,
+  /** Shown when Submit is pressed with a question still unanswered. */
+  pickAnswer: 'Pick an answer to continue.',
   /** The deny message when the user gave no reason (SDK requires a message on deny). */
   denyDefault: 'The user denied this action.',
   /** Prefix on a "Deny and tell Claude why…" reason, so Claude reads it as the user's instruction. */

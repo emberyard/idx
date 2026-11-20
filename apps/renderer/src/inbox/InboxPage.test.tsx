@@ -19,7 +19,13 @@ const P = { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/
 const arm = () => new Promise((r) => setTimeout(r, APPROVALS.armMs + 60));
 
 const waiting = (id: string, minutesAgo: number, o: Partial<ReturnType<typeof makeSession>> = {}) => makeSession({ id, projectId: 'p1', title: `Chat ${id}`, status: 'needs_you', lastActivityAt: NOW - minutesAgo * MIN, createdAt: NOW - (minutesAgo + 30) * MIN, ...o });
-const ask = (id: string, minutesAgo: number, o = {}) => makePermission({ id: `perm-${id}`, sessionId: id, ts: NOW - minutesAgo * MIN, risk: { level: 'caution', reason: 'Runs a script from the project' }, input: { command: `pnpm test ${id}` }, ...o });
+const ask = (id: string, minutesAgo: number, o = {}) => makePermission({
+  id: `perm-${id}`, sessionId: id, ts: NOW - minutesAgo * MIN,
+  judgeCwd: '/code/idx', judgeHome: '/home/person',
+  risk: { level: 'caution', reason: 'Runs a script from the project' },
+  input: { command: 'pnpm test' },
+  ...o,
+});
 const item = (id: string, minutesAgo: number, kind: 'permission' | 'question' | 'error' | 'done' = 'permission') => makeAttention({ sessionId: id, projectId: 'p1', kind, since: NOW - minutesAgo * MIN });
 const result = (sessionId: string, o: Partial<ChatResult> = {}): ChatResult => ({
   sessionId, projectId: 'p1', replyId: 'r1', summaryId: `sum-${sessionId}`, spokenSummary: 'Renamed the button. Then checked it.', finishedAt: NOW - 5 * MIN, outcome: 'done',
@@ -84,6 +90,24 @@ describe('the Inbox page (IDX-1163)', () => {
     const deny = within(row).getByTestId('approval-deny');
     const allow = within(row).getByTestId('approval-allow');
     expect(deny.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('pnpm test follows the host level: caution is Allow, serious is Review, and the host level is never lowered', () => {
+    seed({
+      sessions: [waiting('a', 5), waiting('b', 4)],
+      permissions: [
+        ask('a', 5, { risk: { level: 'caution', reason: 'Runs a script from package.json' }, input: { command: 'pnpm test' } }),
+        ask('b', 4, { risk: { level: 'serious', reason: 'The Mac marked this serious' }, input: { command: 'pnpm test' } }),
+      ],
+      attention: [item('a', 5), item('b', 4)],
+    });
+    const [a, b] = screen.getAllByTestId('inbox-row');
+    expect(within(a!).getByTestId('approval-allow')).toBeInTheDocument();
+    expect(within(a!).queryByTestId('approval-review')).toBeNull();
+    expect(a).toHaveAttribute('data-risk', 'medium');
+    expect(within(b!).getByTestId('approval-review')).toBeInTheDocument();
+    expect(within(b!).queryByTestId('approval-allow')).toBeNull();
+    expect(b).toHaveAttribute('data-risk', 'high');
   });
 
   it('High risk shows Review in the Allow slot, not Allow; a Bypass-held request counts as High with the held line', () => {
@@ -549,9 +573,9 @@ describe('the Board is the Inbox (IDX-1163)', () => {
   it('R2-27: Deny with a note is not drawn at rest (it shows on hover or keyboard focus) but is still one press away', async () => {
     const { user } = seed({ sessions: [waiting('a', 5)], permissions: [ask('a', 5)], attention: [item('a', 5)] });
     await arm();
-    const secondary = screen.getByTestId('approval-secondary');
-    expect(secondary.className).toMatch(/opacity-0/);
-    expect(secondary.className).toMatch(/group-hover\/perm:opacity-100/);
+    const note = screen.getByTestId('approval-deny-note');
+    expect(note.parentElement?.className).toMatch(/opacity-0/);
+    expect(note.parentElement?.className).toMatch(/group-hover\/perm:opacity-100/);
     await user.click(screen.getByTestId('approval-deny-note'));
     expect(document.querySelector('[data-reason-box]')).not.toBeNull();
   });
