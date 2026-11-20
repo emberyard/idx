@@ -8,17 +8,17 @@ import type { LabRow } from '@idx/protocol/schemas';
 import { labLine } from './settings/LabsSettings';
 
 describe('settings, projects, usage copy', () => {
-  it('settings fills the window and the page can fade', () => {
+  it('ticket 1259: Settings is a centred kit dialog of the settings size, over a dimmed app, and the page can fade', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
-    const pane = document.querySelector('[data-settings-dialog]') as HTMLElement;
-    expect(pane).toHaveAttribute('data-settings-pane', 'full');
-    // N10-95-02: Settings is a page in the main area (Claude, Codex): it fills the main column beside the sidebar, not the whole window.
-    expect(pane.className).toContain('h-full');
-    expect(pane.className).toContain('w-full');
-    expect(document.querySelector('[data-settings-scrim]')?.className).not.toMatch(/\bfixed\b/);
-    expect(pane.className).not.toContain('h-settings-dialog-h');
-    expect(document.querySelector('[data-settings-scrim]')?.className).not.toContain('dialog-backdrop');
+    const dialog = screen.getByRole('dialog', { name: 'Settings' });
+    expect(dialog).toHaveAttribute('data-kit', 'dialog');
+    expect(dialog).toHaveAttribute('data-size', 'settings');
+    expect(dialog.className).toContain('max-w-settings-dialog');
+    expect(dialog.className).toContain('h-settings-dialog-h');
+    expect(dialog.className).toContain('max-h-full');
+    expect(document.querySelector('[data-dialog-scrim]')?.className).toContain('dialog-backdrop');
+    expect(document.querySelector('[data-settings-pane]')).toHaveAttribute('data-settings-pane', 'dialog');
     expect(document.querySelector('.edge-fade-y')).not.toBeNull();
     expect(screen.getByText('The agent a new chat starts on. Last used follows you.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Accounts & agents' })).toBeInTheDocument();
@@ -38,14 +38,15 @@ describe('settings, projects, usage copy', () => {
     expect(USAGE_STRIP.copy.usedOf(88, 'Weekly')).toBe('88% of the weekly limit used');
   });
 
-  it('no drag strip of its own (the top bar keeps the window buttons clear); the column stays one readable width beside the nav', () => {
+  it('ticket 1259: the header names Settings and holds the way back; the column stays one readable width', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 2560 });
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
-    expect(document.querySelector('[data-settings-titlebar]')).toBeNull();
+    const header = document.querySelector('[data-settings-header]') as HTMLElement;
+    expect(header).toHaveTextContent('Settings');
+    expect(header.querySelector('[data-testid="settings-back"]')).not.toBeNull();
     const column = screen.getByTestId('settings-column');
     expect(column.style.maxWidth).toBe(`${LAYOUT.settingsColumnWidth}px`);
-    // N10-81-02: nav and column read as one group: the column sits 48 px right of the nav, not centred in the leftover width.
-    expect(column.className).toContain('ml-12');
-    expect(column.className).not.toContain('mx-auto');
+    // N10-81-02: inside the 1030 dialog the page area is only ~817 px, so the column is centred there; nav and column are one group.
+    expect(column.className).toContain('mx-auto');
   });
 });
