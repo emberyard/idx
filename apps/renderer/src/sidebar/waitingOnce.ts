@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import { useNeedsYouList } from '../store/attention';
 
 /**
- * ticket 1183: a chat that waits on you is listed once, in the pinned Needs you group; the project lists leave it out while it waits (it returns to
- * its place when answered). The ids come from the same list the group draws (`useNeedsYouList`), so the two can never disagree.
+ * A chat that waits is pinned in Needs you, and it also stays in its project list so its place is not lost when that group is out of view.
+ * The approval mark is drawn once, on the Needs you row. These ids come from the same list that group draws.
  */
 export function useWaitingIds(): ReadonlySet<string> {
   const list = useNeedsYouList();

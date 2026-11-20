@@ -35,6 +35,12 @@ describe('ticket 663: the window\'s own copy of a sent message', () => {
   it('an old row with the same words is not the echo (sent again later)', () => {
     expect(visibleOutgoing([out()], [user('u0', 'hello', 1_000_000 - SEND_LATENCY.echoSkewMs - 1)]).map((o) => o.id)).toEqual(['o1']);
   });
+
+  it('a longer row is not the same text; only trailing whitespace counts as the echo', () => {
+    expect(visibleOutgoing([out({ text: 'hi' })], [user('u1', 'hi there', 1_000_050)]).map((o) => o.id)).toEqual(['o1']);
+    expect(visibleOutgoing([out({ text: 'hi' })], [user('u1', 'hi\n', 1_000_050)]).map((o) => o.id)).toEqual([]);
+    expect(visibleOutgoing([out({ text: 'hi' })], [user('u1', 'hi ', 1_000_050)]).map((o) => o.id)).toEqual([]);
+  });
 });
 
 const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((r, j) => { resolve = r; reject = j; }); return { promise, resolve, reject }; };

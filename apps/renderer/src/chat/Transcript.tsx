@@ -8,7 +8,7 @@ import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
 import { BackgroundWork } from './BackgroundWork';
 import { WorkflowRows } from './WorkflowRows';
 import { ScheduledWork } from './ScheduledWork';
-import { LiveStatusLine } from './LiveStatusLine';
+import { itemsSig, LiveStatusLine } from './LiveStatusLine';
 import { LiveItemsContext } from './liveItems';
 import { PermissionCard } from './PermissionCard';
 import { NextWaitingRow } from '../approval/NextWaitingRow';
@@ -66,6 +66,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const endSteps = usePrefs((p) => p.endOfTurnSteps);
   const rawView = useRawTranscript((s) => (sessionId ? s.raw[sessionId] === true : false));
   const items = useMemo(() => buildTimeline(messages, working, resolveEndOfTurnLimits(endSeconds, endSteps), rawView), [messages, working, endSeconds, endSteps, rawView]);
+  // A text token keeps this signature. Follow and the queued-bubble context hold the previous items; the row list still maps `items`.
+  const sig = itemsSig(items);
+  const stableItems = useMemo(() => items, [sig]);
   const shown = useMemo(() => foldFinishedAgents(items), [items]);
   // ticket 802: a chat you were not looking at (another chat, or this window unfocused) keeps a watermark.
   const [winFocus, setWinFocus] = useState(() => typeof document !== 'undefined' && document.hasFocus() && document.visibilityState === 'visible');
@@ -99,7 +102,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const followLab = useLab('chats.follow-mode').allows({ projectId: project?.id ?? null });
   const [paused, setPaused] = useState<{ sessionId: string | null; openId: string | null } | null>(null);
   const pausedHere = paused !== null && paused.sessionId === sessionId;
-  const follow = useMemo(() => (followLab && working ? followTarget(items, pausedHere ? { openId: paused!.openId } : null) : null), [followLab, working, items, pausedHere, paused]);
+  const follow = useMemo(() => (followLab && working ? followTarget(stableItems, pausedHere ? { openId: paused!.openId } : null) : null), [followLab, working, stableItems, pausedHere, paused]);
   const followNow = useRef(follow);
   followNow.current = follow;
   useEffect(() => { if (!working) setPaused(null); }, [working, sessionId]);
@@ -261,7 +264,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
         <div aria-hidden className="pointer-events-none sticky top-0 z-10 -mb-4 h-4 shrink-0 bg-gradient-to-b from-background to-transparent" />
         <h2 className="sr-only">Transcript</h2>
-        <LiveItemsContext.Provider value={items}>
+        <LiveItemsContext.Provider value={stableItems}>
           <FollowContext.Provider value={follow}>
           {(() => {
             // Queued messages are always the trailing items; the live line sits between the steps and them.

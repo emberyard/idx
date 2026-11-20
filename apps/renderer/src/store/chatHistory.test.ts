@@ -43,6 +43,14 @@ describe('IDX-697: chat history trail', () => {
     // but a blank composer you went to from a chat of another project stays
     expect(build(P('p1', 'a'), P('p2', null)).places).toEqual([P('p1', 'a'), P('p2', null)]);
   });
+  it('replaces a blank of this project even when it is not the tip', () => {
+    let h = pushPlace(build(P('p1', 'a'), P('p1', null)), P('p1', 'b'));
+    expect(h.places).toEqual([P('p1', 'a'), P('p1', null), P('p1', 'b')]);
+    h = moveTo(h, 1);
+    expect(h.places[h.index]).toEqual(P('p1', null));
+    h = recordPlace(h, P('p1', 'c'));
+    expect(h.places.some((p) => p.projectId === 'p1' && p.sessionId === null)).toBe(false);
+  });
   it('reads a saved trail, dropping junk and clamping the index', () => {
     expect(historyFromSaved(undefined)).toBe(EMPTY_CHAT_HISTORY);
     expect(historyFromSaved({ places: 'x' })).toBe(EMPTY_CHAT_HISTORY);
@@ -53,6 +61,9 @@ describe('IDX-697: chat history trail', () => {
     expect(long.places).toHaveLength(CHAT_HISTORY.max);
     expect(long.places.at(-1)).toEqual(P('p', 's79'));
     expect(long.index).toBe(CHAT_HISTORY.max - 1);
+    const junkFirst = historyFromSaved({ places: [{ projectId: 3 }, P('p1', 'A'), P('p1', 'B')], index: 1 });
+    expect(junkFirst.places).toEqual([P('p1', 'A'), P('p1', 'B')]);
+    expect(junkFirst.index).toBe(0);
   });
   it('survives a window restore: written with the layout and read back', () => {
     const h = build(P('p1', 'a'), P('p2', 'b'));
