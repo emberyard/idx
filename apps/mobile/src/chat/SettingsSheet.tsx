@@ -7,7 +7,6 @@ import type { BypassFacts } from '@idx/protocol/config';
 import { useApp } from '../store';
 import { usePr } from '../ship';
 import { Button, Chevron, Grouped, Meter, MenuRow, Row, Section, T, TextButton, type MenuItem } from '../kit';
-import { ModeBars } from '../ModeMark';
 import { MEDIUM, SPACE, TYPE, useTheme } from '../theme';
 import { Sheet } from './Sheet';
 import { prLine } from './ShipCard';

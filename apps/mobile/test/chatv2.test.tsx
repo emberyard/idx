@@ -79,15 +79,13 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('tool-output')).toHaveTextContent(/FAIL gateway.test.ts/);
   });
 
-  it('Stop is a labelled neutral pill (a square and the word), 44 pt tall, never red', async () => {
+  it('Stop is a round neutral button with a square (phone v2: no word), named Stop for VoiceOver, never red', async () => {
     setup([], on, { status: 'working' });
     await view(fakeConn().conn);
     const stop = screen.getByTestId('stop');
-    expect(within(stop).getByTestId('stop-word')).toHaveTextContent('Stop');
-    expect(within(stop).getByTestId('stop-glyph')).toBeTruthy();
     expect(stop).toHaveAccessibleName('Stop');
-    const flat = StyleSheet.flatten(stop.props.style) as { backgroundColor?: string; minHeight?: number };
-    expect(flat.minHeight).toBeGreaterThanOrEqual(44);
+    const flat = StyleSheet.flatten(stop.props.style) as { backgroundColor?: string; width: number; borderRadius: number };
+    expect(flat.borderRadius).toBeGreaterThanOrEqual(flat.width / 2);
     expect(flat.backgroundColor).not.toBe(PALETTES.light['danger-surface']);
     expect(flat.backgroundColor).not.toBe(PALETTES.dark['danger-surface']);
   });
@@ -98,7 +96,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
       safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
     await view(fakeConn().conn);
     expect(screen.getByTestId('live-line')).toHaveTextContent(/^Running pnpm test footer/);
-    expect(screen.getByTestId('live-spinner')).toBeTruthy();
+    expect(screen.getByTestId('live-line-spinner')).toBeTruthy();
     expect(screen.queryByText(/Ran pnpm test footer/)).toBeNull();
     expect(screen.queryByTestId('step')).toBeNull();
   });
@@ -111,7 +109,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     await view(fakeConn().conn);
     expect(screen.getByTestId('live-line')).toHaveTextContent(new RegExp(`^${PHONE_CHAT_V2.copy.runningMany(3)}`));
     await fireEvent.press(screen.getByTestId('live-line-toggle'));
-    const list = screen.getByTestId('live-steps');
+    const list = screen.getByTestId('live-line-steps');
     for (const f of ['a.ts', 'b.ts', 'c.ts']) expect(list).toHaveTextContent(new RegExp(`Reading ${f}`));
     expect(screen.queryByTestId('step')).toBeNull();
   });
@@ -154,6 +152,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     await act(async () => { fireEvent(screen.getByTestId('msg-agent'), 'longPress'); });
     await fireEvent.press(screen.getByTestId('menu-share'));
     expect(share).toHaveBeenCalledWith({ message: answer });
+    await fireEvent.press(screen.getByTestId('tool-fold-toggle'));
     await fireEvent.press(screen.getByTestId('tool-b'));
     expect(screen.getByTestId('output-hidden')).toHaveTextContent(PHONE_CHAT_V2.copy.earlierLines(8));
   });
@@ -280,8 +279,10 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     await view(conn);
     expect(screen.getByTestId('stop')).toBeTruthy();
     expect(screen.queryByTestId('voice')).toBeNull();
-    await fireEvent.press(screen.getByTestId('chip-mode'));
-    expect(screen.getByTestId('sheet-model')).toHaveTextContent('Opus');
+    // The model and mode chips open their own picker; the info button opens the details with both rows.
+    await fireEvent.press(screen.getByTestId('chat-details'));
+    expect(screen.getByTestId('sheet-model')).toHaveTextContent(/Opus/);
+    await fireEvent.press(screen.getByTestId('sheet-mode'));
     expect(screen.queryByTestId('mode-auto')).toBeNull();
     expect(screen.queryByTestId('mode-dont-ask')).toBeNull();
     await act(async () => { await fireEvent.press(screen.getByTestId('mode-plan')); });
@@ -309,8 +310,10 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     const { conn, calls } = fakeConn();
     useApp.setState({ conn: 'offline' });
     await view(conn);
-    expect(screen.getByTestId('send').props.accessibilityLabel).toBe(PHONE_NATIVE.chat.offline);
+    // Send is hidden until there is text (the mic takes its place).
+    expect(screen.queryByTestId('send')).toBeNull();
     await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
+    expect(screen.getByTestId('send').props.accessibilityLabel).toBe(PHONE_NATIVE.chat.offline);
     await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
     expect(calls.filter(([k]) => k === 'session.send')).toHaveLength(0);
     expect(screen.getByTestId('offline-reason')).toHaveTextContent(PHONE_NATIVE.chat.queued(1));

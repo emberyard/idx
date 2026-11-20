@@ -5,7 +5,7 @@ import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { go, useApp } from '../store';
 import { loadPr, markFixSent, usePr, usePrs } from '../ship';
-import { HAIRLINE, HIT, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
 import { ActionRow, Chevron, Press, T, type RowAction } from '../kit';
 import { Sheet } from './Sheet';
@@ -32,12 +32,6 @@ export function PrChip({ ship, short = true }: { ship: PhoneShip; short?: boolea
 /** The chip as one line of text for a list row: "#894 ✕ Checks failing". */
 export const prLine = (ship: PhoneShip): string => `#${ship.number}${ship.glyph ? ` ${GLYPH[ship.glyph]}` : ''} ${ship.short}`;
 
-/** The chat's chip for a bar: nothing until the Mac says there is a pull request. */
-export function BarPrChip({ id }: { id: string }) {
-  const { pr, checks } = usePr(id);
-  return pr ? <PrChip ship={phoneShip(pr, checks)} short={false} /> : null;
-}
-
 /** Reads the chat's pull request once when it opens and again when a turn ends; after that the Mac's `pr` event moves it. */
 export function useChatPr(conn: Connection, id: string, working: boolean): void {
   const online = useApp((x) => x.conn === 'online');
@@ -51,18 +45,26 @@ type Step = 'closed' | 'loading' | 'ask' | 'third' | 'sending';
  * request state with its glyph and word, and the one thing a phone may do about it: send the failing checks to the agent (a message).
  * Commit, push, open pull request, revert, accept and undo stay on the Mac and the card says so. Same words as the Mac and the web phone app.
  */
-export function ShipCard({ id, conn, working, compact }: { id: string; conn: Connection; working: boolean; /** A request waits below: one quiet line that opens the changes, never a card above the request. */ compact?: boolean }) {
-  const { c } = useTheme();
+/** The last turn's result (files, summary id) once the chat is quiet. The chat reads it for its Changes line; the card reads its own when none is given. */
+export function useChatResult(conn: Connection, id: string, working: boolean, enabled = true): ChatResult | null {
   const online = useApp((x) => x.conn === 'online');
   const [result, setResult] = useState<ChatResult | null>(null);
-  const { pr, checks } = usePr(id);
-  const sentAt = usePrs((x) => x.fixSentAt[id]);
   useEffect(() => {
-    if (!online || working) return undefined;
+    if (!enabled || !online || working) return undefined;
     let live = true;
     void conn.call('session.result', { id }).then((r) => { if (live) setResult(r); }, () => { if (live) setResult(null); });
     return () => { live = false; };
-  }, [conn, id, online, working]);
+  }, [conn, id, online, working, enabled]);
+  return result;
+}
+
+export function ShipCard({ id, conn, working, compact, result: given }: { id: string; conn: Connection; working: boolean; /** A request waits below: one quiet line that opens the changes, never a card above the request. */ compact?: boolean; /** The chat already read the result: do not read it twice. */ result?: ChatResult | null }) {
+  const { c } = useTheme();
+  const online = useApp((x) => x.conn === 'online');
+  const own = useChatResult(conn, id, working, given === undefined);
+  const result = given !== undefined ? given : own;
+  const { pr, checks } = usePr(id);
+  const sentAt = usePrs((x) => x.fixSentAt[id]);
   const card = result ? phoneCard(result) : null;
   const ship = pr ? phoneShip(pr, checks) : null;
   if (working || (!card && !ship)) return null;
@@ -72,46 +74,46 @@ export function ShipCard({ id, conn, working, compact }: { id: string; conn: Con
     const openChanges = result?.summaryId && result.files.diff ? () => go({ name: 'changes', id, summaryId: result.summaryId! }) : undefined;
     return (
       <Press label={`${card.head}, +${card.add} −${card.del}`} onPress={openChanges ?? (() => undefined)} disabled={!openChanges} testID="turn-end-card" hitSlop={0}
-        style={[st.line, { borderColor: c.separator }]}>
-        <T style={[TYPE.subhead, MEDIUM, s.shrink, { color: c.foreground }]} numberOfLines={1} testID="ship-head">{card.head}</T>
+        style={st.line}>
+        <T style={[TYPE.secondary, s.shrink, { color: c['ink-2'] }]} numberOfLines={1} testID="ship-head">{card.head}</T>
         <T style={[TYPE.footnote, TYPE.num, { color: c['ok-text'] }]} testID="ship-counts">+{card.add} <T style={[TYPE.footnote, TYPE.num, { color: c['danger-text'] }]}>−{card.del}</T></T>
         <View style={s.grow} />
-        {openChanges ? <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} /> : null}
+        {openChanges ? <Chevron color={c['ink-3']} dir="right" size={SPACE.md} /> : null}
       </Press>
     );
   }
   return (
-    <View style={[st.card, { borderColor: c.separator }]} testID="turn-end-card" accessibilityLabel={card?.head ?? C.tabLabel}>
+    <View style={st.card} testID="turn-end-card" accessibilityLabel={card?.head ?? C.tabLabel}>
       {card ? (
         <>
           <View style={st.head}>
-            <T style={[TYPE.headline, { color: c['foreground-strong'] }]} testID="ship-head">{card.head}</T>
-            <T style={[TYPE.footnote, TYPE.num, { color: c['ok-text'] }]} testID="ship-counts">+{card.add} <T style={[TYPE.footnote, TYPE.num, { color: c['danger-text'] }]}>−{card.del}</T></T>
-            {card.large ? <T style={[TYPE.footnote, st.large, { color: c['muted-foreground'] }]}>{C.card.large}</T> : null}
+            <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID="ship-head">{card.head}</T>
+            <T style={[TYPE.meta, TYPE.num, { color: c['ok-text'] }]} testID="ship-counts">+{card.add} <T style={[TYPE.meta, TYPE.num, { color: c['danger-text'] }]}>{`\u2212${card.del}`}</T></T>
+            {card.large ? <T style={[TYPE.meta, st.large, { color: c['ink-3'] }]}>{C.card.large}</T> : null}
           </View>
           <View testID="result-files">
-            {card.files.map((f, i) => (
-              <View key={f.path} style={[st.file, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null]}>
+            {card.files.map((f) => (
+              <View key={f.path} style={st.file}>
                 <View style={s.grow}>
-                  <T style={[TYPE.subhead, MEDIUM, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode="middle">{f.name}</T>
-                  {f.dir ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1} ellipsizeMode="middle">{f.dir}</T> : null}
+                  <T style={[TYPE.secondary, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{f.name}</T>
+                  {f.dir ? <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{f.dir}</T> : null}
                 </View>
-                <T style={[TYPE.footnote, TYPE.num, { color: c['ok-text'] }]}>+{f.add}</T>
-                <T style={[TYPE.footnote, TYPE.num, { color: c['danger-text'] }]}>−{f.del}</T>
+                <T style={[TYPE.meta, TYPE.num, { color: c['ok-text'] }]}>+{f.add}</T>
+                <T style={[TYPE.meta, TYPE.num, { color: c['danger-text'] }]}>{`\u2212${f.del}`}</T>
               </View>
             ))}
           </View>
-          {card.more > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="ship-more">{card.more} {C.card.moreFiles}</T> : null}
+          {card.more > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="ship-more">{card.more} {C.card.moreFiles}</T> : null}
         </>
       ) : null}
       {ship ? (
-        <View style={[st.row, { borderTopColor: c.separator }]} testID="ship-row">
-          {ship.glyph ? <T style={[TYPE.subhead, SEMIBOLD, { color: ship.glyph === 'fail' ? c['danger-text'] : ship.glyph === 'pass' ? c['ok-text'] : c['muted-foreground'] }]} testID="ship-glyph" accessibilityElementsHidden>{GLYPH[ship.glyph]}</T> : null}
-          <T style={[TYPE.subhead, s.grow, { color: ship.kind === 'failing' ? c['danger-text'] : c.foreground }]}>{ship.text}</T>
+        <View style={st.row} testID="ship-row">
+          {ship.glyph ? <T style={[TYPE.secondary, SEMIBOLD, { color: ship.glyph === 'fail' ? c['danger-text'] : ship.glyph === 'pass' ? c['ok-text'] : c['ink-2'] }]} testID="ship-glyph" accessibilityElementsHidden>{GLYPH[ship.glyph]}</T> : null}
+          <T style={[TYPE.secondary, s.grow, { color: ship.kind === 'failing' ? c['danger-text'] : c['ink-2'] }]}>{ship.text}</T>
         </View>
       ) : null}
-      {fixing ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="fix-sent">{C.fixSent('now')}</T> : null}
-      {note ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="from-the-mac">{note}</T> : null}
+      {fixing ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="fix-sent">{C.fixSent('now')}</T> : null}
+      {note ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="from-the-mac">{note}</T> : null}
       <ShipActions id={id} conn={conn} online={online} card={card} result={result} ship={ship} />
     </View>
   );
@@ -197,12 +199,12 @@ function SendFailure({ id, conn, disabled, leading }: { id: string; conn: Connec
 
 const st = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: SPACE.xxl - SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, maxWidth: '100%' },
-  /** IDX-1256: lighter than a request card: no fill, one hairline, 12 pt radius. */
-  card: { borderWidth: HAIRLINE, borderRadius: RADIUS.card, padding: SPACE.md + SPACE.xs, gap: SPACE.sm },
-  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.md, borderWidth: HAIRLINE, borderRadius: RADIUS.card },
+  /** Quiet rows on the page, no box: the turn's files and its pull request. */
+  card: { gap: SPACE.sm },
+  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT - SPACE.xs },
   head: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: SPACE.sm },
   large: { marginLeft: 'auto' },
   file: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, borderTopWidth: HAIRLINE, paddingTop: SPACE.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT - SPACE.xs },
   report: { borderWidth: HAIRLINE, borderRadius: RADIUS.code, padding: SPACE.md },
 });

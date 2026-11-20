@@ -5,7 +5,7 @@ import { Chevron, Press, RoundButton, StopButton, T, Textarea } from '../kit';
 import { useShotFocus } from '../shotFixture';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 
-export interface ComposerChip { label: string; a11y: string; testID: string; ink?: string | undefined; bg?: string | undefined; trailing?: ReactNode }
+export interface ComposerChip { label: string; a11y: string; testID: string; ink?: string | undefined; trailing?: ReactNode; /** Opens its own picker; the box's options button opens the details. */ onPress?: (() => void) | undefined }
 
 /**
  * The iPhone message box (spec 3.3). A raised surface, 8 pt from the screen sides, radius 20, one hairline, a soft shadow in light only.
@@ -32,7 +32,7 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
   const { c, name } = useTheme();
   const showStop = working && value.trim() === '';
   const hasText = value.trim() !== '';
-  const focus = useShotFocus();
+  const focus = useShotFocus((x) => x.focus);
   return (
     <View style={st.wrap} testID="composer-wrap">
       <View style={[st.box, name === 'light' ? st.lift : null, { backgroundColor: c.raised, borderColor: c.hairline, shadowColor: c.scrim }]} testID="composer-box">
@@ -48,7 +48,7 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
               <RoundButton icon="attach" label={optionsLabel} onPress={onOptions} testID="composer-options" />
               <View style={st.chips}>
                 {chips.map((chip) => (
-                  <Press key={chip.testID} label={chip.a11y} onPress={onOptions} testID={chip.testID} hitSlop={SPACE.xs} style={st.chip}>
+                  <Press key={chip.testID} label={chip.a11y} onPress={chip.onPress ?? onOptions} testID={chip.testID} hitSlop={SPACE.xs} style={st.chip}>
                     <T style={[TYPE.secondary, st.chipText, { color: chip.ink ?? c['ink-2'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{chip.label}</T>
                     {chip.trailing}
                     <Chevron color={c['ink-3']} dir="down" size={SPACE.sm + SPACE.xs / 2} />
