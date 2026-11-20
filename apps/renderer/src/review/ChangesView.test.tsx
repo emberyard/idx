@@ -789,7 +789,7 @@ describe('a running turn', () => {
     expect(screen.queryByText(C.emptyChat)).toBeNull();
     expect(screen.queryByTestId('turn-running')).toBeNull();
   });
-  it('IDX-1222: the changes overflow is the only one and holds the panel actions', async () => {
+  it('the changes overflow is the only one and holds the panel actions', async () => {
     const { user } = view();
     await ready();
     expect(screen.queryByRole('button', { name: 'Panel menu' })).toBeNull();

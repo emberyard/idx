@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, TRUST, permissionModeInfo, permissionModeDescription, AGY_MODES } from '#config';
+import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, TRUST, permissionModeInfo, permissionModeDescription } from '#config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { Brain, Check, ChevronDown, Cpu, Gauge, Palette, ShieldCheck, SlidersHorizontal, UserRound, Zap, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
@@ -124,7 +124,6 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
     const info = permissionModeInfo(mode);
     rows.push({
       id: 'mode', section: 'how', label: R.mode, icon: modeIcon(info.icon), value: GLOSSARY.chip.mode(info.label, mode),
-      ...(cli === 'antigravity' && started ? { note: AGY_MODES.appliesNext } : {}),
       options: PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): Option => ({
         id: m.id, mode: m.id, label: m.label, description: permissionModeDescription(m.id, cli === 'antigravity' ? 'antigravity' : agent, held), checked: m.id === mode,
         // Bypass asks once per project: the toolbar chip owns that question.
@@ -255,7 +254,8 @@ export function ChatSettingsChip({ compact = true, toolbar = true }: { compact?:
   const close = useCallback(() => { setOpen(false); setRow(null); }, []);
   if (!view) return null;
   const tunable = view.rows.some((r) => ['effort', 'fast', 'style'].includes(r.id) && r.dimmed === undefined);
-  const foot = !view.started ? CHAT_SETTINGS.footDraft : view.rows.some((r) => r.id === 'terminal') ? CHAT_SETTINGS.footOwnTerminal(CLI_FEATURES.names.antigravity) : tunable ? CHAT_SETTINGS.footStarted : CHAT_SETTINGS.footStartedPlain;
+  const foot = !view.started ? CHAT_SETTINGS.footDraft : view.rows.some((r) => r.id === 'terminal') ? CHAT_SETTINGS.footOwnTerminal(CLI_FEATURES.names.antigravity) : tunable ? CHAT_SETTINGS.footStarted : null;
+  const off = view.rows.filter((r) => r.dimmed !== undefined);
   const summary = view.rows.filter((r) => r.dimmed === undefined).map((r) => `${r.label}: ${r.value}`).join(' · ');
   const name = `${CHAT_SETTINGS.title}`;
   const title = `${CHAT_SETTINGS.title}. ${summary}`;
@@ -271,7 +271,7 @@ export function ChatSettingsChip({ compact = true, toolbar = true }: { compact?:
         <div data-testid="chat-settings-popover" className="flex flex-col gap-1 p-1">
           <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">{CHAT_SETTINGS.title}</p>
           {(['who', 'how', 'limits'] as const).map((id) => {
-            const items = view.rows.filter((r) => r.section === id);
+            const items = view.rows.filter((r) => r.section === id && r.dimmed === undefined);
             if (items.length === 0) return null;
             return (
               <section key={id} aria-label={CHAT_SETTINGS.sections[id]} className="flex flex-col">
@@ -282,7 +282,18 @@ export function ChatSettingsChip({ compact = true, toolbar = true }: { compact?:
               </section>
             );
           })}
-          <p data-testid="chat-settings-foot" className="px-2 pb-1 text-xs text-muted-foreground">{foot}</p>
+          {off.length > 0 ? (
+            <details data-testid="chat-settings-unavailable" className="group px-2 pt-2">
+              <summary className="flex cursor-pointer list-none items-center gap-1 rounded-md py-1 text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <span className="min-w-0 flex-1">{CHAT_SETTINGS.unavailable(off.map((r) => r.label.toLowerCase()))}</span>
+                <ChevronDown aria-hidden className="size-icon-sm shrink-0 transition-quick group-open:rotate-180" />
+              </summary>
+              <ul className="flex flex-col">
+                {off.map((r) => <SettingRow key={r.id} row={r} account={view.account} open={false} onToggle={() => undefined} onClose={close} />)}
+              </ul>
+            </details>
+          ) : null}
+          {foot ? <p data-testid="chat-settings-foot" className="px-2 pb-1 text-xs text-muted-foreground">{foot}</p> : null}
         </div>
       </Popover>
     </>

@@ -2680,11 +2680,14 @@ export const LAYOUT = {
    */
   topBarCompactMaxWidth: 720,
   /**
-   * A right-panel header narrower than this stops showing every tab's label. From here up (a docked panel on a 1440-wide
-   * window is about 500px) every tab keeps its name. Between this and `panelActiveLabelMinWidth` only the selected tab
-   * keeps its label. Narrower than that, every tab is an icon (name on hover and to screen readers).
+   * Right-panel header widths (content box, so a panel is about 25px wider). Wider than `panelTabIconsMinWidth`: every tab
+   * shows its icon and its name. Down to `panelTabLabelsMinWidth` (a docked panel on a 1440-wide window is about 480px
+   * inside): every tab keeps its name and drops the icon, which five names plus Maximize and Close fit in. Between this and
+   * `panelActiveLabelMinWidth` only the selected tab keeps its name. Narrower than that, every tab is an icon (name on hover
+   * and to screen readers).
    */
-  panelTabLabelsMinWidth: 480,
+  panelTabIconsMinWidth: 560,
+  panelTabLabelsMinWidth: 440,
   panelActiveLabelMinWidth: 400,
   /**
    * IDX-218: the chat header drops the "Continue on phone" label as it narrows, so the title and the chat menu never get
@@ -8465,6 +8468,8 @@ export const CLI_FEATURES = {
   fastNoModel: 'This model has no fast mode.',
   styleOneOnly: 'Your Claude Code setup offers one output style.',
   needsRunning: 'Available once the chat is running.',
+  /** The same row in a chat that has started but is not running right now. */
+  startsNextReply: 'Starts with the next reply.',
 } as const;
 
 /**
@@ -8483,15 +8488,15 @@ export const CHAT_SETTINGS = {
   on: 'On',
   off: 'Off',
   /** Row notes. */
-  fixed: 'Fixed for this chat.',
+  fixed: 'Fixed for this chat. Start a new chat to use another.',
   nextReply: 'Applies from the next reply.',
   pickInToolbar: 'Choose in the toolbar',
   planUnknown: 'Plan not reported yet',
   /** One calm line at the foot: what can still change. */
   footDraft: 'The assistant is fixed once you send the first message. Everything else can change later.',
-  footStarted: 'The assistant stays for this chat. Start a new chat to use another. How hard it thinks, reply speed and how it writes apply from the next reply.',
-  /** Foot for a started chat whose assistant offers none of effort, speed or style here. */
-  footStartedPlain: 'The assistant stays for this chat. Start a new chat to use another.',
+  footStarted: 'Changes to how hard it thinks, reply speed and how it writes apply from the next reply.',
+  /** One line for the settings this chat cannot change: the names, then the reasons one tap away. */
+  unavailable: (names: string[]): string => `Not offered for this chat: ${names.join(', ')}`,
   /** Foot for a CLI that keeps its settings in its own terminal. */
   footOwnTerminal: (cli: string): string => `Changes here apply the next time ${cli} starts.`,
   ownTerminal: (cli: string): string => `${cli} runs in its own terminal; set this there.`,

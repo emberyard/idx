@@ -10,16 +10,22 @@ const at = (over: Record<string, unknown>) => ({
   rightPanel: { open: true, tab: 'diff' }, ...over,
 }) as unknown as IdxState;
 
-describe('the changes side while a chat works', () => {
+describe('the changes side of a chat with no file changes', () => {
   it('stays closed with no file changes yet', () => { expect(selectPanelOpen(at({}))).toBe(false); });
   it('opens once the chat has changed files', () => { expect(selectPanelOpen(at({ messages: { s1: [change] } }))).toBe(true); });
   it('opens when the person asked for it for this chat, not for another', () => {
     expect(selectPanelOpen(at({ panelAsked: 's1' }))).toBe(true);
     expect(selectPanelOpen(at({ panelAsked: 's2' }))).toBe(false);
   });
-  it('never holds other tabs or an idle chat', () => {
+  it('stays closed for a finished chat too, until the person opens it', () => {
+    const idle = { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) } };
+    expect(selectPanelOpen(at(idle))).toBe(false);
+    expect(selectPanelOpen(at({ ...idle, messages: { s1: [change] } }))).toBe(true);
+    expect(selectPanelOpen(at({ ...idle, panelAsked: 's1' }))).toBe(true);
+  });
+  it('never holds other tabs or an opened target', () => {
     expect(selectPanelOpen(at({ rightPanel: { open: true, tab: 'files' } }))).toBe(true);
-    expect(selectPanelOpen(at({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) } }))).toBe(true);
+    expect(selectPanelOpen(at({ diffTarget: { kind: 'file', path: 'a.ts' } }))).toBe(true);
     expect(selectPanelOpen(at({ rightPanel: { open: false, tab: 'diff' } }))).toBe(false);
   });
 });

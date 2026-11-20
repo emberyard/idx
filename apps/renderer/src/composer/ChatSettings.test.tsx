@@ -115,7 +115,7 @@ describe('ticket 504: Chat settings', () => {
     expect(row('context')).not.toHaveTextContent('tokens');
   });
 
-  it('icons and tones: every row has its glyph; Bypass is ink (IDX-1222), a quiet chat is not', async () => {
+  it('icons and tones: every row has its glyph; Bypass is ink, a quiet chat is not', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias, { draft: { model: MODELS.defaultAlias, mode: 'bypass', profileId: 'personal' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias, permissionMode: 'bypass', chatOptions: { fastMode: true } }) } }) });
     await open(user);
     for (const id of ['cli', 'account', 'model', 'effort', 'mode', 'fast', 'style', 'context']) expect(row(id).querySelector('svg')).not.toBeNull();
@@ -141,8 +141,9 @@ describe('ticket 504: Chat settings', () => {
     for (const r of ['model', 'effort', 'fast', 'style']) expect(screen.queryByTestId(`chat-setting-${r}`)).toBeNull();
     expect(screen.getByTestId('chat-settings-popover')).not.toHaveTextContent('agy');
     expect(screen.getByTestId('chat-settings-popover')).not.toHaveTextContent('CLI');
-    // IDX-734: Mode is real for Antigravity (a launch flag); the row says a change waits for the next start or resume.
-    expect(row('mode')).toHaveTextContent(AGY_MODES.appliesNext);
+    // Mode is real for Antigravity (a launch flag); the foot says once that a change waits for the next start, the row does not repeat it.
+    expect(row('mode')).not.toHaveTextContent(AGY_MODES.appliesNext);
+    expect(screen.getByTestId('chat-settings-foot')).toHaveTextContent(CHAT_SETTINGS.footOwnTerminal(CLI_FEATURES.names.antigravity));
     await user.click(within(row('mode')).getByRole('button'));
     expect(screen.getByRole('radio', { name: /Asks before each step/ })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Runs every step without asking/ })).not.toHaveClass('text-danger-text');
@@ -150,7 +151,7 @@ describe('ticket 504: Chat settings', () => {
   });
 });
 
-describe('IDX-1222 review fixes', () => {
+describe('chat options: plain words and one line for what is not offered', () => {
   it('the foot only promises changes the chat can make; the model note never repeats Default', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host('grok'), state: state('grok', 'started', 'grok-4.7-build') });
     await open(user);
@@ -164,5 +165,25 @@ describe('IDX-1222 review fixes', () => {
     await open(user);
     await user.click(within(row('mode')).getByRole('button'));
     expect(within(row('mode')).getAllByRole('radio').length).toBeGreaterThan(1);
+  });
+  it('what the chat cannot change is one line, and a started chat never says "once the chat is running"', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
+    await open(user);
+    const line = screen.getByTestId('chat-settings-unavailable');
+    expect(line.querySelector('summary')).toHaveTextContent(/^Not offered for this chat: .*how it writes/);
+    expect(row('style')).toHaveAttribute('data-dimmed');
+    expect(row('style')).toHaveTextContent(CLI_FEATURES.startsNextReply);
+    expect(screen.getByTestId('chat-settings-popover')).not.toHaveTextContent(CLI_FEATURES.needsRunning);
+  });
+  it('a draft keeps the "once the chat is running" reason', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'draft', MODELS.defaultAlias) });
+    await open(user);
+    expect(row('style')).toHaveTextContent(CLI_FEATURES.needsRunning);
+  });
+  it('the assistant is called fixed once, on its row, not again in the foot', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
+    await open(user);
+    expect(row('cli')).toHaveTextContent(CHAT_SETTINGS.fixed);
+    expect(screen.getByTestId('chat-settings-foot')).not.toHaveTextContent(/stays for this chat/);
   });
 });

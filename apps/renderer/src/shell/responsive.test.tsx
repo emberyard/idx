@@ -137,6 +137,20 @@ describe('right panel: tab labels collapse to icons on a narrow panel', () => {
     expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Files', 'Browser', 'Changes', 'Terminal', 'Details']);
     for (const t of tabs) { expect(t).toHaveTextContent(''); expect(t).toHaveAttribute('title'); }
   });
+  it('a panel docked on a 1440 window keeps every tab name (names, no icons)', () => {
+    renderWithIdx(<RightPanel views={views} />, { state });
+    // the header's content box: the panel width less its border and the 12px padding on each side
+    ro.resizeAll(defaultPanelWidth(1440, LAYOUT.sidebar.default) - 25);
+    const tabs = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual(['Files', 'Browser', 'Changes', 'Terminal', 'Details']);
+    for (const t of tabs) { expect(t.querySelector('svg')).toBeNull(); expect(t).not.toHaveAttribute('aria-label'); }
+  });
+  it(`from ${LAYOUT.panelTabIconsMinWidth}px every tab shows its icon and its name`, () => {
+    renderWithIdx(<RightPanel views={views} />, { state });
+    ro.resizeAll(LAYOUT.panelTabIconsMinWidth);
+    const tabs = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
+    for (const t of tabs) { expect(t.querySelector('svg')).not.toBeNull(); expect(t.textContent).toMatch(/\w/); }
+  });
   it('roomy panel: text labels', () => {
     renderWithIdx(<RightPanel views={views} />, { state });
     ro.resizeAll(LAYOUT.panelTabLabelsMinWidth);

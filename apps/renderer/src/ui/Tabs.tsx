@@ -5,7 +5,6 @@ import { uiPlatform } from '../lib/format';
 import { nextTabIndex } from './tablist';
 import { Tooltip } from './Tooltip';
 
-
 export interface TabItem<V extends string> { value: V; label: string; icon?: LucideIcon; /** ticket 257: a small count after the label (Details: open items). */ badge?: number;
   /** ticket 586 / ticket 638: an option that is risky to pick (Bypass): chosen = red tint + a check mark, so colour is not the only cue; not chosen = a plain
    * option (its icon, e.g. a shield, marks it), so the red never makes it look picked. */
@@ -34,6 +33,8 @@ export interface TabsProps<V extends string> {
    * nearly wide enough), so the step from labels to icons is gradual instead of one jump.
    */
   iconOnly?: boolean | 'inactive';
+  /** `false`: a tab that shows its name drops its icon (a strip that has room for the names but not for the icons beside them). Default true. */
+  icons?: boolean;
   /** Each tab gets its own close button. Delete, Backspace, or the platform close key (⌘W / Ctrl+W) on the focused tab closes it; focus moves to the neighbour. */
   onClose?: (value: V) => void;
   /** Accessible name of a tab's close button. Default `Close <label>`. */
@@ -54,7 +55,7 @@ export const TABS_VARIANTS = ['segmented', 'underline'] as const;
 export const TABS_SIZE_TOKENS = { xs: 'control-xs', sm: 'control-sm' } as const;
 /** ticket 1164 (K6, K7): contract props (`KIT.Tabs.props`). `testId` is a tab item field; `onClose` makes every tab closable. */
 export const TABS_PROPS = ['testId', 'onClose'] as const satisfies readonly (keyof TabItem<string> | keyof TabsProps<string>)[];
-export function Tabs<V extends string>({ label, items, value, onValueChange, variant = 'segmented', idBase, className, iconOnly = false, onClose, closeLabel }: TabsProps<V>) {
+export function Tabs<V extends string>({ label, items, value, onValueChange, variant = 'segmented', idBase, className, iconOnly = false, icons = true, onClose, closeLabel }: TabsProps<V>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const closeTab = (v: V) => {
     if (!onClose) return;
@@ -116,7 +117,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
                     : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed',
               )}
             >
-              {Icon ? <Icon aria-hidden /> : null}
+              {Icon && (iconsOnly || icons) ? <Icon aria-hidden /> : null}
               {iconsOnly ? null : <span className="min-w-0 truncate">{t.label}</span>}
               {t.danger && selected ? <Check aria-hidden data-tab-check /> : null}
               {t.badge ? <span data-tab-badge className="rounded-sm bg-hover px-1 text-xs tabular-nums text-muted-foreground">{t.badge}</span> : null}
