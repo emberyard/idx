@@ -76,7 +76,7 @@ export function ShipConfirm(p: ShipConfirmProps) {
       {open ? <div data-testid="ship-detail" className="mt-3">{p.detail}</div> : null}
       {flow.state === 'confirm' ? <p data-testid="approval-confirm" role="status" className="mt-3 text-sm font-medium text-foreground">{APPROVAL_FLOW.copy.confirmTitle}</p> : null}
       {row}
-      {flow.state === 'review' ? <p data-hold-hint className="mt-2 text-right type-caption text-muted-foreground">{SERIOUS_APPROVAL.copy.holdDuration}</p> : null}
+      {flow.state === 'review' ? <p data-hold-hint className="mt-2 text-right type-caption text-muted-foreground">{SERIOUS_APPROVAL.copy.holdDuration(SERIOUS_APPROVAL.holdMs)}</p> : null}
       {error}
     </>
   );

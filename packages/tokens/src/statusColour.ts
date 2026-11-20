@@ -28,7 +28,7 @@ export type StatusRule = {
 };
 
 export const STATUS_RULE = {
-  running: { label: 'Running', icon: 'loader', hue: 'neutral', fill: 'overlay-hover', ink: 'foreground', className: 'bg-overlay-hover text-foreground', inkClass: 'text-foreground' },
+  running: { label: 'Working', icon: 'loader', hue: 'neutral', fill: 'overlay-hover', ink: 'foreground', className: 'bg-overlay-hover text-foreground', inkClass: 'text-foreground' },
   waiting: { label: 'Needs you', icon: 'triangle', hue: 'attn', fill: 'attn-surface', ink: 'attn-text', className: 'bg-attn-surface text-attn-text', inkClass: 'text-attn-text' },
   stopped: { label: 'Stopped', icon: 'ring', hue: 'neutral', fill: 'overlay-hover', ink: 'muted-foreground', className: 'bg-overlay-hover text-muted-foreground', inkClass: 'text-muted-foreground' },
   failed: { label: 'Failed', icon: 'x', hue: 'danger', fill: 'danger-surface', ink: 'danger-text', className: 'bg-danger-surface text-danger-text', inkClass: 'text-danger-text' },

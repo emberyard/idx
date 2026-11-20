@@ -1,6 +1,8 @@
 import { HOLD_ALLOW, RISK_RULE, STATUS_RULE } from '@idx/tokens';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
+import { HOME_PAGE } from '@idx/protocol/config-home';
 import { HoldAllow } from '../chat/HoldAllow';
 import { RiskChipView } from './CardFrame';
 
@@ -26,5 +28,15 @@ describe('IDX-1218 risk chip and hold', () => {
     expect(btn.querySelector('[aria-hidden]')?.className).toContain(HOLD_ALLOW.fillClass);
     expect(STATUS_RULE.stopped.hue).not.toBe('danger');
     expect(STATUS_RULE.failed.hue).toBe('danger');
+  });
+
+  it('the hold caption states the real hold time', () => {
+    expect(SERIOUS_APPROVAL.holdMs).toBe(1200);
+    expect(SERIOUS_APPROVAL.copy.holdDuration(SERIOUS_APPROVAL.holdMs)).toBe('Hold 1.2 s');
+    expect(SERIOUS_APPROVAL.copy.holdDuration(1000)).toBe('Hold 1 s');
+  });
+
+  it('one word for a busy chat: the status table says the same as Home', () => {
+    expect(STATUS_RULE.running.label).toBe(HOME_PAGE.copy.columns.working);
   });
 });

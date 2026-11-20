@@ -117,7 +117,7 @@ export const SERIOUS_APPROVAL = {
     /** The one caption line under Hold to allow (the longer hint is the button's tooltip). */
     holdCaption: 'Letting go early sends nothing',
     /** How long the hold takes, in plain words (the button's key chip uses the same Allow key). */
-    holdDuration: 'Hold 1 s',
+    holdDuration: (ms: number): string => `Hold ${(ms / 1000).toFixed(1).replace(/\.0$/, '')} s`,
     notNow: 'Not now',
   },
 } as const;

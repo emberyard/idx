@@ -12,16 +12,6 @@ import { Button, IconButton, Tooltip } from '../ui';
  */
 const OP_SHOWN: Readonly<Record<string, string>> = { '&&': '&&', '||': '||', '|': '|', '&': '&' };
 
-/**
- * ticket 1183: no tag chips (reads, writes, AWS · reads…). The only mark a step can carry is one red risk mark when it deletes or can spend
- * money; its words are in the tooltip and the accessible name. Everything else is the command, plain.
- */
-/** The risk chip on the card is the one red mark. The command well does not add a second warning glyph. */
-export function RiskMark({ step }: { step: CommandStep }) {
-  void step;
-  return null;
-}
-
 /** ticket 1179 (polish A6): Copy is one icon at the command's right end (never a word that wraps under a long command); its tooltip says what it copies. */
 function CopyButton({ copied, onCopy, className }: { copied: boolean; onCopy: () => void; className?: string }) {
   return (
@@ -61,14 +51,13 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
   const shown = !open && foldReads ? ordered.filter((s) => s.heldReason || !readOnly(s.step))
     : !open && many && heldRows.length === 0 ? ordered.slice(0, APPROVAL_CARD.collapsedSteps) : ordered;
   const copy = async () => { if (await copyText(command, 'Command')) { setCopied(true); setTimeout(() => setCopied(false), APPROVAL_CARD.copiedMs); } };
-  // One short step is a line, not a black well with its own footer.
+  // One short step is the same well with one row: the command and its copy icon share a line.
   if (!foldable && d.steps.length === 1 && !heldRows.length) {
     const row = ordered[0]!;
     return (
-      <div data-command data-steps="1" className="mt-2 flex items-start gap-2">
-        <RiskMark step={row.step} />
-        <span className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere bg-transparent type-code text-foreground">{row.step.text}</span>
-        <CopyButton copied={copied} onCopy={() => void copy()} className="ml-auto" />
+      <div data-command data-steps="1" className="mt-2 flex items-start rounded-md border border-border bg-muted px-3 py-2 text-foreground">
+        <span className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere bg-transparent type-code">{row.step.text}</span>
+        <CopyButton copied={copied} onCopy={() => void copy()} className="-my-1 -mr-2 ml-auto" />
       </div>
     );
   }
@@ -79,8 +68,7 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
         {shown.map((row, i) => (
           <li key={i} data-step={i} data-trivial={row.step.trivial || undefined} {...(row.heldReason ? { 'data-held': '' } : {})}
             className={cn('flex min-w-0 flex-wrap items-start gap-2', row.step.trivial && 'text-muted-foreground', row.heldReason && 'rounded-sm px-1.5 py-1 text-foreground-strong')}>
-            <RiskMark step={row.step} />
-            <code className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code', long && !open && 'line-clamp-3')}>
+                <code className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code', long && !open && 'line-clamp-3')}>
               {row.step.op && OP_SHOWN[row.step.op] ? <span aria-hidden className="mr-1.5 text-muted-foreground">{OP_SHOWN[row.step.op]}</span> : null}
               {row.step.text}
             </code>

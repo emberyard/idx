@@ -26,7 +26,9 @@ describe('ticket 926: stop error card', () => {
     const card = screen.getByRole('alert');
     expect(card).toHaveTextContent(STOP_ERROR.title);
     expect(screen.getByTestId('stop-reason')).toHaveTextContent(STOP_ERROR.statuses[529]!);
-    // IDX-1158: the CLI's own output is on the card (an excerpt), not folded away.
+    // A busy-service stop says the plain reason; the CLI's raw status text is behind the toggle.
+    expect(screen.queryByTestId('stop-detail')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.showDetail }));
     expect(screen.getByTestId('stop-detail')).toHaveTextContent('overloaded_error');
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) }));
     await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.send' && (c.params as { text: string }).text === 'Run the tests')).toBe(true));
@@ -37,10 +39,10 @@ describe('ticket 926: stop error card', () => {
   it('a long CLI message shows its end, and Show the full message opens all of it', () => {
     const long = `first-line-marker\n${Array.from({ length: 30 }, (_, i) => `line ${i}`).join('\n')}`;
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(`${RAW} ${long}`) });
-    expect(screen.getByTestId('stop-detail')).toHaveTextContent('line 29');
-    expect(screen.getByTestId('stop-detail')).not.toHaveTextContent('first-line-marker');
+    expect(screen.queryByTestId('stop-detail')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.showDetail }));
     expect(screen.getByTestId('stop-detail')).toHaveTextContent('first-line-marker');
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent('line 29');
   });
 
   it('IDX-1158: Copy output copies the CLI text, and a failed chat with no stored text still gets the card', async () => {

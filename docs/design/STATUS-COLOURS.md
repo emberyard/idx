@@ -6,7 +6,7 @@ The table lives in `packages/tokens/src/statusColour.ts` (`STATUS_RULE`, `RISK_R
 
 | State | Word | Icon | Colour |
 | --- | --- | --- | --- |
-| Running | Running | loader | ink |
+| Running | Working | loader | ink |
 | Waiting on you | Needs you | triangle | amber |
 | Stopped | Stopped | ring | ink |
 | Failed | Failed | cross | red |
@@ -14,7 +14,7 @@ The table lives in `packages/tokens/src/statusColour.ts` (`STATUS_RULE`, `RISK_R
 
 A paused chat is Stopped. It is not red.
 
-Header pill, sidebar mark, inbox and phone use this set. A list may hide Running and Done when the live line already says them. The colour, when drawn, is still this row.
+Header pill, sidebar mark, inbox and phone use this set. A list may hide Working and Done when the live line already says them. The colour, when drawn, is still this row.
 
 ## Risk
 

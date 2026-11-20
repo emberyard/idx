@@ -254,7 +254,7 @@ describe('High risk can never be allowed by one click or one key', () => {
     mouse(tid('approval-review'));
     expect(tid('approval-card')).toHaveAttribute('data-state', 'review');
     expect(document.querySelector('[data-serious-title]')).toBeNull();
-    expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdDuration);
+    expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdDuration(SERIOUS_APPROVAL.holdMs));
     expect(maybe('approval-always')).toBeNull();
     expect(answers(client.calls)).toHaveLength(0);
   });
@@ -460,7 +460,7 @@ describe('polish (IDX-1179)', () => {
     expect(tid('approval-hold').className).toMatch(/bg-primary/);
     expect(tid('approval-hold').className).not.toMatch(/danger/);
     expect(tid('approval-hold').querySelector('kbd')).not.toBeNull();
-    expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdDuration);
+    expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdDuration(SERIOUS_APPROVAL.holdMs));
     expect(document.querySelector('[data-hold-hint]')).not.toHaveTextContent(SERIOUS_APPROVAL.copy.title);
   });
   it('the hold fill is a transform, never a width', () => {

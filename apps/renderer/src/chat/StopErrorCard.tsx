@@ -63,7 +63,8 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
               <p data-testid="stop-reason" className="text-muted-foreground">{reason}</p>
             </>
           )}
-          {detail !== null && excerpt !== null ? (
+          {/* A busy-service stop is explained in plain words; the CLI's raw status text stays behind the toggle. */}
+          {detail !== null && excerpt !== null && (!retryable || open) ? (
             <pre data-testid="stop-detail" className="mt-2 max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{open ? detail : excerpt.text}</pre>
           ) : null}
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -76,7 +77,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
             )}
             {message.trim() !== '' ? <Button size="sm" variant="ghost" onClick={() => void copyText(message, STOP_ERROR.copyWhat)}><Copy aria-hidden />{STOP_ERROR.copy}</Button> : null}
             <Tooltip label={STOP_ERROR.logHint}><Button size="sm" variant="ghost" onClick={() => actions.openSettings('diagnostics')}><FileText aria-hidden />{STOP_ERROR.log}</Button></Tooltip>
-            {excerpt?.clipped ? (
+            {excerpt && (excerpt.clipped || retryable) ? (
               <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.showDetail}</Button>
             ) : null}
             {extra}
