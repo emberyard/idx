@@ -114,6 +114,26 @@ const composerPlaceholder = (emptySandbox: boolean): string => (emptySandbox ? C
  * `onLeave` (Home): ↓ with the caret at the end, or ↑ at the start, hands the keyboard to the list below;
  * it returns false when there is nothing to move to, and the key does what it normally does.
  */
+/**
+ * IDX-1259: the composer holds the draft text, so it renders on every keystroke. These parts read the store themselves and
+ * take only plain props, so they skip that render (measured: about 62 component renders per key before, live harness).
+ */
+const HighRiskArrivalsMemo = memo(HighRiskArrivals);
+const UsageWarningMemo = memo(UsageWarning);
+const SpendBannerMemo = memo(SpendBanner);
+const CacheWarmChipMemo = memo(CacheWarmChip);
+const ContextRingMemo = memo(ContextRing);
+const CliPickerMemo = memo(CliPicker);
+const ModelPickerMemo = memo(ModelPicker);
+const ModePickerMemo = memo(ModePicker);
+const EffortPickerMemo = memo(EffortPicker);
+const ChatSettingsChipMemo = memo(ChatSettingsChip);
+const InRowMemo = memo(InRow);
+const ChecklistChipMemo = memo(ChecklistChip);
+const RunningTrayMemo = memo(RunningTray);
+const ContextMeterMemo = memo(ContextMeter);
+const ChatWidthButtonMemo = memo(ChatWidthButton);
+
 export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
   const actions = useActions();
   const projectId = useIdx((s) => s.activeProjectId);
@@ -794,7 +814,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
 
   return (
     <div className={cn('mx-auto w-full px-gutter pb-2', readingWidth)}>
-      <HighRiskArrivals />
+      <HighRiskArrivalsMemo />
       {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
       {handedOff && sessionId ? (
         <div role="status" data-testid="handoff-banner" className="mb-2 flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
@@ -841,8 +861,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           // ticket 926: any other reason is the error card at the end of the transcript (chat/StopErrorCard: what went wrong, Retry, Copy, Diagnostics).
           : null
       ) : null}
-      <UsageWarning profileId={accountId} sessionId={sessionId} />
-      <SpendBanner profileId={accountId} sessionId={sessionId} />
+      <UsageWarningMemo profileId={accountId} sessionId={sessionId} />
+      <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
       {mode === 'bypass' && !bypassNoticeOff ? <BypassNotice onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
@@ -985,16 +1005,16 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           <div data-lead className="flex shrink-0 items-center gap-1">
             {/* ticket 62: with the chat header hidden, the running tray lives here. Context is the ring beside Attach. */}
             {/* ticket 231: the width button lives in the header; with the header hidden it sits here, before Attach. */}
-            {statusHere ? <ChatWidthButton /> : null}
-            {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /></span> : null}
+            {statusHere ? <ChatWidthButtonMemo /> : null}
+            {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChipMemo sessionId={sessionId} /><RunningTrayMemo sessionId={sessionId} /><ContextMeterMemo sessionId={sessionId} /></span> : null}
             {/* ticket 626: the header no longer carries a meter chip (ticket 1183). The countdown stays on the message box, header shown or not. */}
-            {sessionId ? <CacheWarmChip sessionId={sessionId} /> : null}
+            {sessionId ? <CacheWarmChipMemo sessionId={sessionId} /> : null}
             <Tooltip label={COMPOSER.attachFiles}>
               <IconButton label={COMPOSER.attachFiles} size="sm" variant="quiet" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
             </Tooltip>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
             {/* The header meter (or this toolbar, when the header is hidden) owns the warn state. The ring is the calm readout below that. A view with no header keeps the ring. */}
-            {sessionId && !ringYields ? <ContextRing sessionId={sessionId} /> : null}
+            {sessionId && !ringYields ? <ContextRingMemo sessionId={sessionId} /> : null}
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
@@ -1049,10 +1069,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       </div>
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-nowrap items-center px-1">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) items-center">
-            {!sessionId ? <InRow /> : null}<CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker />
+            {!sessionId ? <InRowMemo /> : null}<CliPickerMemo compact={compact} hideWhenFixed /><ModelPickerMemo compact={compact} /><ModePickerMemo />
           </div>
         </div>
-        <div className="hidden" data-composer-palette><EffortPicker compact={compact} /><ChatSettingsChip compact={compact} /></div>
+        <div className="hidden" data-composer-palette><EffortPickerMemo compact={compact} /><ChatSettingsChipMemo compact={compact} /></div>
       </form>
     </div>
   );
