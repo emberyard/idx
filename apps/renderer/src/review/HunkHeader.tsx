@@ -1,5 +1,6 @@
 import { REVIEW } from '@idx/protocol/config-review';
 import { Check, ChevronDown, ChevronRight, Code, TriangleAlert, Undo2 } from 'lucide-react';
+import { tildePath } from '../chat/paths';
 import { cn } from '../lib/cn';
 import { Button, IconButton, Tooltip } from '../ui';
 import { useBody } from './ctx';
@@ -22,22 +23,26 @@ export function StatusLetter({ status }: { status: FileModel['status'] }) {
 /** +a −b, tabular. A side that is zero is left out, so a row never reads "−0". */
 export function Counts({ add, del }: { add: number; del: number }) {
   return (
-    <span data-testid="diff-counts" className="type-caption inline-flex shrink-0 gap-1.5 tabular-nums">
+    <span data-testid="diff-counts" className="type-meta inline-flex shrink-0 gap-1.5 font-medium tabular-nums">
       {add > 0 ? <span className="text-success-foreground">+{add}</span> : null}
       {del > 0 ? <span className="text-diff-del">−{del}</span> : null}
     </span>
   );
 }
 
-/** The path as the transcript writes it: the name first and whole, the folder after it, dim. A renamed file reads `old → new`. */
+/**
+ * The path as the transcript writes it: the name first and whole, the folder after it, dim. A renamed file reads `old → new`.
+ * ticket 1247: the folder is relative to the project (a file outside it reads from `~`), and a long folder is cut at its start, so the part next to
+ * the name stays readable; the whole path is the hover title.
+ */
 export function FileName({ fm }: { fm: FileModel }) {
   const name = fm.path.slice(fm.path.lastIndexOf('/') + 1);
-  const dir = fm.path.slice(0, fm.path.lastIndexOf('/') + 1);
+  const dir = tildePath(fm.path.slice(0, fm.path.lastIndexOf('/') + 1).replace(/\/$/, ''));
   if (fm.file.oldPath) return <span data-path className="min-w-0 truncate type-code-inline" title={C.renamedFrom(fm.file.oldPath, fm.path)}>{C.renamedFrom(fm.file.oldPath, fm.path)}</span>;
   return (
-    <span data-path className="flex min-w-0 items-baseline gap-2" title={fm.path}>
+    <span data-path className="flex min-w-0 items-baseline gap-2" title={tildePath(fm.path)}>
       <span className="shrink-0 type-code-inline text-foreground">{name}</span>
-      {dir ? <span className="min-w-0 truncate type-meta text-subtle-foreground">{dir.replace(/\/$/, '')}</span> : null}
+      {dir ? <span data-path-dir className="min-w-0 truncate text-left type-meta text-subtle-foreground [direction:rtl]"><bdi>{dir}</bdi></span> : null}
     </span>
   );
 }

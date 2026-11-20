@@ -32,9 +32,9 @@ export function RowButton({ variant = 'nav', size, action, className, type = 'bu
 export function RowLabel({ variant = 'setting', size, toggle, className, ...rest }: RowLook & LabelHTMLAttributes<HTMLLabelElement>) {
   return <label {...rest} className={rowClass({ variant: variant === 'setting' ? 'list' : variant, size, toggle }, className)} {...marks({ variant, size })} />;
 }
-/** A summary line of a disclosure that looks like a row (a changed file). */
-export function RowSummary({ className, ...rest }: HTMLAttributes<HTMLElement>) {
-  return <summary {...rest} className={cx('row', className)} data-kit="row" data-variant="list" data-size="md" />;
+/** A summary line of a disclosure that looks like a row (a changed file). The disclosure button, not a `<summary>`. */
+export function RowSummary({ className, type = 'button', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type={type} {...rest} data-fold-summary className={cx('row', className)} data-kit="row" data-variant="list" data-size="md" />;
 }
 
 type Part = { as?: 'span' | 'div' | 'p' | 'b' | 'small' };

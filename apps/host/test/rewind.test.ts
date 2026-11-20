@@ -181,6 +181,6 @@ describe('rewind', () => {
   it('a running turn must be stopped first', async () => {
     const { sid, u2 } = await twoTurns(setup());
     made[0]!.events.emit('status', { status: 'working' });
-    await expect(sessions.rewind(sid, u2, 'code')).rejects.toMatchObject({ code: RpcErrorCode.Conflict, message: expect.stringContaining('Stop the running turn') });
+    await expect(sessions.rewind(sid, u2, 'code')).rejects.toMatchObject({ code: RpcErrorCode.Conflict, message: expect.stringContaining('Stop the running reply') });
   });
 });

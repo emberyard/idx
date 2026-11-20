@@ -3,7 +3,6 @@ import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
 import { useRef } from 'react';
 import { useHostSettings } from '../settings/row';
 import { Button, Dialog, Notice, TextLink } from '../ui';
-import { modeClass } from '../ui/ModeGlyph';
 import { modeIcon } from './modeIcons';
 
 export type BypassScope = keyof typeof DANGER_DIALOGS.bypass.scope;
@@ -40,7 +39,7 @@ export function BypassConfirm({ open, onCancel, onConfirm, scope }: { open: bool
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onCancel(); }} severity="danger" title={C.bypass.title(C.bypass.scope[scope])} description={C.bypass.body}
       initialFocusRef={cancel}>
-      <div data-bypass-mark className={`flex items-center gap-1.5 px-4 pt-3 text-sm ${modeClass('bypass', 'text')}`}><BypassMark /></div>
+      <div data-bypass-mark className={"flex items-center gap-1.5 px-4 pt-3 text-sm"}><BypassMark /></div>
       <div className="flex justify-end gap-2 p-4">
         <Button ref={cancel} variant="secondary" onClick={onCancel}>{C.cancel}</Button>
         <Button variant="danger" onClick={onConfirm}>{C.bypass.confirm}</Button>

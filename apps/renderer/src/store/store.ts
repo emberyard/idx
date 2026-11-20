@@ -23,9 +23,9 @@ export const failed = (e: unknown): Load => ({ status: 'error', error: errorMess
 /** ticket 456: 'projects' is the Projects page (the launch page); 'chat' with no project is the New chat page. */
 /** ticket 727: 'home' is Home, where a main window lands with nothing in front (Projects stays one click / ⌘0 away). */
 /** ticket 1165: 'activity' is the Activity place (limits, cost, scheduled work, time). 'archive' is kept as a view id and shows Projects ▸ Archived. */
-export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'activity' | 'projects' | 'home' | 'tiles' | 'cockpit';
+export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'activity' | 'projects' | 'home' | 'tiles';
 /** ticket 1165: Projects · Past chats · Archived. A stored 'noProject' or 'found' reads as 'projects' (`normalizeProjectsTab`). */
-export type ProjectsTab = 'projects' | 'past' | 'archived';
+export type ProjectsTab = 'projects' | 'idx' | 'past' | 'archived';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
 /** ticket 1165: the 10 entries and the 3 of Advanced (`SETTINGS_NAV`). Older ids (chats, instructions, context, usage, time, archive, notices) are aliases: see `SETTINGS_ROUTES`. */
@@ -142,6 +142,8 @@ export interface IdxState {
   sizes: LayoutSizes;
   /** True while a resize handle is being dragged: the window record is written once, on release. */
   resizing: boolean;
+  /** The chat the person last opened the panel for by hand; a restored or automatic open of the empty Changes view stays closed while that chat works. */
+  panelAsked: string | null;
   diffTarget: DiffTarget | null;
   view: View;
   /** ticket 456: which tab of the Projects page is showing (not persisted). */
@@ -150,6 +152,8 @@ export interface IdxState {
   projectsLegacyTab: 'noProject' | 'found' | null;
   /** ticket 706: the "what is this" card of each project, by project id (from the host's cache; not persisted). */
   projectCards: Record<string, ProjectCard>;
+  /** Whether the card read has answered. `error` means the cell stays empty instead of "Reading…" forever. */
+  projectCardsLoad: 'idle' | 'loading' | 'ready' | 'settled' | 'error';
   settingsSection: SettingsSection;
   /** ticket 1165: a sub-view of the page (About › Third-party notices). */
   settingsSub: 'notices' | null;
@@ -292,11 +296,13 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     terminalSelect: null,
     sizes: DEFAULT_SIZES,
     resizing: false,
+    panelAsked: null,
     diffTarget: null,
     view: 'chat',
     projectsTab: 'projects',
     projectsLegacyTab: null,
     projectCards: {},
+    projectCardsLoad: 'idle',
     settingsSection: 'general',
     settingsSub: null,
     settingsReturn: null,

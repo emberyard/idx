@@ -32,7 +32,8 @@ const base =
   '[&_svg]:size-icon [&_svg]:shrink-0 [&_kbd]:h-kbd-sm [&_kbd]:min-w-kbd-sm [&_kbd]:text-caption [&_kbd]:tabular-nums';
 const variants: Record<ButtonVariantName, string> = {
   // A disabled primary (an empty message box's Send) is a quiet muted fill, never the ink button at 64% (that read as nearly enabled).
-  primary: 'bg-primary text-primary-foreground shadow-none hover:bg-primary-hover active:bg-primary-pressed aria-pressed:bg-primary-pressed aria-pressed:text-primary-foreground disabled:bg-overlay-hover disabled:text-subtle-foreground disabled:opacity-100',
+  // ticket 1259: the one primary action is the steel-blue accent (the only filled colour in the chrome). Hover and pressed thin the fill a visible step.
+  primary: 'bg-accent-solid text-accent-on shadow-none hover:bg-accent-solid/88 active:bg-accent-strong aria-pressed:bg-accent-strong aria-pressed:text-accent-on disabled:bg-overlay-hover disabled:text-subtle-foreground disabled:opacity-100',
   // ticket 1164: `secondary` is the hairline button on the popover fill (the old `outline`, 209 uses); the old filled `bg-secondary` look is gone.
   secondary: 'state-layer border border-input bg-popover text-foreground [&_svg]:text-muted-foreground',
   ghost: 'text-foreground hover:bg-overlay-hover active:bg-overlay-pressed [&_svg]:text-muted-foreground',
@@ -57,11 +58,13 @@ export interface ButtonProps extends ComponentProps<'button'> {
   size?: ButtonSize;
   /** Shows a Loader in place of the leading icon and ignores clicks. The width does not change. */
   loading?: boolean;
+  /** ticket 1259 (design v3 rule 4): `accent` = a selected toggle that names where you are (the panel in front) shows on the accent surface. */
+  selectedTone?: 'neutral' | 'accent';
 }
-export function Button({ variant = 'primary', size = 'md', loading = false, className, type = 'button', children, ...rest }: ButtonProps) {
+export function Button({ variant = 'primary', size = 'md', loading = false, selectedTone = 'neutral', className, type = 'button', children, ...rest }: ButtonProps) {
   const v = canonical(variant);
   return (
-    <button type={type} className={cn(base, variants[v], sizes[size], className)} data-kit="button" data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}>
+    <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', className)} data-kit="button" data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}>
       {loading ? <span data-button-loader aria-hidden className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status! text-current!" /></span> : null}
       {loading ? <span data-button-label>{children}</span> : children}
     </button>

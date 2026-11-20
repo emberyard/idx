@@ -32,6 +32,9 @@ beforeEach(() => {
 });
 afterEach(() => { jest.useRealTimers(); });
 
+const layoutLines = async (id: string, n: number) => {
+  await act(async () => { fireEvent(screen.getByTestId(`needs-measure-${id}`, { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: Array.from({ length: n }, () => ({ text: 'x' })) } }); });
+};
 describe('v2 Inbox', () => {
   it('lists Needs you, Working and Done with the old testIDs', async () => {
     await render(wrap(<InboxV2 />));
@@ -135,11 +138,48 @@ describe('v2 Inbox', () => {
     });
     useApp.setState({ waiting: { a: perm({ input: { command }, risk: { level: 'caution', reason: 'x' } }) } });
     await render(wrap(<InboxV2 conn={conn} />));
+    await layoutLines('a', 1);
     await act(async () => { fireEvent.press(screen.getByTestId('allow-a')); });
     expect(screen.getByTestId('inbox-confirm-command-text')).toHaveTextContent(command);
+    expect(screen.getByTestId('risk-pill')).toBeTruthy();
+    expect(screen.getByTestId('inbox-confirm-reason')).toHaveTextContent('x');
     expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
     await act(async () => { fireEvent.press(screen.getByTestId('inbox-confirm-send')); });
     await waitFor(() => expect(calls.map((c) => c[0])).toContain('session.answerPermission'));
+  });
+  it('the card decides from its own text layout: unmeasured is Review, fits is Allow, more lines than shown is Review (word wrap, large text)', async () => {
+    // Three 21-character tokens: 65 characters, which a character count calls two lines, but word wrap needs three or more at a narrow card.
+    const command = ['aaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbb', 'ccccccccccccccccccccc'].join(' ');
+    const asked = perm({ input: { command }, risk: { level: 'caution', reason: 'x' } });
+    const { conn } = fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [asked] }) });
+    useApp.setState({ waiting: { a: asked } });
+    await render(wrap(<InboxV2 conn={conn} />));
+    expect(screen.queryByTestId('allow-a')).toBeNull();
+    expect(screen.getByTestId('review-a')).toBeTruthy();
+    await layoutLines('a', 2);
+    expect(screen.getByTestId('allow-a')).toBeTruthy();
+    await layoutLines('a', 4);
+    expect(screen.queryByTestId('allow-a')).toBeNull();
+    expect(screen.getByTestId('review-a')).toBeTruthy();
+    await layoutLines('a', 1);
+    expect(screen.getByTestId('allow-a')).toBeTruthy();
+  });
+  it('a cut medium command opens the confirm sheet with the risk and reason; Allow and Deny are off offline; Decide later sends nothing', async () => {
+    const command = 'x'.repeat(200);
+    const asked = perm({ input: { command }, risk: { level: 'caution', reason: 'Writes files.' } });
+    const { conn, calls } = fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [asked] }), 'session.answerPermission': () => ({}) });
+    useApp.setState({ waiting: { a: asked } });
+    await render(wrap(<InboxV2 conn={conn} />));
+    await layoutLines('a', 9);
+    await act(async () => { fireEvent.press(screen.getByTestId('review-a')); });
+    expect(screen.getByTestId('inbox-confirm-reason')).toHaveTextContent('Writes files.');
+    expect(screen.getByTestId('risk-pill')).toBeTruthy();
+    await act(async () => { useApp.setState({ conn: 'offline' }); });
+    for (const id of ['inbox-confirm-send', 'inbox-confirm-deny']) expect(screen.getByTestId(id).props.accessibilityState).toMatchObject({ disabled: true });
+    await act(async () => { useApp.setState({ conn: 'online' }); });
+    await act(async () => { fireEvent.press(screen.getByTestId('inbox-confirm-later')); });
+    expect(screen.queryByTestId('inbox-confirm-command-text')).toBeNull();
+    expect(calls.map((x) => x[0])).not.toContain('session.answerPermission');
   });
   it('a swipe left never approves and a swipe right only snoozes after Undo', async () => {
     jest.useFakeTimers();
@@ -186,7 +226,7 @@ describe('Later on a Needs-you row', () => {
     useApp.setState({ waiting: { a: perm() } });
     await render(wrap(<InboxV2 conn={conn} />));
     expect(screen.queryByTestId('later-a')).toBeNull();
-    expect(screen.getByText(PHONE_WORDS.buttons.later)).toBeTruthy();
+    expect(screen.getAllByText(PHONE_WORDS.buttons.later).length).toBeGreaterThan(0); // IDX-1256: quiet rows swipe to Later too
   });
 });
 

@@ -31,12 +31,13 @@ describe('never-hide rules (ticket 248)', () => {
     expect(document.querySelector('[data-answer]')).not.toBeNull();
     const changed = screen.getByRole('region', { name: 'Changed files' });
     expect(changed.closest('[data-fold]')).toBeNull();
-    expect(insideFold(screen.getByText(/pnpm test/))).toBe(false);
+    expect(screen.getByTestId('approval-command-text')).toHaveTextContent('pnpm test');
+    expect(insideFold(screen.getByTestId('approval-card'))).toBe(false);
   });
   it('a fold you closed stays closed while new steps and a failure stream in; one you opened stays open', async () => {
     const first = [user, asst([use('t1', 'Bash', { command: 'ls' }), use('t2', 'Bash', { command: 'pnpm test' })]), res('t1', 'a')];
     const { user: u, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(first, 'working') });
-    const row = () => screen.getByRole('button', { name: /^Working/ });
+    const row = () => screen.getByRole('button', { name: /\d+ steps?/ });
     expect(row()).toHaveAttribute('aria-expanded', 'true'); // follow mode opens the running block
     await u.click(row()); // close by hand
     expect(row()).toHaveAttribute('aria-expanded', 'false');

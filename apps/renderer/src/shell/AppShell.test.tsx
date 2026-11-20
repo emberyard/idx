@@ -23,12 +23,15 @@ const ui = (
 
 it('lays out banner, sidebar, main and the panel when open', async () => {
   mockMatchMedia(() => true);
-  const { user, store } = renderWithIdx(ui, { state: { rightPanel: { open: true, tab: 'files' } } });
+  const { user, store, client } = renderWithIdx(ui, { state: { rightPanel: { open: true, tab: 'files' } } });
   expect(screen.getByRole('banner')).toHaveClass('h-topbar');
   expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
   expect(screen.getByRole('main')).toHaveTextContent('chat');
   expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveTextContent('panel');
-  await user.click(screen.getByRole('button', { name: 'Toggle right panel' }));
+  // IDX-1259: no generic panel toggle in the bar; the tab in front's own button closes it (⌘J still toggles).
+  expect(screen.queryByRole('button', { name: 'Toggle right panel' })).toBeNull();
+  const { createActions } = await import('../store/actions');
+  rtlAct(() => createActions(client, store).togglePanel());
   expect(store.getState().rightPanel.open).toBe(false);
   expect(screen.queryByRole('complementary')).toBeNull();
   await user.click(screen.getByTestId('topbar-more'));
@@ -56,13 +59,13 @@ it('IDX-1183 (R2A2): the sidebar key opens the full sidebar over the page from t
   rtlAct(() => { store.setState((s) => ({ sidebarOpen: !s.sidebarOpen })); });
   expect(await screen.findByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
 });
-it('ticket 456: the top bar New chat shows only while the sidebar is hidden; it opens the composer and creates nothing yet (Polish A)', async () => {
+it('with the sidebar hidden the top bar has no New chat door (the key and the palette remain); the composer is not started', async () => {
   mockMatchMedia(() => true);
   const { user, client, store } = renderWithIdx(ui);
   expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
   await user.click(screen.getByRole('button', { name: /More:/ }));
-  await user.click(screen.getByRole('menuitem', { name: 'New chat' }));
+  expect(screen.queryByRole('menuitem', { name: 'New chat' })).toBeNull();
   expect(client.calls.map((c) => c.method)).not.toContain('session.quickStart');
   expect(store.getState().activeProjectId).toBeNull();
 });
@@ -88,7 +91,7 @@ it('maximizes the right panel over the chat column and restores it (audit Later)
   expect(screen.getByRole('main')).not.toHaveAttribute('hidden');
   // Closing the panel drops the maximized state; ⌘⇧J on a closed panel opens it maximized.
   act(() => actions.toggleMaximizePanel());
-  await user.click(screen.getByRole('button', { name: 'Toggle right panel' }));
+  act(() => actions.togglePanel()); // ⌘J (IDX-1259: the bar has no generic toggle)
   expect(store.getState().panelMaximized).toBe(false);
   act(() => actions.toggleMaximizePanel());
   expect(store.getState().rightPanel.open).toBe(true);

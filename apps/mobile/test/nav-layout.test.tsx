@@ -54,13 +54,13 @@ describe('tab bar', () => {
     expect(view.queryByText('Search')).toBeNull();
     expect(view.queryByText('Activity')).toBeNull();
   });
-  it('the needs-you badge uses the one accent, with ink that clears AA', async () => {
+  it('the needs-you badge is the Needs you amber (a status, not the accent), with ink that clears AA', async () => {
     useApp.setState({ sessions: { a: { id: 'a', projectId: 'p', kind: 'claude', title: 'x', status: 'needs_you', archived: false, lastEventAt: 1 } as never }, attention: [{ sessionId: 'a', projectId: 'p', kind: 'permission', since: 1 } as never], projects: [], snoozes: [] });
     const view = await render(wrap(<TabBar />));
     const badge = view.getByTestId('tab-inbox-count');
-    expect(StyleSheet.flatten(badge.props.style).backgroundColor).toBe(PALETTES.light.accent);
+    expect(StyleSheet.flatten(badge.props.style).backgroundColor).toBe(PALETTES.light['attn-fill']);
     const rgb = (v: string) => parseColor(v.replace(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/, 'rgb($1 $2 $3 / $4)'));
-    for (const t of ['light', 'dark'] as const) expect(contrast(rgb(PALETTES[t]['on-accent']), rgb(PALETTES[t].accent))).toBeGreaterThanOrEqual(4.5);
+    for (const t of ['light', 'dark'] as const) expect(contrast(rgb(PALETTES[t]['on-attn']), rgb(PALETTES[t]['attn-fill']))).toBeGreaterThanOrEqual(4.5);
   });
 });
 

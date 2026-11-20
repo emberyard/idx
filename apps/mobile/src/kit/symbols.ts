@@ -8,10 +8,18 @@ export const SF_SYMBOL = {
   search: 'magnifyingglass',
   pulse: 'waveform.path.ecg',
   plus: 'plus',
+  /** New chat (the floating button on the Inbox). */
+  compose: 'square.and.pencil',
+  /** The paired Mac (Settings). */
+  desktop: 'desktopcomputer',
   gear: 'gearshape',
   'arrow-up': 'arrow.up',
   stop: 'stop.fill',
   close: 'xmark',
+  /** Failed result. Same SF Symbol as close; the status table names this shape `x`. */
+  x: 'xmark',
+  /** IDX-1247: record a voice note. */
+  mic: 'mic',
 } as const;
 
 export type IconName = keyof typeof SF_SYMBOL;

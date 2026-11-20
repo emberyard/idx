@@ -76,29 +76,29 @@ try {
   await rowMenu(chats.b.id);
   facts.menuTop = await menuItems();
   check(`2 at most ${SIMPLER.maxMenuRows} rows at the top of the chat menu`, facts.menuTop.length > 0 && facts.menuTop.length <= SIMPLER.maxMenuRows, facts.menuTop);
-  if (!facts.menuTop.some((t) => t.startsWith(PUT_AWAY.copy.menu))) {
-    await clickItem('^More$');
-    await until('Put away under More', async () => (await menuItems()).some((t) => t.startsWith(PUT_AWAY.copy.menu)), 5000);
-  }
+  // The plain Archive action is a top row; the put-away entry (same word) sits under More and opens choices (a chevron).
+  const putAwayItem = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => !!x.querySelector('.lucide-chevron-right') && x.innerText.trim().startsWith(${JSON.stringify(PUT_AWAY.copy.menu)}))`;
+  await clickItem('^More$');
+  await until('Put away under More', () => M.eval(`!!(${putAwayItem})`), 5000);
   facts.menu = await menuItems();
   check('2 the row menu has Put away and none of Snooze, Done with this, Come back to this, Mark as handled, Snooze Watch alerts, Expect',
     facts.menu.some((t) => t.startsWith(PUT_AWAY.copy.menu)) && !facts.menu.some((t) => /^(Snooze|Done with this|Come back to this|Mark as handled|Expect this)/.test(t)), facts.menu);
   await shot('2-menu');
-  await clickItem(`^${PUT_AWAY.copy.menu}`);
+  await M.eval(`(${putAwayItem}).click()`);
   await until('put away choices', async () => (await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.trim())`)).includes(PUT_AWAY.copy.untilReply), 5000);
   await clickItem(`^${PUT_AWAY.copy.untilReply}`);
   await until('snoozed on host', async () => (await host.call('snooze.list', {})).some((z) => z.sessionId === chats.b.id && z.wakeAt === null), 10000);
   await sleep(500);
-  facts.fold = await M.eval(`document.querySelector('[data-this-project] [data-put-away-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
+  facts.fold = await M.eval(`document.querySelector('[data-this-project] [data-snoozed-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
   facts.oldFolds = await M.eval(`document.querySelectorAll('[data-this-project] [data-snoozed-chats], [data-this-project] [data-parked-chats]').length`);
   check('3 Put away > Until it replies: the host keeps it with no time; ONE "1 put away" row, no snoozed or parked rows', facts.fold === PUT_AWAY.copy.row(1) && facts.oldFolds === 0, facts);
-  await M.eval(`document.querySelector('[data-this-project] [data-put-away-chats]').click()`);
+  await M.eval(`document.querySelector('[data-this-project] [data-snoozed-chats]').click()`);
   await sleep(300);
   await shot('3-fold-open');
-  await M.eval(`document.querySelector('[data-put-away-back="${chats.b.id}"]').click()`);
+  await M.eval(`document.querySelector('[data-snooze-wake="${chats.b.id}"]').click()`);
   await until('brought back', async () => (await host.call('snooze.list', {})).length === 0, 10000);
   await sleep(400);
-  facts.back = await M.eval(`({ rows: document.querySelectorAll('[data-this-project] [data-chat-row]').length, fold: !!document.querySelector('[data-this-project] [data-put-away-chats]') })`);
+  facts.back = await M.eval(`({ rows: document.querySelectorAll('[data-this-project] [data-chat-row]').length, fold: !!document.querySelector('[data-this-project] [data-snoozed-chats]') })`);
   check('3 Bring back: listed again, no fold', facts.back.rows === 3 && !facts.back.fold, facts.back);
 
   // 4. A chat parked by the old layout is copied into Put away once (the old flag kept).

@@ -130,6 +130,7 @@ export const IPC_ARGS = {
   [IPC.revealInFinder]: z.tuple([AbsPath]),
   [IPC.openInEditor]: z.tuple([AbsPath, EditorSchema]),
   [IPC.readMarkdown]: z.tuple([AbsPath]),
+  [IPC.fileThumbnail]: z.tuple([AbsPath]),
   [IPC.pathInfo]: z.tuple([z.array(LocalPath).min(1).max(CHAT_LINKS.statBatch)]),
   [IPC.listEditors]: z.tuple([]),
   [IPC.openRuntimeLicences]: z.tuple([]),

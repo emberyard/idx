@@ -13,11 +13,14 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ACCOUNTS } from '../../packages/protocol/src/config.ts';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-accounts-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
+// Settings is itself a dialog now: a confirm or Diagnose dialog opened on it is the last one in the page.
+const TOP_DIALOG = "[...document.querySelectorAll('[role=dialog]')].at(-1)";
 const BIN = join(DIR, 'bin');
 mkdirSync(BIN, { recursive: true });
 writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude-auth.mjs'), 'utf8').replace(/^#!.*\n/, '')}`);
@@ -100,7 +103,7 @@ try {
   // ---- Sign in (succeeds after 2.5 s)
   await clickInRow('^Sign in Claude account 2$');
   const panel = await until('sign-in panel in the row', async () => inRow(`row.querySelector('[data-testid=signin-panel]')?.innerText.replace(/\\s+/g, ' ') ?? null`), 8000).catch(() => null);
-  check('Sign in opens the panel inside the row with the instruction', !!panel && panel.includes('Finish signing in in your browser. If the CLI shows a code, paste it here. This window will check automatically when you are done.'), panel);
+  check('Sign in opens the panel inside the row with the instruction', !!panel && panel.includes(ACCOUNTS.signIn.claudeInstruction), panel);
   const termId = await inRow(`row.querySelector('[data-testid=signin-panel]')?.getAttribute('data-terminal-id') ?? null`);
   const screenText = () => M.eval(`(window.__idxTerm?.inspect(${JSON.stringify(termId)})?.lines ?? []).join('\\n')`);
   const seen = await until('fake CLI output in the terminal', async () => /Opening browser|Paste code/.test((await screenText()) ?? ''), 10000).catch(() => false);
@@ -124,7 +127,7 @@ try {
   await clickInRow('^Done$');
   scenario({ login: 'fail', delayMs: 800 });
   await until('Sign in button back', async () => (await clickInRow('^Sign in Claude account 2$')), 8000);
-  const failed = await until('failure shown', async () => /code 1\) but the CLI still says not signed in/.test((await inRow(`row.querySelector('[data-testid=signin-phase]')?.innerText ?? ''`)) ?? ''), 20000).catch(() => false);
+  const failed = await until('failure shown', async () => /code 1\) but the agent still says not signed in/.test((await inRow(`row.querySelector('[data-testid=signin-phase]')?.innerText ?? ''`)) ?? ''), 20000).catch(() => false);
   check('a failing login ends with a plain reason, exit code, Retry and Diagnose', !!failed && (await inRow(`/Retry/.test(row.innerText) && /Diagnose/.test(row.innerText)`)) === true, await rowText());
   const failedId = await inRow(`row.querySelector('[data-testid=signin-panel]')?.getAttribute('data-terminal-id') ?? null`);
   check('the failed login\'s terminal stays so its message can be read', /Login failed: access denied/.test((await M.eval(`(window.__idxTerm?.inspect(${JSON.stringify(failedId)})?.lines ?? []).join('\\n')`)) ?? ''));
@@ -146,10 +149,10 @@ try {
   await clickMenu('^Diagnose');
   const summary = await until('diagnose summary', () => M.eval(`document.querySelector('[data-testid=diagnose-summary]')?.innerText ?? null`), 20000).catch(() => null);
   check('Diagnose summary names the folder and says it only reads', !!summary && summary.includes(a.folder) && /Folder/.test(summary) && /It only reads/.test(await M.eval(`document.body.innerText`)), summary);
-  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Details$/.test(b.innerText.trim()))?.click()`);
+  await M.eval(`${TOP_DIALOG}?.querySelectorAll('button') && [...${TOP_DIALOG}.querySelectorAll('button')].find((b) => /^Details$/.test(b.innerText.trim()))?.click()`);
   const diag = await until('diagnose text', () => M.eval(`document.querySelector('[data-testid=diagnose-text]')?.innerText ?? null`), 8000).catch(() => null);
   check('Diagnose details list CLI version, status exit code and where the login lives, with no secrets', !!diag && diag.includes(a.folder) && /version 2\.1\.295/.test(diag) && /Status check: exit 0/.test(diag) && /Keychain/.test(diag) && !/sk-ant|Bearer/.test(diag), diag);
-  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Close$/.test(b.innerText))?.click()`);
+  await M.eval(`[...${TOP_DIALOG}.querySelectorAll('button')].find((b) => /^Close$/.test(b.innerText))?.click()`);
 
   // ---- IDX-277: the folder is shown on the row (Reveal is never clicked here: it would open Finder on a real screen)
   check('the row shows its folder with Reveal in Finder, Copy path and the facts', await inRow(`(() => { const f = row.querySelector('[data-testid=account-folder]'); return !!f && f.querySelector('[data-testid=account-folder-path]')?.innerText === ${JSON.stringify(a.folder)} && /Made by IDX/.test(f.innerText) && /Reveal in Finder/.test(f.innerText) && /Copy path/.test(f.innerText) && /last checked/.test(f.innerText); })()`), await inRow(`row.querySelector('[data-testid=account-folder]')?.innerText ?? 'none'`));
@@ -188,7 +191,7 @@ try {
   await clickMenu('^Remove');
   await until('Remove button', () => M.eval(`!!document.querySelector('[role=dialog]')`), 5000);
   await until('confirm dialog', () => M.eval(`!!document.querySelector('[role=dialog]')`), 5000);
-  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Remove from /.test(b.innerText))?.click()`);
+  await M.eval(`[...${TOP_DIALOG}.querySelectorAll('button')].find((b) => /^Remove from /.test(b.innerText))?.click()`);
   await until('row gone', async () => !(await M.eval(`!!(${rowOf})`)), 12000).catch(() => null);
   check('removing the account removes its sign-in panel too (no orphan terminal)', !(await M.eval(`!!document.querySelector('[data-testid=signin-panel]')`)));
   check('the account is gone from the host as well', !(await host.call('profile.list', {})).some((p) => p.id === a.id));
@@ -199,11 +202,11 @@ try {
   await until('retired item', () => M.eval(`!!document.querySelector('[data-testid=retired-folder]')`), 5000);
   await M.eval(`[...document.querySelectorAll('[data-testid=retired-folder] button')].find((b) => /Also delete files/.test(b.getAttribute('aria-label') ?? ''))?.click()`);
   await until('delete dialog', () => M.eval(`!!document.querySelector('[role=dialog]')`), 5000);
-  const delDisabled = () => M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Delete files$/.test(b.innerText))?.disabled`);
+  const delDisabled = () => M.eval(`[...${TOP_DIALOG}.querySelectorAll('button')].find((b) => /^Delete files$/.test(b.innerText))?.disabled`);
   check('Delete files is disabled until the name is typed', (await delDisabled()) === true);
-  await M.eval(`(() => { const i = document.querySelector('[role=dialog] input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Claude account 2'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await M.eval(`(() => { const i = ${TOP_DIALOG}.querySelector('input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Claude account 2'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   check('...and enabled once it matches', await until('enabled', async () => (await delDisabled()) === false, 3000).catch(() => false));
-  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Delete files$/.test(b.innerText))?.click()`);
+  await M.eval(`[...${TOP_DIALOG}.querySelectorAll('button')].find((b) => /^Delete files$/.test(b.innerText))?.click()`);
   check('Delete files removed the folder, and the list is empty again', await until('folder gone', async () => !existsSync(a.folder) && (await host.call('account.retiredFolders', {})).length === 0, 8000).catch(() => false));
   // ---- IDX-284: the add-account wizard names the six kinds, says which sign-in opens the browser, and warns on Gemini Google sign-in
   await until('Add account button', () => click('^Add account$'), 5000);
@@ -219,13 +222,13 @@ try {
   check('wizard: Gemini Google sign-in says free / AI Pro / AI Ultra moved to Antigravity (18 Jun 2026)', await until('warn', () => M.eval(`/18 Jun 2026/.test(document.querySelector('[data-testid=wizard-warn]')?.innerText ?? '')`), 3000).catch(() => false));
   await pick('antigravity-google');
   check('wizard: Antigravity says terminal only, no switching', await until('agy', () => M.eval(`/Terminal only/.test(document.querySelector('[data-testid=wizard-warn]')?.innerText ?? '')`), 3000).catch(() => false));
-  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Compare what each can do$/.test(b.innerText))?.click()`);
+  await M.eval(`[...${TOP_DIALOG}.querySelectorAll('button')].find((b) => /^Compare what each can do$/.test(b.innerText))?.click()`);
   check('wizard: the comparison table lists every capability for all six', await until('table', () => M.eval(`document.querySelectorAll('[data-testid=wizard-compare] tr[data-capability]').length === 5 && document.querySelectorAll('[data-testid=wizard-compare] thead th').length === 7`), 3000).catch(() => false));
-  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Cancel$/.test(b.innerText))?.click()`);
+  await M.eval(`[...${TOP_DIALOG}.querySelectorAll('button')].find((b) => /^Cancel$/.test(b.innerText))?.click()`);
   // ---- IDX-285: Google routes are said plainly; an unconfirmed Gemini Google sign-in is not promised
   // Added through the real wizard (which also refreshes the list on screen).
   const addViaUi = async (choice, name, licence) => {
-    await until('no dialog open', () => M.eval(`!document.querySelector('[role=dialog]')`), 5000);
+    await until('no dialog open', () => M.eval(`document.querySelectorAll('[role=dialog]').length <= 1`), 5000);
     await until('Add account button', () => click('^Add account$'), 5000);
     await until('wizard', () => M.eval(`!!document.querySelector('[data-testid=wizard-choices]')`), 5000);
     await M.eval(`document.querySelector('[data-choice=${choice}]')?.click()`);
@@ -233,7 +236,7 @@ try {
     if (licence) await M.eval(`[...document.querySelectorAll('[data-testid=licence-field] input')].forEach((c) => c.click())`);
     await sleep(200);
     await M.eval(`[...document.querySelectorAll('form[aria-label="Add an account"] button')].find((b) => b.innerText === 'Add')?.click()`);
-    await until(`${name} added`, async () => (await host.call('profile.list', {})).some((p) => p.label === name), 8000).catch(async (e) => { throw new Error(`${e.message} :: dialog says ${await M.eval(`document.querySelector('[role=dialog]')?.innerText?.slice(0, 400) ?? 'no dialog'`)}`); });
+    await until(`${name} added`, async () => (await host.call('profile.list', {})).some((p) => p.label === name), 8000).catch(async (e) => { throw new Error(`${e.message} :: dialog says ${await M.eval(`${TOP_DIALOG}?.innerText?.slice(0, 400) ?? 'no dialog'`)}`); });
   };
   await addViaUi('gemini-google', 'Acme Gemini', false);
   await addViaUi('gemini-google', 'Acme Licenced', true);

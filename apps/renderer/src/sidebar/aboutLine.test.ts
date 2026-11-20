@@ -1,7 +1,7 @@
 import { CHAT_IDENTITY } from '#config';
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
-import { aboutLine, aboutPlacement, asksOf, cleanAsk, cutLine, isAck, rowLineParts } from './aboutLine';
+import { aboutLine, asksOf, cleanAsk, cutLine, isAck, rowLineParts, withoutInnerCutMark } from './aboutLine';
 
 const user = (text: string, o: Partial<Parameters<typeof makeMessage>[0]> = {}) => makeMessage({ role: 'user', parts: [textPart(text)], ...o });
 const MAX = CHAT_IDENTITY.aboutChars;
@@ -67,13 +67,6 @@ describe('about line (IDX-599)', () => {
   it('asksOf keeps order and skips empties', () => {
     expect(asksOf(s, [user(''), user('one'), makeMessage({ role: 'assistant', parts: [textPart('answer')] }), user('two')])).toEqual(['one', 'two']);
   });
-  it('rename, a CLI title and pin keep line 1; an auto title gives it to the line', () => {
-    expect(aboutPlacement({ titleSource: 'user', pinned: false })).toBe('beneath');
-    expect(aboutPlacement({ titleSource: 'cli', pinned: false })).toBe('beneath');
-    expect(aboutPlacement({ titleSource: 'auto-local', pinned: true })).toBe('beneath');
-    expect(aboutPlacement({ titleSource: 'auto-local', pinned: false })).toBe('title');
-    expect(aboutPlacement({ pinned: false })).toBe('title');
-  });
 });
 
 describe('ticket 885: the row line puts the purpose before the facts', () => {
@@ -90,5 +83,13 @@ describe('IDX-1183 (R2-44): emphasis marks go in pairs only', () => {
     expect(cleanAsk('Add an is_sorted helper to the list')).toBe('Add an is_sorted helper to the list');
     expect(cleanAsk('fix _this_ and **that** and ~~old~~')).toBe('fix this and that and old');
     expect(cleanAsk('call my_func_name twice')).toBe('call my_func_name twice');
+  });
+});
+
+describe('a first → latest title in a row', () => {
+  it('drops the first part\'s own cut mark, so a clipped row never reads "…  …"', () => {
+    expect(withoutInnerCutMark('Earlier note 1: the quiet… → Rewrite the quiet column…')).toBe('Earlier note 1: the quiet → Rewrite the quiet column…');
+    expect(withoutInnerCutMark('Earlier note 1: the quiet... → Rewrite')).toBe('Earlier note 1: the quiet → Rewrite');
+    expect(withoutInnerCutMark('One ask…')).toBe('One ask…');
   });
 });

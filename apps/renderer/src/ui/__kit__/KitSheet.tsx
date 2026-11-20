@@ -1,7 +1,7 @@
 import { ACCOUNTS } from '#config';
 import { ArrowUp, Bell, Folder, GitBranch, Plus, Settings, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Badge, Button, Card, Check, Chip, DateRange, DropdownMenu, EmptyState, Field, FoldChevron, FoldHeader, FoldToggle, IconButton, Input, Kbd, KIT_PROPS, Listbox, Loader, Meter, Notice, Popover, Radio, RadioGroup, Row, SearchField, Segmented, Select, SegmentedMeter, Skeleton, SkeletonList, SortTh, StatusGlyph, Switch, Table, Tabs, Td, Textarea, TextLink, Th, Tooltip, Tr, useFold } from '..';
+import { Badge, Button, Card, Check, Chip, DateRange, DateTime, DropdownMenu, EmptyState, Field, FoldChevron, FoldHeader, FoldToggle, IconButton, Input, Kbd, KIT_PROPS, Listbox, Loader, Meter, Notice, Popover, Radio, RadioGroup, Row, SearchField, Segmented, Select, SegmentedMeter, Skeleton, SkeletonList, SortTh, StatusGlyph, Switch, Table, Tabs, Td, Textarea, TextLink, Th, Tooltip, Tr, useFold } from '..';
 import { Dialog } from '../Dialog';
 import { DialogFooter } from '../DialogFooter';
 import { ToastViewport, toast } from '../Toast';
@@ -79,7 +79,7 @@ function IconButtons() {
       ))}
       <Line name="composer send">
         <Cell label="28, arrow, no disc">
-          <div className="composer-surface flex items-center rounded-xl px-2">
+          <div className="composer-surface flex items-center rounded-lg px-2">
             <IconButton label="Send" variant="ghost" size="sm" data-send><ArrowUp aria-hidden /></IconButton>
           </div>
         </Cell>
@@ -103,6 +103,12 @@ function Fields() {
       <Line name="DateRange">
         <Cell label="rest"><DateRange label="Range" from="2026-10-31" to="2026-11-07" triggerLabel="31 Oct – 7 Nov" onChange={noop} /></Cell>
         <Cell label="open"><DateRange label="Range" from="2026-10-31" to="2026-11-07" triggerLabel="31 Oct – 7 Nov" onChange={noop} open /></Cell>
+      </Line>
+      <Line name="DateTime">
+        <Cell label="rest"><div className="w-56"><DateTime label="When" value="2026-11-13T14:41" onValueChange={noop} locale="en-GB" /></div></Cell>
+        <Cell label="open"><div className="w-56"><DateTime label="When" value="2026-11-13T14:41" onValueChange={noop} locale="en-GB" open /></div></Cell>
+        <Cell label="date"><div className="w-56"><DateTime label="When" mode="date" value="2026-11-13" onValueChange={noop} locale="en-GB" /></div></Cell>
+        <Cell label="disabled"><div className="w-56"><DateTime label="When" value="2026-11-13T14:41" onValueChange={noop} locale="en-GB" disabled /></div></Cell>
       </Line>
       <Line name="SearchField">
         <Cell label="empty"><div className="w-48"><SearchField label="Search" value="" onValueChange={noop} placeholder="Search chats" /></div></Cell>
@@ -156,7 +162,7 @@ function Toggles() {
         </Line>
       ))}
       <Line name="Segmented">
-        {(['sm', 'xs'] as const).map((s) => <Cell key={s} label={s}><Segmented label="Mode" size={s} value="b" onValueChange={noop} options={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Accept edits' }, { value: 'c', label: 'Plan' }, { value: 'd', label: 'Bypass', disabled: true }]} /></Cell>)}
+        {(['sm', 'xs'] as const).map((s) => <Cell key={s} label={s}><Segmented label="Mode" size={s} value="b" onValueChange={noop} options={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Accept edits' }, { value: 'c', label: 'Plan' }, { value: 'd', label: 'Run without asking', disabled: true }]} /></Cell>)}
         <Cell label="hover" force="hover"><Segmented label="Mode" value="a" onValueChange={noop} options={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Plan' }]} /></Cell>
       </Line>
       <Line name="Tabs">
@@ -241,7 +247,7 @@ function Indicators() {
       <Line name="Meter bar">
         {([[FINE, 'ok'], [NEAR, 'near'], [100, 'reached'], [null, 'unknown']] as const).map(([n, s]) => <Cell key={s} label={s}><div className="w-48"><Meter value={n} label="Weekly" valueText={n === null ? 'Not reported' : `${n}% used`} /></div></Cell>)}
         <Cell label="neutral"><div className="w-48"><Meter tone="neutral" value={100} label="Checklist" valueText="3 of 3" /></div></Cell>
-        <Cell label="segmented"><div className="w-48"><SegmentedMeter label="Plan" segments={[{ id: 's', label: 'Session', value: HALF }, { id: 'w', label: 'Weekly', value: NEAR }, { id: 'x', label: 'Opus', value: null }]} /></div></Cell>
+        <Cell label="segmented"><div className="w-48"><SegmentedMeter label="Plan" segments={[{ id: 's', label: '5-hour', value: HALF }, { id: 'w', label: 'Weekly', value: NEAR }, { id: 'x', label: 'Opus', value: null }]} /></div></Cell>
       </Line>
       <Line name="Meter ring">{([[FINE, 'ok'], [NEAR, 'near'], [100, 'reached'], [null, 'unknown']] as const).map(([n, s]) => <Cell key={s} label={s}><Meter variant="ring" value={n} label="Context" /></Cell>)}</Line>
       <Line name="Loader"><Cell label="moving"><Loader /></Cell><Cell label="still"><Loader still /></Cell><Cell label="quiet"><Loader quiet /></Cell></Line>
@@ -330,7 +336,7 @@ export function KitOverlays({ dialog = false }: { dialog?: boolean }) {
       <div className="flex flex-wrap items-start gap-10">
         <Block title="Popover"><Button ref={popAnchor} variant="secondary">Filters</Button><div className="h-56 w-72" /><Popover open onOpenChange={noop} anchorRef={popAnchor} label="Filters" focus="stay" className="w-72 p-3"><Field label="Project">{(c) => <Input {...c} defaultValue="idx" />}</Field><div className="mt-3 flex justify-end gap-2"><Button size="sm" variant="secondary">Reset</Button><Button size="sm">Apply</Button></div></Popover></Block>
         <Block title="Select, open"><div className="w-56"><Select label="Branch" value={v} onValueChange={setV} options={[{ id: 'main', label: 'main' }, { id: 'dev', label: 'dev' }, { id: 'docs', label: 'docs', description: 'docs branch' }, { id: 'lock', label: 'locked', disabled: true }]} emptyText="None" id="kit-select" defaultOpen /></div><div className="h-56 w-72" /></Block>
-        <Block title="Menu, open" note="Model menu (shape=model): model-menu wide, radius xl, popover, check on the right, no selected fill."><DropdownMenu label="Chat" trigger={(p) => <Button variant="secondary" data-kit-menu-trigger {...p}>Chat menu</Button>} entries={[{ kind: 'label', id: 'l', label: 'Chat' }, { kind: 'item', id: 'a', label: 'Rename', onSelect: noop, keys: 'f2' }, { kind: 'item', id: 'b', label: 'Pin', onSelect: noop }, { kind: 'separator', id: 's' }, { kind: 'item', id: 'c', label: 'Delete', onSelect: noop, destructive: true }]} /><div className="h-56 w-72" /><DropdownMenu label="Model" shape="model" open entries={[{ kind: 'label', id: 'cap', label: 'Model · this session' }, { kind: 'item', id: 'm', label: 'Opus', checked: true, onSelect: noop }]} trigger={(p) => <Button variant="ghost" {...p}>Model</Button>} /></Block>
+        <Block title="Menu, open" note="Model menu (shape=model): 200 px, radius xl, popover, check on the right, no selected fill."><DropdownMenu label="Chat" trigger={(p) => <Button variant="secondary" data-kit-menu-trigger {...p}>Chat menu</Button>} entries={[{ kind: 'label', id: 'l', label: 'Chat' }, { kind: 'item', id: 'a', label: 'Rename', onSelect: noop, keys: 'f2' }, { kind: 'item', id: 'b', label: 'Pin', onSelect: noop }, { kind: 'separator', id: 's' }, { kind: 'item', id: 'c', label: 'Delete', onSelect: noop, destructive: true }]} /><div className="h-56 w-72" /><DropdownMenu label="Model" shape="model" open entries={[{ kind: 'label', id: 'cap', label: 'Model · this chat' }, { kind: 'item', id: 'm', label: 'Opus', checked: true, onSelect: noop }]} trigger={(p) => <Button variant="ghost" {...p}>Model</Button>} /></Block>
         <Block title="Listbox"><div className="w-64 rounded-lg border border-border bg-popover shadow-menu"><Listbox id="kit-lb" label="Files" activeId="b" onActiveChange={noop} onSelect={noop} emptyText="None" options={[{ id: 'a', label: 'greet.js', description: 'src' }, { id: 'b', label: 'README.md', description: 'docs' }, { id: 'c', label: 'locked.txt', disabled: true }]} /></div></Block>
         <Block title="Tooltip, on keyboard focus"><div className="pt-8" /><Tooltip label="Settings" keys="cmd+,"><IconButton ref={tipRef} label="Settings" variant="subtle"><Settings aria-hidden /></IconButton></Tooltip><div className="h-24 w-48" /></Block>
       </div>

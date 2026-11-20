@@ -1,25 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { APPROVAL_TEST_IDS, denyNoteMessage, inboxV2Of, lowRiskBatch, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
-import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { Animated, LayoutAnimation, PanResponder, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { APPROVAL_TEST_IDS, attentionLoad, commandClippedOnCard, commandCutByLayout, denyNoteMessage, has, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, inboxV2Of, lowRiskBatch, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
+import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Permission } from '@idx/protocol/schemas';
 import { Sheet } from '../chat/Sheet';
 import { PrChip } from '../chat/ShipCard';
 import { usePr } from '../ship';
-import { Approval, CommandWell } from '../chat/Approval';
+import { useNeedsFacts } from '../attention';
+import { Approval, CommandWell, RiskPill } from '../chat/Approval';
 import { unpairMac } from '../cache';
 import { allowSentHaptic, denyHaptic } from '../haptic';
 import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
 import { bindAllowSender, pendingAllows, PendingAllowToast, UndoToast, useArmedAction } from '../safeAllow';
 import { copyText } from './ChatParts';
 import { narrowInbox } from '../links';
-import { go, useApp } from '../store';
-import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { go, upsertSession, useApp } from '../store';
+import { CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Group, LargeHeader, Screen, SectionTitle, ago, clock, s, statusWord, useCompactHeader } from '../ui';
 import { Button, CliMark, EmptyState, IconButton, MacCard, Press, RiskChip, Row, Skeleton, T, Textarea } from '../kit';
 
@@ -42,32 +45,47 @@ const N = PHONE_REMOTE.native.copy;
 const V = PHONE_V2.copy;
 const I = PHONE_NATIVE.inbox;
 const ND = PHONE_NATIVE.needs;
+/** List moves (a card leaving, one arriving): between the fast and base motion tokens, about 210 ms. */
+const LIST_MS = Math.round((MOTION.fast + MOTION.base) / 2);
+/** From this text size up, rows stack instead of squeezing (the same step Settings uses). */
+const STACK_SCALE = 1.3;
+/** The most command lines a list card shows. */
+const INBOX_LIST_COMMAND_LINES = 2;
 const SWIPE_PX = SPACE.xxl * 2;
 
 /**
- * A swipe right past `SWIPE_PX` reveals Later and snoozes (after Undo). A swipe left does nothing. Allow is never a swipe.
- * The Later word only shows while the card is moving (it used to bleed through behind every title).
+ * A swipe right past `SWIPE_PX` reveals Later and snoozes (after Undo). IDX-1256: on a quiet row a swipe left reveals Archive (after Undo).
+ * Allow is never a swipe. The words only show while the row is moving. A light tick confirms the action.
  */
-function Swipe({ onLater, children }: { onLater: () => void; children: React.ReactNode }) {
+function Swipe({ onLater, onArchive, children }: { onLater: () => void; onArchive?: (() => void) | undefined; children: React.ReactNode }) {
   const later = useRef(onLater);
   later.current = onLater;
+  const archive = useRef(onArchive);
+  archive.current = onArchive;
   const x = useRef(new Animated.Value(0)).current;
+  const canArchive = !!onArchive;
   const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_e, g) => g.dx > SPACE.md && g.dx > Math.abs(g.dy) * 2,
-    onPanResponderMove: (_e, g) => { x.setValue(Math.max(0, g.dx)); },
+    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > SPACE.md && Math.abs(g.dx) > Math.abs(g.dy) * 2 && (g.dx > 0 || canArchive),
+    onPanResponderMove: (_e, g) => { x.setValue(canArchive ? g.dx : Math.max(0, g.dx)); },
     onPanResponderRelease: (_e, g) => {
       const goLater = swipeDecision(g.dx, SWIPE_PX) === 'later';
+      const goArchive = canArchive && swipeDecision(-g.dx, SWIPE_PX) === 'later';
       Animated.spring(x, { toValue: 0, useNativeDriver: true }).start();
-      if (goLater) later.current();
+      if (goLater) { denyHaptic(); later.current(); } else if (goArchive) { denyHaptic(); archive.current?.(); }
     },
     onPanResponderTerminate: () => { Animated.spring(x, { toValue: 0, useNativeDriver: true }).start(); },
-  }), [x]);
+  }), [x, canArchive]);
   const { c } = useTheme();
   return (
     <View>
       <Animated.View style={[st.reveal, { backgroundColor: c.muted, opacity: x.interpolate({ inputRange: [0, SPACE.lg, SWIPE_PX], outputRange: [0, 0.6, 1], extrapolate: 'clamp' }) }]} pointerEvents="none">
         <T style={[TYPE.headline, { color: c.foreground }]}>{PHONE_WORDS.buttons.later}</T>
       </Animated.View>
+      {canArchive ? (
+        <Animated.View style={[st.reveal, st.revealEnd, { backgroundColor: c.muted, opacity: x.interpolate({ inputRange: [-SWIPE_PX, -SPACE.lg, 0], outputRange: [1, 0.6, 0], extrapolate: 'clamp' }) }]} pointerEvents="none">
+          <T style={[TYPE.headline, { color: c.foreground }]}>{CHAT_ACTIONS.archive.label}</T>
+        </Animated.View>
+      ) : null}
       <Animated.View style={{ transform: [{ translateX: x }] }} {...pan.panHandlers} testID="swipe-row">{children}</Animated.View>
     </View>
   );
@@ -76,13 +94,19 @@ function Swipe({ onLater, children }: { onLater: () => void; children: React.Rea
 type CardAction = { kind: 'allow' } | { kind: 'review' } | { kind: 'answer'; label: string } | { kind: 'open' } | { kind: 'checking' };
 
 /** What one needs-you card offers, from the Mac's verdict on the request. Never Allow for serious, held, questions or no verdict. */
-export function cardAction(error: boolean, p: Permission | undefined): CardAction {
+export function cardAction(error: boolean, p: Permission | undefined, commandLines: number = INBOX_COMMAND_LINES, measured?: number | null): CardAction {
   if (error) return { kind: 'open' };
   const k = riskKind(p);
   if (k === 'unknown') return { kind: 'checking' };
   if (k === 'question') return { kind: 'answer', label: p?.elicitation ? ND.form : ND.question };
   if (k === 'plan') return { kind: 'answer', label: ND.plan };
-  if (swipeApprovable(p)) return { kind: 'allow' };
+  if (p && swipeApprovable(p)) {
+    const command = requestDetail(p.input) ?? p.description ?? '';
+    // The card's own layout decides (word wrap, long paths, Dynamic Type); null = not measured yet = Review. Without a layout (a caller that has none) the character estimate is only a first guess.
+    const cut = measured === undefined ? commandClippedOnCard(command, INBOX_COMMAND_CHARS, commandLines) : commandCutByLayout(measured, commandLines);
+    if (command && cut) return { kind: 'review' };
+    return { kind: 'allow' };
+  }
   return { kind: 'review' };
 }
 
@@ -91,43 +115,67 @@ export function cardAction(error: boolean, p: Permission | undefined): CardActio
  * row. Low and medium risk: Deny and Allow here (Allow waits on Undo, or a sheet with the whole command). Serious and held:
  * Review, which opens the chat's serious sheet. Questions and plans: Answer. Offline: everything off, saying why.
  */
-function NeedsCard({ r, p, online, onAllow, onDeny, onDenyNote, onReview }: { r: NeedsYouRow; p: Permission | undefined; online: boolean; onAllow: () => void; onDeny: () => void; onDenyNote: () => void; onReview: () => void }) {
+function NeedsCard({ r, p, online, commandLines, tight, onAllow, onDeny, onDenyNote, onReview }: { r: NeedsYouRow; p: Permission | undefined; online: boolean; commandLines: number; tight: boolean; onAllow: () => void; onDeny: () => void; onDenyNote: () => void; onReview: (cut: boolean) => void }) {
   const { c } = useTheme();
   const id = r.session.id;
   const error = r.item.kind === 'error';
-  const action = cardAction(error, p);
-  const risk = error ? null : riskKind(p);
-  const title = r.session.title || GLOSSARY.newChat;
   const command = p ? requestDetail(p.input) ?? p.description : undefined;
+  // How many lines the whole command needs at this card's real width and text size, read from a hidden copy of the same text.
+  const [needed, setNeeded] = useState<number | null>(null);
+  useEffect(() => { setNeeded(null); }, [command, id]);
+  const action = cardAction(error, p, commandLines, command && !error ? needed : undefined);
+  const cut = !!command && commandCutByLayout(needed, commandLines);
+  const risk = error ? null : riskKind(p);
+  const title = r.why === 'checks' ? PHONE_WEB.copy.needs.checks : r.why === 'send' ? PHONE_WEB.copy.needs.sendFailed : (r.session.title || GLOSSARY.newChat);
   const what = error ? (r.item.summary ?? PHONE_WORDS.state.failed) : action.kind === 'answer' ? action.label : (p?.title ?? r.item.summary ?? A.waiting);
   const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
   const open = () => go({ name: 'chat', id });
   const chip = error ? 'serious' as const : risk === 'high' ? 'serious' as const : risk === 'medium' ? 'caution' as const : risk === 'low' ? 'safe' as const : null;
+  // IDX-1256: the same 3 pt risk stripe as the card in the chat, so a request looks the same wherever it is answered.
+  const stripe = chip === 'serious' ? c.danger : chip === 'caution' ? c.attn : chip === 'safe' ? c.ok : c.link;
+  // IDX-1256 round 2: a compact LIST card (the full one is in the chat). Title and age; the command in a well, two lines at most
+  // (a longer one is cut, so the card offers Review, never one-tap Allow); then the answers on the same row as the risk words and project.
+  // Allow is the only filled button in the list; Deny is quiet.
+  const riskWord = chip ? PHONE_WORDS.risk[chip] : null;
+  // Large Dynamic Type: the title gets two lines and the age goes under it; the facts take their own line above the answers.
+  const big = useWindowDimensions().fontScale >= STACK_SCALE;
+  const riskInk = chip === 'serious' ? c['danger-text'] : chip === 'caution' ? c['attn-text'] : c['muted-foreground'];
   return (
     <View style={[st.card, { backgroundColor: c.raised, borderColor: c.separator }]} testID={`needs-${id}`}>
-      <Press label={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} hitSlop={0} style={st.cardTop}>
-        <View style={st.meta}>
-          <CliMark kind={r.session.kind} />
-          <T style={[TYPE.footnote, TYPE.num, s.shrink, s.grow, { color: c['muted-foreground'] }]} numberOfLines={1}>{`${project} · ${ago(r.item.since)}`}</T>
-          {chip ? <RiskChip level={chip} text={PHONE_WORDS.risk[chip]} testID={`risk-${id}`} /> : null}
+      <View style={[st.stripe, { backgroundColor: stripe }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+      <Press label={`${riskWord ? `${riskWord}. ` : ''}${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} hitSlop={0} style={st.cardTop}>
+        <View style={[st.titleRow, big ? st.stack : null]}>
+          <T style={[TYPE.headline, s.shrink, s.grow, { color: c['foreground-strong'] }]} numberOfLines={big ? 2 : 1} cutOk>{title}</T>
+          <T style={[TYPE.footnote, TYPE.num, { color: c['subtle-foreground'] }]}>{ago(r.item.since)}</T>
         </View>
-        <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
         {command && !error ? (
-          <T style={[TYPE.code, { color: c['muted-foreground'] }]} numberOfLines={1} testID={`needs-command-${id}`}>{command}</T>
+          <View>
+            <T style={[TYPE.code, st.well, { color: c['well-foreground'], backgroundColor: c.well }]} numberOfLines={commandLines} cutOk testID={`needs-command-${id}`}>{command}</T>
+            <T style={[TYPE.code, st.well, st.measure]} onTextLayout={(e) => setNeeded(e.nativeEvent.lines.length)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" testID={`needs-measure-${id}`}>{command}</T>
+          </View>
+        ) : risk === 'high' && !error && p?.risk?.reason ? (
+          <T style={[TYPE.subhead, { color: c['muted-foreground'] }]} numberOfLines={2} testID={`needs-why-${id}`}>{p.risk.reason}</T>
         ) : null}
       </Press>
-      <View style={[st.actions, { borderTopColor: c.separator }]}>
+      <View style={[st.actions, big ? st.actionsBig : null]}>
+        <View style={[st.facts, big ? st.factsBig : null]}>
+          {chip ? <View testID={`risk-${id}`} accessibilityLabel={riskWord ?? undefined}><T style={[TYPE.footnote, SEMIBOLD, { color: riskInk }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{riskWord}</T></View> : null}
+          <View style={st.project}>
+            <CliMark kind={r.session.kind} />
+            <T style={[TYPE.footnote, s.shrink, { color: c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{project}</T>
+          </View>
+        </View>
         {action.kind === 'allow' ? (
           <>
-            <Button variant="secondary" label={PHONE_WORDS.buttons.deny} accessibilityLabel={`${PHONE_WORDS.buttons.deny}: ${title}`} onPress={() => { denyHaptic(); onDeny(); }} onLongPress={onDenyNote} disabled={!online} testID={`deny-${id}`} style={st.hit} />
-            <Button variant="primary" label={PHONE_WORDS.buttons.allow} accessibilityLabel={`${PHONE_WORDS.buttons.allow}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.hit} />
+            <Button variant="ghost" label={PHONE_WORDS.buttons.deny} accessibilityLabel={`${PHONE_WORDS.buttons.deny}: ${title}`} onPress={() => { denyHaptic(); onDeny(); }} onLongPress={onDenyNote} disabled={!online} testID={`deny-${id}`} style={st.answer} />
+            <Button variant="primary" label={PHONE_WORDS.buttons.allow} accessibilityLabel={`${PHONE_WORDS.buttons.allow}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.answer} />
           </>
         ) : action.kind === 'review' ? (
-          <Button variant="primary" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={onReview} testID={`review-${id}`} style={st.hit} />
+          <Button variant="secondary" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={() => onReview(cut)} testID={`review-${id}`} style={st.answer} />
         ) : action.kind === 'answer' ? (
-          <Button variant="primary" label={ND.answer} onPress={open} testID={`answer-${id}`} style={st.hit} />
+          <Button variant="secondary" label={ND.answer} onPress={open} testID={`answer-${id}`} style={st.answer} />
         ) : action.kind === 'open' ? (
-          <Button variant="secondary" label={ND.open} onPress={open} testID={`open-${id}`} style={st.hit} />
+          <Button variant="secondary" label={ND.open} onPress={open} testID={`open-${id}`} style={st.answer} />
         ) : (
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID={`checking-${id}`}>{ND.checking}</T>
         )}
@@ -157,18 +205,33 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const online = state === 'online';
   const query = useApp((x) => x.inboxQuery);
   const chrome = useApp((x) => x.nativeChrome);
+  // A list card shows two command lines at most (IDX-1256 round 2); more is cut, and a cut command offers Review.
+  const { height: screenH, fontScale } = useWindowDimensions();
+  const short = screenH < 700;
+  const bigType = fontScale >= STACK_SCALE;
+  const commandLines = INBOX_LIST_COMMAND_LINES;
+  const hasResults = has(useApp((x) => x.compat), 'results.v1');
+  const facts = useNeedsFacts();
+  const load = useMemo(() => attentionLoad({ sessions, attention, projects, snoozes }, facts), [sessions, attention, projects, snoozes, facts]);
   const inbox = useMemo(() => {
-    const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now());
+    const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now(), undefined, facts);
     return { ...base, needsYou: narrowInbox(base.needsYou, query), running: narrowInbox(base.running, query), done: narrowInbox(base.done, query), putAway: narrowInbox(base.putAway, query) };
-  }, [sessions, attention, projects, snoozes, query]);
+  }, [sessions, attention, projects, snoozes, query, facts]);
   const [more, setMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [confirm, setConfirm] = useState<{ id: string; permissionId: string; command: string; title: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ id: string; permissionId: string; command: string; title: string; reason?: string } | null>(null);
   const [review, setReview] = useState<{ id: string; p: Permission } | null>(null);
   const [denyNote, setDenyNote] = useState<{ id: string; permissionId: string } | null>(null);
   const [denyText, setDenyText] = useState('');
   const armed = useArmedAction(PHONE_V2.undoMs);
   const ids = inbox.needsYou.map((r) => r.session.id).join(',');
+  // IDX-1256: a card that is answered (or a new one that arrives) moves the list in about 200 ms instead of jumping. Reduce Motion: no animation.
+  const reduce = useReduceMotion();
+  const seenIds = useRef(ids);
+  if (seenIds.current !== ids) {
+    seenIds.current = ids;
+    if (!reduce) LayoutAnimation.configureNext(LayoutAnimation.create(LIST_MS, LayoutAnimation.Types.easeOut, LayoutAnimation.Properties.opacity));
+  }
   useEffect(() => { if (conn && online && ids) void loadWaiting(conn, ids.split(',')); }, [conn, ids, online]);
   useEffect(() => {
     if (!conn) return;
@@ -194,6 +257,11 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     const ok = await laterFromInbox(conn, id);
     if (!ok) useApp.setState({ inboxNote: V.approveFailed });
   };
+  const archive = async (id: string) => {
+    if (!conn) return;
+    useApp.setState({ inboxNote: null });
+    try { upsertSession(await conn.call('session.archive', { id })); } catch { useApp.setState({ inboxNote: V.approveFailed }); }
+  };
   const refresh = async () => {
     if (!conn) return;
     setRefreshing(true);
@@ -213,7 +281,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   let body;
   if (!loaded) {
     body = state === 'offline'
-      ? <EmptyState title={I.offlineTitle} hint={I.offlineHint} actionLabel={PHONE_NATIVE.mac.retry} onAction={() => void refresh()} testID="inbox-offline" />
+      // The Mac card above already offers Try again: one next action on the screen, not two.
+      ? <EmptyState variant="compact" title={I.offlineTitle} hint={I.offlineHint} testID="inbox-offline" />
       : state === 'unpaired' ? null
         : <><SectionTitle plain title={A.needsYou} /><Skeleton testID="inbox-loading" rows={3} /></>;
   } else if (total === 0 && online) {
@@ -222,12 +291,15 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     body = (
       <>
         {note ? <T style={[TYPE.subhead, st.note, { color: c['danger-text'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
-        <View style={st.sectionHead}>
-          <SectionTitle plain title={inbox.needsYou.length > 0 ? I.needYou(inbox.needsYou.length) : A.needsYou} />
-          {lowBatch.length > 0 ? <Button variant="quiet" label={ALLOW_ALL_SAFE.copy.button(lowBatch.length)} onPress={() => { pendingAllows.pressAllowAll(lowBatch); }} testID={APPROVAL_TEST_IDS.allowAll} /> : null}
+        <View style={[st.sectionHead, bigType ? st.stack : null]}>
+          <View style={st.headTitle}>
+            {load.count > 0 ? <View style={[st.attnDot, { backgroundColor: c.attn }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}
+            <T style={[TYPE.title3, TYPE.num, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE} testID="needs-heading">{load.count > 0 ? I.needYou(load.count) : A.needsYou}</T>
+          </View>
+          {lowBatch.length > 0 ? <Button variant="quiet" label={ALLOW_ALL_SAFE.copy.button(lowBatch.length)} disabled={!online} onPress={() => { if (online) pendingAllows.pressAllowAll(lowBatch); }} testID={APPROVAL_TEST_IDS.allowAll} /> : null}
         </View>
         {inbox.needsYou.length === 0
-          ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
+          ? <T style={[TYPE.subhead, st.empty, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
           : (
             <View style={st.cards}>
               {inbox.needsYou.map((r) => {
@@ -235,13 +307,20 @@ export function InboxV2({ conn }: { conn?: Connection }) {
                 const press = () => {
                   if (!p || !swipeApprovable(p)) return;
                   if (riskKind(p) === 'low') pendingAllows.pressAllow(p.id, r.session.id);
-                  else setConfirm({ id: r.session.id, permissionId: p.id, command: (requestDetail(p.input) ?? p.description ?? p.title ?? p.tool), title: p.title ?? r.session.title ?? '' });
+                  else setConfirm({ id: r.session.id, permissionId: p.id, command: (requestDetail(p.input) ?? p.description ?? p.title ?? p.tool), title: p.title ?? r.session.title ?? '', ...(p.risk?.reason ? { reason: p.risk.reason } : {}) });
                 };
                 return (
                   <Swipe key={r.session.id} onLater={() => armed.arm(V.undoLater, () => void later(r.session.id))}>
-                    <NeedsCard r={r} p={p} online={online} onAllow={press} onDeny={() => { if (p) void deny(r.session.id, p.id); }}
+                    <NeedsCard r={r} p={p} online={online} commandLines={commandLines} tight={short} onAllow={press} onDeny={() => { if (p) void deny(r.session.id, p.id); }}
                       onDenyNote={() => { if (p) { setDenyText(''); setDenyNote({ id: r.session.id, permissionId: p.id }); } }}
-                      onReview={() => { if (p) setReview({ id: r.session.id, p }); }} />
+                      onReview={(cut) => {
+                        if (!p) return;
+                        if (cut && riskKind(p) !== 'high' && !p.held) {
+                          setConfirm({ id: r.session.id, permissionId: p.id, command: (requestDetail(p.input) ?? p.description ?? p.title ?? p.tool), title: p.title ?? r.session.title ?? '', ...(p.risk?.reason ? { reason: p.risk.reason } : {}) });
+                          return;
+                        }
+                        setReview({ id: r.session.id, p });
+                      }} />
                   </Swipe>
                 );
               })}
@@ -266,13 +345,18 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           <Group testID="inbox-done">
             {done.map((r, i) => {
               const word = statusWord(r.session.status);
-              return <DoneRow key={r.session.id} r={r} word={word} first={i === 0} projectName={projectName} />;
+              return (
+                <Swipe key={r.session.id} onLater={() => armed.arm(V.undoLater, () => void later(r.session.id))} onArchive={conn ? () => armed.arm(I.undoArchive, () => void archive(r.session.id)) : undefined}>
+                  <DoneRow r={r} word={word} first={i === 0} projectName={projectName} />
+                </Swipe>
+              );
             })}
           </Group>
         )}
         {inbox.doneMore > 0 && !more ? <View style={st.link}><Button variant="ghost" label={`${V.seeAll} ${inbox.done.length + inbox.doneMore}`} onPress={() => setMore(true)} testID="done-see-all" /></View> : null}
         <View style={[st.resultsLink, { backgroundColor: c.card }]}>
-          <Row variant="nav" first title={I.seeResults} onPress={() => go({ name: 'results' })} testID="open-results" />
+          <Row variant="nav" first title={I.seeResults} onPress={() => go({ name: 'results' })} disabled={!hasResults} testID="open-results" />
+          {hasResults ? null : <T style={[TYPE.footnote, st.note, { color: c['muted-foreground'] }]} testID="results-needs">{PHONE_COMPAT.copy.needsFeature(featureSince('results.v1'))}</T>}
         </View>
 
         {inbox.putAway.length > 0 ? (
@@ -312,12 +396,19 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         {online ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
         {body}
       </ScrollView>
-      <Sheet visible={!!confirm} hug onClose={() => setConfirm(null)} testID="inbox-confirm">
+      <Sheet visible={!!confirm} hug onClose={() => setConfirm(null)} testID="inbox-confirm"
+        footer={
+          <>
+            <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={!online} onPress={() => { const row = confirm; setConfirm(null); if (row) { denyHaptic(); void deny(row.id, row.permissionId); } }} testID="inbox-confirm-deny" />
+            <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} disabled={!online} onPress={() => { const row = confirm; setConfirm(null); if (row) { allowSentHaptic(); void allow(row.id, row.permissionId); } }} testID="inbox-confirm-send" />
+            <Button size="big" variant="quiet" label={APPROVAL_FLOW.copy.decideLater} onPress={() => setConfirm(null)} testID="inbox-confirm-later" />
+          </>
+        }>
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{V.confirmTitle}</T>
+        <RiskPill risk="medium" />
         {confirm?.title ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{confirm.title}</T> : null}
         <CommandWell text={confirm?.command ?? ''} full testID="inbox-confirm-command" />
-        <Button size="big" variant="secondary" label={V.confirmCancel} onPress={() => setConfirm(null)} testID="inbox-confirm-cancel" />
-        <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} onPress={() => { const row = confirm; setConfirm(null); if (row) { allowSentHaptic(); void allow(row.id, row.permissionId); } }} testID="inbox-confirm-send" />
+        {confirm?.reason ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]} testID="inbox-confirm-reason">{confirm.reason}</T> : null}
       </Sheet>
       {review && conn ? <Approval p={review.p} sessionId={review.id} conn={conn} openSheet="serious" sheet /> : null}
       <Sheet visible={!!denyNote} hug onClose={() => setDenyNote(null)} testID={APPROVAL_TEST_IDS.denyNote}>
@@ -338,19 +429,39 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: SPACE.lg },
-  list: { flexGrow: 1, paddingBottom: SPACE.xxl },
-  next: { marginTop: SPACE.xxl },
-  note: { marginHorizontal: SPACE.lg + SPACE.lg },
-  cards: { gap: SPACE.md, marginHorizontal: SPACE.lg },
-  card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE * 1.5, overflow: 'hidden' },
-  cardTop: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: SPACE.lg, paddingRight: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.sm, minHeight: HIT },
+  headTitle: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexShrink: 1 },
+  attnDot: { width: SPACE.sm + SPACE.xs / 2, height: SPACE.sm + SPACE.xs / 2, borderRadius: SPACE.sm },
+  list: { flexGrow: 1, paddingBottom: SPACE.xl },
+  next: { marginTop: SPACE.xl },
+  note: { marginHorizontal: SPACE.lg },
+  /** Under the Needs you heading, on its edge. */
+  empty: { marginHorizontal: SPACE.lg, marginBottom: SPACE.sm },
+  cards: { gap: SPACE.sm, marginHorizontal: SPACE.lg },
+  actionsTight: { paddingVertical: SPACE.xs },
+  card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
+  stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: HAIRLINE * 3 },
+  well: { borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm + SPACE.xs, paddingVertical: SPACE.xs + SPACE.xs / 2, overflow: 'hidden' },
+  /** An invisible copy of the command with no line limit, only to read how many lines it needs. */
+  measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
+  cardTop: { paddingLeft: SPACE.md + SPACE.xs, paddingRight: SPACE.md, paddingTop: SPACE.md, paddingBottom: SPACE.xs, gap: SPACE.sm },
+  titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: SPACE.sm },
+  stack: { flexDirection: 'column', alignItems: 'flex-start' },
+  actionsBig: { flexWrap: 'wrap', justifyContent: 'flex-end' },
+  factsBig: { flexBasis: '100%' },
+  facts: { flex: 1, minWidth: 0, gap: 0 },
+  project: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  cardTopTight: { paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
   meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   what: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs, marginTop: (TYPE.subhead.lineHeight! - SPACE.sm) / 2 },
   cmd: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: SPACE.sm, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.sm, borderTopWidth: HAIRLINE },
+  /** The answers fill the card's width (thumb reach): Deny left, Allow right, each at least 44 pt. */
+  actions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingLeft: SPACE.md + SPACE.xs, paddingRight: SPACE.md, paddingBottom: SPACE.md, paddingTop: SPACE.xs },
+  /** Compact answers at the right: 44 pt tall, sized to their word. */
+  answer: { minWidth: SPACE.xxl * 2, minHeight: HIT, paddingHorizontal: SPACE.lg },
   reveal: { position: 'absolute', left: 0, top: 0, bottom: 0, width: SWIPE_PX + SPACE.lg, justifyContent: 'center', paddingLeft: SPACE.lg, borderRadius: RADIUS.card },
+  revealEnd: { left: undefined, right: 0, paddingLeft: 0, paddingRight: SPACE.lg, alignItems: 'flex-end' },
   hit: { minWidth: HIT, minHeight: HIT },
   prChip: { alignSelf: 'flex-start', marginTop: SPACE.xs },
   link: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xs },

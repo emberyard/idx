@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ELICITATION } from '#config';
 import { makePermission } from '../test/fixtures';
@@ -83,28 +83,39 @@ describe('ticket 234: the elicitation card', () => {
   it('shows who asks and why, validates before sending, and Submit sends accept with the typed fields', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={formPerm()} active />);
     const card = screen.getByRole('group', { name: 'Request for input' });
-    expect(card).toHaveTextContent('github needs some information');
+    // ticket 1259: the plain title, with the server named (as sent) in the small line above it.
+    expect(card.querySelector('[data-headline]')).toHaveTextContent('Fill in a form');
+    expect(card.querySelector('[data-kicker]')).toHaveTextContent(/^github/);
+    expect(card).not.toHaveTextContent('tool server');
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('data-variant', 'primary');
     expect(card).toHaveTextContent('Open an issue');
-    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(answers(client.calls)).toEqual([]);
     expect(await screen.findAllByRole('alert')).not.toHaveLength(0);
     await user.type(screen.getByLabelText(/Repository/), 'emberyard/idx');
     await user.click(screen.getByRole('checkbox', { name: 'bug' }));
     await user.click(screen.getByRole('radio', { name: 'Green' }));
     await user.click(screen.getByRole('checkbox', { name: /Draft/ }));
-    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'allow', elicitation: { action: 'accept', content: { repo: 'emberyard/idx', count: 2, draft: true, color: '#0f0', labels: ['bug'] } } })]);
   });
-  it('Enter in a field submits a valid form; Decline and Cancel say so and send no content', async () => {
+  it('Enter in a field submits a valid form; Don\'t answer sends decline; Not now closes it without an answer', async () => {
     const small = formPerm({ elicitation: { serverName: 'x', message: 'Name?', mode: 'form', requestedSchema: { properties: { name: { type: 'string' } }, required: ['name'] } } });
     const a = renderWithIdx(<PermissionCard permission={small} active />);
     await a.user.type(screen.getByLabelText(/name/i), 'Rahul{Enter}');
     expect(answers(a.client.calls)[0]?.elicitation).toEqual({ action: 'accept', content: { name: 'Rahul' } });
     a.unmount();
     const b = renderWithIdx(<PermissionCard permission={small} active />);
-    await b.user.click(screen.getByRole('button', { name: 'Decline' }));
-    await b.user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(answers(b.client.calls).map((x) => [x.decision, x.elicitation])).toEqual([['deny', { action: 'decline' }], ['deny', { action: 'cancel' }]]);
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(screen.getByLabelText(/^name/i).closest('[data-elicitation-field]')?.textContent).not.toMatch(/Required/);
+    await b.user.click(screen.getByRole('button', { name: "Don't answer" }));
+    expect(answers(b.client.calls).map((x) => [x.decision, x.elicitation])).toEqual([['deny', { action: 'decline' }]]);
+    b.unmount();
+    const c = renderWithIdx(<PermissionCard permission={small} active />);
+    expect(screen.getByRole('button', { name: 'Not now' })).toHaveAttribute('data-variant', 'quiet');
+    await c.user.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(answers(c.client.calls).map((x) => [x.decision, x.elicitation])).toEqual([['deny', { action: 'cancel' }]]);
   });
   it('a password-looking field is masked and warned about; nothing is sent without a click', async () => {
     const { client } = renderWithIdx(<PermissionCard permission={formPerm()} active />);
@@ -124,6 +135,43 @@ describe('ticket 234: the elicitation card', () => {
     expect(answers(client.calls)).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Open in my browser' }));
     expect(answers(client.calls)[0]?.elicitation).toEqual({ action: 'accept' });
+  });
+  it('a date stores a day, a date-time stores a minute stamp, and a number stays a number', async () => {
+    const sch = {
+      type: 'object',
+      properties: {
+        day: { type: 'string', format: 'date', title: 'Day' },
+        when: { type: 'string', format: 'date-time', title: 'When' },
+        count: { type: 'integer', title: 'How many', minimum: 1, maximum: 9 },
+      },
+      required: ['day'],
+    };
+    const p = formPerm({ elicitation: { serverName: 'calendar', message: 'When should this run?', mode: 'form', requestedSchema: sch, propertyOrder: ['day', 'when', 'count'] } });
+    const { user, client } = renderWithIdx(<PermissionCard permission={p} active />);
+    const day = screen.getByRole('combobox', { name: 'Day' });
+    const when = screen.getByRole('combobox', { name: 'When' });
+    expect(day).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(screen.getByRole('textbox', { name: /How many/ })).toHaveAttribute('inputmode', 'decimal');
+    fireEvent.change(day, { target: { value: '2026-10-15' } });
+    fireEvent.change(when, { target: { value: '2026-10-15T09:30' } });
+    await user.type(screen.getByRole('textbox', { name: /How many/ }), '4');
+    await user.click(screen.getByRole('button', { name: 'Choose a date' }));
+    expect(screen.queryByRole('button', { name: 'In 1 hour' })).toBeNull();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: ELICITATION.copy.submit }));
+    expect(answers(client.calls)[0]?.elicitation.content).toEqual({ day: '2026-10-15', when: '2026-10-15T09:30', count: 4 });
+  });
+  it('Enter in a date field commits the day and does not submit; Submit sends it', async () => {
+    const sch = { type: 'object', properties: { day: { type: 'string', format: 'date', title: 'Day' } }, required: ['day'] };
+    const p = formPerm({ elicitation: { serverName: 'calendar', message: 'Which day?', mode: 'form', requestedSchema: sch } });
+    const { user, client } = renderWithIdx(<PermissionCard permission={p} active />);
+    const day = screen.getByRole('combobox', { name: 'Day' });
+    fireEvent.change(day, { target: { value: '2026-10-15' } });
+    day.focus();
+    await user.keyboard('{Enter}');
+    expect(answers(client.calls)).toEqual([]);
+    await user.click(screen.getByRole('button', { name: ELICITATION.copy.submit }));
+    expect(answers(client.calls)[0]?.elicitation.content).toEqual({ day: '2026-10-15' });
   });
   it('URL mode with a non-web address offers no open button', () => {
     const p = makePermission({ id: 'u2', sessionId: 's1', tool: ELICITATION.tool, input: {}, elicitation: { serverName: 'x', message: 'm', mode: 'url', url: 'javascript:alert(1)' } });

@@ -19,6 +19,20 @@ export interface JudgeContext {
   resolvePath?: ((p: string) => string) | undefined;
 }
 
+/** What `judgeHome` carries over the wire: a marker, never the Mac's home path (it holds the user name). */
+export const JUDGE_HOME_MARKER = '~';
+const STAND_IN_HOME = '/home/user';
+/** The folder a request is judged in, with the home folder written as `~`. A folder outside home stays as it is. */
+export function judgeCwdForWire(cwd: string, home: string): string {
+  if (cwd === home) return JUDGE_HOME_MARKER;
+  return home && cwd.startsWith(home.endsWith('/') ? home : home + '/') ? JUDGE_HOME_MARKER + cwd.slice(home.length) : cwd;
+}
+/** The context a card judges with, from what arrived over the wire. A `~` home becomes a stand-in folder so zones still work. */
+export function judgeContextFromWire(cwd: string, home: string): JudgeContext {
+  if (home !== JUDGE_HOME_MARKER) return { cwd, home };
+  return { cwd: cwd === JUDGE_HOME_MARKER ? STAND_IN_HOME : cwd.startsWith('~/') ? STAND_IN_HOME + cwd.slice(1) : cwd, home: STAND_IN_HOME };
+}
+
 const RANK: Record<ApprovalLevel, number> = { safe: 0, caution: 1, serious: 2 };
 const j = (level: ApprovalLevel, ruleId: string, reason: string): Judgement => ({ level, ruleId, reason });
 const worst = (a: Judgement, b: Judgement): Judgement => (a.ruleId === 'bash.noop' || RANK[b.level] > RANK[a.level] ? b : a);
@@ -158,6 +172,25 @@ function positionals(words: string[], valueFlags: readonly string[]): string[] {
   return out;
 }
 
+const secretVar = new RegExp(APPROVALS.secretVar);
+/** A word that names a secret file by its name alone (`secrets.json`, `id_ed25519`, `.env`), wherever it sits. */
+const secretName = (w: string): boolean => { const base = w.replace(/\/+$/, '').split('/').pop() ?? ''; return credFile.test(base) && !credOk.test(base); };
+/**
+ * IDX-1212: a step that prints a secret into the chat (the transcript leaves this Mac with the agent's next message): a token printer
+ * (`gh auth token`), `printenv` with no name or a secret's name, or `echo`/`printf` of a variable named like a secret.
+ */
+function printsSecret(cmd: string, words: string[]): Judgement | null {
+  const line = [cmd, ...words.slice(1)].join(' ');
+  if (APPROVALS.secretPrinters.some((p) => line === p || line.startsWith(`${p} `))) return j('serious', 'secret.print', APPROVALS.copy.printsSecret);
+  if (cmd === 'printenv') {
+    const names = words.slice(1).filter((w) => !isFlag(w));
+    if (names.length === 0) return j('serious', 'secret.print', APPROVALS.copy.printsEnv);
+    if (names.some((n) => secretVar.test(`$${n}`))) return j('serious', 'secret.print', APPROVALS.copy.printsSecret);
+  }
+  if ((cmd === 'echo' || cmd === 'printf') && words.slice(1).some((w) => secretVar.test(w))) return j('serious', 'secret.print', APPROVALS.copy.printsSecret);
+  return null;
+}
+
 /** IDX-739: one simple command of a line, judged on its own (the Bypass held list reads each step, not only the worst). */
 export function judgeSegment(seg: Segment, ctx: JudgeContext): Judgement { return segment(seg, ctx); }
 
@@ -170,9 +203,12 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   }
   let out = j('safe', 'bash.noop', 'Nothing to run');
   for (const r of seg.redirects) if (r !== '/dev/null' && !r.startsWith('&')) out = worst(out, writePath(r, ctx));
-  if (words.length === 0) return out;
+  // IDX-1212: a bare `env` prints every variable, keys and tokens included, into the chat.
+  if (words.length === 0) return seg.words.some((w) => w === 'env') ? worst(out, j('serious', 'secret.print', APPROVALS.copy.printsEnv)) : out;
   const cmd = words[0]!.split('/').pop()!;
   const sub = words[1] ?? '';
+  const exposed = printsSecret(cmd, words);
+  if (exposed) return worst(out, exposed);
   // IDX-857: `<tool> --help` / `--version` only prints (any redirect above was already judged).
   if (isHelpOnly(words)) return worst(out, j('safe', 'help.flag', `${cmd}: only prints help or the version`));
   // IDX-863: setting a shell variable is not a path read (`export PATH="$HOME/bin:$PATH"`).
@@ -202,6 +238,9 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
     if (gsub === 'push') return worst(out, hasFlag(words, '--force', '-f', '--force-with-lease', '--mirror', '--delete') || words.some((w) => w.startsWith('+') || w.startsWith('--force'))
       ? j('serious', 'force-push', 'Force-push can overwrite shared history') : j('caution', 'git.push', 'Sends commits to a remote'));
     if (gsub === 'reset' && words.includes('--hard')) return worst(out, j('caution', 'git.destructive', 'Throws away uncommitted work'));
+    // ticket 1259: rewriting commits that may already be shared asks first.
+    if (gsub === 'filter-branch' || gsub === 'filter-repo') return worst(out, j('serious', 'git.filter', APPROVALS.copy.rewritesAllHistory));
+    if (gsub === 'rebase' || (gsub === 'commit' && words.includes('--amend'))) return worst(out, j('caution', 'git.rewrite', APPROVALS.copy.rewritesHistory));
     if (gsub === 'clean') return worst(out, j('caution', 'git.destructive', 'Deletes untracked files'));
     if (gsub === 'config' && words.includes('--global')) return worst(out, j('caution', 'git.config', 'Changes your global git settings'));
     if (gsub === 'submodule' && words.slice(words.indexOf('submodule') + 1).every((w) => ['status', 'summary'].includes(w) || isFlag(w))) return worst(out, j('safe', 'git.local', 'git submodule status'));
@@ -211,6 +250,7 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   }
   if (cmd === 'rm' || cmd === 'rmdir' || cmd === 'unlink' || cmd === 'trash') {
     const recursive = hasFlag(words, '-r', '-R', '--recursive');
+    const forced = hasFlag(words, '-f', '--force');
     let r = j('safe', 'delete.project', 'Deletes inside the project');
     const targets = pathArgs(words);
     if (targets.length === 0) return worst(out, j('caution', 'bash.unknown', 'rm without a target'));
@@ -223,10 +263,12 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
         const root = normalize(t.startsWith('/') ? t : `${ctx.base ?? ctx.cwd}/${t}`) === ctx.cwd;
         each = root || t === '.' || t === '..' ? j('serious', 'delete.outside', 'Deletes the whole project folder')
           : recursive && !(APPROVALS.disposableDirs as readonly string[]).includes(base) ? j('caution', 'delete.recursive-project', `Recursive delete: ${t}`)
-          : wild && recursive ? j('caution', 'delete.recursive-project', `Recursive delete: ${t}`) : j('safe', 'delete.project', 'Inside the project');
+          : recursive ? j('caution', 'delete.recursive-project', `Recursive delete: ${t}`) : j('caution', 'delete.project', `Deletes ${t}`);
       } else each = writePath(t, ctx, true);
       r = worst(r, each);
     }
+    // A recursive or forced delete is never Low, whatever folder it names (a build folder included): the card asks for a review.
+    if ((recursive || forced) && cmd !== 'unlink') r = worst(r, j('caution', 'delete.recursive-project', `${recursive ? 'Recursive' : 'Forced'} delete: ${targets.join(' ')}`));
     return worst(out, r);
   }
   if (['mkdir', 'touch', 'cp', 'mv', 'ln', 'tee', 'install', 'chmod', 'chown', 'truncate', 'rsync', 'ditto'].includes(cmd) || (cmd === 'sed' && hasFlag(words, '-i')) || (cmd === 'perl' && hasFlag(words, '-i'))) {
@@ -251,34 +293,53 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
     let r = j('safe', 'read.safe', 'Only reads');
     // IDX-660: `test -s ~/.cache/huggingface/token` only asks whether the file is there; it never reads the secret.
     if ((APPROVALS.existenceOnlyCommands as readonly string[]).includes(cmd)) return worst(out, r);
-    for (const t of pathArgs(words)) if (t.includes('/') || t.startsWith('.') || t.startsWith('~')) r = worst(r, readPath(t, ctx));
+    for (const t of pathArgs(words)) if (t.includes('/') || t.startsWith('.') || t.startsWith('~') || secretName(t)) r = worst(r, readPath(t, ctx));
     return worst(out, r);
   }
   if (cmd === 'sed' || cmd === 'awk' || cmd === 'cut') {
     let r = j('safe', 'read.safe', 'Only reads');
-    for (const t of pathArgs(words)) if (t.includes('/')) r = worst(r, readPath(t, ctx));
+    for (const t of pathArgs(words)) if (t.includes('/') || secretName(t)) r = worst(r, readPath(t, ctx));
     return worst(out, r);
   }
   if (cmd === 'find') {
-    if (words.some((w) => ['-delete', '-exec', '-execdir', '-ok'].includes(w))) return worst(out, j('caution', 'bash.unknown', 'find that deletes or runs commands'));
+    // ticket 1259: `find -delete` (or `-exec rm`) deletes everything it finds: High, like a recursive delete. Running another command stays Medium.
+    const execd = words.findIndex((w) => ['-exec', '-execdir', '-ok', '-okdir'].includes(w));
+    if (words.includes('-delete') || (execd >= 0 && (APPROVALS.deleteCommands as readonly string[]).includes((words[execd + 1] ?? '').split('/').pop() ?? ''))) return worst(out, j('serious', 'delete.find', APPROVALS.copy.findDeletes));
+    if (execd >= 0) return worst(out, j('caution', 'bash.unknown', 'find that runs a command on each file'));
     let r = j('safe', 'read.safe', 'Only reads');
     for (const t of pathArgs(words).filter((w) => w.includes('/') || w === '.')) r = worst(r, readPath(t, ctx));
     return worst(out, r);
   }
-  if (cmd === 'xargs') return worst(out, j('caution', 'bash.unknown', 'xargs runs other commands'));
+  if (cmd === 'xargs') {
+    const inner = words.slice(1).find((w) => !isFlag(w) && !/^\d+$/.test(w))?.split('/').pop() ?? '';
+    return worst(out, (APPROVALS.deleteCommands as readonly string[]).includes(inner) ? j('serious', 'delete.xargs', APPROVALS.copy.xargsDeletes) : j('caution', 'bash.unknown', 'xargs runs other commands'));
+  }
   if ((APPROVALS.devRunners as readonly string[]).includes(cmd)) {
-    const subc = words.slice(1).find((w) => !isFlag(w)) ?? '';
+    // ticket 1259: `pnpm --filter web test`, `pnpm --dir apps/x exec vitest`: a packager's value flags are not its subcommand.
+    const packager = PACKAGERS.includes(cmd);
+    const pos = packager ? positionals(words, APPROVALS.packagerValueFlags) : words.slice(1).filter((w) => !isFlag(w));
+    const subc = pos[0] ?? '';
+    // `yarn npm publish`, `pnpm -r publish`: a publish anywhere in a packager's words publishes.
+    if (packager && pos.includes('publish')) return worst(out, j('serious', 'publish', 'Publishes a package'));
+    if (packager && subc === 'exec') {
+      const tool = (pos[1] ?? '').split('/').pop() ?? '';
+      return worst(out, (APPROVALS.devRunners as readonly string[]).includes(tool) || (APPROVALS.devSubcommands as readonly string[]).includes(tool)
+        ? j('safe', 'dev.run', `Runs ${tool}`) : j('caution', 'bash.script', `${cmd} exec runs ${tool || 'a program'}`));
+    }
     if (['npm', 'pnpm', 'yarn', 'bun'].includes(cmd) && (APPROVALS.installSubcommands as readonly string[]).includes(subc)) {
       return worst(out, words.includes('-g') || words.includes('--global') || words.includes('global')
-        ? j('caution', 'pkg.global', 'Global install') : j('safe', 'pkg.install', 'Package install inside the project'));
+        ? j('caution', 'pkg.global', 'Global install') : j('caution', 'pkg.install', APPROVALS.copy.installs));
     }
     if (cmd === 'npx' || (cmd === 'pnpm' && subc === 'dlx') || (cmd === 'bun' && subc === 'x')) {
       const tool = (cmd === 'npx' ? words.slice(1) : words.slice(2)).find((w) => !isFlag(w)) ?? '';
       return worst(out, (APPROVALS.devRunners as readonly string[]).includes(tool) || (APPROVALS.devSubcommands as readonly string[]).includes(tool)
         ? j('safe', 'dev.run', `Runs ${tool}`) : j('caution', 'bash.script', `npx runs ${tool || 'a downloaded program'}`));
     }
-    if (['publish', 'login', 'logout', 'whoami', 'token', 'adduser', 'owner', 'access'].includes(subc)) return worst(out, subc === 'publish' ? j('serious', 'publish', 'Publishes a package') : j('caution', 'bash.unknown', `${cmd} ${subc}`));
+    if (['publish', 'login', 'logout', 'whoami', 'token', 'adduser', 'owner', 'access'].includes(subc)) return worst(out, subc === 'publish' ? j('serious', 'publish', 'Publishes a package')
+      // ticket 1259: a registry token or a package's owners and access are account changes: High. Signing out or asking who you are is Medium.
+      : ['token', 'owner', 'access', 'adduser', 'login'].includes(subc) ? j('serious', 'registry.account', APPROVALS.copy.registryAccount(cmd)) : j('caution', 'bash.unknown', `${cmd} ${subc}`));
     if (cmd === 'cargo' && subc === 'install') return worst(out, j('caution', 'pkg.global', 'cargo install is global'));
+    if (cmd === 'cargo' && (subc === 'add' || subc === 'update' || subc === 'fetch')) return worst(out, j('caution', 'pkg.install', APPROVALS.copy.installs));
     if (cmd === 'go' && ['install', 'get', 'mod', 'work', 'generate'].includes(subc)) return worst(out, j('safe', 'dev.run', `go ${subc}`));
     if (['pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier', 'ruff', 'black', 'mypy', 'tsx', 'turbo', 'nx', 'biome', 'oxlint', 'rustfmt', 'playwright', 'maestro', 'make', 'swift', 'xcodebuild', 'gradle', 'mvn'].includes(cmd)
       || (APPROVALS.devSubcommands as readonly string[]).includes(subc) || subc === '') return worst(out, j('safe', 'dev.run', `${cmd} ${subc}`.trim()));
@@ -291,6 +352,9 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   if (['node', 'python', 'python3', 'ruby', 'deno', 'perl'].includes(cmd) && words.length > 1 && words.slice(1).every((w) => (APPROVALS.versionFlags as readonly string[]).includes(w))) {
     return worst(out, j('safe', 'dev.run', `${cmd} version`));
   }
+  // ticket 1259: `python -m pytest`, `./gradlew test`: a test, lint or build tool run through its usual launcher.
+  if ((cmd === 'python' || cmd === 'python3') && words[1] === '-m' && (APPROVALS.pythonDevModules as readonly string[]).includes(words[2] ?? '')) return worst(out, j('safe', 'dev.run', `Runs ${words[2]}`));
+  if ((cmd === 'gradlew' || cmd === 'mvnw') && words.slice(1).filter((w) => !isFlag(w)).every((w) => (APPROVALS.buildTasks as readonly string[]).includes(w))) return worst(out, j('safe', 'dev.run', `${cmd} ${words.slice(1).join(' ')}`.trim()));
   if (cmd === 'node' || cmd === 'python' || cmd === 'python3' || cmd === 'bash' || cmd === 'sh' || cmd === 'zsh' || cmd === 'ruby' || cmd === 'deno' || cmd.startsWith('./') || words[0]!.startsWith('./')) {
     return worst(out, j('caution', 'bash.script', `Runs a program: ${words.slice(0, 2).join(' ')}`));
   }
@@ -330,6 +394,190 @@ export function judgeBash(command: string, ctx: JudgeContext): Judgement {
   if (segments.length === 0) return j('caution', 'bash.unknown', 'Empty command');
   if (substitution && out.level === 'safe') out = j('caution', 'bash.substitution', 'Contains a command substitution that can’t be read ahead');
   return out;
+}
+
+const DELETE_CMDS = ['rm', 'rmdir', 'unlink', 'trash'];
+const PACKAGERS = ['npm', 'pnpm', 'yarn', 'bun'];
+const PACKAGER_NOT_SCRIPT = ['install', 'i', 'add', 'ci', 'update', 'up', 'upgrade', 'remove', 'rm', 'uninstall', 'link', 'publish', 'dlx', 'x', 'exec'];
+const DELETE_LIST_CAP = 3;
+/** A script whose name says it ships, publishes or touches production is serious, whichever packager runs it. */
+const SHIPPING_SCRIPT = /deploy|publish|release|ship|prod/i;
+/** Files a plain `>` or `truncate` must not empty without a look: manifests, locks, env files, databases, project notes. */
+const PROTECTED_FILE = /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|tsconfig[^/]*\.json|\.env[^/]*|\.gitignore|CLAUDE\.md|[^/]+\.(sqlite3?|db))$/i;
+
+/**
+ * Commands that throw work away or move it out of the project and that the shell judge calls safe: discarding changes with checkout or
+ * restore, dropping a stash, deleting a branch, a clean target, a recursive permission change, a move out of the project, emptying a
+ * file. A step returns the lowest level that is honest: at least caution, so the 5 second Allow never arms on it.
+ */
+function discardsWork(command: string, ctx: JudgeContext): { level: ApprovalLevel; reason: string } | null {
+  let out: { level: ApprovalLevel; reason: string } | null = null;
+  const raise = (level: ApprovalLevel, reason: string): void => { if (!out || RANK[level] > RANK[out.level]) out = { level, reason }; };
+  for (const s of splitCommand(command).segments) {
+    const words = s.words;
+    const cmd = (words[0] ?? '').split('/').pop() ?? '';
+    const args = words.slice(1);
+    const positional = args.filter((w) => !w.startsWith('-'));
+    for (const t of s.redirects) if (PROTECTED_FILE.test(t)) raise('caution', `Overwrites ${t.split('/').pop()}`);
+    if (cmd === 'git') {
+      const sub = positional[0] ?? '';
+      const after = positional.slice(1);
+      if (sub === 'checkout' && (args.includes('--') || after.includes('.') || args.includes('-f') || args.includes('--force'))) raise('caution', 'Throws away uncommitted changes');
+      if (sub === 'restore' && !(args.includes('--staged') && !args.includes('--worktree'))) raise('caution', 'Throws away uncommitted changes');
+      if (sub === 'switch' && (args.includes('--discard-changes') || args.includes('-f') || args.includes('--force'))) raise('caution', 'Throws away uncommitted changes');
+      if (sub === 'stash' && (after[0] === 'drop' || after[0] === 'clear')) raise('caution', 'Deletes saved work');
+      if (sub === 'branch' && args.some((w) => w === '-D' || w === '-fd' || w === '-df' || (w === '--delete' || w === '-d') && (args.includes('-f') || args.includes('--force')))) raise('caution', 'Deletes a branch');
+      if (sub === 'reflog' && (after[0] === 'expire' || after[0] === 'delete')) raise('caution', 'Deletes git history safety nets');
+    }
+    if (cmd === 'make' && positional.some((w) => /^(dist)?clean$|^clobber$|^distclean$|^nuke$/.test(w))) raise('caution', 'Runs a clean target that deletes files');
+    if ((cmd === 'chmod' || cmd === 'chown') && args.some((w) => w === '-R' || w === '--recursive')) raise('caution', 'Changes permissions on a whole folder');
+    if (cmd === 'truncate') raise('caution', 'Empties a file');
+    if (cmd === 'mv' && positional.length >= 2) {
+      const dest = positional[positional.length - 1]!;
+      if (zoneOf(dest, ctx) !== 'project' && positional.slice(0, -1).some((src) => zoneOf(src, ctx) === 'project')) raise('caution', 'Moves files out of this project');
+    }
+  }
+  return out;
+}
+
+function recursiveDelete(command: string): boolean {
+  for (const s of splitCommand(command).segments) {
+    const cmd = (s.words[0] ?? '').split('/').pop() ?? '';
+    if (cmd !== 'rm') continue;
+    if (s.words.some((w) => w === '-r' || w === '-R' || w === '--recursive' || (/^-[a-zA-Z]+$/.test(w) && /[rR]/.test(w)))) return true;
+  }
+  return false;
+}
+
+/** Hard reset, clean, and a force push cannot be undone. The card never treats them as a plain Allow. */
+function irreversibleGit(command: string): boolean {
+  for (const s of splitCommand(command).segments) {
+    const words = s.words;
+    const cmd = (words[0] ?? '').split('/').pop() ?? '';
+    if (cmd !== 'git') continue;
+    if (words.includes('reset') && words.includes('--hard')) return true;
+    if (words.includes('clean')) return true;
+    if (words.includes('push') && words.some((w) => w === '--force' || w === '-f' || w === '--force-with-lease' || w === '--mirror' || w.startsWith('+') || w.startsWith('--force'))) return true;
+  }
+  return false;
+}
+
+function scriptName(command: string): string | null {
+  const { segments } = splitCommand(command);
+  if (segments.length !== 1) return null;
+  const words = segments[0]!.words;
+  const cmd = (words[0] ?? '').split('/').pop() ?? '';
+  if (!PACKAGERS.includes(cmd)) return null;
+  const rest = positionals(words, APPROVALS.packagerValueFlags);
+  if (rest[0] === 'run' || rest[0] === 'run-script') return rest[1] ?? null;
+  if (rest[0] && !PACKAGER_NOT_SCRIPT.includes(rest[0])) return rest[0];
+  return null;
+}
+
+function capDelete(paths: string[]): string {
+  if (paths.length === 1) return `Deletes ${paths[0]}`;
+  if (paths.length <= DELETE_LIST_CAP) return `Deletes ${paths.length} paths: ${paths.join(', ')}`;
+  return `Deletes ${paths.length} paths: ${paths.slice(0, DELETE_LIST_CAP).join(', ')} and ${paths.length - DELETE_LIST_CAP} more`;
+}
+
+export const worseLevel = (a: ApprovalLevel, b: ApprovalLevel): ApprovalLevel => (RANK[b] > RANK[a] ? b : a);
+
+/** Paths a delete step names, in order, flags left out. Shared by the desktop card and the phone card. */
+export function deleteTargets(command: string): string[] {
+  const out: string[] = [];
+  for (const s of splitCommand(command).segments) {
+    const cmd = (s.words[0] ?? '').split('/').pop() ?? '';
+    if (!DELETE_CMDS.includes(cmd)) continue;
+    for (const w of s.words.slice(1)) if (!w.startsWith('-')) out.push(w);
+  }
+  return out;
+}
+
+function packagerScript(command: string): boolean {
+  const { segments } = splitCommand(command);
+  if (segments.length === 0) return false;
+  return segments.every((s) => {
+    const cmd = (s.words[0] ?? '').split('/').pop() ?? '';
+    if (!PACKAGERS.includes(cmd)) return false;
+    const sub = positionals(s.words, APPROVALS.packagerValueFlags)[0] ?? '';
+    return sub !== '' && !PACKAGER_NOT_SCRIPT.includes(sub);
+  });
+}
+
+/**
+ * One risk and one sentence for a shell command, shared by the desktop card and the phone.
+ * This can only be stricter than `judgeBash`. A recursive delete, a hard reset, a clean, a force push,
+ * a deploy or publish script, and a command this judge does not know are serious.
+ * A delete of the project folder keeps the judge's sentence. A long delete lists three paths.
+ * A program line does not repeat the command.
+ */
+export function approvalForCommand(command: string, ctx: JudgeContext): { level: ApprovalLevel; reason: string } {
+  const judged = judgeBash(command, ctx);
+  let level = judged.level;
+  let reason = judged.reason;
+  const paths = deleteTargets(command);
+  if (paths.length > 0) {
+    const whole = paths.some((t) => t === '.' || t === '..');
+    reason = judged.ruleId === 'delete.outside' || whole ? judged.reason : capDelete(paths);
+    if (recursiveDelete(command)) level = 'serious';
+  }
+  const script = scriptName(command);
+  if (script && packagerScript(command) && paths.length === 0) {
+    if (SHIPPING_SCRIPT.test(script)) {
+      level = 'serious';
+      reason = `Runs the ${script} script from package.json`;
+    } else if (judged.level !== 'serious' && judged.ruleId !== 'bash.unknown') reason = 'Runs a script from package.json';
+  }
+  if (irreversibleGit(command)) level = 'serious';
+  if (judged.ruleId === 'bash.unknown') {
+    // ticket 1259: a command this app does not know asks first (Medium); it is High only when a High rule matches.
+    level = worseLevel(level, 'caution');
+    // A reason that is only words of the command ("pnpm @idx/renderer") says nothing; say plainly why it is High.
+    if (reason.startsWith('Unrecognised command:') || reason.split(' ').every((w) => command.includes(w))) reason = 'Runs a command this app has not classified';
+  }
+  if (judged.ruleId === 'bash.script') reason = 'Runs a program in this project';
+  const discards = discardsWork(command, ctx);
+  if (discards && RANK[discards.level] > RANK[worseLevel(judged.level, level)]) { level = discards.level; reason = discards.reason; }
+  return { level: worseLevel(judged.level, level), reason };
+}
+
+/**
+ * A reading that does not know the project folder. It may raise a recursive delete, a hard reset, a clean,
+ * a force push, a deploy or an unknown command. It does not invent a folder, so a relative delete is left to the host.
+ */
+function approvalWithoutPlace(command: string): { level: ApprovalLevel; reason: string } | null {
+  const paths = deleteTargets(command);
+  if (paths.length > 0 && !recursiveDelete(command)) return null;
+  if (paths.length > 0) {
+    const whole = paths.some((t) => t === '.' || t === '..');
+    return { level: 'serious', reason: whole ? 'Deletes the whole project folder' : capDelete(paths) };
+  }
+  const neutral = { cwd: '/', home: '/' };
+  if (irreversibleGit(command) || scriptName(command)) return approvalForCommand(command, neutral);
+  const judged = judgeBash(command, neutral);
+  if (judged.ruleId === 'bash.unknown') return approvalForCommand(command, neutral);
+  if (judged.ruleId === 'bash.script') return { level: judged.level, reason: 'Runs a program in this project' };
+  return { level: judged.level, reason: judged.reason };
+}
+
+/**
+ * The level a card shows. The host's own level is a floor: a derived reading may raise it, never lower it.
+ * No host level at all is caution, unless the command itself is serious. A held request is serious.
+ */
+export function combineApproval(
+  command: string | null,
+  host: { level?: ApprovalLevel | undefined; reason?: string | undefined } | null,
+  held: boolean,
+  ctx: JudgeContext | null,
+): { level: ApprovalLevel; reason: string | null } {
+  const derived = command ? (ctx ? approvalForCommand(command, ctx) : approvalWithoutPlace(command)) : null;
+  let level: ApprovalLevel = held ? 'serious' : host?.level ?? 'caution';
+  if (derived) level = worseLevel(level, derived.level);
+  const raised = !!derived && !!host?.level && RANK[derived.level] > RANK[host.level];
+  // A host sentence that only repeats the command ("Runs a program: node x.mjs") says nothing the code well does not; the derived one does.
+  const echoes = !!command && !!host?.reason && host.reason.includes(command.trim());
+  const reason = (raised || echoes ? derived?.reason ?? host?.reason : host?.reason ?? derived?.reason) ?? null;
+  return { level, reason };
 }
 
 // ---- Entry point ----

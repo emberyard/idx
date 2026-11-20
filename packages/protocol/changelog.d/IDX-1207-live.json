@@ -1,0 +1,8 @@
+{
+  "fixed": [
+    "Settings fits a short window: it no longer runs off the bottom edge below about 840 px of height."
+  ],
+  "behind": [
+    "Live checks follow tonight's sidebar, footer usage, Archive, request cards, step rows and Settings dialog."
+  ]
+}

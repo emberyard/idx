@@ -3,7 +3,7 @@ import { Check, ClipboardList, Copy, FileText, Folder, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { formatBytes } from '../lib/format';
-import { Button, IconButton } from '../ui';
+import { Button, IconButton, Tooltip } from '../ui';
 import { ImageChip } from '../chat/ImageChip';
 import { attachmentFromPath, type Attachment, type TextAttachment } from './attachments';
 import { plural } from '../lib/format';
@@ -72,7 +72,8 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
                 onRecovered={(r) => onReplace?.(a.id, attachmentFromPath(r.path, 'image', a.name, a.source))} />
             ) : (
               // ticket 346: a file or folder is a labelled chip: name, size and type; Enter shows it in Finder.
-              <button type="button" data-chip-main title={a.path} aria-label={`${a.name}${fileFacts(a) ? `, ${fileFacts(a)}` : ''}: ${PASTE_CHIP.revealFile(a.name)}`}
+              <Tooltip label={a.path} className="min-w-0 max-w-full">
+              <button type="button" data-chip-main aria-description={a.path} aria-label={`${a.name}${fileFacts(a) ? `, ${fileFacts(a)}` : ''}: ${PASTE_CHIP.revealFile(a.name)}`}
                 onClick={() => { void preload().revealInFinder(a.path).catch(() => {}); }}
                 className="flex h-control-sm min-w-0 items-center gap-1.5 rounded-lg pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {a.kind === 'dir'
@@ -81,6 +82,7 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
                 <span className="truncate">{a.name}{a.kind === 'dir' ? '/' : ''}</span>
                 {fileFacts(a) ? <span className="shrink-0 text-muted-foreground">{fileFacts(a)}</span> : null}
               </button>
+              </Tooltip>
             )}
             {a.kind === 'image' ? null : <IconButton label={`Remove ${a.name}`} size="xs" variant="quiet" onClick={() => { if (open === a.id) setOpen(null); onRemove(a.id); }}><X /></IconButton>}
           </li>

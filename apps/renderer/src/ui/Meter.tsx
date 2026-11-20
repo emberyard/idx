@@ -35,10 +35,12 @@ export interface MeterProps {
   testId?: string;
   /** `auto` paints ink, amber or red from the value. `neutral` stays ink at every value (a checklist, not a limit). */
   tone?: 'auto' | 'neutral';
+  /** ticket 1259: a bar's thickness. `sm` 4 px (rows, footers); `md` 8 px, the one figure of a popover or a page. */
+  size?: 'sm' | 'md';
 }
 /** ticket 1164 (K6, K7): contract props (`KIT.Meter.props`), typed against `MeterProps`. */
-export const METER_PROPS = ['testId', 'tone'] as const satisfies readonly (keyof MeterProps)[];
-export function Meter({ variant = 'bar', value, label, valueText, className, testId, tone = 'auto' }: MeterProps) {
+export const METER_PROPS = ['testId', 'tone', 'size'] as const satisfies readonly (keyof MeterProps)[];
+export function Meter({ variant = 'bar', value, label, valueText, className, testId, tone = 'auto', size = 'sm' }: MeterProps) {
   const state = tone === 'neutral' && value !== null && !Number.isNaN(value) ? 'neutral' : meterState(value);
   const v = value === null ? null : clamp(value);
   const aria = { role: 'meter', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': v ?? undefined, 'aria-valuetext': valueText ?? (v === null ? undefined : `${Math.round(v)}%`) } as const;
@@ -51,7 +53,7 @@ export function Meter({ variant = 'bar', value, label, valueText, className, tes
     );
   }
   return (
-    <div {...aria} data-kit="meter" data-variant="bar" data-state={state} data-testid={testId} className={cn('h-1 w-full overflow-hidden rounded-full bg-overlay-hover', className)}>
+    <div {...aria} data-kit="meter" data-variant="bar" data-state={state} data-testid={testId} data-size={size} className={cn(size === 'md' ? 'h-2' : 'h-1', 'w-full overflow-hidden rounded-full bg-overlay-hover', className)}>
       <div className={cn('h-full rounded-full', fill[state])} style={{ width: `${v ?? 0}%` }} />
     </div>
   );

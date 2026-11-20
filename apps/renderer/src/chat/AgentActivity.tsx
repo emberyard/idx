@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx, useIdxOr } from '../store/context';
-import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, StatusGlyph, useFold } from '../ui';
+import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, StatusGlyph, Tooltip, Truncate, useFold } from '../ui';
 import type { NoticePart, TaskPart, TimelineItem } from './timeline';
 import { Entry } from './WorkRow';
 import { useFoldDefault } from './detailLevel';
@@ -16,6 +16,7 @@ import { usePrefs } from '../theme/prefs';
 import { stripInlineMarkdown } from './inlineMarkdown';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { ReplyBody } from './LongReplyFoldView';
+import { replySummary } from './replySummary';
 
 type AgentItem = Extract<TimelineItem, { kind: 'agent' }>;
 
@@ -109,14 +110,17 @@ function HookGroup({ parts, id }: { parts: NoticePart[]; id: string }) {
 function RewindNotice({ part }: { part: NoticePart }) {
   const actions = useActions();
   const other = useIdx((s) => (part.linkSessionId ? s.sessions[part.linkSessionId] : undefined));
+  const from = other ? REWIND.copy.fromLine(other.title) : '';
+  const tip = part.linkLabel;
+  const fromButton = other ? (
+    <Button size="sm" variant="quiet" data-rewind-from aria-description={tip && tip !== from ? tip : undefined} onClick={() => void actions.openChat(other.projectId, other.id)}>{from}</Button>
+  ) : null;
   return (
     <div data-notice="rewind" role="separator" aria-label={part.title} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       <Rewind aria-hidden className="size-icon-sm shrink-0" />
-      <span className="min-w-0 truncate font-normal text-foreground" title={part.title}>{part.title}</span>
+      <Truncate text={part.title} className="font-normal text-foreground" />
       {part.detail ? <span className="shrink-0">· {part.detail}</span> : null}
-      {other ? (
-        <Button size="sm" variant="quiet" data-rewind-from title={part.linkLabel} onClick={() => void actions.openChat(other.projectId, other.id)}>{REWIND.copy.fromLine(other.title)}</Button>
-      ) : null}
+      {fromButton && tip ? <Tooltip label={tip}>{fromButton}</Tooltip> : fromButton}
     </div>
   );
 }
@@ -168,12 +172,8 @@ function taskDescription(messages: readonly { parts: readonly { type: string }[]
   for (const m of messages ?? []) for (const p of m.parts) if (p.type === 'task' && (p as TaskPart).taskId === taskId && (p as TaskPart).description) return (p as TaskPart).description.split('\n')[0]!.trim() || null;
   return null;
 }
-/** The folded row's one line: the reply's first sentence as plain words (markdown marks and list bullets off). */
-export function replySummary(text: string): string {
-  const first = text.split('\n').map((l) => l.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)/, '').trim()).find((l) => l !== '' && !/^(\x60{3}|~{3}|\|)/.test(l)) ?? '';
-  const plain = stripInlineMarkdown(first);
-  return /^(.+?[.!?])(\s|$)/.exec(plain)?.[1] ?? plain;
-}
+/** The folded row's one line (shared with the agent row). */
+export { replySummary };
 
 function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: NoticePart; group?: NoticePart[] | undefined; id?: string | undefined; repeat?: number | undefined; sessionId?: string | undefined }) {
   const detail = noticeDetail(part);
@@ -205,7 +205,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
         {/* ticket 926: the title never shrinks to a letter next to the summary ("I · All six …" was "Background task finished" squeezed). */}
         <span className={cn('truncate', part.kind === 'task_done' && !taskName ? 'shrink-0' : 'min-w-0')}>{taskName ? BACKGROUND_REPLY.title(taskName, part.tone === 'error') : noteOnly ? `Note: ${titleOf(part)}` : titleOf(part)}</span>
         {suffix ? <span className="shrink-0">· {suffix}</span> : null}
-        {part.kind === 'task_done' && detail && !open ? <span data-reply-summary title={reply ? undefined : detail} className="min-w-0 truncate opacity-80">· {reply ? replySummary(detail) : detail}</span> : null}
+        {part.kind === 'task_done' && detail && !open ? <Truncate data-reply-summary text={`· ${reply ? replySummary(detail) : detail}`} full={reply ? undefined : detail} className="opacity-80" /> : null}
       </Button>
       {open && problem ? <p data-hook-source className="mb-1 ml-6 text-xs text-muted-foreground">{QUIET_WORK.hookSource}</p> : null}
       {open && detail && reply ? (

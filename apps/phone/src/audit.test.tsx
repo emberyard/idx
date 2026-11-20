@@ -65,7 +65,7 @@ describe('Inbox search', () => {
 });
 
 describe('New chat never dead-ends', () => {
-  it('before the Mac answers it says so (not "no agent is set up"); with no projects it offers New project', () => {
+  it('before the Mac answers it says so (not "no agent is set up"); with no projects it still starts a chat', () => {
     useV2.setState({ on: true });
     reset({ conn: 'offline' });
     const { unmount } = render(<ConnContext.Provider value={conn}><NewChat projectId="" /></ConnContext.Provider>);
@@ -75,7 +75,9 @@ describe('New chat never dead-ends', () => {
     reset();
     setHome({ projects: [], sessions: [], attention: [], profiles: [] });
     render(<ConnContext.Provider value={conn}><NewChat projectId="" /></ConnContext.Provider>);
-    expect(screen.getByTestId('new-chat-no-projects').querySelector('a')!.getAttribute('href')).toBe('#/new-project');
+    expect(screen.getByTestId('new-chat-no-projects').textContent).toBe(W.newChatEmpty.noProjectsYet);
+    expect(screen.getByTestId('sheet-project')).toHaveValue('');
+    expect(screen.queryByRole('link', { name: /New project/ })).toBeNull();
   });
 });
 

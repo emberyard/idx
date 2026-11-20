@@ -1,9 +1,10 @@
-import { createElement, isValidElement, memo, useContext, useMemo, type ReactNode } from 'react';
+import { createElement, isValidElement, memo, useContext, useMemo, useRef, type ReactNode } from 'react';
+import { useWideBlockCentre } from './wideBlockCentre';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { preload } from '../host/preload';
 import { splitTarget } from '../files/openFile';
-import { FileLink, KnownPathsContext, useChatLinks, WebLink } from './ChatLinks';
+import { FileLink, KnownPathsContext, MESSAGE_LINK, useChatLinks, WebLink } from './ChatLinks';
 import { CodeBlock } from './CodeBlock';
 import { findLinksInText, wholeSpanPath, type LinkHit } from './linkDetect';
 import { linkTarget } from './links';
@@ -71,7 +72,7 @@ const components: Components = {
     if (t.kind === 'file') return <FileLink path={t.path}>{children}</FileLink>;
     if (t.kind === 'mail') {
       return (
-        <a href={t.url} className="rounded-sm text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick [box-decoration-break:clone] hover:text-foreground-strong hover:decoration-foreground active:bg-overlay-pressed focus-ring"
+        <a href={t.url} className={MESSAGE_LINK}
           onClick={(e) => { e.preventDefault(); void preload().openExternal(t.url); }}>
           {children}
         </a>
@@ -160,11 +161,13 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const links = useChatLinks();
   // Hooks stay above the plain-prose return: a token can flip a sentence into a path or a list.
   const known = useMemo(() => (links && !(plainProse(text) && !text.includes('/')) ? knownPaths(text) : []), [links, text]);
+  const root = useRef<HTMLDivElement>(null);
+  useWideBlockCentre(root, text);
   if (plainProse(text) && !text.includes('/')) {
     return <div className="prose-idx text-foreground"><p dir="auto" className="whitespace-pre-wrap">{text}</p></div>;
   }
   return (
-    <div className="prose-idx text-foreground">
+    <div ref={root} className="prose-idx text-foreground">
       <KnownPathsContext.Provider value={known}>
         <ReactMarkdown remarkPlugins={links ? WITH_PATHS : PLAIN} rehypePlugins={REHYPE} components={components} urlTransform={urlTransform}>{fixImagePaths(text)}</ReactMarkdown>
       </KnownPathsContext.Provider>

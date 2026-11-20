@@ -29,13 +29,15 @@ describe('ticket 565: no inline open-in-new-window button', () => {
     expect(bad).toEqual([]);
   });
 
-  it('the panel\'s Pop out is a row of the panel menu, which sits right after the tabs (before the spacer that pushes Maximize / Close right)', () => {
+  // IDX-1247 (#1124, DESIGN-V3 "Right panel"): the panel menu moved to the right end of the header (tabs, spacer, ⋯, Maximize, Close).
+  // What ticket 565 guards still holds: Pop out is only a row of that menu, never a header button.
+  it('the panel\'s Pop out is a row of the panel menu, which sits in the header after the tabs', () => {
     const panel = all.find((f) => f.p.endsWith('panel/RightPanel.tsx'))!.text;
     expect(panel).not.toMatch(/data-panel-pop-out/);
     expect(panel).toMatch(/id: 'pop-out', label: ACTION_COPY\.popOut/);
     const menuAt = panel.indexOf('<DropdownMenu label={PANEL_MENU.label}');
     expect(menuAt).toBeGreaterThan(panel.indexOf('<Tabs label="Panel"'));
-    expect(menuAt).toBeLessThan(panel.indexOf('<div className="flex-1" />'));
+    expect(menuAt).toBeLessThan(panel.indexOf('role="tabpanel"'));
   });
 
   it('RowActions takes no window-opening prop', () => {

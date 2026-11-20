@@ -1,11 +1,12 @@
 import { APPROVAL_FLOW, SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
+import { RISK_RULE } from '@idx/tokens';
+import { OctagonAlert, Shield, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { forwardRef, type HTMLAttributes, type ReactNode } from 'react';
 import { guardKeyboard } from '../chat/cardFocus';
 import { HoldAllow } from '../chat/HoldAllow';
-import { riskIcon } from '../chat/risk';
 import { cn } from '../lib/cn';
-import { Button, Card } from '../ui';
-import { type RiskTier, tierLevel } from './riskWord';
+import { Button, Card, Tooltip } from '../ui';
+import { type RiskTier } from './riskWord';
 
 /**
  * ticket 1166 (wave 5): the approval card's frame, taken out of `ApprovalCard` so the ship confirms (commit on a protected branch, push, open a
@@ -14,22 +15,20 @@ import { type RiskTier, tierLevel } from './riskWord';
  * `ApprovalCard` renders its own section through `CardFrame` and its chip through `RiskChipView`; nothing about how it looks or behaves changed.
  */
 
-/** ticket 1183: one chip fill for every tier; the tier shows in the icon and the word (amber while it waits, red for High), never in a tinted box. */
-const CHIP: Record<RiskTier, string> = {
-  low: 'text-muted-foreground',
-  medium: 'text-attn-text',
-  high: 'text-danger-text',
-};
+/** Icon named by the risk table (low shield, medium triangle, high octagon). */
+const RISK_ICON: Record<(typeof RISK_RULE)[RiskTier]['icon'], LucideIcon> = { shield: Shield, triangle: TriangleAlert, octagon: OctagonAlert };
 
-/** The risk chip: shape (icon) plus word, never colour alone. */
+/** The risk chip: shape (icon) plus word, never colour alone. Colour is the risk table. */
 export function RiskChipView({ tier, hint }: { tier: RiskTier; hint?: string | undefined }) {
-  const Icon = riskIcon(tierLevel(tier));
-  return (
-    <span data-testid="approval-risk" data-risk-chip={tier} {...(hint ? { title: hint } : {})}
-      className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm bg-overlay-hover px-1.5 type-caption font-medium tabular-nums', CHIP[tier])}>
+  const rule = RISK_RULE[tier];
+  const Icon = RISK_ICON[rule.icon];
+  const chip = (
+    <span data-testid="approval-risk" data-risk-chip={tier} data-risk-icon={rule.icon} {...(hint ? { 'aria-description': hint } : {})}
+      className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm bg-overlay-hover px-1.5 type-caption font-medium tabular-nums', rule.className)}>
       <Icon aria-hidden className="size-icon-sm" />{APPROVAL_FLOW.copy.risk[tier]}
     </span>
   );
+  return hint ? <Tooltip label={hint}>{chip}</Tooltip> : chip;
 }
 
 export interface CardFrameProps extends Omit<HTMLAttributes<HTMLElement>, 'className' | 'children'> {
@@ -43,24 +42,50 @@ export interface CardFrameProps extends Omit<HTMLAttributes<HTMLElement>, 'class
 }
 
 /**
- * The card (the kit's `Card`). Change 20: radius xl, card fill, one attn rail the width of the focus ring (the same rail on every tier; red stays in the High risk chip).
- * In dark the card's other edges stay transparent. `data-accent` stays as a data attribute for tests and scripts.
+ * ticket 1259 (design v3): the card is raised (popover fill, hairline) with a risk stripe on its left edge (`request-card`, colour from the risk table),
+ * so it cannot be mistaken for a chat message. The risk is said in words at the top (`RiskLabel`). `data-accent` stays for tests and scripts.
  */
 export const CardFrame = forwardRef<HTMLElement, CardFrameProps>(function CardFrame({ tier, variant = 'full', enter = false, className, children, ...rest }, ref) {
   return (
-    <Card ref={ref as never} role="group" tabIndex={-1} data-variant={variant} data-risk={tier} data-accent={tier === 'high' ? 'danger' : 'needs'} data-attn-edge="" {...rest}
-      className={cn('group/perm relative outline-none focus-ring', enter && 'animate-message-in', className)}>
+    <Card ref={ref as never} variant="raised" shape="transcript" role="group" tabIndex={-1} data-variant={variant} data-risk={tier} data-stripe={tier} data-accent={tier === 'high' ? 'danger' : 'needs'} {...rest}
+      className={cn('group/perm request-card relative pl-5 outline-none focus-ring', enter && 'animate-message-in', className)}>
       {children}
     </Card>
   );
 });
 
-/** Head of a card: the title (14/600) on the left, the risk chip on the right. The state word ("Needs you") is gone: the Inbox column and the transcript say it. */
-export function FrameHead({ tier, title, hint }: { tier: RiskTier; title: ReactNode; hint?: string | undefined }) {
+/** The risk in words at the top of a full card: the risk icon and "High risk" in the risk ink, on no chip. Never colour alone. */
+export function RiskLabel({ tier, hint }: { tier: RiskTier; hint?: string | undefined }) {
+  const rule = RISK_RULE[tier];
+  const Icon = RISK_ICON[rule.icon];
+  const label = (
+    <span data-testid="approval-risk" data-risk-chip={tier} data-risk-icon={rule.icon} data-risk-label {...(hint ? { 'aria-description': hint } : {})}
+      className={cn('inline-flex items-center gap-1.5 group-label', rule.className)}>
+      <Icon aria-hidden className="size-icon-sm shrink-0" />{APPROVAL_FLOW.copy.risk[tier]}
+    </span>
+  );
+  return hint ? <Tooltip label={hint}>{label}</Tooltip> : label;
+}
+
+/** The small line above a card's title: who asks, then the risk in words ("Claude · High risk"). */
+export function Kicker({ who, tier, hint }: { who?: ReactNode; tier: RiskTier; hint?: string | undefined }) {
   return (
-    <header className="flex min-h-5 items-start justify-between gap-3">
-      <h3 data-headline className="card-title approval-title min-w-0">{title}</h3>
-      <RiskChipView tier={tier} hint={hint} />
+    <span data-kicker className="inline-flex min-w-0 items-center gap-1.5 group-label">
+      {who ? <><span className="min-w-0 truncate text-muted-foreground">{who}</span><span aria-hidden className="text-muted-foreground">·</span></> : null}
+      <RiskLabel tier={tier} hint={hint} />
+    </span>
+  );
+}
+
+/** Head of a full card: the small line (who asks · risk), then one plain title (17/24 semibold) that says what is asked. */
+export function FrameHead({ tier, title, hint, aside, who }: { tier: RiskTier; title: ReactNode; hint?: string | undefined; /** Quiet text at the right of the risk line (the chat or the age). */ aside?: ReactNode; who?: ReactNode }) {
+  return (
+    <header className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <Kicker who={who} tier={tier} hint={hint} />
+        {aside ? <span className="min-w-0 truncate type-meta text-muted-foreground">{aside}</span> : null}
+      </div>
+      <h3 data-headline className="section-title min-w-0">{title}</h3>
     </header>
   );
 }
@@ -87,14 +112,14 @@ export function AnswerRow({ tier, state, allowLabel, notNowLabel = APPROVAL_FLOW
   const click = (e: { detail: number }) => guardKeyboard(armed, () => onAllow(e.detail === 0 ? 'key' : 'pointer'))(e);
   return (
     <div data-permission-actions data-testid="approval-actions" className="mt-3 flex w-full min-w-0 items-center justify-end gap-2">
-      <Button size="sm" variant="secondary" data-testid="approval-not-now" className={SLOT} disabled={disabled} onClick={onNotNow}>{notNowLabel}</Button>
+      <Button size="md" variant="secondary" data-testid="approval-not-now" className={SLOT} disabled={disabled} onClick={onNotNow}>{notNowLabel}</Button>
       {state === 'review' ? (
         <HoldAllow armed={armed} disabled={disabled ?? false} className={SLOT} onDone={onHoldDone} />
       ) : tier === 'high' && state === 'idle' ? (
-        <Button size="sm" variant="secondary" data-testid="approval-review" data-review disabled={disabled || allowDisabled} className={SLOT} onClick={click}>
+        <Button size="md" variant="primary" data-testid="approval-review" data-review disabled={disabled || allowDisabled} className={SLOT} onClick={click}>
           {SERIOUS_APPROVAL.copy.review}</Button>
       ) : (
-        <Button size="sm" data-testid="approval-allow" className={SLOT} disabled={disabled || allowDisabled} onClick={click}>{allowLabel}</Button>
+        <Button size="md" data-testid="approval-allow" className={SLOT} disabled={disabled || allowDisabled} onClick={click}>{allowLabel}</Button>
       )}
     </div>
   );

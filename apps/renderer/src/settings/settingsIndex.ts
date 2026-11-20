@@ -54,7 +54,7 @@ const NULL_IS_ON = new Set(['rowLine', 'showRowModel', 'chatHeaderLabels']);
 const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   chatWidth: CHAT_WIDTH.labels, detailLevel: DETAIL_LEVEL.labels, chatSurface: OPEN_MODE.labels, linkMode: OPEN_LINKS.labels, fileOpen: FILE_OPEN.labels,
   theme: THEME_LABELS, keepAwake: KEEP_AWAKE.copy.modeLabels, smartTitles: { off: SMART_TITLES.copy.off, local: SMART_TITLES.copy.local, gemini: SMART_TITLES.copy.gemini },
-  chatOrder: CHAT_LIST.copy.orderChoices, shortcutHintMode: { normal: 'Normal', relentless: 'Relentless' },
+  chatOrder: CHAT_LIST.copy.orderChoices, shortcutHintMode: { normal: 'Once', relentless: 'Every time' },
 };
 
 /** The current value of a key in words, or null while the host's settings have not arrived. */
@@ -94,7 +94,7 @@ const WORDS: Readonly<Record<string, string>> = {
   notifyAttention: 'notifications alerts approval banner', notifyFinished: 'notifications alerts done complete', notifySound: 'audio chime beep noise',
   keepAwake: 'sleep power caffeinate battery', editor: 'editor vscode cursor zed xcode', linkMode: 'browser safari chrome built-in urls',
   newChatCli: 'default cli agent claude gemini grok cursor antigravity kimi opencode deepseek',
-  rememberModeChoice: 'permission mode default bypass ask accept edits plan trust', approvalBypassHeld: 'bypass hold ask money secrets force push delete',
+  rememberModeChoice: 'permission mode default bypass run without asking ask accept edits plan trust', approvalBypassHeld: 'bypass run without asking hold ask money secrets force push delete',
   approvalTimeoutSec: 'timeout approvals away', approvalAwayMinutes: 'auto approve approvals away', approvalCautionWhenAway: 'auto approve approvals away',
   bypassNoticeEmail: 'report digest mail', agentsControlMacApps: 'automation osascript mac permissions', smartTitles: 'summary description tags topics gemini local model',
   rowLine: 'sidebar subtitle preview second line', recapOn: 'summary catch up idle', composerVim: 'vi modal editing composer', shellMode: 'bang shell terminal',
@@ -113,7 +113,7 @@ const PAGE_WORDS: Partial<Record<SettingsSection, string>> = {
   connections: 'jira integrations mcp tools',
   phone: 'mobile iphone remote pair',
   rules: 'memory instructions claude.md agents.md context lessons',
-  permissions: 'approvals bypass allow deny ask safety permission',
+  permissions: 'approvals bypass run without asking allow deny ask safety permission',
   data: 'storage backups disk delete uninstall privacy archive',
   labs: 'experiments beta features',
   diagnostics: 'health logs errors debug versions',

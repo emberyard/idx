@@ -10,7 +10,7 @@ const flat = (items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[]
 
 function setup(isDev = false) {
   const sent: MenuCommand[] = [];
-  const deps = { appName: 'IDX', isDev, send: (c: MenuCommand) => { sent.push(c); }, newWindow: vi.fn(), reopenClosedWindow: vi.fn(), toggleWindowLock: vi.fn(), reattach: vi.fn(), checkForUpdates: vi.fn(), selectAll: vi.fn(), openExternal: vi.fn() };
+  const deps = { appName: 'IDX', isDev, send: (c: MenuCommand) => { sent.push(c); }, newWindow: vi.fn(), reopenClosedWindow: vi.fn(), toggleWindowLock: vi.fn(), reattach: vi.fn(), checkForUpdates: vi.fn(), openExternal: vi.fn() };
   const items = flat(buildAppMenuTemplate(deps));
   const run = (accel: string): void => { (items.find((i) => i.accelerator === accel)?.click as (() => void) | undefined)?.(); };
   return { sent, deps, items, run };
@@ -22,19 +22,19 @@ describe('buildAppMenuTemplate', () => {
     for (const a of ['Cmd+N', 'Cmd+T', 'Cmd+O', 'Cmd+W', 'Cmd+,', 'Cmd+K', 'Cmd+B', 'Cmd+Shift+U', 'Cmd+Shift+V', 'Cmd+3']) run(a);
     expect(sent).toEqual(['new-chat', 'new-session', 'open-project', 'close-focused', 'settings', 'command-palette', 'toggle-sidebar', 'next-needs-you', 'paste-last-screenshot', 'select-project-3']);
   });
-  it('ticket 304: Edit › Select All (⌘A) is the app\'s own item, so a terminal can select its whole scrollback', () => {
-    const { deps, items, run } = setup();
-    expect(items.some((i) => i.role === 'selectAll')).toBe(false);
-    run('CmdOrCtrl+A');
-    expect(deps.selectAll).toHaveBeenCalledOnce();
-    expect(items.find((i) => i.label === 'Select All')?.accelerator).toBe('CmdOrCtrl+A');
+  it('IDX-1247: Edit › Select All (⌘A) is the native role, so a text box, a field and an editable block select their own text', () => {
+    const { items } = setup();
+    const all = items.filter((i) => i.role === 'selectAll' || i.label === 'Select All');
+    expect(all).toHaveLength(1);
+    expect(all[0]?.role).toBe('selectAll');
+    expect(all[0]?.click).toBeUndefined();
   });
   it('View ▸ Right Panel lists one shortcut per tab and the panel Pop out, and the top of View stays one submenu (ticket 530)', () => {
     const { sent, items, run, deps } = setup();
     const view = buildAppMenuTemplate(deps).find((m) => m.label === 'View');
     const sub = (view?.submenu as MenuItemConstructorOptions[]).find((i) => i.label === PANEL_MENU.viewMenu);
     const rows = sub?.submenu as MenuItemConstructorOptions[];
-    expect(rows.filter((i) => i.type !== 'separator').map((i) => i.label)).toEqual(['Files', 'Browser', 'Diff', 'Terminal', 'Details', 'Pop Out Panel']);
+    expect(rows.filter((i) => i.type !== 'separator').map((i) => i.label)).toEqual(['Files', 'Browser', 'Changes', 'Terminal', 'Opened', 'Pop Out Panel']);
     for (const accel of ['Ctrl+Cmd+1', 'Ctrl+Cmd+2', 'Ctrl+Cmd+3', 'Ctrl+Cmd+4', 'Ctrl+Cmd+5']) run(accel);
     (rows.find((i) => i.label === 'Pop Out Panel')?.click as () => void)();
     expect(sent).toEqual(['panel-files', 'panel-browser', 'panel-diff', 'panel-terminal', 'panel-details', 'panel-pop-out']);
@@ -69,7 +69,7 @@ describe('buildAppMenuTemplate', () => {
     run('Cmd+Shift+I');
     expect(sent).toEqual(['go-inbox']);
   });
-  it('Go › Projects ⌘0 sends go-projects (IDX-25, ⌘0 since IDX-66; ⌘⇧H stays a renderer key), second in the Go menu after Inbox (IDX-1163)', () => {
+  it('Go › Projects ⌘0 sends go-projects (IDX-25, ⌘0 since IDX-66; ⌘⇧H is the Inbox key), second in the Go menu after Inbox (IDX-1163)', () => {
     const { sent, items, run } = setup();
     run('Cmd+0');
     expect(sent).toEqual(['go-projects']);
@@ -135,7 +135,7 @@ describe('Project menu (ticket 639)', () => {
     const { deps, sent } = setup();
     const project = buildAppMenuTemplate(deps).find((m) => m.label === PROJECT_MENU.menuBar);
     const items = (project?.submenu as MenuItemConstructorOptions[]).filter((i) => i.type !== 'separator');
-    expect(items.map((i) => i.label)).toEqual(['New Chat in This Project', 'Open in New Window', 'Pin Project', 'Open Terminal Here', 'Archive of This Project', 'Close Project', 'Archive Project']);
+    expect(items.map((i) => i.label)).toEqual(['Open in New Window', 'Pin Project', 'Open Terminal Here', 'Archive of This Project', 'Close Project', 'Archive Project']);
     for (const i of items) (i.click as () => void)();
     expect(sent).toEqual(PROJECT_MENU.menuBarRows.map((r) => PROJECT_MENU.commands[r.id]));
   });
@@ -177,7 +177,7 @@ describe('update item follows the update state (IDX-226)', () => {
   });
   it('a ready update restarts from the menu; otherwise the item checks', () => {
     const installUpdate = vi.fn();
-    const deps = { appName: 'IDX', isDev: false, send: vi.fn(), newWindow: vi.fn(), reopenClosedWindow: vi.fn(), toggleWindowLock: vi.fn(), reattach: vi.fn(), checkForUpdates: vi.fn(), selectAll: vi.fn(), openExternal: vi.fn(), installUpdate };
+    const deps = { appName: 'IDX', isDev: false, send: vi.fn(), newWindow: vi.fn(), reopenClosedWindow: vi.fn(), toggleWindowLock: vi.fn(), reattach: vi.fn(), checkForUpdates: vi.fn(), openExternal: vi.fn(), installUpdate };
     const find = (update: Parameters<typeof updateMenuItem>[0]) => flat(buildAppMenuTemplate({ ...deps, ...(update ? { update } : {}) })).find((i) => /Update/.test(String(i.label)));
     (find({ phase: 'ready', version: '0.1.24' })?.click as () => void)();
     expect(installUpdate).toHaveBeenCalledOnce();

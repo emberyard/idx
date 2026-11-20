@@ -59,20 +59,20 @@ describe('Detail level in the transcript', () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
     expect(expanded(/^Worked/)).toBe('false');
     await user.click(screen.getByRole('button', { name: /^Worked/ }));
-    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit a.ts /r:false']);
+    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit /r/a.ts:false']);
   });
   it('Summary: thinking is out of the opened block; only the failed step is open', async () => {
     usePrefs.getState().update({ detailLevel: 'summary' });
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
     await user.click(screen.getByRole('button', { name: /^Worked/ }));
-    expect(screen.queryByRole('button', { name: /^Thinking/ })).toBeNull();
-    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit a.ts /r:false']);
+    expect(screen.queryByRole('button', { name: /^Thought/ })).toBeNull();
+    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit /r/a.ts:false']);
   });
   it('Everything: the block, thinking and every step are open', () => {
     usePrefs.getState().update({ detailLevel: 'everything' });
     renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
     expect(expanded(/^Worked/)).toBe('true');
-    expect(expanded(/^Thinking/)).toBe('true');
+    expect(expanded(/^Thought/)).toBe('true');
     expect(steps().every((s) => s.endsWith(':true'))).toBe(true);
   });
   it('a chat\'s own level beats the Settings default, and changing it resets that chat\'s own clicks, with Undo', async () => {
@@ -82,7 +82,7 @@ describe('Detail level in the transcript', () => {
     act(() => setChatDetailLevel('s1', 'everything'));
     expect(foldMemory.all('s1')).toEqual({});
     expect(foldMemory.level('s1')).toBe('everything');
-    expect(expanded(/^Thinking/)).toBe('true');
+    expect(expanded(/^Thought/)).toBe('true');
     expect(usePrefs.getState().detailLevel).toBe('normal'); // the Settings default is untouched
     expect(toasts.calls.at(-1)?.action).toBeDefined(); // one toast with Undo
     act(() => toasts.calls.at(-1)!.action!.onClick());
@@ -108,13 +108,13 @@ describe('Detail level in the transcript', () => {
     expect(foldIdsOf(items)).toEqual(['work-a1', 'work-a1:thinking:0', 't1', 't2', 't3']);
     act(() => setAllFolds('s1', items, true));
     expect(expanded(/^Worked/)).toBe('true');
-    expect(expanded(/^Thinking/)).toBe('true');
+    expect(expanded(/^Thought/)).toBe('true');
     expect(steps().every((s) => s.endsWith(':true'))).toBe(true);
     act(() => setAllFolds('s1', items, false));
     expect(expanded(/^Worked/)).toBe('false');
     act(() => setAllFolds('s1', items, true));
     expect(steps().every((s) => s.endsWith(':true'))).toBe(true);
     act(() => setAllFolds('s1', items, false));
-    expect(screen.queryByRole('button', { name: /Bash/ })).toBeNull(); // closed, even the failed one, by the user's own Collapse all
+    expect(screen.queryByRole('button', { name: /Ran/ })).toBeNull(); // closed, even the failed one, by the user's own Collapse all
   });
 });

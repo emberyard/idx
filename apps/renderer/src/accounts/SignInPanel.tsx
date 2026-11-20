@@ -3,7 +3,8 @@ import { useEffect, useRef } from 'react';
 import { preload } from '../host/preload';
 import type { Profile } from '../host/rpc';
 import { useClient } from '../store/context';
-import { TerminalView, useOptionalTerminalRegistry } from '../terminal';
+import { useOptionalTerminalRegistry } from '../terminal';
+import { TerminalView } from '../terminal/TerminalView';
 import { Button, TextLink, toast } from '../ui';
 import { checkNow, dismissSignIn, showTerminal, startSignIn, type SignInState } from './signin';
 
@@ -35,7 +36,7 @@ export function SignInPanel({ account, state, onDiagnose }: { account: Pick<Prof
   return (
     <div ref={root} data-testid="signin-panel" data-phase={state.phase} data-terminal-id={state.terminalId} className="ml-7 flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3">
       <p className="text-xs text-foreground">
-        {logout ? 'Signing out with the CLI\'s own sign-out. This window checks automatically when it finishes.' : claude ? ACCOUNTS.signIn.claudeInstruction : ACCOUNTS.signIn.geminiInstruction}
+        {logout ? 'Signing out with the agent\'s own sign-out. This window checks automatically when it finishes.' : claude ? ACCOUNTS.signIn.claudeInstruction : ACCOUNTS.signIn.geminiInstruction}
       </p>
       <p role="status" data-testid="signin-phase" className="text-xs font-medium text-foreground">
         {state.phase === 'signed-in' || state.phase === 'signed-out' || state.phase === 'failed' ? (state.message ?? PHASE_TEXT[state.phase]) : PHASE_TEXT[state.phase]}

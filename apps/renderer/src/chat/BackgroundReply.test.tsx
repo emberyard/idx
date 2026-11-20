@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { usePrefs } from '../theme/prefs';
+import { DEFAULT_PREFS, sanitizePrefs, usePrefs } from '../theme/prefs';
 import { renderWithIdx } from '../test/render';
 import { NoticeRow, replySummary } from './AgentActivity';
 import type { NoticePart } from './timeline';
@@ -30,6 +30,12 @@ describe('ticket 926: background task reply', () => {
     fireEvent.click(screen.getByRole('button', { name: /Background task finished/ }));
     expect(container.querySelector('[data-background-reply]')).not.toBeNull();
     usePrefs.getState().update({ openBackgroundReplies: true });
+  });
+
+  it('IDX-1247: by default a background reply starts folded to one line, so background work never fills the main thread', () => {
+    expect(DEFAULT_PREFS.openBackgroundReplies).toBe(false);
+    expect(sanitizePrefs({}).openBackgroundReplies).toBe(false);
+    expect(sanitizePrefs({ openBackgroundReplies: true }).openBackgroundReplies).toBe(true);
   });
 
   it('a short status line stays inline and folded (it is a log line, not a reply)', () => {

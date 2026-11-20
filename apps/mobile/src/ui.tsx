@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { clockDay, relTime } from '@idx/phone-core';
 import { Keyboard, Platform, StyleSheet, View, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
@@ -62,7 +63,7 @@ export function Bar({ title, subtitle, onBack, backLabel, action }: { title: str
           </Press>
         ) : <View style={s.barSide} />}
         <View style={s.barTitle}>
-          <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={2} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
+          <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk accessibilityRole="header" accessibilityLabel={title} maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
           {subtitle ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
         </View>
         <View style={s.barSide}>{action}</View>
@@ -144,22 +145,8 @@ export function statusWord(st: Session['status']): string | null {
   return st === 'working' ? A.working : st === 'needs_you' ? A.waiting : st === 'error' ? PHONE_WORDS.state.failed : null;
 }
 
-const SEC = 1000;
-const MIN = 60;
-const HOUR = 3600;
-const DAY = 86400;
-/** The web phone app's compact age (`45s`, `3m`, `2h`, `4d`). */
-export function ago(ms: number, now = Date.now()): string {
-  const x = Math.max(0, Math.round((now - ms) / SEC));
-  if (x < 10) return 'now';
-  if (x < MIN) return `${x}s`;
-  if (x < HOUR) return `${Math.round(x / MIN)}m`;
-  if (x < DAY) return `${Math.round(x / HOUR)}h`;
-  return `${Math.round(x / DAY)}d`;
-}
-
-/** A clock time for "last seen" and "lists from" lines. */
-export const clock = (ms: number): string => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+export const ago = relTime;
+export const clock = clockDay;
 
 /** One quiet capsule under a screen's bar while the socket is not up (never a modal; the screen keeps what it showed). */
 export function ConnectionLine() {
@@ -195,7 +182,8 @@ export const s = StyleSheet.create({
   barTitle: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0 },
   largeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs, gap: SPACE.sm, minHeight: HIT + SPACE.md },
   largeCompact: { minHeight: HIT, paddingTop: 0, borderBottomWidth: HAIRLINE },
-  section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg + SPACE.lg, letterSpacing: 0.4 },
+  /** IDX-1256: every section heading sits on the page edge (16 pt), the same line as the cards and the Needs you heading. */
+  section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg, letterSpacing: 0.4 },
   flush: { marginHorizontal: SPACE.xs, marginTop: SPACE.md, marginBottom: 0 },
   listTop: { paddingTop: SPACE.sm },
   group: { marginHorizontal: SPACE.lg, borderRadius: RADIUS.card, overflow: 'hidden' },

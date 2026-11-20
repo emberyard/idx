@@ -1,3 +1,4 @@
+import { GLOSSARY } from '#config';
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeProject } from '../test/fixtures';
@@ -11,11 +12,15 @@ describe('ProjectName mode badge (IDX-408)', () => {
     usePrefs.setState({ ...DEFAULT_PREFS, modeByProject: { p1: 'plan' } });
     renderWithIdx(<ProjectName project={project} />, { state: { projects: { p1: project } } });
     expect(screen.getByText('Alpha')).toBeTruthy();
-    expect(screen.getAllByText(/Plan only/).length).toBeGreaterThan(0);
+    // The word is the tooltip (ticket 1183): one glyph in the row, the mode name on hover and in the accessible name.
+    expect(document.querySelector('[data-mode-badge="mode"]')).toHaveAttribute('title', 'Plan only');
     usePrefs.setState({ ...DEFAULT_PREFS, modeByProject: { p1: 'bypass' }, bypassConfirmed: { p1: true } });
     renderWithIdx(<ProjectName project={project} />, { state: { projects: { p1: project } } });
-    // ticket 1171: a project that starts chats in Bypass says so, in red (it was composer-only, ticket 755).
-    expect(document.querySelector('[data-mode-badge="danger"]')).toHaveAttribute('title', 'Bypass');
+    // the bypass colour rule: a project that starts chats in Bypass says so in sidebar ink, never red.
+    const badge = document.querySelector('[data-mode-badge="mode"]');
+    expect(badge).toHaveAttribute('title', GLOSSARY.bypass); // IDX-1216 (#1104): one word for Bypass
+    expect(badge).toHaveAttribute('data-mode', 'bypass');
+    expect(badge?.className ?? '').not.toMatch(/danger/);
     usePrefs.setState({ ...DEFAULT_PREFS });
   });
 });

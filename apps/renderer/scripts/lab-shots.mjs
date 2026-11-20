@@ -38,11 +38,13 @@ await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
 mkdirSync(out, { recursive: true });
 
 const index = await fetch(`http://127.0.0.1:${port}/index.json`).then((r) => r.json());
-const stories = Object.values(index.entries).filter((e) => e.type === 'story');
+const only = process.env.LAB_SHOTS_ONLY ?? '';
+const stories = Object.values(index.entries).filter((e) => e.type === 'story' && (only === '' || String(e.id).includes(only)));
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 
 let n = 0;
+try {
 for (const story of stories) {
   for (const theme of ['dark', 'light']) {
     const id = story.id;
@@ -57,28 +59,104 @@ for (const story of stories) {
     }
     const force = await page.$('[data-force]');
     const mode = force ? await force.getAttribute('data-force') : null;
-    if (mode === 'hover') {
-      const target = await page.$('[data-force] button, [data-force] input, [data-force] textarea, [data-force] label');
-      if (target) await target.hover();
+    if (mode === 'hover' || mode === 'focus-visible') {
+      // A portaled dialog marks the page, and the lab iframe also has zero-size buttons. Use the first control that is actually on screen.
+      const target = await page.evaluateHandle(() => {
+        const list = document.querySelectorAll('[data-force] button, [data-force] input, [data-force] textarea, [data-force] label, [data-force] [data-kit="search-field"]');
+        for (const el of list) {
+          const box = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          if (box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none') return el;
+        }
+        return null;
+      });
+      const el = target.asElement();
+      if (el) {
+        if (mode === 'hover') await el.hover();
+        else {
+          // Chromium's ElementHandle.focus() does not match :focus-visible, and a text field hides its ring until a key moved focus.
+          await page.evaluate(() => document.documentElement.setAttribute('data-focus-kbd', ''));
+          await el.evaluate((node) => { if (node instanceof HTMLElement) node.focus({ focusVisible: true }); });
+        }
+      }
+      await target.dispose();
     }
-    if (mode === 'focus-visible') {
-      const target = await page.$('[data-force] button, [data-force] input, [data-force] textarea');
-      if (target) await target.focus();
-    }
+    await page.evaluate(() => new Promise((resolve) => {
+      const dialog = document.querySelector('[role="dialog"]');
+      if (!dialog) { resolve(null); return; }
+      let done = false;
+      const finish = () => { if (done) return; done = true; resolve(null); };
+      dialog.addEventListener('animationend', finish, { once: true });
+      setTimeout(finish, 400);
+    }));
     if (id.startsWith('screens')) {
-      await page.waitForFunction(() => {
-        const scene = document.querySelector('[data-lab-scene]');
-        return scene !== null && !document.body.innerText.includes('Starting');
-      }, null, { timeout: 20_000 });
-      await page.waitForTimeout(500);
+      try {
+        await page.waitForFunction(() => {
+          const scene = document.querySelector('[data-lab-scene]');
+          // A page scene says when its data is in (data-lab-ready); other scenes are ready once mounted.
+          const ready = scene !== null && (!scene.hasAttribute('data-lab-ready') || scene.getAttribute('data-lab-ready') === '1');
+          // Boot says "Starting IDX". An update line also says "Starting download", and that page is ready.
+          return ready && !document.body.innerText.includes('Starting IDX');
+        }, null, { timeout: 30_000 });
+      } catch (err) {
+        const text = await page.locator('body').innerText().catch(() => '');
+        const readyAttr = await page.locator('[data-lab-scene]').getAttribute('data-lab-ready').catch(() => '');
+        console.error(`lab:shots: ${id} ${theme} stayed on Starting, never mounted or never ready (ready=${readyAttr})\n${text.slice(0, 1200)}`);
+        throw err;
+      }
+      // ticket 1259: the boot veil (the skeleton over the app) must leave within a second of mount. It once stayed forever over every screen
+      // because an undefined motion variable voided its fade, and every picture showed the skeleton instead of the screen.
+      try {
+        await page.waitForFunction(() => document.querySelector('[data-boot-veil]') === null, null, { timeout: 1_000 });
+      } catch {
+        throw new Error(`lab:shots: ${id} ${theme}: the boot veil is still over the screen after 1 s (check that every var() in its animation is defined)`);
+      }
+      // the bypass colour rule: the notice is the subject. Wait until it is in the document so a late boot cannot drop it in one theme.
+      if (id.includes('bypass-notice')) await page.waitForSelector('[data-bypass-notice]', { timeout: 15_000 });
+      await page.waitForTimeout(200);
     }
-    if (id.includes('model-menu') || id.includes('usage-popover')) await page.waitForTimeout(800);
+    if (id.includes('model-menu') || id.includes('usage-popover') || id.includes('datetime')) await page.waitForTimeout(800);
+    // Settings is a fixed dialog. A 1440×900 viewport shot hides the rest of the page.
+    // Grow only the dialog and its pane scrollers so the whole page is in the picture.
+    // Row truncation (overflow hidden) is left alone, so a clipped value still shows as clipped.
+    const fullSettings = id.startsWith('screens-settings--') || id === 'screens--settings' || id === 'screens--appearance';
+    if (fullSettings) {
+      await page.waitForTimeout(800);
+      if (id.endsWith('-filled') || id.endsWith('-long')) {
+        await page.waitForFunction(
+          () => document.querySelectorAll('[data-advanced-toggle][aria-expanded="false"]').length === 0,
+          null,
+          { timeout: 8_000 },
+        ).catch(() => {});
+      }
+      const height = await page.evaluate(() => {
+        // ticket 1259: Settings is the kit Dialog. Grow the dialog box itself and let its page area and list show all their rows.
+        const inner = document.querySelector('[data-settings-dialog]');
+        const box = inner?.closest('[data-kit="dialog"]');
+        if (!(inner instanceof HTMLElement) || !(box instanceof HTMLElement)) return 900;
+        for (const el of [box, inner, ...inner.querySelectorAll('.overflow-y-auto'), ...inner.querySelectorAll('.min-h-0')]) {
+          if (!(el instanceof HTMLElement)) continue;
+          el.style.height = 'auto';
+          el.style.maxHeight = 'none';
+          el.style.overflow = 'visible';
+        }
+        const layer = box.parentElement;
+        if (layer instanceof HTMLElement) { layer.style.alignItems = 'start'; layer.style.placeItems = 'start center'; }
+        return Math.ceil(box.getBoundingClientRect().bottom + 64);
+      });
+      if (height > 900) await page.setViewportSize({ width: 1440, height: Math.min(height, 12_000) });
+    }
+    if (id.includes('toast')) await page.waitForSelector('[data-kit="toast"]', { timeout: 5_000 });
     const file = join(out, `${id}--${theme}.png`);
     await page.screenshot({ path: file });
+    if (fullSettings) await page.setViewportSize({ width: 1440, height: 900 });
     n += 1;
+    if (n % 20 === 0) console.log(`lab:shots: ${n} so far (${id} ${theme})`);
   }
 }
 
-await browser.close();
-server.close();
 console.log(`lab:shots: ${n} pictures in ${out} (${stories.length} stories)`);
+} finally {
+  await browser.close().catch(() => {});
+  server.close();
+}

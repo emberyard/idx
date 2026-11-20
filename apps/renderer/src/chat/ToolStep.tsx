@@ -1,23 +1,26 @@
 import { CHANGED_FILES, DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER } from '#config';
 import { tuned } from '../theme/prefs';
-import { Check, Code, Copy, PanelRight } from 'lucide-react';
+import { Check, Code, Copy, FilePen, FileText, Globe, ImageOff, type LucideIcon, PanelRight, Search, SquareTerminal, Wrench } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
-import { diffCounts, lineDiff, trimContext, type DiffLine } from '../panel/diff';
+import { lineDiff, trimContext, type DiffLine } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
-import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, IconButton, Tooltip, Truncate, TruncatePath, useFold } from '../ui';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { Disclosure } from './Disclosure';
 import { Linkified } from '../links/Linkified';
 import { WebLink } from './ChatLinks';
+import { diffCounts } from '../panel/diff';
 import { fileParts, projectRelative } from './paths';
-import { fileUrl } from '../lib/fileUrl';
+import { STEP_GRID } from './stepGrid';
+import { basename, fileUrl } from '../lib/fileUrl';
+import { IMAGE_LOAD_FAILED } from './ImageChip';
 import type { ToolCall } from './timeline';
 
 import {
-  bashExit, bashOutput, bashTitle, failureReason, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, previewText, readRange, SEARCH_TOOLS,
+  bashExit, bashHeadline, bashOutput, bashTitle, failureReason, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, previewText, readRange, SEARCH_TOOLS,
   closeOpenFence, collapseRepeats, resultFormat, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError, isPastChatTool, pastChatLine, pastChatCount,
 } from './toolSteps';
 import { plural } from '../lib/format';
@@ -217,11 +220,11 @@ function StepFact({ call }: { call: ToolCall }) {
   }
   if (EDIT_TOOLS.includes(name)) {
     const lines = editLines(name, input);
-    // ticket 1161: every edit states its size in the header (+N −M); the lines themselves wait behind the click.
+    // The card says "this turn". The step says "this edit", so the two numbers are not the same total.
     if (!lines) return null;
     const { add, del } = diffCounts(lines);
     return (
-      <span data-counts className="shrink-0 text-xs tabular-nums">
+      <span data-counts title={CHANGED_FILES.thisEdit} className="hidden shrink-0 text-xs tabular-nums group-hover/step:inline group-focus-within/step:inline">
         <span className="text-success-foreground">+{add}</span>{del > 0 ? <span className="ml-1 text-diff-del">−{del}</span> : null}
       </span>
     );
@@ -248,14 +251,14 @@ export function CommandSection({ command }: { command: string }) {
   return (
     <div data-command-section className="group/cmd min-w-0">
       <div className="flex items-center gap-1">
-        <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className="justify-start gap-1.5 font-normal text-muted-foreground min-w-0">
-          <FoldChevron open={open} /><span>{QUIET_WORK.commandLabel}</span>
+        <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className={cn('justify-start font-normal text-muted-foreground min-w-0', STEP_GRID.button)}>
+          <FoldChevron open={open} className={STEP_GRID.chevron} /><span>{QUIET_WORK.commandLabel}</span>
         </Button>
         <Button size="sm" variant="quiet" aria-label={QUIET_WORK.copyCommand} onClick={copy} onBlur={() => setCopied(false)} className="opacity-0 transition-quick group-hover/cmd:opacity-100 group-focus-within/cmd:opacity-100">
           {copied ? <Check /> : <Copy />}{copied ? QUIET_WORK.copiedCommand : null}
         </Button>
       </div>
-      {open ? <OutputBlock text={`$ ${command}`} lines={QUIET_WORK.commandPreviewLines} /> : null}
+      {open ? <div className={STEP_GRID.body}><OutputBlock text={`$ ${command}`} lines={QUIET_WORK.commandPreviewLines} /></div> : null}
     </div>
   );
 }
@@ -286,13 +289,11 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
     : shownOutput !== null && shownOutput.trim() !== '' ? <OutputBlock text={shownOutput} error={err} {...(err ? { label: 'Error' } : {})} chipFor={call} markdown={resultFormat(name, shownOutput) === 'markdown'} /> : null;
   if (name === 'Bash') {
     const out = bashOutput(output);
-    const title = bashTitle(input);
+    // ticket 1259 polish: while it runs, the row above already names the command; the well shows only what it has printed so far.
+    if (status === 'running') return out.trim() === '' ? null : <OutputBlock text={out.trimEnd()} chipFor={call} lines={QUIET_WORK.stepWellLines} />;
     return (
-      <div className="flex flex-col gap-2">
-        {/* ticket 392: the title is in the header; the command is behind "Command" (never printed twice) and a one-line command that IS the header is not repeated. */}
-        {title.showCommand ? <CommandSection command={str(input, 'command') ?? ''} /> : null}
-        {out.trim() !== '' ? <OutputBlock text={out} error={err} {...(err ? { label: 'Output · failed' } : {})} chipFor={call} /> : null}
-      </div>
+      // The command and what it printed, together in one well (no second fold inside an open step), cut after a few lines.
+      <OutputBlock text={[bashTitle(input).described ? `# ${bashTitle(input).title}` : '', `$ ${str(input, 'command') ?? ''}`, out.trimEnd()].filter((x) => x.trim() !== '').join('\n')} error={err} chipFor={call} lines={QUIET_WORK.stepWellLines} />
     );
   }
   if (EDIT_TOOLS.includes(name)) return <div className="flex flex-col gap-2"><EditDiff name={name} input={input} panel={refOfCall(call)} />{err ? result : null}</div>;
@@ -342,6 +343,7 @@ const hostOf = (url: string): string => {
   try { return new URL(url).host; } catch { return ''; }
 };
 
+
 /** Open the file a Read / Edit / Write step touched, in the user's editor. */
 function OpenFile({ path }: { path: string }) {
   const editor = useEditor();
@@ -358,16 +360,30 @@ const FILE_TOOLS: readonly string[] = ['Read', ...EDIT_TOOLS];
  * ticket 271: pictures a tool returned (a Read of a PNG, a screenshot), as thumbnails under the step even while it is closed; one opens in
  * Details at full size (fit, zoom). The files live in the app's image folder, so they survive a restart and a changed original.
  */
-export function ToolImages({ call, className = 'ml-6' }: { call: ToolCall; className?: string }) {
+/** One picture a step returned: a fixed tile, reserved before the file loads (nothing below moves), cropped from the top like a screenshot; a file that cannot load is a quiet tile with its name. */
+function StepPicture({ path, alt }: { path: string; alt: string }) {
+  const [missing, setMissing] = useState(false);
+  if (missing) {
+    return (
+      <span data-image-missing title={IMAGE_LOAD_FAILED} className="flex aspect-[3/2] w-[calc(var(--idx-size-sent-thumb)*1.5)] flex-col items-center justify-center gap-1 rounded-lg border border-border bg-well p-2 text-center text-xs text-muted-foreground">
+        <ImageOff aria-hidden className="size-icon shrink-0" />
+        <span className="line-clamp-2 break-all">{basename(alt)}</span>
+      </span>
+    );
+  }
+  return <img src={fileUrl(path)} alt={alt} loading="lazy" decoding="async" onError={() => setMissing(true)} className="block aspect-[3/2] w-[calc(var(--idx-size-sent-thumb)*1.5)] rounded-lg border border-border bg-well object-cover object-top transition-quick hover:border-muted-foreground/50" />;
+}
+
+export function ToolImages({ call, className = STEP_GRID.body }: { call: ToolCall; className?: string }) {
   const rel = useRel();
   const chat = useMaybeChat();
   if (!call.images || call.images.length === 0) return null;
   const what = str(call.input, 'file_path') ?? str(call.input, 'url') ?? call.name;
-  const picture = (path: string) => <img src={fileUrl(path)} alt={rel(what)} className="block max-h-sent-thumb max-w-sent-thumb rounded-lg border border-border bg-well object-contain transition-quick hover:border-muted-foreground/50" />;
+  const picture = (path: string) => <StepPicture path={path} alt={rel(what)} />;
   return (
-    <ul data-tool-images aria-label="Pictures from this step" className={cn('mb-1 flex min-w-0 flex-wrap items-start gap-2 pt-0.5', className)}>
+    <ul data-tool-images aria-label="Pictures from this step" className={cn('mb-1 flex min-w-0 flex-wrap items-start gap-2 pt-1', className)}>
       {call.images.map((img, i) => (
-        <li key={img.path} className="min-w-0">
+        <li key={img.path} className="min-w-0 shrink-0">
           {chat ? (
             <OpenChip bare item={{ kind: 'file', id: img.path }} label={`${DETAILS.copy.openIn}: ${rel(what)}${call.images!.length > 1 ? ` (${i + 1} of ${call.images!.length})` : ''}`}>{picture(img.path)}</OpenChip>
           ) : picture(img.path)}
@@ -386,6 +402,42 @@ function StepClock({ call, status, now }: { call: ToolCall; status: StepStatus; 
   return <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span>;
 }
 
+/** A step's icon: what kind of work it was. */
+function stepIcon(name: string): LucideIcon {
+  if (name === 'Bash') return SquareTerminal;
+  if (name === 'Read') return FileText;
+  if (EDIT_TOOLS.includes(name)) return FilePen;
+  if (name === 'Grep' || name === 'Glob' || name === 'LS' || name === 'WebSearch') return Search;
+  if (name === 'WebFetch') return Globe;
+  return Wrench;
+}
+
+/** The step's detail after its label: the command, path, pattern or address in mono; anything else in plain words. */
+function stepDetail(call: ToolCall, rel: (p: string) => string): { text: string; full: string; mono: boolean; path?: true } {
+  const { name, input } = call;
+  if (name === 'Bash') {
+    const cmd = (str(input, 'command') ?? '').trim();
+    return { text: bashHeadline(input), full: cmd, mono: true };
+  }
+  const path = str(input, 'file_path') ?? str(input, 'notebook_path');
+  if (path) return { text: rel(path), full: rel(path), mono: true, path: true };
+  if (name === 'Grep' || name === 'Glob') {
+    const where = str(input, 'path');
+    const pattern = str(input, 'pattern') ?? '';
+    return { text: where ? `${pattern}  ${rel(where)}` : pattern, full: pattern, mono: true };
+  }
+  if (name === 'WebFetch') { const url = str(input, 'url') ?? ''; return { text: url.replace(/^https?:\/\//, ''), full: url, mono: true }; }
+  const words = isPastChatTool(name) ? pastChatLine(name, input, call.output) : toolSummary(name, input, rel);
+  return { text: words, full: words, mono: false };
+}
+
+/** The running step in the present tense, one line, for a folded work row ("Running pnpm test"); null when nothing runs. */
+export function liveStepText(call: ToolCall): string {
+  const verb = QUIET_WORK.stepVerbNow[call.name as keyof typeof QUIET_WORK.stepVerbNow] ?? toolTitle(call.name, call.input);
+  const d = stepDetail(call, (p) => p.split('/').slice(-2).join('/'));
+  return d.text ? `${verb} ${d.text}` : verb;
+}
+
 export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; now: number }) {
   const status = stepStatus(call, live);
   // ticket 222: a call that never ran is a quiet "Tool call failed, retried" row, closed until clicked.
@@ -399,53 +451,60 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const levelOpen = useFoldDefault('tool', { failed: failedStep });
   // ticket 400 (Labs Follow mode): in the running block only the followed step opens by itself; a failed one stays open.
   const fold = useFold(call.id, failedStep || followToolDefault(useFollow(), call.id, levelOpen));
-  const open = fold.open;
+  // ticket 1259 polish: a running command with nothing printed yet has nothing to show under it, so it does not read as open.
+  const open = fold.open && !(status === 'running' && (call.output === null || call.output.trim() === ''));
   const rel = useRel();
   const elapsed = stepElapsed(call, status, now);
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
+  const running = status === 'running';
+  const verbs = running ? QUIET_WORK.stepVerbNow : QUIET_WORK.stepVerb;
+  const verb = verbs[call.name as keyof typeof verbs] ?? toolTitle(call.name, call.input);
   // ticket 392: what was retried and why, in the header (the tool's own words, one line); the full text stays in the detail.
   const retriedText = unrun ? [call.name === 'Bash' ? bash?.title : toolSummary(call.name, call.input, rel), QUIET_WORK.toolRetried(retryReason(call.output))].filter(Boolean).join(' · ') : '';
   const reason = status === 'error' && !unrun && !blocked && call.name === 'Bash' ? failureReason(call.output) : null;
   const filePath = FILE_TOOLS.includes(call.name) ? str(call.input, 'file_path') ?? str(call.input, 'notebook_path') : null;
-  const shownFile = filePath ? fileParts(rel(filePath), CHANGED_FILES.elide) : null;
-  const headClass = cn(FOLD_HEADER, 'w-auto shrink gap-2 rounded-md px-1 py-1', SOFT, 'hover:text-foreground');
+  // One line per step: label (secondary ink, past tense when done, present while running) and the detail in mono primary ink.
+  const detail = stepDetail(call, rel);
+  const Icon = stepIcon(call.name);
+  const failed = status === 'error' && !unrun && !blocked;
   const head = (
     <>
-      <FoldChevron open={open} className="text-foreground" />
-      <span className="type-verb shrink-0 text-foreground">{toolTitle(call.name, call.input)}</span>
-      {/* Ticket 1191: verb 14/600, path 14/400, one ink. A shell command stays mono, same ink. */}
-      <span data-tool-summary className={cn('type-ui min-w-0 truncate text-foreground', !unrun && call.name === 'Bash' && !bash?.described && 'type-code-inline')}>
-        {shownFile && !unrun ? <>{shownFile.name}{shownFile.dir ? <span>{` ${shownFile.dir}`}</span> : null}</> : unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
-      </span>
+      {/* ticket 1259 polish: a running step keeps its still icon in primary ink. The live line under the thread ("Working · 13s") is the
+          turn's one moving mark; a spinner here as well was a second. */}
+      {running ? <Icon aria-label="Running" role="img" data-running className={cn(STEP_GRID.icon, 'text-foreground')} />
+        : <Icon aria-hidden data-step-icon className={cn(STEP_GRID.icon, failed ? 'text-error-foreground' : 'text-muted-foreground')} />}
+      <span data-step-label className="type-ui shrink-0 text-muted-foreground">{unrun ? toolTitle(call.name, call.input) : verb}</span>
+      {unrun ? <span data-tool-summary className="type-ui min-w-0 truncate text-muted-foreground">{retriedText}</span>
+        : detail.path ? <span data-tool-summary className="flex min-w-0"><TruncatePath path={detail.text} className="type-code min-w-0 text-foreground" /></span>
+        : detail.mono ? <span data-tool-summary title={detail.full} className="type-code min-w-0 truncate text-foreground">{detail.text}</span>
+          : <span data-tool-summary title={detail.full} className="type-ui min-w-0 truncate text-foreground">{detail.text}</span>}
       <StepFact call={call} />
-      {status === 'error' && !unrun && !blocked && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
+      {failed && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
       {blocked ? <span data-blocked className="shrink-0 text-xs text-muted-foreground">{HOOK_BLOCK.copy.blocked.toLowerCase()}</span> : null}
-      {status === 'running' ? (
-        <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span>
-      ) : null}
-      {/* ticket 1161: a step's own duration is not part of the line; it shows on hover or focus (the turn's total stays on the Worked line). */}
-      {elapsed !== null && elapsed >= RENDERER.toolElapsedHideBelowMs ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums invisible group-hover/step:visible group-focus-within/step:visible">{formatElapsed(elapsed)}</span> : null}
+      <FoldChevron open={open} className={cn(STEP_GRID.icon, 'text-muted-foreground invisible group-hover/step:visible group-focus-within/step:visible', open && 'visible')} />
+      {elapsed !== null && elapsed >= RENDERER.toolElapsedHideBelowMs ? <span data-elapsed className="ml-auto shrink-0 pl-2 text-xs tabular-nums text-subtle-foreground">{formatElapsed(elapsed)}</span> : null}
     </>
   );
+  const headButton = <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-sm min-w-0 flex-1 rounded-md', STEP_GRID.row)}>{head}</button>;
   return (
     <div data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="group/step min-w-0">
-      <div className="flex min-w-0 items-center gap-2 rounded-md hover:bg-hover">
-        <button {...fold.buttonProps} className={headClass}>{head}</button>
-        {/* ticket 1177 T4: the row's actions sit 8 px after its text and show on hover or focus only (opacity, so nothing reflows). */}
+      <div className="relative flex min-w-0 items-center rounded-md hover:bg-hover">
+        {bash?.described ? <Tooltip label={bash.title} className="flex min-w-0 flex-1">{headButton}</Tooltip> : headButton}
+        {/* ticket 1177 T4: the row's actions show on hover or focus only (opacity, so nothing reflows). */}
         {filePath || detailsItem ? (
-          <span data-step-actions className="flex shrink-0 items-center gap-1 opacity-0 transition-quick group-focus-within/step:opacity-100 group-hover/step:opacity-100">
+          // Over the row's right end (where its time sits) so every step's time stays in one column; shown on hover or focus.
+          <span data-step-actions className="absolute inset-y-0 right-0 flex items-center gap-1 rounded-md bg-hover pl-1 pr-1 opacity-0 pointer-events-none transition-quick group-focus-within/step:pointer-events-auto group-focus-within/step:opacity-100 group-hover/step:pointer-events-auto group-hover/step:opacity-100">
             {filePath ? <OpenFile path={filePath} /> : null}
             {detailsItem ? <OpenChip item={detailsItem} /> : null}
           </span>
         ) : null}
-        {/* The rest of the row toggles too, so the whole line stays one target. */}
-        <span aria-hidden className="min-h-control-sm min-w-0 flex-1 self-stretch" onClick={fold.toggle} />
       </div>
-      {reason ? <p data-failure-reason className="mb-1 ml-6 truncate text-xs text-error-foreground" title={reason}>{reason}</p> : null}
+      {/* Closed, a failed step says why in one line; open, its well shows the whole output. */}
+      {reason && !open ? <Truncate text={reason} data-failure-reason className={cn('mb-1 block text-xs text-error-foreground', STEP_GRID.body)} /> : null}
       <ToolImages call={call} />
-      {/* ticket 1177 T5 + 1b-21: the output starts at the label's x (28 px in) and the body opens by height (a short one) or fades in (a tall one). */}
-      <Disclosure open={open}><div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 min-w-0 pl-1"><ToolDetail call={call} status={status} /></div></Disclosure>
+      {/* What the step opens starts on the label column: a command and its output in one well, a diff, a list of links. */}
+      <Disclosure open={open}><div {...fold.panelProps} data-step-output className={cn('mb-1 mt-0.5 min-w-0', STEP_GRID.body)}><ToolDetail call={call} status={status} /></div></Disclosure>
     </div>
   );
 }

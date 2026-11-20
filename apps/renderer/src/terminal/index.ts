@@ -6,7 +6,8 @@
  * `./default-registry` directly.
  */
 export { TerminalRegistryProvider, useOptionalTerminalRegistry, useTerminalRegistry } from './TerminalRegistryContext.js';
-export { TerminalView, type TerminalViewProps } from './TerminalView.js';
+// TerminalView is not re-exported. This barrel is on the first window (registry, copy, find).
+// A re-export puts the view in that chunk and the HTML preloads it. Import `./TerminalView.js`.
 export { OpenInTerminalButton, type OpenInTerminalButtonProps } from './OpenInTerminalButton.js';
 export type { TerminalRegistry } from './terminal-registry.js';
 export { createLazyRegistry } from './lazy-registry.js';

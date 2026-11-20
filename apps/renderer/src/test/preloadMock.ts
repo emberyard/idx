@@ -37,6 +37,7 @@ export function createPreloadMock(): IdxPreload {
     // ticket 634: null = "this main cannot check" (the files.tree fallback); tests that need real answers override it.
     pathInfo: vi.fn(async (): Promise<(PathInfo | null)[] | null> => null),
     readMarkdown: vi.fn(async (): Promise<MarkdownRead | null> => null),
+    fileThumbnail: vi.fn(async (): Promise<string | null> => null),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor']),
     openRuntimeLicences: vi.fn(async () => true),
     permissions: {

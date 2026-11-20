@@ -221,7 +221,11 @@ try {
             nowrap: !!scroll && !scroll.hasAttribute('data-wrap'),
             quote: !!quote,
             nested: !!nested,
-            fits: (!prose || prose.scrollWidth <= prose.clientWidth + 2) && (!bubble || bubble.scrollWidth <= bubble.clientWidth + 2),
+            // IDX-1259 (#1141, DESIGN-V3 "Thread"): code, tables, diffs and images may run wider than the prose column (up to the wide block),
+            // so a wide block must stay inside the thread's scroller, not inside the prose box.
+            fits: (!prose || [...prose.querySelectorAll('*')].every((e) => { const r = e.getBoundingClientRect(); const log = document.querySelector('[role=log]'); const sc = [...document.querySelectorAll('*')].find((x) => x.contains(log) && x.scrollHeight > x.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(x).overflowY)) ?? log; const l = sc.getBoundingClientRect(); const clippedInside = (() => { for (let a = e.parentElement; a && a !== prose; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') return true; return false; })(); return r.width === 0 || clippedInside || (r.left >= l.left - 2 && r.right <= l.right + 2); })) && (!bubble || bubble.scrollWidth <= bubble.clientWidth + 2),
+            widths: { prose: prose ? [prose.scrollWidth, prose.clientWidth] : null, bubble: bubble ? [bubble.scrollWidth, bubble.clientWidth] : null,
+              wide: prose ? [...prose.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > prose.getBoundingClientRect().right + 2).slice(0, 3).map((e) => e.tagName + '.' + String(e.className).slice(0, 60)) : [] },
             diagram: (diagram?.getAttribute('sandbox') === '') || fallback,
           };
         })()`);
@@ -241,15 +245,24 @@ try {
   // ticket 218: an empty chat of the 200-character project (the hero title is an unbroken string)
   await openChat('chat-long-0');
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', metaKey: true, bubbles: true }))`);
-  await until('long project hero', () => M.eval(`/work on in Avery/.test(document.body.innerText)`), 4000);
-  check('seed: the new-chat hero shows the long project name', await M.eval(`/work on in Avery/.test(document.body.innerText)`), await M.eval(`document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ')`));
+  // A new chat starts with no project (IDX-1231): pick the 200-character project in the In: row, which is where its name shows.
+  await until('In: row', () => M.eval(`!!document.querySelector('[data-testid=in-chip]')`), 4000);
+  await M.eval(`document.querySelector('[data-testid=in-chip]').click()`);
+  await until('In: menu', () => M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].some((e) => e.innerText.trim().startsWith('Avery'))`), 4000);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((e) => e.innerText.trim().startsWith('Avery'))?.click()`);
+  // ticket 1259 (#1143): the project shows once, in the chip under the box, as its folder and name (no "In:" word).
+  const heroName = `(document.querySelector('[data-testid=in-chip]')?.innerText ?? '').trim().startsWith('Avery')`;
+  await until('long project hero', () => M.eval(heroName), 4000);
+  check('seed: the new-chat hero shows the long project name', await M.eval(heroName), await M.eval(`document.querySelector('[data-testid=in-chip]')?.innerText ?? ''`));
   await sweep('new chat (200-char project)');
   await openChat('chat-fuzz');
   // right panels
-  if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click(M, 'Toggle right panel');
+  if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await M.eval(`document.querySelector('button[data-panel-toggle=files]')?.click()`);
   await sleep(500);
-  for (const panel of ['Files', 'Browser', 'Diff', 'Terminal']) {
-    if (!(await click(M, `^${panel}$`))) { log('no panel button', panel); continue; }
+  // #1152: the header now has same-named panel buttons (they close the panel when pressed), so pick the panel's own tabs
+  const clickTab = (C, re) => C.eval(`(() => { const b = [...document.querySelectorAll('[role=tablist][aria-label=Panel] [role=tab]')].find((x) => new RegExp(${JSON.stringify(re)}, 'i').test((x.getAttribute('aria-label') || x.innerText || '').trim().split('\\n')[0])); if (b) b.click(); return !!b; })()`);
+  for (const panel of ['Files', 'Browser', 'Changes', 'Terminal']) {
+    if (!(await clickTab(M, `^${panel}$`))) { log('no panel button', panel); continue; }
     await sleep(900);
     await sweep(`panel ${panel}`, SIZES.filter((s) => s[0] <= 1920));
   }

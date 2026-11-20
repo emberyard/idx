@@ -1,16 +1,22 @@
 // Dev-only harness. Renders the real phone web app against a fake Mac.
-// /shots/?s=approval|empty|one|error|queued|offline|resultfail&theme=dark|light#/chat/s2
+// /shots/?s=approval|empty|one|error|queued|offline|resultfail|answered&theme=dark|light#/chat/s2
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@idx/tokens/tokens.css';
 import '../src/styles.css';
 import { App } from '../src/app';
+import { markAnswerUnsent, markAnsweredElsewhere } from '../src/unsent';
 import { setChat, setHome, usePhone } from '../src/store';
+import { applyTheme, useV2 } from '../src/v2';
+usePhone.setState({ macName: 'Studio' });
 import { putPr } from '../src/ship';
 
 const q = new URLSearchParams(location.search);
 const S = q.get('s') ?? 'approval';
-const route = q.get('route') ?? (S === 'empty' || S === 'one' || S === 'offline' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
+const theme = q.get('theme') === 'light' ? 'light' : 'dark';
+applyTheme(theme);
+useV2.setState({ theme });
+const route = q.get('route') ?? (S === 'newchat' || S === 'newchat-old' || S === 'newchat-off' ? '/new-chat' : S === 'empty' || S === 'one' || S === 'offline' || S === 'unpaired' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
 if (location.hash !== `#${route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${route}`);
 
 const now = Date.now();
@@ -21,7 +27,7 @@ const sess = (id: string, o: Record<string, unknown>) => ({
   id, projectId: 'p', profileId: 'a', kind: 'claude', title: 'Crop the hero', status: 'idle',
   createdAt: now - 5 * 3600_000, updatedAt: now, lastEventAt: now - 60_000, pinned: false, archived: false, permissionMode: 'ask', preview: 'Keep the face inside the frame', ...o,
 });
-let sessions = [sess('s2', { title: 'Allow the resize script', lastEventAt: now - 120_000 })];
+let sessions = [sess('s2', { title: 'Crop the hero', lastEventAt: now - 120_000 })];
 let attention: Record<string, unknown>[] = [
   { sessionId: 's2', projectId: 'p', kind: 'permission', since: now - 120_000, summary: 'Run the resize' },
 ];
@@ -52,11 +58,15 @@ if (S === 'running') {
   sessions = [sess('s2', { title: 'Crop the hero', status: 'working', lastEventAt: now - 45_000 })];
   attention = [];
 }
-if (S === 'empty' || S === 'offline') { sessions = []; attention = []; projects = []; }
+if (S === 'empty' || S === 'offline' || S === 'newchat' || S === 'newchat-old' || S === 'newchat-off') { sessions = []; attention = []; projects = []; }
 if (SHIP) { sessions = [sess('s2', { title: 'Add an is_sorted helper', lastEventAt: now - 30_000 })]; attention = SHIP === 'done' ? [{ sessionId: 's2', projectId: 'p', kind: 'done', since: now - 30_000 }] : []; }
 if (S === 'one') { sessions = [sess('s2', { title: 'Crop the hero' })]; attention = []; }
 if (S === 'queued') {
   sessions = [sess('s2', { title: 'Crop the hero', status: 'working', lastEventAt: now - 20_000 })];
+  attention = [];
+}
+if (S === 'bypass') {
+  sessions = [sess('s2', { title: 'Composer', permissionMode: 'bypass', lastEventAt: now - 60_000 })];
   attention = [];
 }
 if (S === 'error') {
@@ -64,6 +74,36 @@ if (S === 'error') {
   attention = [];
 }
 
+// IDX-1256: a full Inbox (three waiting at three risks, two working, finished chats, long titles) and a long conversation, for the overhaul pictures.
+if (S === 'inbox') {
+  sessions = [
+    sess('s2', { title: 'Allow the resize script', status: 'needs_you', lastEventAt: now - 120_000, preview: 'Resize the hero for a small phone' }),
+    sess('s3', { title: 'Release v0.1.89 and push the tag to the remote so the update feed picks it up', status: 'needs_you', lastEventAt: now - 300_000 }),
+    sess('s4', { title: 'Pick a caching strategy', status: 'needs_you', lastEventAt: now - 50_000 }),
+    sess('s5', { title: 'Two-pane layout for the phone web app', status: 'working', lastEventAt: now - 20_000, preview: 'From 768 wide the list sits beside the chat' }),
+    sess('s6', { title: 'Fix the flaky relay test', status: 'working', lastEventAt: now - 70_000, kind: 'codex' }),
+    sess('s7', { title: 'Add an is_sorted helper', lastEventAt: now - 900_000 }),
+    sess('s8', { title: 'Write the 0.1.88 release notes', lastEventAt: now - 3_600_000 }),
+    sess('s9', { title: 'Explain why the build is slow on CI', lastEventAt: now - 7_200_000, status: 'error' }),
+  ];
+  attention = [
+    { sessionId: 's2', projectId: 'p', kind: 'permission', since: now - 120_000 },
+    { sessionId: 's3', projectId: 'p', kind: 'permission', since: now - 300_000 },
+    { sessionId: 's4', projectId: 'p', kind: 'question', since: now - 50_000 },
+    { sessionId: 's7', projectId: 'p', kind: 'done', since: now - 900_000 },
+  ];
+}
+const longChat = () => [
+  { id: 'l1', sessionId: 's5', role: 'user', ts: now - 400_000, parts: [{ type: 'text', text: 'On a tablet the phone web app is a stretched phone. Make it two panes from 768 wide: the chat list on the left, the open chat on the right.' }] },
+  { id: 'l2', sessionId: 's5', role: 'assistant', ts: now - 380_000, parts: [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: 'apps/phone/src/app.tsx' } }, { type: 'tool_use', id: 't2', name: 'Grep', input: { pattern: 'useWide' } }] },
+  { id: 'l3', sessionId: 's5', role: 'tool', ts: now - 379_000, parts: [{ type: 'tool_result', id: 't1', output: 'ok' }, { type: 'tool_result', id: 't2', output: '3 files' }] },
+  { id: 'l4', sessionId: 's5', role: 'assistant', ts: now - 300_000, parts: [{ type: 'text', text: 'The app has two wide modes today, one at 1100 px on the Inbox and one on the chat, and neither keeps the list in place. I will replace both with one rule in the app shell:\n\n- At 768 px and wider the list stays on the left on the panel surface.\n- The right pane shows whatever you open: a chat, its changes, a project, Settings.\n- Before you open anything, the right pane offers the oldest chat that waits on you.\n\nThe message box keeps the reading width, so long answers stay easy to read on a wide screen.' }] },
+  { id: 'l5', sessionId: 's5', role: 'user', ts: now - 120_000, parts: [{ type: 'text', text: 'Good. Keep the composer pinned to the bottom and leave a slot for the mic.' }] },
+  { id: 'l6', sessionId: 's5', role: 'assistant', ts: now - 30_000, parts: [{ type: 'tool_use', id: 't3', name: 'Edit', input: { file_path: 'apps/phone/src/screens/Chat.tsx' } }] },
+];
+const permHigh = { id: 'perm3', sessionId: 's3', ts: now - 300_000, tool: 'Bash', title: 'Push the release tag', input: { command: 'git push origin v0.1.89 --force' }, risk: { level: 'serious', reason: 'This rewrites a tag other people may already have' }, held: false, isQuestion: false, resolvedAs: null };
+const permAsk = { id: 'perm4', sessionId: 's4', ts: now - 50_000, tool: 'AskUserQuestion', title: 'Pick a caching strategy', isQuestion: true, resolvedAs: null, held: false,
+  input: { questions: [{ question: 'Which cache should the image service use?', header: 'Cache', multiSelect: false, options: [{ label: 'In memory', description: 'Fastest; lost on restart.' }, { label: 'Redis', description: 'Shared by every worker; one more service to run.' }, { label: 'On disk', description: 'Survives restarts; slower on cold reads.' }] }] } };
 const messages = () => {
   if (SHIP === 'comments') return [
     { id: 'c0', sessionId: 's2', role: 'user', ts: now - 90_000, parts: [{ type: 'text', text: 'Add an is_sorted helper.' }] },
@@ -89,7 +129,7 @@ const messages = () => {
   ];
 };
 const perm = {
-  id: 'perm1', sessionId: 's2', ts: now - 1000, tool: 'Bash', title: 'Run the resize',
+  id: 'perm1', sessionId: 's2', ts: now - 120_000, tool: 'Bash', title: 'Run the resize',
   input: { command: 'node scripts/resize.mjs --all' },
   risk: S === 'serious'
     ? { level: 'serious', reason: 'This throws away commits that are not on the remote' }
@@ -100,11 +140,41 @@ if (SHIP === 'held') { perm.title = 'Push the fix'; perm.input = { command: 'git
 if (S === 'serious') {
   perm.title = 'Reset the branch';
   perm.input = { command: 'git reset --hard' };
-  sessions = [sess('s2', { title: 'Reset the branch', lastEventAt: now - 120_000 })];
+  sessions = [sess('s2', { title: 'Tidy the branch', lastEventAt: now - 120_000 })];
+}
+
+// IDX-1247: voice-note states (?s=voice | voice-working | voice-error). Microphone input cannot be simulated in a browser test, so the
+// recorder and its level are fakes here; a real iPhone/Safari recording is not covered by these pictures.
+const VOICE = S.startsWith('voice');
+if (VOICE) {
+  let t = 0;
+  class FakeRecorder {
+    static isTypeSupported = (x: string) => x === 'audio/mp4';
+    mimeType = 'audio/mp4';
+    ondataavailable: ((e: { data: Blob }) => void) | null = null;
+    onstop: (() => void) | null = null;
+    start() { /* fake */ }
+    stop() { this.ondataavailable?.({ data: new Blob([new Uint8Array(20_000)], { type: 'audio/mp4' }) }); this.onstop?.(); }
+  }
+  (window as unknown as { MediaRecorder: unknown }).MediaRecorder = FakeRecorder;
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop() { /* fake */ } }] }) } });
+  class FakeAudio {
+    createAnalyser() { return { fftSize: 512, getByteTimeDomainData(b: Uint8Array) { t += 1; const amp = 18 + 40 * Math.abs(Math.sin(t / 3)) * (0.5 + 0.5 * Math.sin(t / 11)); for (let i = 0; i < b.length; i += 1) b[i] = 128 + Math.round(amp * Math.sin(i / 3)); } }; }
+    createMediaStreamSource() { return { connect() { /* fake */ } }; }
+    close() { return Promise.resolve(); }
+  }
+  (window as unknown as { AudioContext: unknown }).AudioContext = FakeAudio;
 }
 
 async function call(m: string, p: Record<string, unknown>): Promise<unknown> {
-  if (S === 'resultfail' && m === 'session.result') throw new Error('connection reset');
+  if (VOICE && m === 'host.hello') return { hostVersion: '0.1.89', protocol: { current: 1, min: 1 }, features: ['voice.notes'], methods: ['voice.status', 'voice.transcribe'], events: [], deprecated: [] };
+  if (VOICE && m === 'voice.status') return { ready: true, engine: 'assemblyai', reason: null, maxSeconds: 300, maxBytes: 10485760, chunkBytes: 524288 };
+  if (VOICE && m === 'voice.transcribe') {
+    if (S === 'voice-working') return new Promise(() => undefined);
+    if (S === 'voice-error') throw new Error('offline');
+    return { text: 'Run the tests again, then fix the login page so the error shows under the field.', engine: 'assemblyai' };
+  }
+  if (S === 'resultfail' && (m === 'session.answerPermission' || m === 'session.result')) throw new Error('connection reset');
   if (SHIP && m === 'session.result') return shipResult;
   if (SHIP && m === 'session.results') return SHIP === 'done' ? [shipResult] : [];
   if (SHIP && m === 'session.diff') return diffFiles;
@@ -119,11 +189,20 @@ async function call(m: string, p: Record<string, unknown>): Promise<unknown> {
     case 'snooze.list': return [];
     case 'safety.get': return { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
     case 'session.results': return [];
-    case 'labs.get': return { features: [] };
-    case 'host.version': return { version: '0.1.78', protocol: 1 };
-    case 'session.messages': return { messages: messages(), pendingPermissions: S === 'approval' || S === 'serious' || SHIP === 'held' ? [perm] : [] };
+    case 'labs.get': return S === 'newchat-off' ? { features: [{ id: 'phone.new-screens', state: 'off' }] } : { features: [] };
+    case 'host.hello': return S === 'newchat'
+      ? { hostVersion: '0.1.85', protocol: { current: 1, min: 1 }, features: ['quick.chat'], methods: ['session.quickStart'], events: [], deprecated: [] }
+      : { hostVersion: '0.1.78', protocol: { current: 1, min: 1 }, features: [], methods: [], events: [], deprecated: [] };
+    case 'host.version': return { version: S === 'newchat' ? '0.1.85' : '0.1.78', protocol: 1 };
+    case 'session.messages': if (S === 'inbox') {
+      const id = String(p.id);
+      return { messages: id === 's5' ? longChat() : messages(), pendingPermissions: id === 's2' ? [perm] : id === 's3' ? [permHigh] : id === 's4' ? [permAsk] : [] };
+    }
+      return { messages: messages(), pendingPermissions: S === 'approval' || S === 'serious' || S === 'resultfail' || S === 'answered' || SHIP === 'held' ? [perm] : [] };
     case 'session.result': return null;
-    case 'account.usage': return [];
+    case 'account.usage': return S === 'usage'
+      ? [{ accountId: 'a', windows: [{ id: 'five_hour', percent: 42, resetsAt: now + 3_600_000 }, { id: 'seven_day', percent: 61, resetsAt: now + 3 * 86_400_000 }], updatedAt: now }]
+      : [];
     case 'phone.alerts.get': return { enabled: false, kinds: {}, subscribed: false };
     default: return {};
   }
@@ -133,9 +212,9 @@ type L = (x: unknown) => void;
 const stateL = new Set<L>();
 const onlineL = new Set<() => void>();
 const conn = {
-  state: S === 'offline' ? 'offline' : 'online',
+  state: S === 'offline' ? 'offline' : S === 'unpaired' ? 'unpaired' : 'online',
   start() {
-    const target = S === 'offline' ? 'offline' : 'online';
+    const target = S === 'offline' ? 'offline' : S === 'unpaired' ? 'unpaired' : 'online';
     conn.state = target;
     for (const l of stateL) l(target);
     if (target === 'online') for (const l of onlineL) l();
@@ -150,15 +229,20 @@ const conn = {
 };
 
 try {
-  const online = S !== 'offline';
-  usePhone.setState({ conn: online ? 'online' : 'offline', loadedAt: now, fromCache: false, lastOnlineAt: now });
+  const online = S !== 'offline' && S !== 'unpaired';
+  usePhone.setState({ conn: online ? 'online' : S === 'unpaired' ? 'unpaired' : 'offline', loadedAt: now, fromCache: false, lastOnlineAt: now });
   setHome({
     projects: projects as never,
     sessions: sessions as never,
     attention: attention as never,
     profiles: [{ id: 'a', label: 'Personal', provider: 'claude', kind: 'claude-subscription' }] as never,
   }, now);
-  if (route.startsWith('/c/')) setChat('s2', messages() as never, (S === 'approval' || S === 'serious' || SHIP === 'held' ? [perm] : []) as never);
+  if (S === 'inbox' && route.startsWith('/c/')) {
+    const id = route.slice(3);
+    setChat(id, (id === 's5' ? longChat() : messages()) as never, (id === 's2' ? [perm] : id === 's3' ? [permHigh] : id === 's4' ? [permAsk] : []) as never);
+  } else if (route.startsWith('/c/')) setChat('s2', messages() as never, (S === 'approval' || S === 'serious' || S === 'resultfail' || S === 'answered' || SHIP === 'held' ? [perm] : []) as never);
+  if (S === 'resultfail') markAnswerUnsent('perm1', 'allow');
+  if (S === 'answered') markAnsweredElsewhere('perm1');
   if (SHIP && prOf(SHIP)) putPr('s2', { pr: prOf(SHIP) as never, checks: checksOf(SHIP) as never, loaded: true });
   createRoot(document.getElementById('root')!).render(<StrictMode><App conn={conn as never} /></StrictMode>);
 } catch (e) {
