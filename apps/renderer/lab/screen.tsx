@@ -13,6 +13,7 @@ import { createFakeHost } from '../src/test/fakeHost';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
 import { setUsagePanelOpen } from '../src/usage/usagePanel';
 import { usePrefs } from '../src/theme/prefs';
+import { threadMessages } from './threadFixture';
 
 /**
  * the bypass colour rule (D04): the bypass-notice story must paint in both themes. `usePrefs.setState` does not write localStorage, so a
@@ -50,7 +51,9 @@ export type LabScene =
   | 'age'
   | 'snooze'
   | 'question'
-  | 'mcp';
+  | 'mcp'
+  | 'thread'
+  | 'thread-running';
 
 const RISK = {
   'approval-safe': { level: 'safe' as const, reason: 'Reads a file' },
@@ -102,10 +105,11 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
   const fresh = scene === 'new-chat';
-  const running = scene === 'turn-empty' || scene === 'quiet';
+  const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running';
+  const thread = scene === 'thread' || scene === 'thread-running';
   const sidebar = scene === 'sidebar';
   const session = makeSession({
-    id: 's1', projectId: 'p1', profileId: 'personal', title: 'Composer',
+    id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : 'Composer',
     kind: agy ? 'gemini' : 'claude',
     permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
     status: running ? 'working' : 'idle',
@@ -137,7 +141,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ] as never,
     ts: now - CAPTURE_FIXTURE.minuteMs,
   });
-  const messages = fresh ? [] : [user, assistant];
+  const messages = fresh ? [] : thread ? threadMessages(now, scene === 'thread-running') : [user, assistant];
   const approval = scene in RISK ? scene as keyof typeof RISK : null;
   const permission: Permission | null = scene === 'question' ? questionPermission(now) : scene === 'mcp' ? mcpPermission(now) : approval
     ? makePermission({

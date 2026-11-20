@@ -12,7 +12,7 @@ export function FinishedAgentsRow({ group, sessionId }: { group: FinishedAgentsI
   const n = group.items.length;
   return (
     <div data-finished-agents={n} className="min-w-0">
-      <Button variant="quiet" size="sm" aria-expanded={open} aria-label={open ? LONG_CHAT.hideFinished : LONG_CHAT.showFinished} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 text-left text-muted-foreground">
+      <Button variant="quiet" size="sm" aria-expanded={open} aria-label={open ? LONG_CHAT.hideFinished : LONG_CHAT.showFinished} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center justify-start gap-2 text-left font-normal text-muted-foreground">
         <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 motion-safe:transition-transform motion-safe:duration-(--idx-motion-fast) motion-reduce:transition-none', open && 'rotate-90')} />
         <span>{LONG_CHAT.finishedAgents(n)}</span>
       </Button>

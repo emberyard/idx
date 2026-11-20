@@ -99,6 +99,14 @@ describe('ticket 294 a click follows the setting, the other way is one step', ()
     expect(pm().openExternal).toHaveBeenCalledWith(PLAIN);
     expect(pm().browser.newTab).toHaveBeenCalledTimes(1);
   });
+  it('IDX-1247: a link in message text is calm: the link colour, no underline until hover, and a long URL may break anywhere', () => {
+    renderChat(`[doc](${PLAIN})`);
+    const a = screen.getByRole('link', { name: 'doc' });
+    expect(a.className).toMatch(/\btext-focus-text\b/);
+    expect(a.className).toMatch(/\bno-underline\b/);
+    expect(a.className).toMatch(/\bhover:underline\b/);
+    expect(a.className).toContain('[overflow-wrap:anywhere]');
+  });
   it('the hover button opens the other way, and says which way that is', async () => {
     setMode('panel');
     const { user } = renderChat(`[doc](${PLAIN})`);

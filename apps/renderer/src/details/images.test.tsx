@@ -1,5 +1,5 @@
 import { DETAILS } from '#config';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
 import { ToolStep } from '../chat/ToolStep';
@@ -61,5 +61,28 @@ describe('ticket 271: pictures a tool returned', () => {
     renderWithIdx(<ToolStep call={{ id: 't', name: 'Read', input: { file_path: '/p/a.png' }, output: '[image]', isError: false, images: [{ path: SHOT, mime: 'image/png' }] }} live={false} now={0} />);
     expect(document.querySelector('[data-tool-images] img')).not.toBeNull();
     expect(document.querySelector('[data-tool-images] button')).toBeNull();
+  });
+});
+
+describe('IDX-1247: a step picture never spills over the rows around it', () => {
+  it('the thumbnail is a fixed tile inside a chip with no control height, reserved before the file loads', () => {
+    usePrefs.getState().update({ detailLevel: 'summary' });
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state(turn(true)) });
+    const chip = document.querySelector('[data-tool-images] [data-detail-chip]') as HTMLElement;
+    expect(chip.className).toMatch(/\bh-auto\b/);
+    expect(chip.className).toMatch(/\bp-0\b/);
+    expect(chip.className).not.toMatch(/\bh-control-sm\b/);
+    const img = chip.querySelector('img') as HTMLImageElement;
+    expect(img.className).toMatch(/aspect-\[3\/2\]/);
+    expect(img.className).toMatch(/object-cover/);
+  });
+  it('a picture that cannot load is a quiet tile with its name, the same size, never a broken icon', () => {
+    usePrefs.getState().update({ detailLevel: 'summary' });
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state(turn(true)) });
+    fireEvent.error(document.querySelector('[data-tool-images] img') as HTMLImageElement);
+    const tile = document.querySelector('[data-tool-images] [data-image-missing]') as HTMLElement;
+    expect(tile).toHaveTextContent('home.png');
+    expect(tile.className).toMatch(/aspect-\[3\/2\]/);
+    expect(document.querySelector('[data-tool-images] img')).toBeNull();
   });
 });
