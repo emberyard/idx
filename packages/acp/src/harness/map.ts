@@ -67,6 +67,7 @@ export function toModelOptions(cfg: AcpHarnessConfig, models: HarnessSetup['mode
     displayName: m.name,
     description: cfg.models.describe ? cfg.models.describe(m) : m.description,
     supportsAutoMode: false,
+    ...(cfg.effort ? { supportsEffort: true as const, effortLevels: [...cfg.effort.levels] } : {}),
   }))
 }
 

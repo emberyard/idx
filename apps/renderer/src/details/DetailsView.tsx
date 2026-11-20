@@ -165,7 +165,7 @@ function SinceLastTurn({ sessionId, projectId }: { sessionId: string; projectId:
     return () => { live = false; };
   }, [client, on, sessionId]);
   if (!on || !view) return null;
-  const cliName = kind && kind in CLI_FEATURES.names ? CLI_FEATURES.names[kind as keyof typeof CLI_FEATURES.names] : 'this CLI';
+  const cliName = kind && kind in CLI_FEATURES.names ? CLI_FEATURES.names[kind as keyof typeof CLI_FEATURES.names] : 'this agent';
   return <ContextChangesSection view={view} cliName={cliName} variant="details" />;
 }
 

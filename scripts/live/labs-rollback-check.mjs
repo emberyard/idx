@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
-import { FINISHED_LABS, ROLLBACK } from '../../packages/protocol/src/config.ts';
+import { FINISHED_LABS, LABS, ROLLBACK } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-labsrollback-'));
 mkdirSync(OUT, { recursive: true });
@@ -130,10 +130,7 @@ try {
   await B.shot(join(OUT, 'labs-B-limited.png'));
 
   // ---------- 3b. switches that still act on their own; finished rows are not switches ----------
-  const ACTING = [
-    ['chats.auto-park', 'Auto-park old chats'],
-    ['chats.gemini-terminal', 'Gemini runs commands through IDX'],
-  ];
+  const ACTING = ['chats.auto-park', 'chats.gemini-terminal'].map((id) => [id, LABS.features.find((f) => f.id === id).name]);
   const listed = async (id) => A.eval(`document.querySelector(${JSON.stringify(`[data-lab="${id}"]`)})?.dataset.labState ?? null`);
   const hostState = async (id) => (await host.call('labs.get', {})).features.find((f) => f.id === id)?.state ?? null;
   const gone = await A.eval(`(${JSON.stringify([...FINISHED_LABS])}).filter((id) => document.querySelector('[data-lab="' + id + '"]'))`);

@@ -122,6 +122,9 @@ function NeedsCard({ r, p, online, commandLines, tight, onAllow, onDeny, onDenyN
           {chip ? <RiskChip level={chip} text={PHONE_WORDS.risk[chip]} testID={`risk-${id}`} /> : null}
         </View>
         <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={tight ? 1 : 2}>{title}</T>
+        {risk === 'high' && !error && p?.risk?.reason ? (
+          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={2} testID={`needs-why-${id}`}>{p.risk.reason}</T>
+        ) : null}
         {command && !error ? (
           <View>
             <T style={[TYPE.code, { color: c['muted-foreground'] }]} numberOfLines={commandLines} testID={`needs-command-${id}`}>{command}</T>
