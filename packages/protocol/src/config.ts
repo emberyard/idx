@@ -9328,6 +9328,9 @@ export const BACKGROUND_REPLY = {
   maxChars: 20_000,
   /** The row's title when the task's own name is known ("Finished: Check model cards one to three"). */
   title: (name: string, failed: boolean): string => `${failed ? 'Failed' : 'Finished'}: ${name}`,
+  /** A background helper's reply sits folded on its own row in the thread; these open and close it. */
+  showReply: 'Show reply',
+  hideReply: 'Hide reply',
   setting: {
     label: 'Open replies from background work',
     description: 'On: a finished background reply shows in full. Off: it starts as one line.',
