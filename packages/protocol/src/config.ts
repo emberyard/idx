@@ -8343,6 +8343,17 @@ export function stopIsRetryable(raw: string): boolean {
   return STOP_ERROR.networkPattern.test(raw) || STOP_ERROR.serverDownPattern.test(raw);
 }
 
+/**
+ * Words for a failed tool step's one plain sentence (the parsing is in `tool-failure.ts`). A count appears only when a test runner printed it;
+ * a file only when the output names it; otherwise the neutral sentence.
+ */
+export const TOOL_FAILURE = {
+  neutral: 'This step failed. See the details.',
+  tests: (n: number, files: readonly string[]): string => `${n} ${n === 1 ? 'test' : 'tests'} failed${files.length === 1 ? ` in ${files[0]}` : files.length > 1 ? ` in ${files.length} files` : ''}.`,
+  testsNoCount: (files: readonly string[]): string => `Tests failed${files.length === 1 ? ` in ${files[0]}` : files.length > 1 ? ` in ${files.length} files` : ''}.`,
+  somethingIn: (file: string): string => `Something failed in ${file}.`,
+} as const;
+
 /** IDX-1158: the end of a failed chat's output (the last lines, cut from the front when long) and whether anything was left out. */
 export function stopExcerpt(detail: string): { text: string; clipped: boolean } {
   const lines = detail.replace(/\s+$/, '').split('\n');
@@ -8352,33 +8363,7 @@ export function stopExcerpt(detail: string): { text: string; clipped: boolean } 
   return { text, clipped };
 }
 
-const TOOL_FILE = /([\w.-]+\.(?:ts|tsx|js|jsx|mjs|py|go|rs)):(\d+)/;
-
 const normEcho = (s: string): string => s.trim().replace(/\s+/g, ' ').replace(/[.!?]+$/g, '').toLowerCase();
-
-/**
- * A failed tool's raw output (a stack, a shell dump) becomes one sentence.
- * A next step is not added here: a tool step inside a turn retries itself. The raw text stays as `detail`.
- * A count is used only when the output states one.
- */
-export function plainToolFailure(output: string, command?: string): { sentence: string; detail: string } {
-  const text = output.trim();
-  const file = TOOL_FILE.exec(text);
-  const tests = command !== undefined && /\b(test|vitest|jest|pytest|go test)\b/i.test(command);
-  const where = file ? (file[1]!.split('/').pop() ?? file[1]) : null;
-  const stated = /\b(\d+)\s+(?:(failing|failed)|(errors?))\b/i.exec(text);
-  const count = stated ? Number(stated[1]) : null;
-  if (where && file && (text.includes('\n') || /\b[A-Z][A-Za-z]*Error\b/.test(text))) {
-    let lead: string;
-    if (!tests) lead = `Something failed in ${where}`;
-    else if (count === null || count <= 0) lead = `Tests failed in ${where}`;
-    else if (stated![3]) lead = `${count} ${count === 1 ? 'error' : 'errors'} in the tests (first in ${where})`;
-    else lead = `${count} ${count === 1 ? 'test' : 'tests'} failed (first in ${where})`;
-    return { sentence: `${lead}.`, detail: text };
-  }
-  const mapped = describeStopError(text);
-  return { sentence: mapped.reason, detail: mapped.detail ?? text };
-}
 
 /** A short reply that is exactly the mapped reason (or the whole stored text). A shorter overlap stays visible. */
 export function echoesStopError(reply: string, raw: string): boolean {
@@ -13698,6 +13683,15 @@ export const PHONE_CHAT_V2 = {
     showMore: (n: number): string => `Show ${n} more lines`,
     showLess: 'Show less',
     earlierLines: (n: number): string => n === 1 ? '1 earlier line' : `${n} earlier lines`,
+    /** A failed step: one plain sentence first, the raw command and log only behind this link. */
+    showDetails: 'Show details',
+    /** The two ways on under a failed run. */
+    askFix: 'Ask agent to fix',
+    askFixText: 'Please fix the error above.',
+    /** Under a failed run: the phone sends your last message again; it cannot retry one step, so the word does not promise that. */
+    sendAgain: 'Send again',
+    /** The live line while more than one step runs at once; the steps are listed under it. */
+    runningMany: (n: number): string => `Running ${n} steps`,
     copyCode: 'Copy',
     copied: 'Copied',
     codeLang: 'Code',
