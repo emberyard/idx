@@ -2,7 +2,7 @@ import { ChevronDown, Ellipsis, Info, RotateCcw, X } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, type SettingsEntryId } from '#config';
 import { cn } from '../../lib/cn';
-import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, TextLink, Tooltip, type MenuEntry } from '../../ui';
+import { Button, Card as KitCard, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, TextLink, Tooltip, type MenuEntry } from '../../ui';
 import { StackContext } from './context';
 import { useFoldWanted } from '../reveal';
 import { type Encoding, type HomeValue, useHomeValue } from './homeValue';
@@ -85,7 +85,7 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
       onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
       className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-border px-4 last:border-b-0', hasHelp ? 'min-h-14 py-2.5' : 'min-h-12 py-2',
         stack ? 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)]' : 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)_auto]', onActivate && !disabled && 'cursor-pointer')}>
-      <div className="min-w-0 type-ui text-foreground-strong">
+      <div className="min-w-0 type-ui text-foreground">
         <span>{w.label}</span>
         {changed ? <ChangedDot def={defaultLabel} /> : null}
       </div>
@@ -340,14 +340,14 @@ export function Section({ name, title, menu, menuKey, more, bare = false, headin
   return (
     <section data-settings-section={name} aria-label={title ?? name} className="flex flex-col gap-2">
       <div className={cn('flex h-7 items-center justify-between gap-2', !heading && !menu?.length && 'hidden')}>
-        {heading ? <h2 data-settings-section-title className="type-ui font-semibold text-foreground-strong">{title ?? name}</h2> : <span />}
+        {heading ? <h2 data-settings-section-title className="type-ui font-medium text-foreground-strong">{title ?? name}</h2> : <span />}
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
             trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="sm" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         ) : null}
       </div>
       {more ? <p className="type-meta text-muted-foreground">{typeof more === 'string' ? <InlineCode text={more} /> : more}</p> : null}
-      {bare ? <div className="flex flex-col gap-3">{children}</div> : <div data-settings-group className="flex flex-col overflow-hidden rounded-lg border border-border bg-card">{children}</div>}
+      {bare ? <div className="flex flex-col gap-3">{children}</div> : <KitCard padded={false} data-settings-group className="flex flex-col overflow-hidden">{children}</KitCard>}
     </section>
   );
 }
@@ -372,7 +372,7 @@ export function AdvancedFold({ count, children }: { count: number; children: Rea
   );
 }
 
-/** IDX-1259: 28 px between groups, so each titled card reads as its own block. */
+/** ticket 1259: 28 px between groups, so each titled card reads as its own block. */
 export function Sections({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-7">{children}</div>;
 }

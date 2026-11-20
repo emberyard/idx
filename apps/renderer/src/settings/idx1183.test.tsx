@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { LABS } from '#config';
+import { LABS, LAYOUT } from '#config';
 import { Segmented } from '../ui/Segmented';
 import { Tabs } from '../ui/Tabs';
 import { EmptyState } from '../ui/EmptyState';
@@ -64,11 +64,11 @@ describe('IDX-1183 Settings', () => {
     expect(document.querySelector('[data-jira-where]')!.className).toContain('bg-card');
   });
 
-  it('Settings is a 720 px column anchored left of the pane (IDX-1183 r3)', async () => {
+  it('Settings is one readable column inside the dialog (ticket 1259)', async () => {
     page('general');
     const col = await screen.findByTestId('settings-column');
-    expect(parseInt(col.style.maxWidth, 10)).toBe(720);
-    expect(col.className).toContain('ml-12');
+    expect(parseInt(col.style.maxWidth, 10)).toBe(LAYOUT.settingsColumnWidth);
+    expect(col.className).toContain('mx-auto');
   });
 
   it('the settings search box rings only after Tab (IDX-1183 r3)', async () => {

@@ -14,9 +14,10 @@ import { ToastViewport, useToasts } from '../ui/Toast';
 import { ActivityPage } from '../activity/ActivityPage';
 import { HostSettingsProvider, ListRow, DangerRow, NumberRow, SwitchRow, TextRow } from './row';
 import { SettingsNav } from './SettingsNav';
-import { SettingsView } from './SettingsView';
+import { SettingsShell, SettingsView } from './SettingsView';
 
-const ui = <><SettingsNav /><SettingsView /></>;
+// ticket 1259: the whole Settings dialog (header with the way back, page list, page).
+const ui = <SettingsShell />;
 /** Settings until a link opens Activity (the App's own switch). */
 const Place = () => { const v = useIdx((s) => s.view); return v === 'activity' ? <ActivityPage /> : v === 'settings' ? <SettingsView /> : <p>elsewhere</p>; };
 
@@ -135,7 +136,7 @@ describe('IDX-1165: the row components', () => {
     const row = document.querySelector('[data-setting-key="chatListPerProject"]') as HTMLElement;
     expect(row.querySelector('[data-setting-help]')).toHaveTextContent('Enter a whole number from 3 to 100.');
     expect(row.querySelector('[data-setting-help]')).not.toHaveAttribute('data-help-rest');
-    expect(row.className).toMatch(/\bmin-h-12\b/);
+    expect(row.className).toMatch(/\bmin-h-14\b/);
     await user.clear(box);
     await user.type(box, '15{Enter}');
     expect(usePrefs.getState().chatListPerProject).toBe(15);

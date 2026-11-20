@@ -26,7 +26,7 @@ export function useBackLabel(): string {
 }
 
 /**
- * IDX-1259: the page list of the Settings dialog (213 px). A search box, the 10 pages with their icons, a hairline, and one closed Advanced group
+ * ticket 1259: the page list of the Settings dialog (213 px). A search box, the 10 pages with their icons, a hairline, and one closed Advanced group
  * (Labs, Diagnostics, About; it opens itself when one of them is shown, and remembers its state). The way back is the dialog header's close button.
  */
 export function SettingsNav() {

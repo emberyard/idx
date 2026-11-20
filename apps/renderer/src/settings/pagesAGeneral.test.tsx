@@ -55,13 +55,13 @@ describe('IDX-1165 L1: General, Notifications, Keyboard, Appearance', () => {
     const title = screen.getByRole('heading', { level: 1 });
     expect(title.className).not.toContain('ps-[');
     const help = row('newChatCli');
-    expect(help.className).toContain('min-h-12');
-    expect(help.className).toContain('py-1.5');
+    expect(help.className).toContain('min-h-14');
+    expect(help.className).toContain('py-2.5');
     expect(help.className).not.toMatch(/\bpy-0\b/);
     const section = document.querySelector('[data-settings-section="New chats"]') as HTMLElement;
     expect(section.className).toContain('gap-2');
-    expect(section.firstElementChild?.className).toContain('h-6');
-    expect(section.parentElement?.className).toContain('gap-4');
+    expect(section.firstElementChild?.className).toContain('h-7');
+    expect(section.parentElement?.className).toContain('gap-7');
   });
 
   it('General at rest shows at most 15 rows (14 with no saved site) and the Advanced fold says how many it holds', async () => {
