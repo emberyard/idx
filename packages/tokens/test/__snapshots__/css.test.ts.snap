@@ -607,7 +607,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-tray-list-max: 360px;
   --idx-size-scrollbar: 6px;
   --idx-size-composer-min: 24px;
-  --idx-size-composer-slab: 104px;
+  --idx-size-composer-slab: 72px;
   --idx-size-composer-max: 320px;
   --idx-size-attachment: 44px;
   --idx-size-empty-tile: 36px;
