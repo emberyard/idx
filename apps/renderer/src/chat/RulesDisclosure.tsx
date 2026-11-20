@@ -3,7 +3,7 @@ import { ScrollText } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useActions, useClient, useIdx } from '../store/context';
 import type { ChatRules } from '@idx/protocol/schemas';
-import { Button, Dialog } from '../ui';
+import { Button, Dialog, Tooltip } from '../ui';
 
 /** ticket 632 (H6): what the host says about this chat's working rules (null until known, or with no chat). */
 export function useChatRules(sessionId: string | null): ChatRules | null {
@@ -49,14 +49,15 @@ export function RulesDisclosure({ sessionId, className, compact = false }: { ses
   // Nothing to say for a chat that gets no pack (a terminal-only CLI) or before the answer is known.
   if (!rules || rules.channel === 'none') return null;
   if (!rules.enabled) return compact
-    ? <span data-rules-disclosure="off" role="img" aria-label={D.off} title={D.off} className={className}><ScrollText aria-hidden /></span>
+    ? <Tooltip label={D.off}><span data-rules-disclosure="off" role="img" aria-label={D.off} className={className}><ScrollText aria-hidden /></span></Tooltip>
     : <span data-rules-disclosure="off" className={className}>{D.off}</span>;
-  return (
-    <span data-rules-disclosure="on" className={className} {...(compact ? { title: D.on } : {})}>
+  const chip = (
+    <span data-rules-disclosure="on" className={className} {...(compact ? { 'aria-description': D.on } : {})}>
       {compact ? null : D.on}
       <button type="button" aria-label={compact ? `${D.on}, ${D.view}: ${D.title}` : `${D.view}: ${D.title}`} onClick={() => setOpen(true)}
         className={compact ? 'inline-flex h-control-xs min-w-control-xs items-center justify-center rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring' : 'ml-1 inline-flex h-control-xs items-center rounded-sm px-1 underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'}>{compact ? <ScrollText aria-hidden /> : D.view}</button>
       <RulesDialog rules={rules} open={open} onOpenChange={setOpen} />
     </span>
   );
+  return compact ? <Tooltip label={D.on}>{chip}</Tooltip> : chip;
 }

@@ -3,7 +3,7 @@ import type { NoticePart } from '@idx/protocol/schemas';
 import { GitBranch } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
-import { Button } from '../ui';
+import { Button, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 
@@ -23,7 +23,7 @@ export function ChildResultRow({ part, sessionId }: { part: NoticePart & { child
     <div data-child-result={r.childId} data-child-outcome={r.outcome} className="transcript-card flex min-w-0 flex-col gap-1 border-border bg-card px-3 py-2">
       <div className="flex min-w-0 items-center gap-2">
         <GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-        <span data-child-title title={part.title} className={cn('min-w-0 flex-1 truncate text-sm font-normal', r.outcome === 'failed' ? 'text-error-foreground' : 'text-foreground')}>{part.title}</span>
+        <Truncate text={part.title} data-child-title className={cn('flex-1 text-sm font-normal', r.outcome === 'failed' ? 'text-error-foreground' : 'text-foreground')} />
         {agent ? <CliMark agent={agent} always size="sm" surface="panel" /> : null}
         {part.linkSessionId ? <Button size="sm" variant="quiet" data-child-open onClick={() => { void actions.openChat(projectId, part.linkSessionId!); }}>{C.cardOpen}</Button> : null}
       </div>

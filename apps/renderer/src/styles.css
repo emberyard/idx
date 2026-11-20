@@ -320,6 +320,16 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
 }
+/* A scrolling column keeps its width when the bar appears (the bar's slot is always reserved). */
+@utility scrollbar-gutter-stable {
+  scrollbar-gutter: stable;
+}
+/* The sidebar list: the bar does not steal width from the time column, and the time sits clear of the thumb. */
+@utility scroll-overlay {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-inline-end: calc(var(--idx-size-spacing) * 3);
+}
 /* Fades the edge(s) that hide more content; `data-fade` = start | end | both, set from the scroll position. */
 @utility edge-fade {
   --fade-start: 0%;
@@ -453,6 +463,21 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   overflow: hidden;
 }
 /* The transcript card keeps its hairline in both themes. */
+/* ticket 1259: an approval, question or form card. A raised card whose left edge is a risk stripe (a pseudo-element, clipped to the curve by
+   the card's rounded, overflow-hidden shape). `data-stripe` picks the ink from RISK_STRIPE (tokens/statusColour.ts); the word at the top always says the same thing. */
+@utility request-card {
+  --stripe: var(--idx-muted-foreground);
+  position: relative;
+  &::before { content: ''; position: absolute; inset-block: 0; left: 0; width: var(--idx-size-risk-stripe); background-color: var(--stripe); pointer-events: none; }
+}
+[data-stripe='medium'], [data-stripe='ask'] { --stripe: var(--idx-attn); }
+[data-stripe='high'] { --stripe: var(--idx-danger); }
+/* The command well: the code surface, wraps, and scrolls past a fixed height (never cut). */
+@utility code-well {
+  max-height: var(--idx-size-code-well-max);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 /* ticket 1177 (motion rules, Disclosure): a step or fold body opens by grid-template-rows 0fr -> 1fr (base, standard), closes in exit, in; a tall body opens at once and fades in. */
 [data-disclosure] { display: grid; grid-template-rows: 0fr; contain: layout paint style; }
 [data-disclosure][data-state='open'] { grid-template-rows: 1fr; transition: grid-template-rows var(--idx-motion-base) var(--ease-standard); }
@@ -871,9 +896,4 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* A card is the same in light and dark (fill and the hairline from the kit). No theme-only border, no amber rail. */
 /* Change 18: a checked model row is a tick, not a highlight bar. */
 [data-menu-shape="model"] [role="menuitemcheckbox"][aria-checked="true"] { background-color: transparent; }
-/* Change 24: the settings dialog box. */
-[data-settings-dialog] {
-  background: var(--idx-background);
-  border-radius: 0;
-}
 

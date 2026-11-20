@@ -1,18 +1,46 @@
 import { DETAILS } from '#config';
-import { ArrowDown, ArrowUp, ChevronRight, Copy, Maximize2, Minus, Plus, Search, X } from 'lucide-react';
+import { AppWindow, ArrowDown, ArrowUp, ChevronRight, Copy, FileQuestion, Maximize2, Minus, Plus, Search, X } from 'lucide-react';
+import { preload } from '../host/preload';
 import { type ReactNode, useMemo, useState } from 'react';
 import { CodeBlock } from '../chat/CodeBlock';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { basename, fileUrl } from '../lib/fileUrl';
-import { Button, IconButton, Input, Tooltip } from '../ui';
+import { Button, EmptyState, IconButton, Input, Tooltip } from '../ui';
 import { csvKey, parseCsv, sortRows } from './csv';
 import { type Json, childPath, entriesOf, isContainer, matchPaths, summary } from './jsonTree';
 import { LinesViewer } from './LinesViewer';
 import { parseNotebook, type NbOutput } from './notebook';
 
 const C = DETAILS.file.copy;
+
+/**
+ * ticket 1247: a file the panel does not show (or could not play): what it is and the ways to open it. Nothing opens by itself; the default app
+ * opens only on a click.
+ */
+export function NoPreview({ abs, why, title = C.noPreviewTitle }: { abs: string; why: string; title?: string }) {
+  return (
+    <div data-testid="file-no-preview" className="flex min-h-0 flex-1 flex-col justify-center">
+      <EmptyState variant="page" icon={FileQuestion} title={title} description={why}
+        // Reveal and Copy path are already in the file's header above: the card adds the one way that is missing.
+        action={<Button size="sm" variant="secondary" data-testid="open-default" onClick={() => void preload().openInEditor(abs, 'default')}><AppWindow />{C.openWithDefault}</Button>} />
+    </div>
+  );
+}
+
+/** ticket 1247: a video or a sound, played by the app's own player inside the panel (never another app). One that does not play says so. */
+export function MediaPreview({ abs, kind }: { abs: string; kind: 'video' | 'audio' }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return <NoPreview abs={abs} why={C.cannotPlay} />;
+  return (
+    <div data-testid="media-stage" data-kind={kind} className={cn('flex min-h-0 min-w-0 flex-1 rounded-md border border-well-border bg-well', kind === 'video' ? 'items-center justify-center' : 'items-start p-3')}>
+      {kind === 'video'
+        ? <video src={fileUrl(abs)} controls preload="metadata" onError={() => setBroken(true)} className="max-h-full max-w-full" />
+        : <audio src={fileUrl(abs)} controls preload="metadata" onError={() => setBroken(true)} className="w-full" />}
+    </div>
+  );
+}
 
 /** ticket 263: an image or SVG (an SVG is shown as a picture, so it cannot run anything): fit, zoom, a checkerboard behind transparency. */
 export function ImagePreview({ abs }: { abs: string }) {
@@ -26,7 +54,7 @@ export function ImagePreview({ abs }: { abs: string }) {
     const at = Math.min(steps.length - 1, Math.max(0, (i < 0 ? steps.length - 1 : i) + (steps[i] === current ? d : d === 1 ? 0 : -1)));
     setZoom(steps[at]!);
   };
-  if (broken) return <p className="p-3 text-xs text-muted-foreground">{C.binary}</p>;
+  if (broken) return <NoPreview abs={abs} why={C.cannotPlay} />;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
       <div className="flex items-center gap-1" role="toolbar" aria-label="Image controls">
@@ -37,8 +65,10 @@ export function ImagePreview({ abs }: { abs: string }) {
         {zoom !== 'fit' ? <span data-testid="zoom-level" className="text-xs text-muted-foreground tabular-nums">{zoom}%</span> : null}
       </div>
       <div data-testid="image-stage" className="idx-checker min-h-0 flex-1 overflow-auto rounded-md border border-well-border">
+        {/* ticket 1247: a click on the picture switches between Fit and actual size (the buttons above still step the zoom). */}
         <img src={fileUrl(abs)} alt={C.imageAlt(basename(abs))} onError={() => setBroken(true)} onLoad={(e) => setNatural(e.currentTarget.naturalWidth)}
-          className={cn('m-auto block', zoom === 'fit' ? 'max-h-full max-w-full object-contain' : 'max-w-none')}
+          title={zoom === 'fit' ? C.clickToZoom : C.clickToFit} onClick={() => setZoom(zoom === 'fit' ? 100 : 'fit')} data-testid="image-picture"
+          className={cn('m-auto block', zoom === 'fit' ? 'max-h-full max-w-full cursor-zoom-in object-contain' : 'max-w-none cursor-zoom-out')}
           style={zoom !== 'fit' && natural ? { width: `${(natural * zoom) / 100}px` } : undefined} />
       </div>
     </div>

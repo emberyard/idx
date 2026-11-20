@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WIDGETS } from '../src/kit.ts';
-import { AMBER_USES, CARD_TREATMENT, HOLD_ALLOW, RED_USES, RISK_RULE, STATUS_FROM_SESSION, STATUS_IDS, STATUS_RULE, statusIdForSession, statusUsesRed } from '../src/statusColour.ts';
+import { AMBER_USES, CARD_TREATMENT, RISK_STRIPE, HOLD_ALLOW, RED_USES, RISK_RULE, STATUS_FROM_SESSION, STATUS_IDS, STATUS_RULE, statusIdForSession, statusUsesRed } from '../src/statusColour.ts';
 
 describe('IDX-1218 status and risk colour', () => {
   it('red is failed only among the five statuses, and stopped is ink', () => {
@@ -20,9 +20,11 @@ describe('IDX-1218 status and risk colour', () => {
     expect(AMBER_USES).toEqual(['waiting-on-you', 'medium-risk']);
   });
 
-  it('hold to allow is the neutral primary, and a card has no coloured rail', () => {
+  it('hold to allow is the neutral primary, and a card carries a risk stripe in the risk colour', () => {
     expect(HOLD_ALLOW).toEqual({ variant: 'primary', hue: 'neutral', fillClass: 'bg-overlay-pressed' });
-    expect(CARD_TREATMENT.rail).toBe('none');
+    expect(CARD_TREATMENT.rail).toBe('risk');
+    // The stripe follows the risk table: Low is ink (never green), Medium amber, High red; a question or form waits on you (amber).
+    expect(RISK_STRIPE).toEqual({ low: 'muted-foreground', medium: 'attn', high: 'danger', ask: 'attn' });
   });
 
   it('the shared chip tones follow the same hues', () => {

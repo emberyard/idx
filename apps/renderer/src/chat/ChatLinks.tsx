@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { useOptionalTerminalRegistry } from '../terminal/TerminalRegistryContext';
 import { sendToTerminal, type NotSent, type SentTo } from '../terminal/sendToTerminal';
-import { DropdownMenu, type MenuEntry } from '../ui';
+import { DropdownMenu, Tooltip, type MenuEntry } from '../ui';
 import { LinkHoverButtons, onLinkClick, onLinkKeyDown, useLinkMenuEntries } from '../links/LinkParts';
 import { fileMenu, openFile, pathWithLine, splitTarget, type OpenOptions } from '../files/openFile';
 import { useFileDeps } from '../files/useFileDeps';
@@ -202,15 +202,17 @@ export function FileLink({ path, children }: { path: string; verify?: boolean; a
   const entries = dir ? folderMenu(r.abs) : links.fileMenu(target);
   return (
     <>
-      <a ref={ref} href={fileHref(r.abs)} data-file-link={r.abs} data-link-kind={r.kind} title={r.abs} className={cn(LINK_CLASS, 'cursor-pointer')}
-        onClick={(e) => {
-          e.preventDefault();
-          if (dir) void preload().openInEditor(r.abs, 'default');
-          else links.openFile(target, { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' });
-        }}
-        onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
-        {children}
-      </a>
+      <Tooltip label={r.abs}>
+        <a ref={ref} href={fileHref(r.abs)} data-file-link={r.abs} data-link-kind={r.kind} aria-description={r.abs} className={cn(LINK_CLASS, 'cursor-pointer')}
+          onClick={(e) => {
+            e.preventDefault();
+            if (dir) void preload().openInEditor(r.abs, 'default');
+            else links.openFile(target, { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' });
+          }}
+          onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
+          {children}
+        </a>
+      </Tooltip>
       {menu ? <LinkMenu anchor={ref} open={menu} onOpenChange={setMenu} entries={entries} label={r.abs} /> : null}
     </>
   );
