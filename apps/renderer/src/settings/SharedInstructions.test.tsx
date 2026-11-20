@@ -81,8 +81,8 @@ describe('Settings > Shared instructions (IDX-736)', () => {
     renderWithIdx(<SharedInstructions />, { client: host([row()]), state });
     await screen.findByText('Sources');
     for (const name of ['Sources', 'Details']) {
-      const summary = [...document.querySelectorAll('summary')].find((el) => el.textContent === name);
-      expect(summary?.className).toMatch(/\bh-control-xs\b/);
+      const summary = screen.getByRole('button', { name });
+      expect(summary.className).toMatch(/\bh-control-xs\b/);
     }
   });
 

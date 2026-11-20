@@ -1,11 +1,10 @@
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
-import { ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Button, toast } from '../ui';
+import { Button, Fold, FoldToggle, toast } from '../ui';
 import { CommitSheet } from './CommitSheet';
 import { confirmFor, deriveShip, type ShipState } from './model';
 import { ShipConfirm } from './ShipConfirm';
@@ -101,10 +100,9 @@ function FixConfirm({ sessionId, fixSends }: { sessionId: string; fixSends: numb
 /** "What the agent gets": the exact text, read from the host only when it is opened. */
 export function ReportFold({ text, error, open }: { text: string | null; error?: string | null; open?: boolean }) {
   return (
-    <details data-testid="report-fold" open={open} className="type-meta">
-      <summary className="flex cursor-pointer list-none items-center gap-1 type-meta text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"><ChevronRight aria-hidden className="size-icon-sm transition-quick [details[open]_&]:rotate-90" />{C.whatAgentGets}</summary>
+    <Fold data-testid="report-fold" defaultOpen={open} label={C.whatAgentGets} className="type-meta" headerClassName="type-meta text-muted-foreground hover:text-foreground">
       {error ? <p role="alert" className="mt-1 text-error-foreground">{error}</p> : <pre data-testid="report-text" className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{text ?? ''}</pre>}
-    </details>
+    </Fold>
   );
 }
 
@@ -114,10 +112,10 @@ export function WhatAgentGets({ sessionId }: { sessionId: string }) {
   const [open, setOpen] = useState(false);
   const report = useAsync(() => (open ? client.call('pr.failureReport', { sessionId }) : Promise.resolve(null)), [client, sessionId, open]);
   return (
-    <details data-testid="report-lazy" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)} className="type-meta">
-      <summary className="flex cursor-pointer list-none items-center gap-1 type-meta text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"><ChevronRight aria-hidden className="size-icon-sm transition-quick [details[open]_&]:rotate-90" />{C.whatAgentGets}</summary>
+    <div data-testid="report-lazy" className="type-meta">
+      <FoldToggle open={open} onToggle={() => setOpen((v) => !v)} className="type-meta text-muted-foreground hover:text-foreground">{C.whatAgentGets}</FoldToggle>
       {open ? <pre data-testid="report-text" className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{report.data?.text ?? report.error ?? '…'}</pre> : null}
-    </details>
+    </div>
   );
 }
 

@@ -8,7 +8,7 @@ import { BypassKinds } from './BypassKinds';
 import { EmailRows } from './EmailRows';
 const BypassHeldList = () => <><BypassKinds /><EmailRows /></>;
 
-describe('ticket 916: Bypass kinds in Settings (Tell me by default, Hold and ask per kind, Reset)', () => {
+describe('ticket 916: Bypass kinds in Settings (Run and tell me by default, Ask me first per kind, Reset)', () => {
   it('the old switches are gone from the approval rows', async () => {
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0 }) } as never);
     renderWithIdx(<ApprovalRows />, { client });
@@ -17,7 +17,7 @@ describe('ticket 916: Bypass kinds in Settings (Tell me by default, Hold and ask
     expect(screen.queryByRole('switch', { name: /secret off this Mac/ })).toBeNull();
   });
 
-  it('every kind is Tell me by default, in 3 groups; Hold and ask saves that kind; Reset all asks first, names the change, then restores Tell me', async () => {
+  it('every kind is Run and tell me by default, in 3 groups; Ask me first saves that kind; Reset all asks first, names the change, then restores Run and tell me', async () => {
     let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
     const sets: Array<Record<string, unknown>> = [];
     const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { sets.push(p); stored = { ...stored, ...p }; return stored; } } as never);
@@ -32,7 +32,7 @@ describe('ticket 916: Bypass kinds in Settings (Tell me by default, Hold and ask
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalBypassHeld: ['publish'] }));
     await user.click(within(await group('spend')).getByRole('radio', { name: BYPASS_HELD.copy.holdChoice }));
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalBypassHeld: ['publish', 'spend'] }));
-    // a row that differs shows the dot; its Tell me choice is the way back
+    // a row that differs shows the dot; its Run and tell me choice is the way back
     const publishRow = (await group('publish')).closest('[data-held-category]') as HTMLElement;
     expect(publishRow.querySelector('[data-changed-dot]')).not.toBeNull();
     await user.click(within(publishRow).getByRole('radio', { name: BYPASS_HELD.copy.notifyChoice }));

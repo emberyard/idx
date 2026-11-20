@@ -42,7 +42,7 @@ describe('Settings ▸ Connections (audit Later)', () => {
     expect(client.calls.find((c) => c.method === 'mcp.status')?.params).toEqual({});
     none = false;
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
-    expect(await screen.findByText('No tool servers are set up for this chat.')).toBeInTheDocument();
+    expect(await screen.findByText('No connections for this chat yet.')).toBeInTheDocument();
   });
 
   it('a row switch is mcp.toggle and the row ⋯ holds Reconnect (mcp.reconnect); no Accounts or Phone cross-links', async () => {

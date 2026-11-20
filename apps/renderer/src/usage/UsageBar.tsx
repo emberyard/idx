@@ -1,8 +1,8 @@
-import { ACCOUNTS, USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, usageAbsentCommand, type AgentChoice } from '#config';
+import { ACCOUNTS, CLI_MARK, USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, usageAbsentCommand, type AgentChoice } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { ArrowUpRight, ChevronRight, RefreshCw } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { asOfText, resetText, usageIsStale, useAccountMeta } from '../accounts/meta';
+import { asOfText, planOf, resetText, usageIsStale, useAccountMeta } from '../accounts/meta';
 import { clockText } from '../activity/limitsModel';
 import { Popover } from '../chat/ChatStatus';
 import { cn } from '../lib/cn';
@@ -14,7 +14,7 @@ import { bestNowName, checkedHuman, headlineWindow, newestCheck, tightestWindow 
 import { PaceMeter } from './PaceMeter';
 import { setUsagePanelOpen, useUsagePanel } from './usagePanel';
 import { CREDIT_ROLES, stripAccounts, type StripAccount, type StripWindow } from './stripModel';
-import { IconButton, Row, TextLink, Tooltip } from '../ui';
+import { IconButton, Meter, Row, TextLink, Tooltip } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import type { Profile } from '../host/rpc';
 
@@ -37,8 +37,38 @@ const absentCommand = (a: StripAccount): string | undefined => (a.planWindows ? 
 /** Claude answered, and the answer had no 5-hour window. */
 const noFiveHour = (a: StripAccount): boolean => a.planWindows && a.reported && a.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a.windows.some((w) => w.role === 'session');
 
-/** One account on the bar: name, its weekly limit (or the 5-hour window), percent and when it resets. A real failed check shows the failure in words. A CLI that cannot report a plan window stays calm. */
-function Item({ a, now, compact = false }: { a: StripAccount; now: number; compact?: boolean }) {
+/** "this week" / "this session": the words after "88% of", so the percent is never of nothing. */
+function windowPhrase(w: StripWindow): string {
+  if (w.role === 'weekly') return C.windowWeek;
+  if (w.role === 'session') return C.windowSession;
+  return w.label.charAt(0).toLowerCase() + w.label.slice(1);
+}
+
+/** Who the footer names: the account label, or the product only when that label is empty. */
+export function sidebarUsageWho(a: StripAccount, profile: Profile | undefined): string {
+  const named = a.label.trim();
+  if (named) return named;
+  const agent = brandIconForAccountKind(profile?.kind ?? profile?.provider) as AgentChoice | null;
+  return agent ? CLI_MARK.products[agent] : a.label;
+}
+
+/** Sidebar footer: "<account> · 88% of this week". Two accounts of one assistant stay distinct. */
+export function sidebarUsageLine(a: StripAccount, w: StripWindow, profile: Profile | undefined): string {
+  const who = sidebarUsageWho(a, profile);
+  const phrase = windowPhrase(w);
+  if (w.reached) return C.sidebarLimit(who, phrase);
+  if (w.percent === undefined) return C.sidebarMissing(who, S.notReported);
+  return C.sidebarOf(who, w.percent, phrase);
+}
+
+/** Hover keeps the plan word ("Pro") that the line itself does not. */
+export function sidebarUsageTip(line: string, plan: string | undefined): string {
+  const named = plan?.trim();
+  return named ? C.sidebarTip(line, named) : line;
+}
+
+/** One account on the bar: name, its weekly limit (or the 5-hour window), percent and when it resets. The sidebar row names the account and the window ("Personal · 88% of this week") beside an icon-size ring. A real failed check shows the failure in words. A CLI that cannot report a plan window stays calm. */
+function Item({ a, now, compact = false, profile, plan }: { a: StripAccount; now: number; compact?: boolean; profile?: Profile | undefined; plan?: string | undefined }) {
   const w = headlineWindow(a);
   const failed = a.check?.ok === false ? a.check.failure : undefined;
   const absent = absentCommand(a);
@@ -65,13 +95,26 @@ function Item({ a, now, compact = false }: { a: StripAccount; now: number; compa
     );
   }
   const reset = resetText(w.resetsAt, now);
+  const measure = sidebarUsageLine(a, w, profile);
+  const tip = sidebarUsageTip(measure, plan);
+  const figure = w.reached ? S.limitWord : w.percent !== undefined ? S.used(w.percent) : S.notReported;
   return (
     <span data-bar-account={a.id} className="flex min-w-0 shrink-0 items-center gap-1.5">
-      <span className="max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
-      <span className="text-muted-foreground">{w.short}</span>
-      <Bar w={w} className="w-9 flex-none" />
-      <span className="tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported}</span>
-      {/* ticket 1176 (W3): the sidebar footer keeps the name, the bar and the percent; the reset time, the 5-hour note and the stale note are in the panel (and the hover). */}
+      {compact ? (
+        <>
+          <span data-testid="usage-measure" className="min-w-0 truncate text-foreground" title={tip}>{measure}</span>
+          <Meter variant="ring" value={w.percent === undefined ? null : clampPct(w.percent)} label={tip} valueText={w.percent === undefined ? S.notReported : S.used(w.percent)} />
+        </>
+      ) : (
+        <span className="max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
+      )}
+      {compact ? null : (
+        <>
+          <Bar w={w} className="w-9 flex-none" />
+        </>
+      )}
+      {compact ? null : <span className="shrink-0 tabular-nums">{figure}</span>}
+      {/* ticket 1176 (W3): the sidebar footer keeps the name, the plan word, the ring and the percent on one line; the reset time, the 5-hour note and the stale note are in the panel (and the hover). */}
       {reset && !compact ? <span className="text-muted-foreground" data-testid="usage-bar-reset">{reset}</span> : null}
       {noFiveHour(a) && !compact ? <span data-testid="usage-no-five-hour" className="text-muted-foreground">{USAGE_ABSENT.noFiveHour}</span> : null}
       {usageIsStale(a.asOf, now) && a.asOf !== undefined && !compact ? <span data-testid="usage-as-of" className="text-muted-foreground">{ACCOUNTS.copy.usageStaleAsOf(asOfText(a.asOf, now))}</span> : null}
@@ -134,15 +177,19 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
   const summary = shown.map((a) => {
     if (absentCommand(a) !== undefined && !headlineWindow(a)) return `${a.label} ${USAGE_ABSENT.notReported}`;
     const w = headlineWindow(a);
-    return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`;
+    return `${a.label} ${w?.percent !== undefined ? USAGE_STRIP.copy.usedOf(w.percent, w.short ?? S.planWord) : S.notReported}`;
   }).join(', ');
   return (
     <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className={cn('app-no-drag flex items-center gap-2 text-xs text-muted-foreground', place === 'sidebar' ? 'min-w-0 flex-1' : 'h-control-sm shrink-0 border-t border-border bg-sidebar px-3')}>
       <Tooltip label={C.open} className="flex min-w-0 flex-1">
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} onClick={() => setUsagePanelOpen(!open)}
-        className="flex h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md px-1 text-left state-fill hover:text-foreground focus-ring">
+        className={cn('flex h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md text-left state-fill hover:text-foreground focus-ring', place === 'sidebar' ? 'px-0' : 'px-1')}>
         {anyPercent && place !== 'sidebar' ? <span className="shrink-0">{C.used}</span> : null}
-        {shown.map((a) => <Item key={a.id} a={a} now={now} compact={place === 'sidebar'} />)}
+        {shown.map((a) => {
+          const profile = profiles.find((p) => p.id === a.id);
+          const plan = planOf(details[a.id]);
+          return <Item key={a.id} a={a} now={now} compact={place === 'sidebar'} {...(profile ? { profile } : {})} {...(plan ? { plan } : {})} />;
+        })}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
       </Tooltip>
@@ -193,7 +240,7 @@ function UsagePanel({ accounts, profiles, now, bestName, checked, busy, onRefres
 }
 
 /** Chevron, mark, name, bar, percent, reset. Every row keeps all six so a row with no chevron still lines up. */
-const USAGE_ROW_COLUMNS = '1rem 1rem minmax(0,1fr) 3rem 2.75rem max-content';
+const USAGE_ROW_COLUMNS = '1rem 1rem minmax(0,1fr) 3rem 4.5rem max-content';
 
 function statusWords(message: string): string {
   return /not signed in/i.test(message) ? 'Not signed in' : message;
@@ -230,14 +277,14 @@ function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: Strip
     );
   }
   if (!lead) return null;
-  const pct = lead.reached ? 'limit' : lead.percent !== undefined ? `${lead.percent}%` : '';
+  const pct = lead.reached ? S.limitWord : lead.percent !== undefined ? S.used(lead.percent) : '';
   return (
     <section data-bar-detail={a.id} data-usage-window={lead.id} className="col-span-full grid grid-cols-subgrid">
       <button type="button" aria-expanded={others.length > 0 ? open : undefined} onClick={() => { if (others.length > 0) setOpen((v) => !v); }} onKeyDown={(e) => { if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && others.length > 0) { e.preventDefault(); setOpen(e.key === 'ArrowRight'); } }}
         className="col-span-full grid h-7 grid-cols-subgrid items-center text-left focus-ring">
         {others.length > 0 ? <ChevronRight aria-hidden className={cn('size-icon-sm justify-self-center text-muted-foreground transition-quick', open && 'rotate-90')} /> : <span aria-hidden />}
         {agent ? <CliMark agent={agent} always surface="panel" bare /> : <span aria-hidden />}
-        <span className="truncate text-foreground">{a.label}</span>
+        <span className="truncate text-foreground">{a.label}{lead.short ? <span data-usage-window-name className="text-muted-foreground"> · {lead.short}</span> : null}</span>
         <Bar w={lead} className="w-full" />
         <span className="text-right tabular-nums text-foreground">{pct}</span>
         <span className="text-right text-muted-foreground">{reset}</span>
@@ -248,7 +295,7 @@ function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: Strip
 }
 
 function OtherWindow({ w, now }: { w: StripWindow; now: number }) {
-  const pct = w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported;
+  const pct = w.reached ? S.limitWord : w.percent !== undefined ? S.used(w.percent) : S.notReported;
   const reset = w.resetsAt !== undefined ? `resets ${clockText(w.resetsAt, now).replace(/^Today /, '')}` : '';
   return (
     <li data-usage-window={w.id} title={w.applies ? `${w.label}. ${w.applies}` : w.label} className="col-span-full grid h-7 grid-cols-subgrid items-center">

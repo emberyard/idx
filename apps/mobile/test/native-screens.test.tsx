@@ -42,7 +42,7 @@ describe('IDX-1185 native screens', () => {
       [{ id: 't', name: 'Edit', input: { file_path: 'src/Footer.tsx' }, state: 'running', output: '' } as never],
       1_000 + 4 * 60_000 + 1_000,
     );
-    expect(line).toContain('Footer.tsx');
+    expect(line).toContain('Editing Footer.tsx'); // the running step itself, present tense (IDX-1244)
     expect(line).toContain('4m 01s');
   });
 

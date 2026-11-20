@@ -64,7 +64,7 @@ describe('activity model (ticket 1165)', () => {
   it('describes the filter in words', () => {
     const f = { ...defaultFilters(NOW), cli: ['claude'], project: 'p1', account: 'max', bypassOnly: true };
     const text = describeFilters(f, NOW, () => 'idx', [], () => 'Claude Max');
-    expect(text).toContain('CLI: Claude');
+    expect(text).toContain('Agent: Claude');
     expect(text).toContain('Project: idx');
     expect(text).toContain('Account: Claude Max');
     expect(text).toContain(C.bypassOnly);

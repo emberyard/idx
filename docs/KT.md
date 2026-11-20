@@ -6,9 +6,9 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 
 - `apps/desktop` is the Mac app (Electron). It owns windows and menus.
 - `apps/renderer` is the window UI.
-- `apps/host` is the local service: the database, chats, and the CLIs. It talks to the window over RPC.
+- `apps/host` is the local service: the database, chats, and the agents. It talks to the window over RPC.
 - `packages/protocol` is the shared contract: message shapes, RPC names, and every user-facing word and limit.
-- `packages/adapter-*` is one package per CLI. `apps/phone` is the browser phone. `apps/mobile` is the native phone app.
+- `packages/adapter-*` is one package per agent. `apps/phone` is the browser phone. `apps/mobile` is the native phone app.
 
 ## Where config lives
 
@@ -18,7 +18,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 
 ### Labs switches
 
-- Auto-park old chats (`chats.auto-park`) ships off
+- Auto-archive old chats (`chats.auto-park`) ships off
 - Codex as an agent (`agents.codex`) ships off
 - Gemini runs commands through IDX (`chats.gemini-terminal`) ships off
 - Answer for me when away (`approvals.away-answer`) ships off, retired
@@ -26,11 +26,11 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Context changes (`chats.context-changes`) ships on
 - Review compaction and hand-off (`chats.context-review`) ships on
 - Chat memory record (`chats.memory-record`) ships on
-- Turn snapshots (`files.turn-snapshots`) ships on
+- Reply snapshots (`files.turn-snapshots`) ships on
 - Guide (`help.guide`) ships on
 - A copy per chat (`chats.worktree-per-task`) ships on
 - Project memory vectors (`chats.memory-vectors`) ships off
-- Let CLIs talk to IDX (`settings.cli-bridge`) ships off
+- Let agents talk to IDX (`settings.cli-bridge`) ships off
 - Browser chat (`desktop.browser`) ships off
 
 ### Settings, full list
@@ -39,7 +39,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Notifications (`notifications`)
 - Appearance (`appearance`)
 - Keyboard (`shortcuts`)
-- Accounts & CLIs (`profiles`)
+- Accounts & agents (`profiles`)
 - Connections (`connections`)
 - Phone (`phone`)
 - Rules & memory (`rules`)
@@ -55,7 +55,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Notifications (`notifications`)
 - Appearance (`appearance`)
 - Keyboard (`shortcuts`)
-- Accounts & CLIs (`profiles`)
+- Accounts & agents (`profiles`)
 - Connections (`connections`)
 - Phone (`phone`)
 - Rules & memory (`rules`)
@@ -77,7 +77,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 
 - Build first: `pnpm build`.
 - One suite: `pnpm live:<name>`. The guide suite is `pnpm live:guide`. Layout is `pnpm live:layout`.
-- Windows stay hidden. The suite uses a scratch data folder and a fake CLI. It does not touch your own data.
+- Windows stay hidden. The suite uses a scratch data folder and a fake agent. It does not touch your own data.
 - Unit tests: `pnpm typecheck` and `pnpm test`.
 
 ## Release

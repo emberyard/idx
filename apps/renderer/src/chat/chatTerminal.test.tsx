@@ -10,6 +10,9 @@ import { createActions } from '../store/actions';
 import { DEFAULT_PREFS, rememberSurface, setProjectSurface, surfaceForProject, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from './ChatTerminal';
 
+vi.mock('../terminal/TerminalView', () => ({
+  TerminalView: ({ terminalId, autoResume }: { terminalId: string; autoResume?: boolean }) => <div data-testid="terminal-view" data-id={terminalId} data-auto={String(autoResume)} />,
+}));
 vi.mock('../terminal', async (orig) => ({
   ...(await orig<typeof import('../terminal')>()),
   TerminalView: ({ terminalId, autoResume }: { terminalId: string; autoResume?: boolean }) => <div data-testid="terminal-view" data-id={terminalId} data-auto={String(autoResume)} />,
@@ -67,7 +70,7 @@ describe('IDX-293: Same as last time (actions)', () => {
 });
 
 describe('ticket 115: Claude chats as a terminal', () => {
-  it('a project set to Terminal: ⌘T records the chat without starting a CLI and shows its terminal in the chat column', async () => {
+  it('a project set to Terminal: ⌘T records the chat without starting an agent and shows its terminal in the chat column', async () => {
     setProjectSurface('p1', 'terminal');
     expect(surfaceForProject('p1')).toBe('terminal');
     expect(surfaceForProject('p2')).toBe('chat');
@@ -103,13 +106,15 @@ describe('ticket 115: Claude chats as a terminal', () => {
       state: { ...base, sessions: { s1: s }, activeSessionByProject: { p1: 's1' }, messagesLoad: { s1: { status: 'ready', error: null } },
         terminals: { p1: [{ id: 'tc', launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: false }, inChat: true, restored: true }, { id: 'tp' }] } },
     });
-    const views = await screen.findAllByTestId('terminal-view');
+    await waitFor(() => expect(screen.getAllByTestId('terminal-view')).toHaveLength(2));
+    const views = screen.getAllByTestId('terminal-view');
     expect(screen.getByTestId('chat-terminal')).toHaveAttribute('data-terminal-id', 'tc');
+    expect(screen.getByTestId('chat-terminal').querySelector('[data-lazy-slot]')).toBeNull();
     expect(views.map((v) => v.getAttribute('data-id')).sort()).toEqual(['tc', 'tp']);
     expect(views.find((v) => v.getAttribute('data-id') === 'tc')).toHaveAttribute('data-auto', 'true');
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toHaveLength(1);
     expect(screen.getByRole('radiogroup', { name: 'Show this chat as' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Claude CLI' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'Claude agent' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('IDX-429: a Gemini terminal chat stays a shell until Continue and says Interrupted: Continue', async () => {
@@ -129,7 +134,7 @@ describe('ticket 115: Claude chats as a terminal', () => {
     const { user, store } = renderWithIdx(<ChatView />, {
       state: { ...base, sessions: { s2: s }, activeSessionByProject: { p1: 's2' }, messagesLoad: { s2: { status: 'ready', error: null } } },
     });
-    await user.click(await screen.findByRole('radio', { name: 'Claude CLI' }));
+    await user.click(await screen.findByRole('radio', { name: 'Claude agent' }));
     await waitFor(() => expect(chatTerminalTab(store.getState(), 'p1', 's2')).toBeDefined());
     expect(await screen.findByTestId('chat-terminal')).toBeInTheDocument();
   });

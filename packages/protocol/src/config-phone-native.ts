@@ -14,7 +14,9 @@ export const PHONE_NATIVE = {
     offline: 'Not reachable',
     removed: 'This phone was removed on the Mac',
     lastSeen: (time: string): string => `Last seen ${time}`,
-    listsFrom: (time: string): string => `Lists below are from ${time}`,
+    /** Only when this phone is actually showing saved lists. */
+    listsFrom: (time: string): string => `Showing what we saw at ${time}`,
+    asleep: 'Is your Mac asleep? Open IDX on it.',
     noLists: 'Nothing saved on this phone yet',
     retry: 'Try again',
     pairAgain: 'Pair again',
@@ -43,10 +45,11 @@ export const PHONE_NATIVE = {
     plan: 'Has a plan for you to approve',
     form: 'Has a form for you',
     checking: 'Reading the request…',
-    stopped: 'Stopped with an error',
+    stopped: 'Failed',
     seriousHint: 'Serious: open it to read the whole command first.',
     moreLines: (n: number): string => `${plural(n, 'more line')}`,
     allowOffline: 'Allow works again when your Mac is back.',
+    extra: { reply: 'New reply', checks: 'Checks are failing', send: 'A message did not send' },
   },
   /** The request card in a chat and its sheets. */
   approval: {
@@ -54,6 +57,7 @@ export const PHONE_NATIVE = {
     command: 'Command',
     showAll: 'Show the whole command',
     showLess: 'Show less',
+    moreOptions: 'More options',
     seriousTitle: 'Read this before you allow it',
     hold: 'Hold to allow',
     holding: 'Keep holding…',
@@ -73,9 +77,15 @@ export const PHONE_NATIVE = {
     modeFallback: 'Mode',
     /** The model chip when the chat has not reported its model (was "Chosen by the CLI"). */
     modelFallback: 'Default model',
+    /** The chip when the chat is on the account default: name the agent so "Default model" says which one. */
+    modelDefault: (agent: string): string => `Default model · ${agent}`,
     /** A picture in a chat: the phone cannot fetch it from the Mac yet, so it says where it is. */
     pictureOnMac: (name: string): string => `Picture on the Mac: ${name}`,
     fullScreen: 'Full screen',
+    /** IDX-1256: the round button at the left of the message box. It opens the chat's model and mode. */
+    options: 'Chat options',
+    /** The one-line status under the message box: what the chat runs on. */
+    runsOn: (model: string, mode: string): string => `${model} · ${mode}`,
   },
   usage: {
     /** One verdict per account, with the number behind it: "Close to the limit · 19% left of Weekly". */
@@ -102,6 +112,8 @@ export const PHONE_NATIVE = {
     thisApp: (version: string): string => `This app is ${version}.`,
     onThisMac: (version: string): string => `On the Mac: ${version}`,
     needsIdx: (version: string): string => `Needs ${version} or later`,
+    onThisPhone: (version: string): string => `On this iPhone: ${version}`,
+    macIsOlder: 'The Mac is the older one. Update it, not this app.',
     kindShort: {
       approval: 'Needs you',
       finished: 'A chat finished',

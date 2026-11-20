@@ -59,7 +59,7 @@ describe('ticket 415 liveReorder (DOM)', () => {
     expect(els.map((e) => e.style.transform)).toEqual(['', '', '', '']);
     expect(els.some((e) => e.hasAttribute('data-live-reorder'))).toBe(false);
     over(80); // past b and c
-    expect(els[1]!.style.transition).toContain('var(--idx-motion-base)');
+    expect(els[1]!.style.transition).toContain('var(--idx-motion-list)');
     expect(els.map((e) => e.style.transform)).toEqual(['translateY(64px)', 'translateY(-32px)', 'translateY(-32px)', '']);
     expect(els[0]).toHaveAttribute('data-live-dragged');
     expect(liveReorder.moved()).toBe(true);

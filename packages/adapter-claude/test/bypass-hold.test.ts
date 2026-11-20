@@ -18,9 +18,9 @@ const hook = bypassHoldHook('/Users/me/proj', () => ({ askSecrets: true, alwaysA
 const ask = (reason: RegExp) => ({ continue: true, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: expect.stringMatching(reason) } });
 
 describe('IDX-739 Claude Bypass hold callback', () => {
-  it('in bypassPermissions a held call answers ask with "Held in Bypass: <reason>"', async () => {
-    expect(await hook(pre('Bash', { command: 'npm publish' }, 'bypassPermissions'), 't', { signal })).toEqual(ask(/^Held in Bypass: npm publish/));
-    expect(await hook(pre('Bash', { command: 'rm -rf ../x' }, 'bypassPermissions'), 't', { signal })).toEqual(ask(/^Held in Bypass: /));
+  it('in bypassPermissions a held call answers ask with "Held in Run without asking: <reason>"', async () => {
+    expect(await hook(pre('Bash', { command: 'npm publish' }, 'bypassPermissions'), 't', { signal })).toEqual(ask(/^Held in Run without asking: npm publish/));
+    expect(await hook(pre('Bash', { command: 'rm -rf ../x' }, 'bypassPermissions'), 't', { signal })).toEqual(ask(/^Held in Run without asking: /));
     expect(await hook(pre('Write', { file_path: '/Users/me/.zshrc' }, 'bypassPermissions'), 't', { signal })).toEqual(ask(/start-up file/));
     expect(await hook(pre('mcp__higgsfield__generate_video', {}, 'bypassPermissions'), 't', { signal })).toEqual(ask(/spend/));
   });
@@ -65,7 +65,7 @@ describe('IDX-739 Claude Bypass hold callback', () => {
     let on = true;
     const reason = 'You asked to review fixes before they are pushed';
     const h = bypassHoldHook('/Users/me/proj', () => ({ askSecrets: true, alwaysAsk: [], heldCategories: [], shipHold: (_t, input) => (on && /git push|gh pr (create|merge)/.test(String((input as { command?: string }).command)) ? reason : null) }), '/Users/me', same);
-    expect(await h(pre('Bash', { command: 'git push origin feat/x' }, 'bypassPermissions'), 't', { signal })).toEqual(ask(/^Held in Bypass: You asked to review fixes before they are pushed/));
+    expect(await h(pre('Bash', { command: 'git push origin feat/x' }, 'bypassPermissions'), 't', { signal })).toEqual(ask(/^Held in Run without asking: You asked to review fixes before they are pushed/));
     expect(await h(pre('Bash', { command: 'gh pr create --fill' }, 'bypassPermissions'), 't', { signal })).toEqual(ask(/review fixes/));
     expect(await h(pre('Bash', { command: 'git status' }, 'bypassPermissions'), 't', { signal })).toEqual({ continue: true });
     expect(await h(pre('Bash', { command: 'git push' }, 'default'), 't', { signal })).toEqual({ continue: true }); // other modes: the canUseTool path (approval service) holds it

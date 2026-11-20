@@ -29,7 +29,7 @@ export type CardFile = ChangedFile & { status?: 'added' | 'modified' | 'deleted'
 const Counts = DiffCounts;
 
 /** One changed file, 28 high: status letter, name (never cut), folder (dim), counts; the open-in-panel icon shows on hover and never takes room. */
-function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverted, commit = null }: { file: CardFile; rel: string; sessionId: string; messageId: string; diffAvailable: boolean; reverted: boolean; /** The short hash of the commit that took this file (the card's own commit, from this window). */ commit?: string | null }) {
+function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverted, commit = null, showCounts = true }: { showCounts?: boolean; file: CardFile; rel: string; sessionId: string; messageId: string; diffAvailable: boolean; reverted: boolean; /** The short hash of the commit that took this file (the card's own commit, from this window). */ commit?: string | null }) {
   const actions = useActions();
   const deps = useFileDeps({ chat: sessionId });
   const menu = useFileMenu<HTMLLIElement>(() => fileMenu(deps, { abs: f.path }, diffAvailable
@@ -44,7 +44,7 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
       <span data-changed-dir className="min-w-0 flex-1 truncate text-left font-sans type-meta text-subtle-foreground" title={f.path}>{dir}</span>
       {reverted ? <span data-testid="card-file-reverted" className="shrink-0 font-sans type-caption text-muted-foreground">{C.card.revertedWord}</span> : null}
       {commit ? <span data-testid="card-file-committed" className="inline-flex shrink-0 items-center gap-1 font-sans type-caption text-muted-foreground"><Check aria-hidden className="size-icon-sm" />{commit}</span> : null}
-      <Counts add={f.add} del={f.del} />
+      {showCounts ? <Counts add={f.add} del={f.del} /> : null}
     </>
   );
   return (
@@ -132,7 +132,7 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
   const inCommit = (rel: string, abs: string): boolean => taken !== null && taken.some((p) => p === rel || abs.endsWith(`/${p}`));
   const commitSha = ship.ui.committed?.sha.slice(0, 7) ?? null;
   const left = taken !== null && (shipState?.kind === 'committed' || shipState?.kind === 'changed' || shipState?.kind === 'pushed') ? files.filter((f) => !inCommit(projectRelative(root, f.path), f.path) && !revertedAt(f, projectRelative(root, f.path))) : [];
-  const row = (f: CardFile) => { const rel = projectRelative(root, f.path); return <ChangedRow key={f.path} file={f} rel={rel} sessionId={sessionId} messageId={messageId} diffAvailable={diffAvailable} reverted={revertedAt(f, rel)} commit={inCommit(rel, f.path) ? commitSha : null} />; };
+  const row = (f: CardFile) => { const rel = projectRelative(root, f.path); return <ChangedRow key={f.path} showCounts={files.length > 1} file={f} rel={rel} sessionId={sessionId} messageId={messageId} diffAvailable={diffAvailable} reverted={revertedAt(f, rel)} commit={inCommit(rel, f.path) ? commitSha : null} />; };
   // A big turn lists the first few files and one line for the rest (remembered per chat like every fold); a Large change opens folded.
   const all = useFold(`${messageId}:files`, false);
   const cap = head === 'large' ? 0 : CHANGED_FILES.shown;
@@ -163,15 +163,15 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
   // No files and nothing unknown: no card, the turn footer is unchanged.
   if (files.length === 0 && !unknown) return null;
   return (
-    <Card role="region" padded={false} aria-label="Changed files" tabIndex={0} onKeyDown={key} data-testid="turn-end-card" data-state={dataState} data-head={head} data-latest={latest || undefined}
+    <Card shape="transcript" padded={false} role="region" aria-label="Changed files" tabIndex={0} onKeyDown={key} data-testid="turn-end-card" data-state={dataState} data-head={head} data-latest={latest || undefined}
       data-session={sessionId} className={cn('focus-ring', enter && 'animate-message-in')}>
       <header className="group/files flex h-control items-center gap-2 px-3 text-sm text-muted-foreground">
         <span data-testid="turn-end-head" className="min-w-0 truncate font-medium text-foreground">{headText}</span>
         {head === 'large' ? <span data-testid="turn-end-large" className="shrink-0 type-caption text-muted-foreground">{C.card.large}</span> : null}
         <span data-testid="turn-end-actions" className="ml-auto flex shrink-0 items-center gap-2">
           {!unknown && !undone && acceptedFiles > 0 ? <span data-testid="turn-end-accepted" className="type-caption text-muted-foreground">{C.card.accepted(acceptedFiles)}</span> : null}
-          {!unknown && !undone ? <Counts add={add} del={del} /> : null}
-          {/* R2 lift 10: one Undo. Once the turn is committed the ship row's "Undo commit" is the one; before that this "Undo" discards the turn's changes. */}
+          {!unknown && !undone ? <Counts add={add} del={del} scope={CHANGED_FILES.thisTurn} /> : null}
+          {/* R2 lift 10: one Undo. Once the turn is committed the ship row's "Undo commit" is the one; before that this "Undo" discards the reply's changes. */}
           {!unknown && !undone && snaps && !(shipState?.kind === 'committed' && shipState.sha) ? (
             <Button size="sm" variant="quiet" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
               onClick={() => setUndoOpen((v) => !v)}>{C.card.discard}</Button>
@@ -181,7 +181,7 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
           ) : undone ? (
             <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={undoTheUndo}>{C.card.undoTheUndo}</Button>
           ) : (
-            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.review}</Button>
+            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{diffAvailable ? C.openDiff : C.review}</Button>
           )}
         </span>
       </header>
