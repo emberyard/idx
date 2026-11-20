@@ -35,7 +35,7 @@ describe('sidebar rows are the kit Row', () => {
     expect(chat).toHaveAttribute('data-size', 'md');
     const nav = document.querySelector('[data-sidebar-edge] nav, [data-sidebar-edge] .px-2');
     expect(nav).not.toBeNull();
-    const scroller = document.querySelector('[data-sidebar-edge] .overflow-y-auto');
+    const scroller = document.querySelector('[data-sidebar-edge] .scroll-overlay'); // IDX-1236: the list scrolls through the scroll-overlay utility (stable gutter)
     expect(scroller?.className).toContain('px-2');
     expect(scroller?.className).not.toContain('px-4');
     const control = chat?.querySelector(':scope > button');

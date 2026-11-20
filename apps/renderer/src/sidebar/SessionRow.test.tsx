@@ -143,7 +143,8 @@ describe('SessionRow (IDX-15)', () => {
     // The title leads the row; the mark sits in the row's right-hand meta at rest and gives way to the age on hover.
     expect(b.querySelector('[data-row-leading]')).toBeNull();
     expect(b.querySelector('[data-row-meta] [data-row-mark]')?.contains(glyph)).toBe(true);
-    expect(b.querySelector('[data-age]')).toHaveAttribute('title', expect.stringMatching(/^Last activity: /));
+    expect(b.querySelector('[data-age]')).toHaveAttribute('aria-label', expect.stringMatching(/^Last activity: /));
+    expect(b.querySelector('[data-age]')).not.toHaveAttribute('title');
   });
   it('ticket 1159 (bug): a chat waiting for a go-ahead is never idle: it wears the Needs you mark and word even with no attention item or request held', () => {
     const b = row({ status: 'needs_you' });

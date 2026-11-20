@@ -131,6 +131,8 @@ export const APPROVAL_CARD = {
   collapsedLines: 3,
   /** ...or longer than this many characters (about three lines of a wide card). */
   collapsedChars: 360,
+  /** IDX-1259: a command word up to this many characters never breaks inside (a flag stays whole); a longer one breaks anywhere. */
+  wrapWordMax: 48,
   /** "Always allow a · b · c +2 more": how many patterns the button names. */
   alwaysShown: 2,
   /** A one-line command that does not fit gives up its middle but keeps this many characters of its end (Inbox row). */
@@ -144,6 +146,8 @@ export const APPROVAL_CARD = {
     waiting: 'Needs your OK to continue',
     /** Headline: one step, all read-only, mixed. */
     one: (agent: string, what: string) => `${agent} wants to run ${what}`,
+    /** A delete is a finished sentence. "a command that deletes" stops before saying what. */
+    deleteFiles: (agent: string) => `${agent} wants to delete files`,
     allRead: (agent: string, n: number, cloud: string | null) => `${agent} wants to run ${n} read-only ${n === 1 ? 'check' : 'checks'}${cloud ? ` on ${cloud}` : ''}`,
     someCloud: (n: number, provider: string) => ` (${n} on ${provider})`,
     mixed: (agent: string, n: number, parts: string) => `${agent} wants to run ${n} steps: ${parts}`,

@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useIdx } from '../store/context';
-import { placeOf, sessionLabel } from '../store/selectors';
+import { placeOf, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import type { WaitCause } from '../store/needsYou';
 import { type GlyphKind, Row, useEnterMotion } from '../ui';
 import { CliMark } from '../ui/CliMark';
@@ -36,12 +36,12 @@ export function NeedsYouRail() {
 }
 
 function RailList({ items }: { items: NeedsYouEntry[] }) {
+  const activeId = useIdx(selectActiveSessionId);
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const live = useIdx((s) => s.live);
   const liveKnown = useIdx((s) => s.liveKnown);
   const actions = useActions();
-  const activeId = useIdx((s) => (s.view === 'chat' ? s.activeSessionByProject[s.activeProjectId ?? ''] ?? null : null));
   const now = useNow(RENDERER.ageTickMs);
   // Past a dozen rows the group scrolls inside itself (never capped).
   const maxRows = LIST_CAPS.railExpandedRows * NEEDS_YOU.rowPx.two;
@@ -50,7 +50,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
   const open = (a: NeedsYouEntry) => { void actions.openChat(a.projectId, a.sessionId); if (a.waiting.cause === 'permission') focusWaitingCardSoon(); }; // ticket 1183 (UX-11): 1 / 2 / 3 work at once
   return (
     <section aria-label={SIDEBAR_NAV.copy.needsYou} data-testid="needs-you-group" data-sidebar-section="needs-you" data-count={items.length}
-      className={cn('sticky top-0 z-10 -mx-2 mb-3 flex flex-col gap-0 bg-sidebar px-2 pb-1', enter)}>
+      className={cn('sticky top-0 z-10 -mx-2 mb-2 flex flex-col gap-0 bg-sidebar px-2 pb-1', enter)}>
       {/* ticket 1259: Needs you is the one raised group of the sidebar: a tinted card with a hairline, a dot and the label in the sidebar ink,
           so it reads before the project lists. The Inbox row keeps the one count (ticket 1183, R2A2). */}
       <div data-needs-card className="flex flex-col rounded-lg border border-attn-border bg-attn-surface p-1">

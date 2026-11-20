@@ -1,7 +1,7 @@
 import { APPROVAL_CARD, STEP_TAGS } from '@idx/protocol/config-approval-card';
 import type { CommandDescription, CommandStep } from '@idx/protocol/command-steps';
 import { Check, Copy, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
 import { Button, IconButton, Tooltip } from '../ui';
@@ -37,6 +37,32 @@ function CopyButton({ copied, onCopy, className }: { copied: boolean; onCopy: ()
   );
 }
 
+/**
+ * A command breaks at its spaces, never inside a flag ("--reporter=verbose" stays whole). A word longer than a line still breaks anywhere,
+ * so nothing is ever cut. The text itself is unchanged (Copy and selection read the same characters).
+ */
+export function wrapWords(text: string): ReactNode[] {
+  return text.split(/(\s+)/).map((w, i) => (w === '' || /^\s+$/.test(w) || w.length > APPROVAL_CARD.wrapWordMax ? w : <span key={i} className="whitespace-nowrap">{w}</span>));
+}
+
+/**
+ * ticket 1259 (design v3): one command in the code well. The code surface with its hairline, mono, wrapping (never cut), scrolling past
+ * `code-well-max`; Copy is a quiet icon in the well's top-right corner.
+ */
+export function CodeWell({ text, step, calm = false, className }: { text: string; step?: CommandStep | undefined; /** A Low card carries no danger mark. */ calm?: boolean; className?: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async (): Promise<void> => { if (await copyText(text, 'Command')) { setCopied(true); setTimeout(() => setCopied(false), APPROVAL_CARD.copiedMs); } };
+  return (
+    <div data-command data-steps="1" data-code-well className={cn('relative mt-3 rounded-md border border-well-border bg-well text-well-foreground', className)}>
+      <div className="code-well flex items-start gap-2 py-2 pl-3 pr-10">
+        {step && !calm ? <RiskMark step={step} /> : null}
+        <code data-testid="approval-command-text" className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code">{wrapWords(text)}</code>
+      </div>
+      <CopyButton copied={copied} onCopy={() => void copy()} className="absolute right-1 top-1" />
+    </div>
+  );
+}
+
 /** ticket 753: a step Bypass held, shown first with the reason for that exact line. */
 export function CommandSteps({ command, d, held, expanded = false, calm = false }: { calm?: boolean; command: string; d: CommandDescription; held?: readonly { text: string; reason: string }[]; /** ticket 916: Review on a serious request shows every step and the whole command. */ expanded?: boolean }) {
   const [openOwn, setOpen] = useState(false);
@@ -68,17 +94,11 @@ export function CommandSteps({ command, d, held, expanded = false, calm = false 
   // One short step is a line, not a black well with its own footer.
   if (!foldable && d.steps.length === 1 && !heldRows.length) {
     const row = ordered[0]!;
-    return (
-      <div data-command data-steps="1" className="mt-2 flex items-start gap-2">
-        {calm ? null : <RiskMark step={row.step} />}
-        <span className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere bg-transparent type-code text-foreground">{row.step.text}</span>
-        <CopyButton copied={copied} onCopy={() => void copy()} className="ml-auto" />
-      </div>
-    );
+    return <CodeWell text={row.step.text} step={row.step} calm={calm} />;
   }
   return (
-    <div data-command data-steps={d.steps.length} data-open={foldable ? String(open) : undefined} className={cn('mt-2 rounded-md', foldable ? 'bg-well text-well-foreground' : 'border border-border bg-muted text-foreground')}>
-      <div className="flex items-start">
+    <div data-command data-steps={d.steps.length} data-open={foldable ? String(open) : undefined} className="mt-3 rounded-md border border-well-border bg-well text-well-foreground">
+      <div className="code-well flex items-start">
       <ol aria-label={APPROVAL_CARD.copy.stepsLabel} className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2">
         {shown.map((row, i) => (
           <li key={i} data-step={i} data-trivial={row.step.trivial || undefined} {...(row.heldReason ? { 'data-held': '' } : {})}
@@ -86,7 +106,7 @@ export function CommandSteps({ command, d, held, expanded = false, calm = false 
             {calm ? null : <RiskMark step={row.step} />}
             <code className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code', long && !open && 'line-clamp-3')}>
               {row.step.op && OP_SHOWN[row.step.op] ? <span aria-hidden className="mr-1.5 text-muted-foreground">{OP_SHOWN[row.step.op]}</span> : null}
-              {row.step.text}
+              {wrapWords(row.step.text)}
             </code>
             {row.heldReason ? <span data-held-reason className="basis-full pl-0.5 text-sm text-foreground">{row.heldReason}</span> : null}
           </li>
