@@ -65,6 +65,14 @@ export function asksOf(session: Pick<Session, 'preview' | 'titleFull'>, messages
   return out;
 }
 
+/** A row's title when it is "first → latest": the joiner already says the first ask goes on, so the first part's own cut mark is dropped (the box adds the one "…" when it clips). */
+export function withoutInnerCutMark(title: string): string {
+  const j = CHAT_IDENTITY.joiner;
+  const at = title.indexOf(j);
+  if (at <= 0) return title;
+  return `${title.slice(0, at).replace(/\s*(?:\u2026|\.{3})$/u, '')}${title.slice(at)}`;
+}
+
 /** The about line: the first ask alone, or "first → latest" when the chat moved on; '' when there is nothing to say. */
 export function aboutLine(session: Pick<Session, 'preview' | 'titleFull'>, messages: readonly Message[] | undefined, max: number): string {
   const asks = asksOf(session, messages);
@@ -76,14 +84,6 @@ export function aboutLine(session: Pick<Session, 'preview' | 'titleFull'>, messa
   const head = Math.max(6, Math.floor(max * CHAT_IDENTITY.firstShare));
   const a = cutLine(first, head);
   return `${a}${j}${cutLine(last, Math.max(6, max - Array.from(a).length - j.length))}`;
-}
-
-/**
- * Where the line goes. A chat whose title is only its first message (`auto-local`, or not yet classified) gives line 1 to the about line.
- * A name you gave it, a title the CLI made, and a pinned chat keep line 1; the about line then sits beneath.
- */
-export function aboutPlacement(session: Pick<Session, 'titleSource' | 'pinned'>): 'title' | 'beneath' {
-  return session.pinned || session.titleSource === 'user' || session.titleSource === 'cli' ? 'beneath' : 'title';
 }
 
 /**

@@ -9,6 +9,7 @@ import { Button } from '../ui';
 import { SwitchNote } from '../composer/SwitchNote';
 import { StartFailure } from '../startfailure/StartFailure';
 import { setDraftStartFailure, useDraftStartFailure } from '../startfailure/failedStarts';
+import { preloadTerminalView } from './lazySurfaces';
 
 /** ticket 423 / ticket 476: the draft is a blank terminal view (an account whose CLI can start in a terminal, no session yet) rather than the chat composer. */
 export function useIsTerminalDraft(sessionId: string | null): boolean {
@@ -29,6 +30,7 @@ export function TerminalDraftStart() {
   const [busy, setBusy] = useState(false);
   const startRef = useRef<HTMLButtonElement>(null);
   const failure = useDraftStartFailure((s) => s.message);
+  void preloadTerminalView();
   useEffect(() => () => setDraftStartFailure(null), []);
   useEffect(() => { startRef.current?.focus(); }, [focus]);
   const start = () => {

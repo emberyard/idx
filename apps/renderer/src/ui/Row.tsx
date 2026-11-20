@@ -1,7 +1,7 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, HTMLAttributes, MouseEvent, ReactNode, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { Loader } from './Loader';
-import { Truncate } from './Truncate';
+import { Truncate, withoutCutMark } from './Truncate';
 
 /**
  * ticket 1164 (wave 3 kit): the one row. Heights are the polish rule R2: `sm` 28 for a list, `md` 32 for navigation and settings, `lg` 40 when there is a second line.
@@ -36,6 +36,8 @@ export interface RowProps {
   /** Trailing actions show only on hover or keyboard focus of the row. */
   trailingOnHover?: boolean;
   selected?: boolean;
+  /** ticket 1259: the selected row paints the accent tint (`accent-surface`). Only the sidebar's open chat / project / place uses it. */
+  accent?: boolean;
   disabled?: boolean;
   loading?: boolean;
   href?: string;
@@ -54,13 +56,13 @@ export interface RowProps {
   /** A second block inside the control, under the title (a result line that stays part of the click). */
   note?: ReactNode;
 }
-export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, selected = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, 'aria-describedby': ariaDescribedBy }: RowProps) {
+export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, selected = false, accent = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, 'aria-describedby': ariaDescribedBy }: RowProps) {
   const interactive = onClick !== undefined || href !== undefined;
   const inner = (
     <>
       {loading ? <span aria-hidden data-row-leading className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status" /></span> : leading ? <span data-row-leading className="inline-grid size-icon shrink-0 place-items-center text-muted-foreground [&_svg:not([class*=size-])]:size-icon">{leading}</span> : null}
       <span className="flex min-w-0 flex-1 flex-col">
-        <Truncate text={title} full={titleFull} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} />
+        <Truncate text={titleFull && titleFull !== title ? withoutCutMark(title) : title} full={titleFull} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} />
         {description ? <Truncate text={description} className="type-meta text-muted-foreground" data-row-description="" /> : null}
         {note}
       </span>
@@ -70,7 +72,7 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
   const frame = cn('flex w-full min-w-0 items-center gap-2 rounded-md px-2 text-left transition-quick', heights[size], size === 'lg' && 'py-1');
   const state = cn(
     interactive && !disabled && 'state-fill focus-ring-inset',
-    selected && 'bg-overlay-selected',
+    selected && (accent ? 'bg-accent-surface' : 'bg-overlay-selected'),
     disabled && 'pointer-events-none opacity-(--idx-effect-disabled-opacity)',
   );
   const { className: controlClass, ...controlRest } = controlProps ?? {};

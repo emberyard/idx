@@ -25,8 +25,8 @@ export type RowPiece =
   | { kind: 'card'; key: string; card: ToolCardData }
   | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error'; stopped?: true };
 
-/** "Ran 2 commands, edited 1 file · Done". Consecutive same verbs add up. */
-export function foldLabel(cards: readonly { name: string }[]): string {
+/** "Ran 2 commands, edited 1 file · Done". Consecutive same verbs add up. While the turn still runs it says no "Done": only the steps. */
+export function foldLabel(cards: readonly { name: string }[], turnRunning = false): string {
   const groups: Array<{ verb: string; n: number; one: string; many: string }> = [];
   for (const card of cards) {
     const spec = C.foldKinds[card.name] ?? { verb: card.name, one: 'step', many: 'steps' };
@@ -38,16 +38,16 @@ export function foldLabel(cards: readonly { name: string }[]): string {
     const verb = i === 0 ? g.verb : g.verb.toLowerCase();
     return `${verb} ${g.n} ${g.n === 1 ? g.one : g.many}`;
   });
-  return `${bits.join(', ')} · ${C.copy.done}`;
+  return turnRunning ? bits.join(', ') : `${bits.join(', ')} · ${C.copy.done}`;
 }
 
 /** One assistant message as rows: a run of finished tools becomes one line; a running or failed step stays on its own. */
-export function piecesOf(messageId: string, parts: Message['parts'], cards: ReadonlyMap<string, ToolCardData>): RowPiece[] {
+export function piecesOf(messageId: string, parts: Message['parts'], cards: ReadonlyMap<string, ToolCardData>, turnRunning = false): RowPiece[] {
   const out: RowPiece[] = [];
   let pending: ToolCardData[] = [];
   let n = 0;
   const flush = () => {
-    if (pending.length >= C.foldMin) out.push({ kind: 'fold', key: `${messageId}:fold:${n}`, cards: pending, label: foldLabel(pending) });
+    if (pending.length >= C.foldMin) out.push({ kind: 'fold', key: `${messageId}:fold:${n}`, cards: pending, label: foldLabel(pending, turnRunning) });
     else for (const card of pending) out.push({ kind: 'card', key: `${messageId}:card:${card.id}`, card });
     if (pending.length > 0) n += 1;
     pending = [];
@@ -112,6 +112,8 @@ function cardSig(parts: Message['parts'], cards: ReadonlyMap<string, ToolCardDat
 
 export function threadItems(messages: readonly Message[], cards: ReadonlyMap<string, ToolCardData>, streaming: readonly string[], working: boolean): ThreadItem[] {
   const items: ThreadItem[] = [];
+  // The turn that is still running is the last agent message; its folds do not say "Done" yet.
+  const runningMsg = working ? [...messages].reverse().find((x) => x.role !== 'tool' && x.role !== 'user') : undefined;
   for (const m of messages) {
     if (m.role === 'tool') continue;
     if (m.role === 'user') {
@@ -136,10 +138,11 @@ export function threadItems(messages: readonly Message[], cards: ReadonlyMap<str
       }
       continue;
     }
-    const sig = cardSig(m.parts, cards);
+    const turnRunning = m === runningMsg;
+    const sig = `${cardSig(m.parts, cards)}${turnRunning ? '~running' : ''}`;
     const hit = agentRow.get(m);
     if (hit && hit.sig === sig) { items.push(hit.item); continue; }
-    const pieces = piecesOf(m.id, m.parts, cards);
+    const pieces = piecesOf(m.id, m.parts, cards, turnRunning);
     if (pieces.length > 0) {
       const item: ThreadItem = { key: m.id, kind: 'agent', pieces };
       agentRow.set(m, { sig, item });
@@ -172,7 +175,9 @@ export function queueSend(queue: readonly string[], text: string): readonly stri
 
 /** The name a person reads, and the shorter chip. Unknown id stays the id. No id uses the fallback. */
 export function modelLabel(id: string | undefined, names: Readonly<Record<string, string>>, unknown: string, max: number = C.modelChipChars): { full: string; chip: string } {
-  const full = !id ? unknown : (names[id] || id);
+  // One format: the Mac's display name; a bare alias with no name ("opus") is capitalised, and the default reads as the default.
+  const alias = id && /^[a-z]+$/.test(id) && id !== 'default' ? `${id[0]!.toUpperCase()}${id.slice(1)}` : id;
+  const full = !id || id === 'default' ? unknown : (names[id] || alias || id);
   const chip = full.length > max ? `${full.slice(0, max - 1)}…` : full;
   return { full, chip };
 }
