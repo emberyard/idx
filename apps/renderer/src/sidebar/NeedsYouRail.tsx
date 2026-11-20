@@ -36,7 +36,8 @@ export function NeedsYouRail() {
 }
 
 function RailList({ items }: { items: NeedsYouEntry[] }) {
-  const activeId = useIdx(selectActiveSessionId);
+  // ticket 1259: only while a chat is on screen; on a page the nav row is the selection.
+  const activeId = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const live = useIdx((s) => s.live);
@@ -51,12 +52,12 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
   return (
     <section aria-label={SIDEBAR_NAV.copy.needsYou} data-testid="needs-you-group" data-sidebar-section="needs-you" data-count={items.length}
       className={cn('sticky top-0 z-10 -mx-2 mb-2 flex flex-col gap-0 bg-sidebar px-2 pb-1', enter)}>
-      {/* ticket 1259: Needs you is the one raised group of the sidebar: a tinted card with a hairline, a dot and the label in the sidebar ink,
-          so it reads before the project lists. The Inbox row keeps the one count (ticket 1183, R2A2). */}
-      <div data-needs-card className="flex flex-col rounded-lg border border-attn-border bg-attn-surface p-1">
+      {/* ticket 1259: Needs you reads first by its place, its amber dot and its count, not by a coloured box (the amber border and tint were the
+          loudest thing in the app). Light and dark alike: the rows sit on the sidebar fill like every other group. */}
+      <div data-needs-card className="flex flex-col">
       <div className={cn('flex h-control-sm items-center gap-2', ROW_PAD)}>
         <span aria-hidden className={ICON_SLOT}><span className="size-1.5 rounded-full bg-attn" /></span>
-        <h2 className="flex flex-1 items-center gap-1.5 group-label text-attn-text">{SIDEBAR_NAV.copy.needsYou}</h2>
+        <h2 className="flex flex-1 items-center gap-1.5 group-label text-sidebar-foreground">{SIDEBAR_NAV.copy.needsYou}<span data-needs-count className="tabular-nums text-sidebar-muted-foreground">{items.length}</span></h2>
       </div>
       <div className="flex min-h-0 flex-col gap-0 overflow-y-auto overscroll-contain" style={{ maxHeight: maxRows }}>
         {items.map((a) => {
@@ -79,8 +80,8 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
               leading={<ChatMark kind={kind} label={g.label} />}
               controlProps={{ 'data-roving': 'chat', 'aria-label': `${title}. ${hover}` }}
               // ticket 1183 (UX-19): no Dismiss button. A chat that waits keeps its row until it is answered (the x changed nothing: the chat still waited).
-              // The age stays: a row that waits on you is the one row that always shows its age.
-              meta={<span data-row-trail className="flex shrink-0 items-center justify-end gap-1.5"><CliMark session={sessions[a.sessionId]} /><Age at={a.since} now={now} what="Waiting since" /></span>}
+              // ticket 1259 (D): the title takes the row; the CLI and the age show on hover or focus (the second line already says what is asked).
+              meta={<span data-row-trail className="hidden shrink-0 items-center justify-end gap-1.5 group-hover:flex group-focus-within:flex"><CliMark session={sessions[a.sessionId]} /><Age at={a.since} now={now} what="Waiting since" /></span>}
             />
           );
         })}

@@ -15,3 +15,16 @@ export function EmptyThreadTitle({ status = false }: { status?: boolean }) {
     </div>
   );
 }
+
+/**
+ * ticket 1259: an opened chat with no messages yet (a CLI still starting, a chat made elsewhere). The greeting belongs to a new chat only;
+ * this chat keeps its header and the message box on the floor, and says so quietly.
+ */
+export function NoMessagesYet() {
+  const width = useReadingWidth();
+  return (
+    <div role="status" data-no-messages className={cn('mx-auto flex w-full flex-1 flex-col items-center justify-center px-gutter py-6 text-center', width)}>
+      <p className="text-sm text-muted-foreground">{START_OVER.copy.noMessagesYet}</p>
+    </div>
+  );
+}

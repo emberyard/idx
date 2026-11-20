@@ -134,7 +134,7 @@ export function UsageDetail({ accounts, profiles, focusId, plan, now, busy, onRe
             <span data-testid="usage-hero-figure" className="type-stat tabular-nums">{lead.reached ? C.limitShort : `${lead.percent ?? 0}%`}</span>
             <span className="type-meta text-muted-foreground">{lead.reached ? C.limitOf(windowPhrase(lead)) : C.usedOf(windowPhrase(lead))}</span>
           </p>
-          <Meter value={pctOf(lead)} label={`${lead.label} usage`} valueText={lead.reached ? C.limitShort : `${lead.percent}%`} testId="usage-hero-meter" />
+          <Meter value={pctOf(lead)} label={`${lead.label} usage`} valueText={lead.reached ? C.limitShort : `${lead.percent}%`} testId="usage-hero-meter" size="md" />
           <ResetLine w={lead} now={now} />
           {others.length > 0 ? (
             <ul className="mt-1 flex flex-col gap-1.5">

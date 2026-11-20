@@ -1,5 +1,5 @@
 import { NEW_CHAT_TERMINAL_LINK } from '#config';
-import { EmptyThreadTitle } from '../chat/EmptyThreadTitle';
+import { NoMessagesYet } from '../chat/EmptyThreadTitle';
 import type { Project } from '../host/rpc';
 import { NewChatHeading } from '../newchat/NewChatHeading';
 import { useChatSessionId } from '../store/chatScope';
@@ -31,7 +31,7 @@ export function EmptyCliAction() {
 export function NewChatHero({ project }: { project: Project | undefined }) {
   const chatId = useChatSessionId();
   const existing = useIdx((s) => chatId !== null && s.sessions[chatId] !== undefined);
-  // ticket 1178 E1: a draft says what to do and where; an existing blank chat keeps its own line.
+  // ticket 1178 E1: a draft says what to do and where. ticket 1259: an existing blank chat is not a new chat: no greeting, a quiet line.
   if (!existing) return <NewChatHeading as="h1" />;
-  return <EmptyThreadTitle />;
+  return <NoMessagesYet />;
 }

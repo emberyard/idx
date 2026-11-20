@@ -85,8 +85,11 @@ export function sessionRowEntries(a: {
  * `reorder` (ticket 298): the group this row sits in and the group as shown; without it the row is not movable (Home, search results).
  * `nested`: under a project row (its glyph lines up under the project's icon).
  */
-export function SessionRow({ session, active, slim = false, nested = false, now, onSelect, reorder, yieldMark = false }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder; yieldMark?: boolean }) {
+export function SessionRow({ session, active: activeIn, slim = false, nested = false, now, onSelect, reorder, yieldMark = false }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder; yieldMark?: boolean }) {
   // The same open chat can also sit in Needs you. Both rows may look selected; only the Needs you row is current.
+  // ticket 1259: on Inbox, Projects, Activity or Settings the nav row is the selection; no chat row stays selected under it.
+  const onChat = useIdx((s) => s.view === 'chat');
+  const active = activeIn && onChat;
   const unread = useIdx((s) => isUnread(s, session.id));
   // ticket 617 / ticket 630: the row draws the ONE attention state (store/attention.ts) through the ONE visual map (ui/attentionVisual.ts):
   // needs_you (amber / red, with the request's risk shape), running (a still ring: one spinner only, in the chat header), new reply (an ink dot), quiet.

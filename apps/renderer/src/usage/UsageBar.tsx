@@ -142,8 +142,8 @@ export function useRecheck() {
  * with the even-pace marker, when each was last checked, Re-check per account, a plain failure reason, and which account has the most room.
  * Replaces the usage strip while on (the strip returns null then).
  */
-/** `place='sidebar'` (ticket 1176, W3): the one compact item for the sidebar's footer row; the main-area strip is gone. */
-export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}) {
+/** ticket 1259: the sidebar footer is `SidebarUsage` now; this bar has one place (its old `place='sidebar'` branch was dead). */
+export function UsageBar() {
   const lab = useLab(USAGE_BAR.labId);
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
@@ -164,10 +164,10 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
   const onBar = (a: StripAccount): boolean => (a.planWindows ? a.reported || a.check?.ok === false : a.check !== undefined || a.asOf !== undefined);
   // ticket 1183 (R2A2, UX-05, R2-21): the sidebar footer shows a figure (the account, its limit and percent) only when there is one. "Personal unavailable" / "not checked yet" said nothing a person could act on
   // (and an account that had just answered read as broken), so with no figure the footer shows nothing; the Activity page and Settings carry the failure in words.
-  const shown = accounts.filter((a) => onBar(a) && (place !== 'sidebar' || headlineWindow(a)?.percent !== undefined || headlineWindow(a)?.reached === true)).slice(0, place === 'sidebar' ? 1 : USAGE_BAR.maxItems);
+  const shown = accounts.filter(onBar).slice(0, USAGE_BAR.maxItems);
   // Nothing read yet is not a status. The bar appears when a number or a failed check exists.
   if (shown.length === 0) return null;
-  const more = place === 'sidebar' ? 0 : accounts.filter(onBar).length - shown.length;
+  const more = accounts.filter(onBar).length - shown.length;
   const bestName = bestNowName(accounts);
   const checked = checkedHuman(newestCheck(accounts), now);
   if (shown.length === 0) return null;
@@ -180,22 +180,22 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
     return `${a.label} ${w?.percent !== undefined ? USAGE_STRIP.copy.usedOf(w.percent, w.short ?? S.planWord) : S.notReported}`;
   }).join(', ');
   return (
-    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className={cn('app-no-drag flex items-center gap-2 text-xs text-muted-foreground', place === 'sidebar' ? 'min-w-0 flex-1' : 'h-control-sm shrink-0 border-t border-border bg-sidebar px-3')}>
+    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-xs text-muted-foreground">
       <Tooltip label={C.open} className="flex min-w-0 flex-1">
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} onClick={() => setUsagePanelOpen(!open)}
-        className={cn('flex h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md text-left state-fill hover:text-foreground focus-ring', place === 'sidebar' ? 'px-0' : 'px-1')}>
-        {anyPercent && place !== 'sidebar' ? <span className="shrink-0">{C.used}</span> : null}
+        className={cn('flex h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md text-left state-fill hover:text-foreground focus-ring px-1')}>
+        {anyPercent ? <span className="shrink-0">{C.used}</span> : null}
         {shown.map((a) => {
           const profile = profiles.find((p) => p.id === a.id);
           const plan = planOf(details[a.id]);
-          return <Item key={a.id} a={a} now={now} compact={place === 'sidebar'} {...(profile ? { profile } : {})} {...(plan ? { plan } : {})} />;
+          return <Item key={a.id} a={a} now={now} compact={false} {...(profile ? { profile } : {})} {...(plan ? { plan } : {})} />;
         })}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
       </Tooltip>
       {/* ticket 925: with nothing on the bar, "Usage not read yet" already says it; a second "Not checked yet" on the right repeated it. */}
       {/* ticket 1183: the sidebar footer has no room for an underlined link beside the name (it clipped the name to one letter); "Accounts" is in the panel's failure row. */}
-      {checksFailed && place !== 'sidebar' ? <TextLink className="shrink-0" onClick={openAccounts}>{C.openAccounts}</TextLink> : place === 'sidebar' ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
+      {checksFailed ? <TextLink className="shrink-0" onClick={openAccounts}>{C.openAccounts}</TextLink> : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
       <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
         <UsagePanel accounts={accounts} profiles={profiles} now={now} bestName={bestName} checked={checked} busy={busy !== null} onRefresh={() => void run()} onOpenAccounts={openAccounts} onOpenUsage={openUsage} />
       </Popover>
