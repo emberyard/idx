@@ -3,15 +3,14 @@ import { StyleSheet, View } from 'react-native';
 import { RADIUS, SPACE, type Palette } from './theme';
 
 /**
- * The permission-mode scale on the iPhone app, the same rule as the desktop and the phone web app (`modeTone`
- * in the shared config). Every mode is ink, including Bypass. Amber is never a mode. A mode is never shown by colour alone: the word
- * and the bars say it too. (There is no icon font on native, so the shield icons the desktop draws are replaced by the bars.)
+ * On the iPhone, every permission mode including Bypass is plain ink.
+ * Amber is never a mode. A mode is never shown by colour alone: the word and the bars say it too.
  */
-export type ModeInk = { fg: string; bg: string | undefined; border: string | undefined };
+export type ModeInk = { fg: string; bg: string | undefined; border: string | undefined; danger: boolean };
 
-/** The colours of a mode in one place: plain ink for every mode, including Bypass. */
-export function modeInk(_c: Palette, _mode: string | undefined, ink: string = _c.foreground): ModeInk {
-  return { fg: ink, bg: undefined, border: undefined };
+/** Every mode is ink. `danger` stays false so a caller cannot paint Bypass red by accident. */
+export function modeInk(c: Palette, _mode: string | undefined, ink: string = c.foreground): ModeInk {
+  return { fg: ink, bg: undefined, border: undefined, danger: false };
 }
 
 /** The 4-bar exposure glyph: a mode fills `step` of the bars. Decoration for sight only. */

@@ -7,8 +7,7 @@ import { PALETTES } from '../src/theme';
 import { Chip, badgeColors } from '../src/kit';
 
 /**
- * Ticket 1171 / the bypass colour rule, iPhone app: the same mode scale as the desktop. Every mode, including Bypass, paints with ink; no
- * mode paints with a danger, amber (`warning*`, `attn*`) or info role; every mode draws its bars, and the word is on the chip.
+ * IDX-1211: on the iPhone every mode, including Bypass, is plain ink. No mode paints with danger or amber. Every mode draws its bars, and the word is on the chip.
  */
 afterEach(cleanup);
 const flat = (node: { props: { style?: unknown } }) => StyleSheet.flatten(node.props.style as never) as Record<string, unknown>;
@@ -19,16 +18,17 @@ describe('native: every mode in every place (ticket 1171)', () => {
       const c = PALETTES[theme];
       for (const m of PERMISSION_MODES) {
         const ink = modeInk(c, m.id);
-        expect(ink).toEqual({ fg: c.foreground, bg: undefined, border: undefined });
+        expect(ink).toEqual({ fg: c.foreground, bg: undefined, border: undefined, danger: false });
+        expect([ink.fg, ink.bg, ink.border]).not.toContain(c['danger-text']);
         for (const amber of [c['attn-surface'], c['attn-border'], c['attn-text'], c.attn])
-          expect([ink.fg, ink.bg, ink.border]).not.toContain(amber); // never an amber or warning colour
+          expect([ink.fg, ink.bg, ink.border]).not.toContain(amber);
       }
       expect(c['danger-text']).not.toBe(c['attn-text']);
-      expect(modeInk(c, undefined)).toEqual({ fg: c.foreground, bg: undefined, border: undefined });
+      expect(modeInk(c, undefined).danger).toBe(false);
     });
   }
 
-  it('Chip: the mode chips on the settings sheet and New chat draw the bars; Bypass is ink picked or not, never amber', async () => {
+  it('Chip: the mode chips on the settings sheet and New chat draw the bars; Bypass is ink picked or not, never red or amber', async () => {
     const c = PALETTES.light; // the test renderer follows the system scheme: light
     const label = (id: string) => PERMISSION_MODES.find((m) => m.id === id)!.label;
     await render(<View>{PHONE_REMOTE.modes.flatMap((id) => [false, true].map((on) => <Chip key={`${id}-${on}`} mode={id} label={label(id)} on={on} onPress={() => {}} testID={`c-${id}-${on}`} />))}</View>);

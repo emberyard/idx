@@ -13,8 +13,7 @@ import { ChatScreen } from './screens/Chat';
 import { NO_SAFETY, usePhone } from './store';
 
 /**
- * Ticket 1171 (colour lane M), phone web: the same mode scale as the desktop. Each mode draws its own icon, its word and its bars; Bypass,
- * including Bypass, is ink. No mode uses a danger, amber, warning or error class. A mode is never shown by colour alone.
+ * IDX-1211: on the phone, every mode including Bypass is ink. No mode uses a danger, amber, warning or error class. A mode is never shown by colour alone.
  */
 const session = (over: Partial<Session> = {}): Session => ({
   id: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', title: 'Fix login', status: 'idle', createdAt: 1, updatedAt: 1, lastEventAt: 1, pinned: false, archived: false, permissionMode: 'ask', ...over,
@@ -45,6 +44,7 @@ describe('phone web: every mode in every place (ticket 1171)', () => {
       for (const m of PHONE_REMOTE.modes) {
         const row = screen.getByTestId(`mode-${m}`);
         expectMark(row, m);
+        expect(row.className).not.toMatch(/mode-danger/);
         expect(row.className).not.toMatch(NOT_A_MODE);
         expect(row.querySelector('.word-danger')).toBeNull();
         expect(row).toHaveTextContent(info(m).label);
@@ -52,7 +52,7 @@ describe('phone web: every mode in every place (ticket 1171)', () => {
     });
   }
 
-  it('the badge on a chat row: the same mark, never red, never amber', () => {
+  it('the badge on a chat row: the same mark, ink for Bypass, never red or amber', () => {
     reset('ask');
     for (const id of PERMISSION_MODES.map((m) => m.id)) {
       const { unmount } = render(<ModeBadge mode={id} projectId="p1" />);
@@ -67,18 +67,22 @@ describe('phone web: every mode in every place (ticket 1171)', () => {
     }
   });
 
-  it('ModeMark paints every mode, including Bypass, as ink', () => {
+  it('ModeMark paints every mode, including Bypass, in ink', () => {
     for (const m of PERMISSION_MODES) {
       const { container, unmount } = render(<ModeMark mode={m.id} />);
       expect(container.firstElementChild!.classList.contains('mode-danger')).toBe(false);
+      expect(container.querySelector('.word-danger')).toBeNull();
       unmount();
     }
   });
 
-  it('the stylesheet: a mode class never uses danger, amber, warning or error', () => {
+  it('the stylesheet: mode classes do not use danger, amber, warning or error', () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'styles.css'), 'utf8');
-    const rules = css.split('\n').filter((l) => /^\.mode-/.test(l.trim()));
-    expect(rules.length).toBeGreaterThan(3);
+    const rules = css.split('\n').filter((l) => /^\.(?:mode-|choice\.mode-danger|mode-inline\.mode-danger)/.test(l.trim()));
+    expect(rules.length).toBeGreaterThan(5);
     for (const l of rules) expect(l, l).not.toMatch(/--idx-(?:danger|attn|warning|error|info|status)/);
+    expect(css).toMatch(/\.btn \{[^}]*white-space:\s*normal/);
+    expect(css).toMatch(/\.btn \{[^}]*overflow-wrap:\s*anywhere/);
+    expect(css).toMatch(/\.btn \{[^}]*min-width:\s*0/);
   });
 });

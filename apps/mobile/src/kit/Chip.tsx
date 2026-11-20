@@ -15,7 +15,7 @@ export const CHIP_SIZES = { md: 32 } as const;
 const CHIP_SLOP = (44 - CHIP_SIZES.md) / 2;
 
 /** A selectable capsule (New chat: project, agent, mode). Selected = ink edge and a soft fill, plus a check for VoiceOver's sake. */
-export function Chip({ label, on, onPress, testID, mark, mode, variant = 'filter' }: { label: string; on: boolean; onPress: () => void; testID: string; mark?: string; /** IDX-1171: a permission mode; Bypass paints red (word and edge), picked or not, and every mode draws its bars. */ mode?: string; variant?: ChipVariant }) {
+export function Chip({ label, on, onPress, testID, mark, mode, variant = 'filter' }: { label: string; on: boolean; onPress: () => void; testID: string; mark?: string; /** A permission mode. Every mode, including Bypass, is ink. Every mode draws its bars. */ mode?: string; variant?: ChipVariant }) {
   const { c } = useTheme();
   const m = modeInk(c, mode, on ? c['foreground-strong'] : c.foreground);
   return (
