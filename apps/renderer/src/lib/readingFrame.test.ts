@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { size } from '@idx/tokens';
-import { applyReadingFrame, opensChangesByItself, readingColumnPx, readingMeasurePx, readingTypeStep } from './readingFrame';
+import { READING_FRAME } from '#config';
+import { autoSize, scaleOf } from '../display/displayScale';
+import { applyReadingFrame, charsPerLine, opensChangesByItself, readingColumnPx, readingMeasurePx, readingTypeStep } from './readingFrame';
 
 const gutter = Number.parseFloat(size.gutter);
 
@@ -27,6 +29,33 @@ describe('type steps on a big window', () => {
     expect(readingTypeStep(2560)?.px).toBe(17);
     expect(readingTypeStep(3839)?.px).toBe(17);
     expect(readingTypeStep(3840)?.px).toBe(18);
+    expect(readingTypeStep(2560, 1.15)).toBeNull();
+    expect(readingTypeStep(3840, 1.3)).toBeNull();
+  });
+});
+
+describe('line length', () => {
+  const zoomAt = (w: number) => scaleOf(autoSize(w));
+  it('stays between 75 and 90 characters at every window width (the column grows, the line does not)', () => {
+    for (const w of [1280, 1440, 1920, 2400, 2560, 3200, 3840, 5120]) {
+      const cpl = charsPerLine(w, zoomAt(w));
+      expect(cpl, `${w}`).toBeGreaterThanOrEqual(75);
+      expect(cpl, `${w}`).toBeLessThanOrEqual(90);
+    }
+  });
+  it('the prose cap is em of the text, so it follows the type and not the window', () => {
+    const w = 3840;
+    const px = readingTypeStep(w, 1)!.px;
+    expect(READING_FRAME.proseEm * px).toBeLessThan(readingMeasurePx(w));
+  });
+  it('Display zoom and the type step never stack: a step that applies lands on the size the person should see, and a zoom that already reads bigger wins', () => {
+    for (const w of [1920, 2560, 3840]) {
+      const z = zoomAt(w);
+      const target = READING_FRAME.typeSteps.find((s) => w >= s.minWidth)!.px;
+      const step = readingTypeStep(w, z);
+      if (step) expect(Math.abs(step.px * z - target)).toBeLessThan(z);
+      else expect(15 * z).toBeGreaterThanOrEqual(target - 1);
+    }
   });
 });
 

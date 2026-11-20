@@ -11825,7 +11825,7 @@ export const CHAT_WIDTH = {
  * The reading column that grows with the window (Auto chat width), and the type that steps up on a big window. All sizes are
  * for the window's real width (`outerWidth`, which Display size zoom never changes). The column is the whole reading width,
  * gutters included: `columnMin` at `growFrom` and below, `columnMax` at `growTo` and above, a straight line between.
- * `typeSteps` are the answer-text size (CSS px) from each window width up. Changes opens by itself from `panelMinWidth`,
+ * `typeSteps` are the answer-text size the person sees (px after Display size zoom) from each window width up. Changes opens by itself from `panelMinWidth`,
  * only when the chat has file changes.
  */
 export const READING_FRAME = {
@@ -11835,6 +11835,12 @@ export const READING_FRAME = {
   growTo: 3840,
   typeSteps: [{ minWidth: 3840, px: 18, leading: 28 }, { minWidth: 2560, px: 17, leading: 27 }, { minWidth: 1920, px: 16, leading: 25 }] as readonly { minWidth: number; px: number; leading: number }[],
   panelMinWidth: 1920,
+  /** A line of answer prose stops at this many em of the text (`prose-measure` in packages/tokens): about 85 characters at every size, never more than 90. */
+  proseEm: 41,
+  /** Chats the person closed Changes for are remembered (newest this many), so it stays closed after a restart. */
+  closedKeep: 500,
+  /** The average width of a character in the answer font, in em (measured on real paragraphs: 0.48). Used by the line-length test. */
+  avgCharEm: 0.48,
 } as const;
 
 /**

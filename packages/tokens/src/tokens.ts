@@ -438,12 +438,13 @@ export const size = {
    * (px here are CSS px; the window is zoomed by Display size, so a 3840 window at 150% has 2560 CSS px to draw in.)
    */
   /**
-   * IDX-926: the longest line of answer prose (paragraphs, lists, headings, quotes). A wide reading column keeps its width for what
-   * needs it (code, tables, diffs, step cards) while sentences stop at about 95 characters: at 4K Auto had them run to about 190.
+   * IDX-926, IDX-1219: the longest line of answer prose (paragraphs, lists, headings, quotes), in em of the answer text so it grows
+   * with the type and not with the window: 41em is about 85 characters at every size (75 to 90 reads best). A wide reading column keeps
+   * its width for what needs it (code, tables, diffs, step cards, the message box).
    */
-  'prose-measure': '80ch',
+  'prose-measure': '41em',
   /**
-   * IDX-1191: the one reading measure. Prose, tables and code share one left and right edge, 680 px of content (Claude's chat column
+   * IDX-1191: the one reading measure (the floor; a window past 1280 px widens it, `useReadingFrame`, and the lab shows this floor). Prose, tables and code share one left and right edge, 680 px of content (Claude's chat column
    * measured about 655 pt; 720 was wide of that). A column narrower than that fills it. Never narrower than 600 where the window allows.
    * Styles alias it as `--chat-measure`, the variable the message box is sized from.
    */

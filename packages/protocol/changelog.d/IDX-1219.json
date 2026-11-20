@@ -1,8 +1,8 @@
 {
-  "headline": "On a big window the chat column grows, the text steps up, and Changes opens only when there is something to show.",
+  "headline": "On a big window the chat column grows and the text gets larger, but lines stay readable, and Changes opens only for a chat that has changes.",
   "behind": [
-    "The reading column grows from 760 px at 1280 to 1100 px at 3840, and the answer text steps to 16, 17 and 18 px from 1920, 2560 and 3840.",
-    "Changes opens beside a chat from 1920 px, once that chat has file changes. A new window no longer opens it onto nothing.",
-    "On the phone web app a short chat starts at the top, and from 768 px the chat list sits beside the open chat."
+    "The reading column grows from 760 px at 1280 to 1100 px at 3840 for tables, code and the message box; a line of text stays about 85 characters at every size.",
+    "Changes opens beside a chat from 1920 px, once that chat has file changes, and closes when you switch to a chat with none. A chat you closed it for stays closed after a restart.",
+    "On the phone web app a short chat starts at the top, and from 768 px the Inbox sits beside the open chat; an approval's command is never cut off there."
   ]
 }

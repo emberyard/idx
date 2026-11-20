@@ -4,6 +4,7 @@ import { size } from '@idx/tokens';
 import { usePrefs } from '../theme/prefs';
 
 vi.mock('../host/preload', () => ({ preload: () => ({ windowId: 'w1' }) }));
+const { readingColumnPx } = await import('./readingFrame');
 const { READING_WIDTH, autoReadingWidth, clearChatWidth, currentChatWidth, cycleChatWidth, resolveChatWidth, setChatWidth } = await import('./readingWidth');
 
 beforeEach(() => usePrefs.getState().update({ chatWidth: 'auto', chatWidthByProject: {}, chatWidthByWindow: {} }));
@@ -15,6 +16,9 @@ describe('Auto reading column by window width', () => {
     expect(at(2560)).toBeLessThan(at(3840));
     expect(at(3840)).toBe(1100);
     expect(at(5120)).toBe(1100);
+  });
+  it('is exactly 760, 845, 930 and 1100 at 1280, 1920, 2560 and 3840', () => {
+    expect([1280, 1920, 2560, 3840].map((w) => readingColumnPx(w))).toEqual([760, 845, 930, 1100]);
   });
   it('fills the column of a narrow window (never below 600 of content on the smallest laptop)', () => {
     expect(autoReadingWidth(1024).cssPx).toBeGreaterThanOrEqual(600 + 2 * Number.parseFloat(size.gutter));
