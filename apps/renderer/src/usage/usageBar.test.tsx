@@ -9,7 +9,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
-import { UsageBar } from './UsageBar';
+import { sidebarUsageLine, UsageBar } from './UsageBar';
 import { UsageStrip } from './UsageStrip';
 import { bestNow, checkedText, headlineWindow, headroomOf, headerMeterWindows } from './barModel';
 import { setUsagePanelOpen } from './usagePanel';
@@ -194,7 +194,48 @@ describe('IDX-747: the usage bar', () => {
     expect(screen.queryByTestId('thin-usage-bar')).toBeNull();
     expect(document.body.textContent).not.toMatch(/unavailable/i);
   });
-  it('ticket 925 + 941: an agent with no plan limit that the app has read is on the bar as "No plan limit from this agent"; one never read or not installed is not', async () => {
+  it('IDX-1191: the sidebar footer names the assistant and the window, with a 16px ring, not a bare percent', () => {
+    useAccountMeta.setState({
+      usage: { personal: usage('personal', 42, 88) },
+      details: { personal: { plan: 'Pro' } as never },
+    });
+    setLab('on');
+    renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles } });
+    const bar = screen.getByTestId('thin-usage-bar');
+    const line = within(bar).getByTestId('usage-measure');
+    expect(line).toHaveTextContent('Personal · 88% of this week');
+    expect(line).toHaveAttribute('title', 'Personal · 88% of this week · Pro');
+    expect(line.textContent).not.toBe('88%');
+    const meter = within(bar).getByRole('meter');
+    expect(meter).toHaveAttribute('aria-label', 'Personal · 88% of this week · Pro');
+    expect(meter).toHaveAttribute('data-variant', 'ring');
+    expect(meter).toHaveClass('size-icon');
+    expect(meter).toHaveAttribute('data-state', 'near');
+    expect(meter).not.toHaveClass('h-1');
+    expect(bar.querySelector('.h-1')).toBeNull();
+    expect(within(bar).queryByTestId('usage-bar-even-pace')).toBeNull();
+    expect(within(bar).queryByText('Weekly')).toBeNull();
+  });
+  it('IDX-1191: a 5-hour headline says this session, not a bare percent', () => {
+    useAccountMeta.setState({
+      usage: { personal: { accountId: 'personal', updatedAt: NOW - 5 * 60_000, windows: [{ id: 'five_hour', percent: 42, resetsAt: NOW + 2 * HOUR }] } },
+      details: {},
+    });
+    setLab('on');
+    renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles } });
+    expect(within(screen.getByTestId('thin-usage-bar')).getByTestId('usage-measure')).toHaveTextContent('Personal · 42% of this session');
+  });
+  it('two accounts of one assistant read as two lines', () => {
+    const rows = stripAccounts(profiles, { personal: usage('personal', 10, 88), work: usage('work', 10, 41) }, { personal: { plan: 'Pro' } as never, work: { plan: 'Max' } as never }, NOW);
+    const personal = rows.find((a) => a.id === 'personal')!;
+    const work = rows.find((a) => a.id === 'work')!;
+    const personalLine = sidebarUsageLine(personal, headlineWindow(personal)!, profiles[0]);
+    const workLine = sidebarUsageLine(work, headlineWindow(work)!, profiles[1]);
+    expect(personalLine).toBe('Personal · 88% of this week');
+    expect(workLine).toBe('Company · 41% of this week');
+    expect(personalLine).not.toBe(workLine);
+  });
+  it('ticket 925 + 941: a CLI with no plan limit that the app has read is on the bar as "No plan limit from this agent"; one never read or not installed is not', async () => {
     useAccountMeta.setState({
       usage: { gemini: { accountId: 'gemini', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: true } } },
       details: { gemini: { plan: 'Google' } as never },

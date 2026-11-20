@@ -354,6 +354,7 @@ export const REVIEW = {
     // ---- shared ----
     tabLabel: 'Changes',
     review: 'Review',
+    openDiff: 'Open diff',
     undo: 'Undo',
     notNow: APPROVAL_FLOW.copy.notNow,
     risk: APPROVAL_FLOW.copy.risk,

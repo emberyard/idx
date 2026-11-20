@@ -163,7 +163,7 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
   // No files and nothing unknown: no card, the turn footer is unchanged.
   if (files.length === 0 && !unknown) return null;
   return (
-    <Card role="region" padded={false} aria-label="Changed files" tabIndex={0} onKeyDown={key} data-testid="turn-end-card" data-state={dataState} data-head={head} data-latest={latest || undefined}
+    <Card shape="transcript" padded={false} role="region" aria-label="Changed files" tabIndex={0} onKeyDown={key} data-testid="turn-end-card" data-state={dataState} data-head={head} data-latest={latest || undefined}
       data-session={sessionId} className={cn('focus-ring', enter && 'animate-message-in')}>
       <header className="group/files flex h-control items-center gap-2 px-3 text-sm text-muted-foreground">
         <span data-testid="turn-end-head" className="min-w-0 truncate font-medium text-foreground">{headText}</span>
@@ -181,7 +181,7 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
           ) : undone ? (
             <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={undoTheUndo}>{C.card.undoTheUndo}</Button>
           ) : (
-            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.review}</Button>
+            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{diffAvailable ? C.openDiff : C.review}</Button>
           )}
         </span>
       </header>

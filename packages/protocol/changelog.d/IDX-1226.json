@@ -1,0 +1,8 @@
+{
+  "headline": "On the phone, Edit and Remove on a queued message now work, and never send it twice.",
+  "improved": [
+    "Edit takes a queued message back from the Mac, keeps what you were typing, and says so if the agent already read it.",
+    "A failed send reads Not sent with Try again. Only the message you just sent says Sent.",
+    "The page title and the app icon count only the chats that need you."
+  ]
+}

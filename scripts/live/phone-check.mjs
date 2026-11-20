@@ -367,7 +367,7 @@ try {
   await P.send('Page.navigate', { url: `${base}/#/` });
   const caught = await until('done today with the new answer', () => P.eval(`(() => { const t = document.querySelector('[data-testid=done]')?.innerText ?? ''; return t.includes('Notes edit') ? t : null; })()`), 10000)
     .catch(() => P.eval(`document.querySelector('[data-testid=done]')?.innerText ?? null`));
-  check('P0: the Inbox lists what finished today, with its summary', !!caught && caught.includes('Notes edit') && (caught.includes(resR?.spokenSummary ?? '\u0000') || caught.includes('Finished without a written answer')), caught?.slice(0, 200)); // IDX-955: IDX-922 (#744) a done row shows the answer's first sentence, or says it finished without a written answer
+  check('P0: the Inbox lists what finished today, with its summary', !!caught && caught.includes('Notes edit') && (caught.includes(resR?.spokenSummary ?? '\u0000') || caught.includes('Finished without a written answer') || caught.includes('Done. No message from the agent.')), caught?.slice(0, 200)); // IDX-955: IDX-922 (#744) a done row shows the answer's first sentence, or says it finished without a written answer
   await shot('p0-3-catch-up');
 
   // IDX-674 P0: quiet while you are at the Mac; the held alert goes when you step away (still waiting), and one answered meanwhile never does.

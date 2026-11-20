@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makePermission, makeSession, textPart } from '../test/fixtures';
-import { distinctPreview, modeBadge, plainLine, previewLine } from './rowDetail';
+import { distinctPreview, modeBadge, modeHoverLabel, plainLine, previewLine } from './rowDetail';
 
 describe('ticket 217 sidebar preview line', () => {
   it('a waiting request wins over everything, then working, then an error', () => {
@@ -22,15 +22,19 @@ describe('ticket 217 sidebar preview line', () => {
   });
 });
 
-describe('IDX-382 mode badge: only where the mode changes from its parent; ticket 1171: Run without asking is always badged, red', () => {
-  it('a chat in its project\'s mode has no badge, except Run without asking; another mode has one, red only for Run without asking', () => {
-    expect(modeBadge('bypass', 'bypass')).toMatchObject({ mode: 'bypass', label: 'Run without asking', danger: true });
+describe('mode badge: only where the mode changes from its parent; the bypass colour rule: Bypass is never red and is quiet when inherited', () => {
+  it('a chat in its project\'s mode has no badge, including Bypass; another mode has one, never red', () => {
+    expect(modeBadge('bypass', 'bypass')).toBeNull();
     expect(modeBadge('plan', 'plan')).toBeNull();
     expect(modeBadge(undefined, 'ask')).toBeNull();
-    expect(modeBadge('bypass', 'ask')).toMatchObject({ mode: 'bypass', danger: true });
-    expect(modeBadge('plan', 'ask')).toMatchObject({ label: 'Plan only', danger: false });
+    expect(modeBadge('bypass', 'ask')).toMatchObject({ mode: 'bypass' });
+    expect(modeBadge('bypass', 'ask')).not.toHaveProperty('danger');
+    expect(modeBadge('plan', 'ask')).toMatchObject({ label: 'Plan only' });
     // Ask first is the quiet default: it is not badged on a row that is safer than the project (ticket 755).
     expect(modeBadge('ask', 'bypass')).toBeNull();
+    expect(modeHoverLabel('bypass', null)).toBe('Run without asking');
+    expect(modeHoverLabel('plan', null)).toBe('');
+    expect(modeHoverLabel('plan', modeBadge('plan', 'ask')!)).toBe('Plan only');
   });
 });
 

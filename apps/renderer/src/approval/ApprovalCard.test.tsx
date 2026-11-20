@@ -512,3 +512,13 @@ describe('IDX-1183 UX-15: one Deny while the note box is open', () => {
     expect(tid('approval-deny')).toBeInTheDocument();
   });
 });
+
+describe('a Low card carries no danger mark; a recursive delete is never Low', () => {
+  it('a Low-rated delete shows no red step mark, a Medium one still does', () => {
+    const low = show(mk('lowrm', 'safe', 'rm -rf build'));
+    expect(document.querySelector('[data-step-risk]')).toBeNull();
+    low.unmount();
+    show(mk('medrm', 'caution', 'rm -rf build'));
+    expect(document.querySelector('[data-step-risk]')).not.toBeNull();
+  });
+});

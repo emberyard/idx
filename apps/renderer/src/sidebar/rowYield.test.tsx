@@ -67,20 +67,19 @@ describe('IDX-1183: a sidebar row title is never covered by chips', () => {
   });
 });
 
-describe('IDX-1183: the Run without asking badge is the last to give', () => {
-  it('with room it keeps its word; squeezed below the bare minimum it keeps the red shield and drops the word, so the title is never empty', () => {
-    widths.titleBox = LAYOUT.sidebarRowMinTitleBypass + 30; widths.titleText = 400;
+describe('a Bypass chat row keeps an ink shield and never yields a red one', () => {
+  it('wide or squeezed, the shield stays ink and the yield level stays within the title rules', () => {
+    widths.titleBox = LAYOUT.sidebarRowMinTitle + 30; widths.titleText = 400;
     let r = mount('A very long title that would not fit even without any chip at all', 'bypass');
-    expect(r.querySelector('[data-mode-badge]')).toHaveAttribute('title', 'Run without asking');
-    expect(r.querySelector('[data-mode-badge]')).not.toHaveTextContent('Run without asking');
+    const badge = r.querySelector('[data-mode-badge]');
+    expect(badge).toHaveAttribute('data-mode', 'bypass');
+    expect(badge!.className).not.toMatch(/danger/);
+    expect(r.getAttribute('data-yield')).not.toBe('3');
     document.body.innerHTML = '';
-    widths.titleBox = LAYOUT.sidebarRowMinTitleBypass - 30;
+    widths.titleBox = LAYOUT.sidebarRowMinTitle - 30;
     r = mount('A very long title that would not fit even without any chip at all', 'bypass');
-    const badge = r.querySelector('[data-mode-badge]')!;
-    expect(badge).toHaveAttribute('data-mode-badge', 'danger');
-    expect(badge).not.toHaveTextContent('Run without asking');
-    expect(badge.querySelector('svg')).not.toBeNull();
-    expect(r).toHaveAttribute('data-yield', '3');
+    expect(r.querySelector('[data-mode-badge]')).toHaveAttribute('data-mode', 'bypass');
+    expect(r.getAttribute('data-yield')).not.toBe('3');
   });
 });
 

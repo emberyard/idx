@@ -50,6 +50,8 @@ export const PHONE_COMPAT = {
     // Usage, Labs and the Projects/Search screens arrived after 0.1.59. An older Mac must not be called; the phone answers NotSupported.
     { id: 'phone.screens', since: '0.1.60', methods: ['account.usage', 'account.models', 'phone.usage', 'labs.get', 'project.cards', 'session.search', 'search.status'] },
     // IDX-1166: the PR chip, the read-only card and Send failure to agent. An older Mac does not list these; the phone shows no PR chip and says so.
+    // Edit and Remove on a queued message. An older Mac refuses the call; the phone says it could not take the message back and leaves it queued.
+    { id: 'queue.edit', since: '0.1.86', methods: ['session.cancelQueued'] },
     { id: 'review.ship', since: '0.1.82', methods: ['pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */

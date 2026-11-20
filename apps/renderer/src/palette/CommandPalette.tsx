@@ -207,7 +207,7 @@ export function CommandPalette() {
       ...(active ? [cmd('session.new', SIDEBAR_NAV.copy.newChatIn(noun), () => void actions.newSession())] : []),
       sc('sandbox.new', ACTION_COPY.newSandbox, () => void actions.newSandbox()),
       // ticket 275: Antigravity (Google) opens in a terminal you type into; the app automates nothing.
-      cmd('antigravity.new', 'New Antigravity (Google) chat in a terminal', () => void actions.newAntigravityChat()),
+      cmd('antigravity.new', 'New Antigravity chat', () => void actions.newAntigravityChat()),
       ...(active ? [sc('claude.terminal', 'New chat in terminal', () => void actions.newTerminalChat())] : []),
       sc('window.new', 'New window', () => void preload().newWindow()),
       cmd('project.openRecent', PROJECT_CLOSE.copy.openProject, () => actions.setPaletteOpen(true, 'projects')),
