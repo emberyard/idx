@@ -154,7 +154,8 @@ try {
   await until('app ready', () => M.eval(`!document.querySelector('[aria-label^="Starting"]')`));
   await M.eval(`window.__idxTest.actions.openSettings('profiles')`);
   const click = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('button, [role=menuitem]')].find((b) => new RegExp(${JSON.stringify(re)}).test((b.getAttribute('aria-label') || b.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
-  await until('Accounts page', () => M.eval(`!!document.querySelector('[data-account]')`), 10000);
+  // Settings opens on its own page; the account rows are on the Accounts & agents entry (the sidebar also has a [data-account] chip).
+  await until('Accounts page', async () => { await click('^Accounts'); return M.eval(`!!document.querySelector('[data-testid=account-name]')`); }, 10000);
   const l = join(sub.folder, 'CLAUDE.md');
   const to = readlinkSync(l);
   rmSync(l);

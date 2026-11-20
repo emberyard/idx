@@ -44,15 +44,22 @@ describe('ticket 1259: New chat lists recent chats', () => {
   });
 });
 
-describe('ticket 1259: where a started chat runs', () => {
-  it('names the project, then the branch once the host reports it, and the menu copies the branch', async () => {
+describe('ticket 1259 / IDX-1207: where a started chat runs', () => {
+  it('shows only the branch (the header crumb names the project), and the menu copies it', async () => {
     const client = createFakeHost({ 'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: 'feat/upload-retry', worktree: false, dirty: false, ahead: null, behind: null, copy: false }] }) } as never);
     const { user } = renderWithIdx(<WhereChip sessionId="s1" />, { client, state: { projects, sessions: { s1: chat('s1', 'p1', 'A chat', 1_000) } } });
-    const chip = screen.getByTestId('where-chip');
-    expect(chip).toHaveTextContent('idx');
-    await waitFor(() => expect(chip).toHaveTextContent('feat/upload-retry'));
-    expect(chip).toHaveAccessibleName(`${COMPOSER.whereMenu}: ${COMPOSER.where('idx', 'feat/upload-retry')}`);
+    const chip = await screen.findByTestId('where-chip');
+    expect(chip).toHaveTextContent('feat/upload-retry');
+    expect(chip).not.toHaveTextContent('idx');
+    expect(chip).toHaveAccessibleName(`${COMPOSER.whereMenu}: ${COMPOSER.branchOnly('feat/upload-retry')}`);
     await user.click(chip);
     expect(screen.getByRole('menuitem', { name: new RegExp(COMPOSER.copyBranch) })).toBeInTheDocument();
+  });
+
+  it('shows nothing when the project is not a git repository (no branch)', async () => {
+    const client = createFakeHost({ 'branch.badges': () => ({ badges: [] }) } as never);
+    renderWithIdx(<WhereChip sessionId="s1" />, { client, state: { projects, sessions: { s1: chat('s1', 'p1', 'A chat', 1_000) } } });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByTestId('where-chip')).toBeNull();
   });
 });
