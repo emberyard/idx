@@ -213,6 +213,12 @@
         "apps/phone/src/",
         "apps/mobile/src/"
       ]
+    },
+    {
+      "test": "apps/renderer/src/lib/animateVars.test.ts",
+      "scans": [
+        "packages/tokens/src/"
+      ]
     }
   ],
   "notGuards": {
