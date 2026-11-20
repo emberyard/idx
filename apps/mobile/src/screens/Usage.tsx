@@ -51,16 +51,16 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
                         <View key={w.id} style={[st.win, j > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null]} testID={`usage-window-${i}-${w.id}`}
                           accessible accessibilityLabel={[w.label, usageUsedLine(w.percent), warn ? C.state[w.state as 'near' | 'limited'] : null, reset].filter(Boolean).join(', ')}>
                           <View style={st.line}>
-                            <T style={[TYPE.title, TYPE.num, { color: tone(w.state, w.percent) }]} maxFontSizeMultiplier={CHROME_SCALE}>{w.percent === null ? C.unknown : `${w.percent}%`}</T>
+                            <T style={[TYPE.title, TYPE.num, { color: tone(w.state, w.percent) }]} maxFontSizeMultiplier={CHROME_SCALE}>{w.percent === null ? C.unknown : `${w.percent}%`}{w.percent === null ? null : <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{` ${C.usedWord}`}</T>}</T>
                             <View style={st.grow}>
                               <T style={[TYPE.subhead, MEDIUM, { color: c.foreground }]}>{w.label}</T>
-                              <T style={[TYPE.footnote, { color: warn ? tone(w.state, w.percent) : c['muted-foreground'] }]}>{w.percent === null ? '' : usageUsedLine(w.percent)}{warn ? ` · ${C.state[w.state as 'near' | 'limited']}` : ''}</T>
+                              {warn ? <T style={[TYPE.footnote, { color: tone(w.state, w.percent) }]}>{C.state[w.state as 'near' | 'limited']}</T> : null}
+                              {reset ? <T style={[TYPE.footnote, TYPE.num, { color: c['muted-foreground'] }]} testID={`usage-reset-${i}-${w.id}`}>{reset}</T> : null}
                             </View>
                           </View>
                           {w.percent !== null ? (
                             <Meter percent={w.percent} tone={full(w.state, w.percent) ? 'reached' : warn ? 'near' : 'ok'} testID={`usage-meter-${i}-${w.id}`} label={w.label} />
                           ) : null}
-                          {reset ? <T style={[TYPE.footnote, TYPE.num, { color: c['muted-foreground'] }]} testID={`usage-reset-${i}-${w.id}`}>{reset}</T> : null}
                         </View>
                         );
                       })}

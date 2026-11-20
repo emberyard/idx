@@ -146,6 +146,11 @@ try {
     run('xcrun', ['simctl', 'boot', udid]);
     run('xcrun', ['simctl', 'bootstatus', udid, '-b']);
     run('xcrun', ['simctl', 'install', udid, app]);
+    // One English keyboard and no keyboard tours: a picture with the keyboard up must show the app, not an iOS introduction.
+    spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', '-g', 'AppleKeyboards', '-array', 'en_US@sw=QWERTY;hw=Automatic']);
+    spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', 'com.apple.keyboard.preferences', 'DidShowContinuousPathIntroduction', '-bool', 'true']);
+    spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', 'com.apple.keyboard.preferences', 'KeyboardDidShowProductivityTutorial', '-bool', 'true']);
+    spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', 'com.apple.Preferences', 'DidShowMultilingualKeyboardIntroduction', '-bool', 'true']);
     for (const appearance of themes) {
       run('xcrun', ['simctl', 'ui', udid, 'appearance', appearance]);
       if (contentSize) run('xcrun', ['simctl', 'ui', udid, 'content_size', contentSize]);

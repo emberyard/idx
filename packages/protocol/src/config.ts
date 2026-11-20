@@ -1323,6 +1323,8 @@ export const PHONE_USAGE = {
     weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as readonly string[],
     reported: (age: string): string => `Reported ${age}`,
     used: (pct: number): string => `${pct}% used`,
+    /** The word after the big percent on the iPhone's Usage card (IDX-1256): "81% used". */
+    usedWord: 'used',
     /** Share still available (the bar is how much is used; the words say what is left). */
     left: (pct: number): string => `${pct}% left`,
     state: { limited: 'At the limit', near: 'Close to the limit', ok: 'Room left', unknown: 'Unknown' } as Readonly<Record<'limited' | 'near' | 'ok' | 'unknown', string>>,

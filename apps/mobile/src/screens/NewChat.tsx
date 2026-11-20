@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, has, type Connection } from '@idx/phone-core';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -93,10 +93,10 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
             placeholder={A.firstMessagePlaceholder} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
           {/* IDX-1256 round 2: one card, four rows, each with its current value; a tap opens a sheet with the choices. */}
           <View style={[st.group, { backgroundColor: c.card }]} testID="new-chat-setup">
-            <Row variant="nav" first title={N.project} accessory={<Value text={projectLabel} />} onPress={() => pick('project')} testID="project-picker" accessibilityLabel={`${N.project}: ${projectLabel}`} />
-            {agents.length > 1 ? <Row variant="nav" title={A.agent} accessory={<Value text={agent ? AGENT_CHOICE_LABEL[agent] : ''} />} onPress={() => pick('agent')} testID="agent-picker" accessibilityLabel={`${A.agent}: ${agent ? AGENT_CHOICE_LABEL[agent] : ''}`} /> : null}
-            {models.length > 0 ? <Row variant="nav" title={V.model} accessory={<Value text={modelLabel} />} onPress={() => pick('model')} testID="model-picker" accessibilityLabel={`${V.model}: ${modelLabel}`} /> : null}
-            <Row variant="nav" title={A.mode} accessory={<Value text={modeLabel} />} onPress={() => pick('mode')} testID="mode-picker" accessibilityLabel={`${A.mode}: ${modeLabel}`} />
+            <SetupRow first label={N.project} value={projectLabel} onPress={() => pick('project')} testID="project-picker" />
+            {agents.length > 1 ? <SetupRow label={A.agent} value={agent ? AGENT_CHOICE_LABEL[agent] : ''} onPress={() => pick('agent')} testID="agent-picker" /> : null}
+            {models.length > 0 ? <SetupRow label={V.model} value={modelLabel} onPress={() => pick('model')} testID="model-picker" /> : null}
+            <SetupRow label={A.mode} value={modeLabel} onPress={() => pick('mode')} testID="mode-picker" />
           </View>
           {!allowNone && choices.filter((p) => !p.quick).length === 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="new-chat-update-mac">{PHONE_WEB.copy.newChatEmpty.updateMac}</T> : null}
           {agents.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noAgents}</T> : null}
@@ -136,12 +136,26 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
 
 type Picker = 'project' | 'agent' | 'model' | 'mode';
 
+/** A setup row: the name and its current value side by side; with large text the value goes under the name (never a word cut in two). */
+function SetupRow({ label, value, onPress, testID, first }: { label: string; value: string; onPress: () => void; testID: string; first?: boolean }) {
+  const { c } = useTheme();
+  const big = useWindowDimensions().fontScale >= 1.3;
+  if (!big) return <Row variant="nav" first={first} title={label} accessory={<Value text={value} />} onPress={onPress} testID={testID} accessibilityLabel={`${label}: ${value}`} />;
+  return (
+    <Row variant="nav" first={first} onPress={onPress} testID={testID} accessibilityLabel={`${label}: ${value}`}>
+      <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{label}</T>
+      <T style={[TYPE.body, { color: c['muted-foreground'] }]}>{value}</T>
+    </Row>
+  );
+}
+
 /** The current value at the end of a setup row, quiet ink. */
 function Value({ text }: { text: string }) {
   const { c } = useTheme();
+  const big = useWindowDimensions().fontScale >= 1.3;
   return (
-    <View style={st.value}>
-      <T style={[TYPE.body, st.valueText, { color: c['muted-foreground'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk maxFontSizeMultiplier={MAX_SCALE}>{text}</T>
+    <View style={[st.value, big ? st.valueBig : null]}>
+      <T style={[TYPE.body, st.valueText, { color: c['muted-foreground'] }]} numberOfLines={big ? 2 : 1} ellipsizeMode="middle" cutOk maxFontSizeMultiplier={MAX_SCALE}>{text}</T>
       <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} />
     </View>
   );
@@ -155,6 +169,8 @@ const st = StyleSheet.create({
   sheetGroup: { marginTop: SPACE.sm },
   value: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, maxWidth: '60%' },
   valueText: { flexShrink: 1 },
+  /** Large text: the value may take the row's width and wrap rather than cut. */
+  valueBig: { maxWidth: '100%' },
   why: { textAlign: 'center' },
   bottom: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, gap: SPACE.sm, borderTopWidth: HAIRLINE },
 });

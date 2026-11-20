@@ -47,6 +47,8 @@ const I = PHONE_NATIVE.inbox;
 const ND = PHONE_NATIVE.needs;
 /** List moves (a card leaving, one arriving): between the fast and base motion tokens, about 210 ms. */
 const LIST_MS = Math.round((MOTION.fast + MOTION.base) / 2);
+/** From this text size up, rows stack instead of squeezing (the same step Settings uses). */
+const STACK_SCALE = 1.3;
 /** The most command lines a list card shows. */
 const INBOX_LIST_COMMAND_LINES = 2;
 const SWIPE_PX = SPACE.xxl * 2;
@@ -135,13 +137,15 @@ function NeedsCard({ r, p, online, commandLines, tight, onAllow, onDeny, onDenyN
   // (a longer one is cut, so the card offers Review, never one-tap Allow); then the answers on the same row as the risk words and project.
   // Allow is the only filled button in the list; Deny is quiet.
   const riskWord = chip ? PHONE_WORDS.risk[chip] : null;
+  // Large Dynamic Type: the title gets two lines and the age goes under it; the facts take their own line above the answers.
+  const big = useWindowDimensions().fontScale >= STACK_SCALE;
   const riskInk = chip === 'serious' ? c['danger-text'] : chip === 'caution' ? c['attn-text'] : c['muted-foreground'];
   return (
     <View style={[st.card, { backgroundColor: c.raised, borderColor: c.separator }]} testID={`needs-${id}`}>
       <View style={[st.stripe, { backgroundColor: stripe }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
       <Press label={`${riskWord ? `${riskWord}. ` : ''}${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} hitSlop={0} style={st.cardTop}>
-        <View style={st.titleRow}>
-          <T style={[TYPE.headline, s.shrink, s.grow, { color: c['foreground-strong'] }]} numberOfLines={1} cutOk>{title}</T>
+        <View style={[st.titleRow, big ? st.stack : null]}>
+          <T style={[TYPE.headline, s.shrink, s.grow, { color: c['foreground-strong'] }]} numberOfLines={big ? 2 : 1} cutOk>{title}</T>
           <T style={[TYPE.footnote, TYPE.num, { color: c['subtle-foreground'] }]}>{ago(r.item.since)}</T>
         </View>
         {command && !error ? (
@@ -153,8 +157,8 @@ function NeedsCard({ r, p, online, commandLines, tight, onAllow, onDeny, onDenyN
           <T style={[TYPE.subhead, { color: c['muted-foreground'] }]} numberOfLines={2} testID={`needs-why-${id}`}>{p.risk.reason}</T>
         ) : null}
       </Press>
-      <View style={st.actions}>
-        <View style={st.facts}>
+      <View style={[st.actions, big ? st.actionsBig : null]}>
+        <View style={[st.facts, big ? st.factsBig : null]}>
           {chip ? <View testID={`risk-${id}`} accessibilityLabel={riskWord ?? undefined}><T style={[TYPE.footnote, SEMIBOLD, { color: riskInk }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{riskWord}</T></View> : null}
           <View style={st.project}>
             <CliMark kind={r.session.kind} />
@@ -202,7 +206,9 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const query = useApp((x) => x.inboxQuery);
   const chrome = useApp((x) => x.nativeChrome);
   // A list card shows two command lines at most (IDX-1256 round 2); more is cut, and a cut command offers Review.
-  const short = useWindowDimensions().height < 700;
+  const { height: screenH, fontScale } = useWindowDimensions();
+  const short = screenH < 700;
+  const bigType = fontScale >= STACK_SCALE;
   const commandLines = INBOX_LIST_COMMAND_LINES;
   const hasResults = has(useApp((x) => x.compat), 'results.v1');
   const facts = useNeedsFacts();
@@ -285,7 +291,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     body = (
       <>
         {note ? <T style={[TYPE.subhead, st.note, { color: c['danger-text'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
-        <View style={st.sectionHead}>
+        <View style={[st.sectionHead, bigType ? st.stack : null]}>
           <View style={st.headTitle}>
             {load.count > 0 ? <View style={[st.attnDot, { backgroundColor: c.attn }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}
             <T style={[TYPE.title3, TYPE.num, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE} testID="needs-heading">{load.count > 0 ? I.needYou(load.count) : A.needsYou}</T>
@@ -440,6 +446,9 @@ const st = StyleSheet.create({
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   cardTop: { paddingLeft: SPACE.md + SPACE.xs, paddingRight: SPACE.md, paddingTop: SPACE.md, paddingBottom: SPACE.xs, gap: SPACE.sm },
   titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: SPACE.sm },
+  stack: { flexDirection: 'column', alignItems: 'flex-start' },
+  actionsBig: { flexWrap: 'wrap', justifyContent: 'flex-end' },
+  factsBig: { flexBasis: '100%' },
   facts: { flex: 1, minWidth: 0, gap: 0 },
   project: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   cardTopTight: { paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
