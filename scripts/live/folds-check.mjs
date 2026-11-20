@@ -115,7 +115,7 @@ try {
   const before = await rows();
   await M.eval('location.reload()');
   await until('reloaded', () => M.eval(`!!document.querySelector('[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page], [role=tablist][aria-label=Panel]')`), 30000);
-  await until('tree after reload', async () => { if (!(await M.eval(`!!document.querySelector('[role=tree]')`))) { if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await click('^Files$'); } return M.eval(`!!document.querySelector('[role=tree]')`); }, 30000);
+  await until('tree after reload', async () => { if (!(await M.eval(`!!document.querySelector('[role=tree]')`))) { if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await M.eval(`document.querySelector('button[data-panel-toggle=files]')?.click()`); await M.eval(`[...document.querySelectorAll('[role=tablist][aria-label=Panel] [role=tab]')].find((x) => /^Files$/.test((x.getAttribute('aria-label') || x.innerText || '').trim()))?.click()`); } return M.eval(`!!document.querySelector('[role=tree]')`); }, 30000);
   await sleep(900);
   const after = await rows();
   check('1 tree: what was open is still open after a reload (remembered per project)', JSON.stringify(after) === JSON.stringify(before) && after.includes('docs/x.md'), { before, after });

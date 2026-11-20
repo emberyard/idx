@@ -150,7 +150,8 @@ try {
   await C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
   await sleep(300);
   // An OLDER chat starts needing you: it would sort first, but with the pointer on the page it joins the end.
-  await T(C, `const st = s.getState(); const id = ${JSON.stringify(CHAT.back)}; const perm = { id: 'perm-older', sessionId: id, tool: 'Bash', input: { command: 'ls' }, ts: Date.now() - 600000, risk: { level: 'safe', reason: 'Reads files' } };
+  // IDX-1207 (IDX-1259): Needs you sorts by urgency first, then age, so the older request carries the SAME risk and command as the waiting one; only age differs.
+  await T(C, `const st = s.getState(); const id = ${JSON.stringify(CHAT.back)}; const perm = { id: 'perm-older', sessionId: id, tool: 'Bash', input: { command: 'pnpm test' }, ts: Date.now() - 600000, risk: { level: 'caution', reason: 'Runs a script from the project' } };
     s.setState({ sessions: { ...st.sessions, [id]: { ...st.sessions[id], status: 'needs_you' } }, permissions: { ...st.permissions, [id]: [perm] }, attention: [...st.attention, { sessionId: id, projectId: ${JSON.stringify(pid)}, kind: 'permission', since: Date.now() - 600000 }] }); return 1`);
   await sleep(600);
   const held = await rows();

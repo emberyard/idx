@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, revealChatRow, livePorts } from './lib.mjs';
+import { LAYOUT } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-menus-'));
 mkdirSync(OUT, { recursive: true });
@@ -215,7 +216,15 @@ try {
     }
     await probe(M, ctx, 'sidebar project row (right-click)', rowContext('[data-project-row] [data-project-open]'));
     await probe(M, ctx, 'sidebar chat row (right-click)', rowContext('[data-chat-row="chat-a"] button'));
-    await probe(M, ctx, 'project strip tab (right-click)', rowContext('[data-project-tab], [role=tab]'));
+    // IDX-1207 (#1146, lead ruling): the header's project tabs show only while the sidebar is hidden (the sidebar lists the projects). Hide it
+    // for the strip's menu, then bring it back. Under the wide threshold the sidebar is an icon rail and there is no strip at all.
+    const wideNow = await M.eval(`innerWidth >= ${LAYOUT.sidebar.narrowBelow}`);
+    if (wideNow) {
+      await M.eval(`window.__idxTest.setState({ sidebarOpen: false })`);
+      await until('project strip', () => M.eval(`!!document.querySelector('[data-strip-tab], [data-project-tab]') || null`), 6000).catch(() => null);
+      await probe(M, ctx, 'project strip tab (right-click)', rowContext('[data-strip-tab], [data-project-tab]'));
+      await M.eval(`window.__idxTest.setState({ sidebarOpen: true })`); await sleep(400);
+    }
     // ticket 639: the menu model on the project and chat menus: at most 12 rows, nothing dimmed, one line per row, Close / Archive last.
     if (size.name === '1440x900') {
       const shape = async (open) => {
@@ -225,7 +234,8 @@ try {
         await M.eval('__mc.close()'); await sleep(200);
         return r;
       };
-      const proj = await shape(`(() => { const t = document.querySelector('[data-project-tab], [role=tab]'); const b = t.getBoundingClientRect(); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 })); })()`);
+      // The same project menu from the sidebar's project line (right-click), which is on screen with the sidebar shown.
+      const proj = await shape(`(() => { const t = document.querySelector('[data-project-row] [data-project-open]'); const b = t.getBoundingClientRect(); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 })); })()`);
       check(`${ctx.tag} project menu: <= 12 rows, nothing dimmed, one line per row, Close project then Archive last`, !!proj && proj.rows.length <= 12 && proj.dimmed === 0 && proj.twoLine === 0
         && /^Close project/.test(proj.rows.at(-2) ?? '') && /^(Archive project|Discard sandbox)/.test(proj.rows.at(-1) ?? '') && proj.rows.some((x) => x.startsWith('Project settings')), proj);
       const chat = await shape(`document.querySelector('[aria-label="More chat actions"]')?.click()`);
