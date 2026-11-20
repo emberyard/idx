@@ -128,7 +128,7 @@ export function Sidebar() {
                 (⌘T follows focus and is not always a chat: ticket 469). */}
             {/* ticket 1259: New chat is the one raised, full-width button of the sidebar, its key shown at the right; the rows under it are quiet navigation. */}
             <Button variant="secondary" size="md" data-testid="sidebar-new-chat" aria-current={onNewChat ? 'true' : undefined}
-              className="mb-1 w-full justify-start gap-2 px-2"
+              className="mb-1 w-full justify-start gap-2"
               onClick={() => { void (inFront ? actions.newChatInProject(inFront) : actions.newChat()); const k = keysFor('chat.new'); if (!inFront && k) hintShortcut(k, 'New chat'); }}>
               <SquarePen aria-hidden />
               <span className="flex-1 text-left">New chat</span>

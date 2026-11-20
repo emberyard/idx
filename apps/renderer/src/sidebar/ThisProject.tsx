@@ -80,10 +80,10 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
             </div>
           ) : (
             <div className="group relative mt-1" data-menu-open={menuOpen || undefined} data-this-project-row>
-              <h2 data-section-head className={cn('group-label flex h-control-sm items-center gap-2 rounded-md pr-2 transition-quick group-hover:pr-20 group-focus-within:pr-20 group-data-[menu-open]:pr-20', ROW_PAD)}>
+              <h2 data-section-head className={cn('group-label flex h-control-sm items-center gap-2 rounded-md pr-2 transition-quick group-hover:pr-20 group-focus-within:pr-20 group-data-[menu-open]:pr-20')}>
                 <Tooltip label={SIDEBAR_LAYOUT.copy.foldHint} className="flex min-w-0 flex-1">
                   <Button variant="quiet" size="xs" aria-expanded={fold.open} onClick={() => fold.set(!fold.open)}
-                    className="min-w-0 flex-1 justify-start gap-2 px-0 text-sidebar-subtle-foreground hover:bg-transparent hover:text-sidebar-foreground">
+                    className="min-w-0 flex-1 justify-start gap-2 text-sidebar-subtle-foreground hover:text-sidebar-foreground">
                     <span className={ICON_SLOT}><FoldChevron open={fold.open} /></span>
                     <Truncate text={name} className="min-w-0 type-caption" />
                     <ProjectMarks project={project} />

@@ -12,7 +12,7 @@ import { selectActiveSessionId } from '../store/selectors';
 import { IconButton, Meter, Row, TextLink } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { Loader } from '../ui/Loader';
-import { Popover } from '../ui/Popover';
+import { Popover } from '../chat/ChatStatus';
 import { checkedHuman, newestCheck, resetParts, tightestWindow } from './barModel';
 import { useRecheck } from './UsageBar';
 import { setUsagePanelOpen, useUsagePanel } from './usagePanel';
@@ -89,7 +89,7 @@ export function SidebarUsage() {
         </span>
         {hasFigure ? <Meter value={pctOf(w)} label={w ? `${w.label} usage` : C.barAria} valueText={figure} testId="usage-preview-meter" /> : null}
       </button>
-      <Popover open={open} onOpenChange={(o) => setUsagePanelOpen(o)} anchorRef={anchor} label={C.panelTitle} side="top" align="start" focus="stay" className="w-tray p-1">
+      <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
         <UsageDetail accounts={accounts} profiles={profiles} focusId={profile.id} plan={plan} now={now} busy={busy !== null} onRefresh={() => void run()}
           onOpenActivity={() => { setUsagePanelOpen(false); actions.openActivity(); }} onOpenAccounts={() => { setUsagePanelOpen(false); actions.openSettings('profiles'); }} />
       </Popover>
@@ -133,7 +133,7 @@ export function UsageDetail({ accounts, profiles, focusId, plan, now, busy, onRe
             <span data-testid="usage-hero-figure" className="type-stat tabular-nums">{lead.reached ? C.limitShort : `${lead.percent ?? 0}%`}</span>
             <span className="type-meta text-muted-foreground">{lead.reached ? C.limitOf(windowPhrase(lead)) : C.usedOf(windowPhrase(lead))}</span>
           </p>
-          <Meter value={pctOf(lead)} label={`${lead.label} usage`} valueText={lead.reached ? C.limitShort : `${lead.percent}%`} className="h-1.5" testId="usage-hero-meter" />
+          <Meter value={pctOf(lead)} label={`${lead.label} usage`} valueText={lead.reached ? C.limitShort : `${lead.percent}%`} testId="usage-hero-meter" />
           <ResetLine w={lead} now={now} />
           {others.length > 0 ? (
             <ul className="mt-1 flex flex-col gap-1.5">
