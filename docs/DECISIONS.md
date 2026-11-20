@@ -14,17 +14,14 @@ Dated owner rulings. Later rows win when they disagree with earlier ones. Open q
 | 13 Nov 2026 | Same 13 Nov handoff, section "Decisions waiting" | Remote access: passkey for owner-browser Allow; where the Apple push key is entered; first Mac key pinning; timeout for unsigned relay sockets; approvals across a Mac restart; whether iPhone Face ID "Deny" sends a deny to the Mac. Round 5: remove sidebar Needs-you group; answer text size; keep chat-settings descriptions hidden. Delete unpublished v0.1.82 only with his OK. | Open. |
 | 18 Nov 2026 | Owner defects, recorded in [review/REVIEWER-BRIEF.md](review/REVIEWER-BRIEF.md) and [review/FIX-PLAN.md](review/FIX-PLAN.md) | No red for Bypass and no red shield on each chat. Plain words; no token, context, RPC or log-code jargon in the UI. Header title is the chat name. Stop control must be readable. Queued line must not overlap the last step. | In force. Replaces the 11 Nov "red means Bypass" sentence and the 12 Nov "quiet red chip". |
 | 20 Nov 2026 | This programme (IDX-1228 brief) | Use the existing component kit and `packages/tokens`. Never hardcode colours. Reference apps: Claude desktop, Codex, T3 Code, Orca, Linear, Raycast. Art direction: quiet, warm neutral, Claude-desktop-like. | In force. See [DESIGN-REFERENCES.md](DESIGN-REFERENCES.md) and [DESIGN-QA.md](DESIGN-QA.md). |
-
-## Still waiting on a name
-
-Listed in [UX-WRITING.md](UX-WRITING.md). Glossary work (IDX-1216) does not start until these four are answered.
-
-| # | Question | Proposed |
-|---|---|---|
-| 1 | Landing place | Inbox or Home? |
-| 2 | The mode that runs without asking | "Bypass" or "Run without asking" (IDX-1023)? |
-| 3 | Taking a chat out of view | Archive, replacing Park / Put away / Snooze-as-hide? |
-| 4 | Empty-chat headline | "What should we work on?" (14 Nov)? |
+| 20 Nov 2026 | Owner, 20 Nov: the four names | Landing place is **Inbox**. In user words **"Run without asking"** replaces Bypass. **Archive** is the one word for taking a chat out of view (replaces Park, Put away, Snooze-as-hide). The empty chat says **"What should we work on?"**. | In force. Replaces the earlier open-naming table. Glossary: [UX-WRITING.md](UX-WRITING.md). |
+| 20 Nov 2026 | Owner, 20 Nov: wide layout | Wide layout A: a reading column that grows with the window, not a fixed column in empty space. | In force. |
+| 20 Nov 2026 | Owner, 20 Nov: New chat | New chat follows where you are, with a visible "In:" chip naming the project. | In force. The "In:" row is not mounted yet; see [FEATURES.md](FEATURES.md). |
+| 20 Nov 2026 | Owner, 20 Nov: Antigravity | An Antigravity chat sits behind a switch that starts off. | In force. |
+| 20 Nov 2026 | Owner, 20 Nov: iOS | iOS moves to native controls. | In force. |
+| 20 Nov 2026 | Owner, 20 Nov: risk (safety rule) | High risk shows Review, never Allow. | In force. Safety rule; no screen may offer one-press Allow for high risk. |
+| 20 Nov 2026 | Owner, 20 Nov: risk (safety rule) | The Mac's risk rating is a floor: nothing (phone, rule, learning, away mode) may lower it. | In force. Safety rule. |
+| 20 Nov 2026 | Owner, 20 Nov: Bypass colour | "Run without asking" is never red: not the chip, banner, outline or shield. Same as the 18 Nov row, restated. | In force. |
 
 ## Libraries in use
 

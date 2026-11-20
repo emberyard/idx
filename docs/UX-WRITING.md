@@ -1,12 +1,12 @@
 # UX writing
 
-The glossary waits for four owner naming decisions ([review/FIX-PLAN.md](review/FIX-PLAN.md), IDX-1216). Do not invent the words here.
+The four naming decisions were made by the owner on 20 Nov 2026 (see [DECISIONS.md](DECISIONS.md)). The glossary ticket (IDX-1216) applies them. Do not add a fifth name.
 
-| # | Decision | Proposal already on the table |
+| Idea | The word in the UI | Replaces |
 |---|---|---|
-| 1 | Landing place name: Inbox or Home? | Inbox is the UI label today. The store id is still `home`. |
-| 2 | "Bypass" or "Run without asking"? | IDX-1023 proposes "Run without asking". |
-| 3 | One word for taking a chat out of view | Archive, replacing Park / Put away / Snooze-as-hide. |
-| 4 | Empty-chat headline | "What should we work on?" (proposed 14 Nov). |
+| Landing place | Inbox | Home, Board, Cockpit |
+| The mode that runs without asking | Run without asking | Bypass (in words a user reads) |
+| Taking a chat out of view | Archive | Park, Put away, Snooze-as-hide |
+| Empty-chat headline | What should we work on? | any other headline |
 
-Until those four are answered, keep the string that ships. Do not add a fifth name.
+Internal identifiers keep their names (`home`, `bypass`, `archived`). Only the words a user reads change.

@@ -15,7 +15,7 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 
 | Status | Rows |
 |---|---|
-| ✅ done | 604 |
+| ✅ done (file exists; only the 8 New chat rows checked for a production mount) | 604 |
 | 🟡 partial | 120 |
 | ⏳ in PR | 18 |
 | ⬜ not started | 71 |
