@@ -205,6 +205,8 @@ export const APPROVAL_FLOW = {
     risk: PHONE_V2.copy.risk,
     confirmTitle: PHONE_V2.copy.confirmTitle,
     notNow: PHONE_V2.copy.confirmCancel,
+    /** A quiet way out of a decision sheet that sends nothing, for a person who cannot reach the scrim (VoiceOver, keyboard). */
+    decideLater: 'Decide later',
     undo: PHONE_V2.copy.undo,
     sendNow: PHONE_V2.copy.runNow,
     allowing: (s: number): string => `Allowing in ${s} s`,

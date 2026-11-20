@@ -5,6 +5,7 @@ import { combineApproval, judgeContextFromWire, type JudgeContext } from '@idx/p
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { answeredElsewhere, answerWord, clearAnswerUnsent, markAnsweredElsewhere, markAnswerUnsent, resetUnsent, setUnsentListener, answerUnsent, forgetRequest } from '../unsent';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
@@ -223,10 +224,10 @@ export function CommandWell({ text, fold = true, testId = 'command' }: { text: s
     <div className="cmd">
       <div className="cmd-bar">
         <span className="cmd-label">{W.command}</span>
+        {fold && text.length > FOLD_CHARS ? <Button variant="quiet" data-testid="command-all" onClick={() => setOpen((v) => !v)}>{open ? PHONE_NATIVE.approval.showLess : W.showAll}</Button> : null}
         <IconButton variant="quiet" aria-label={copied ? W.copied : W.copy} onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), COPIED_MS); }, () => undefined); }}><Icon name={copied ? 'check' : 'copy'} /></IconButton>
       </div>
       <pre className={`cmd-text${folded ? ' cmd-folded' : ''}`} data-testid={testId}><code>{text}</code></pre>
-      {folded ? <Button variant="quiet" wide data-testid="command-all" onClick={() => setOpen(true)}>{W.showAll}</Button> : null}
     </div>
   );
 }
@@ -388,10 +389,12 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
                 <SheetSub>{title}</SheetSub>
                 <p className="risk-block">{p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason ?? W.highLine}</p>
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
-                <HoldButton label={PHONE_WORDS.buttons.hold} testId="allow-confirm-send" disabled={busy || !online} onDone={() => send('allow')} />
                 <Notice center id="allow-confirm-send-hint">{W.holdHint}</Notice>
-                <Button size="big" data-testid="sheet-deny" onClick={() => send('deny')}>{PHONE_WORDS.buttons.deny}</Button>
-                <Button size="big" variant="quiet" autoFocus data-testid="allow-confirm-cancel" onClick={() => setSheet(null)}>{C.confirmCancel}</Button>
+                <SheetActions layout="stack">
+                  <Button size="big" data-testid="sheet-deny" onClick={() => send('deny')}>{PHONE_WORDS.buttons.deny}</Button>
+                  <HoldButton label={PHONE_WORDS.buttons.hold} testId="allow-confirm-send" disabled={busy || !online} onDone={() => send('allow')} />
+                  <Button size="big" variant="quiet" data-testid="allow-confirm-later" onClick={() => setSheet(null)}>{APPROVAL_FLOW.copy.decideLater}</Button>
+                </SheetActions>
               </>
             ) : (
               <>
@@ -400,8 +403,9 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
                 <RiskReason p={p} risk={risk} />
                 <SheetActions layout="stack">
+                  <Button size="big" data-testid="allow-confirm-deny" disabled={busy || !online} onClick={() => send('deny')}>{PHONE_WORDS.buttons.deny}</Button>
                   <Button size="big" variant="primary" data-testid="allow-confirm-send" disabled={busy || !online} onClick={() => send(sheet.decision)}>{sheet.decision === 'always' ? A.always : PHONE_WORDS.buttons.allow}</Button>
-                  <Button size="big" variant="quiet" autoFocus data-testid="allow-confirm-cancel" onClick={() => setSheet(null)}>{C.confirmCancel}</Button>
+                  <Button size="big" variant="quiet" data-testid="allow-confirm-later" onClick={() => setSheet(null)}>{APPROVAL_FLOW.copy.decideLater}</Button>
                 </SheetActions>
               </>
             )}

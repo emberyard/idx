@@ -5134,12 +5134,11 @@ export const SYSTEM_EDITOR_LABEL = 'System default';
 /**
  * Decision D4 (IDX-37, Rahul 2026-10-12): the "Open in…" group on the file and session menus, in this order. Only
  * installed editors show; `finder` is Reveal in Finder (always there). Detected editors missing from this list
- * (e.g. Sublime Text) stay in the Settings picker but not in the menus. `defaultEditor` is the plain "Open" until
- * Settings ▸ General picks another; when it is not installed the first installed editor in `menuOrder` wins.
+ * (e.g. Sublime Text) stay in the Settings picker but not in the menus. IDX-1247: no editor is a default. A plain
+ * "Open in editor" uses the system default app until the person picks an editor in Settings ▸ General.
  */
 export const OPEN_IN = {
   menuOrder: ['cursor', 'finder', 'vscode', 'zed', 'xcode'] as const satisfies readonly (EditorId | 'finder')[],
-  defaultEditor: 'cursor' as EditorId,
   finderLabel: 'Finder',
   groupLabel: 'Open in',
 } as const;
@@ -5246,6 +5245,10 @@ export const CHANGED_FILES = {
   shown: 8,
   more: (n: number): string => `Show ${n} more ${n === 1 ? 'file' : 'files'}`,
   less: 'Show fewer',
+  /** Hover text on the line count of one edit. Not the file's total for the turn. */
+  thisEdit: 'Lines this edit added or removed',
+  /** Lines this file changed across the whole reply. Not one edit. */
+  thisTurn: 'this reply',
   /** IDX-926: the Diff panel when the host no longer has a turn's snapshot ("Unknown diff: <id>" was shown as is). */
   diffGone: 'The saved copy of this reply is gone. Your files are not affected.',
 } as const;
@@ -5264,7 +5267,8 @@ export const FILE_OPEN = {
         : `A click opens a file in ${editor}. ${click} opens it in Details. Right-click for ${reveal} and Copy path.`;
     },
     openIn: `Open in ${PRODUCT_NAME}`,
-    openInEditor: (editor: string) => `Open in ${editor}`,
+    /** IDX-1247: with no editor chosen this is the system default app, said plainly. */
+    openInEditor: (editor: string) => (editor === SYSTEM_EDITOR_LABEL ? 'Open with default app' : `Open in ${editor}`),
     reveal: 'Reveal in Finder',
     /** IDX-634: the macOS default app for this file type (shown when the editor setting is not already the default app). */
     openWithDefault: 'Open with default app',
