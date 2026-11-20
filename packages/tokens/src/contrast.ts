@@ -118,7 +118,7 @@ export const PAIRS: readonly Pair[] = [
   T('text field border on card', 'field-border', ['card'], 'ui'),
   T('text field border on sidebar', 'field-border', ['sidebar', 'grain'], 'ui'),
   T('text field border on popover', 'field-border', pop, 'ui'),
-  T('text field border on hover, on window', 'field-border-hover', ['background'], 'ui'),
+  T('hovered text field edge on window', 'field-border-hover', ['background'], 'ui'),
   // Sidebar
   S('sidebar vs window', ['sidebar', 'grain'], ['background']),
   T('sidebar title', 'sidebar-foreground', ['sidebar', 'grain']),
