@@ -432,7 +432,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       ) : null}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
       {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}
-      {/* ticket 1259 (IDX-1259 header): in the bar the switch shows only while the chat is shown as its terminal (the way back, ⌘⇧.).
+      {/* ticket 1259 (header): in the bar the switch shows only while the chat is shown as its terminal (the way back, ⌘⇧.).
           Showing it as a terminal is ⋯ ▸ More ▸ Show terminal (chatActions `showTerminal`), so the bar's right zone is the panels and ⋯. */}
       {toggle.state !== 'hidden' && (!inBar || chatTerm) ? (
         inBar ? (

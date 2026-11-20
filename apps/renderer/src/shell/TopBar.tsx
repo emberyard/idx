@@ -138,7 +138,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* Needs you lives in the sidebar group and the Inbox only; the Dock badge and the window title carry the count. */}
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
       {sidebarHere ? null : <span className="mx-1 flex"><UpdatePill compact={compact} /></span>}
-      {/* ticket 1259 (IDX-1259 header): the right zone is the four panel buttons (the one in front selected), then ⋯. They open beside a chat,
+      {/* ticket 1259 (header): the right zone is the four panel buttons (the one in front selected), then ⋯. They open beside a chat,
           so a page (Inbox, Projects, Activity, Settings) has none. The generic panel toggle left the bar: each button toggles its own tab,
           and ⌘J and View ▸ Toggle Right Panel still toggle the panel. */}
       {chatView ? <PanelToggles /> : null}
