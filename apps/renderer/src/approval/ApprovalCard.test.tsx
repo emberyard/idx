@@ -253,7 +253,8 @@ describe('High risk can never be allowed by one click or one key', () => {
     expect(maybe('approval-always')).toBeNull();
     mouse(tid('approval-review'));
     expect(tid('approval-card')).toHaveAttribute('data-state', 'review');
-    expect(document.querySelector('[data-serious-title]')).toHaveTextContent(SERIOUS_APPROVAL.copy.title);
+    expect(document.querySelector('[data-serious-title]')).toBeNull();
+    expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdDuration(SERIOUS_APPROVAL.holdMs));
     expect(maybe('approval-always')).toBeNull();
     expect(answers(client.calls)).toHaveLength(0);
   });
@@ -454,11 +455,13 @@ describe('polish (IDX-1179)', () => {
   it('High review: the title is plain ink, red stays on the consequence and the Hold button, and one short caption replaces the helper', () => {
     show(HIGH);
     mouse(tid('approval-review'));
-    expect(document.querySelector('[data-serious-title]')!.className).not.toMatch(/error|danger/);
+    expect(document.querySelector('[data-serious-title]')).toBeNull();
     expect(document.querySelector('[data-risk-reason]')!.className).not.toMatch(/error|danger/); // IDX-1183: the reason is plain ink, the chip carries the red
-    expect(tid('approval-hold').className).toMatch(/bg-danger-solid/); // ticket 1164: the hold button is the kit's danger Button (the same solid red)
-    expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdCaption);
-    expect(document.querySelector('[data-hold-hint]')).not.toHaveTextContent(SERIOUS_APPROVAL.copy.holdHint);
+    expect(tid('approval-hold').className).toMatch(/bg-primary/);
+    expect(tid('approval-hold').className).not.toMatch(/danger/);
+    expect(tid('approval-hold').querySelector('kbd')).not.toBeNull();
+    expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdDuration(SERIOUS_APPROVAL.holdMs));
+    expect(document.querySelector('[data-hold-hint]')).not.toHaveTextContent(SERIOUS_APPROVAL.copy.title);
   });
   it('the hold fill is a transform, never a width', () => {
     show(HIGH);
@@ -473,7 +476,7 @@ describe('polish (IDX-1179)', () => {
     const card = tid('approval-card');
     expect(card.className).toMatch(/bg-card/);
     expect(card.className).not.toMatch(/bg-popover|shadow-/);
-    expect(card).toHaveAttribute('data-attn-edge'); // IDX-1191: one attn rail, not an amber fill
+    expect(card).not.toHaveAttribute('data-attn-edge'); // IDX-1218: no coloured rail; risk stays on the chip
     for (const id of ['approval-always', 'approval-deny-note']) expect(tid(id).className).toMatch(/text-muted-foreground/);
   });
 });
@@ -482,7 +485,7 @@ describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
   it('R2-32: a High risk card has one red mark (the chip): no rail, no state word, no "deletes" tag, no helper line; Review is a plain button', () => {
     show(HIGH);
     const card = tid('approval-card');
-    expect(card).toHaveAttribute('data-attn-edge'); // IDX-1191: the rail is attn on every tier; red stays on the chip
+    expect(card).not.toHaveAttribute('data-attn-edge'); // IDX-1218: the rail is gone; red stays on the chip
     expect(maybe('approval-state')).toBeNull();
     expect(card.querySelector('[data-step-tag]')).toBeNull();
     expect(maybe('approval-high-note')).toBeNull();
@@ -510,5 +513,15 @@ describe('IDX-1183 UX-15: one Deny while the note box is open', () => {
     expect(maybe('approval-allow')).toBeNull();
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
     expect(tid('approval-deny')).toBeInTheDocument();
+  });
+});
+
+describe('a Low card carries no danger mark; a recursive delete is never Low', () => {
+  it('a Low-rated delete shows no red step mark, a Medium one still does', () => {
+    const low = show(mk('lowrm', 'safe', 'rm -rf build'));
+    expect(document.querySelector('[data-step-risk]')).toBeNull();
+    low.unmount();
+    show(mk('medrm', 'caution', 'rm -rf build'));
+    expect(document.querySelector('[data-step-risk]')).not.toBeNull();
   });
 });

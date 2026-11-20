@@ -1,4 +1,6 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { clockDay } from '@idx/phone-core';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
@@ -8,12 +10,7 @@ import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const M = PHONE_WEB.copy.mac;
 
-/** "12:11" today, "Mon 12:11" another day: when the lists on screen were read. */
-export function clock(ms: number, now = Date.now()): string {
-  const d = new Date(ms);
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  return d.toDateString() === new Date(now).toDateString() ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
-}
+export const clock = clockDay;
 
 /**
  * IDX-922: the Mac's state at the top of a tab, told plainly. Connected is one quiet line. Not reachable says since when, offers Try now
@@ -54,11 +51,13 @@ export function MacCard() {
         <span className={`mac-dot${offline ? ' mac-dot-off' : ' mac-dot-wait'}`} aria-hidden />
         <RowMain>
           <b>{M.name}</b>
-          <span className="mac-sub">{offline ? [M.offline, seen ?? M.neverSeen].join(' · ') : M.connecting}</span>
+          <span className="mac-sub">{offline ? M.offline : M.connecting}</span>
+          {offline ? <span className="mac-sub" data-testid="mac-last-seen">{seen ?? M.neverSeen}</span> : null}
           {kept ? <span className="mac-sub" data-testid="lists-as-of">{kept}</span> : null}
         </RowMain>
-        {offline ? <Button small variant="quiet" className="mac-retry" data-testid="mac-retry" onClick={() => conn.retryNow()}>{PHONE_WORDS.buttons.tryAgain}</Button> : null}
       </div>
+      {offline ? <p className="mac-hint" data-testid="mac-asleep">{PHONE_NATIVE.mac.asleep}</p> : null}
+      {offline ? <Button small variant="secondary" className="mac-retry" data-testid="mac-retry" onClick={() => conn.retryNow()}>{PHONE_WORDS.buttons.tryAgain}</Button> : null}
     </section>
   );
 }

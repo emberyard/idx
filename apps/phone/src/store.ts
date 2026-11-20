@@ -204,7 +204,7 @@ export function unreadIds(s: Pick<PhoneState, 'attention' | 'sessions'> & Partia
 
 /** The Home Screen badge: chats that need you plus unread replies (one per chat). */
 export function badgeCount(s: Pick<PhoneState, 'attention' | 'sessions' | 'projects'> & Partial<Pick<PhoneState, 'snoozes'>>, facts?: NeedsYouFacts): number {
-  return attentionLoad(s, facts).count;
+  return attentionLoad(s, facts).count + unreadIds(s).size;
 }
 
 /**

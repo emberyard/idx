@@ -44,4 +44,14 @@ describe('IDX-827: a new chat starts on the CLI\'s last model, effort and mode',
     const s = await e.sessions.create({ projectId: e.projectId, kind: 'claude', model: 'sonnet', permissionMode: 'ask' });
     expect(s).toMatchObject({ model: 'sonnet', permissionMode: 'ask' });
   });
+
+  it('a desktop chat (asPicked) starts exactly as its pickers show: no model or effort chosen = the CLI default, not the last ones', async () => {
+    const e = makeSessionEnv({ lastUsed: true, accountModels: async () => [{ id: 'opus', name: 'Opus' }] });
+    env = e;
+    await e.sessions.create({ projectId: e.projectId, kind: 'claude', model: 'opus', permissionMode: 'plan', chatOptions: { effort: 'high' } });
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'claude', permissionMode: 'ask', asPicked: true });
+    expect(s.model).toBeUndefined();
+    expect(s.chatOptions?.effort).toBeUndefined();
+    expect(s.permissionMode).toBe('ask');
+  });
 });

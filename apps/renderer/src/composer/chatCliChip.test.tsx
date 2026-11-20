@@ -16,7 +16,7 @@ const state = (session: ReturnType<typeof makeSession>) => ({
   activeSessionByProject: { p1: 's1' }, sessions: { s1: session },
 });
 
-describe('IDX-1157: composer CLI chip of a started chat', () => {
+describe('IDX-1157: composer agent chip of a started chat', () => {
   it('a Gemini chat whose stored account is a Claude one still says Gemini (seeded / restored chat)', () => {
     renderWithIdx(<CliPicker />, { client: createFakeHost({}), state: state(makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'personal' })) as never });
     expect(screen.getByRole('button', { name: `${CLI_CHIP.ariaPrefix}: ${AGENT_CHOICE_LABEL.gemini}` })).toBeInTheDocument();
@@ -25,9 +25,9 @@ describe('IDX-1157: composer CLI chip of a started chat', () => {
     renderWithIdx(<CliPicker />, { client: createFakeHost({}), state: state(makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'deleted' })) as never });
     expect(screen.getByRole('button', { name: `${CLI_CHIP.ariaPrefix}: ${AGENT_CHOICE_LABEL.gemini}` })).toBeInTheDocument();
   });
-  it('a CLI that cannot be changed shows the lock icon', () => {
+  it('an agent that cannot be changed shows the lock icon', () => {
     renderWithIdx(<CliPicker />, { client: createFakeHost({}), state: state(makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'gem' })) as never });
-    const chip = screen.getByRole('button', { name: /^CLI: / });
+    const chip = screen.getByRole('button', { name: /^Agent: / });
     expect(chip).toHaveAttribute('data-locked');
     expect(screen.getByTestId('cli-locked-icon')).toBeInTheDocument();
   });

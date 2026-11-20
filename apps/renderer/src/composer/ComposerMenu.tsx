@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { SlashCommand } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Card, Listbox, type ListboxOption, SkeletonList, useAvailableHeight } from '../ui';
+import { Card, Listbox, TextLink, type ListboxOption, SkeletonList, useAvailableHeight } from '../ui';
 import { flattenEntries, isTerminalOnly, rankCommands, rankPaths, type Trigger } from './trigger';
 
 export const COMPOSER_MENU_ID = 'composer-menu';
@@ -91,7 +91,7 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
         <div className="p-2"><SkeletonList rows={3} rowClassName="h-menu-item" label={COMPOSER.mentionLoading} /></div>
       ) : source.status === 'error' ? (
         <p role="alert" className="px-3 py-4 text-center text-sm text-error-foreground">
-          {source.error} · <button type="button" className="underline" onClick={source.retry}>Retry</button>
+          {source.error} · <TextLink onClick={source.retry}>Retry</TextLink>
         </p>
       ) : (
         <Listbox
