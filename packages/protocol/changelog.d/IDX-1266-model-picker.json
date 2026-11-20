@@ -1,0 +1,12 @@
+{
+  "headline": "Swap model or agent mid-chat from one place",
+  "new": [
+    "One choice under the message box shows the agent, model and effort; it opens a picker above the box with every agent and account (and how close each is to its limit), every model with search across all agents, favourites and ⌘1–⌘9, and the options of the model you point at.",
+    "Pick a model of another agent and, after one confirm, the chat continues there: the conversation is carried word for word up to about 16k tokens, older parts are listed by name, what you typed comes along, and the old chat is kept.",
+    "A continued chat opens with a \"Continued in\" mark; what was carried is folded under it and the earlier chat is one click away."
+  ],
+  "fixed": [
+    "Changing the model in a chat now leaves a \"Model changed to\" line at that point in the chat.",
+    "A carried chat starts in the new agent's own mode for this project, never in a more permissive one from the old chat."
+  ]
+}

@@ -201,7 +201,7 @@ try {
   // Ticket 812: one searchable list. Newest first, then the rest in the same menu (Included, then Billed). No More models row.
   const cursorMenu = await M.eval(`(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    const rows = () => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim());
+    const rows = () => [...document.querySelectorAll('[role=menu] [role^=menuitem], [data-model-tray] [role=option], [data-switch-account]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim());
     document.querySelector('[data-picker=model]').click(); await wait(400);
     const menu = document.querySelector('[role=menu]');
     const top = { text: menu?.textContent ?? '', rows: rows(), search: menu?.querySelector('[data-model-search]')?.placeholder ?? null };
@@ -215,7 +215,7 @@ try {
   // ticket 472: a billed model asks once per project; Cancel changes nothing. A newest row, and one found by search.
   const billedAsk = (rowRe, viaSearch) => M.eval(`(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    const find = (re) => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((e) => re.test(e.innerText));
+    const find = (re) => [...document.querySelectorAll('[role=menu] [role^=menuitem], [data-model-tray] [role=option], [data-switch-account]')].find((e) => re.test(e.innerText));
     document.querySelector('[data-picker=model]').click(); await wait(400);
     if (${viaSearch}) {
       const s = document.querySelector('[data-model-search]');

@@ -2889,7 +2889,7 @@ export const MODELS = {
    */
   switched: {
     idPrefix: 'notice:switch:',
-    title: (model: string, account: string) => `Switched to ${model} · ${account}`,
+    title: (model: string, account: string) => `Model changed to ${model} · ${account}`,
   },
   /** A CLI description longer than this is cut with an ellipsis. */
   descriptionMaxChars: 56,
@@ -13287,11 +13287,22 @@ export type ChatMemoryKind = (typeof CHAT_MEMORY.kinds)[number];
  * Claude to Claude keeps the native Fork (the whole history). Parent and fork are linked both ways. Same Labs switch as the record.
  */
 export const CHAT_FORK = {
-  /** The whole pack, in characters (about 16k tokens at ~4 characters a token: T3's default cap). */
+  /** IDX-1266: the pack's size in tokens, estimated at `charsPerToken` characters a token (T3's portable hand-off default is 16k). */
+  budgetTokens: 16_000,
+  charsPerToken: 4,
+  /** The whole pack, in characters (`budgetTokens` × `charsPerToken`). */
   budgetChars: 64_000,
-  /** Newest turns quoted verbatim (a turn = the person's message and the replies after it), each cut at `turnChars`. */
-  turns: 6,
+  /**
+   * Newest turns quoted verbatim, newest first until the budget is used (a turn = the person's message and the replies after it). Older
+   * asks and replies are cut at `turnChars`; the newest ask is never cut. IDX-1266 raised the cap from 6: the budget decides, not a count.
+   */
+  turns: 40,
   turnChars: 4_000,
+  /** IDX-1266: turns left out to fit are listed by number and their first words, so the new agent can ask for or read them. */
+  omittedListMax: 12,
+  omittedAskChars: 80,
+  /** Files the chat changed (from its recap) when the record has none of its own. */
+  filesMax: 20,
   /** Record lines per kind in the pack (newest first). */
   perKind: 12,
   /** A source time in the pack: ISO date and minute, UTC ("2026-10-31 09:40"). */
@@ -13322,6 +13333,10 @@ export const CHAT_FORK = {
       recorded: `What ${PRODUCT_NAME} recorded (quoted, each with its source)`,
       turns: 'Last replies, word for word',
       omitted: (n: number) => `${n} earlier ${n === 1 ? 'reply' : 'replies'} left out to fit; they are in the transcript.`,
+      /** IDX-1266: one listed left-out exchange: its number in the chat and the first words of what I asked. */
+      omittedItem: (n: number, ask: string) => `- Exchange ${n}: \u201C${ask}\u201D`,
+      omittedMore: (n: number) => `- and ${n} more`,
+      files: (paths: readonly string[], more: number) => `Files this chat changed: ${paths.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
       cut: '[cut to fit]',
       me: 'Me',
       reply: 'Reply',
@@ -13329,6 +13344,85 @@ export const CHAT_FORK = {
     },
   },
 } as const;
+/**
+ * IDX-1266: the ONE model picker. One chip in the composer's status row (agent mark · model · effort) opens a tray above the message box
+ * with three columns: agents and their accounts (with each account's limit state), the models (search across every agent, favourites,
+ * ⌘1–⌘9), and the options the highlighted model really supports. Same agent: the model changes in place. Another agent: the chat
+ * continues there after one confirm, carrying this conversation as a budgeted hand-off (CHAT_FORK); the old chat is kept.
+ */
+export const MODEL_SWITCHER = {
+  /** Number shortcuts on the first visible model rows. */
+  shortcutsMax: 9,
+  /** Rows drawn per agent before "Show all" (search always looks through every row). */
+  rowsShown: 12,
+  /** The tray's column widths and height, in 4 px grid units (rail, options; the list takes the rest). */
+  railUnits: 54,
+  optionsUnits: 58,
+  heightUnits: 92,
+  copy: {
+    label: 'Choose agent and model',
+    chipAria: (cli: string, model: string, effort: string | null) => `Model: ${model}${effort ? ` ${effort}` : ''} on ${cli}`,
+    agentAria: (cli: string) => `Agent: ${cli}`,
+    favourites: 'Favourites',
+    agents: 'Agents',
+    notReady: 'Not set up',
+    searchPlaceholder: 'Search every model…',
+    searchLabel: 'Search models',
+    noMatch: 'No matching model',
+    noFavourites: 'Star a model to keep it here.',
+    loading: 'Reading models…',
+    showAll: (n: number) => `Show all ${n}`,
+    star: 'Add to favourites',
+    unstar: 'Remove from favourites',
+    current: 'In use',
+    options: 'Options',
+    effort: 'Effort',
+    effortDefault: 'Default',
+    effortDefaultHelp: 'The agent decides',
+    noOptions: 'Nothing to set for this model.',
+    optionsLater: 'Options show once this agent lists the model.',
+    otherAgent: (cli: string) => `Pick a model to continue this chat in ${cli}.`,
+    footerMode: 'Mode',
+    footerKeys: '↑↓ move · ←→ column · Enter choose · Esc back',
+    limit: {
+      ok: 'Has room',
+      near: (left: number) => `Near limit · ${left}% left`,
+      limited: (when: string) => `Limited until ${when}`,
+      limitedNoTime: 'Limited',
+      payPerToken: 'Pay per token',
+      none: 'Limits not reported',
+    },
+    cannot: {
+      terminalOnly: (cli: string) => `${cli} runs in a terminal here, so it cannot take this chat over`,
+      notReady: (cli: string) => `${cli} is not set up on this Mac`,
+      nothingYet: 'Nothing said in this chat yet',
+      running: 'Wait for the current reply',
+    },
+    confirm: {
+      title: (cli: string, model: string) => `Continue in ${cli} · ${model}?`,
+      what: (cli: string) => `A new chat opens in this project on ${cli}, carrying this conversation with it.`,
+      carried: (exchanges: number, tokens: string) => `Carried: the last ${exchanges === 1 ? 'exchange' : `${exchanges} exchanges`} word for word, about ${tokens} tokens.`,
+      leftOut: (n: number) => `${n} earlier ${n === 1 ? 'exchange is' : 'exchanges are'} listed by name, not copied; ${n === 1 ? 'it stays' : 'they stay'} in this chat.`,
+      typed: 'What you typed goes with you. Nothing is sent until you press Enter.',
+      mode: (mode: string, cli: string) => `Starts in ${mode}, the mode ${cli} uses here. Change it after if you want.`,
+      kept: 'This chat stays as it is, in the list.',
+      account: (account: string) => `Account: ${account}.`,
+      go: 'Continue there',
+      cancel: 'Cancel',
+      building: 'Packing the conversation…',
+      failed: 'Could not carry this chat over.',
+    },
+    marker: {
+      continued: (cli: string, model: string) => `Continued in ${cli} · ${model}`,
+      from: (title: string, cli: string) => `from \u201C${title}\u201D in ${cli}`,
+      show: 'Show what was carried',
+      hide: 'Hide what was carried',
+      open: 'Open the earlier chat',
+      sizes: (exchanges: number, left: number) => `${exchanges === 1 ? '1 exchange' : `${exchanges} exchanges`} carried${left > 0 ? ` · ${left} listed` : ''}`,
+    },
+  },
+} as const;
+
 export type ChatMemoryOrigin = (typeof CHAT_MEMORY.origins)[number];
 export type ChatMemorySourceKind = (typeof CHAT_MEMORY.sourceKinds)[number];
 

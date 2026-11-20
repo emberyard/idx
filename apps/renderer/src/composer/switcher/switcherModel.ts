@@ -1,0 +1,261 @@
+import {
+  ACCOUNTS, AGENT_CHOICE_LABEL, CHAT_FORK, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
+  agyPermissionModes, codexPermissionModes, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
+  opencodePermissionModes, permissionModeInfo, type AgentChoice,
+} from '#config';
+import type { AccountUsage, ModelInfo, PermissionMode, Profile } from '../../host/rpc';
+import { capabilitiesOf } from '../../accounts/capabilities';
+import { headroom } from '../../accounts/info';
+import { reachFromUsage } from '../../accounts/limit';
+import { topWindow } from '../../accounts/meta';
+import { chatCli, type ChatCli } from '../../chat/cliFeatures';
+import { isAntigravity, isAntigravityAgent, isMetered, kindInfo } from '../../store/profiles';
+import { effortControl } from '../ChatOptionsPickers';
+import { buildModelMenu, isAutoChoice, splitLatest, type ModelMenu, type ModelProvider, type ModelRow } from '../models';
+import { modelSections, type ModelSort, type ModelStat } from '../modelUse';
+
+/*
+ * ticket 1266: the pure half of the one model picker. Everything the tray draws is computed here from plain data (accounts, their usage
+ * readings, each account's model list, the chat in front), so the rules are unit-tested without a DOM: limit state per account, the
+ * rows per account and across every agent for a search, favourites, the ⌘1–⌘9 rows, the options of the highlighted model, what a pick
+ * does (in place, another account, carry the chat to another agent, or refused with the reason) and the mode a carried chat starts in.
+ */
+
+const C = MODEL_SWITCHER.copy;
+/** The rail's order: the agents people use most first. */
+export const AGENT_ORDER: readonly AgentChoice[] = ['claude', 'codex', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'];
+
+// ---------- limits ----------
+
+export type LimitTone = 'ok' | 'near' | 'limited' | 'none';
+export interface LimitState { tone: LimitTone; text: string }
+
+/** One account's limit state at a glance, from its last usage reading. Never guessed: no reading is "not reported". */
+export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: AccountUsage | undefined, now: number, when: (at: number) => string): LimitState {
+  const reach = reachFromUsage(usage, now);
+  if (reach) return { tone: 'limited', text: reach.resetsAt !== undefined ? C.limit.limited(when(reach.resetsAt)) : C.limit.limitedNoTime };
+  const caps = capabilitiesOf(account);
+  if (caps.usageStyle === 'tokens-cost' && caps.billing === 'per-token') return { tone: 'ok', text: C.limit.payPerToken };
+  if (caps.usageStyle !== 'plan-windows') return { tone: 'none', text: C.limit.none };
+  const top = topWindow(usage, now);
+  if (!top || top.percent === undefined) return { tone: 'none', text: C.limit.none };
+  if (top.percent >= ACCOUNTS.usage.warnAtPercent) return { tone: 'near', text: C.limit.near(Math.max(0, Math.round(100 - Math.min(100, top.percent)))) };
+  return { tone: 'ok', text: headroom(account, usage, now) };
+}
+
+// ---------- agents and accounts ----------
+
+export interface SwitchAccount {
+  id: string; label: string; agent: AgentChoice; cliName: string; provider: ModelProvider; cli: ChatCli | null;
+  profile: Profile; limit: LimitState; metered: boolean;
+}
+export interface AgentGroup { agent: AgentChoice; name: string; accounts: SwitchAccount[]; ready: boolean }
+
+export const providerOf = (p: Pick<Profile, 'provider'>): ModelProvider =>
+  (p.provider in MODELS.providerLabel ? p.provider : 'claude') as ModelProvider;
+
+export function switchAccount(p: Profile, usage: AccountUsage | undefined, now: number, when: (at: number) => string): SwitchAccount {
+  const agent = kindInfo(p).agent;
+  return {
+    id: p.id, label: p.label, agent, cliName: AGENT_CHOICE_LABEL[agent], provider: providerOf(p), cli: chatCli(p.provider, isAntigravityAgent(p)),
+    profile: p, limit: limitState(p, usage, now, when), metered: isMetered(p),
+  };
+}
+
+/** Every agent with at least one account, in rail order; agents that are not set up on this Mac go last. */
+export function agentGroups(profiles: readonly Profile[], usage: Record<string, AccountUsage | undefined>, notReady: readonly string[], now: number, when: (at: number) => string): AgentGroup[] {
+  const groups: AgentGroup[] = [];
+  for (const agent of AGENT_ORDER) {
+    const list = profiles.filter((p) => kindInfo(p).agent === agent);
+    if (list.length === 0) continue;
+    groups.push({ agent, name: AGENT_CHOICE_LABEL[agent], accounts: list.map((p) => switchAccount(p, usage[p.id], now, when)), ready: !notReady.includes(agent) });
+  }
+  return [...groups.filter((g) => g.ready), ...groups.filter((g) => !g.ready)];
+}
+
+// ---------- rows ----------
+
+export interface PickRow {
+  /** Unique across every account: `<account>:<model>`. */
+  key: string; accountId: string; agent: AgentChoice; cliName: string; accountLabel: string;
+  value: string; label: string; description?: string; tags: string[]; auto: boolean; custom: boolean; billed: boolean;
+}
+export interface RowSection { id: string; label: string; rows: PickRow[] }
+
+const toRow = (a: Pick<SwitchAccount, 'id' | 'agent' | 'cliName' | 'label'>, menu: ModelMenu, r: ModelRow, auto: boolean): PickRow => ({
+  key: `${a.id}:${r.value}`, accountId: a.id, agent: a.agent, cliName: a.cliName, accountLabel: a.label, value: r.value, label: r.label,
+  ...(r.description && !r.unsourced ? { description: r.description } : {}),
+  tags: [r.early ? MODELS.early.tag : '', menu.provider === 'cursor' && r.billing !== undefined && r.billing !== 'included' ? MODELS.cursorGroups.billedTag : ''].filter((t) => t !== '') as string[],
+  auto, custom: r.custom === true, billed: menu.provider === 'cursor' && r.billing !== undefined && r.billing !== 'included',
+});
+
+/** The model menu of one account (the same builder the composer always used: Auto first, then each listed model, early and custom rows). */
+export const menuFor = (a: Pick<SwitchAccount, 'provider'>, models: readonly ModelInfo[], custom: readonly string[] = []): ModelMenu => buildModelMenu(models, a.provider, custom);
+
+/** Every row of one account, Auto first. */
+export function rowsOf(a: SwitchAccount, menu: ModelMenu): PickRow[] {
+  return [toRow(a, menu, menu.auto, true), ...menu.rows.map((r) => toRow(a, menu, r, false))];
+}
+
+/** One account's list in sections (Auto, Favourites, Recent, Latest, the rest), from the composer's own section rules. */
+export function sectionsOf(a: SwitchAccount, menu: ModelMenu, o: { latestFirst: boolean; stats: Map<string, ModelStat>; sort: ModelSort; pinned: readonly string[]; recent: readonly string[] }): RowSection[] {
+  const split = o.latestFirst ? splitLatest(menu) : null;
+  const ordered = split ? [...split.latest, ...split.more, ...menu.rows.filter((r) => r.custom)] : menu.rows;
+  const out: RowSection[] = [{ id: 'auto', label: '', rows: [toRow(a, menu, menu.auto, true)] }];
+  for (const s of modelSections(ordered, menu.providerLabel, o.stats, o.sort, o.pinned, o.recent, split?.latest ?? [])) {
+    out.push({ id: s.id, label: s.label, rows: s.rows.map((r) => toRow(a, menu, r, false)) });
+  }
+  return out;
+}
+
+const norm = (s: string): string => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
+
+/**
+ * Search across every agent. Every typed word must appear in the model's name, id, agent or account; a name that starts with what was
+ * typed ranks first, then a word in the name that starts with it, then the rest. Within a rank the agents keep their rail order.
+ */
+export function searchRows(all: readonly PickRow[], query: string): PickRow[] {
+  const q = norm(query.trim());
+  if (q === '') return [...all];
+  const words = q.split(/\s+/);
+  const scored: Array<{ r: PickRow; rank: number; i: number }> = [];
+  all.forEach((r, i) => {
+    const hay = norm(`${r.label} ${r.value} ${r.cliName} ${r.accountLabel} ${r.description ?? ''}`);
+    if (!words.every((w) => hay.includes(w))) return;
+    const name = norm(r.label);
+    const rank = name.startsWith(q) || norm(r.value).startsWith(q) ? 0 : name.split(/[\s\-/.]+/).some((w) => w.startsWith(words[0]!)) ? 1 : 2;
+    scored.push({ r, rank, i });
+  });
+  return scored.sort((a, b) => a.rank - b.rank || a.i - b.i).map((s) => s.r);
+}
+
+/** Search results grouped under their agent (and account when the agent has more than one), in result order. */
+export function groupResults(rows: readonly PickRow[], multi: (agent: AgentChoice) => boolean): RowSection[] {
+  const out: RowSection[] = [];
+  for (const r of rows) {
+    const id = multi(r.agent) ? `${r.agent}:${r.accountId}` : r.agent;
+    let s = out.find((x) => x.id === id);
+    if (!s) { s = { id, label: multi(r.agent) ? `${r.cliName} · ${r.accountLabel}` : r.cliName, rows: [] }; out.push(s); }
+    s.rows.push(r);
+  }
+  return out;
+}
+
+/**
+ * Favourites across agents: the starred ids, each under the account in front for its agent (the chat's own account when it is that
+ * agent's, else the agent's first account). A model id two agents share shows once per agent.
+ */
+export function favouriteRows(byAccount: ReadonlyMap<string, readonly PickRow[]>, groups: readonly AgentGroup[], pinned: readonly string[], currentAccountId: string | null): PickRow[] {
+  const out: PickRow[] = [];
+  for (const g of groups) {
+    const acc = g.accounts.find((a) => a.id === currentAccountId) ?? g.accounts[0];
+    if (!acc) continue;
+    for (const id of pinned) {
+      const row = byAccount.get(acc.id)?.find((r) => r.value === id && !r.auto);
+      if (row && !out.some((o) => o.key === row.key)) out.push(row);
+    }
+  }
+  return out;
+}
+
+/** The ⌘1–⌘9 label of a visible row (its place in the drawn list), or null past nine. */
+export const shortcutOf = (index: number): string | null => (index >= 0 && index < MODEL_SWITCHER.shortcutsMax ? `⌘${index + 1}` : null);
+
+/** Moves the highlight by `step` through the visible rows, stopping at the ends. */
+export const moveHighlight = (rows: readonly PickRow[], key: string | null, step: number): string | null => {
+  if (rows.length === 0) return null;
+  const at = key === null ? -1 : rows.findIndex((r) => r.key === key);
+  if (at === -1) return rows[step > 0 ? 0 : rows.length - 1]!.key;
+  return rows[Math.min(rows.length - 1, Math.max(0, at + step))]!.key;
+};
+
+// ---------- options of the highlighted model ----------
+
+export type ModelOptions =
+  | { kind: 'effort'; levels: ReadonlyArray<{ id: string; label: string; help?: string }> }
+  | { kind: 'none' }
+  | { kind: 'unavailable'; reason: string };
+
+/**
+ * The options the HIGHLIGHTED model really supports, read from that model's own entry in its agent's list (never the chat's current
+ * model): an agent or model without effort shows nothing, and one still loading says so rather than showing stale levels.
+ */
+export function optionsFor(cli: ChatCli | null, model: ModelInfo | undefined, loaded: boolean): ModelOptions {
+  const c = effortControl(cli, model, loaded);
+  if (c.kind === 'menu') return { kind: 'effort', levels: c.levels };
+  if (c.kind === 'dimmed') return { kind: 'unavailable', reason: c.reason };
+  return { kind: 'none' };
+}
+
+/** The ModelInfo behind a row; Auto resolves to the agent's default model (what Auto runs), as the effort chip always did. */
+export function modelInfoOf(row: PickRow | undefined, models: readonly ModelInfo[]): ModelInfo | undefined {
+  if (!row) return undefined;
+  const exact = models.find((m) => m.value === row.value);
+  if (exact) return exact;
+  return row.auto ? models.find((m) => m.isDefault === true || m.value === MODELS.defaultAlias || m.value === MODELS.autoAlias) ?? models.find((m) => m.cliDefault === true) : undefined;
+}
+
+/** The effort the chat runs for this model: its saved level when the model lists it, else Default (what the agent runs). */
+export const effortShown = (opts: ModelOptions, saved: string | null | undefined): string | undefined =>
+  opts.kind === 'effort' && saved && opts.levels.some((l) => l.id === saved) ? saved : undefined;
+
+export const effortWord = (id: string | undefined): string => (id === undefined ? C.effortDefault : CHAT_OPTIONS.effortLevels.find((l) => l.id === id)?.label ?? id);
+
+// ---------- what a pick does ----------
+
+export type SwitchPlan =
+  | { kind: 'draft' }
+  | { kind: 'same' }
+  | { kind: 'account' }
+  | { kind: 'carry' }
+  | { kind: 'blocked'; reason: string };
+
+/**
+ * What picking a model of `target` does from where the person is. A new chat (no chat yet) just changes its picks. In a chat: the same
+ * account changes the model in place; another account of the same agent moves the chat (the existing account move, whole history);
+ * another agent continues the chat there with the carried conversation, unless that agent cannot take one (said here, not later).
+ */
+export function planSwitch(a: { hasChat: boolean; currentAccountId: string | null; currentAgent: AgentChoice | null; target: SwitchAccount; ready: boolean; hasMessages: boolean }): SwitchPlan {
+  if (!a.hasChat) return a.ready ? { kind: 'draft' } : { kind: 'blocked', reason: C.cannot.notReady(a.target.cliName) };
+  if (a.target.id === a.currentAccountId) return { kind: 'same' };
+  if (a.target.agent === a.currentAgent) return { kind: 'account' };
+  if (!a.ready) return { kind: 'blocked', reason: C.cannot.notReady(a.target.cliName) };
+  // An Antigravity account that runs agy in a terminal has no message box to put a carried chat in.
+  if (isAntigravity(a.target.profile)) return { kind: 'blocked', reason: C.cannot.terminalOnly(a.target.cliName) };
+  if (!a.hasMessages) return { kind: 'blocked', reason: C.cannot.nothingYet };
+  return { kind: 'carry' };
+}
+
+/** The modes an agent offers (the composer's mode menu lists the same). */
+export function modesOf(agent: AgentChoice): readonly string[] {
+  switch (agent) {
+    case 'dsh': return DSH_CLI.modes;
+    case 'codex': return codexPermissionModes();
+    case 'antigravity': return agyPermissionModes();
+    case 'kimi': return kimiPermissionModes();
+    case 'opencode': return opencodePermissionModes();
+    case 'grok': return grokPermissionModes();
+    case 'cursor': return cursorPermissionModes(undefined);
+    case 'gemini': return geminiPermissionModes(undefined);
+    default: return PERMISSION_MODES.map((m) => m.id);
+  }
+}
+
+/**
+ * The mode a carried chat starts in: the target agent's own remembered (or default) mode for this project, never the old chat's.
+ * A mode the agent does not offer falls back to the default; a dangerous mode the project never confirmed is never started silently.
+ */
+export function carryMode(a: { resolved: PermissionMode; offered: readonly string[]; confirmed: boolean }): PermissionMode {
+  const fallback = a.offered.includes(DEFAULT_PERMISSION_MODE) ? DEFAULT_PERMISSION_MODE : (a.offered[0] as PermissionMode | undefined) ?? DEFAULT_PERMISSION_MODE;
+  const m = a.offered.includes(a.resolved) ? a.resolved : fallback;
+  return permissionModeInfo(m).dangerous && !a.confirmed ? fallback : m;
+}
+
+/** "9k" from the pack's characters (the same estimate the budget uses). */
+export const tokensText = (chars: number): string => {
+  const t = Math.round(chars / CHAT_FORK.charsPerToken);
+  return t >= 1000 ? `${Math.round(t / 1000)}k` : String(t);
+};
+
+export const isCurrentRow = (row: PickRow, currentAccountId: string | null, current: string, menu: ModelMenu | undefined): boolean =>
+  row.accountId === currentAccountId && (row.auto ? (menu ? isAutoChoice(current, menu) : false) : row.value === current && !(menu && isAutoChoice(current, menu)));

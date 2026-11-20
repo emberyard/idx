@@ -37,9 +37,10 @@ import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ChatSettingsChip } from './ChatSettings';
-import { EffortPicker } from './ChatOptionsPickers';
 
-import { CliPicker, ModelPicker, ModePicker } from './Pickers';
+import { ModePicker } from './Pickers';
+import { SwitchChip, SwitchTray, switcherScope, useSwitcher } from './switcher/ModelSwitcher';
+import { CarryChip } from './switcher/Carried';
 import { SwitchNote } from './SwitchNote';
 import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
@@ -124,10 +125,10 @@ const UsageWarningMemo = memo(UsageWarning);
 const SpendBannerMemo = memo(SpendBanner);
 const CacheWarmChipMemo = memo(CacheWarmChip);
 const ContextRingMemo = memo(ContextRing);
-const CliPickerMemo = memo(CliPicker);
-const ModelPickerMemo = memo(ModelPicker);
 const ModePickerMemo = memo(ModePicker);
-const EffortPickerMemo = memo(EffortPicker);
+const SwitchChipMemo = memo(SwitchChip);
+const SwitchTrayMemo = memo(SwitchTray);
+const CarryChipMemo = memo(CarryChip);
 const ChatSettingsChipMemo = memo(ChatSettingsChip);
 const WhereChipMemo = memo(WhereChip);
 const InRowMemo = memo(InRow);
@@ -903,6 +904,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         }}
         className="flex flex-col gap-2"
       >
+      {/* ticket 1266: the model tray opens here, above the box, in the box's own column: what was typed and the chat's last lines stay in view. */}
+      <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} typed={text} takeText={() => { setText(''); textRef.current = ''; }} focusComposer={() => box.current?.focus()} />
+      {!sessionId ? <CarryChipMemo projectId={projectId} /> : null}
       <div
         data-queue-lid={queuedCount > 0 ? '' : undefined}
         className={cn(
@@ -977,6 +981,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             }, inline);
           }}
           aria-label="Message"
+          onFocus={() => { const st = useSwitcher.getState(); if (st.scope === switcherScope(sessionId, projectId)) st.close(); }}
           rows={1}
           value={text}
           disabled={blocked}
@@ -1075,7 +1080,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         <div ref={toolbar} role="group" aria-label="Message options" data-status-row data-compact={compact || undefined} className="relative flex flex-nowrap items-center gap-2 px-1">
           <div data-where className="flex min-w-0 shrink items-center">{!sessionId ? <InRowMemo /> : <WhereChipMemo sessionId={sessionId} />}</div>
           <div role="group" aria-label="Chat settings" data-pickers className="ml-auto flex min-w-(--pickers-min) items-center">
-            <CliPickerMemo compact={compact} hideWhenFixed /><ModelPickerMemo compact={compact} /><EffortPickerMemo compact={compact} hideDimmed /><ModePickerMemo />{compact ? null : <ChatSettingsChipMemo compact />}
+            <SwitchChipMemo scope={switcherScope(sessionId, projectId)} compact={compact} /><ModePickerMemo />{compact ? null : <ChatSettingsChipMemo compact />}
           </div>
         </div>
         <div className="hidden" data-composer-palette>{compact ? <ChatSettingsChipMemo compact={compact} /> : null}</div>

@@ -10,6 +10,12 @@ import type { OutgoingMap } from './outgoing';
 import { EMPTY_CHAT_HISTORY, type ChatHistory } from './chatHistory';
 
 /** Paged transcript history (bottom-first): whether older pages exist and whether one is loading. */
+/**
+ * ticket 1266: a conversation carried from another agent's chat (the hand-off pack). It rides on the new chat's first message, before
+ * what the person typed; the chat shows it folded under a "Continued in" marker. Nothing is sent until the person presses Enter.
+ */
+export interface CarriedChat { text: string; chars: number; turns: number; omitted: number; title: string; cli: string; model: string | null }
+
 export interface History { hasMore: boolean; loadingOlder: boolean }
 export const NO_HISTORY: History = Object.freeze({ hasMore: false, loadingOlder: false });
 
@@ -182,7 +188,7 @@ export interface IdxState {
    */
   composerPut: { key: string; text: string; nonce: number } | null;
   /** ticket 460 A3: the next chat created from the draft in `projectId` is a fork of `parentId` (linked both ways once it exists). */
-  forkPending: { projectId: string; parentId: string } | null;
+  forkPending: { projectId: string; parentId: string; carry?: CarriedChat } | null;
   /** ticket 726: the next chat created from the draft in `projectId` is tagged with this Jira ticket key (set when New chat loaded the ticket into the box). */
   ticketPending: { projectId: string; key: string } | null;
   /** ticket 199: messages sent mid-turn that the agent has since read (the CLI replayed them): the transcript says "Seen". By message id; this window only. */

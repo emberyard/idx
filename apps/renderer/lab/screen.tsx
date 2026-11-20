@@ -17,6 +17,7 @@ import { setUsagePanelOpen } from '../src/usage/usagePanel';
 import { usePrefs } from '../src/theme/prefs';
 import { buildPage, isPageScene, placeFor, prepLabStorage, type PageScene } from './seed';
 import { threadMessages } from './threadFixture';
+import { carriedPack, isSwitchScene, switchModels, switchProfiles, switchUsage } from './switchFixture';
 
 /**
  * the bypass colour rule (D04): the bypass-notice story must paint in both themes. `usePrefs.setState` does not write localStorage, so a
@@ -45,6 +46,10 @@ export type LabScene =
   | 'sidebar'
   | 'sidebar-busy'
   | 'model'
+  | 'model-search'
+  | 'model-carry'
+  | 'model-new'
+  | 'carried'
   | 'usage'
   | 'bypass'
   | 'hold-long'
@@ -248,13 +253,16 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const profile = agy
     ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
-  const fresh = scene === 'new-chat' || scene === 'claude-missing';
+  const fresh = scene === 'new-chat' || scene === 'claude-missing' || scene === 'model-new';
+  const sw = isSwitchScene(scene);
+  const carried = scene === 'carried';
   const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running';
   const thread = scene === 'thread' || scene === 'thread-running';
   const sidebar = scene === 'sidebar';
   const session = makeSession({
     id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : 'Composer',
-    kind: agy ? 'gemini' : 'claude',
+    kind: agy || carried ? 'gemini' : 'claude',
+    ...(carried ? { profileId: 'gemini', model: 'gemini-argon', title: 'Fix the flaky upload test (continued)' } : {}),
     permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
     status: running ? 'working' : 'idle',
     createdAt: now - CAPTURE_FIXTURE.hourMs,
@@ -305,7 +313,11 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   ]) : null);
   const labFiles = scene === 'changes' || scene === 'changes-one' ? LAB_FILES[scene] : null;
   if (labFiles) assistant.parts.push({ type: 'files_changed', files: labFiles.map((f) => ({ path: f.path, add: f.add, del: f.del })), diff: true } as never);
-  const messages = fresh ? [] : thread ? threadMessages(now, scene === 'thread-running') : [user, assistant];
+  const carriedMessages = carried ? [
+    makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(`${carriedPack('s0')}\nAdd a test for the 30 second cap.`)], ts: now - CAPTURE_FIXTURE.twoMinMs }),
+    makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Added a test that drives five failed tries and checks the waits: 1, 2, 4, 8 and then 16 seconds, never above 30.')], ts: now - CAPTURE_FIXTURE.minuteMs }),
+  ] : null;
+  const messages = carriedMessages ?? (fresh ? [] : thread ? threadMessages(now, scene === 'thread-running') : [user, assistant]);
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
   const command = approval ? COMMAND[approval] : null;
   const judged = command ? approvalForCommand(command, { cwd: projectPath, home: '/private/tmp/idx-lab/home' }) : null;
@@ -322,6 +334,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   if (agy) {
     useAccountMeta.setState({ loaded: true, details: { personal: { email: 'ada@example.com', plan: 'Pro' } }, usage: {} });
   }
+  if (sw) useAccountMeta.setState({ loaded: true, details: { personal: { plan: 'Max' }, work: { plan: 'Pro' } }, usage: switchUsage(now) });
   if (scene === 'usage') {
     useAccountMeta.setState({
       loaded: true,
@@ -339,9 +352,11 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   }
   const host = createFakeHost({
     'project.list': () => (sidebar ? [project, project2] : [project]),
-    'profile.list': () => [profile],
+    'profile.list': () => (sw ? switchProfiles() : [profile]),
+    ...(sw ? { 'context.pack': () => ({ chatId: 's1', text: carriedPack('s1'), chars: 9_200, budget: 64_000, entries: 0, turns: 7, omittedTurns: 3, transcriptPath: null }) } : {}),
     ...(scene === 'claude-missing' ? { 'claude.check': () => ({ found: false, signedIn: null, tried: Array.from({ length: 20 }, (_, i) => `/opt/tools/place-${i + 1}/bin/claude`), error: 'Claude Code not found' }) } : {}),
-    'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
+    'account.models': (p: { id: string }) => (sw ? { models: switchModels(p.id), source: 'cli' as const } : { models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }) as never,
+    ...(sw ? { 'session.models': (p: { sessionId?: string; profileId?: string }) => switchModels(p.profileId ?? (carried ? 'gemini' : 'personal')) as never } : {}),
     'window.list': () => [{
       id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
       projectIds: sidebar ? ['p1', 'p2'] : ['p1'], activeProjectId: 'p1',
@@ -370,7 +385,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const store = createIdxStore('w1', {
     connection: 'open',
     projects,
-    profiles: [profile],
+    profiles: sw ? switchProfiles() : [profile],
     windowProjectIds: sidebar ? ['p1', 'p2'] : ['p1'],
     activeProjectId: 'p1',
     ...(scene === 'claude-missing' ? { claudeNotice: { key: 'p1', cli: 'claude' as const } } : {}),
@@ -388,8 +403,9 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
-      : { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
+      : { model: sw ? 'sonnet' : 'claude-opus', mode: 'ask', profileId: 'personal' },
   });
+  if (sw && !fresh && !carried) store.setState((st) => ({ sessions: { ...st.sessions, s1: { ...st.sessions.s1!, model: 'sonnet', chatOptions: { effort: 'high' as never } } } }));
   return { host, store };
 }
 
@@ -397,7 +413,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
 const READY_MS: Partial<Record<LabScene, number>> = {
   inbox: 700, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
-  labs: 900, remove: 900, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
+  labs: 900, remove: 900, model: 1200, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };
 
 /** The capture harness seed, one scene at a time, on the real App. */
@@ -449,8 +465,8 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
     return () => { gone = true; window.clearInterval(id); };
   }, [scene]);
   useEffect(() => {
-    if (scene !== 'model' && scene !== 'usage') return undefined;
-    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="sidebar-usage"] button, [data-testid="thin-usage-bar"] button, [data-testid="usage-strip"] button, [data-testid="plan-usage"]';
+    if (scene !== 'model' && scene !== 'usage' && scene !== 'model-search' && scene !== 'model-carry' && scene !== 'model-new') return undefined;
+    const sel = scene !== 'usage' ? '[data-picker="model"]' : '[data-testid="sidebar-usage"] button, [data-testid="thin-usage-bar"] button, [data-testid="usage-strip"] button, [data-testid="plan-usage"]';
     const id = window.setInterval(() => {
       const el = document.querySelector<HTMLElement>(sel);
       if (!el) return;
@@ -458,6 +474,17 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
       if (scene === 'usage') setUsagePanelOpen(true);
       else el.click();
       window.clearInterval(id);
+      // ticket 1266: a search typed across every agent; or a model of another agent picked, which asks before the chat continues there.
+      if (scene === 'model-search') window.setTimeout(() => {
+        const input = document.querySelector<HTMLInputElement>('[data-model-tray] input');
+        if (!input) return;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'flash');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }, 600);
+      if (scene === 'model-carry') window.setTimeout(() => {
+        document.querySelector<HTMLElement>('[data-switch-account="gemini"]')?.click();
+        window.setTimeout(() => [...document.querySelectorAll<HTMLElement>('[data-model-tray] [role="option"]')].find((o) => (o.textContent ?? '').includes('Argon'))?.click(), 500);
+      }, 600);
     }, 200);
     return () => window.clearInterval(id);
   }, [scene]);
