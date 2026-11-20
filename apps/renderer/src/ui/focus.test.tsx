@@ -45,6 +45,9 @@ describe('every primitive uses the shared focus ring (ticket 1175 R12)', () => {
     const label = container.querySelector('[data-check]')!;
     hasRing(label);
     expect(label.className).toContain('focus-ring-within');
+    const box = label.querySelector('span');
+    expect(box?.className).toContain('peer-checked:peer-enabled:group-hover/check:bg-primary-hover');
+    expect(box?.className).toContain('peer-checked:peer-enabled:group-hover/check:border-primary-hover');
   });
   it('Switch: the track draws the ring through peer-focus-visible', () => {
     const { container } = render(<Switch aria-label="s" />);

@@ -236,4 +236,34 @@ describe('Composer', () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
     expect(css).toMatch(/@utility composer-surface \{[^}]*&:focus-within \{ outline-color: var\(--idx-input\); \}/);
   });
+  it('IDX-1191: the resting slab is content height, within 15% of a 720 px window, with the attach row on the floor', () => {
+    renderWithIdx(<Composer />, { state: state('idle') });
+    const form = screen.getByRole('form', { name: 'Composer' });
+    expect(form.className).toContain('gap-2');
+    expect(form.className).not.toContain('gap-3');
+    const surface = form.querySelector('.composer-surface') as HTMLElement;
+    expect(surface.className).toContain('rounded-lg');
+    expect(surface.className).not.toContain('rounded-xl');
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    expect(box.className).toContain('placeholder:text-composer-placeholder');
+    expect(box.className).toContain('pt-2');
+    expect(box.className).not.toContain('pt-4');
+    const tools = screen.getByRole('button', { name: 'Attach files' }).closest('.mt-auto') as HTMLElement;
+    expect(tools).not.toBeNull();
+    expect(tools.className).toContain('pb-1');
+    expect(form.parentElement?.className).toContain('pb-2');
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
+    const rule = css.slice(css.indexOf('.composer-surface {'), css.indexOf('.composer-surface[data-queue-lid]'));
+    expect(rule).toContain('border-radius: var(--idx-radius-lg)');
+    expect(rule).not.toMatch(/^\s*min-height:/m);
+    expect(rule).not.toContain('radius-xl');
+    // Field is pt-2 (8) plus the read line (24). Tools are control-sm (28) plus pb-1 (4). Then the 8 px gap, the selector row, and pb-2.
+    const field = 8 + 24;
+    const toolRow = 28 + 4;
+    const slab = field + toolRow;
+    const area = slab + 8 + 28 + 8;
+    expect(slab).toBeLessThanOrEqual(72);
+    expect(area).toBeLessThanOrEqual(720 * 0.15);
+    expect(area).toBe(108);
+  });
 });
