@@ -149,6 +149,10 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     parts: [
       { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pnpm test' } },
       { type: 'tool_result', id: 't1', output: 'Tests passed', isError: false },
+      ...(scene === 'work' ? [
+        { type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'pnpm typecheck', description: 'Check the types' } },
+        { type: 'tool_result', id: 't2', output: 'ok', isError: false },
+      ] : []),
       textPart('The time stays on the row. The box is an opaque field.'),
     ] as never,
     ts: now - CAPTURE_FIXTURE.minuteMs,
