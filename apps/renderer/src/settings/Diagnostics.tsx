@@ -97,7 +97,7 @@ export function Diagnostics() {
             <Row label="Claude Code" description={d.claude?.path} compact><Value>{d.claude?.found ? d.claude.version ?? 'found' : 'Not found'}</Value></Row>
             {!d.claude?.found && d.claude?.tried?.length ? (
               <Fold id="diagnostics-claude-places" label={CLAUDE_CLI.checkedHeading(d.claude.tried.length)} data-testid="claude-checked-places" panelClassName="px-2 pb-2">
-                <ul className="flex flex-col gap-0.5 font-mono text-xs text-muted-foreground">{d.claude.tried.map((t) => <li key={t} className="break-all">{t}</li>)}</ul>
+                <ul className="flex flex-col gap-0.5 type-code text-muted-foreground">{d.claude.tried.map((t) => <li key={t} className="break-all">{t}</li>)}</ul>
               </Fold>
             ) : null}
             <GeminiCliRow gemini={d.gemini} />

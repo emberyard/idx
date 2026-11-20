@@ -6,7 +6,7 @@ import { rowTitleFor } from './rawTitle';
 type TitleFields = Pick<Session, 'title' | 'titleSource' | 'smart' | 'preview' | 'titleFull' | 'pinned' | 'labels'>;
 
 /**
- * The name a chat wears in the sidebar row and in the header (IDX-1234: one title model).
+ * The name a chat wears in the sidebar row and in the header (one title model).
  * It is the stored name. A raw id (a worktree hash the CLI left as the title) becomes the first ask.
  * Width never swaps the name for the message text; the about line sits beneath the row title instead.
  */

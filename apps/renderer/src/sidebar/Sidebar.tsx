@@ -4,7 +4,7 @@ import { hintShortcut } from '../keys/hints';
 import { keysFor, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 import { attentionBadge } from '@idx/protocol/chat-facts';
 
-import { ChevronDown, Gauge, Inbox, LayoutList, Settings, SquarePen } from 'lucide-react';
+import { ChevronDown, CircleAlert, Gauge, Inbox, LayoutList, Settings, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -48,7 +48,7 @@ function NavItem({ icon, label, keys, current, onClick, count, title, testId, ro
       controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}) }}
       {...(hasMeta ? { meta: (
         <span className="grid text-right text-xs tabular-nums">
-          {count !== undefined ? <span className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick group-hover/row:opacity-0 group-focus-within/row:opacity-0">{failedDot ? <span aria-hidden data-failed-dot className="my-auto size-1.5 shrink-0 rounded-full bg-error" /> : null}<span data-nav-count={count} data-tone={countTone} title={title} className={`font-normal ${countTone === 'danger' ? 'text-danger' : 'text-attn-text'}`}>{count}</span></span> : null}
+          {count !== undefined ? <span className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick group-hover/row:opacity-0 group-focus-within/row:opacity-0">{countTone === 'danger' ? <CircleAlert aria-hidden data-glyph="error" className="my-auto size-icon-sm shrink-0 text-danger" /> : failedDot ? <span aria-hidden data-failed-dot className="my-auto size-1.5 shrink-0 rounded-full bg-error" /> : null}<span data-nav-count={count} data-tone={countTone} title={title} className={`font-normal ${countTone === 'danger' ? 'text-danger' : 'text-attn-text'}`}>{count}</span></span> : null}
           {keys ? <span className="col-start-1 row-start-1 opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100"><span className="text-muted-foreground">{formatShortcut(keys)}</span></span> : null}
         </span>
       ) } : {})} />

@@ -176,6 +176,7 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(count()).toHaveAttribute('data-tone', 'attn');
     act(() => store.setState({ attention: [attention[2]!], permissions: {}, snoozes: {}, sessions: { err: sessions.err, idle: sessions.idle } }));
     expect(count()).toHaveAttribute('data-tone', 'danger');
+    expect(screen.getByTestId('nav-inbox').querySelector('[data-glyph="error"]')).not.toBeNull();
     expect(screen.getByTestId('nav-inbox').querySelector('[data-failed-dot]')).toBeNull();
   });
 
