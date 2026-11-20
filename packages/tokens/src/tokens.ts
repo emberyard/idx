@@ -527,8 +527,8 @@ export const size = {
   'tab-picker': '400px',
   /** Transcript find bar (⌘F): the query field and the "n of m" counter. */
   'find-input': '200px', 'find-count': '72px',
-  /** IDX-1207: the chat title in the header never collapses: it keeps room for about 12 characters, and the header's chat slot keeps room for the title plus its agent mark and status. */
-  'header-title-min': '120px', 'header-chat-min': '240px', 'project-strip-min': '96px',
+  /** IDX-1207: the chat title in the header never collapses: it keeps room for about 12 characters (the marks after it give way first); the project strip keeps its "N more" button. */
+  'header-title-min': '120px', 'project-strip-min': '96px',
   /** IDX-658: the Browser panel's Reports list beside the page (open), and its folded rail. */
   'reports-list': '232px', 'reports-rail': '36px',
   /** IDX-76 project / chat browser: dialog width and the list's height (the list virtualises inside it). */
