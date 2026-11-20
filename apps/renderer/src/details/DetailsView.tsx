@@ -250,7 +250,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
             <IconButton label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} size="sm" variant="quiet" disabled={at <= 0 && at !== -1} onClick={() => step(-1)}><ChevronLeft /></IconButton>
           </Tooltip>
         ) : null}
-        <h2 data-details-header tabIndex={-1} className="min-w-0 truncate card-title focus-ring">
+        <h2 data-details-header tabIndex={-1} className="min-w-0 truncate header-title focus-ring">
           {active ? (resolved ? (active.kind === 'file' ? basename(active.id) : DETAILS.copy.itemTitle(active.kind, at, same.length)) : DETAILS.copy.gone) : null /* ticket 631: nothing open: the panel body says so once */}
         </h2>
         {same.length > 1 ? (

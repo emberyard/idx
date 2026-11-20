@@ -24,6 +24,9 @@ const E = PHONE_WEB.copy.newChatEmpty;
  * IDX-922: the message comes first, the choices are chips under it and Start is a full-width button above the keyboard. The disabled
  * "Run on N agents" placeholder is gone (a promise is not a control). Nothing is created until Start.
  */
+/** More models than this and the Model field gets a filter above its list. */
+const MODEL_FILTER_FROM = 8;
+
 export function NewChatSheet({ projectId: initialProject }: { projectId: string }) {
   const conn = useConn();
   const known = useListsKnown();
@@ -107,7 +110,14 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
       </header>
       <form className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
         {/* IDX-922: the message first (ChatGPT's and the iPhone app's order); where and how it runs are chips under it. */}
-        <Textarea prompt aria-label={N.prompt} placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} />
+        {/* IDX-1256: the ask is one raised box (the chat's message box); the suggestions sit right under it. */}
+        <div className="composer-box newchat-box">
+          <Textarea bare aria-label={N.prompt} placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} />
+        </div>
+        <div className="chips newchat-templates" data-testid="sheet-templates" role="group" aria-label={N.templates}>
+          {(pid ? N.templatesList : N.templatesNoProject).map((t) => <Chip key={t.id} variant="value" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</Chip>)}
+        </div>
+        <div className="newchat-opts">
         {/* IDX-1185 PH-55: prompt, Project, CLI (hidden when there is one), Model, Mode, then suggestions. */}
         {choices.length === 0 && !known ? <EmptyState data-testid="new-chat-unknown">{E.unknownYet}</EmptyState> : choices.length === 0 && !allowNone ? (
           <EmptyState>
@@ -131,7 +141,8 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
           </fieldset>
         )}
         <Field label={N.model}>
-          <Input data-testid="sheet-model-search" aria-label={N.model} value={modelQuery} onChange={(e) => setModelQuery(e.target.value)} placeholder={N.model} />
+          {/* A filter only when the list is long enough to need one. */}
+          {(models?.models.length ?? 0) > MODEL_FILTER_FROM ? <Input data-testid="sheet-model-search" aria-label={N.model} value={modelQuery} onChange={(e) => setModelQuery(e.target.value)} placeholder={N.model} /> : null}
           <Select data-testid="sheet-model" value={model} onChange={(e) => setModel(e.target.value)} disabled={!account}>
             <option value="">{N.modelDefault}</option>
             {(models?.models ?? []).filter((m) => !m.isDefault && modelQueryRank(modelQuery, { id: m.value, name: m.displayName }) !== null).map((m) => <option key={m.value} value={m.value}>{m.displayName} ({m.value})</option>)}
@@ -149,8 +160,6 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
           <Notice as="small" className="pick-note" data-testid="mode-note">{permissionModeDescription(mode, 'claude', safety.bypassHeld)}</Notice>
           {mode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(pid); setNoticeOff(true); }} /> : null}
         </fieldset>
-        <div className="chips" data-testid="sheet-templates" role="group" aria-label={N.templates}>
-          {(pid ? N.templatesList : N.templatesNoProject).map((t) => <Chip key={t.id} variant="value" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</Chip>)}
         </div>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
       </form>

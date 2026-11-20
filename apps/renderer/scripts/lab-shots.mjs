@@ -93,13 +93,15 @@ for (const story of stories) {
       try {
         await page.waitForFunction(() => {
           const scene = document.querySelector('[data-lab-scene]');
+          // A page scene says when its data is in (data-lab-ready); other scenes are ready once mounted.
+          const ready = scene !== null && (!scene.hasAttribute('data-lab-ready') || scene.getAttribute('data-lab-ready') === '1');
           // Boot says "Starting IDX". An update line also says "Starting download", and that page is ready.
-          const booting = document.body.innerText.includes('Starting IDX');
-          return scene !== null && !booting;
+          return ready && !document.body.innerText.includes('Starting IDX');
         }, null, { timeout: 30_000 });
       } catch (err) {
         const text = await page.locator('body').innerText().catch(() => '');
-        console.error(`lab:shots: ${id} ${theme} stayed on Starting or never mounted\n${text.slice(0, 1200)}`);
+        const readyAttr = await page.locator('[data-lab-scene]').getAttribute('data-lab-ready').catch(() => '');
+        console.error(`lab:shots: ${id} ${theme} stayed on Starting, never mounted or never ready (ready=${readyAttr})\n${text.slice(0, 1200)}`);
         throw err;
       }
       // ticket 1259: the boot veil (the skeleton over the app) must leave within a second of mount. It once stayed forever over every screen
@@ -111,7 +113,7 @@ for (const story of stories) {
       }
       // the bypass colour rule: the notice is the subject. Wait until it is in the document so a late boot cannot drop it in one theme.
       if (id.includes('bypass-notice')) await page.waitForSelector('[data-bypass-notice]', { timeout: 15_000 });
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(200);
     }
     if (id.includes('model-menu') || id.includes('usage-popover') || id.includes('datetime')) await page.waitForTimeout(800);
     // Settings is a fixed dialog. A 1440×900 viewport shot hides the rest of the page.
@@ -128,21 +130,19 @@ for (const story of stories) {
         ).catch(() => {});
       }
       const height = await page.evaluate(() => {
-        const dialog = document.querySelector('[data-settings-dialog]');
-        if (!(dialog instanceof HTMLElement)) return 900;
-        dialog.style.height = 'auto';
-        dialog.style.maxHeight = 'none';
-        dialog.style.overflow = 'visible';
-        for (const node of dialog.querySelectorAll('.overflow-y-auto')) {
-          if (!(node instanceof HTMLElement)) continue;
-          node.style.overflow = 'visible';
-          node.style.height = 'auto';
-          node.style.maxHeight = 'none';
+        // ticket 1259: Settings is the kit Dialog. Grow the dialog box itself and let its page area and list show all their rows.
+        const inner = document.querySelector('[data-settings-dialog]');
+        const box = inner?.closest('[data-kit="dialog"]');
+        if (!(inner instanceof HTMLElement) || !(box instanceof HTMLElement)) return 900;
+        for (const el of [box, inner, ...inner.querySelectorAll('.overflow-y-auto'), ...inner.querySelectorAll('.min-h-0')]) {
+          if (!(el instanceof HTMLElement)) continue;
+          el.style.height = 'auto';
+          el.style.maxHeight = 'none';
+          el.style.overflow = 'visible';
         }
-        const scrim = dialog.parentElement;
-        if (scrim instanceof HTMLElement) scrim.style.alignItems = 'flex-start';
-        const box = dialog.getBoundingClientRect();
-        return Math.ceil(box.height + 64);
+        const layer = box.parentElement;
+        if (layer instanceof HTMLElement) { layer.style.alignItems = 'start'; layer.style.placeItems = 'start center'; }
+        return Math.ceil(box.getBoundingClientRect().bottom + 64);
       });
       if (height > 900) await page.setViewportSize({ width: 1440, height: Math.min(height, 12_000) });
     }

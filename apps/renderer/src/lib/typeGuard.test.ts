@@ -27,7 +27,7 @@ const files = {
 const rel = (k: string) => k.replace(/^\.\.\//, '');
 
 /** Roles a component may name for a title or a label; a heading with none of them is hand-sized. */
-export const TITLE_UTILITIES = ['page-title', 'section-title', 'card-title', 'group-label', 'hero-title', 'sr-only'] as const;
+export const TITLE_UTILITIES = ['page-title', 'section-title', 'card-title', 'header-title', 'group-label', 'hero-title', 'sr-only'] as const;
 const HEADING = /<h[1-6](?=[\s>])[^>]*>/g;
 /** Hand-sized headings in a source: `<h1-6>` open tags with no title utility, and no `sr-only`. */
 export function handSizedHeadings(src: string): number {

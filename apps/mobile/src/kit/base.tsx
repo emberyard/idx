@@ -12,9 +12,9 @@ export type { IconName };
  * `ui.tsx` re-exports them for one release.
  */
 /** Text with Dynamic Type capped at `MAX_SCALE`; code (the monospaced face) at `CODE_SCALE`. A caller's own cap wins. */
-export function T({ style, children, ...rest }: ComponentProps<typeof Text> & { style?: StyleProp<TextStyle> }) {
+export function T({ style, children, cutOk, ...rest }: ComponentProps<typeof Text> & { style?: StyleProp<TextStyle>; /** A cut that is designed (a list card's command that offers Review, a long title cut in the middle): the picture guard skips it. */ cutOk?: boolean }) {
   const mono = StyleSheet.flatten(style)?.fontFamily === TYPE.code.fontFamily;
-  if (reportsCutText() && typeof children === 'string') return <MeasuredText style={style} mono={mono} {...rest}>{children}</MeasuredText>;
+  if (reportsCutText() && typeof children === 'string' && !cutOk) return <MeasuredText style={style} mono={mono} {...rest}>{children}</MeasuredText>;
   return <Text maxFontSizeMultiplier={mono ? CODE_SCALE : MAX_SCALE} style={style} {...rest}>{children}</Text>;
 }
 

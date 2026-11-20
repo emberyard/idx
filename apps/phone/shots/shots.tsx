@@ -16,7 +16,7 @@ const S = q.get('s') ?? 'approval';
 const theme = q.get('theme') === 'light' ? 'light' : 'dark';
 applyTheme(theme);
 useV2.setState({ theme });
-const route = q.get('route') ?? (S === 'newchat' || S === 'newchat-old' || S === 'newchat-off' ? '/new-chat' : S === 'empty' || S === 'one' || S === 'offline' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
+const route = q.get('route') ?? (S === 'newchat' || S === 'newchat-old' || S === 'newchat-off' ? '/new-chat' : S === 'empty' || S === 'one' || S === 'offline' || S === 'unpaired' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
 if (location.hash !== `#${route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${route}`);
 
 const now = Date.now();
@@ -212,9 +212,9 @@ type L = (x: unknown) => void;
 const stateL = new Set<L>();
 const onlineL = new Set<() => void>();
 const conn = {
-  state: S === 'offline' ? 'offline' : 'online',
+  state: S === 'offline' ? 'offline' : S === 'unpaired' ? 'unpaired' : 'online',
   start() {
-    const target = S === 'offline' ? 'offline' : 'online';
+    const target = S === 'offline' ? 'offline' : S === 'unpaired' ? 'unpaired' : 'online';
     conn.state = target;
     for (const l of stateL) l(target);
     if (target === 'online') for (const l of onlineL) l();
@@ -229,8 +229,8 @@ const conn = {
 };
 
 try {
-  const online = S !== 'offline';
-  usePhone.setState({ conn: online ? 'online' : 'offline', loadedAt: now, fromCache: false, lastOnlineAt: now });
+  const online = S !== 'offline' && S !== 'unpaired';
+  usePhone.setState({ conn: online ? 'online' : S === 'unpaired' ? 'unpaired' : 'offline', loadedAt: now, fromCache: false, lastOnlineAt: now });
   setHome({
     projects: projects as never,
     sessions: sessions as never,

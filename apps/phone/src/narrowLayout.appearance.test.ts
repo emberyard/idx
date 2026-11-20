@@ -68,7 +68,8 @@ describe('phone shots at 320 and 360', () => {
                 if (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1) out.push(`button clip "${(b.textContent ?? '').trim().slice(0, 40)}"`);
               }
               const field = document.querySelector('textarea');
-              if (field) {
+              // A message box hidden on purpose (a request waits: Reply instead opens it, #1068) has no field to measure.
+              if (field && field.getClientRects().length > 0) {
                 const w = field.getBoundingClientRect().width;
                 if (w < 160) out.push(`field ${Math.round(w)}px`);
                 const empty = !(field as HTMLTextAreaElement).value;

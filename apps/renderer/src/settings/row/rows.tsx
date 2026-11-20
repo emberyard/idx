@@ -220,7 +220,7 @@ export function TextRow({ k, label, help, more, enc, model, disabled, path = fal
           className={cn(short ? 'w-28 text-right tabular-nums' : path ? 'w-100' : 'w-70', prefix && 'pl-6')} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
           onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
       </span>
-      {short ? <span className="w-8 shrink-0" aria-hidden /> : null}
+      {short ? <span className="w-14 shrink-0" aria-hidden /> : null}
       {saveLabel ? <Button size="sm" variant="secondary" onClick={commit}>{saveLabel}</Button> : null}
     </SettingRow>
   );
@@ -248,7 +248,7 @@ export function NumberRow({ k, label, help, more, enc, model, disabled, unit, mi
       <Input size="sm" inputMode="numeric" aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? (m.default === null || m.default === undefined ? '' : String(m.default))}
         disabled={disabled || !m.ready} className="w-28 text-right tabular-nums" onChange={(e) => setDraft(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
-      <span className="w-8 shrink-0 type-meta text-muted-foreground">{unit ?? ''}</span>
+      <span className="w-14 shrink-0 whitespace-nowrap type-meta text-muted-foreground">{unit ?? ''}</span>
     </SettingRow>
   );
 }

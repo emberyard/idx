@@ -166,7 +166,7 @@ it('IDX-1163: 400 waiting chats are 400 rows (never capped, no "Show all"), the 
   expect(rail).toHaveAttribute('data-count', '400');
   expect(rail.querySelectorAll('[data-needs-row]')).toHaveLength(400);
   expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
-  expect(rail.querySelector('[data-needs-row]')!.parentElement).toHaveStyle({ maxHeight: `${LIST_CAPS.railExpandedRows * NEEDS_YOU.rowPx.one}px` });
+  expect(rail.querySelector('[data-needs-row]')!.parentElement).toHaveStyle({ maxHeight: `${LIST_CAPS.railExpandedRows * NEEDS_YOU.rowPx.two}px` });
   await user.click(screen.getByText('Chat 399'));
   expect(store.getState().activeSessionByProject.p2).toBe('s399');
 });
