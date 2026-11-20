@@ -20,7 +20,6 @@ import { ProjectsScreen } from './screens/Projects';
 import { SettingsScreen } from './screens/Settings';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { UsageScreen } from './screens/Usage';
-import { ShellFrame } from './tabs';
 import { ChangesScreen } from './screens/Changes';
 import { Gallery } from './screens/Gallery';
 import { putPr, usePrs } from './ship';
@@ -289,7 +288,8 @@ const conn = {
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
 type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens the chat's model and mode sheet. */ modeSheet?: boolean };
-const tabbed = (node: React.ReactNode) => <Shell>{node}</Shell>;
+/** There is no tab bar any more: a screen is drawn as it is. Kept as one name so every scene reads the same. */
+const tabbed = (node: React.ReactNode) => node;
 const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
 export const SCENES: Record<string, SceneDef> = {
   inbox: { data: base, screen: () => tabbed(<InboxV2 conn={conn} />) },
@@ -378,10 +378,6 @@ export function seed(id: string): void {
     cards: { p: { projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 } as never },
     tab: sc.tab ?? 'inbox', route: { name: 'inbox' }, history: [],
   });
-}
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return <ShellFrame>{children}</ShellFrame>;
 }
 
 /** Says "drawn" for one scene: after its own view has been laid out and two frames have gone out. */
