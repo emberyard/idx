@@ -93,6 +93,7 @@ export function ViewWindow() {
   const shownTitle = markedWindowTitle(title);
   useEffect(() => { document.title = shownTitle; }, [shownTitle]);
   const status = useIdx((s) => (view?.kind === 'session' ? s.sessions[view.ref.sessionId ?? '']?.status : undefined));
+  const lastError = useIdx((s) => (view?.kind === 'session' ? s.sessions[view.ref.sessionId ?? '']?.lastError : undefined));
   const waiting = useWaitingChats().some((w) => view?.kind === 'session' && w.sessionId === view.ref.sessionId);
   // The project window mounts these in Root. A pop-out renders ViewWindow only, so the same chords
   // (⌘K, ⌘N, ⌘,, ⌘0, ⌘B, and ⌘W which closes this window) have to live here. One mount: a second
@@ -100,7 +101,7 @@ export function ViewWindow() {
   useGlobalShortcuts();
   const chatLoaded = useIdx((s) => view?.kind === 'session' && !!s.sessions[view.ref.sessionId ?? '']);
   const showSettings = useIdx((s) => s.view === 'settings');
-  const g = status ? glyphFor(status) : null;
+  const g = status ? glyphFor(status, true, lastError) : null;
   return (
     <div data-testid="view-window" data-view-kind={view?.kind} className="flex h-full flex-col bg-background text-foreground">
       <header role="banner" className="app-drag flex h-topbar shrink-0 items-center gap-2 border-b border-border pr-3">

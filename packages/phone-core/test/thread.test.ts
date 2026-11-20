@@ -98,3 +98,24 @@ describe('IDX-807 phone chat behaviour', () => {
     expect(continuePieceKey(kept, true)).toBeTruthy();
   });
 });
+
+describe('a fold says Done only when its turn is over (IDX-1244)', () => {
+  const steps = [{ name: 'Bash' }, { name: 'Bash' }];
+  const parts: Message['parts'] = [
+    { type: 'tool_use', id: '1', name: 'Bash', input: { command: 'a' } },
+    { type: 'tool_use', id: '2', name: 'Bash', input: { command: 'b' } },
+  ];
+  const messages = [msg('a', parts), { id: 't', sessionId: 's', role: 'tool', ts: 1, parts: [{ type: 'tool_result', id: '1', output: 'ok', isError: false }, { type: 'tool_result', id: '2', output: 'ok', isError: false }] } as Message];
+  const labelOf = (working: boolean): string => {
+    const row = threadItems(messages, toolCardsOf(messages), [], working).find((i) => i.kind === 'agent');
+    const fold = row && row.kind === 'agent' ? row.pieces.find((p) => p.kind === 'fold') : undefined;
+    return fold && fold.kind === 'fold' ? fold.label : '';
+  };
+  it('while it runs: the steps only', () => {
+    expect(foldLabel(steps, true)).toBe('Ran 2 commands');
+    expect(labelOf(true)).toBe('Ran 2 commands');
+  });
+  it('once the turn is over: the same fold says Done (the row is not cached from the running turn)', () => {
+    expect(labelOf(false)).toBe('Ran 2 commands · Done');
+  });
+});

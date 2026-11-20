@@ -18,7 +18,7 @@ const PANELS: readonly FeatureRow[] = [
   { id: 'panel.details', group: 'panel', label: 'Details panel' },
   { id: 'palette.open', group: 'menu', label: 'Command palette' },
   { id: 'page.projects', group: 'menu', label: 'Projects page' },
-  { id: 'page.home', group: 'menu', label: 'Home page' },
+  { id: 'page.home', group: 'menu', label: 'Inbox' },
 ];
 
 const SETTINGS_PAGES: readonly [string, string][] = [
@@ -88,7 +88,7 @@ export const USAGE_TIMELINE = {
     weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const,
     rollupTitle: 'Where the time went',
     byProject: 'By project',
-    byCli: 'By CLI',
+    byCli: 'By agent',
     bySurface: 'By part of the app',
     noProject: 'No project',
     unknownCli: 'Not recorded',

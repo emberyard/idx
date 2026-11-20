@@ -72,14 +72,14 @@ describe('TerminalView start-over note (ticket 375)', () => {
       onOutput: (_id: string, cb: (t: string) => void) => { exit = cb; return () => {} } } as unknown as TerminalRegistry
     return { reg, rerun, fire: () => exit(tail) }
   }
-  it('says so once when the CLI refuses the chat, and Start this chat over restarts the terminal', async () => {
+  it('says so once when the agent refuses the chat, and Start this chat over restarts the terminal', async () => {
     const { reg, rerun, fire } = refusal('claude --session-id x\r\nError: Session ID 0473749d-1bea-40bc-9b7d-d879e7a540a3 is already in use.\r\n')
     const startOver = vi.fn().mockResolvedValue(undefined)
     render(<TerminalRegistryProvider registry={reg}><TerminalView terminalId="t1" open={open} visible recovery={{ startOver }} /></TerminalRegistryProvider>)
     await screen.findByTestId('terminal-view')
     expect(screen.queryByTestId('terminal-start-over')).toBeNull()
     await act(async () => { fire() })
-    expect(screen.getByTestId('terminal-start-over').textContent).toMatch(/saved session is empty/)
+    expect(screen.getByTestId('terminal-start-over').textContent).toMatch(/saved history is empty/)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Start this chat over' })) })
     expect(startOver).toHaveBeenCalledTimes(1)
     expect(rerun).toHaveBeenCalledWith('t1', true)

@@ -1,4 +1,7 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -38,6 +41,10 @@ describe('IDX-1185 web chat lane', () => {
     expect(stop).toHaveTextContent('Stop');
     expect(stop.querySelector('.stop-glyph')).not.toBeNull();
     expect(stop).toHaveAccessibleName('Stop');
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'styles.css'), 'utf8');
+    // The pill sits inside the composer's padding (two spacing steps right and bottom), not on its border.
+    expect(css).toMatch(/\.composer-row:has\(\.composer-stop\) \{ padding: [^}]*\* 2\) calc\(var\(--s\) \* 2\) calc\(var\(--s\) \* 1\); \}/);
+    expect(css).not.toMatch(/\.stop-glyph \{[^}]*focus-ring/);
     expect(screen.queryByTestId('send')).toBeNull();
     expect(screen.getByRole('banner').textContent).not.toMatch(/Working/);
     expect(workingLine([], Date.now(), Date.now() - 40_000)).not.toContain('quiet');
@@ -63,8 +70,21 @@ describe('IDX-1185 web chat lane', () => {
     render(<MessageView m={m} results={results} />);
     const steps = screen.getAllByTestId('step');
     expect(steps).toHaveLength(1);
-    expect(steps[0]!.textContent).toContain(PHONE_WORDS.state.failed === 'Failed' ? 'failed' : 'failed');
+    expect(steps[0]!.textContent).toContain('failed');
     expect(steps[0]!.querySelector('[data-icon="x"]')).not.toBeNull();
+  });
+
+  it('a stack trace is one sentence, and the trace stays behind Show details', () => {
+    const trace = 'TypeError: Cannot read properties of undefined (reading token)\n at gateway.ts:120';
+    const m = { id: 'a', sessionId: 's1', role: 'assistant', ts: 1, parts: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'pnpm -r test' } }] } as Message;
+    const results = resultsOf([{ id: 'r', sessionId: 's1', role: 'tool', ts: 2, parts: [{ type: 'tool_result', id: 't', isError: true, output: trace }] } as Message]);
+    render(<MessageView m={m} results={results} />);
+    expect(screen.getByTestId('step').textContent).toContain('Something failed in gateway.ts'); // no runner summary: no claim that tests failed (IDX-1244)
+    expect(screen.getByTestId('step').textContent).not.toContain('Try again');
+    expect(screen.getByTestId('step').textContent).not.toContain('pnpm');
+    expect(screen.queryByText(/gateway.ts:120/)).toBeNull();
+    fireEvent.click(screen.getByTestId('output-details'));
+    expect(screen.getByTestId('failed-output').textContent).toContain('gateway.ts:120');
   });
 
   it('PH-45: the turn-end card has one checks line, Review and Re-run, and Send failure is the filled button', async () => {
@@ -74,7 +94,7 @@ describe('IDX-1185 web chat lane', () => {
     render(<ConnContext.Provider value={connOf(call)}><TurnEndCard result={result} sessionId="s1" working={false} /></ConnContext.Provider>);
     expect(screen.getAllByTestId('ship-row')).toHaveLength(1);
     expect(screen.queryByTestId('checks-line')).toBeNull();
-    expect(screen.getByTestId('see-changes')).toHaveTextContent(REVIEW.copy.review);
+    expect(screen.getByTestId('see-changes')).toHaveTextContent('See changes');
     expect(screen.getByTestId('rerun-checks')).toHaveTextContent(REVIEW.copy.card.rerunFailed);
     expect(screen.getByTestId('send-failure')).toHaveAttribute('data-variant', 'primary');
     await userEvent.click(screen.getByTestId('rerun-checks'));

@@ -13,6 +13,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ACCOUNTS } from '../../packages/protocol/src/config.ts';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-accounts-scratch-')));
@@ -100,7 +101,7 @@ try {
   // ---- Sign in (succeeds after 2.5 s)
   await clickInRow('^Sign in Claude account 2$');
   const panel = await until('sign-in panel in the row', async () => inRow(`row.querySelector('[data-testid=signin-panel]')?.innerText.replace(/\\s+/g, ' ') ?? null`), 8000).catch(() => null);
-  check('Sign in opens the panel inside the row with the instruction', !!panel && panel.includes('Finish signing in in your browser. If the CLI shows a code, paste it here. This window will check automatically when you are done.'), panel);
+  check('Sign in opens the panel inside the row with the instruction', !!panel && panel.includes(ACCOUNTS.signIn.claudeInstruction), panel);
   const termId = await inRow(`row.querySelector('[data-testid=signin-panel]')?.getAttribute('data-terminal-id') ?? null`);
   const screenText = () => M.eval(`(window.__idxTerm?.inspect(${JSON.stringify(termId)})?.lines ?? []).join('\\n')`);
   const seen = await until('fake CLI output in the terminal', async () => /Opening browser|Paste code/.test((await screenText()) ?? ''), 10000).catch(() => false);
@@ -124,7 +125,7 @@ try {
   await clickInRow('^Done$');
   scenario({ login: 'fail', delayMs: 800 });
   await until('Sign in button back', async () => (await clickInRow('^Sign in Claude account 2$')), 8000);
-  const failed = await until('failure shown', async () => /code 1\) but the CLI still says not signed in/.test((await inRow(`row.querySelector('[data-testid=signin-phase]')?.innerText ?? ''`)) ?? ''), 20000).catch(() => false);
+  const failed = await until('failure shown', async () => /code 1\) but the agent still says not signed in/.test((await inRow(`row.querySelector('[data-testid=signin-phase]')?.innerText ?? ''`)) ?? ''), 20000).catch(() => false);
   check('a failing login ends with a plain reason, exit code, Retry and Diagnose', !!failed && (await inRow(`/Retry/.test(row.innerText) && /Diagnose/.test(row.innerText)`)) === true, await rowText());
   const failedId = await inRow(`row.querySelector('[data-testid=signin-panel]')?.getAttribute('data-terminal-id') ?? null`);
   check('the failed login\'s terminal stays so its message can be read', /Login failed: access denied/.test((await M.eval(`(window.__idxTerm?.inspect(${JSON.stringify(failedId)})?.lines ?? []).join('\\n')`)) ?? ''));

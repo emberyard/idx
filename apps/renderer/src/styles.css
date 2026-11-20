@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@idx/tokens/tokens.css";
+@source "../../../packages/tokens/src/statusColour.ts";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -192,6 +193,12 @@
 /* ticket 1183 (R2-52): a text field matches :focus-visible whenever it has focus, so a page that focuses its search on open drew the ring with no key pressed.
    Keyboard only: `data-focus-kbd` (ui/focus.ts) is on <html> after Tab and off after a pointer press. */
 html:not([data-focus-kbd]) :is(input, textarea, [contenteditable='true']):focus-visible { outline: none; box-shadow: none; }
+/* Keyboard focus keeps the same 2 px ring. This rule sits after the suppressor so it wins for a real Tab, in the app and in the lab. */
+html[data-focus-kbd] :is(input, textarea, [contenteditable='true']).focus-ring:focus-visible,
+html[data-focus-kbd] [data-kit='search-field']:focus-within {
+  outline: var(--idx-size-focus-ring) solid var(--idx-focus);
+  outline-offset: var(--idx-size-focus-offset);
+}
 html[data-focus-kbd] [data-settings-search]:focus-within { border-color: var(--idx-focus); outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: var(--idx-size-focus-offset); }
 /* ticket 1175 (polish R7): hover / pressed on a control whose rest fill is already a translucent or opaque surface (outline, secondary): the overlay token is
    laid OVER the fill (a background image), so the step is visible whatever the rest fill is. Controls with no fill use bg-overlay-* directly. */
@@ -423,8 +430,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   border-style: solid;
   overflow: hidden;
 }
-/* DIRECTION 1.2: in dark an in-flow card is a fill step. The border stays in light. */
-[data-theme="dark"] .transcript-card { border-width: 0; }
+/* The transcript card keeps its hairline in both themes. */
 /* ticket 1177 (motion rules, Disclosure): a step or fold body opens by grid-template-rows 0fr -> 1fr (base, standard), closes in exit, in; a tall body opens at once and fades in. */
 [data-disclosure] { display: grid; grid-template-rows: 0fr; contain: layout paint style; }
 [data-disclosure][data-state='open'] { grid-template-rows: 1fr; transition: grid-template-rows var(--idx-motion-base) var(--ease-standard); }
@@ -666,7 +672,7 @@ button[data-picker] .lucide-chevron-down {
   opacity: 0.6;
   color: currentColor;
 }
-/* Send is a 16 px arrow at 70% ink, no disc. Disabled is 35%. Stop stays the same 16 px square in ink. */
+/* Send is a 16 px arrow at 70% ink, no disc. Disabled is 35%. */
 .composer-surface [data-send] {
   color: color-mix(in oklch, var(--idx-foreground) 70%, transparent);
   background: transparent;
@@ -679,15 +685,25 @@ button[data-picker] .lucide-chevron-down {
 .composer-surface [data-send]:disabled {
   opacity: 0.35;
 }
-/* Stop sits beside Send for the whole turn. Ink, not a red disc: the confirm is where the warning lives. */
+/* Stop is a round primary button. The word stays clipped until hover or keyboard focus, then the button widens. Fill comes from the button variant. */
 .composer-surface [data-stop] {
-  color: var(--idx-foreground);
-  background: transparent;
-  box-shadow: none;
+  width: var(--idx-size-control-sm);
+  padding-inline: 0;
+  overflow: hidden;
 }
-.composer-surface [data-stop] svg {
-  width: var(--idx-size-icon);
-  height: var(--idx-size-icon);
+.composer-surface [data-stop]:hover,
+.composer-surface [data-stop]:focus-visible {
+  width: auto;
+  padding-inline: calc(var(--idx-size-spacing) * 2.5);
+}
+.composer-surface [data-stop] [data-stop-word] {
+  max-width: 0;
+  opacity: 0;
+}
+.composer-surface [data-stop]:hover [data-stop-word],
+.composer-surface [data-stop]:focus-visible [data-stop-word] {
+  max-width: calc(var(--idx-size-spacing) * 12);
+  opacity: 1;
 }
 /* ticket 1179 (polish A3/A4): an approval card is an in-flow card (card fill + hairline, no shadow, set on the card itself). Its rail is an inset shadow of
    the card's own shape in the current text colour (set on the rail element), so it follows the corner instead of ending flat against the curve. */
@@ -775,17 +791,9 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 
 /* ticket 1176 (W4): the sidebar edge is one separator: in dark the fill step alone, in light the hairline too (the step is only .946 vs .972). */
 [data-theme="dark"] [data-sidebar-edge] { border-right-width: 0; }
-/* ticket 1183 (direction 1.2): in dark an in-flow card is a fill step with no border; in light its hairline is the edge. */
-[data-theme="dark"] [data-kit="card"] { border-color: transparent; }
+/* A card is the same in light and dark (fill and the hairline from the kit). No theme-only border, no amber rail. */
 /* Change 18: a checked model row is a tick, not a highlight bar. */
 [data-menu-shape="model"] [role="menuitemcheckbox"][aria-checked="true"] { background-color: transparent; }
-/* Change 20: one attn rail, the focus-ring width, on the approval card. Radius xl. */
-[data-attn-edge] {
-  border-inline-start-width: var(--idx-size-focus-ring);
-  border-inline-start-style: solid;
-  border-inline-start-color: var(--idx-attn);
-  border-radius: var(--idx-radius-xl);
-}
 /* Change 24: the settings dialog box. */
 [data-settings-dialog] {
   background: var(--idx-popover);

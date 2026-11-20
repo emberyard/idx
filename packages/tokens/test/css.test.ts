@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { toCss } from '../src/css.ts';
+import { font } from '../src/tokens.ts';
+
+describe('mono stack', () => {
+  it('names real mono faces and does not end on the Courier generic', () => {
+    expect(font.mono).toContain('Menlo');
+    expect(font.mono).toContain('"JetBrains Mono"');
+    expect(font.mono).toContain('"Roboto Mono"');
+    expect(font.mono).toContain('"Droid Sans Mono"');
+    expect(font.mono).not.toContain('Courier');
+    expect(font.mono.endsWith('monospace')).toBe(true);
+  });
+});
 
 describe('toCss', () => {
   const css = toCss();
