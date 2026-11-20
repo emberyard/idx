@@ -2,6 +2,9 @@
   "headline": "A failed answer stays on the phone until it reaches the Mac.",
   "fixed": [
     "A missed Allow or Deny says which answer missed and offers one Try again.",
-    "Needs you leads with the reason, and a reset more than a day away shows the day and the time."
+    "Needs you leads with the reason, and a reset more than a day away shows the day and the time.",
+    "The Inbox count updates the moment a message fails to send, on the phone app and on iPhone.",
+    "An answer the Mac already has says \"Already answered on your Mac\" instead of \"didn't reach the Mac\".",
+    "\"Checks failing\" shows once on a card, and the Inbox lines up on one edge."
   ]
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ACCOUNTS, ACCOUNT_KIND_INFO, DEV_MARKER, PHONE_REMOTE, type AccountKindId } from '@idx/protocol/config';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, DEV_MARKER, PHONE_REMOTE } from '@idx/protocol/config';
 import type { BrandIconId } from '@idx/protocol/brand-icons';
 import { usageResetLine, usageUsedLine } from '@idx/phone-core';
 import { useConn } from '../app';
@@ -13,20 +13,19 @@ import { Button, EmptyState, Meter, MeterLine, Notice, RowButton, RowItem, RowTi
 const U = PHONE_REMOTE.v2.usage;
 const MARKS = new Set<string>(['claude', 'gemini', 'grok', 'cursor', 'codex', 'kimi', 'opencode', 'antigravity']);
 
-function accountFace(kind: string | undefined): { mark: BrandIconId | null; plan: string | null } {
+/** The brand mark for an account's CLI. The plan is not shown: the phone cannot read it (it is not on the phone's list of calls), and a sign-in method is not a plan. */
+function accountMark(kind: string | undefined): BrandIconId | null {
   const info = kind ? ACCOUNT_KIND_INFO[kind as keyof typeof ACCOUNT_KIND_INFO] : undefined;
   const agent = info?.agent;
-  const mark = agent && MARKS.has(agent) ? agent as BrandIconId : null;
-  const plan = kind && Object.prototype.hasOwnProperty.call(ACCOUNTS.info.signInMethod, kind) ? ACCOUNTS.info.signInMethod[kind as AccountKindId] : null;
-  return { mark, plan };
+  return agent && MARKS.has(agent) ? agent as BrandIconId : null;
 }
 
 function AccountTitle({ profile }: { profile: UsageRow['profile'] }) {
-  const face = accountFace(profile.kind);
+  const mark = accountMark(profile.kind);
   return (
     <RowTitle style={{ display: 'flex', alignItems: 'center', gap: 'calc(var(--s) * 2)', whiteSpace: 'normal' }}>
-      {face.mark ? <BrandIcon id={face.mark} label={face.plan ?? profile.label} /> : null}
-      <span data-testid="usage-plan">{face.plan ? `${profile.label} · ${face.plan}` : profile.label}</span>
+      {mark ? <BrandIcon id={mark} label={profile.label} /> : null}
+      <span data-testid="usage-plan">{profile.label}</span>
     </RowTitle>
   );
 }

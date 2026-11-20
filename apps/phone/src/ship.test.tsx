@@ -92,7 +92,11 @@ describe('the PR chip', () => {
     usePhone.setState({ conn: 'online', loadedAt: now, fromCache: false, results: { s1: result() } });
     putPr('s1', { pr: pr(), checks: [chk('build', 'fail')], loaded: true });
     withConn(<Home />);
-    expect(within(screen.getByTestId('needs-card')).getByTestId('pr-chip')).toHaveTextContent('Checks failing');
+    // The card's headline already says "Checks failing"; its chip is the number and the cross, so the words are on screen once.
+    const card = screen.getByTestId('needs-card');
+    expect(within(card).getByTestId('pr-chip')).toHaveTextContent('#894');
+    expect(within(card).getByTestId('pr-chip')).not.toHaveTextContent('Checks failing');
+    expect(within(card).getAllByText('Checks failing')).toHaveLength(1);
     expect(screen.queryByTestId('nothing-needs-you')).toBeNull();
     cleanup();
     usePhone.setState({ conn: 'online', projects: [project], sessions: { s1: session() }, chats: { s1: { messages: [], pending: [], streaming: {}, loaded: true } }, loadedAt: now });

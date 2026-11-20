@@ -80,7 +80,7 @@ export function NeedsCard({ row, now, quiet = false, current = false, result }: 
               : kind === 'question' || kind === 'plan' ? <RiskChip risk="quiet">{PHONE_WORDS.risk[kind]}</RiskChip> : null}
         </div>
         {quiet ? lead : <a className="needs-link" href={hrefOf({ name: 'chat', id: row.session.id })} aria-label={identify ? chatName : `${ask}. ${chatName}`}>{lead}</a>}
-        {ship && ship.kind === 'failing' ? <p className="needs-ask"><PrChip ship={ship} plain /></p> : null}
+        {ship && ship.kind === 'failing' ? <p className="needs-ask"><PrChip ship={ship} plain short={row.why !== 'checks'} /></p> : null}
         {summary ? <Notice className="needs-consequence" dir="auto">{summary}</Notice> : null}
         {!online && !failed ? <Notice>{N.allowOffline}</Notice> : null}
         {shown.length > 0 ? (

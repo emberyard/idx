@@ -21,6 +21,10 @@ export const PHONE_WEB = {
   outbox: { key: 'idx.phone.outbox', failedKey: 'idx.phone.failed-sends' },
   /** An Allow or Deny that has not been acknowledged, kept across a reload. */
   unsentKey: 'idx.phone.unsent-answers',
+  /** Words of a raw refusal that mean the Mac already has an answer for this request (matched in lower case). */
+  answeredMarks: ['already answered', 'not found', 'conflict', 'expired'] as readonly string[],
+  /** Words that mean the answer may not have arrived (the phone could not tell). */
+  unreachedMarks: ['timeout', 'timed out'] as readonly string[],
   /** Text handed in from the system share sheet, read once by New chat. */
   share: { key: 'idx.phone.shareDraft', maxChars: 8_000 },
   /** Rows a Home section lists before "See all" (Needs you always lists everything). */
@@ -116,6 +120,9 @@ export const PHONE_WEB = {
       /** Which answer did not reach the Mac. The card stays until the Mac accepts it. */
       unsentFor: (answer: string): string => `Your ${answer} didn't reach the Mac`,
       unsentRetry: 'Try again',
+      /** The Mac refused because the request already has an answer. The card goes away. */
+      answeredElsewhere: 'Already answered on your Mac',
+      dismiss: 'Dismiss',
       changeAnswer: 'Change answer',
       why: 'Why',
     },

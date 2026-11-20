@@ -26,6 +26,7 @@ export function MacCard() {
   const lastOnlineAt = usePhone((s) => s.lastOnlineAt);
   const loadedAt = usePhone((s) => s.loadedAt);
   const fromCache = usePhone((s) => s.fromCache);
+  const hasLists = usePhone((s) => s.projects.length > 0 || Object.keys(s.sessions).length > 0);
   if (state === 'online') {
     return (
       <a className="mac-card mac-card-row" href={hrefOf({ name: 'settings' })} aria-label={`${M.name}, ${M.online}. ${M.openSettings}`} data-testid="mac-card" data-state="online">
@@ -46,7 +47,7 @@ export function MacCard() {
   }
   const offline = state === 'offline';
   const seen = lastOnlineAt ? M.lastSeen(clock(lastOnlineAt)) : null;
-  const kept = loadedAt !== null && (fromCache || offline) ? M.asOf(clock(fromCache ? loadedAt : lastOnlineAt ?? loadedAt)) : null;
+  const kept = hasLists && loadedAt !== null && (fromCache || offline) ? M.asOf(clock(fromCache ? loadedAt : lastOnlineAt ?? loadedAt)) : null;
   return (
     <section className={`mac-card${offline ? ' mac-card-off' : ''}`} role="status" data-testid="mac-card" data-state={state}>
       <div className="mac-card-head">
