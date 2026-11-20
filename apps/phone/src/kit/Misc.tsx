@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type HTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { cx } from './cx';
 import { Button } from './Button';
 
@@ -39,6 +39,7 @@ export function Sheet({ variant = 'confirm', onClose, asks = true, serious, edge
   );
 }
 export function SheetSub({ className, ...rest }: HTMLAttributes<HTMLParagraphElement>) { return <p {...rest} className={cx('sheet-sub', className)} />; }
+
 /** The buttons at the foot of a sheet: side by side, stacked (full width), or the ship sheet's pair. */
 export function SheetActions({ layout = 'row', className, ...rest }: { layout?: 'row' | 'stack' | 'ship' } & HTMLAttributes<HTMLDivElement>) {
   return <div {...rest} className={cx('sheet-actions', layout === 'stack' && 'sheet-actions-stack', layout === 'ship' && 'sheet-actions-ship', className)} />;

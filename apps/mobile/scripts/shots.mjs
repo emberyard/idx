@@ -27,7 +27,8 @@ const scenes = JSON.parse(readFileSync(join(here, '../src/shots-scene-ids.json')
 if (!Array.isArray(scenes) || scenes.length < 5) throw new Error('could not read scene ids from src/shots-scene-ids.json');
 const args = process.argv.slice(3);
 const flag = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
-const only = flag('scenes')?.split(',').filter(Boolean);
+// --scenes a,b or IDX_SHOTS_SCENES=a,b limits the run (a before/after pair for one change); unset = every scene.
+const only = (flag('scenes') ?? process.env.IDX_SHOTS_SCENES)?.split(',').map((x) => x.trim()).filter(Boolean);
 const unknown = (only ?? []).filter((id) => !scenes.includes(id));
 if (unknown.length > 0 && !args.includes('--allow-unknown')) {
   console.error(`Unknown scene id(s): ${unknown.join(', ')}. Known: ${scenes.join(', ')}`);
@@ -172,6 +173,10 @@ try {
           log(`FAIL: ${label}: flat picture; removed`);
           continue;
         }
+        // Cut text is a layout fact the app measured (src/truncation.ts), never the accessibility text, which keeps the whole string.
+        const cut = await status(port).then((st) => (Array.isArray(st.truncated) ? st.truncated : []), () => null);
+        if (cut === null) { failed.push(`${label}: scene server did not answer the cut-text check`); continue; }
+        if (cut.length > 0) { failed.push(`${label}: text cut on screen: ${cut.join(' | ')}`); log(`FAIL: ${label}: text cut: ${cut.join(' | ')}`); continue; }
         log(`${file} (body luma ${stats.min} to ${stats.max})`);
       }
     }

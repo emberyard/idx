@@ -10,10 +10,16 @@ export interface MenuItem { id: string; title: string; onPress: () => void }
  * IDX-1185 PH-30: a system context menu. Jest renders each action as a button (`menu-<id>`) after a long press,
  * because the native menu is not in the test renderer.
  */
-export function ContextMenu({ items, children, testID, triggerTestID, style }: { items: readonly MenuItem[]; children: ReactNode; testID?: string; triggerTestID?: string; style?: StyleProp<ViewStyle> }) {
+export function ContextMenu({ items, children, testID, triggerTestID, style, opensOn = 'longPress', accessibilityHint }: {
+  items: readonly MenuItem[]; children: ReactNode | ((open: () => void) => ReactNode); testID?: string; triggerTestID?: string; style?: StyleProp<ViewStyle>;
+  /** `tap`: a visible menu button (More). `longPress`: a message row that also taps for other things. */
+  opensOn?: 'tap' | 'longPress'; accessibilityHint?: string;
+}) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
-  if (items.length === 0) return <Pressable testID={triggerTestID} style={style}>{children}</Pressable>;
+  const tap = opensOn === 'tap';
+  const body = typeof children === 'function' ? children(() => setOpen(true)) : children;
+  if (items.length === 0) return <Pressable testID={triggerTestID} style={style}>{body}</Pressable>;
   const actions: MenuAction[] = items.map((item) => ({ id: item.id, title: item.title }));
   const run = (id: string) => {
     setOpen(false);
@@ -24,9 +30,13 @@ export function ContextMenu({ items, children, testID, triggerTestID, style }: {
       <MenuView
         actions={actions}
         onPressAction={({ nativeEvent }) => run(nativeEvent.event)}
-        shouldOpenOnLongPress
+        shouldOpenOnLongPress={!tap}
       >
-        <Pressable testID={triggerTestID} style={style} delayLongPress={400} onLongPress={() => setOpen(true)}>{children}</Pressable>
+        {tap ? (
+          <View testID={triggerTestID} style={style}>{body}</View>
+        ) : (
+          <Pressable testID={triggerTestID} style={style} delayLongPress={400} onLongPress={() => setOpen(true)}>{body}</Pressable>
+        )}
       </MenuView>
       {open ? (
         <View>

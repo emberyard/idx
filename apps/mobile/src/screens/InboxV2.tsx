@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { APPROVAL_TEST_IDS, commandClippedOnCard, commandCutByLayout, denyNoteMessage, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, inboxV2Of, lowRiskBatch, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
+import { APPROVAL_TEST_IDS, attentionLoad, commandClippedOnCard, commandCutByLayout, denyNoteMessage, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, inboxV2Of, lowRiskBatch, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Permission } from '@idx/protocol/schemas';
 import { Sheet } from '../chat/Sheet';
 import { PrChip } from '../chat/ShipCard';
 import { usePr } from '../ship';
+import { useNeedsFacts } from '../attention';
 import { Approval, CommandWell, RiskPill } from '../chat/Approval';
 import { unpairMac } from '../cache';
 import { allowSentHaptic, denyHaptic } from '../haptic';
@@ -108,7 +110,7 @@ function NeedsCard({ r, p, online, commandLines, tight, onAllow, onDeny, onDenyN
   const action = cardAction(error, p, commandLines, command && !error ? needed : undefined);
   const cut = !!command && commandCutByLayout(needed, commandLines);
   const risk = error ? null : riskKind(p);
-  const title = r.session.title || GLOSSARY.newChat;
+  const title = r.why === 'checks' ? PHONE_WEB.copy.needs.checks : r.why === 'send' ? PHONE_WEB.copy.needs.sendFailed : (r.session.title || GLOSSARY.newChat);
   const what = error ? (r.item.summary ?? PHONE_WORDS.state.failed) : action.kind === 'answer' ? action.label : (p?.title ?? r.item.summary ?? A.waiting);
   const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
   const open = () => go({ name: 'chat', id });
@@ -175,10 +177,12 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const chrome = useApp((x) => x.nativeChrome);
   const short = useWindowDimensions().height < 700;
   const commandLines = short ? 2 : INBOX_COMMAND_LINES;
+  const facts = useNeedsFacts();
+  const load = useMemo(() => attentionLoad({ sessions, attention, projects, snoozes }, facts), [sessions, attention, projects, snoozes, facts]);
   const inbox = useMemo(() => {
-    const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now());
+    const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now(), undefined, facts);
     return { ...base, needsYou: narrowInbox(base.needsYou, query), running: narrowInbox(base.running, query), done: narrowInbox(base.done, query), putAway: narrowInbox(base.putAway, query) };
-  }, [sessions, attention, projects, snoozes, query]);
+  }, [sessions, attention, projects, snoozes, query, facts]);
   const [more, setMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [confirm, setConfirm] = useState<{ id: string; permissionId: string; command: string; title: string; reason?: string } | null>(null);
@@ -241,7 +245,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
       <>
         {note ? <T style={[TYPE.subhead, st.note, { color: c['danger-text'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
         <View style={st.sectionHead}>
-          <SectionTitle plain title={inbox.needsYou.length > 0 ? I.needYou(inbox.needsYou.length) : A.needsYou} />
+          <SectionTitle plain title={load.count > 0 ? I.needYou(load.count) : A.needsYou} />
           {lowBatch.length > 0 ? <Button variant="quiet" label={ALLOW_ALL_SAFE.copy.button(lowBatch.length)} disabled={!online} onPress={() => { if (online) pendingAllows.pressAllowAll(lowBatch); }} testID={APPROVAL_TEST_IDS.allowAll} /> : null}
         </View>
         {inbox.needsYou.length === 0

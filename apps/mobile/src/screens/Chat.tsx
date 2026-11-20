@@ -16,6 +16,7 @@ import { BarPrChip, ShipCard, useChatPr } from '../chat/ShipCard';
 import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
 import { Button, Chevron, Loader, Press, StopButton, T, Textarea } from '../kit';
 import { ChatV2 } from './ChatV2';
+import { phoneOutbox } from '../outbox';
 import { CodeBlock, Prose, splitFences } from './ChatParts';
 
 export { splitFences };
@@ -77,11 +78,12 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
     setError(null);
     try {
       await conn.call('session.send', { id, input: { text: t } });
+      phoneOutbox.clearFailed(id);
       setText('');
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
       if (isReachabilityError(raw)) setQueued((q) => queueSend(q, t));
-      else setError(raw);
+      else { setError(raw); phoneOutbox.markFailed(id); }
     }
     setSending(false);
   };
