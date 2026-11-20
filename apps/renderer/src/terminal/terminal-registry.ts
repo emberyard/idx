@@ -91,12 +91,12 @@ export function shiftEnterHandler(write: (d: string) => void): (e: KeyboardEvent
     return false
   }
 }
-/** ticket 304: ⌘A selects the whole scrollback (a terminal has no text field for the browser to select in). IDX-1247: it stops the event, so the menu's native Select All stays out. */
+/** ticket 304: ⌘A selects the whole scrollback (a terminal has no text field for the browser to select in). ticket 1247: it stops the event, so the menu's native Select All stays out. */
 export function selectAllHandler(selectAll: () => void): (e: KeyboardEvent) => boolean {
   return (e) => {
     if (e.key.toLowerCase() !== 'a' || !e.metaKey || e.shiftKey || e.ctrlKey || e.altKey) return true
     if (e.type === 'keydown') selectAll()
-    // IDX-1247: handled here; the app menu's native Select All must not also run on the terminal's hidden input.
+    // ticket 1247: handled here; the app menu's native Select All must not also run on the terminal's hidden input.
     e.preventDefault()
     return false
   }

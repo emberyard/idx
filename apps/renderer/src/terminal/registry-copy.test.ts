@@ -96,7 +96,7 @@ describe('IDX-304 ⌘A', () => {
     const down = key({})
     expect(h(down)).toBe(false)
     expect(n).toBe(1)
-    // IDX-1247: the menu's native Select All must not also act on the terminal's hidden input.
+    // ticket 1247: the menu's native Select All must not also act on the terminal's hidden input.
     expect(down.defaultPrevented).toBe(true)
     const shell = key({ ctrlKey: true, metaKey: false })
     h(shell)

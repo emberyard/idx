@@ -86,7 +86,7 @@ describe('IDX-304 shortcut', () => {
   })
 })
 
-describe('IDX-1247 Select All is native outside a terminal', () => {
+describe('ticket 1247 Select All is native outside a terminal', () => {
   it('the window no longer answers a select-all menu command: ⌘A in a text box, field or editable block is the OS select-all, untouched', async () => {
     const reg = fakeRegistry() as unknown as TerminalRegistry & { selectAll: ReturnType<typeof vi.fn> }
     reg.selectAll = vi.fn(() => true)
