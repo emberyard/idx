@@ -503,6 +503,8 @@ export const size = {
   'checker': '16px', 'details-frame': '420px', 'details-cell': '280px', 'details-output': '320px',
   /** IDX-926: the right panel folded to its tab icons while its tab has nothing for this chat. */
   'panel-rail': '44px',
+  /** IDX-1259: the risk stripe on the left edge of an approval, question or form card, and the tallest a command well grows before it scrolls. */
+  'risk-stripe': '3px', 'code-well-max': '240px',
   panel: '540px', 'panel-min': '320px', 'rewind-panel': '480px', 'file-tree': '240px',
   /**
    * IDX-65 Browser panel: device W/H fields, the console drawer, the start page column, a tab title's cap. IDX-631: a tab never
