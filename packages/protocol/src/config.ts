@@ -14067,6 +14067,7 @@ export const PHONE_CHAT_V2 = {
     changesRow: 'Changes',
     pullRequestRow: 'Pull request',
     noPullRequest: 'None yet',
+    filesChanged: (n: number): string => `${n} file${n === 1 ? '' : 's'} changed`,
   },
 } as const;
 

@@ -58,7 +58,7 @@ export function useChatResult(conn: Connection, id: string, working: boolean, en
   return result;
 }
 
-export function ShipCard({ id, conn, working, compact, result: given }: { id: string; conn: Connection; working: boolean; /** A request waits below: one quiet line that opens the changes, never a card above the request. */ compact?: boolean; /** The chat already read the result: do not read it twice. */ result?: ChatResult | null }) {
+export function ShipCard({ id, conn, working, compact, result: given, noHead }: { id: string; conn: Connection; working: boolean; /** A request waits below: one quiet line that opens the changes, never a card above the request. */ compact?: boolean; /** The chat already read the result: do not read it twice. */ result?: ChatResult | null; /** The thread's work line already says what changed: show the files, not a second head. */ noHead?: boolean }) {
   const { c } = useTheme();
   const online = useApp((x) => x.conn === 'online');
   const own = useChatResult(conn, id, working, given === undefined);
@@ -86,11 +86,11 @@ export function ShipCard({ id, conn, working, compact, result: given }: { id: st
     <View style={st.card} testID="turn-end-card" accessibilityLabel={card?.head ?? C.tabLabel}>
       {card ? (
         <>
-          <View style={st.head}>
+          {noHead ? null : <View style={st.head}>
             <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID="ship-head">{card.head}</T>
             <T style={[TYPE.meta, TYPE.num, { color: c['ok-text'] }]} testID="ship-counts">+{card.add} <T style={[TYPE.meta, TYPE.num, { color: c['danger-text'] }]}>{`\u2212${card.del}`}</T></T>
             {card.large ? <T style={[TYPE.meta, st.large, { color: c['ink-3'] }]}>{C.card.large}</T> : null}
-          </View>
+          </View>}
           <View testID="result-files">
             {card.files.map((f) => (
               <View key={f.path} style={st.file}>

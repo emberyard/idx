@@ -14,7 +14,7 @@ import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
 import { ShipCard, useChatPr, useChatResult } from '../chat/ShipCard';
 import { SettingsSheet, type DetailsPage } from '../chat/SettingsSheet';
-import { useShotMenu } from '../shotFixture';
+import { useShotFocus, useShotMenu } from '../shotFixture';
 import { ToolCard } from '../chat/ToolCard';
 import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, sendStraightAway, useVoiceNote } from '../chat/voice';
@@ -24,11 +24,10 @@ import { loadChat, loadSafety } from '../net';
 import { sendHaptic } from '../haptic';
 import { back, go, upsertSession, useApp } from '../store';
 import { HIT, MOTION, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
-import { ConnectionLine, Screen, s, useKeyboardUp } from '../ui';
+import { ConnectionLine, Screen, s, statusWord, useKeyboardUp } from '../ui';
 import { BarIcon, Bubble, Button, ContextMenu, JumpButton, NavBar, Press, StepRow, T, TextButton, WorkLine } from '../kit';
 import { Prose, copyText } from './ChatParts';
 import { phoneOutbox } from '../outbox';
-import { ModeBars } from '../ModeMark';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -84,6 +83,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [sending, setSending] = useState(false);
   const [settings, setSettings] = useState<DetailsPage | null>(() => (useShotMenu.getState().modeSheet ? 'mode' : null));
   const [scrolled, setScrolled] = useState(false);
+  const shotFocus = useShotFocus((x) => x.focus);
   const [queued, setQueued] = useState<readonly string[]>(() => phoneOutbox.replay(id));
   const [refreshing, setRefreshing] = useState(false);
   const remember = (t: string) => { phoneOutbox.enqueue(id, t); setQueued(phoneOutbox.replay(id)); };
@@ -253,8 +253,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const listItems = useMemo(() => items.filter((item) => item.kind !== 'working' && !(item.kind === 'user' && item.queued)), [items]);
   // Only the newest answer carries the changes line of the last turn (the card below says it once); older turns keep their plain note.
   const lastAgentKey = useMemo(() => [...listItems].reverse().find((item) => item.kind === 'agent')?.key ?? null, [listItems]);
-  const hideChanged = result !== null && !working;
-  const renderItem = useCallback(({ item }: { item: ThreadItem }) => <ThreadRow item={item} hideChanged={hideChanged && item.key === lastAgentKey} />, [hideChanged, lastAgentKey]);
+  // The files card under the thread opens with its own head row unless the newest answer already says what changed in its work line.
+  const lastChanged = useMemo(() => { const last = listItems.find((item) => item.key === lastAgentKey); return last?.kind === 'agent' && last.pieces.some((p) => p.kind === 'note' && p.text.startsWith(CHANGED_WORD)); }, [listItems, lastAgentKey]);
+  const renderItem = useCallback(({ item }: { item: ThreadItem }) => <ThreadRow item={item} />, []);
   const summaryId = result?.summaryId && result.files.diff ? result.summaryId : null;
   const card = result ? phoneCard(result) : null;
   const changesLine = summaryId && card ? { text: `${card.head} \u00b7 +${card.add} \u2212${card.del}`, onPress: () => go({ name: 'changes', id, summaryId }) } : undefined;
@@ -267,17 +268,17 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <View>
-        <NavBar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, who].filter(Boolean).join(' \u00b7 ') || undefined} onBack={back} backLabel={A.back} scrolled={scrolled}
+        <NavBar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, who, session && session.status !== 'working' ? statusWord(session.status) : null].filter(Boolean).join(' \u00b7 ') || undefined} onBack={back} backLabel={A.back} scrolled={scrolled}
           right={<BarIcon name="info" label={C.detailsOpen} onPress={() => setSettings('root')} testID="chat-details" />} />
         <ConnectionLine />
       </View>
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
         <View style={[s.fill, { overflow: 'hidden' }]}>
-          <FlatList ref={list} style={s.fill} data={listItems} keyExtractor={(item) => item.key} renderItem={renderItem} extraData={lastAgentKey}
+          <FlatList ref={list} style={s.fill} data={listItems} keyExtractor={(item) => item.key} renderItem={renderItem}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['ink-2']} />}
-            ListFooterComponent={<View style={st.footer} onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.meta, { color: c['ink-3'] }]}>Queued</T><Bubble testID="queued-bubble-text"><Prose text={q} color={c['foreground-strong']} /></Bubble></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}{first ? null : <ShipCard id={id} conn={conn} working={!!working} result={result} />}{first ? <View style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : null}{first ? <ShipCard id={id} conn={conn} working={!!working} result={result} compact /> : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
-            contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
+            ListFooterComponent={<View style={st.footer} onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.meta, { color: c['ink-3'] }]}>Queued</T><Bubble testID="queued-bubble-text"><Prose text={q} color={c['foreground-strong']} /></Bubble></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}{first ? null : <ShipCard id={id} conn={conn} working={!!working} result={result} noHead={lastChanged} />}{first ? <View style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : null}{first ? <ShipCard id={id} conn={conn} working={!!working} result={result} compact /> : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
+            contentContainerStyle={[st.thread, { paddingBottom: SPACE.xl }]} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScrollBeginDrag={() => { dragged.current = true; }}
             onScroll={(e) => {
@@ -300,12 +301,12 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           <JumpButton visible={showJump} label={C.jumpLatest} bottom={SPACE.md} onPress={() => { stick.current = true; setShowJump(false); list.current?.scrollToEnd({ animated: true }); }} />
         </View>
         <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
-          <Composer value={text} onChangeText={setText} placeholder={A.messagePlaceholder}
+          <Composer autoFocus={shotFocus} value={text} onChangeText={setText} placeholder={A.messagePlaceholder}
             onSend={() => void send()} sendEnabled={sendEnabled} sendLabel={offline ? CN.offline : A.send}
             working={!!working} onStop={stop} optionsLabel={CN.options} onOptions={() => setSettings('root')}
             chips={[
-              { label: label.chip, a11y: `${C.model}: ${label.full}`, testID: 'chip-model', onPress: () => setSettings('model') },
-              { label: modeLabel, a11y: `${C.modeHeading}: ${modeLabel}`, testID: 'chip-mode', onPress: () => setSettings('mode'), ...(mode ? { trailing: <ModeBars mode={mode.id} color={c['ink-2']} /> } : {}) },
+              { label: who ? `${who} \u00b7 ${label.chip}` : label.chip, a11y: `${C.model}: ${who ? `${who} \u00b7 ` : ''}${label.full}`, testID: 'chip-model', onPress: () => setSettings('model') },
+              { label: modeLabel, a11y: `${C.modeHeading}: ${modeLabel}`, testID: 'chip-mode', onPress: () => setSettings('mode') },
             ]}
             micSlot={<VoiceMic v={voice} />}
             voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
@@ -322,10 +323,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
 }
 
 /** Same row, same look: React skips it unless the item itself changed. The item objects are cached by the thread builder, so identity is enough; a stream is compared by its text. */
-const sameRow = (a: { item: ThreadItem; hideChanged?: boolean | undefined }, b: { item: ThreadItem; hideChanged?: boolean | undefined }): boolean =>
-  a.hideChanged === b.hideChanged && (a.item === b.item || (a.item.kind === 'stream' && b.item.kind === 'stream' && a.item.key === b.item.key && a.item.text === b.item.text));
+const sameRow = (a: { item: ThreadItem }, b: { item: ThreadItem }): boolean =>
+  a.item === b.item || (a.item.kind === 'stream' && b.item.kind === 'stream' && a.item.key === b.item.key && a.item.text === b.item.text);
 
-const ThreadRow = memo(function ThreadRow({ item, hideChanged }: { item: ThreadItem; hideChanged?: boolean | undefined }) {
+const ThreadRow = memo(function ThreadRow({ item }: { item: ThreadItem }) {
   const { c } = useTheme();
   if (item.kind === 'user') {
     // Line comments sent from the Mac are one "Review comments (n)" bubble; the note put in front of a message after a revert is a muted line.
@@ -348,7 +349,7 @@ const ThreadRow = memo(function ThreadRow({ item, hideChanged }: { item: ThreadI
       { id: 'copy', title: C.copyAnswer, onPress: () => void copyText(answer) },
       { id: 'share', title: C.share, onPress: () => void Share.share({ message: answer }) },
     ] : []}>
-      <TurnBody pieces={item.pieces} hideChanged={!!hideChanged} />
+      <TurnBody pieces={item.pieces} />
     </ContextMenu>
   );
 }, sameRow);
@@ -360,28 +361,33 @@ const CHANGED_WORD = A.changedFiles(0).split(' ')[0]!;
  * One agent turn: the text as plain prose, and ONE quiet work line for every finished step ("Worked 1m \u00b7 3 steps"), at the place of the
  * first step. A failed step stays in the text where the reader will see it. The "Changed N files" note is its own quiet line.
  */
-function TurnBody({ pieces, hideChanged }: { pieces: readonly RowPiece[]; hideChanged: boolean }) {
+function TurnBody({ pieces }: { pieces: readonly RowPiece[] }) {
   const { c } = useTheme();
   const work = pieces.flatMap((p) => (p.kind === 'card' && p.card.state === 'done' ? [p.card] : p.kind === 'fold' ? p.cards : []));
   const workedNote = pieces.find((p) => p.kind === 'note' && p.text.startsWith(WORKED_WORD));
+  const changedNote = pieces.find((p) => p.kind === 'note' && p.text.startsWith(CHANGED_WORD));
+  const files = changedNote?.kind === 'note' ? Number(/\d+/.exec(changedNote.text)?.[0] ?? 0) : 0;
   const firstWork = pieces.findIndex((p) => (p.kind === 'card' && p.card.state === 'done') || p.kind === 'fold');
   const key = pieces[0]?.key ?? 'turn';
-  const workLine = work.length > 0 || workedNote ? (
-    <WorkLine key={`${key}:work`} testID="tool-fold" label={workedNote?.kind === 'note' ? workedNote.text : foldLabel(work, true)}>
+  // What the turn did is ONE quiet line: the work, then the files it changed ("Worked 1m \u00b7 3 steps \u00b7 2 files changed").
+  const head = workedNote?.kind === 'note' ? workedNote.text : work.length > 0 ? foldLabel(work, true) : null;
+  const label = head ? (files > 0 ? `${head} \u00b7 ${C.filesChanged(files)}` : head) : files > 0 && changedNote?.kind === 'note' ? changedNote.text : null;
+  const line = label ? (
+    <WorkLine key={`${key}:work`} testID="tool-fold" label={label}>
       {work.length > 0 ? work.map((card) => <ToolCard key={card.id} card={card} />) : undefined}
     </WorkLine>
   ) : null;
+  // The line sits at the first step; with no steps, at the end of the turn.
   return (
     <>
-      {firstWork < 0 && workLine ? workLine : null}
       {pieces.map((p, i) => {
         if (p.kind === 'prose') return <Prose key={p.key} text={p.text} />;
-        if (p.kind === 'card') return p.card.state === 'done' ? (i === firstWork ? workLine : null) : <ToolCard key={p.key} card={p.card} />;
-        if (p.kind === 'fold') return i === firstWork ? workLine : null;
-        if (p.text.startsWith(WORKED_WORD)) return null;
-        if (p.text.startsWith(CHANGED_WORD)) return hideChanged ? null : <WorkLine key={p.key} testID="changed-line" label={p.text} />;
+        if (p.kind === 'card') return p.card.state === 'done' ? (i === firstWork ? line : null) : <ToolCard key={p.key} card={p.card} />;
+        if (p.kind === 'fold') return i === firstWork ? line : null;
+        if (p.text.startsWith(WORKED_WORD) || p.text.startsWith(CHANGED_WORD)) return null;
         return <T key={p.key} style={[TYPE.secondary, { color: p.tone === 'error' ? c['danger-text'] : c['ink-2'] }]}>{p.text}</T>;
       })}
+      {firstWork < 0 ? line : null}
     </>
   );
 }

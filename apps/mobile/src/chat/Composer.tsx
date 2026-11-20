@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, Press, RoundButton, StopButton, T, Textarea } from '../kit';
-import { useShotFocus } from '../shotFixture';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 
 export interface ComposerChip { label: string; a11y: string; testID: string; ink?: string | undefined; trailing?: ReactNode; /** Opens its own picker; the box's options button opens the details. */ onPress?: (() => void) | undefined }
@@ -16,7 +15,7 @@ export interface ComposerChip { label: string; a11y: string; testID: string; ink
  * `voice` replaces the text and the bottom row while a note is being recorded or written down. `micSlot` stays mounted in every phase
  * (a held press must not lose its button), so it hides itself when it is not wanted.
  */
-export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, working, onStop, optionsLabel, onOptions, chips, micSlot, notice, voice }: {
+export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, working, onStop, optionsLabel, onOptions, chips, micSlot, notice, voice, autoFocus }: {
   value: string; onChangeText: (t: string) => void; placeholder: string;
   onSend: () => void; sendEnabled: boolean; sendLabel: string;
   working: boolean; onStop: () => void;
@@ -28,17 +27,18 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
   notice?: ReactNode;
   /** The recording or writing-it-down row. */
   voice?: ReactNode;
+  /** Opens with the keyboard up. */
+  autoFocus?: boolean | undefined;
 }) {
   const { c, name } = useTheme();
   const showStop = working && value.trim() === '';
   const hasText = value.trim() !== '';
-  const focus = useShotFocus((x) => x.focus);
   return (
     <View style={st.wrap} testID="composer-wrap">
       <View style={[st.box, name === 'light' ? st.lift : null, { backgroundColor: c.raised, borderColor: c.hairline, shadowColor: c.scrim }]} testID="composer-box">
         {notice ? <View style={st.notice}>{notice}</View> : null}
         {voice ? null : (
-          <Textarea value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={focus} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
+          <Textarea value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
             style={[st.input, { color: c['foreground-strong'], backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} />
         )}
         <View style={st.row}>

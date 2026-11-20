@@ -361,9 +361,9 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     }) } as unknown as Connection;
     await view(conn);
     await act(async () => { await Promise.resolve(); });
-    expect(screen.getByTestId('chip-model')).toHaveTextContent('Opus 4.5');
+    expect(screen.getByTestId('chip-model')).toHaveTextContent('Claude · Opus 4.5');
     await fireEvent.press(screen.getByTestId('chip-model'));
-    expect(screen.getByTestId('sheet-model')).toHaveTextContent('Opus 4.5');
+    expect(screen.getByTestId(`sheet-model-${id}`)).toHaveTextContent('Opus 4.5');
   });
 
   it('a long chat paints a window of rows, not every message', async () => {
