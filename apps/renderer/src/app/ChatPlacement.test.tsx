@@ -40,14 +40,14 @@ describe('new-chat placement (IDX-15)', () => {
 
   it('a quick chat uses the quick-chat copy, not its generated folder name', () => {
     renderWithIdx(<ChatView />, { state: { ...state('sandbox'), activeSessionByProject: {} } });
-    expect(screen.getByRole('heading', { name: 'What should we work on today?' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'What should we work on?' })).toBeInTheDocument();
     expect(screen.queryByText(/site/)).toBeNull();
   });
 
   it('no session yet is the same centred state', () => {
     renderWithIdx(<ChatView />, { state: { ...state('repo'), activeSessionByProject: {} } });
     expect(placement()).toBe('center');
-    expect(screen.getByRole('heading', { name: 'What should we work on in site?' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'What should we work on?' })).toBeInTheDocument();
   });
 
   it('a running chat docks the composer on the floor', () => {

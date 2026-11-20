@@ -23,14 +23,14 @@ import { isContextMenuKey } from '../lib/dom';
 import { Chip, type GlyphKind, type MenuEntry, Row, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { agentOfSession, CliMark, cliMarkLabel } from '../ui/CliMark';
-import { useItemShown } from './layout';
 import { rowDot } from './rowDot';
 import { usePreferredModel } from '../composer/modelPrefs';
 import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
-import { distinctPreview, modeBadge, previewLine, rowDetail } from './rowDetail';
+import { distinctPreview, modeBadge, modeHoverLabel, previewLine, rowDetail } from './rowDetail';
 import { Age, ChatMark, ModeBadge, STATE_WORD } from './marks';
+import { itemShown } from './layout';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
@@ -97,7 +97,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 887: the dot is one pure mapping (rowDot.ts): a chat that needs you never wears the grey idle dot.
   const failedStart = useFailedStarts((s) => s.bySession[session.id]);
   const limitTip = useLimitTip(session.profileId, session.model);
-  const glyph = rowDot({ status: session.status, attn, riskGlyph: attn.state === 'needs_you' && attn.reason === 'approve' && worst ? glyphOfRisk(worst) : null, unread, startFailed: failedStart !== undefined, limitTip, failedLabel: START_FAILURE.copy.sidebarState });
+  const glyph = rowDot({ status: session.status, attn, riskGlyph: attn.state === 'needs_you' && attn.reason === 'approve' && worst ? glyphOfRisk(worst) : null, unread, startFailed: failedStart !== undefined, limitTip, failedLabel: START_FAILURE.copy.sidebarState, lastError: session.lastError ?? null });
   // ticket 942: a working row's mark stands still once its work is not visibly going on (CLI not running, or quiet for a while).
   const quietMark = useQuietMark(session.id, glyph.kind === 'running' || glyph.kind === 'working');
   // ticket 502: whose turn it is (the same answer as the chat header).
@@ -111,7 +111,6 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const aboutChars = usePrefs((p) => resolveAboutChars(p.chatAboutChars));
   // ticket 617: row details (Settings ▸ General ▸ Sidebar).
   const showModel = usePrefs((p) => p.showRowModel !== false);
-  const showMode = useItemShown('modeBadge');
   const cliName = useIdx((s) => { const a = agentOfSession(session, s.profiles); return a ? cliMarkLabel(a, session, s.profiles, s.models) : ''; });
   const placement = aboutPlacement(session);
   const models = useIdx((s) => s.models);
@@ -153,6 +152,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const modelBit = !slim && showModel ? quietModelName(session.model, models) : null;
   const held = useHostSettings().data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
   const mode = slim ? null : modeBadge(session.permissionMode, inheritedMode, held);
+  const showMode = usePrefs((p) => itemShown(p, 'modeBadge'));
+  const modeWord = modeHoverLabel(session.permissionMode, mode);
   const activeTag = useSmartTag();
   // ticket 1159: the title has priority over the state word. Needs you (and Limit) always show their word; Working, Failed and Done drop theirs
   // (the icon stays, the word moves to the hover text) while the title would otherwise be cut.
@@ -163,8 +164,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const droppable = false; // ticket 1183: the state word is not drawn on a row (the glyph says it); nothing to drop
   // ticket 1183: the PR number and a quiet mode badge yield after the word: a title is never covered by chips (branch and PR are in the hover text and the chat header).
   const pr = usePr(session.id, { ask: false }).pr;
-  const hasChips = (pr !== null && pr !== undefined && pr.state === 'OPEN') || (mode !== null && !mode.danger && showMode);
-  const yieldLevel = useYieldLevel(rowBtn, droppable, hasChips, mode !== null && mode.danger && showMode, `${stateWord}|${titleKey(session, about)}|${pr?.number ?? 0}|${mode?.label ?? ''}`);
+  const hasChips = pr !== null && pr !== undefined && pr.state === 'OPEN';
+  const yieldLevel = useYieldLevel(rowBtn, droppable, hasChips, `${stateWord}|${titleKey(session, about)}|${pr?.number ?? 0}|${modeWord}`);
   if (renaming) {
     return (
       <div className="flex min-h-row-slim items-center px-1">
@@ -199,8 +200,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const chipText = [branch ? branch.branch : '', pr && pr.state === 'OPEN' ? `PR #${pr.number}` : ''].filter(Boolean).join(' \u00b7 ');
   // The short name is line 1 under the wide threshold and when the about line is off. The full first message stays in the hover.
   const fullAsk = session.titleFull && session.titleFull !== fullName ? session.titleFull : '';
-  const hoverText = [fullName, stateWord, limitTip ?? '', mode?.label ?? '', smartHover, cliName, modelBit ?? '', ...meta, chipText, stoppedHint, fullAsk].filter(Boolean).join(' \u00b7 ');
-  const shieldLeads = mode?.danger === true && showMode && (stopped || interrupted || glyph.kind === 'idle' || glyph.kind === 'done' || glyph.kind === 'unread');
+  const hoverText = [fullName, stateWord, limitTip ?? '', modeWord, smartHover, cliName, modelBit ?? '', ...meta, chipText, stoppedHint, fullAsk].filter(Boolean).join(' \u00b7 ');
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
@@ -216,9 +216,11 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         className={cn('group w-full', DROP_LINE)}
         title={withoutInnerCutMark(title)} titleFull={about && placement === 'title' ? undefined : session.titleFull}
         leading={
-          shieldLeads && mode ? <ModeBadge info={mode} /> : <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
+          <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} hollow={!stopped && !interrupted && glyph.hollow === true} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
         }
         meta={
+          <span className="inline-flex items-center gap-1.5">
+            {showMode && mode ? <ModeBadge info={mode} /> : null}
           <span className="hidden group-hover:grid group-focus-within:grid group-data-[menu-open]:grid">
             {/* Ticket 1183 (R3): at rest the title has the row. Age and secondary marks (CLI, pin, PR) appear on hover. One leading glyph only. */}
             <span data-row-trail className="col-start-1 row-start-1 flex shrink-0 items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
@@ -227,10 +229,9 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
               {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0" /> : null}
               {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
               {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
-              {mode && showMode && !shieldLeads ? <span data-row-chip={mode.danger ? undefined : ''} className="inline-flex"><ModeBadge info={mode} /></span> : null}
-              {!slim && yieldLevel < 2 && !(mode && showMode) ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
+              {!slim && yieldLevel < 2 ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
               {/* ticket 609: one place for the CLI mark on every row: in the trail. Only when no other chip is there. */}
-              {!(mode && showMode) && !(pr !== null && pr !== undefined && pr.state === 'OPEN') ? <CliMark session={session} /> : null}
+              {!(pr !== null && pr !== undefined && pr.state === 'OPEN') ? <CliMark session={session} /> : null}
               {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
             </span>
             {slim ? null : (
@@ -238,6 +239,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
                 <Age at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} {...(attn.state === 'needs_you' && attn.since !== null ? { what: 'Waiting since' } : {})} />
               </span>
             )}
+          </span>
           </span>
         }
         controlProps={{
@@ -281,18 +283,18 @@ const WORD_GAP = 8;
 const titleKey = (s: Session, about: string): string => `${s.title}|${about}|${s.pinned ? 1 : 0}`;
 
 /**
- * ticket 1183 (was ticket 1159, the state word alone): which row parts yield so the title is never covered. 0 = everything shows; 1 = the state word
- * (Working, Failed, Done) is gone; 2 = the PR number and a quiet mode badge are gone too. The lowest level wins at which the whole title fits, or at
- * least `LAYOUT.sidebarRowMinTitle` px of it stay readable (3 = the Bypass badge keeps its red shield and drops its word, below `sidebarRowMinTitleBypass`). Measured on the row, re-checked when it resizes. Without a layout (tests) it stays 0.
+ * Which row parts yield so the title is never covered. 0 = everything shows; 1 = the state word
+ * (Working, Failed, Done) is gone; 2 = the PR number is gone too. The lowest level wins at which the whole title fits, or at
+ * least `LAYOUT.sidebarRowMinTitle` px of it stay readable. Measured on the row, re-checked when it resizes. Without a layout (tests) it stays 0.
  */
-function useYieldLevel(row: RefObject<HTMLElement | null>, droppable: boolean, hasChips: boolean, hasDanger: boolean, key: string): 0 | 1 | 2 | 3 {
-  const [level, setLevel] = useState<0 | 1 | 2 | 3>(0);
+function useYieldLevel(row: RefObject<HTMLElement | null>, droppable: boolean, hasChips: boolean, key: string): 0 | 1 | 2 {
+  const [level, setLevel] = useState<0 | 1 | 2>(0);
   const widths = useRef({ word: 0, chips: 0 });
-  const now = useRef<0 | 1 | 2 | 3>(0);
+  const now = useRef<0 | 1 | 2>(0);
   now.current = level;
   useLayoutEffect(() => {
     const el = row.current;
-    if (!el || (!droppable && !hasChips && !hasDanger)) { setLevel(0); return; }
+    if (!el || (!droppable && !hasChips)) { setLevel(0); return; }
     const check = () => {
       const title = el.querySelector<HTMLElement>('[data-row-title]');
       if (!title || title.clientWidth === 0) return;
@@ -303,9 +305,7 @@ function useYieldLevel(row: RefObject<HTMLElement | null>, droppable: boolean, h
       const freed = (l: number): number => (l >= 1 && droppable ? widths.current.word : 0) + (l >= 2 && hasChips ? widths.current.chips : 0);
       const room = (l: number): number => title.clientWidth + freed(l) - freed(now.current);
       const need = Math.min(title.scrollWidth, LAYOUT.sidebarRowMinTitle);
-      const base: 0 | 1 | 2 = ([0, 1, 2] as const).find((l) => room(l) >= need) ?? 2;
-      // The Bypass badge is the last to give: below the bare minimum it keeps its red shield and drops its word.
-      const pick: 0 | 1 | 2 | 3 = base === 2 && room(2) < Math.min(title.scrollWidth, LAYOUT.sidebarRowMinTitleBypass) ? 3 : base;
+      const pick: 0 | 1 | 2 = ([0, 1, 2] as const).find((l) => room(l) >= need) ?? 2;
       setLevel(pick);
     };
     check();
@@ -315,6 +315,6 @@ function useYieldLevel(row: RefObject<HTMLElement | null>, droppable: boolean, h
     const t = el.querySelector('[data-row-title]');
     if (t) ro.observe(t);
     return () => ro.disconnect();
-  }, [row, droppable, hasChips, hasDanger, key]);
+  }, [row, droppable, hasChips, key]);
   return level;
 }

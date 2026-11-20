@@ -101,7 +101,7 @@ const Line = memo(function Line({ sessionId, input, stepsOpen }: { sessionId: st
   }
   return (
     <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="-mt-4 flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-muted-foreground">
-      <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' ? 'idle' : 'working'} label={s.label} title={s.label} />
+      <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' || s.kind === 'stopped' ? 'idle' : 'working'} label={s.label} title={s.label} />
       {/* ticket 1177 T9/T10: one string, parts joined with " · " in liveStatus.ts; the quiet part appears only after 30 s without output. */}
       <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={fullText}>{text}{age ? <span data-live-age>{` · ${age}`}</span> : null}</span>
       {s.note ? <span data-live-note className="min-w-0 truncate" title={s.note}>{`· ${s.note}`}</span> : null}
@@ -125,7 +125,7 @@ function itemsSig(items: readonly TimelineItem[]): string {
   return `${items.length}:${last ? `${last.kind}:${last.id}` : ''}:${live}:a${agents}`;
 }
 
-export function LiveStatusLine({ sessionId, items }: { sessionId: string; items: readonly TimelineItem[] }) {
+export function LiveStatusLine({ sessionId, items, slot = 'turn' }: { sessionId: string; items: readonly TimelineItem[]; /** `after` is the line under the error card. `turn` is the line under a live turn. */ slot?: 'turn' | 'after' }) {
   const sig = itemsSig(items);
   const held = useRef({ sig, items });
   if (held.current.sig !== sig) held.current = { sig, items };
@@ -156,5 +156,6 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
   const followed = followWorkDefault(useFollow(), workId, useFoldDefault('work'));
   const stepsOpen = liveWork !== undefined && liveWork.kind === 'work' && liveWork.entries.length > 0 && (remembered ?? followed);
   if (!s || s.kind === 'background' || s.kind === 'waiting-you') return null;
+  if (slot === 'after' ? s.kind !== 'stopped' : s.kind === 'stopped') return null;
   return <Line sessionId={sessionId} input={input} stepsOpen={stepsOpen} />;
 }

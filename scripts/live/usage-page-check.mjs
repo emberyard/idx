@@ -12,6 +12,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { USAGE_ABSENT } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-usagepage-'));
 mkdirSync(OUT, { recursive: true });
@@ -50,9 +51,9 @@ try {
     if (gem?.id) await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(gem.id)}: { accountId: ${JSON.stringify(gem.id)}, updatedAt: now, windows: [], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: true } } } })); })()`);
     const nameRe = new RegExp(gem?.label ?? 'Gemini', 'i');
     const card = await until('no-plan line', () => C.eval(`(() => { const bits = [...document.querySelectorAll('[data-testid="activity-no-plan"], [data-testid="activity-limit-card"]')].map((n) => n.innerText); return bits.find((t) => ${nameRe}.test(t)) ?? ''; })()`), 8000).catch(() => '');
-    check('a CLI with no plan window says No plan limit from this CLI and its name (#755 dropped the command), never check failed', /No plan limit from this CLI/.test(card) && nameRe.test(card) && !/check failed/i.test(card) && !/Could not check/.test(card), card || gem);
+    check('a CLI with no plan window says No plan limit from this agent and its name (#755 dropped the command), never check failed', card.includes(USAGE_ABSENT.notReported) && nameRe.test(card) && !/check failed/i.test(card) && !/Could not check/.test(card), card || gem);
     const bar = await until('no plan limit line', () => C.eval(`(() => { const t = document.querySelector('[data-testid=activity-no-plan]')?.innerText ?? document.querySelector('[data-testid=thin-usage-bar]')?.innerText ?? ''; return ${nameRe}.test(t) ? t : ''; })()`), 8000).catch(() => '');
-    check('the bottom bar says No plan limit from this CLI for that CLI and is not orange check failed', /No plan limit from this CLI/.test(bar) && nameRe.test(bar) && !/check failed/i.test(bar), bar);
+    check('the bottom bar says No plan limit from this agent for that CLI and is not orange check failed', bar.includes(USAGE_ABSENT.notReported) && nameRe.test(bar) && !/check failed/i.test(bar), bar);
     const claude = accounts.find((a) => a.kind === 'claude-default');
     if (claude) {
       await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(claude.id)}: { accountId: ${JSON.stringify(claude.id)}, updatedAt: now, windows: [{ id: 'seven_day', percent: 12, resetsAt: now + 3 * 86400000 }], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: true } } } })); })()`);

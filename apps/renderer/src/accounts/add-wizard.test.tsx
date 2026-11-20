@@ -27,7 +27,7 @@ describe('IDX-284 wizard data', () => {
     expect([...inChoices].sort()).toEqual(ACCOUNT_KINDS.filter((k) => ACCOUNT_KIND_INFO[k].addable).sort());
   });
   it('the six choices are the ones the design names', () => {
-    expect(ACCOUNT_WIZARD.choices.map((c) => c.title)).toEqual(['Claude subscription', 'Claude API key', 'Gemini API key', 'Gemini Google sign-in', 'Cloud or enterprise', 'Antigravity (terminal only)']);
+    expect(ACCOUNT_WIZARD.choices.map((c) => c.title)).toEqual(['Claude subscription', 'Claude API key', 'Gemini API key', 'Gemini Google sign-in', 'Cloud or enterprise', 'Antigravity']);
   });
   it('browser sign-ins are exactly the ones that run the CLI login; keys never open a browser', () => {
     for (const c of ACCOUNT_WIZARD.choices) {

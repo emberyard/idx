@@ -23,6 +23,7 @@ exports[`toCss > is stable 1`] = `
   --idx-border: oklch(0.87 0.012 85);
   --idx-input: oklch(0.82 0.013 85);
   --idx-field-border: oklch(0.62 0.012 85);
+  --idx-field-border-hover: oklch(0.46 0.012 85);
   --idx-ring: oklch(0.55 0.075 240);
   --idx-selection: oklch(0.62 0.07 240 / 0.24);
   --idx-error: oklch(0.56 0.19 24);
@@ -174,6 +175,7 @@ exports[`toCss > is stable 1`] = `
   --idx-border: oklch(0.95 0.01 85 / 0.12);
   --idx-input: oklch(0.95 0.01 85 / 0.16);
   --idx-field-border: oklch(0.95 0.01 85 / 0.46);
+  --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
   --idx-ring: oklch(0.72 0.07 240);
   --idx-selection: oklch(0.62 0.07 240 / 0.38);
   --idx-error: oklch(0.56 0.19 24);
@@ -326,6 +328,7 @@ exports[`toCss > is stable 1`] = `
     --idx-border: oklch(0.95 0.01 85 / 0.12);
     --idx-input: oklch(0.95 0.01 85 / 0.16);
     --idx-field-border: oklch(0.95 0.01 85 / 0.46);
+    --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
     --idx-ring: oklch(0.72 0.07 240);
     --idx-selection: oklch(0.62 0.07 240 / 0.38);
     --idx-error: oklch(0.56 0.19 24);
@@ -594,13 +597,14 @@ exports[`toCss > is stable 1`] = `
   --idx-size-dialog: 480px;
   --idx-size-dialog-wide: 720px;
   --idx-size-menu-max: 360px;
-  --idx-size-toast: 320px;
+  --idx-size-toast: 400px;
   --idx-size-tooltip-max: 280px;
   --idx-size-settings-column: 760px;
   --idx-size-settings-dialog: 1030px;
   --idx-size-settings-dialog-h: 805px;
   --idx-size-settings-nav: 213px;
-  --idx-size-model-menu: 280px;
+  --idx-size-model-menu: 200px;
+  --idx-size-model-menu-max: 320px;
   --idx-size-swatch: 120px;
   --idx-size-swatch-h: 72px;
   --idx-size-tray: 380px;
@@ -708,6 +712,7 @@ exports[`toCss > is stable 1`] = `
   --idx-border: oklch(0.27 0.02 85 / 0.1);
   --idx-input: oklch(0.82 0.013 85);
   --idx-field-border: oklch(0.62 0.012 85);
+  --idx-field-border-hover: oklch(0.46 0.012 85);
   --idx-ring: oklch(0.55 0.075 240);
   --idx-selection: oklch(0.62 0.07 240 / 0.24);
   --idx-error: oklch(0.56 0.19 24);
@@ -860,6 +865,7 @@ exports[`toCss > is stable 1`] = `
   --idx-border: oklch(0.95 0.01 85 / 0.12);
   --idx-input: oklch(0.95 0.01 85 / 0.16);
   --idx-field-border: oklch(0.95 0.01 85 / 0.46);
+  --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
   --idx-ring: oklch(0.72 0.07 240);
   --idx-selection: oklch(0.62 0.07 240 / 0.38);
   --idx-error: oklch(0.56 0.19 24);
@@ -1012,6 +1018,7 @@ exports[`toCss > is stable 1`] = `
     --idx-border: oklch(0.95 0.01 85 / 0.12);
     --idx-input: oklch(0.95 0.01 85 / 0.16);
     --idx-field-border: oklch(0.95 0.01 85 / 0.46);
+    --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
     --idx-ring: oklch(0.72 0.07 240);
     --idx-selection: oklch(0.62 0.07 240 / 0.38);
     --idx-error: oklch(0.56 0.19 24);
@@ -1165,6 +1172,7 @@ exports[`toCss > is stable 1`] = `
   --idx-border: oklch(0.95 0.01 85 / 0.12);
   --idx-input: oklch(0.95 0.01 85 / 0.16);
   --idx-field-border: oklch(0.95 0.01 85 / 0.46);
+  --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
   --idx-ring: oklch(0.72 0.07 240);
   --idx-selection: oklch(0.62 0.07 240 / 0.38);
   --idx-error: oklch(0.56 0.19 24);
@@ -1322,6 +1330,7 @@ exports[`toCss > is stable 1`] = `
   --color-border: var(--idx-border);
   --color-input: var(--idx-input);
   --color-field-border: var(--idx-field-border);
+  --color-field-border-hover: var(--idx-field-border-hover);
   --color-ring: var(--idx-ring);
   --color-selection: var(--idx-selection);
   --color-error: var(--idx-error);
@@ -1535,6 +1544,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-settings-dialog-h: var(--idx-size-settings-dialog-h);
   --spacing-settings-nav: var(--idx-size-settings-nav);
   --spacing-model-menu: var(--idx-size-model-menu);
+  --spacing-model-menu-max: var(--idx-size-model-menu-max);
   --spacing-swatch: var(--idx-size-swatch);
   --spacing-swatch-h: var(--idx-size-swatch-h);
   --spacing-tray: var(--idx-size-tray);
