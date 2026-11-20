@@ -309,9 +309,8 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     const { conn, calls } = fakeConn();
     useApp.setState({ conn: 'offline' });
     await view(conn);
-    // IDX-1247: an empty box shows the mic in Send's place; Send appears with the first character.
-    await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
     expect(screen.getByTestId('send').props.accessibilityLabel).toBe(PHONE_NATIVE.chat.offline);
+    await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
     await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
     expect(calls.filter(([k]) => k === 'session.send')).toHaveLength(0);
     expect(screen.getByTestId('offline-reason')).toHaveTextContent(PHONE_NATIVE.chat.queued(1));
