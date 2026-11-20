@@ -94,6 +94,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const dragged = useRef(false);
   const flushing = useRef(false);
   const list = useRef<FlatList<ThreadItem>>(null);
+  // One pending follow at a time (a frame after the last layout), cleared on the next follow and on unmount.
+  const followFrame = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
+  useEffect(() => { dragged.current = false; stick.current = true; }, [id]);
+  useEffect(() => () => { if (followFrame.current !== null) cancelAnimationFrame(followFrame.current); }, []);
 
   useEffect(() => {
     if (!online) return;
@@ -132,8 +136,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const followIfStuck = useCallback(() => {
     if (stick.current) {
       list.current?.scrollToEnd({ animated: false });
-      // The decision rows measure their width after the first paint and grow the footer; follow that growth too.
-      for (const ms of [60, 220, 600]) setTimeout(() => { if (stick.current) list.current?.scrollToEnd({ animated: false }); }, ms);
+      // The decision rows measure their width after the first paint and grow the footer. Every growth fires this again;
+      // one more scroll a frame after the last layout lands on the true end.
+      if (followFrame.current !== null) cancelAnimationFrame(followFrame.current);
+      followFrame.current = requestAnimationFrame(() => { followFrame.current = null; if (stick.current) list.current?.scrollToEnd({ animated: false }); });
     } else setShowJump(true);
   }, []);
 

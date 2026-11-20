@@ -8,6 +8,8 @@ let id = process.argv[2] ?? 'inbox';
 let n = 1;
 const port = Number(process.env.EXPO_PUBLIC_SHOT_PORT ?? 8765);
 let acked = null;
+// Text the app measured as cut on the current scene (reported by the shots build; see src/truncation.ts).
+let truncated = [];
 createServer((req, res) => {
   const u = new URL(req.url ?? '/', 'http://x');
   if (u.pathname === '/scene' && req.method === 'POST') {
@@ -17,6 +19,7 @@ createServer((req, res) => {
       try { id = JSON.parse(Buffer.concat(chunks).toString() || '{}').id || id; } catch { /* keep the current scene */ }
       n += 1;
       acked = null;
+      truncated = [];
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ id, n }));
     });
@@ -24,6 +27,7 @@ createServer((req, res) => {
   }
   if (u.pathname === '/scene') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ id, n })); return; }
   if (u.pathname === '/ack') { acked = u.searchParams.get('id'); res.end('ok'); return; }
-  if (u.pathname === '/status') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ id, n, acked })); return; }
+  if (u.pathname === '/truncated') { const text = u.searchParams.get('text') ?? ''; if (text && !truncated.includes(text)) truncated.push(text); res.end('ok'); return; }
+  if (u.pathname === '/status') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ id, n, acked, truncated })); return; }
   res.statusCode = 404; res.end();
 }).listen(port, '127.0.0.1', () => console.log(`scene ${id} on 127.0.0.1:${port}`));

@@ -394,6 +394,7 @@ export const REVIEW = {
       rerunFailed: 'Re-run failed checks',
       /** Actions that do not fit the row, full words, never a cut label. */
       moreActions: 'More',
+      moreActionsHint: 'Opens the other actions',
       undoTheUndo: SNAPSHOTS.copy.undo,
       undoWorking: SNAPSHOTS.copy.working,
       moreFiles: 'more files',

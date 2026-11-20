@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { PixelRatio, StyleSheet, View } from 'react-native';
 import { planActions } from '@idx/phone-core';
 import { REVIEW } from '@idx/protocol/config-review';
-import { SPACE } from '../theme';
+import { MAX_SCALE, SPACE } from '../theme';
 import { Button, type ButtonVariant } from './Button';
 import { ContextMenu } from './ContextMenu';
 
@@ -23,7 +23,7 @@ export interface RowAction {
  */
 export function ActionRow({ actions, testID }: { actions: readonly RowAction[]; testID: string }) {
   const [width, setWidth] = useState(0);
-  const plan = planActions(actions.map((a) => ({ id: a.id, label: a.label, ...(a.primary ? { primary: true } : {}) })), width || 375);
+  const plan = planActions(actions.map((a) => ({ id: a.id, label: a.label, ...(a.primary ? { primary: true } : {}) })), width || 375, Math.min(PixelRatio.getFontScale(), MAX_SCALE));
   const byId = new Map(actions.map((a) => [a.id, a]));
   const menu = plan.menu.map((id) => byId.get(id)!).filter(Boolean);
   return (
@@ -40,8 +40,8 @@ export function ActionRow({ actions, testID }: { actions: readonly RowAction[]; 
         </View>
       ))}
       {menu.length > 0 ? (
-        <ContextMenu testID={`${testID}-menu`} triggerTestID={`${testID}-more`} items={menu.map((a) => ({ id: a.id, title: a.label, onPress: a.onPress }))} style={st.full}>
-          <Button size="big" variant="secondary" label={REVIEW.copy.card.moreActions} testID={`${testID}-more-label`} onPress={() => undefined} style={st.full} />
+        <ContextMenu testID={`${testID}-menu`} triggerTestID={`${testID}-more`} items={menu.map((a) => ({ id: a.id, title: a.label, onPress: a.onPress }))} style={st.full} opensOn="tap">
+          {(open) => <Button size="big" variant="secondary" label={REVIEW.copy.card.moreActions} accessibilityHint={REVIEW.copy.card.moreActionsHint} testID={`${testID}-more-label`} onPress={open} style={st.full} />}
         </ContextMenu>
       ) : null}
     </View>

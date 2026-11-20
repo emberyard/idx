@@ -10,10 +10,12 @@
 // The scene server is scripts/maestro/scene-server.mjs. Appearance is `xcrun simctl ui <udid> appearance`.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { inflateSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const { isSolidFrame, pngLumaStd, truncatedTexts } = createRequire(import.meta.url)('./frameGuard.cjs');
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = resolve(process.argv[2] ?? join(tmpdir(), `idx-mobile-shots-${Date.now()}`));
@@ -84,69 +86,6 @@ const run = (cmd, argv) => {
 const shotPort = process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Luma standard deviation of a PNG. A solid or near-uniform frame (a missed paint) is under 5. */
-function pngLumaStd(buf) {
-  let off = 8;
-  let width = 0;
-  let height = 0;
-  let colorType = 6;
-  const idat = [];
-  while (off + 8 <= buf.length) {
-    const len = buf.readUInt32BE(off); off += 4;
-    const type = buf.toString('ascii', off, off + 4); off += 4;
-    const data = buf.subarray(off, off + len); off += len + 4;
-    if (type === 'IHDR') { width = data.readUInt32BE(0); height = data.readUInt32BE(4); colorType = data[9]; }
-    else if (type === 'IDAT') idat.push(data);
-    else if (type === 'IEND') break;
-  }
-  const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 0 ? 1 : 4;
-  const raw = inflateSync(Buffer.concat(idat));
-  const stride = width * channels;
-  let n = 0;
-  let mean = 0;
-  let m2 = 0;
-  const y0 = Math.floor(height * 0.2);
-  const y1 = Math.floor(height * 0.85);
-  for (let y = y0; y < y1; y += 3) {
-    let i = (stride + 1) * y;
-    const filter = raw[i]; i += 1;
-    if (filter !== 0) { n += 1; const d = 40; mean += d; m2 += d * d; continue; }
-    for (let x = 0; x < width; x += 6) {
-      const p = i + x * channels;
-      const luma = channels === 1 ? raw[p] : 0.2126 * raw[p] + 0.7152 * raw[p + 1] + 0.0722 * raw[p + 2];
-      n += 1;
-      const d = luma - mean;
-      mean += d / n;
-      m2 += d * (luma - mean);
-    }
-  }
-  return Math.sqrt(m2 / Math.max(1, n));
-}
-
-/** Button labels from Maestro's accessibility tree. A cut label ("Rev…", "Send failu…") fails the shot. */
-function buttonLabels(udid) {
-  if (!existsSync(maestro)) return [];
-  const attempts = [
-    [maestro, '--device', udid, 'hierarchy'],
-    [maestro, 'hierarchy'],
-  ];
-  let text = '';
-  for (const argv of attempts) {
-    const r = spawnSync(argv[0], argv.slice(1), { encoding: 'utf8' });
-    if (r.status === 0 && r.stdout) { text = r.stdout; break; }
-  }
-  if (!text) return [];
-  const labels = [];
-  for (const m of text.matchAll(/<(?:[^>]*Button|[^>]*button)[^>]*>/g)) {
-    const tag = m[0];
-    for (const key of ['accessibilityText', 'label', 'text', 'value', 'name']) {
-      const hit = new RegExp(`${key}="([^"]*)"`).exec(tag);
-      if (hit) labels.push(hit[1]);
-    }
-  }
-  return labels;
-}
-
 const made = [];
 const failures = [];
 let server;
@@ -194,10 +133,14 @@ try {
           if (!settled) { why = `no settle ack for ${scene}`; spawnSync('xcrun', ['simctl', 'terminate', udid, bundleId]); run('xcrun', ['simctl', 'launch', udid, bundleId]); continue; }
           await sleep(500);
           run('xcrun', ['simctl', 'io', udid, 'screenshot', file]);
-          const std = pngLumaStd(readFileSync(file));
-          if (std < 5) { why = `solid frame std=${std.toFixed(2)}`; await sleep(700); continue; }
-          const cut = buttonLabels(udid).filter((label) => /…|\.{3}/.test(label));
-          if (cut.length) { why = `button label cut: ${cut.join(', ')}`; continue; }
+          let std;
+          try { std = pngLumaStd(readFileSync(file)); } catch (e) { why = `picture unreadable: ${e.message}`; continue; }
+          if (isSolidFrame(readFileSync(file))) { why = `solid frame std=${std.toFixed(2)}`; await sleep(700); continue; }
+          // Cut text is read from layout (the app measured each Text against its lines), never from the accessibility text, which keeps the full string.
+          const status = await fetch(`http://127.0.0.1:${shotPort}/status`).then((r) => r.json()).catch(() => null);
+          if (!status) { why = 'scene server did not answer for the layout check'; continue; }
+          const cut = truncatedTexts(status);
+          if (cut.length) { why = `text cut on screen: ${cut.join(' | ')}`; continue; }
           ok = true;
         }
         if (!ok) { failures.push(`${file}: ${why}`); log(`FAIL ${file}: ${why}`); }
@@ -213,6 +156,7 @@ try {
   }
 }
 if (failures.length) {
+  writeFileSync(join(outDir, 'FAILED.md'), `Scenes that failed a check:\n${failures.map((f) => `- ${f}`).join('\n')}\n`);
   console.error(failures.join('\n'));
   process.exit(1);
 }

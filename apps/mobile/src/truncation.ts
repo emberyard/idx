@@ -1,0 +1,35 @@
+/**
+ * Cut text is a layout fact. The accessibility text keeps the whole string, so it can never show a cut; the line boxes can.
+ * `cutText` compares what the layout drew with what the Text was given.
+ */
+export interface LineBox { text: string; height: number }
+
+export interface Measure {
+  /** The string the Text was given. */
+  source: string;
+  /** The caller's `numberOfLines`, when it set one. */
+  numberOfLines?: number | undefined;
+  /** The lines the layout produced, from `onTextLayout`. */
+  lines: readonly LineBox[];
+  /** The height of the Text box, from `onLayout`; the lines must fit in it. */
+  boxHeight?: number | undefined;
+}
+
+const squash = (s: string): string => s.replace(/\s+/g, '');
+
+/** True when the layout drew less than the whole string. Three independent signals, any one is enough. */
+export function cutText(m: Measure): boolean {
+  if (m.lines.length === 0 || !m.source.trim()) return false;
+  if (m.numberOfLines !== undefined && m.numberOfLines > 0 && m.lines.length > m.numberOfLines) return true;
+  if (squash(m.lines.map((l) => l.text).join('')).length < squash(m.source).length) return true;
+  const drawn = m.lines.reduce((sum, l) => sum + l.height, 0);
+  return m.boxHeight !== undefined && drawn - m.boxHeight > 1;
+}
+
+/** The shots build only. The scene server lists the cut strings so `shots.mjs` can fail the picture. */
+export const reportsCutText = (): boolean => process.env.EXPO_PUBLIC_PHONE_SHOTS === '1';
+
+export function reportCut(source: string): void {
+  const port = process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765';
+  void fetch(`http://127.0.0.1:${port}/truncated?text=${encodeURIComponent(source.slice(0, 80))}`).catch(() => undefined);
+}

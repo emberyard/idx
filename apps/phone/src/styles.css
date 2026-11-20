@@ -699,11 +699,11 @@ b, strong, .rich strong { font-weight: 600; }
 .ship-text { min-width: 0; overflow-wrap: anywhere; }
 .ship-fix, .ship-mac { margin: 0; }
 .ship-fix { font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
-/* Review on the left, the primary action on the right and last, both full size, at the bottom of the card where a thumb rests. */
+/* The other actions first, wrapping; the primary action last, on its own full-width line at the bottom of the card where a thumb rests. */
 .ship-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: calc(var(--s) * 3); }
 .ship-actions:empty { display: none; }
 .ship-actions .btn { flex: 1 1 auto; min-width: min(100%, max-content); max-width: 100%; min-height: var(--idx-ios-button); height: auto; white-space: normal; text-align: center; }
-.ship-actions .btn-primary { order: -1; flex: 1 1 100%; }
+.ship-actions .btn-primary { order: 1; flex: 1 1 100%; }
 .check-glyph { flex: none; width: calc(var(--s) * 4); height: calc(var(--s) * 4); }
 [data-glyph='pass'] > .check-glyph, .check-glyph[data-glyph='pass'] { color: var(--idx-ok-text); }
 .check-glyph[data-glyph='fail'] { color: var(--idx-danger-text); }
