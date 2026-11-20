@@ -216,6 +216,34 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.87', date: '2026-11-20',
+    headlines: [
+      'A failed chat says Failed. A chat you stopped says Stopped.',
+      'One word for each idea: Inbox, chat, Archive, and Run without asking.',
+    ],
+    new: [
+      'A chat stopped by a busy service says Stopped, and status colours come from one table.',
+      'Antigravity can open in the chat view, from a switch in Settings that starts off.',
+      'Settings ▸ Accounts has "Use Antigravity in the chat view" for each Antigravity account. Off, Antigravity opens in the terminal as before. On, chats open here like the other CLIs. Google says this is not supported on personal accounts, so turning it on puts your Google account at risk.',
+      'New chat follows where you are: inside a project it opens that project\'s chat, with an In chip to switch to No project. From the Inbox it starts with no project.',
+      'The phone starts a chat without a project only when your Mac supports it, and otherwise says to update the Mac.',
+      'A new chat now starts with exactly the CLI, mode and model shown in the message box.',
+    ],
+    fixed: [
+      'A failed chat no longer spins as if it were still working.',
+      'The error card offers one next step. Extra actions sit under Details.',
+      'Choosing where a new chat goes (a project or No project) no longer switches the CLI, mode or model you already picked.',
+      'Moving a new chat to No project takes what you typed with it, and an older unsent message no longer comes back and gets sent instead.',
+      'When the model shows Default model, the chat now starts on the CLI\'s default, not on the model that CLI used last time.',
+    ],
+    behind: [
+      'Bypass is now called Run without asking everywhere you read it. Park and Put away are now Archive, and session, thread, turn and CLI no longer appear in the words you read.',
+      'A new word list (docs/UX-WRITING.md) and a test that fails when an old word comes back.',
+      'Every control now comes from the shared kit, and a check fails when a new one is drawn by hand.',
+      'An overloaded or network stop is no longer painted as a failure. Risk stays on the approval chip, and Hold to allow shows how long to hold.',
+    ],
+  },
+  {
     version: '0.1.86', date: '2026-11-20',
     headlines: [
       'The iPhone app compiles again for TestFlight.',
