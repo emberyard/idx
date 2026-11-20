@@ -125,8 +125,8 @@ export function SettingsShell() {
       <div aria-hidden data-settings-titlebar className="app-drag h-topbar w-full shrink-0" />
       <div data-settings-dialog data-settings-pane="full" className="flex min-h-0 w-full flex-1 overflow-hidden rounded-none bg-background text-foreground">
         {topNav ? null : (
-          <div className="w-settings-nav shrink-0 overflow-y-auto border-e border-border">
-            <SettingsNav plain />
+          <div data-settings-nav-slot className="w-settings-nav shrink-0 overflow-y-auto">
+            <SettingsNav />
           </div>
         )}
         <SettingsView inDialog />

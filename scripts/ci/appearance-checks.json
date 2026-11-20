@@ -22,6 +22,7 @@
     "apps/renderer/src/keys/tooltipKeys.test.ts",
     "apps/renderer/src/glossary.test.ts",
     "apps/renderer/src/ui/Loader.test.tsx",
+    "apps/phone/src/narrowLayout.appearance.test.ts",
     "apps/phone/src/surface.test.ts",
     "apps/phone/src/header.test.tsx",
     "apps/phone/src/motion.test.tsx",
