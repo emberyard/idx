@@ -197,7 +197,7 @@ try {
   const chips = await M.eval(`[...document.querySelectorAll('[data-detail-chip]')].map((c) => ({ id: c.getAttribute('data-detail-chip'), text: c.innerText.replace(/\\s+/g, ' ').trim() }))`);
   // ticket 755: the finished run stays a chip. The running job is listed once, on the Background work row, and its progress line stays there.
   const bgOpen = await openBg();
-  const job = await M.eval(`(() => { const r = document.querySelector('[data-bg-job="ag2"]'); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), title: r.querySelector('[data-bg-name]')?.title ?? '', line: r.querySelector('[data-bg-line]')?.innerText ?? '' } : null; })()`);
+  const job = await M.eval(`(() => { const r = document.querySelector('[data-bg-job="ag2"]'); const n = r?.querySelector('[data-bg-name]'); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), title: n?.getAttribute('title') || n?.getAttribute('aria-description') || '', line: r.querySelector('[data-bg-line]')?.innerText ?? '' } : null; })()`);
   const chipFacts = (t) => /Explore/.test(t) && /Done/.test(t) && /14 steps/.test(t) && /Callers of syncInvoices/.test(t);
   check('1 the thread holds one calm chip per finished sub-agent (name, status, steps, one-line result); a running job is the Background work row, not a second chip (ticket 755)', chips.length === 1 && chipFacts(chips[0].text) && bgOpen && job && /Review retry and backoff tests/.test(job.text) && /Running/.test(job.text) && /Reading sync\.test\.ts/.test(`${job.line} ${job.text}`), { chips, job });
   check('1 the row carries no token count; it is in the tooltip', !chips.some((c) => /tokens/.test(c.text)) && !!job && !/tokens/.test(job.text) && /21\.3k tokens/.test(job.title), { chips, job });

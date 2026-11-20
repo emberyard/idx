@@ -16,6 +16,7 @@ it('shows on focus immediately, on hover after a delay, and describes the trigge
   expect(tip).toHaveTextContent('Settings⌘,');
   expect(tip.className).toMatch(/\brounded-md\b/);
   expect(tip.className).toMatch(/\btype-caption\b/);
+  expect(tip.querySelector('span')).toHaveClass('whitespace-pre-line');
   await user.unhover(btn);
   expect(screen.queryByRole('tooltip')).toBeNull();
   act(() => btn.focus());

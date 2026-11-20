@@ -3,7 +3,7 @@ import { STATUS_RULE, statusIdForSession } from '@idx/tokens';
 import { useChatLimit } from '../accounts/limit';
 import { cn } from '../lib/cn';
 import { useIdxOr } from '../store/context';
-import { StatusGlyph, type GlyphKind } from '../ui/StatusGlyph';
+import { StatusGlyph, Tooltip, type GlyphKind } from '../ui';
 
 /**
  * ticket 1183 (R2-02): the header pill says a state only when the chat needs you: Needs you, Failed, or Limit (its account has reached a plan limit and
@@ -50,10 +50,11 @@ export function ChatStatusPill({ sessionId, className }: { sessionId: string | n
   const word = id ? STATUS_RULE[id].label : CHAT_PILL.label[state];
   const tone = id ? STATUS_RULE[id].className : TONE[state];
   const glyph = retryable ? 'idle' as const : PILL_GLYPH[state];
-  return (
-    <span data-testid="chat-status-pill" data-state={retryable ? 'stopped' : state} {...(state === 'limit' && limitTip ? { title: limitTip } : {})} data-glyph-kind={glyph} className={cn('inline-flex h-pill shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-caption font-medium', tone, className)}>
+  const pill = (
+    <span data-testid="chat-status-pill" data-state={retryable ? 'stopped' : state} aria-description={state === 'limit' && limitTip ? limitTip : undefined} data-glyph-kind={glyph} className={cn('inline-flex h-pill shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-caption font-medium', tone, className)}>
       <span aria-hidden className="inline-flex"><StatusGlyph kind={glyph} hollow={retryable} label={word} /></span>
       {word}
     </span>
   );
+  return state === 'limit' && limitTip ? <Tooltip label={limitTip} className="shrink-0">{pill}</Tooltip> : pill;
 }

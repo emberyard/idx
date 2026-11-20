@@ -45,7 +45,7 @@ describe('ticket 689: a message waiting behind a long step says what it waits fo
     expect(queuedRow).not.toBeNull();
     expect(steps!.compareDocumentPosition(queuedRow!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(stateLine()).toBe('Queued');
-    expect(document.querySelector('[data-queued-state]')?.getAttribute('title')).toContain('Install local Kokoro TTS');
+    expect(document.querySelector('[data-queued-state]')?.getAttribute('aria-description')).toContain('Install local Kokoro TTS'); // the kit tooltip shows it on hover (no browser title)
     expect(stateLine()).not.toContain('Install local Kokoro');
     expect(stateLine()).not.toBe(sendingCopyFor('claude').state.sent);
   });
