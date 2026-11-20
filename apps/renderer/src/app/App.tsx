@@ -285,6 +285,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
             <RightPanel views={{
               files: <FilesView projectId={projectId} />,
               browser: <LazySlot label="Loading browser"><LazyBrowserView projectId={projectId} /></LazySlot>,
+              reports: <LazySlot label="Loading reports"><LazyBrowserView projectId={projectId} kind="reports" /></LazySlot>,
               diff: <LazySlot label="Loading changes"><LazyDiffView projectId={projectId} /></LazySlot>,
               terminal: <LazySlot label="Loading terminal"><LazyTerminalPanel projectId={projectId} /></LazySlot>,
               details: <DetailsView projectId={projectId} />,

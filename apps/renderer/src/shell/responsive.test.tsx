@@ -120,28 +120,29 @@ describe('composer: pickers go icon-only on a compact slab', () => {
   });
 });
 
-describe('right panel: tab labels collapse to icons on a narrow panel', () => {
-  const views = { files: <div>files</div>, browser: <div>browser</div>, diff: <div>diff</div>, terminal: <div>terminal</div>, details: <div>details</div> };
-  const state = { ...ready, rightPanel: { open: true, tab: 'files' as const } };
-  it(`below ${LAYOUT.panelTabLabelsMinWidth}px: every tab is an icon named by aria-label and title (one fixed slot each, never a mix)`, () => {
-    renderWithIdx(<RightPanel views={views} />, { state });
-    ro.resizeAll(LAYOUT.panelTabLabelsMinWidth - 1);
-    const tabs = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Files', 'Browser', 'Changes', 'Terminal', 'Details']);
-    for (const t of tabs) { expect(t).toHaveTextContent(''); expect(t).toHaveAttribute('title'); }
-  });
-  it('picking another tab never changes which tabs show a label', async () => {
+describe('right panel: a narrow panel keeps words, never bare icons (ticket 1247)', () => {
+  const views = { files: <div>files</div>, browser: <div>browser</div>, diff: <div>diff</div>, terminal: <div>terminal</div>, details: <div>details</div>, reports: <div>reports</div> };
+  const state = { ...ready, rightPanel: { open: true, tab: 'terminal' as const } };
+  it(`below ${LAYOUT.panelTabLabelsMinWidth}px: Changes, Files, Browser and the tab in front stay, the rest go under More`, async () => {
     const { user } = renderWithIdx(<RightPanel views={views} />, { state });
     ro.resizeAll(LAYOUT.panelTabLabelsMinWidth - 1);
-    await user.click(screen.getByRole('tab', { name: 'Terminal' }));
     const tabs = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['', '', '', '', '']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Changes', 'Files', 'Browser', 'Terminal']);
+    for (const t of tabs) expect(t).not.toHaveAttribute('aria-label');
+    await user.click(screen.getByRole('button', { name: /More/ }));
+    expect(await screen.findByRole('menuitem', { name: 'Reports' })).toBeInTheDocument();
   });
-  it('roomy panel: text labels', () => {
+  it(`below ${LAYOUT.panelActiveLabelMinWidth}px: only the tab in front, named; every other tab under More`, () => {
+    renderWithIdx(<RightPanel views={views} />, { state });
+    ro.resizeAll(LAYOUT.panelActiveLabelMinWidth - 1);
+    const tabs = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual(['Terminal']);
+  });
+  it('roomy panel: every tab, as a word', () => {
     renderWithIdx(<RightPanel views={views} />, { state });
     ro.resizeAll(LAYOUT.panelTabLabelsMinWidth);
-    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveTextContent('Terminal');
-    expect(screen.getByRole('tab', { name: 'Terminal' })).not.toHaveAttribute('title');
+    expect(within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Changes', 'Files', 'Browser', 'Reports', 'Terminal']);
+    expect(screen.queryByRole('button', { name: /More/ })).toBeNull();
   });
 });
 

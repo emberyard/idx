@@ -5,7 +5,7 @@ import { type BrowserReport, type BrowserTab, preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useIdx } from '../store/context';
-import { IconButton, Row, SearchField, Segmented, Tooltip } from '../ui';
+import { EmptyState, IconButton, Row, SearchField, Tooltip } from '../ui';
 import { type BrowserMode, changedOnDisk, groupReports, isReportTab, reportName, tabForUrl } from './reportsModel';
 
 const COPY = BROWSER_REPORTS.copy;
@@ -46,6 +46,8 @@ function useFold(projectId: string, host: React.RefObject<HTMLElement | null>): 
 }
 
 interface ListProps {
+  /** ticket 1247: no report is open, so the list is the whole tab body (never folded to a rail). */
+  fill?: boolean;
   projectId: string;
   reports: BrowserReport[];
   tabs: BrowserTab[];
@@ -55,7 +57,7 @@ interface ListProps {
 }
 
 /** ticket 658: Reports, one row per file: name from <title>, grouped by folder, newest first, searchable; a calm dot = changed on disk. */
-function ReportsList({ projectId, reports, tabs, activeId, onOpen, onRemove }: ListProps) {
+function ReportsList({ fill = false, projectId, reports, tabs, activeId, onOpen, onRemove }: ListProps) {
   const root = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useFold(projectId, root);
   const [query, setQuery] = useState('');
@@ -66,7 +68,7 @@ function ReportsList({ projectId, reports, tabs, activeId, onOpen, onRemove }: L
   const changedCount = reports.filter((r) => changedOnDisk(r, tabOf(r))).length;
   const now = Date.now();
 
-  if (!open) {
+  if (!open && !fill) {
     return (
       <div ref={root} data-testid="browser-reports" data-folded="" className="flex w-reports-rail shrink-0 flex-col items-center gap-1 border-r border-border py-1">
         <Tooltip label={changedCount > 0 ? `${COPY.showList} · ${COPY.changedCount(changedCount)}` : COPY.showList}>
@@ -79,19 +81,23 @@ function ReportsList({ projectId, reports, tabs, activeId, onOpen, onRemove }: L
     );
   }
   return (
-    <div ref={root} data-testid="browser-reports" className="flex w-reports-list shrink-0 flex-col border-r border-border">
-      <div className="flex items-center gap-1 p-1.5">
+    <div ref={root} data-testid="browser-reports" data-fill={fill || undefined} className={cn('flex flex-col', fill ? 'min-w-0 flex-1' : 'w-reports-list shrink-0 border-r border-border')}>
+      <div hidden={(fill && reports.length === 0) || undefined} className="flex items-center gap-1 p-1.5">
         <SearchField size="sm" label={COPY.search} placeholder={COPY.search} value={query} onValueChange={setQuery} className="min-w-0 flex-1" />
-        <Tooltip label={COPY.hideList}>
-          <IconButton label={COPY.hideList} size="xs" variant="quiet" onClick={() => setOpen(false)}><PanelLeftClose /></IconButton>
-        </Tooltip>
+        {fill ? null : (
+          <Tooltip label={COPY.hideList}>
+            <IconButton label={COPY.hideList} size="xs" variant="quiet" onClick={() => setOpen(false)}><PanelLeftClose /></IconButton>
+          </Tooltip>
+        )}
       </div>
       <div role="list" aria-label={COPY.listLabel} className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
         {reports.length === 0 ? (
-          <div className="px-1.5 py-3 text-xs text-muted-foreground">
-            <p className="font-medium text-foreground">{COPY.emptyTitle}</p>
-            <p className="mt-1">{COPY.emptyBody}</p>
-          </div>
+          fill ? <EmptyState variant="page" icon={FileText} title={COPY.emptyTitle} description={COPY.emptyBody} /> : (
+            <div className="px-1.5 py-3 type-meta text-muted-foreground">
+              <p className="font-medium text-foreground">{COPY.emptyTitle}</p>
+              <p className="mt-1">{COPY.emptyBody}</p>
+            </div>
+          )
         ) : groups.length === 0 ? (
           <p className="px-1.5 py-3 text-xs text-muted-foreground">{COPY.noMatch}</p>
         ) : groups.map((g) => (
@@ -142,18 +148,20 @@ export interface BrowserReportsApi {
 export interface BrowserReportsParts {
   /** Reports (the active tab is a local HTML file) or Sites (anything else, the start page included). */
   mode: BrowserMode;
-  /** The tabs the short tab row shows (Sites only). */
+  /** The tabs the Browser tab's row shows (sites only). */
   siteTabs: BrowserTab[];
-  /** Reports N | Sites N, at the start of the tab row. */
-  switcher: ReactNode;
-  /** The list beside the page (Reports mode only). */
-  list: ReactNode;
+  /** Reports listed or open as tabs. */
+  reportCount: number;
+  /** Bring a page of this kind to the front: the one used last, else the newest report / a new tab (start page). */
+  switchTo(m: BrowserMode): void;
+  /** The Reports list: beside the open report, or (`fill`) the whole body while none is open. */
+  list(fill: boolean): ReactNode;
 }
 
 /**
- * ticket 658: everything the Browser panel needs for Reports and Sites, kept out of BrowserView so the two can change apart.
- * Mode follows the tab in front. Switching to Reports shows the open report used last, else opens the newest one; switching to
- * Sites shows the site used last, else a new tab (the start page).
+ * ticket 658, ticket 1247: everything the Browser and Reports tabs need, kept out of BrowserView so the two can change apart. Reports (local HTML
+ * files) has its own panel tab; the Browser tab shows sites only. Switching to Reports shows the open report used last, else opens the newest
+ * one; switching to the Browser shows the site used last, else a new tab (the start page).
  */
 export function useBrowserReports(projectId: string, tabs: BrowserTab[], active: BrowserTab | null, api: BrowserReportsApi): BrowserReportsParts {
   const reports = useReports(projectId);
@@ -181,20 +189,13 @@ export function useBrowserReports(projectId: string, tabs: BrowserTab[], active:
     if (newest) api.newTab(projectId, newest.url);
   };
   const reportCount = Math.max(reports.length, reportTabs);
-  const switcher = (
-    <Segmented<BrowserMode> label={COPY.modeLabel} size="xs" value={mode} onValueChange={switchTo} className="shrink-0"
-      options={[
-        { value: 'reports', label: COPY.reports(reportCount), disabled: reportCount === 0, ...(reportCount === 0 ? { hint: COPY.emptyBody } : {}) },
-        { value: 'sites', label: COPY.sites(siteTabs.length) },
-      ]} />
-  );
-  const list = mode === 'reports' ? (
-    <ReportsList projectId={projectId} reports={reports} tabs={tabs} activeId={active?.id ?? null} onOpen={openReport}
+  const list = (fill: boolean): ReactNode => (
+    <ReportsList fill={fill} projectId={projectId} reports={reports} tabs={tabs} activeId={active?.id ?? null} onOpen={openReport}
       onRemove={(r) => {
         api.removeReport(projectId, r.path);
         const t = tabForUrl(tabs, r.url);
         if (t) api.closeTab(projectId, t.id);
       }} />
-  ) : null;
-  return { mode, siteTabs, switcher, list };
+  );
+  return { mode, siteTabs, reportCount, switchTo, list };
 }

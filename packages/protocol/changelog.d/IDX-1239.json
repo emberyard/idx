@@ -7,7 +7,6 @@
   ],
   "fixed": [
     "A cut-off title no longer ends in a space before the dots.",
-    "Show all sits in the title row of an Inbox card and every Deny and Allow button has the same width.",
-    "Right panel tabs show all labels or all icons, so none moves when another is picked."
+    "Show all sits in the title row of an Inbox card and every Deny and Allow button has the same width."
   ]
 }
