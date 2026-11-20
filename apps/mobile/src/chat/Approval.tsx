@@ -15,6 +15,7 @@ import {
   type Connection,
   type Risk,
 } from '@idx/phone-core';
+import { useShotSheet } from '../shotFixture';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -143,9 +144,12 @@ export function HoldButton({ label, onDone, disabled, testID, progress }: { labe
  * serious Allow never looks or works like the everyday one. Questions and plans answer as before; a form is answered on the Mac.
  * With the Mac unreachable every answer is off and says why. There is no "always allow" here. Nothing answers by itself.
  */
-export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, holdPreview }: { p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean; /** Starts with a sheet open (the layout inventory). */ openSheet?: 'medium' | 'serious'; /** Pinned: the most the request part may take before it scrolls; the answers stay below it. */ cap?: number; /** Still hold frame for pictures. Sends nothing. */ holdPreview?: number }) {
+export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheetProp, cap, holdPreview: holdPreviewProp }: { p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean; /** Starts with a sheet open (the layout inventory). */ openSheet?: 'medium' | 'serious'; /** Pinned: the most the request part may take before it scrolls; the answers stay below it. */ cap?: number; /** Still hold frame for pictures. Sends nothing. */ holdPreview?: number }) {
   const { c } = useTheme();
   const online = useApp((x) => x.conn === 'online');
+  const shot = useShotSheet((x) => x.sheet);
+  const openSheet = openSheetProp ?? shot?.open;
+  const holdPreview = holdPreviewProp ?? shot?.hold;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<'medium' | 'serious' | null>(openSheet ?? null);
@@ -180,7 +184,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
   const formOnMac = !!p.elicitation && qs.length === 0;
   const off = busy || !online;
   const edge = c.separator;
-  const box = [st.card, { backgroundColor: c.raised, borderColor: edge }, sheet ? st.flat : null];
+  const box = [st.card, { backgroundColor: c.raised, borderColor: edge }, sheet ? st.flat : null, shot ? st.shotOnly : null];
   const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
   const head = <RiskPill risk={risk} question={!!p.isQuestion} plan={isPlan} />;
   const heading = <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={qs.length === 1 ? undefined : 3}>{qs.length === 1 ? qs[0]!.question : title}</T>;
@@ -285,8 +289,9 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
         <Sheet visible hug onClose={() => setConfirm(null)} testID={APPROVAL_TEST_IDS.confirm}
           footer={
             <>
-              <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); void answer('deny'); }} testID={APPROVAL_TEST_IDS.confirmCancel} />
+              <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); void answer('deny'); }} testID={APPROVAL_TEST_IDS.confirmDeny} />
               <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} disabled={off} onPress={sendAllow} testID={APPROVAL_TEST_IDS.hold} />
+              <Button size="big" variant="quiet" label={APPROVAL_FLOW.copy.decideLater} onPress={() => setConfirm(null)} testID="allow-confirm-later" />
             </>
           }>
           <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{C.confirmTitle}</T>
@@ -300,8 +305,9 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
         <Sheet visible hug onClose={() => setConfirm(null)} testID="allow-serious"
           footer={
             <>
-              <HoldButton label={PHONE_WORDS.buttons.hold} disabled={off} onDone={sendAllow} testID={APPROVAL_TEST_IDS.hold} {...(holdPreview !== undefined ? { progress: holdPreview } : {})} />
               <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); void answer('deny'); }} testID="allow-serious-deny" />
+              <HoldButton label={PHONE_WORDS.buttons.hold} disabled={off} onDone={sendAllow} testID={APPROVAL_TEST_IDS.hold} {...(holdPreview !== undefined ? { progress: holdPreview } : {})} />
+              <Button size="big" variant="quiet" label={APPROVAL_FLOW.copy.decideLater} onPress={() => setConfirm(null)} testID="allow-serious-later" />
             </>
           }>
           <View style={st.headRow}>
@@ -348,6 +354,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
 const st = StyleSheet.create({
   card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE * 2 },
   flat: { borderWidth: 0, padding: 0 },
+  /** Pictures only: the sheet is the subject, the card behind it takes no room. */
+  shotOnly: { height: 0, overflow: 'hidden' },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.md },

@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Permission } from '@idx/protocol/schemas';
 import { APPROVAL_TEST_IDS } from '@idx/phone-core';
@@ -68,11 +69,11 @@ describe('approval lock (native)', () => {
     await view('caution', conn);
     await fireEvent.press(screen.getByTestId('allow'));
     expect(answers(calls)).toHaveLength(0);
-    const cancel = screen.getByTestId('allow-confirm-cancel');
+    const cancel = screen.getByTestId('allow-confirm-deny');
     const send = screen.getByTestId(APPROVAL_TEST_IDS.hold);
     expect(cancel.parent!.children.indexOf(cancel)).toBeLessThan(cancel.parent!.children.indexOf(send));
     expect([PALETTES.light.accent, PALETTES.dark.accent]).toContain(flat(APPROVAL_TEST_IDS.hold).backgroundColor);
-    expect([PALETTES.light.accent, PALETTES.dark.accent]).not.toContain(flat('allow-confirm-cancel').backgroundColor);
+    expect([PALETTES.light.accent, PALETTES.dark.accent]).not.toContain(flat('allow-confirm-deny').backgroundColor);
     await fireEvent.press(send);
     expect(answers(calls)).toHaveLength(1);
   });
@@ -115,5 +116,42 @@ describe('approval lock (native)', () => {
     expect(answers(calls)).toHaveLength(0);
     await fireEvent.press(screen.getByTestId('allow-serious-deny'));
     expect(answers(calls)).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'deny' }]]);
+  });
+
+  it('the scrim really closes a sheet and sends nothing', async () => {
+    const { conn, calls } = setup();
+    await view('serious', conn);
+    await fireEvent.press(screen.getByTestId('allow'));
+    expect(screen.getByTestId('allow-serious')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('allow-serious-scrim', { includeHiddenElements: true }));
+    expect(screen.queryByTestId('allow-serious')).toBeNull();
+    expect(answers(calls)).toHaveLength(0);
+  });
+
+  it('both sheets have the same order (Deny, then the decision) and a quiet Decide later that sends nothing', async () => {
+    for (const [level, sheetId, laterId, decisionId] of [['caution', 'allow-confirm', 'allow-confirm-later', APPROVAL_TEST_IDS.hold], ['serious', 'allow-serious', 'allow-serious-later', APPROVAL_TEST_IDS.hold]] as const) {
+      const { conn, calls } = setup();
+      await view(level, conn);
+      await fireEvent.press(screen.getByTestId('allow'));
+      const deny = screen.getByTestId(level === 'serious' ? 'allow-serious-deny' : 'allow-confirm-deny');
+      const decision = screen.getByTestId(decisionId);
+      const kids = deny.parent!.children;
+      expect(kids.indexOf(deny)).toBeLessThan(kids.indexOf(decision));
+      expect(screen.getByTestId(laterId)).toHaveTextContent(APPROVAL_FLOW.copy.decideLater);
+      await fireEvent.press(screen.getByTestId(laterId));
+      expect(screen.queryByTestId(sheetId)).toBeNull();
+      expect(answers(calls)).toHaveLength(0);
+      await cleanup();
+    }
+  });
+
+  it('VoiceOver escape (two-finger Z) closes the sheet and sends nothing', async () => {
+    const { conn, calls } = setup();
+    await view('caution', conn);
+    await fireEvent.press(screen.getByTestId('allow'));
+    expect(typeof screen.getByTestId('allow-confirm').props.onAccessibilityEscape).toBe('function');
+    await act(async () => { fireEvent(screen.getByTestId('allow-confirm'), 'accessibilityEscape'); });
+    expect(screen.queryByTestId('allow-confirm')).toBeNull();
+    expect(answers(calls)).toHaveLength(0);
   });
 });

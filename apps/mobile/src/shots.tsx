@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import type { Attention, ChatResult, Message, Permission, PrCheck, PrInfo, Profile, Project, Session } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
 import { featureSince } from '@idx/protocol/config-compat';
+import { useShotSheet } from './shotFixture';
 import { NewChatScreen } from './screens/NewChat';
 import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
@@ -279,7 +280,7 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; /** The labs are off (labs unknown): Inbox v1 and Chat v1. */ v1?: boolean; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]> };
+type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; /** The labs are off (labs unknown): Inbox v1 and Chat v1. */ v1?: boolean; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number } };
 const tabbed = (node: React.ReactNode) => <Shell>{node}</Shell>;
 const chat = (id: string) => () => <ChatScreen key={id} id={id} conn={conn} />;
 export const SCENES: Record<string, SceneDef> = {
@@ -305,8 +306,8 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-low': { data: base, pending: { n1: [P_LOW] }, screen: chat('n1') },
   'chat-medium': { data: base, pending: { n2: [P_MED] }, screen: chat('n2') },
   'chat-serious': { data: base, pending: { n3: [P_SER] }, screen: chat('n3') },
-  'chat-medium-sheet': { data: base, pending: { n2: [P_MED] }, screen: () => <ChatScreen id="n2" conn={conn} openSheet="medium" /> },
-  'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, screen: () => <ChatScreen id="n3" conn={conn} openSheet="serious" holdPreview={0.55} /> },
+  'chat-medium-sheet': { data: base, pending: { n2: [P_MED] }, sheet: { open: 'medium' }, screen: chat('n2') },
+  'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, sheet: { open: 'serious', hold: 0.55 }, screen: chat('n3') },
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
   'chat-plan': { data: base, pending: { n1: [P_PLAN] }, screen: chat('n1') },
   'chat-running': { data: base, screen: chat('r1') },
@@ -339,6 +340,7 @@ export function seed(id: string): void {
   pendingFor = sc.pending ?? {};
   prFor = sc.pr ?? {};
   usePrs.setState({ byChat: {}, fixSentAt: {} });
+  useShotSheet.setState({ sheet: sc.sheet ?? null });
   for (const [cid, v] of Object.entries(prFor)) putPr(cid, { pr: v.pr, checks: v.checks, loaded: true });
   waitingSeed = d.waiting;
   const loaded = sc.loaded ?? true;

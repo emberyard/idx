@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Alert, Share } from 'react-native';
+import { Alert, FlatList, Share } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
@@ -8,7 +8,7 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message, Permission, Session } from '@idx/protocol/schemas';
 import { ChatScreen } from '../src/screens/Chat';
 import { useApp } from '../src/store';
-import { MOTION } from '../src/theme';
+import { MOTION, SPACE } from '../src/theme';
 
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const session = (over: Partial<Session> = {}): Session =>
@@ -104,6 +104,28 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
     await act(async () => { jest.advanceTimersByTime(PHONE_CHAT_V2.undoMs); });
     expect(calls.at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]);
+  });
+
+  it('the decision is the last thing in the thread, and on a short screen its TOP is scrolled into view, not the end', async () => {
+    jest.useFakeTimers();
+    const toOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => undefined);
+    const toEnd = jest.spyOn(FlatList.prototype, 'scrollToEnd').mockImplementation(() => undefined);
+    setup([perm('p1', 'serious')], on);
+    await view(fakeConn().conn);
+    const flow = screen.getByTestId('flow-approval');
+    const footer = flow.parent!;
+    expect(footer.children[footer.children.length - 1]).toBe(flow);
+    // iPhone SE: a 400 pt thread view, a 300 pt footer whose card starts 120 pt in and is 520 pt tall (taller than the view).
+    await act(async () => {
+      fireEvent(screen.getByTestId('chat-thread'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 400 } } });
+      fireEvent(footer, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 640 } } });
+      fireEvent(screen.getByTestId('chat-thread'), 'contentSizeChange', 375, 1500);
+      fireEvent(flow, 'layout', { nativeEvent: { layout: { x: 0, y: 120, width: 375, height: 520 } } });
+    });
+    expect(toOffset).toHaveBeenCalled();
+    const y = (toOffset.mock.calls.at(-1)![0] as { offset: number }).offset;
+    expect(y).toBe(1500 - SPACE.lg - 640 + 120 - SPACE.md);
+    expect(toEnd).not.toHaveBeenCalledWith({ animated: false });
   });
 
   it('medium: Allow opens a sheet with the whole command; only that button sends', async () => {

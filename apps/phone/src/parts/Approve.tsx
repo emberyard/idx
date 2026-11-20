@@ -308,8 +308,9 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
                 <Notice center id="allow-confirm-send-hint">{W.holdHint}</Notice>
                 <SheetActions layout="stack">
-                  <HoldButton label={PHONE_WORDS.buttons.hold} testId="allow-confirm-send" disabled={busy || !online} onDone={() => send('allow')} />
                   <Button size="big" data-testid="sheet-deny" onClick={() => send('deny')}>{PHONE_WORDS.buttons.deny}</Button>
+                  <HoldButton label={PHONE_WORDS.buttons.hold} testId="allow-confirm-send" disabled={busy || !online} onDone={() => send('allow')} />
+                  <Button size="big" variant="quiet" data-testid="allow-confirm-later" onClick={() => setSheet(null)}>{APPROVAL_FLOW.copy.decideLater}</Button>
                 </SheetActions>
               </>
             ) : (
@@ -319,8 +320,9 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
                 <RiskReason p={p} risk={risk} />
                 <SheetActions layout="stack">
-                  <Button size="big" data-testid="allow-confirm-cancel" disabled={busy || !online} onClick={() => send('deny')}>{PHONE_WORDS.buttons.deny}</Button>
+                  <Button size="big" data-testid="allow-confirm-deny" disabled={busy || !online} onClick={() => send('deny')}>{PHONE_WORDS.buttons.deny}</Button>
                   <Button size="big" variant="primary" data-testid="allow-confirm-send" disabled={busy || !online} onClick={() => send(sheet.decision)}>{sheet.decision === 'always' ? A.always : PHONE_WORDS.buttons.allow}</Button>
+                  <Button size="big" variant="quiet" data-testid="allow-confirm-later" onClick={() => setSheet(null)}>{APPROVAL_FLOW.copy.decideLater}</Button>
                 </SheetActions>
               </>
             )}

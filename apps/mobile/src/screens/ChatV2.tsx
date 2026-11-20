@@ -7,6 +7,7 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
+import { decisionScroll } from './decisionScroll';
 import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
 import { BarPrChip, ShipCard, useChatPr } from '../chat/ShipCard';
@@ -64,7 +65,7 @@ export function workingLine(messages: readonly { role: string; ts: number }[], c
  * Tool cards, a decision in the thread (never over it), model and mode chips,
  * Stop in place of Send while it works. The thread stays where the reader is, folds finished tool steps, and virtualises long chats.
  */
-export function ChatV2({ id, conn, openSheet, holdPreview }: { id: string; conn: Connection; /** Opens the confirm sheet for a picture. */ openSheet?: 'medium' | 'serious'; holdPreview?: number }) {
+export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardUp = useKeyboardUp();
@@ -123,18 +124,33 @@ export function ChatV2({ id, conn, openSheet, holdPreview }: { id: string; conn:
   const label = modelLabel(session?.model, names, CN.modelFallback);
 
   // A decision that arrives sits at the end of the thread: bring it into view.
+  // The card is the last thing in the thread. When all of it fits, the end shows it; when it does not, its TOP is shown (risk, title, question), never the files card or only its buttons.
   const firstId = first?.id;
+  const box = useRef({ contentH: 0, viewH: 0, footerH: 0, cardY: 0, cardH: 0 });
+  const shownFor = useRef<string | undefined>(undefined);
+  const showDecision = useCallback(() => {
+    const b = box.current;
+    if (!firstIdRef.current || !b.cardH || !b.viewH) return;
+    const to = decisionScroll({ ...b, padBottom: SPACE.lg, margin: SPACE.md });
+    stick.current = to.kind === 'end';
+    if (to.kind === 'end') list.current?.scrollToEnd({ animated: false });
+    else list.current?.scrollToOffset({ offset: to.y, animated: false });
+    shownFor.current = firstIdRef.current;
+  }, []);
+  const firstIdRef = useRef<string | undefined>(firstId);
+  firstIdRef.current = firstId;
   useEffect(() => {
-    if (!firstId) return undefined;
+    if (!firstId) { shownFor.current = undefined; return undefined; }
     stick.current = true;
-    const t = setTimeout(() => list.current?.scrollToEnd({ animated: false }), 120);
+    const t = setTimeout(showDecision, 120);
     return () => clearTimeout(t);
-  }, [firstId]);
+  }, [firstId, showDecision]);
 
   const followIfStuck = useCallback(() => {
+    if (firstIdRef.current && shownFor.current !== firstIdRef.current) { showDecision(); return; }
     if (stick.current) list.current?.scrollToEnd({ animated: false });
     else setShowJump(true);
-  }, []);
+  }, [showDecision]);
 
   const submit = async (t: string) => {
     setSending(true);
@@ -197,7 +213,7 @@ export function ChatV2({ id, conn, openSheet, holdPreview }: { id: string; conn:
         <View style={[s.fill, { overflow: 'hidden' }]}>
           <FlatList ref={list} style={s.fill} data={items.filter((item) => item.kind !== 'working')} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['muted-foreground']} />}
-            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}{first ? <View style={[st.flowCard, openSheet ? st.sheetOnly : null]} testID="flow-approval"><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} {...(openSheet ? { openSheet } : {})} {...(holdPreview !== undefined ? { holdPreview } : {})} /></View> : answeredHere.current ? <NextWaiting sessionId={id} /> : null}<ShipCard id={id} conn={conn} working={!!working} /></>}
+            ListFooterComponent={<View onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} />{first ? <View style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScroll={(e) => {
@@ -212,7 +228,8 @@ export function ChatV2({ id, conn, openSheet, holdPreview }: { id: string; conn:
               else setShowJump(true);
             }}
             scrollEventThrottle={32}
-            onContentSizeChange={followIfStuck} />
+            onLayout={(e) => { box.current.viewH = e.nativeEvent.layout.height; }}
+            onContentSizeChange={(_w, h) => { box.current.contentH = h; followIfStuck(); }} />
           {showJump ? (
             <Press label={C.jumpLatest} onPress={() => { stick.current = true; setShowJump(false); list.current?.scrollToEnd({ animated: true }); }}
               testID="jump-latest" hitSlop={0} style={[st.jump, { backgroundColor: c.card, borderColor: c.separator }]}>
@@ -377,7 +394,6 @@ const st = StyleSheet.create({
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT },
   ring: { width: 12, height: 12, borderRadius: 6, borderWidth: HAIRLINE },
   flowCard: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
-  sheetOnly: { height: 0, overflow: 'hidden' },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, gap: SPACE.xs },
   status: { paddingHorizontal: SPACE.sm },
   box: { borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },

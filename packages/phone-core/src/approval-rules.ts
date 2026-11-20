@@ -115,6 +115,16 @@ export function commandClippedOnCard(text: string, chars: number = INBOX_COMMAND
   return wrappedCommandLines(text, chars) > lines;
 }
 
+/**
+ * The card's own text layout is the truth about a cut command: the number of lines the command needs at the card's real width and
+ * text size (word wrap, long paths and Dynamic Type included). Until the card has measured, the answer is "cut", so no one-tap Allow
+ * is offered on a command nobody has seen whole.
+ */
+export function commandCutByLayout(neededLines: number | null, shownLines: number): boolean {
+  if (neededLines === null || !Number.isFinite(neededLines)) return true;
+  return neededLines > shownLines;
+}
+
 /** IDX-1185 PH-19: only low-risk tool approvals go in Allow all. Medium and high stay on their own cards. */
 export function lowRiskBatch(items: readonly BatchCandidate[]): AllowSendLike[] {
   return items.filter((item) => item.risk === 'low').map(({ requestId, sessionId }) => ({ requestId, sessionId }));

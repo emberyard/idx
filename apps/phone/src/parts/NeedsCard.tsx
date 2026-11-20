@@ -32,7 +32,7 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
   const kind = failed ? null : riskKind(p);
   const open = () => go({ name: 'chat', id: row.session.id });
   const later = () => { void conn.call('snooze.set', { sessionId: row.session.id, wakeAt: null }).catch(() => undefined); };
-  const command = p && !p.isQuestion ? p.description ?? requestDetail(p.input) : undefined;
+  const command = p && !p.isQuestion ? requestDetail(p.input) ?? p.description : undefined;
   const clipped = !!command && commandClippedOnCard(command);
   // IDX-1180: a question card says the question itself and its first options; the card no longer hides them behind "Asks you a question".
   const questions = kind === 'question' && p && !p.elicitation ? questionsOf(p.input) : [];

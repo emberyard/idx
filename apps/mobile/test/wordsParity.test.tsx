@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { cleanup, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -48,6 +48,7 @@ describe('native words parity', () => {
     useApp.setState({ conn: 'online', hosts: [], homeLoaded: true, homeAt: Date.now(), offlineSince: null, v2: true, tab: 'inbox', waiting: { a: perm('safe') }, inboxNote: null, route: { name: 'inbox' }, projects: [], snoozes: [],
       sessions: { a: session('a', { status: 'needs_you' }), r: session('r', { status: 'working' }), d: session('d'), e: session('e', { status: 'error' }) }, attention: [{ sessionId: 'a', projectId: 'p', kind: 'permission', since: 1 } as never, { sessionId: 'e', projectId: 'p', kind: 'error', since: 2 } as never] });
     await render(wrap(<InboxV2 />));
+    await act(async () => { fireEvent(screen.getByTestId('needs-measure-a', { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: [{ text: 'x' }] } }); });
     const texts = visibleText();
     expect(dropped(texts)).toEqual([]);
     expect(texts).toContain(PHONE_WORDS.buttons.allow);

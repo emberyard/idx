@@ -1,6 +1,7 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
+import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Permission } from '@idx/protocol/schemas';
 import { ConnContext } from './app';
@@ -63,8 +64,27 @@ describe('approval lock (phone web)', () => {
     expect(screen.queryByTestId('allow-confirm')).toBeNull();
     expect(answers()).toEqual([]);
     fireEvent.click(screen.getByTestId('allow'));
-    fireEvent.click(screen.getByTestId('allow-confirm-cancel'));
+    fireEvent.click(screen.getByTestId('allow-confirm-deny'));
     expect(answers()).toEqual(['deny']);
+  });
+
+  it('both sheets: Deny first, the decision second, a quiet Decide later and the Escape key close it and send nothing', async () => {
+    for (const level of ['caution', 'serious'] as const) {
+      show(perm(level));
+      fireEvent.click(screen.getByTestId(level === 'serious' ? 'review' : 'allow'));
+      const sheet = screen.getByTestId('allow-confirm');
+      const deny = within(sheet).getByTestId(level === 'serious' ? 'sheet-deny' : 'allow-confirm-deny');
+      const decision = within(sheet).getByTestId('allow-confirm-send');
+      expect(deny.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(sheet).getByTestId('allow-confirm-later')).toHaveTextContent(APPROVAL_FLOW.copy.decideLater);
+      fireEvent.click(within(sheet).getByTestId('allow-confirm-later'));
+      expect(screen.queryByTestId('allow-confirm')).toBeNull();
+      fireEvent.click(screen.getByTestId(level === 'serious' ? 'review' : 'allow'));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('allow-confirm')).toBeNull();
+      expect(answers()).toEqual([]);
+      cleanup();
+    }
   });
 
   it('high risk: Review (never Allow) opens the red sheet; the Allow there is a press-and-hold of PHONE_WEB.holdMs; letting go early sends nothing', async () => {

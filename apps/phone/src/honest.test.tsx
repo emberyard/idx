@@ -295,6 +295,12 @@ describe('the shared phone look in the stylesheet', () => {
     expect(css).toMatch(new RegExp(`\\.btn-primary \\{[^}]*background: var\\(--idx-${PHONE_LOOK.accent.fill}\\); color: var\\(--idx-${PHONE_LOOK.accent.text}\\)`));
     expect(css).not.toMatch(/background: var\(--idx-attn-needs\); color: var\(--idx-attn-needs-foreground\)/);
   });
+  it('a command breaks at spaces first (a flag is never split from its dashes), and the decision card has one padding, not two', () => {
+    expect(css).toMatch(/\.cmd-text \{[^}]*overflow-wrap: break-word; word-break: normal/);
+    expect(css).not.toMatch(/\.cmd-text \{[^}]*overflow-wrap: anywhere/);
+    expect(css).toMatch(/\.dock-card\.dock-flow \{ padding-inline: 0; \}/);
+    expect(css).not.toMatch(/docks above the message box/);
+  });
   it('every button-like control is at least the 44 px touch size, and code and commands wrap', () => {
     for (const sel of ['.btn', '.chip', '.icon-btn, .chip-btn']) expect(css).toMatch(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*min-height: var\\(--touch\\)`));
     expect(css).not.toMatch(/\.btn-small \{[^}]*min-height: calc/);

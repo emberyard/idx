@@ -70,6 +70,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
           style={[st.sheet, { backgroundColor: c.background, borderColor: c.separator, maxHeight: cap, opacity: reduce ? enter : 1, transform: [{ translateY }] }]}
           testID={testID}
           accessibilityViewIsModal
+          onAccessibilityEscape={onClose}
           accessibilityHint={SHEET_FORM.sheetAllowedDetents}
         >
           <View style={st.grabHit} testID={`${testID}-grab`} {...pan.panHandlers}>
