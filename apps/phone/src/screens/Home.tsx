@@ -188,7 +188,7 @@ export function Home() {
       </header>
       {state === 'online' ? null : state === 'offline' && inbox.needsYou.length === 0 && load.count > 0
         ? <Section title={W.needs.heading(load.count)} tone="needs"><MacCard /></Section>
-        : <div style={state === 'unpaired' ? { marginTop: '34vh' } : undefined}><MacCard /></div>}
+        : split && state === 'unpaired' ? null /* the right pane says how to pair again */ : <div style={state === 'unpaired' ? { marginTop: '34vh' } : undefined}><MacCard /></div>}
       {state === 'unpaired' || nothingYet || (!query && (split ? Object.keys(sessions).length < 2 : inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
         <SearchField icon={<Icon name="search" />} value={query} onChange={setQuery} clearLabel={W.search.clear} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
       )}

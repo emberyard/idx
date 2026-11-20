@@ -1,3 +1,4 @@
+import { selectPanelOpen } from '../store/selectors';
 import { DETAILS, LAYOUT, RENDERER } from '#config';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -23,8 +24,8 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   // ticket 1183 (R2-22, UX-58): under LAYOUT.sidebar.narrowBelow (1100) the sidebar leaves the layout (the overlay behind its toggle) instead of staying 150-224 px wide with chat titles cut to 3-8 characters.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.sidebar.narrowBelow}px)`);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
-  const panelOpen = useIdx((s) => s.rightPanel.open);
-  const maximized = useIdx((s) => s.panelMaximized && s.rightPanel.open);
+  const panelOpen = useIdx(selectPanelOpen);
+  const maximized = useIdx((s) => s.panelMaximized && selectPanelOpen(s));
   // ticket 1178 RP4: the panel leaves with the same 120 ms fade and 12 px slide it arrives with, not a cut.
   const { mounted: panelMounted, closing: panelClosing } = usePresence(panelOpen && !!panel);
   const sizes = useIdx((s) => s.sizes);
@@ -164,7 +165,7 @@ function PanelAside({ placement, maximized, width, closing, children }: { placem
   const fills = maximized || placement === 'replace';
   return (
     <aside aria-label="Panel" data-close-pane="panel" data-placement={placement} data-maximized={maximized} data-closing={closing || undefined} style={fills ? undefined : { width }}
-      className={cn('flex flex-col border-border bg-background data-[closing]:pointer-events-none data-[closing]:animate-panel-out', enter, fills ? (closing && !maximized ? 'absolute inset-0 z-30' : 'relative min-w-0 flex-1') : 'shrink-0 border-l',
+      className={cn('flex flex-col border-sidebar-border data-[closing]:pointer-events-none data-[closing]:animate-panel-out', enter, fills ? cn('bg-background', closing && !maximized ? 'absolute inset-0 z-30' : 'relative min-w-0 flex-1') : 'shrink-0 border-l bg-sidebar', // ticket 1259 r2: a docked panel is the panel level, one hairline
         // ticket 1181 (1b-6): a docked panel that is leaving is taken out of the flow at its own width, so the column beside it moves at once (and slides, see useFlipOnChange) while the panel slides out over it.
         !fills && (closing ? 'absolute inset-y-0 right-0 z-30' : 'relative'))}>
       {children}

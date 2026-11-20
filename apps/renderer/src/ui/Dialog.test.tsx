@@ -59,7 +59,7 @@ it('danger severity: no rail or shield, the same rounded corners, Cancel focused
   );
   const dialog = screen.getByRole('dialog', { name: /Delete project\?/ });
   expect(dialog).toHaveAttribute('data-severity', 'danger');
-  expect(dialog).toHaveClass('rounded-xl');
+  expect(dialog).toHaveClass('rounded-dialog');
   expect(dialog.querySelector('[data-dialog-bar]')).toBeNull();
   expect(dialog.querySelector('[data-dialog-icon]')).toBeNull();
   expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
@@ -87,7 +87,7 @@ it('Escape closes only the top dialog when two are open', async () => {
 it.each(['normal', 'important'] as const)('%s severity keeps the usual look', (severity) => {
   render(<Dialog open onOpenChange={() => {}} severity={severity} title="Rename"><Button>OK</Button></Dialog>);
   const dialog = screen.getByRole('dialog', { name: 'Rename' });
-  expect(dialog).toHaveClass('rounded-xl');
+  expect(dialog).toHaveClass('rounded-dialog');
   expect(dialog.querySelector('[data-dialog-bar]')).toBeNull();
   expect(dialog.querySelector('[data-dialog-icon]')).toBeNull();
 });

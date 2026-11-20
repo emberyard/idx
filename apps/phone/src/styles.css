@@ -855,6 +855,25 @@ b, strong, .rich strong { font-weight: 600; }
 .split-list .needs-card .cmd-compact { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
 /* Your bubble keeps one hairline so it still reads as raised on a light page. */
 .msg-user { border: var(--idx-size-phone-hairline) solid var(--idx-border); }
+
+/* IDX-1256 round 2: New chat. The ask in the chat's raised box, the suggestions under it, then where and how it runs as one grouped card. */
+.newchat-box textarea { min-height: calc(var(--idx-ios-leading-body) * 4 + var(--s) * 5); max-height: calc(var(--idx-ios-leading-body) * 10); padding: calc(var(--s) * 4); }
+.newchat-templates { margin-top: calc(var(--s) * -2); }
+.newchat-templates .chip { min-height: calc(var(--s) * 9); padding: 0 calc(var(--s) * 3); background: transparent; color: var(--idx-muted-foreground); font-size: var(--idx-ios-subhead); }
+.newchat-templates .chip:hover { background: var(--idx-hover); color: var(--idx-foreground); }
+.newchat-opts { display: flex; flex-direction: column; border-radius: calc(var(--s) * 3); background: var(--idx-card); border: var(--line); overflow: hidden; }
+.newchat-opts > * { margin: 0; padding: calc(var(--s) * 3.5) calc(var(--s) * 4); }
+.newchat-opts > * + * { border-top: var(--line); }
+.newchat-opts .pick-label, .newchat-opts legend { color: var(--idx-foreground); font-size: var(--idx-ios-subhead); font-weight: 600; }
+.newchat-opts legend { float: left; width: 100%; padding: 0; margin-bottom: calc(var(--s) * 2); }
+.newchat-opts .pick-row { gap: calc(var(--s) * 2); }
+/* A selected choice (mode, agent) is the accent, like the open row. */
+.chip[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+/* A primary action that cannot run yet is quiet, not a grey slab. */
+.btn-primary:disabled { background: var(--idx-muted); color: var(--idx-subtle-foreground); opacity: 1; }
+.split-main .dock { background: color-mix(in srgb, var(--idx-background) 92%, transparent); }
+.split-main .dock .btn { max-width: var(--read); }
+.split-list .quiet-cta .empty { margin-left: 0; margin-right: 0; }
 /* "Reply instead" sits on the reading column's left edge, under the waiting card. */
 .reply-instead { align-self: center; width: min(calc(100% - var(--pad-x-left) - var(--pad-x-right)), var(--read)); color: var(--idx-muted-foreground); }
 .reply-instead:hover { color: var(--idx-foreground); }
@@ -881,3 +900,24 @@ b, strong, .rich strong { font-weight: 600; }
 .composer-runs .mode-inline + .mode-inline { flex-shrink: 0; }
 .composer-runs .mode-inline:first-child { display: block; line-height: var(--touch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-bar .composer-stop { padding: 0 calc(var(--s) * 3); }
+/* The round buttons and Stop never squeeze: only what the chat runs on gives way. */
+.composer-bar > :not(.composer-runs) { flex-shrink: 0; }
+/* On a narrow phone (320-360) what the chat runs on takes its own row under the field, so no chip or button is ever cut. */
+.composer-box { container-type: inline-size; }
+@container (max-width: 340px) {
+  .composer-bar { flex-wrap: wrap; row-gap: 0; }
+  .composer-runs { order: -1; flex: 1 1 100%; padding-left: calc(var(--s) * 1); }
+  .composer-add { margin-right: auto; }
+}
+/* IDX-1256: a voice note is a state of the message box, not a second box. The lane covers the box at the same size (nothing jumps):
+   Cancel at the left, the dot, timer and level in the middle, Done where Send sits. */
+.composer-box { position: relative; }
+.composer-box > .voice-lane { position: absolute; inset: 0; z-index: 1; margin: 0; border: 0; border-radius: inherit; background: var(--idx-card); padding: 0 calc(var(--s) * 1.5) 0 calc(var(--s) * 1); gap: calc(var(--s) * 2.5); animation: msg-in var(--idx-motion-fast) var(--ease-out) both; }
+.composer-box > .voice-lane.is-cancel { background: var(--idx-danger-surface); }
+.composer-box > .voice-lane .voice-lane-actions { display: contents; }
+.composer-box > .voice-lane [data-testid='voice-cancel'] { order: -1; }
+.composer-box > .voice-lane [data-testid='voice-done'] { order: 99; margin-left: auto; min-height: var(--touch); padding: 0 calc(var(--s) * 4); border-radius: var(--idx-size-phone-pill); }
+.composer-box > .voice-lane .voice-level { height: calc(var(--s) * 8); }
+.composer-box > .voice-lane .voice-lane-hint { order: 98; margin-left: auto; }
+.composer-box > .voice-lane.is-error { align-content: center; padding: calc(var(--s) * 2) calc(var(--s) * 3); overflow-y: auto; }
+.composer-box > .voice-lane[data-phase='working'] .voice-lane-text { flex: 1; }
