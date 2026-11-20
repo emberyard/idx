@@ -16,6 +16,7 @@
     "remote:snapshot": "node scripts/remote/snapshot-cli.mjs",
     "remote:report": "node scripts/remote/report.mjs",
     "remote:config": "node scripts/remote/config-cli.mjs",
+    "test:docs": "node --test scripts/ci/product-docs.test.mjs",
     "test:remote": "node --test scripts/remote/remote.test.mjs",
     "test": "pnpm -r --if-present --workspace-concurrency=1 test",
     "test:appearance": "IDX_APPEARANCE=only pnpm --filter @idx/renderer --filter @idx/phone --filter @idx/tokens test",

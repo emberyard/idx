@@ -87,7 +87,7 @@ function SlotIcon({ on, children }: { on: boolean; children: ReactNode }) {
     </span>
   );
 }
-const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')})`;
+const STOP_TOOLTIP = `${COMPOSER.stop} (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')})`;
 
 /**
  * Polish A: a chat's draft when the composer shows it: text parked in the store (Settings round trip, a failed send)
@@ -1007,7 +1007,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null}
             {midTurn && !shell && words.noNow === undefined && hasContent ? (
               <Tooltip label={`${SENDING.names.sendNow} (${formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '')}) · ${SENDING.explain.sendNow}`}>
-                <IconButton label={SENDING.names.sendNow} shape="round" size="sm" variant="secondary" className={FAMILY_IN} disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
+                <IconButton label={SENDING.names.sendNow} shape="round" size="sm" variant="ghost" className={FAMILY_IN} disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
               </Tooltip>
             ) : null}
             {shell && working && text.trim() ? (
@@ -1025,8 +1025,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null}
             {working ? (
               <Tooltip label={STOP_TOOLTIP}>
-                <IconButton label="Stop" shape="square" size="sm" variant="ghost" className="relative" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
-                  <SlotIcon on={false}><ArrowUp /></SlotIcon><SlotIcon on><Square className="fill-current" /></SlotIcon>
+                <IconButton label={COMPOSER.stop} shape="round" size="sm" variant="primary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
+                  <span data-stop-glyph aria-hidden className="size-[calc(var(--idx-size-spacing)*2.5)] shrink-0 rounded-[calc(var(--idx-size-spacing)*0.5)] bg-current" />
+                  <span data-stop-word>{COMPOSER.stop}</span>
                 </IconButton>
               </Tooltip>
             ) : shell ? (

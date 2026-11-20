@@ -14,6 +14,19 @@ import { makeMessage, makePermission, makeProfile, makeProject, makeSession, tex
 import { setUsagePanelOpen } from '../src/usage/usagePanel';
 import { usePrefs } from '../src/theme/prefs';
 
+/**
+ * the bypass colour rule (D04): the bypass-notice story must paint in both themes. `usePrefs.setState` does not write localStorage, so a
+ * later `update` merges the stored blob and puts "Don't show again" back. `update` writes the scene's own value, and the
+ * story calls this again once boot is ready so a capture cannot depend on leftover storage or theme order.
+ */
+export function seedLabPrefs(scene: LabScene): void {
+  usePrefs.getState().update({
+    detailLevel: scene === 'work' ? 'everything' : 'summary',
+    bypassNoticeDismissed: scene !== 'bypass',
+    ...(scene === 'age' ? { tuning: { tooltipDelayMs: 0 } } : {}),
+  });
+}
+
 export type LabScene =
   | 'new-chat'
   | 'answer'
@@ -101,7 +114,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     lastEventAt: scene === 'quiet' ? now - CAPTURE_FIXTURE.hourMs : now - CAPTURE_FIXTURE.minuteMs,
     ...(sidebar ? { lastActivityAt: now } : {}),
   });
-  // IDX-1192: the sidebar story is a dense project list, one row for each state. The chat story stays one project.
+  // The sidebar story is a dense project list, one row for each state. The chat story stays one project.
   const project2 = makeProject({ id: 'p2', name: 'Library', path: '/private/tmp/idx-lab/library', kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.hourMs });
   const ago = (ms: number) => now - ms;
   const sidebarSessions = sidebar ? [
@@ -135,14 +148,11 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     })
     : null;
   if (scene === 'quiet') noteSignals([{ type: 'status', sessionId: 's1' } as never], now - CAPTURE_FIXTURE.hourMs);
-  usePrefs.setState({
-    detailLevel: scene === 'work' ? 'everything' : 'summary',
-    bypassNoticeDismissed: scene !== 'bypass',
-    ...(scene === 'age' ? { tuning: { tooltipDelayMs: 0 } } : {}),
-  });
+  seedLabPrefs(scene);
   if (scene === 'usage') {
     useAccountMeta.setState({
       loaded: true,
+      details: { personal: { plan: 'Pro' } },
       usage: {
         personal: {
           accountId: 'personal', current: 'five_hour', updatedAt: now - CAPTURE_FIXTURE.minuteMs,
@@ -207,6 +217,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
     const put = () => {
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
+      seedLabPrefs(scene);
       boot.store.setState({
         view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
         settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',

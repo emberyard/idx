@@ -38,3 +38,14 @@ it('is a tablist with arrow-key selection', async () => {
   await user.keyboard('{Home}');
   expect(screen.getByRole('tab', { name: 'Unified' })).toHaveAttribute('aria-selected', 'true');
 });
+
+const checkItems = [{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' }];
+it('a plain segmented control marks the picked tab with fill only, no check', () => {
+  render(<Tabs label="x" items={checkItems} value="a" onValueChange={() => undefined} />);
+  expect(document.querySelector('[data-tab-check]')).toBeNull();
+});
+it('checkPicked adds a check to the picked tab only', () => {
+  render(<Tabs label="x" items={checkItems} value="a" onValueChange={() => undefined} checkPicked />);
+  expect(screen.getByRole('tab', { name: 'Alpha' }).querySelector('[data-tab-check]')).not.toBeNull();
+  expect(screen.getByRole('tab', { name: 'Beta' }).querySelector('[data-tab-check]')).toBeNull();
+});
