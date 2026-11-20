@@ -14,6 +14,8 @@ export const SF_SYMBOL = {
   close: 'xmark',
   /** Failed result. Same SF Symbol as close; the status table names this shape `x`. */
   x: 'xmark',
+  /** IDX-1247: record a voice note. */
+  mic: 'mic',
 } as const;
 
 export type IconName = keyof typeof SF_SYMBOL;

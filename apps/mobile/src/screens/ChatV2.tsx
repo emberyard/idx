@@ -13,6 +13,10 @@ import { BarPrChip, ShipCard, useChatPr } from '../chat/ShipCard';
 import { SettingsSheet } from '../chat/SettingsSheet';
 import { StopButton } from '../chat/StopButton';
 import { ToolCard } from '../chat/ToolCard';
+import { VoiceLane, VoiceMic } from '../chat/VoiceNote';
+import { loadSpeech, sendStraightAway, useVoiceNote } from '../chat/voice';
+import { joinVoiceText } from '@idx/protocol/config-voice';
+import { voiceStatusWords } from '@idx/phone-core';
 import { loadChat, loadSafety } from '../net';
 import { back, go, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
@@ -186,6 +190,20 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     if (lastText) void submit(lastText);
   };
   const askFix = () => { void submit(C.askFixText); };
+  // IDX-1247: voice notes. Apple's speech on this iPhone first; the Mac turns the recording into text when the iPhone could not.
+  const speech = useMemo(() => loadSpeech(), []);
+  const voice = useVoiceNote({
+    speech,
+    call: (m, p, opts) => conn.call(m, p, opts),
+    macReady: async () => {
+      const r = await conn.call('voice.status', {});
+      return r.ready ? { ready: true } : { ready: false, message: voiceStatusWords(r.reason) };
+    },
+    onText: (said) => {
+      if (sendStraightAway() && !text.trim() && !offline && !sending) { void submit(said).then((ok) => { if (!ok) setText(said); }); return; }
+      setText((cur) => joinVoiceText(cur, said));
+    },
+  });
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
   const setMode = async (mode: PermissionModeId, confirmBypass: boolean) => {
     setSheetError(null);
@@ -250,6 +268,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
           {offline ? <T style={[TYPE.footnote, st.status, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}
           {error ? <View style={st.status}><RpcNote raw={error} /></View> : null}
+          <VoiceLane v={voice} />
           <View style={[st.box, { backgroundColor: c.card, borderColor: c.separator }]}>
             <Textarea style={[st.input, { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} value={text} onChangeText={setText}
               placeholder={A.messagePlaceholder} accessibilityLabel={A.messagePlaceholder} testID="composer" />
@@ -266,6 +285,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
                 <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
               </Press>
               <View style={s.grow} />
+              <VoiceMic v={voice} />
               {working ? <StopButton onPress={stop} /> : null}
               {!working || text.trim() !== '' ? (
                 <Press label={offline ? CN.offline : A.send} disabled={!sendEnabled}
