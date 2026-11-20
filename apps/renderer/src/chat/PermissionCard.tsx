@@ -237,7 +237,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                   const chosen = p.labels.includes(o.label);
                   const cid = `${groupId}-${qi}-${oi}`;
                   return (
-                    <div key={o.label} data-option={o.label} className={cn('flex cursor-pointer items-start gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover', chosen ? 'border-input bg-hover' : 'border-transparent')}>
+                    <div key={o.label} data-option={o.label} className={cn('-mx-3 flex cursor-pointer items-start gap-2 rounded-md border px-3 py-1.5 type-ui transition-quick hover:bg-hover', chosen ? 'border-input bg-hover' : 'border-transparent')}>
                       {q.multiSelect
                         ? <Check className="mt-0.5" id={cid} checked={chosen} onChange={() => pick(qi, o.label)} />
                         : <Radio className="mt-0.5" id={cid} name={`${groupId}-${qi}`} checked={chosen} onChange={() => pick(qi, o.label)} />}
@@ -252,7 +252,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                     </div>
                   );
                 })}
-                <div data-option="other" className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover',
+                <div data-option="other" className={cn('-mx-3 flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 type-ui transition-quick hover:bg-hover',
                   p.other ? 'border-input bg-hover' : 'border-transparent')}>
                   {q.multiSelect
                     ? <Check checked={p.other} onChange={() => pickOther(qi)} aria-label={PERMISSION_ANSWER.otherLabel} />
