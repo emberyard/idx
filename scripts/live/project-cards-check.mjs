@@ -15,6 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { RENDERER } from '../../packages/protocol/src/config.ts';
 import { hostRpc, launch, log, openAllProjects, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-projectcards-shots');
@@ -97,7 +98,7 @@ const ROW_AUDIT = `(() => {
   const out = [];
   for (const row of document.querySelectorAll('[data-projects-row]')) {
     const rr = row.getBoundingClientRect(); const id = row.dataset.projectsRow;
-    if (Math.abs(rr.height - 44) > 1) out.push({ id, why: 'row height ' + rr.height });
+    if (Math.abs(rr.height - ${RENDERER.projects.tableRowPx}) > 1) out.push({ id, why: 'row height ' + rr.height });
     const cells = [...row.children].filter((c) => { const r = c.getBoundingClientRect(); return r.width > 0 && getComputedStyle(c).display !== 'none'; });
     for (let i = 0; i < cells.length; i++) {
       const r = cells[i].getBoundingClientRect();
@@ -182,7 +183,7 @@ try {
     }
     check(`${w}: every row shows what it is, its state, Unsaved work and Suggest archive exactly where the card says`, bad.length === 0, bad.slice(0, 3));
     const lay = await C.eval(ROW_AUDIT);
-    check(`${w}: rows stay 44 px, cells do not overlap or clip, long text is cut with hover text, no sideways scroll`, lay.length === 0, lay.slice(0, 4));
+    check(`${w}: rows stay ${RENDERER.projects.tableRowPx} px (the table row token, IDX-1259), cells do not overlap or clip, long text is cut with hover text, no sideways scroll`, lay.length === 0, lay.slice(0, 4));
     // The projects page is capped (it does not grow with the window), so a 3840 window still truncates a line that does not fit the column. The full text stays on hover.
     if (w >= 3000) check(`${w}: a short description is on the row or, when the column cuts it, on hover in full`, (rows['alpha-live'].about ?? '').includes('Alpha Live') && (rows['alpha-live'].cut !== true || (rows['alpha-live'].aboutHover ?? '').includes('Alpha Live: A live cockpit for tests')), rows['alpha-live']);
     else check(`${w}: the 300-character heading is cut (with the full text on hover)`, rows[LONG_NAME].cut === true && (rows[LONG_NAME].aboutHover ?? '').includes('H'.repeat(100)), { cut: rows[LONG_NAME].cut });

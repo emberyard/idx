@@ -2202,6 +2202,9 @@ export const STOPPED_ASK = {
  * (apps/renderer/src/glossary.test.ts) searches renderer and desktop copy for: an old term reappearing fails the build.
  */
 /** ticket 1160: the one slim header row (44 px). Names for the pages that have no chat, and the words of the menu that took over the bar's extra buttons. */
+/** IDX-1207: a long chat title in the header is cut in the middle (`tailChars` at its end always stay) and keeps room for about `minChars` characters (the header-title-min token); a shorter title is its own width. */
+export const HEADER_TITLE = { tailChars: 8, minChars: 12 } as const;
+
 export const TOP_BAR = {
   /**
    * IDX-1259: the right side of the header names the four panels it can open (in this order) as buttons with their shortcut on hover;
@@ -2219,6 +2222,8 @@ export const TOP_BAR = {
     projectCrumb: (name: string): string => `${name}: switch project`,
     toCli: (cli: string): string => `Show as ${cli}`,
     toChat: 'Back to chat',
+    /** IDX-1207: the ⋯ menu's way to the Start card of a Claude chat in a terminal (the same as ⌥⌘T and File ▸ New Chat in Terminal). */
+    newTerminalChat: 'New chat in terminal',
   },
 } as const;
 
@@ -2306,7 +2311,7 @@ export const ACTION_COPY = {
  */
 /** ticket 1247 r2: every right-panel tab's empty state: one sentence of what the tab is for, and one action that fills it. */
 export const PANEL_EMPTY = {
-  terminal: { title: 'No terminal yet', body: 'A shell in the project folder, beside the chat.', action: 'New terminal' },
+  terminal: { title: 'No terminal yet', body: 'A shell in the project folder, beside the chat.', action: 'New terminal', claude: 'New Claude chat in a terminal' },
   browser: { title: 'Nothing open yet', body: 'Web pages and the dev servers this project runs show here.', action: 'Type an address' },
   reports: { action: 'Ask for a report', prompt: 'Write an HTML report in this project about ' },
   opened: { action: 'Browse files' },
@@ -2437,7 +2442,7 @@ export const CHAT_ACTIONS = {
   // ticket 1183 (R2A2, UX-23): one idea, two verbs: Archive (hide, restorable) and Stop (end the process); the row says no "chat" (the menu is the chat's). "Put away" (hide until it replies) is left: it is the snooze engine, a third meaning the owner decides on.
   stop: { label: 'Stop', command: 'chat-stop', on: ALL_SURFACES },
   archive: { label: 'Archive', shortcut: 'session.archive', on: ALL_SURFACES },
-  showTerminal: { label: 'Show terminal', on: ['header', 'sidebar', 'palette'] },
+  showTerminal: { label: 'Show terminal', shortcut: 'chat.showTerminal', on: ['header', 'sidebar', 'palette'] },
   showChat: { label: 'Show chat', on: ['header', 'sidebar', 'palette'] },
   popOut: { label: ACTION_COPY.popOut, shortcut: 'view.popOut', on: ALL_SURFACES },
   dockBack: { label: 'Dock back', shortcut: 'view.dockBack', on: ALL_SURFACES },
@@ -4355,6 +4360,8 @@ export const COMPOSER = {
   placeholderNew: 'Ask anything. @ for files, / for commands',
   /** IDX-1259: the left of the status row under a started chat's box: the project and the branch it runs on. */
   where: (project: string, branch: string): string => `${project}, branch ${branch}`,
+  /** IDX-1207 (lead ruling): on a started chat the row names only the branch; the header crumb is the one place for the project. */
+  branchOnly: (branch: string): string => `Branch ${branch}`,
   whereMenu: 'Where this chat runs',
   whereFixed: 'The project is fixed for this chat',
   copyBranch: 'Copy branch name',
@@ -5977,8 +5984,11 @@ export const USAGE_READERS = {
   cursor: {
     command: 'cursor-agent',
     source: 'cursor usage',
-    pools: { plan: 'Plan', cursor: 'Cursor Models', other: 'Other Models' },
+    pools: { plan: 'Plan', cursor: 'Cursor Models', other: 'Other Models', onDemand: 'On-demand' },
+    /** The dashboard rejects cookie reads that do not come from its own site. */
+    site: 'https://cursor.com',
     signedOut: 'Cursor is not signed in. Run cursor-agent login in a terminal.',
+    expired: 'Cursor sign-in has expired. Run cursor-agent login in a terminal.',
     badAuth: 'Cursor sign-in could not be read.',
     keychain: 'Cursor sign-in in the Keychain could not be read.',
     unauthorized: 'Cursor refused the saved sign-in.',
@@ -5998,6 +6008,10 @@ export const USAGE_READERS = {
     command: 'codex',
     reason: 'Codex is not installed, so IDX cannot read a plan window.',
   },
+  /** No plan-usage reader yet (Kimi, OpenCode). */
+  notRead: 'IDX does not read plan usage for this agent yet.',
+  /** A timestamp above this is already in milliseconds; below it, seconds. */
+  msThreshold: 1e12,
 } as const;
 
 /**
@@ -7829,6 +7843,8 @@ export const SHORTCUTS = [
   { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
   // IDX-1183 R3-07: the chat-column terminal has one way back at the top of that view. ⌘⇧. was free.
   { id: 'chat.back', keys: ['mod+shift+.'], label: 'Back to chat', scope: 'app' },
+  // IDX-1207: the other direction: show the chat in front as its own CLI terminal (⋯ ▸ More ▸ Show terminal). ⌥⌘. was free in the app and in macOS.
+  { id: 'chat.showTerminal', keys: ['mod+alt+.'], label: 'Show the chat as its terminal', scope: 'app' },
   // IDX-304: copies the terminal in front as plain text (whole scrollback); the Copy… button and ⌘K offer the other choices. ⌘⇧O was free in the app and is not a macOS-wide shortcut.
   { id: 'terminal.copyOutput', keys: ['mod+shift+o'], label: 'Copy the terminal output (whole scrollback)', scope: 'app', menu: 'edit', menuLabel: 'Copy Terminal Output', command: 'copy-terminal-output' },
   // IDX-304: the whole session as Markdown (the conversation; the menu and ⌘K add last answer, last turns and tool work). ⌥⌘O was free in the app and is not a macOS-wide shortcut.
@@ -8023,7 +8039,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
   'panel.files': G('files'), 'panel.browser': G('files'), 'panel.diff': G('files'), 'panel.terminal': G('files'), 'panel.details': G('files'),
-  'chat.back': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
+  'chat.back': G('chat'), 'chat.showTerminal': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
@@ -12144,6 +12160,8 @@ export const CHAT_WIDTH = {
   legacy: { normal: 'auto', narrow: 'standard', medium: 'standard' } as Readonly<Record<string, ChatWidthId>>,
   /** Auto is Wide from this window width (real px) up. */
   autoWideFrom: 1600,
+  /** ticket 1207: after a one-step resize the window width is read again once it has settled (ms). */
+  resizeSettleMs: 150,
   /** Wide: the longest line of prose and the widest code block, table or diff (CSS px). */
   wideProse: 1040,
   wideBlock: 1400,

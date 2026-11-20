@@ -75,7 +75,20 @@ const menuPick = (name) => M.eval(`(() => { const r = [...document.querySelector
 // ticket 639: "New chats here" is a project setting: project menu (tab right-click) ▸ Project settings ▸ New chats here (its tooltip is the
 // effective rule; the four choices one level down). It left the chat menu.
 const projectSettingsText = async (name) => {
-  await M.eval(`(() => { const t = [...document.querySelectorAll('[role=tab]')].find((e) => e.innerText.includes(${JSON.stringify(name)})); if (t) t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return !!t; })()`);
+  // IDX-1207 (#1146): with the sidebar shown the header has no project tabs. The project's sidebar line has the same menu: right-click an
+  // Other projects row, or the ⋯ (Project actions) of the This project line; the strip's tab only while the sidebar is hidden.
+  await M.eval(`(() => {
+    const want = ${JSON.stringify(name)};
+    const fold = [...document.querySelectorAll('[data-project-row] button')].find((b) => ['Expand ' + want, 'Collapse ' + want].includes(b.getAttribute('aria-label')));
+    const row = fold?.closest('[data-project-row]')?.querySelector('[data-project-open]');
+    if (row) { row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return 'row'; }
+    const head = [...document.querySelectorAll('[data-this-project-row]')].find((h) => h.querySelector('[data-kit=truncate]')?.textContent.trim() === want);
+    const dots = head && [...head.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Project actions');
+    if (dots) { dots.click(); return 'this'; }
+    const t = [...document.querySelectorAll('[role=tab]')].find((e) => e.innerText.includes(want));
+    if (t) t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    return !!t;
+  })()`);
   await sleep(400);
   await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Project settings')); if (r) r.click(); return !!r; })()`);
   await sleep(300);
@@ -164,7 +177,11 @@ try {
 
   // 4. Terminal again, restart, still remembered
   // After a reply the header hides Chat | CLI while the turn is yours; the same switch stays in the chat menu as Show terminal.
-  let toTerm = await segment('Claude CLI');
+  // IDX-1207: the chat's own key for it (⌥⌘., chat.showTerminal; ⋯ ▸ More ▸ Show terminal shows it) is tried first.
+  await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '.', code: 'Period', metaKey: true, altKey: true, bubbles: true, cancelable: true })); true`);
+  const byKey = await until('⌥⌘. answered', async () => ((await surface()) === 'terminal' || (await M.eval(`[...document.querySelectorAll('[role=dialog] button')].some((b) => b.innerText.trim() === 'Open in terminal')`))) ? true : null, 4000).catch(() => false);
+  check('⌥⌘. shows the started chat as its terminal (asks once first)', byKey === true);
+  let toTerm = byKey === true || await segment('Claude CLI');
   if (!toTerm) {
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
     await sleep(300);
@@ -219,7 +236,7 @@ try {
   check('gamma: the pick is stored for the project', (await prefs()).modeByProject?.[gamma.id] === 'bypass', (await prefs()).modeByProject);
   check('gamma: the started chat is a Bypass chat in the host', (await claudeChats()).some((c) => c.projectId === gamma.id && c.permissionMode === 'bypass'));
   // IDX-382: the badge says it once, on the project row (the project differs from what new chats start in elsewhere); it is a title, not `Mode: ${GLOSSARY.bypass}` text.
-  check('gamma: the sidebar project row carries one Bypass badge', await until('row badge', () => M.eval(`!![...document.querySelectorAll('[title^=Permission]')].some((b) => b.innerText.includes(${JSON.stringify(GLOSSARY.bypass)}))`), 6000).catch(() => false));
+  check('gamma: the sidebar project row carries one Bypass badge', await until('row badge', () => M.eval(`document.querySelectorAll(${JSON.stringify(`[data-project-row="${gamma.id}"] [data-project-open] [data-mode-badge][data-mode=bypass], [data-this-project="${gamma.id}"] [data-this-project-row] [data-mode-badge][data-mode=bypass]`)}).length === 1`), 6000).catch(() => false));
   check('gamma: New chat is a draft that starts in Bypass, said in words', (await newChatIn(gamma.id)) && (await until('gamma draft 2', async () => (await modeChip())?.label === `Mode: ${GLOSSARY.bypass}` && /Remembered from last time/.test((await modeChip())?.title ?? ''), 8000).catch(() => false)) === true && /Remembered from last time in this project/.test((await modeChip())?.title ?? '') && ((await modeChip())?.title ?? '').includes(MODE_MEMORY.bypassInherited), await modeChip());
   check('gamma: the draft chip is plain (Bypass is never red), with no filled danger chip and not amber', await M.eval(`(() => { const b = document.querySelector('button[data-picker="mode"]'); return !!b && !/text-danger/.test(b.className) && !/bg-danger-surface/.test(b.className) && !/warning|attn/.test(b.className); })()`));
   await quit();

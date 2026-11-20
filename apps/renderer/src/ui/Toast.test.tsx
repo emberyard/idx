@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { useOverlayStore } from './overlay';
-import { toast, ToastViewport, useToasts } from './Toast';
+import { toast, ToastViewport, useHintSlotStore, useToasts } from './Toast';
 
 it('IDX-1191: a one-line toast is centred on the card, Needs you keeps its mark, and a plain save does not', () => {
   useToasts.setState({ items: [] });
@@ -181,14 +181,19 @@ it('a shortcut tip is passive: it sits in the sidebar slot, never in a floating 
   const hintSlot = document.createElement('div');
   hintSlot.dataset.hintSlot = '';
   document.body.appendChild(hintSlot);
+  useHintSlotStore.getState().set(hintSlot); // the sidebar registers its slot (ticket 1207)
   render(<ToastViewport />);
   act(() => { toast({ title: 'Tip: Switch project or chat with ⌘P', placement: 'bottom', line: true }); });
   expect(hintSlot.textContent).toContain('Switch project or chat');
   expect(hintSlot.querySelector('[data-kit="toast"]')?.className).not.toMatch(/\bshadow-menu\b/);
   for (const region of document.querySelectorAll('[data-toast-region]')) expect(region.textContent).not.toContain('Switch project or chat');
   expect(composer.textContent).not.toContain('Switch project or chat');
-  act(() => { hintSlot.remove(); toast({ title: 'Tip: Another with ⌘J', placement: 'bottom', line: true }); });
+  act(() => { hintSlot.remove(); useHintSlotStore.getState().set(null); toast({ title: 'Tip: Another with ⌘J', placement: 'bottom', line: true }); });
   expect(document.body.textContent).not.toContain('Another with');
+  // ticket 1207: the sidebar comes back while the tip is still up: it shows there at once (no new toast needed).
+  act(() => { document.body.appendChild(hintSlot); useHintSlotStore.getState().set(hintSlot); });
+  expect(hintSlot.textContent).toContain('Another with');
+  hintSlot.remove(); act(() => { useHintSlotStore.getState().set(null); });
   composer.remove();
   useToasts.setState({ items: [] });
 });
