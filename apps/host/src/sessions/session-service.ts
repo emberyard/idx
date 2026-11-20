@@ -266,6 +266,8 @@ export interface CreateSessionInput {
   meteredConsent?: boolean | undefined;
   /** IDX-115: no CLI starts now (the chat opens in a terminal tab, which runs `claude --session-id`). */
   deferStart?: boolean | undefined;
+  /** The desktop pickers chose every value (what they show is what starts): nothing is filled from what this CLI was last used with. */
+  asPicked?: boolean | undefined;
 }
 
 /** How to bring a driver up: fresh, or from a provider transcript (optionally forked). */
@@ -700,7 +702,7 @@ export class SessionService {
     if (spendStop !== null) throw conflict(spendStop);
     const now = this.deps.now();
     // IDX-827: nothing chosen for this chat (a phone, a plain "new chat") = what this CLI was last used with.
-    const last = input.kind === 'shell' ? {} : this.deps.lastUsed?.get(input.kind) ?? {};
+    const last = input.kind === 'shell' || input.asPicked === true ? {} : this.deps.lastUsed?.get(input.kind) ?? {};
     const model = input.model ?? await this.rememberedModel(input.kind, profile.id, last.model);
     const chatOptions = input.chatOptions?.effort === undefined && last.effort && (input.kind === 'claude' || input.kind === 'grok') ? { ...(input.chatOptions ?? {}), effort: last.effort } : input.chatOptions;
     const session: Session = {

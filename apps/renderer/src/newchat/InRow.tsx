@@ -2,7 +2,6 @@ import { PROJECTS_PAGE } from '#config';
 import { ChevronDown } from 'lucide-react';
 import { useMemo } from 'react';
 import { PlaceIcon } from '../shell/PlaceIcon';
-import { draftMemory } from '../store/restoreMemory';
 import { useActions, useIdx } from '../store/context';
 import { useFrecencyScores } from '../store/frecency';
 import { homeTargetProject, projectLabel, stripProjectIds } from '../store/selectors';
@@ -23,10 +22,8 @@ export function InRow() {
       .sort((a, b) => (fre ? (fre.project[b.id] ?? 0) - (fre.project[a.id] ?? 0) : 0) || b.lastOpenedAt - a.lastOpenedAt),
     [here, projects, fre],
   );
+  // The store moves what is typed and the picked CLI, model and mode with the draft.
   const pick = (projectId: string | null) => {
-    const from = target ?? '';
-    const typed = draftMemory.get(from);
-    if (projectId && typed && typed.text.trim()) draftMemory.set(projectId, typed, true);
     actions.placeNewChat(projectId);
   };
   const current = target ? projects[target] : undefined;

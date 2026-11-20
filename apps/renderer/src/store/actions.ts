@@ -17,7 +17,9 @@ import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
-import { agentOf, modeForProject, pickMode, rememberMode, resolveMode, type ModeAgent } from './modes';
+import { agentOf, bypassConfirmed, modeForProject, pickMode, rememberMode, resolveMode, type ModeAgent } from './modes';
+import { carryChips, chipsOf, type DraftChips } from './draftCarry';
+import { draftMemory } from './restoreMemory';
 import { carryOnSwitch } from './cliSwitch';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/chatTerminalTab';
@@ -471,12 +473,32 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     else set({ projects: before });
   };
 
-  const openProject = async (projectId: string) => {
+  /**
+   * The In chip: what is typed goes with the draft to its new place, and the place it left is emptied (a stale copy there came
+   * back on the next No project chat and was sent instead of what was typed). `draftBecame` tells a composer that stays mounted to
+   * keep its box as it is rather than load the new place's saved text.
+   */
+  const moveTypedDraft = (from: string, to: string) => {
+    if (from === to) return;
+    draftMemory.flush();
+    const typed = draftMemory.get(from);
+    draftMemory.set(to, typed ?? { text: '', attachments: [] }, true);
+    draftMemory.set(from, { text: '', attachments: [] }, true);
+    set({ draftBecame: { from, to } });
+  };
+
+  /** A moved draft (`keep`) lands with the chips the person picked; any other open loads the project's defaults. */
+  const landDraft = (s: IdxState, projectId: string | null, keep: DraftChips | undefined): Partial<Draft> => {
+    const fresh = draftDefaults(s, projectId);
+    return keep ? { ...fresh, ...carryChips(keep, fresh, s.profiles, bypassConfirmed(projectId)), switchNote: undefined } : fresh;
+  };
+
+  const openProject = async (projectId: string, keep?: DraftChips) => {
     set((s) => ({
       activeProjectId: projectId,
       // ticket 295: the project in front is the sidebar's "This project" (always open); it is not added to the expanded list of Other projects.
       view: 'chat',
-      draft: { ...s.draft, ...draftDefaults(s, projectId) },
+      draft: { ...s.draft, ...landDraft(s, projectId, keep) },
       // A quick chat joins the window only while in front; it never gets a strip tab (a sandbox project does).
       windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, projectId),
     }));
@@ -534,7 +556,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * too: the blank view is the terminal's Start card, and the session, its provider session id and the PTY are created by
    * `startClaudeTerminal` (Start / Enter), never by opening the view.
    */
-  const newSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
+  const newSession = async (opts: { as?: ChatSurface; keep?: DraftChips } = {}): Promise<Session | null> => {
     // ticket 460 A3: a new draft is not the fork of anything unless Fork to another CLI marks it again right after.
     if (get().forkPending) set({ forkPending: null });
     if (get().ticketPending) set({ ticketPending: null });
@@ -544,8 +566,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 531: after a failed start the draft opens on the last working account, so the kind and surface follow that one.
     const wantsTerminalCli = opts.as === 'terminal' ? terminalStartProfile(s.profiles, s.draft.profileId)?.id : undefined; // ⌥⌘T opens on the CLI last started in a terminal
     const wantedId = wantsTerminalCli ?? profileForProject(s.profiles, s.activeProjectId) ?? s.draft.profileId;
-    const rec = recoverDraft(s.profiles, wantedId);
-    const kind = s.profiles.find((p) => p.id === (rec?.profileId ?? s.draft.profileId))?.provider ?? 'claude';
+    // A moved draft keeps its picked account, so its kind (and the surface it opens on) follows that pick.
+    const rec = opts.keep ? null : recoverDraft(s.profiles, wantedId);
+    const kind = s.profiles.find((p) => p.id === (opts.keep?.profileId ?? rec?.profileId ?? s.draft.profileId))?.provider ?? 'claude';
     // ticket 476: ⌥⌘T opens on the CLI last started in a terminal; a project that opens Claude in a terminal keeps doing so for Claude.
     const explicit = opts.as === 'terminal';
     const inTerminal = rec
@@ -558,7 +581,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     setDraftStartFailure(null);
     set((st) => ({
       activeSessionByProject: { ...st.activeSessionByProject, [pid]: null }, view: 'chat', composerFocus: st.composerFocus + 1,
-      draft: { ...st.draft, ...draftDefaults(st, pid, rec ? wantedId ?? undefined : undefined), surface },
+      draft: { ...st.draft, ...(opts.keep ? landDraft(st, pid, opts.keep) : draftDefaults(st, pid, rec ? wantedId ?? undefined : undefined)), surface },
     }));
     if (explicit && inTerminal) {
       const want = rec ? get().profiles.find((p) => p.id === rec.profileId) : terminalStartProfile(get().profiles, s.draft.profileId);
@@ -605,6 +628,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         kind,
         // ticket 734: an Antigravity chat starts in the mode picked on its Start card (agy has no Don't ask: that steps to Ask first).
         permissionMode: agyAgent && !agyPermissionModes().includes(s.draft.mode) ? 'ask' : s.draft.mode,
+        // What the pickers show is what starts: an unset model or effort is the CLI's own default, not the host's last-used memory.
+        asPicked: true,
         ...(s.draft.model && !agy ? { model: s.draft.model } : {}),
         ...((kind === 'claude' && !agyAgent) || kind === 'grok' ? sendableOptions(s.draft.chatOptions, kind) : agyAgent ? sendableOptions(s.draft.chatOptions, 'antigravity') : {}),
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
@@ -694,6 +719,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     try {
       const { project, session } = await client.call('session.quickStart', {
         permissionMode: draft.mode,
+        asPicked: true,
         ...(firstPrompt?.trim() ? { firstPrompt: firstPrompt.trim() } : {}),
         ...(draft.profileId ? { profileId: draft.profileId } : {}),
         ...(draft.profileId && draft.consentFor === draft.profileId ? { meteredConsent: true } : {}),
@@ -775,7 +801,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // A first message on the New chat page goes where the In chip says. No project starts a chat of its own.
     if (!get().activeProjectId && selectActiveSessionId(get()) === null) {
       const target = homeTargetProject(get());
-      if (target) { await openProject(target); await newSession(); }
+      // The chips the person sees go with the message: the project's defaults never replace them on the way.
+      if (target) { const keep = chipsOf(get().draft); await openProject(target, keep); await newSession({ keep }); }
     }
     let sessionId = selectActiveSessionId(get());
     // ticket 110: a quick chat is one conversation until you add another; with its view closed (⌘W), typing continues it.
@@ -1033,10 +1060,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
   };
 
-  const beginInProject = async (projectId: string): Promise<void> => {
+  const beginInProject = async (projectId: string, keep?: DraftChips): Promise<void> => {
     if (!get().windowProjectIds.includes(projectId) && !(await preload().openPlace(projectId, { newChat: true })).here) return;
-    await openProject(projectId);
-    await newSession();
+    await openProject(projectId, keep);
+    await newSession(keep ? { keep } : {});
     set({ homeIn: projectId });
   };
 
@@ -1287,14 +1314,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     /** The In chip: a project, or no project. Nothing is created until the first send. */
     placeNewChat(projectId: string | null) {
-      if (projectId) { void beginInProject(projectId); return; }
+      // The draft moves with what the pickers show (CLI, model, mode): choosing a place never changes them.
+      const keep = chipsOf(get().draft);
+      moveTypedDraft(get().activeProjectId ?? '', projectId ?? '');
+      if (projectId) { void beginInProject(projectId, keep); return; }
       set((s) => ({
         activeProjectId: null,
         homeIn: null,
         view: 'chat' as const,
         windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
         composerFocus: s.composerFocus + 1,
-        draft: { ...s.draft, ...draftDefaults(s, null) },
+        draft: { ...s.draft, ...landDraft(s, null, keep) },
       }));
     },
     async startNewChatHere(projectId) {

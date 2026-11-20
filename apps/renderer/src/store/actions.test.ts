@@ -176,7 +176,7 @@ describe('actions', () => {
     const s = await actions.newChat('first prompt');
     expect(s?.id).toBe('sq');
     expect(host.calls.map((c) => c.method)).toEqual(['session.quickStart', 'project.open']); // sessions already known: no session.list
-    expect(host.calls[0]!.params).toEqual({ permissionMode: 'ask', firstPrompt: 'first prompt', profileId: 'personal' });
+    expect(host.calls[0]!.params).toEqual({ permissionMode: 'ask', asPicked: true, firstPrompt: 'first prompt', profileId: 'personal' });
     const st = store.getState();
     expect(st.windowProjectIds).toEqual(['p1', 'chat1']);
     // D1: the quick chat opens selected without a strip tab (it lives in the sidebar's Chats list).
