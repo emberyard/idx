@@ -14,19 +14,29 @@ const firstLine = (t: string, max = 80): string => {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 };
 
-/** IDX-624: one plain line for a tool step ("Read app.ts", "Ran npm test"); the tool's own name when it is unknown. */
-export function stepTitle(name: string, input: unknown): string {
-  const verb = PHONE_REMOTE.app.steps[name];
+function stepWhat(name: string, input: unknown): string | undefined {
   const path = field(input, 'file_path', 'notebook_path', 'path');
-  const what =
-    name === 'Bash' ? field(input, 'command')
-      : name === 'Grep' || name === 'Glob' ? field(input, 'pattern')
-        : name === 'WebFetch' ? field(input, 'url')
-          : name === 'WebSearch' ? field(input, 'query')
-            : name === 'Task' || name === 'Agent' ? field(input, 'description', 'prompt')
-              : path ? base(path) : undefined;
+  return name === 'Bash' ? field(input, 'command')
+    : name === 'Grep' || name === 'Glob' ? field(input, 'pattern')
+      : name === 'WebFetch' ? field(input, 'url')
+        : name === 'WebSearch' ? field(input, 'query')
+          : name === 'Task' || name === 'Agent' ? field(input, 'description', 'prompt')
+            : path ? base(path) : undefined;
+}
+
+const line = (verb: string | undefined, name: string, what: string | undefined): string => {
   if (!verb) return what ? `${name} ${firstLine(what)}` : name;
   return what ? `${verb} ${firstLine(what)}` : verb;
+};
+
+/** IDX-624: one plain line for a tool step ("Read app.ts", "Ran npm test"); the tool's own name when it is unknown. */
+export function stepTitle(name: string, input: unknown): string {
+  return line(PHONE_REMOTE.app.steps[name], name, stepWhat(name, input));
+}
+
+/** The same step while it runs, in present tense ("Running npm test"): a step that has not finished must not read as done. */
+export function stepTitleNow(name: string, input: unknown): string {
+  return line(PHONE_REMOTE.app.stepsNow[name] ?? PHONE_REMOTE.app.steps[name], name, stepWhat(name, input));
 }
 
 /** The text a permission card shows under its title: the command, file or URL it asks about. */

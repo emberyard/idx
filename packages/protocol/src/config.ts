@@ -1793,6 +1793,11 @@ export const PHONE_REMOTE = {
       Bash: 'Ran', Read: 'Read', Edit: 'Edited', MultiEdit: 'Edited', Write: 'Wrote', NotebookEdit: 'Edited', Grep: 'Searched for', Glob: 'Listed',
       WebFetch: 'Opened', WebSearch: 'Searched the web for', Task: 'Agent:', Agent: 'Agent:', TodoWrite: 'Updated the to-do list', ExitPlanMode: 'Proposed a plan',
     } as Readonly<Record<string, string>>,
+    /** The same steps while they run: present tense, so a step that has not finished never reads as done. */
+    stepsNow: {
+      Bash: 'Running', Read: 'Reading', Edit: 'Editing', MultiEdit: 'Editing', Write: 'Writing', NotebookEdit: 'Editing', Grep: 'Searching for', Glob: 'Listing',
+      WebFetch: 'Opening', WebSearch: 'Searching the web for', Task: 'Agent:', Agent: 'Agent:', TodoWrite: 'Updating the to-do list', ExitPlanMode: 'Proposing a plan',
+    } as Readonly<Record<string, string>>,
   },
   /**
    * IDX-746 P7: the phone's new screens (Labs ▸ Phone: new screens, `labId`). Words for the New chat sheet, the detailed Result, the Usage
@@ -8287,6 +8292,36 @@ export function describeStopError(raw: string): { reason: string; detail: string
     : { reason: STOP_ERROR.fallback, detail: text, status };
 }
 
+const TOOL_FILE = /([\w.-]+\.(?:ts|tsx|js|jsx|mjs|py|go|rs)):(\d+)/;
+const TEST_FAIL_LINE = /^\s*(?:FAIL|not ok)\b.*?([\w.-]+\.(?:test|spec)\.[a-z]+)/im;
+
+/**
+ * A failed tool step's raw output (a stack, a test log) as one plain sentence; the raw text stays as `detail`, shown only on request.
+ * A count is used only when the output states or lists one. A next step is not added here: a step inside a turn retries itself.
+ */
+export function plainToolFailure(output: string, command?: string): { sentence: string; detail: string } {
+  const text = output.trim();
+  const tests = command !== undefined && /\b(test|vitest|jest|pytest|go test)\b/i.test(command);
+  const failLines = text.split('\n').filter((l) => /^\s*(?:FAIL|not ok)\b/i.test(l));
+  const listed = TEST_FAIL_LINE.exec(text);
+  if (tests && failLines.length > 0 && listed) {
+    const n = failLines.length;
+    return { sentence: `${n} ${n === 1 ? 'test' : 'tests'} failed in ${listed[1]}.`, detail: text };
+  }
+  const file = TOOL_FILE.exec(text);
+  const where = file ? (file[1]!.split('/').pop() ?? file[1]) : null;
+  const stated = /\b(\d+)\s+(?:failing|failed|errors?)\b/i.exec(text);
+  const count = stated ? Number(stated[1]) : null;
+  if (where && file && (text.includes('\n') || /\b[A-Z][A-Za-z]*Error\b/.test(text))) {
+    const lead = tests
+      ? (count !== null && count > 0 ? `Tests failed: ${count} ${count === 1 ? 'error' : 'errors'} in ${where}` : `Tests failed in ${where}`)
+      : `Something failed in ${where}`;
+    return { sentence: `${lead}.`, detail: text };
+  }
+  const mapped = describeStopError(text);
+  return { sentence: mapped.reason, detail: mapped.detail ?? text };
+}
+
 /** IDX-1158: the end of a failed chat's output (the last lines, cut from the front when long) and whether anything was left out. */
 export function stopExcerpt(detail: string): { text: string; clipped: boolean } {
   const lines = detail.replace(/\s+$/, '').split('\n');
@@ -13596,6 +13631,11 @@ export const PHONE_CHAT_V2 = {
     showMore: (n: number): string => `Show ${n} more lines`,
     showLess: 'Show less',
     earlierLines: (n: number): string => n === 1 ? '1 earlier line' : `${n} earlier lines`,
+    /** A failed step: one plain sentence first, the raw command and log only behind this link. */
+    showDetails: 'Show details',
+    /** The two ways on under a failed run. */
+    askFix: 'Ask agent to fix',
+    askFixText: 'Please fix the error above.',
     copyCode: 'Copy',
     copied: 'Copied',
     codeLang: 'Code',

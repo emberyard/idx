@@ -51,6 +51,14 @@ describe('IDX-1185 web chat lane', () => {
     expect(steps[0]!.querySelector('[data-icon="x"]')).not.toBeNull();
   });
 
+  it('a running step is the live line only: the thread does not also list it as a past-tense row', () => {
+    const m = { id: 'a', sessionId: 's1', role: 'assistant', ts: 1, parts: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'pnpm test footer' } }] } as Message;
+    const { rerender } = render(<MessageView m={m} results={new Map()} live />);
+    expect(screen.queryByTestId('step')).toBeNull();
+    rerender(<MessageView m={m} results={new Map()} />);
+    expect(screen.getAllByTestId('step')).toHaveLength(1);
+  });
+
   it('PH-45: the turn-end card has one checks line, Review and Re-run, and Send failure is the filled button', async () => {
     const result = { sessionId: 's1', projectId: 'p1', replyId: 'r', summaryId: 'sum', spokenSummary: 'Done', finishedAt: 1, outcome: 'done', files: { count: 1, add: 2, del: 1, list: [{ path: 'a.ts', add: 2, del: 1 }], diff: true }, workedMs: 1, steps: 1, detail: { happened: ['ran'], why: [], notDone: [], question: null, checks: [{ id: 't', label: 'pnpm test', ok: false }] } } as ChatResult;
     putPr('s1', { pr: { number: 4, url: 'https://example.test/4', title: 'T', branch: 'b', base: 'main', sha: 'abc', state: 'OPEN', checks: 'failing' } as never, checks: [{ name: 'build', bucket: 'fail' } as never], loaded: true });

@@ -8,7 +8,7 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message, Permission, Session } from '@idx/protocol/schemas';
 import { ChatScreen } from '../src/screens/Chat';
 import { useApp } from '../src/store';
-import { MOTION } from '../src/theme';
+import { MOTION, PALETTES } from '../src/theme';
 
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const session = (over: Partial<Session> = {}): Session =>
@@ -57,12 +57,58 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     await fireEvent.press(screen.getByTestId('tool-e'));
     expect(screen.getAllByTestId('diff-add')).toHaveLength(2);
     expect(screen.getAllByTestId('diff-del')).toHaveLength(1);
-    // Round 2: a failed step is open from the start (its last lines are the point); a tap folds it.
+    // A failed step leads with one plain sentence; the command and log are behind "Show details" (not open from the start).
+    expect(screen.getByTestId('step-failed-sentence')).toBeTruthy();
+    expect(screen.queryByTestId('tool-output')).toBeNull();
+    await fireEvent.press(screen.getByTestId('tool-b'));
     expect(screen.getByTestId('tool-output')).toHaveTextContent(/fail 1/);
     expect(screen.getByTestId('output-error')).toBeTruthy();
     expect(screen.queryByTestId('output-line')).toBeNull();
     await fireEvent.press(screen.getByTestId('tool-b'));
     expect(screen.queryByTestId('tool-output')).toBeNull();
+  });
+
+  it('a failed run: the plain sentence comes first, raw text only behind Show details, Retry and Ask agent to fix under it', async () => {
+    const log = ['ok 1 test', 'FAIL gateway.test.ts > pairs 25: expected token', 'FAIL gateway.test.ts > pairs 26: expected token', 'FAIL gateway.test.ts > pairs 27: expected token'].join('\n');
+    useApp.setState({ conn: 'online', hosts: [], sessions: { s: session({ status: 'error' }) }, projects: [], attention: [], labs: on as never,
+      chats: { s: { messages: [m('1', 'user', [{ type: 'text', text: 'run the tests' }]), m('2', 'assistant', [{ type: 'tool_use', id: 'b', name: 'Bash', input: { command: 'pnpm -r test --reporter=verbose' } }]), m('3', 'tool', [{ type: 'tool_result', id: 'b', output: log, isError: true }])], pending: [], streaming: {}, loaded: true } },
+      safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
+    const { conn, calls } = fakeConn();
+    await view(conn);
+    expect(screen.getByTestId('step-failed-sentence')).toHaveTextContent('3 tests failed in gateway.test.ts.');
+    expect(screen.queryByText(/FAIL gateway/)).toBeNull();
+    expect(screen.queryByText(/Ran pnpm/)).toBeNull();
+    expect(screen.getByTestId('tool-b')).toHaveTextContent(PHONE_CHAT_V2.copy.showDetails);
+    await act(async () => { await fireEvent.press(screen.getByTestId('error-ask-fix')); });
+    expect(calls.filter(([k]) => k === 'session.send').at(-1)).toEqual(['session.send', { id: 's', input: { text: PHONE_CHAT_V2.copy.askFixText } }]);
+    await act(async () => { await fireEvent.press(screen.getByTestId('error-retry')); });
+    expect(calls.filter(([k]) => k === 'session.send').at(-1)).toEqual(['session.send', { id: 's', input: { text: 'run the tests' } }]);
+    await fireEvent.press(screen.getByTestId('tool-b'));
+    expect(screen.getByTestId('tool-output')).toHaveTextContent(/FAIL gateway.test.ts/);
+  });
+
+  it('Stop is a labelled neutral pill (a square and the word), 44 pt tall, never red', async () => {
+    setup([], on, { status: 'working' });
+    await view(fakeConn().conn);
+    const stop = screen.getByTestId('stop');
+    expect(within(stop).getByTestId('stop-word')).toHaveTextContent('Stop');
+    expect(within(stop).getByTestId('stop-glyph')).toBeTruthy();
+    expect(stop).toHaveAccessibleName('Stop');
+    const flat = StyleSheet.flatten(stop.props.style) as { backgroundColor?: string; minHeight?: number };
+    expect(flat.minHeight).toBeGreaterThanOrEqual(44);
+    expect(flat.backgroundColor).not.toBe(PALETTES.light['danger-surface']);
+    expect(flat.backgroundColor).not.toBe(PALETTES.dark['danger-surface']);
+  });
+
+  it('while it runs: the step shows once, in present tense, with a spinner; no past-tense twin in the thread', async () => {
+    useApp.setState({ conn: 'online', hosts: [], sessions: { s: session({ status: 'working' }) }, projects: [], attention: [], labs: on as never,
+      chats: { s: { messages: [m('1', 'user', [{ type: 'text', text: 'go' }]), m('2', 'assistant', [{ type: 'tool_use', id: 'b', name: 'Bash', input: { command: 'pnpm test footer' } }])], pending: [], streaming: {}, loaded: true } },
+      safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
+    await view(fakeConn().conn);
+    expect(screen.getByTestId('live-line')).toHaveTextContent(/^Running pnpm test footer/);
+    expect(screen.getByTestId('live-spinner')).toBeTruthy();
+    expect(screen.queryByText(/Ran pnpm test footer/)).toBeNull();
+    expect(screen.queryByTestId('step')).toBeNull();
   });
 
   it('renders headings and an open code fence, and a long-press copies the answer', async () => {

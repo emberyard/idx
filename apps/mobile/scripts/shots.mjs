@@ -20,8 +20,13 @@ mkdirSync(outDir, { recursive: true });
 const bundleId = JSON.parse(readFileSync(join(here, '../app.json'), 'utf8')).expo.ios.bundleIdentifier;
 const sceneSrc = readFileSync(join(here, '../src/shots.tsx'), 'utf8');
 const sceneBlock = sceneSrc.slice(sceneSrc.indexOf('export const SCENES'), sceneSrc.indexOf('function seed'));
-const scenes = [...sceneBlock.matchAll(/^\s+(?:'([^']+)'|([A-Za-z][\w-]*)):\s*\{/gm)].map((m) => m[1] || m[2]);
-if (scenes.length < 5) throw new Error('could not read scene ids from src/shots.tsx');
+const allScenes = [...sceneBlock.matchAll(/^\s+(?:'([^']+)'|([A-Za-z][\w-]*)):\s*\{/gm)].map((m) => m[1] || m[2]);
+if (allScenes.length < 5) throw new Error('could not read scene ids from src/shots.tsx');
+// IDX_SHOTS_SCENES=a,b limits the run to those scenes (a before/after pair for one change); unset = every scene.
+const only = (process.env.IDX_SHOTS_SCENES ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+const unknown = only.filter((x) => !allScenes.includes(x));
+if (unknown.length > 0) throw new Error(`unknown scene id: ${unknown.join(', ')}`);
+const scenes = only.length > 0 ? allScenes.filter((x) => only.includes(x)) : allScenes;
 const phones = [
   { name: 'iPhone SE', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation' },
   { name: 'iPhone 16 Pro', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro' },

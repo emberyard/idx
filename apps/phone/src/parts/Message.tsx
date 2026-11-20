@@ -75,7 +75,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number): React
  * Consecutive tool steps fold into one quiet row (Claude and Codex do this; the answer stays open).
  * A failed step keeps the group open so the error is not hidden.
  */
-function agentBody(parts: readonly Part[], results: Map<string, StepResult>): ReactNode[] {
+function agentBody(parts: readonly Part[], results: Map<string, StepResult>, live: boolean): ReactNode[] {
   const out: ReactNode[] = [];
   let tools: Array<{ part: Part; key: number }> = [];
   const flush = () => {
@@ -99,6 +99,8 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>): Re
     tools = [];
   };
   parts.forEach((p, i) => {
+    // While the chat works, a step that has not finished is the live line's (present tense, spinner), never a second row.
+    if (live && p.type === 'tool_use' && !results.has(p.id)) return;
     if (p.type === 'tool_use' || p.type === 'task') { tools.push({ part: p, key: i }); return; }
     flush();
     const node = partView(p, results, i);
@@ -109,7 +111,7 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>): Re
 }
 
 /** One message: the person's text as a bubble; an agent's text, steps and notices in reading order. */
-export const MessageView = memo(function MessageView({ m, results }: { m: Msg; results: Map<string, StepResult> }) {
+export const MessageView = memo(function MessageView({ m, results, live = false }: { m: Msg; results: Map<string, StepResult>; live?: boolean }) {
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
@@ -140,7 +142,7 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
       </>
     );
   }
-  const body = agentBody(m.parts, results);
+  const body = agentBody(m.parts, results, live);
   if (body.length === 0) return null;
   const answer = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
   return (
