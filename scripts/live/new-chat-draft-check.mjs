@@ -204,7 +204,11 @@ try {
     // its own shortcut (⌃⌘4, ticket 530), then press the tab's "New Claude chat in a terminal".
     await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '4', code: 'Digit4', metaKey: true, ctrlKey: true, bubbles: true, cancelable: true })); true`);
     await sleep(300);
-    return M.eval(`(() => { const names = ['New Claude terminal', 'New Claude chat in a terminal']; const b = [...document.querySelectorAll('button')].find((x) => names.includes((x.getAttribute('aria-label') || x.textContent || '').trim())); if (!b) return false; b.click(); return true; })()`);
+    const viaPanel = await M.eval(`(() => { const names = ['New Claude terminal', 'New Claude chat in a terminal']; const b = [...document.querySelectorAll('button')].find((x) => names.includes((x.getAttribute('aria-label') || x.textContent || '').trim())); if (!b) return false; b.click(); return true; })()`);
+    if (viaPanel) return true;
+    // The app's own key for it (claude.terminal, ⌥⌘T, File ▸ New Chat in Terminal): pressed once, then the caller waits for the terminal view.
+    await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', code: 'KeyT', metaKey: true, altKey: true, bubbles: true, cancelable: true })); true`);
+    return true;
   };
   await until('Start in the terminal offered', () => clickTerminalOffer(), 10000);
   await until('terminal chat', async () => (await view()) === 'terminal', 15000);

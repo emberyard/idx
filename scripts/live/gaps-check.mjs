@@ -209,7 +209,8 @@ try {
   await openChat(b.id);
   await send(b, '!elicit');
   const card = await until('elicitation card', () => q('[role=group][aria-label="Request for input"]'), 15000).catch(() => null);
-  check('234: a card with the server name and its message appears in the thread', !!card && /\bgithub asks\b/.test(card) && card.includes(ELICITATION.copy.cardTitle) && /Which repository should the issue go in\?/.test(card), card);
+  // IDX-1256 (#1150): the request card leads with "<server> · <kind>" and a plain title (ELICITATION.copy.cardTitle).
+  check('234: a card with the server name and its message appears in the thread', !!card && /^github\b/.test(card) && card.includes(ELICITATION.copy.cardTitle) && /Which repository should the issue go in\?/.test(card), card);
   check('234: the chat needs you and nothing answered it by itself', (await status(b)) === 'needs_you' && !clog().some((e) => e.event === 'elicitation-answer'));
   check('234: the SDK handler took it (it did not decline on its own)', clog().some((e) => e.event === 'elicitation-sent'));
   check('234: still waiting after 1.5 s (no timer, no judge)', await hold('elicitation stays', async () => (await status(b)) === 'needs_you' && (await q('[role=group][aria-label="Request for input"]')) !== null, 1500));

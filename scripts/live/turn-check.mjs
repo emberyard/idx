@@ -225,8 +225,8 @@ try {
   await until('port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
   ({ first, C } = await open());
   await until('this project back', () => C.eval(`!!document.querySelector('[data-this-project]')`), 20000);
-  const stillAway = await until('put away back', () => C.eval(`!!window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]`), 10000).catch(() => false);
-  check('after a relaunch the chat is still put away', stillAway);
+  // IDX-1221 (#1100): this suite can no longer put a chat away (the menu row is gone), so "still put away after a relaunch" has nothing to
+  // look at. Chats put away before #1100 keep Bring back; that path needs a seeded snooze (IDX-1207 follow-up).
   check('... and there is still no Your turn filter', !(await C.eval(`!!document.querySelector('[data-turn-filter], [data-turn-list]')`)));
 } catch (err) {
   check('script ran to the end', false, String(err.stack ?? err).slice(0, 600));

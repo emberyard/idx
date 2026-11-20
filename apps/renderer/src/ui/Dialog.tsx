@@ -101,8 +101,9 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
         data-behind={!front || undefined}
         inert={!front || undefined}
         // ticket 82: the dialog never runs past the window. The backdrop pads it below the top bar (window buttons) and off
-        // the bottom edge; the dialog caps to what is left (max-h-full) and scrolls inside.
-        className={cn('app-no-drag fixed inset-0 z-50 grid px-4 pb-4 data-[closing]:pointer-events-none', dim ? '' : 'data-[behind]:invisible',
+        // the bottom edge; the dialog caps to what is left (max-h-full) and scrolls inside. ticket 1207: one definite row (grid-rows-1), or
+        // max-h-full has no height to resolve against and the 805 px Settings dialog ran off any window shorter than that.
+        className={cn('app-no-drag fixed inset-0 z-50 grid grid-rows-1 px-4 pb-4 data-[closing]:pointer-events-none', dim ? '' : 'data-[behind]:invisible',
           placement === 'top' ? 'place-items-start justify-items-center pt-palette-top' : 'place-items-center pt-topbar')}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) onOpenChange(false);
