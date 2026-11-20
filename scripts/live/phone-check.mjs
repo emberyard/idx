@@ -356,11 +356,12 @@ try {
   check('P0: a finished answer has a spoken-length summary and its files on the Mac (session.result)', !!resR && typeof resR.spokenSummary === 'string' && resR.spokenSummary.length > 0 && resR.spokenSummary.length <= 240 && resR.files.count === 1, resR);
   await P.send('Page.navigate', { url: `${base}/#/c/${encodeURIComponent(sR.id)}` });
   const card = await until('result card', () => P.eval(`(() => { const t = document.querySelector('[data-testid=turn-end-card]')?.innerText ?? ''; return t || null; })()`), 10000).catch(() => null);
-  check('P0: the chat shows the result card for that change (the file, the counts, Review)', typeof card === 'string' && /notes\.md/.test(card) && /\+\d/.test(card) && /Review/.test(card), card);
+  // IDX-1227 (landed) named the card's action from the shared word list ("See changes"), so read it from there.
+  check('P0: the chat shows the result card for that change (the file, the counts, See changes)', typeof card === 'string' && /notes\.md/.test(card) && /\+\d/.test(card) && card.includes(PHONE_REMOTE.v2.result.actionReview), card);
   await shot('p0-1-result');
   await tap('[data-testid=see-changes]');
   const diffShown = await until('changes view', () => P.eval(`(() => { const f = document.querySelector('[data-testid=diff-file]'); if (!f) return null; f.open = true; return f.innerText; })()`), 10000).catch(() => null);
-  check('P0: See changes opens the read-only changes view with the edited file and its added line', !!diffShown && /notes\.md/.test(diffShown) && /\+fake edit/.test(diffShown), diffShown?.slice(0, 200));
+  check('P0: See changes opens the read-only changes view with the edited file and its added line', !!diffShown && /notes\.md/.test(diffShown) && /fake edit/.test(diffShown) && (await P.eval(`document.querySelector('[data-testid=diff-file] .diff-add, [data-testid=diff-file] [data-kind=add]') !== null || /\\n\\+\\n/.test(document.querySelector('[data-testid=diff-file]')?.innerText ?? '')`)), diffShown?.slice(0, 200));
   check('P0: the changes view offers no revert or undo', await P.eval(`![...document.querySelectorAll('button')].some((b) => /revert|undo/i.test(b.innerText))`));
   await shot('p0-2-changes');
 

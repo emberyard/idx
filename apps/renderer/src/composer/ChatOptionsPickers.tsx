@@ -130,7 +130,7 @@ export function useChatOptionControls(live: boolean): ChatOptionControls {
     fast: { on, blocked, description: blocked ?? (info.fast.state === 'cooldown' ? CHAT_OPTIONS.fastCooldown : fastCell.cell.billing ?? CHAT_OPTIONS.fastHelpUnknown), toggle: () => void actions.setChatOptions({ fastMode: !on }) },
     style: {
       styled, now, styles: info.styles,
-      description: styled ? CHAT_OPTIONS.styleLabel(now) : live ? CLI_FEATURES.styleOneOnly : CLI_FEATURES.needsRunning,
+      description: styled ? CHAT_OPTIONS.styleLabel(now) : live ? CLI_FEATURES.styleOneOnly : sessionId ? CLI_FEATURES.startsNextReply : CLI_FEATURES.needsRunning,
       set: (style) => void actions.setChatOptions({ outputStyle: style === CHAT_OPTIONS.styleDefault ? null : style }),
     },
   };

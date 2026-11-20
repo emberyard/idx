@@ -4329,6 +4329,8 @@ export const COMPOSER = {
    */
   pasteInlineMaxChars: 5000,
   pasteInlineMaxLines: 12,
+  /** A sent message longer than this many lines folds, in every chat. */
+  userFoldLines: 8,
   /** Characters of the first line a collapsed pasted-text chip shows. */
   pastePreviewChars: 60,
   /** A pasted block of at most this many lines that are all absolute paths becomes file attachments. */
@@ -7695,7 +7697,7 @@ export const BROWSER_LOAD = {
   },
   start: {
     project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
-    running: 'Running in this project', noServer: 'No dev server is running in this project. Start one in a terminal or a chat and it shows up here.',
+    running: 'Running in this project', noServer: 'Nothing is running yet. Start your app and it appears here.',
     lastFile: 'Last opened file', recent: 'Recent',
     /** IDX-735: Stop on a dev server row, asked first; only that exact process tree is stopped, by pid. */
     stop: 'Stop', stopAria: (hp: string) => `Stop the server at ${hp}`,
@@ -8592,6 +8594,8 @@ export const CLI_FEATURES = {
   fastNoModel: 'This model has no fast mode.',
   styleOneOnly: 'Your Claude Code setup offers one output style.',
   needsRunning: 'Available once the chat is running.',
+  /** The same row in a chat that has started but is not running right now. */
+  startsNextReply: 'Starts with the next reply.',
 } as const;
 
 /**
@@ -8604,6 +8608,7 @@ export const CHAT_SETTINGS = {
   /** The chip's visible word (a compact toolbar shows the icon only). IDX-926: "Settings" here was a second Settings beside the app's. */
   chip: 'Chat options',
   rows: { cli: 'Agent', account: 'Account', model: 'Model', effort: 'Thinking effort', mode: 'Permission mode', fast: 'Fast mode', style: 'Output style', context: 'Context window' },
+  sections: { who: 'This chat', how: 'How it works', limits: 'Limits' },
   /** IDX-1171: the word beside a meter's colour, so colour is never the only cue. Amber from the warn line, red when full. */
   meterWords: { near: 'Near limit', full: 'Limit reached' },
   on: 'On',
@@ -8615,10 +8620,21 @@ export const CHAT_SETTINGS = {
   planUnknown: 'Plan not reported yet',
   /** One calm line at the foot: what can still change. */
   footDraft: 'The agent is fixed once you send the first message. Everything else can change later.',
-  footStarted: 'The agent is fixed for this chat; start a new chat to use another. Effort, fast mode and output style apply from the next reply.',
+  footStarted: 'Effort, fast mode and output style apply from the next reply.',
+  /** One line for the settings this chat cannot change: the names, then the reasons one tap away. */
+  unavailable: (names: string[]): string => `Not offered for this chat: ${names.join(', ')}`,
+  /** Foot for a CLI that keeps its settings in its own terminal. */
+  footOwnTerminal: (cli: string): string => `Changes here apply the next time ${cli} starts.`,
   ownTerminal: (cli: string): string => `${cli} runs in its own terminal; set this there.`,
-  contextValue: (pct: number, used: string, max: string): string => `${pct}% full (${used} of ${max} tokens)`,
-  modelAuto: 'The agent picks',
+  /** The row name when a CLI keeps model, effort, speed and style in its own terminal. */
+  setIn: (name: string): string => `Set in ${name}`,
+  /** What that terminal owns, without repeating the CLI's name. */
+  ownTerminalSettings: 'Model and more',
+  /** Shown once, instead of the same unavailable reason on every row. */
+  contextUnknown: (name: string): string => `${name} does not say how full this chat is.`,
+  noAccount: 'No account',
+  contextValue: (pct: number): string => `${pct}% full`,
+  modelAuto: (who: string): string => `Chosen by ${who}`,
 } as const;
 
 /**
@@ -9493,6 +9509,30 @@ export const INTERRUPT = {
  * restart" with one Continue action. Continue sends `note` once. The setting auto-continues the chats that were WORKING; chats
  * that were waiting on an approval or an answer are never continued by the app (the request is asked again, never answered).
  */
+/** The full-window state when the background service is not connected. */
+export const HOST_WINDOW = {
+  title: 'The background service stopped',
+  what: 'Your chats are still saved on this Mac. Try again to connect. If it stays stopped, quit the app and open it once more.',
+  retry: 'Try again',
+  /** The raw error sits behind this toggle. */
+  showDetails: 'Show details',
+  showLogs: 'Show logs',
+  /** The window tries again by itself every this many seconds while the service is down. */
+  retryEverySec: 5,
+  /** The countdown ticks once a second. */
+  tickMs: 1000,
+  nextTry: (sec: number): string => `Trying again in ${sec} s`,
+  trying: 'Trying to connect\u2026',
+  /** The chats the window knew about last time it was connected, kept in this window's own storage (names only, never message text). */
+  lastKnown: {
+    storageKey: 'idx.lastKnownChats.v1',
+    title: 'Your chats as they were',
+    note: 'Read-only until the service is back',
+    max: 8,
+    saveDebounceMs: 2000,
+  },
+} as const;
+
 export const RESTART_RESUME = {
   /** The note Continue sends (chat view: a user message; terminal: typed into the CLI). One short paragraph. */
   note: 'IDX restarted while you were working. Check the transcript and the working tree, then continue what you were doing.',
@@ -9525,7 +9565,7 @@ export const RESTART_RESUME = {
   },
   copy: {
     row: 'Interrupted by restart',
-    rowDetail: 'IDX restarted while this was running. Everything done so far is kept above.',
+    rowDetail: 'IDX restarted while this chat was running.',
     rowWaiting: 'Interrupted by restart · the request below is asked again; nothing was answered for you',
     continue: 'Continue',
     dismiss: 'Dismiss',

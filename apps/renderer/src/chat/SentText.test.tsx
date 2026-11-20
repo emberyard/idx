@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { PASTE_CHIP } from '#config';
+import { COMPOSER, PASTE_CHIP } from '#config';
 import { composeMessage } from '../composer/paste';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -74,5 +74,35 @@ describe('IDX-1183 UX-33: attached files in a plain message', () => {
     renderWithIdx(<SentText text={'mail me at a@b.com about @team'} />);
     expect(screen.queryByRole('list', { name: 'Attached files' })).toBeNull();
     expect(screen.getByText('mail me at a@b.com about @team')).toBeInTheDocument();
+  });
+});
+
+describe('a long paragraph folds by the lines it is drawn in', () => {
+  const para = 'word '.repeat(900).trim();
+  const fakeHeights = (scroll: number, client: number) => {
+    const s = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    const c = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => scroll });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => client });
+    return () => {
+      if (s) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', s); else delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+      if (c) Object.defineProperty(HTMLElement.prototype, 'clientHeight', c); else delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+    };
+  };
+  it('clamps to the fold line count and offers Show all when the drawn text is taller; Show all opens it', async () => {
+    const restore = fakeHeights(600, 160);
+    try {
+      const { user } = renderWithIdx(<SentText text={para} />);
+      const p = screen.getByText(/^word word/);
+      expect(p.style.webkitLineClamp || p.style.getPropertyValue('-webkit-line-clamp')).toBe(String(COMPOSER.userFoldLines));
+      const more = screen.getByRole('button', { name: PASTE_CHIP.showMore });
+      await user.click(more);
+      expect(p.style.getPropertyValue('-webkit-line-clamp')).toBe('');
+      expect(screen.getByRole('button', { name: PASTE_CHIP.showLess })).toBeInTheDocument();
+    } finally { restore(); }
+  });
+  it('a short message has no Show all', () => {
+    renderWithIdx(<SentText text="Push the branch." />);
+    expect(screen.queryByRole('button', { name: PASTE_CHIP.showMore })).toBeNull();
   });
 });

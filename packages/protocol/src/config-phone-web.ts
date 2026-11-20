@@ -165,6 +165,20 @@ export const PHONE_WEB = {
       dictate: 'Dictate',
       dictateStop: 'Stop dictating',
       queueFull: 'This chat is already holding as many waiting messages as it can.',
+      /** IDX-1256: the + at the left of the message box and the sheet it opens. */
+      add: 'Add to your message',
+      mention: 'Mention a file',
+      mentionHint: 'Type @ and part of a file name. The agent finds it in the project.',
+      paste: 'Paste',
+      pasteHint: 'What you copied on this device.',
+      filesOnMac: 'Pictures and files are added on your Mac.',
+    },
+    /** IDX-1256: the right pane on a tablet or a computer before a chat is chosen. */
+    split: {
+      pickChat: 'Choose a chat',
+      pickProject: 'Choose a project',
+      pickProjectHint: 'Its chats open here.',
+      openOldest: 'Open the oldest',
     },
     /** One quiet line under Inbox: what is moving, said only when there is something to say. */
     /** Folded tool steps in a chat. The answer stays outside the fold. */

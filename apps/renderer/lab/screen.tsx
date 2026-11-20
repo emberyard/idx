@@ -218,6 +218,9 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     : null;
   if (scene === 'quiet') noteSignals([{ type: 'status', sessionId: 's1' } as never], now - CAPTURE_FIXTURE.hourMs);
   seedLabPrefs(scene);
+  if (agy) {
+    useAccountMeta.setState({ loaded: true, details: { personal: { email: 'ada@example.com', plan: 'Pro' } }, usage: {} });
+  }
   if (scene === 'usage') {
     useAccountMeta.setState({
       loaded: true,
@@ -405,7 +408,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
     return () => window.clearInterval(id);
   }, [scene]);
   return (
-    <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={scene} data-lab-ready={ready ? '1' : undefined}>
+    <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={scene} data-lab-ready={ready ? '1' : '0'}>
       {scene === 'age' ? <style>{'[data-lab-scene="age"] [data-chat-row] span.hidden{display:grid !important}[data-lab-scene="age"] [data-row-age]{opacity:1 !important;margin-right:3.5rem}'}</style> : null}
       <App client={boot.host} store={boot.store} />
     </div>

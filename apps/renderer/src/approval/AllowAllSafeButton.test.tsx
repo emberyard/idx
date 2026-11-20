@@ -38,7 +38,9 @@ afterEach(() => { cleanup(); resetAllowAllSafe(); vi.useRealTimers(); });
 describe('IDX-1163 Allow all safe: the button', () => {
   it('shows the count of Low risk requests only, not Medium, High or unrated', () => {
     renderWithIdx(<AllowAllSafeButton />, { state: board() });
-    expect(screen.getByTestId('allow-all-safe')).toHaveTextContent(ALLOW_ALL_SAFE.copy.button(3));
+    // The label shows the count as a quiet number beside the words; the spoken name says it in full.
+    expect(screen.getByTestId('allow-all-safe')).toHaveAttribute('aria-label', ALLOW_ALL_SAFE.copy.button(3));
+    expect(screen.getByTestId('allow-all-safe-count')).toHaveTextContent('3');
   });
 
   it('is absent when nothing is Low risk', () => {
@@ -129,7 +131,9 @@ describe('IDX-1163 Allow all safe: undo and sending', () => {
     await advance(ALLOW_ALL_SAFE.undoMs * 4);
     expect(answers(client)).toEqual([]);
     // The three are still waiting and still offered.
-    expect(screen.getByTestId('allow-all-safe')).toHaveTextContent(ALLOW_ALL_SAFE.copy.button(3));
+    // The label shows the count as a quiet number beside the words; the spoken name says it in full.
+    expect(screen.getByTestId('allow-all-safe')).toHaveAttribute('aria-label', ALLOW_ALL_SAFE.copy.button(3));
+    expect(screen.getByTestId('allow-all-safe-count')).toHaveTextContent('3');
   });
 
   it('without Undo, after the wait, one allow per request, each with its own chat and its own id', async () => {

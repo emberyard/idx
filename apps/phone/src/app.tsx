@@ -13,6 +13,7 @@ import { ProjectsScreen } from './screens/Projects';
 import { AlertsScreen } from './screens/Alerts';
 import { ChangesScreen } from './screens/Changes';
 import { Home } from './screens/Home';
+import { SplitEmpty } from './screens/SplitEmpty';
 import { ProjectScreen } from './screens/Project';
 import { ChatScreen } from './screens/Chat';
 import { NewChat } from './screens/NewChat';
@@ -24,7 +25,6 @@ import { applyTheme, loadV2, useV2 } from './v2';
 import { ButtonLink, Notice } from './kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { Icon } from './parts/icons';
 import { tabletSplits, useViewportWidth } from './tablet';
 
 export const ConnContext = createContext<Connection | null>(null);
@@ -86,6 +86,9 @@ const subscribeHash = (cb: () => void): (() => void) => {
   return () => window.removeEventListener('hashchange', cb);
 };
 export const useRoute = (): Route => parseRoute(useSyncExternalStore(subscribeHash, () => window.location.hash));
+
+/** IDX-1256: on a tablet or a computer (IDX-1219's `tabletSplits`, 768 px) the list stays on the left and the chosen screen opens on the right. */
+export const useSplit = (): boolean => tabletSplits(useViewportWidth());
 
 export async function loadHome(conn: Connection): Promise<void> {
   usePhone.setState({ loadFailed: null });
@@ -246,22 +249,36 @@ export function App({ conn }: { conn: Connection }) {
   // Until the Mac says which screens it has, Usage and Settings stay (they read what they can, and Settings works offline).
   const more = v2On || !v2Checked;
   const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
-  const viewport = useViewportWidth();
-  const split = tabletSplits(viewport);
+  const split = useSplit();
+  if (split) {
+    // IDX-1256 (with IDX-1219's tablet rule): the list pane keeps its place (Inbox, or Projects while a project is open); the right pane
+    // shows the chosen screen. A tab is current only while its own list or one of its chats is open (not on Settings or Usage).
+    const paneTab = route.name === 'projects' || route.name === 'project' ? 'projects' : 'home';
+    const tabNow = route.name === 'projects' || route.name === 'project' ? 'projects' : route.name === 'home' || route.name === 'chat' || route.name === 'changes' ? 'home' : null;
+    const main = route.name === 'home' || route.name === 'projects' ? <SplitEmpty /> : screen;
+    return (
+      <ConnContext.Provider value={conn}>
+        <PendingAllowHost />
+        <div className="split" data-testid="phone-shell" data-tablet-split>
+          <aside className="split-list tablet-list" aria-label={paneTab === 'home' ? PHONE_WEB.copy.tabs.inbox : PHONE_WEB.copy.tabs.projects} data-testid="split-list">
+            <ScreenBoundary key={paneTab}>{paneTab === 'home' ? <Home /> : <ProjectsScreen />}</ScreenBoundary>
+            <TabBar current={tabNow} more={more} />
+          </aside>
+          <section className="split-main" data-testid="split-main">
+            <Banner route={route} />
+            <ScreenBoundary key={hrefOf(route)}>{main}</ScreenBoundary>
+          </section>
+        </div>
+      </ConnContext.Provider>
+    );
+  }
   return (
     <ConnContext.Provider value={conn}>
       <PendingAllowHost />
       <Banner route={route} />
-      {/* A tablet keeps the list beside the open chat; under 768 px it is one column with the tab bar underneath. */}
-      <div className={split ? 'tablet-split' : undefined} data-testid="phone-shell" data-tablet-split={split || undefined}>
-        {split ? <TabBar current={tab ?? (route.name === 'chat' ? 'home' : null)} more={more} /> : null}
-        {split ? <aside className="tablet-list" aria-label={PHONE_WEB.copy.tabs.inbox}><Home openId={route.name === 'chat' ? route.id : undefined} /></aside> : null}
-        <div className={split ? 'tablet-detail' : undefined}>
-          {/* IDX-922: one odd answer from the Mac breaks one screen, with a way out, never the whole app. Keyed so a new route starts clean. */}
-          <ScreenBoundary key={hrefOf(route)}>{split && route.name === 'home' ? <div className="tablet-pick" data-testid="tablet-pick"><Icon name="inbox" /><p>{PHONE_WORDS.tablet.pick}</p></div> : screen}</ScreenBoundary>
-        </div>
-        {!split && tab ? <TabBar current={tab} more={more} /> : null}
-      </div>
+      {/* IDX-922: one odd answer from the Mac breaks one screen, with a way out, never the whole app. Keyed so a new route starts clean. */}
+      <ScreenBoundary key={hrefOf(route)}>{screen}</ScreenBoundary>
+      {tab ? <TabBar current={tab} more={more} /> : null}
     </ConnContext.Provider>
   );
 }
