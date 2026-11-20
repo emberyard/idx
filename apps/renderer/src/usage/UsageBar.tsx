@@ -192,7 +192,7 @@ function UsagePanel({ accounts, profiles, now, bestName, checked, busy, onRefres
 }
 
 /** Chevron, mark, name, bar, percent, reset. Every row keeps all six so a row with no chevron still lines up. */
-const USAGE_ROW_COLUMNS = '1rem 1rem minmax(0,1fr) 4.5rem 2.75rem max-content';
+const USAGE_ROW_COLUMNS = '1rem 1rem minmax(0,1fr) 3rem 4.5rem max-content';
 
 function statusWords(message: string): string {
   return /not signed in/i.test(message) ? 'Not signed in' : message;
