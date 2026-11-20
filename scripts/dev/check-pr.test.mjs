@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isFragmentFor, line, packageOf, plan, ticketFromBranch } from './check-pr-lib.mjs';
+import { readFileSync } from 'node:fs';
+import { CI_JOBS, isFragmentFor, line, packageOf, parseArgs, plan, ticketFromBranch } from './check-pr-lib.mjs';
 
 test('ticket key comes from the branch name', () => {
   assert.equal(ticketFromBranch('feat/IDX-843-check-pr'), 'IDX-843');
@@ -62,4 +63,24 @@ test('result lines: FAIL carries the fix command', () => {
   assert.match(line('x', true, 1500), /^PASS\s+1\.5s\s+x$/);
   assert.match(line('x', false, 100, 'run it'), /FAIL[\s\S]*fix: run it/);
   assert.match(line('x', 'skip', 0), /^SKIP/);
+});
+
+test('every job in ci.yml has a local counterpart in CI_JOBS, and no stale entries', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const jobsBlock = yml.slice(yml.indexOf('\njobs:'));
+  const names = [...jobsBlock.matchAll(/^  ([a-z][a-z0-9-]*):\s*$/gm)].map((m) => m[1]);
+  assert.ok(names.includes('appearance') && names.includes('renderer-test-light') && names.includes('gate'));
+  assert.deepEqual(names.sort(), Object.keys(CI_JOBS).sort());
+});
+
+test('arguments: --base (two spellings), --rebase, --no-fetch, --build, --full; unknown ones are reported', () => {
+  assert.equal(parseArgs(['--base', 'dev'], {}).base, 'dev');
+  assert.equal(parseArgs(['--base=main'], {}).base, 'main');
+  const o = parseArgs([], {});
+  assert.deepEqual([o.base, o.rebase, o.fetch, o.build, o.full], ['', false, true, false, false]); // rebase is off unless asked
+  assert.equal(parseArgs(['--rebase'], {}).rebase, true);
+  assert.equal(parseArgs(['--no-fetch'], {}).fetch, false);
+  assert.equal(parseArgs([], { CHECK_PR_NO_FETCH: '1' }).fetch, false);
+  assert.deepEqual(parseArgs(['--build', '--full'], {}).unknown, []);
+  assert.deepEqual(parseArgs(['--bogus'], {}).unknown, ['--bogus']);
 });

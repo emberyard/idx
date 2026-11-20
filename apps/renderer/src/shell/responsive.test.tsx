@@ -198,7 +198,7 @@ describe('chat column: fluid, centred reading width', () => {
     const slab = screen.getByRole('form', { name: 'Composer' }).parentElement!;
     expect(slab).toHaveClass('max-w-chat-auto', 'mx-auto', 'w-full');
   });
-  it.each([['standard', {}], ['wide', { '--chat-measure': '1040px', '--chat-prose': '1040px', '--chat-block': '1400px' }], ['full', { '--chat-measure': 'calc(100cqw - 64px)' }]] as const)('IDX-1259: the %s width puts its column on the chat column, and the message box shares it', (w, vars) => {
+  it.each([['standard', {}], ['wide', { '--chat-measure': '960px', '--chat-prose': 'var(--idx-size-prose-measure)', '--chat-block': '1400px' }], ['full', { '--chat-measure': 'calc(100cqw - 64px)', '--chat-prose': 'var(--idx-size-prose-measure)' }]] as const)('IDX-1259: the %s width puts its column on the chat column, and the message box shares it', (w, vars) => {
     usePrefs.getState().update({ chatWidth: w });
     const { container } = renderWithIdx(<ChatView />, { state: chat });
     const col = container.querySelector('[data-placement]') as HTMLElement;
