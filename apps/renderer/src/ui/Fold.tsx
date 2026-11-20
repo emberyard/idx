@@ -112,10 +112,12 @@ export interface FoldProps {
   panelClassName?: string | undefined;
   title?: string | undefined;
   'data-testid'?: string | undefined;
+  /** Keep the panel in the page when closed (a failure report that Copy details and the tests still read). */
+  retain?: boolean | undefined;
 }
 
 /** A header row with a chevron and a panel under it. */
-export function Fold({ id, memory, defaultOpen = false, label, disabled = false, actions, children, className, headerClassName, panelClassName, title, ...rest }: FoldProps) {
+export function Fold({ id, memory, defaultOpen = false, label, disabled = false, actions, children, className, headerClassName, panelClassName, title, retain = false, ...rest }: FoldProps) {
   const fold = useFold(id ?? null, defaultOpen, { disabled, ...(memory ? { memory } : {}) });
   return (
     <div data-fold={id} data-kit="fold" data-variant="default" data-open={fold.open || undefined} className={cn('min-w-0', className)} {...rest}>
@@ -127,7 +129,7 @@ export function Fold({ id, memory, defaultOpen = false, label, disabled = false,
         </button>
         {actions}
       </div>
-      {fold.open ? <div {...fold.panelProps} className={panelClassName}>{children}</div> : null}
+      {fold.open || retain ? <div {...fold.panelProps} className={cn(!fold.open && 'h-0 overflow-hidden', panelClassName)}>{children}</div> : null}
     </div>
   );
 }

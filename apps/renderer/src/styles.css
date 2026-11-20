@@ -191,6 +191,14 @@
 /* ticket 1183 (R2-52): a text field matches :focus-visible whenever it has focus, so a page that focuses its search on open drew the ring with no key pressed.
    Keyboard only: `data-focus-kbd` (ui/focus.ts) is on <html> after Tab and off after a pointer press. */
 html:not([data-focus-kbd]) :is(input, textarea, [contenteditable='true']):focus-visible { outline: none; box-shadow: none; }
+/* Keyboard focus keeps the same 2 px ring. This rule sits after the suppressor so it wins for a real Tab, in the app and in the lab. */
+html[data-focus-kbd] :is(input, textarea, [contenteditable='true']).focus-ring:focus-visible,
+html[data-focus-kbd] [data-kit='search-field']:focus-within {
+  outline: var(--idx-size-focus-ring) solid var(--idx-focus);
+  outline-offset: var(--idx-size-focus-offset);
+}
+/* Field hover: one step from the resting edge toward the ink. Mixes each theme's own tokens, so light and dark both move. */
+:root { --idx-field-border-hover: color-mix(in oklch, var(--idx-foreground) 40%, var(--idx-field-border)); }
 html[data-focus-kbd] [data-settings-search]:focus-within { border-color: var(--idx-focus); outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: var(--idx-size-focus-offset); }
 /* ticket 1175 (polish R7): hover / pressed on a control whose rest fill is already a translucent or opaque surface (outline, secondary): the overlay token is
    laid OVER the fill (a background image), so the step is visible whatever the rest fill is. Controls with no fill use bg-overlay-* directly. */

@@ -11,6 +11,12 @@ const root = new URL('..', import.meta.url).pathname;
 const dirs = ['apps', 'packages'];
 const failed = [];
 
+const raw = spawnSync(process.execPath, [join(root, 'scripts/lint/raw-controls.mjs')], { stdio: 'inherit' });
+if (raw.status !== 0) {
+  console.error('lint failed: raw controls');
+  process.exit(1);
+}
+
 function walk(dir) {
   for (const name of readdirSync(dir)) {
     if (name === 'node_modules' || name.startsWith('.')) continue;

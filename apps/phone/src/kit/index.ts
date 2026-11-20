@@ -6,6 +6,7 @@ import { ROW_SIZES, ROW_VARIANTS } from './Row';
 import { BADGE_SIZES, BADGE_VARIANTS, CARD_SIZES, CARD_VARIANTS, NOTICE_SIZES, NOTICE_VARIANTS } from './Surface';
 
 export * from './Button';
+export * from './Fold';
 export * from './Form';
 export * from './Misc';
 export * from './Row';

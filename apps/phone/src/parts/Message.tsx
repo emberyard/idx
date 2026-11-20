@@ -91,10 +91,9 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>): Re
     }
     const label = PHONE_WEB.copy.work(n);
     out.push(
-      <details key={`work-${tools[0]!.key}`} className="work" open={failed} data-testid="work-fold">
-        <summary>{label}</summary>
+      <Disclosure key={`work-${tools[0]!.key}`} className="work" defaultOpen={failed} data-testid="work-fold" summary={label}>
         {tools.map((t) => partView(t.part, results, t.key))}
-      </details>,
+      </Disclosure>,
     );
     tools = [];
   };
@@ -120,7 +119,7 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
     return (
       <>
         {note ? (
-          <Disclosure className="system-event" testId="agent-note" label={<><Icon name="retry" /><span>{note.label}</span></>}>
+          <Disclosure className="system-event" data-testid="agent-note" summary={<><Icon name="retry" /><span>{note.label}</span></>}>
             <span data-testid="agent-note-detail">{note.note}</span>
           </Disclosure>
         ) : null}
@@ -130,7 +129,7 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
               <div className="review-bubble" data-testid="review-comments-bubble">
                 <span className="review-label">{comments.label}</span>
                 <ul>{comments.items.map((c) => <li key={c.id}><code>{commentRef(c)}</code><span className="review-text">{c.text}</span></li>)}</ul>
-                <details className="fold"><summary>{PHONE_WEB.copy.changes.showFullMessage}</summary><RichText text={text} /></details>
+                <Disclosure className="fold" summary={PHONE_WEB.copy.changes.showFullMessage}><RichText text={text} /></Disclosure>
               </div>
             ) : <RichText text={text} />}
             {m.queued ? <span className="msg-meta">{A.queued}</span> : null}

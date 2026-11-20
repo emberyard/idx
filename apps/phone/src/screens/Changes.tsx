@@ -8,7 +8,7 @@ import { usePhone } from '../store';
 import { Header } from '../parts/ui';
 import { Skeleton } from './Home';
 import { REVIEW } from '@idx/protocol/config-review';
-import { Button, EmptyBlock, EmptyState, Notice, RowMain, RowSummary, Sheet, SheetActions, Textarea } from '../kit';
+import { Button, Disclosure, EmptyBlock, EmptyState, Notice, RowMain, Sheet, SheetActions, Textarea } from '../kit';
 
 const W = PHONE_WEB.copy.changes;
 
@@ -32,12 +32,13 @@ function PathLabel({ path }: { path: string }) {
 function FileView({ f, open, sessionId }: { f: FileDiff; open: boolean; sessionId: string }) {
   const { lines, more } = f.kind === 'binary' || f.kind === 'too_large' ? { lines: [], more: 0 } : phoneLines(f.patch);
   return (
-    <details className="diff-file" data-testid="diff-file" open={open}>
-      <RowSummary>
+    <Disclosure className="diff-file" data-testid="diff-file" defaultOpen={open} summaryClassName="row" summary={
+      <>
         <RowMain><PathLabel path={f.path} /></RowMain>
         {f.kind === 'binary' || f.kind === 'too_large' ? <Notice as="span" className="diff-count">{f.kind === 'binary' ? PHONE_WEB.copy.changes.binary : PHONE_WEB.copy.changes.tooLarge}</Notice>
           : <span className="diff-count"><span className="add">+{f.add}</span>{f.del > 0 ? <> <span className="del">−{f.del}</span></> : null}</span>}
-      </RowSummary>
+      </>
+    }>
       {f.kind === 'binary' ? <p className="muted">{A.binaryFile}</p>
         : f.kind === 'too_large' ? <p className="muted">{A.tooLargeFile}</p>
           : (
@@ -48,7 +49,7 @@ function FileView({ f, open, sessionId }: { f: FileDiff; open: boolean; sessionI
             </div>
           )}
       {more > 0 ? <p className="muted" data-testid="diff-more">{A.moreOnMac(more)}</p> : null}
-    </details>
+    </Disclosure>
   );
 }
 
