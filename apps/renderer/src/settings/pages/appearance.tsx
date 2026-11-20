@@ -66,7 +66,7 @@ export function Appearance() {
         <SelectRow<DisplaySizeId> k="displaySize" options={SIZES} />
         <WindowSize />
       </Section>
-      <Section name="agent marks">
+      <Section name="Agent marks">
         <CliMarkColour />
       </Section>
       <Section name="Chat">
