@@ -29,7 +29,7 @@ export function ClaudeSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
   className?: string | undefined;
 }) {
   const actions = useActions();
-  const title = kind === 'missing' ? CLAUDE_CLI.notFoundMessage : 'Claude Code is not signed in — sign in to start chatting';
+  const title = kind === 'missing' ? CLAUDE_CLI.notFoundMessage : CLAUDE_CLI.signedOutMessage;
   const why = kind === 'missing' ? checkProblem(check) : undefined;
   const looked = kind === 'missing' && check?.tried?.length ? CLAUDE_CLI.checkedPaths(check.tried) : undefined;
   return (

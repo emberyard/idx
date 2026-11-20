@@ -130,10 +130,12 @@ export class ClaudeCliService {
 
   /** IDX-47 pre-flight: found? which version? signed in? Always a fresh lookup (Home / Settings ▸ Check). */
   async check(opts: { ignoreSetting?: boolean | undefined } = {}): Promise<ClaudeCheck> {
-    const r = await this.resolve({ ...opts, fresh: true });
+    const r = await this.withLastKnown(await this.resolve({ ...opts, fresh: true }), opts);
     if (!r.found) return this.notFound(r);
     const base = { found: true as const, path: r.path, source: r.source, tried: r.tried, ...(r.ignoredPath ? { ignoredPath: r.ignoredPath } : {}) };
-    const ver = await this.run(r.path, CLAUDE_CLI.versionArgs, CLAUDE_CLI.versionTimeoutMs);
+    let ver = await this.run(r.path, CLAUDE_CLI.versionArgs, CLAUDE_CLI.versionTimeoutMs);
+    // A busy Mac can make a healthy `claude --version` time out once: ask again before calling it broken.
+    if (ver.timedOut) ver = await this.run(r.path, CLAUDE_CLI.versionArgs, CLAUDE_CLI.versionTimeoutMs);
     const version = ver.code === 0 ? parseVersion(ver.stdout) : undefined;
     if (!version) {
       this.verified.delete(r.path);
@@ -153,6 +155,16 @@ export class ClaudeCliService {
       this.deps.log?.(`claude check: could not read \`claude auth status\` (exit ${auth.code ?? 'none'}${auth.timedOut ? ', timed out' : ''})`);
     }
     return { ...base, version, signedIn, ...(authMethod ? { authMethod } : {}) };
+  }
+
+  /**
+   * A search that comes up empty (a slow shell rc, a thin PATH) must not hide a CLI that answered before: the last path
+   * that worked is tried again, and used only when it is still an executable. A deleted CLI stays "not found".
+   */
+  private async withLastKnown(r: Resolution, opts: { ignoreSetting?: boolean | undefined }): Promise<Resolution> {
+    if (r.found || opts.ignoreSetting || !this.lastFound || r.tried.includes(this.lastFound)) return r;
+    if (!(await this.io.isExecutable(this.lastFound))) return r;
+    return { found: true, path: this.lastFound, source: 'common', tried: [...r.tried, this.lastFound], ...(r.ignoredPath ? { ignoredPath: r.ignoredPath } : {}) };
   }
 
   private notFound(r: Extract<Resolution, { found: false }>): ClaudeCheck {

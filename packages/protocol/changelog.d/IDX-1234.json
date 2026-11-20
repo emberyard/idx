@@ -3,6 +3,7 @@
   "behind": [
     "A failed chat stays with the chats that need you, and a queued send stays with the chats that are working.",
     "The needs-you badge is one number. Diagnostics names a live CLI process apart from a chat that is working.",
-    "The header keeps the stored chat name. Numbered chat names sort in numeric order when activity ties."
+    "The header keeps the stored chat name. Numbered chat names sort in numeric order when activity ties.",
+    "The missing Claude Code notice follows the real check, even when chats exist: the check asks again after one slow answer and keeps a path that worked before, and the notice lists the paths it looked at. A failed chat shows a red dot beside the needs-you count."
   ]
 }

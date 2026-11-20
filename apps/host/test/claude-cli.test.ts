@@ -131,6 +131,31 @@ describe('ClaudeCliService (IDX-46/47)', () => {
     expect(await svc.check()).toMatchObject({ found: false, path: '/bin/false', error: expect.stringMatching(/not a working Claude Code.*timed out/) });
   });
 
+  it('check: one slow `--version` is asked again before the CLI is called broken', async () => {
+    let n = 0;
+    const slowOnce: Run = vi.fn(async (_f: string, args: readonly string[]) => {
+      if (args[0] === '--version') return n++ === 0 ? { code: null, stdout: '', timedOut: true } : { code: 0, stdout: '2.1.295 (Claude Code)', timedOut: false };
+      return { code: 0, stdout: '{"loggedIn":true}', timedOut: false };
+    });
+    const svc = new ClaudeCliService({ setting: () => '', home: HOME, env: {}, io: io(['/Users/me/.local/bin/claude'], ''), run: slowOnce });
+    expect(await svc.check()).toMatchObject({ found: true, version: '2.1.295' });
+  });
+
+  it('check: a path that worked before is kept when a later search comes up empty, but a deleted CLI is not found', async () => {
+    const files = ['/opt/custom/bin/claude'];
+    let shellPath: string | null = '/opt/custom/bin';
+    const machine: ResolverIo = {
+      isExecutable: async (p) => files.includes(p), listDir: async () => [],
+      loginShellPath: async () => ({ path: shellPath, timedOut: shellPath === null }),
+    };
+    const svc = new ClaudeCliService({ setting: () => '', home: HOME, env: {}, io: machine, run: run({ '--version': { code: 0, stdout: '2.1.295 (Claude Code)' }, 'auth status --json': { code: 0, stdout: '{"loggedIn":true}' } }) });
+    expect(await svc.check()).toMatchObject({ found: true, path: '/opt/custom/bin/claude', source: 'login-shell' });
+    shellPath = null; // the login shell now times out: the search alone would say "not found"
+    expect(await svc.check()).toMatchObject({ found: true, path: '/opt/custom/bin/claude', source: 'common' });
+    files.length = 0; // the CLI is really gone
+    expect(await svc.check()).toMatchObject({ found: false, error: CLAUDE_CLI.notFoundMessage });
+  });
+
   it('ensure: throws the typed ClaudeNotFound error; never caches a miss; caches a hit until the setting changes', async () => {
     const files: string[] = [];
     let setting = '';

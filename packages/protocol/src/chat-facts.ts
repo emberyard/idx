@@ -34,17 +34,15 @@ export function inboxGroup(phase: ChatPhase): InboxGroup {
 
 /** The Inbox counts line. The needs-you number includes failed chats. The title names them. Working and done stay the same words. */
 export function inboxCounts(needs: number, failed: number, working: number, done: number): string {
-  const rest = HOME_PAGE.copy.counts(0, working, done, 0).slice('Nothing needs you'.length);
-  const head = needs <= 0 ? 'Nothing needs you' : attentionBadge(needs, failed).title;
-  return head + rest;
+  const head = needs <= 0 ? HOME_PAGE.copy.countsNothing : attentionBadge(needs, failed).title;
+  return head + HOME_PAGE.copy.countsRest(working, done);
 }
 
 /** One badge. `total` already includes failed chats. The title names the failures; the number is still one number. */
 export function attentionBadge(total: number, failed: number): { count: number; label: string; title: string } {
   const count = Math.max(0, total);
   const label = count === 0 ? NEEDS_YOU.nothing : NEEDS_YOU.count(count);
-  const failedNote = failed <= 0 ? '' : failed === 1 ? ', 1 failed' : `, ${failed} failed`;
-  return { count, label, title: `${label}${failedNote}` };
+  return { count, label, title: `${label}${NEEDS_YOU.failedNote(failed)}` };
 }
 
 /** The name a chat keeps. Never a message, never a fresh derivation. Blank falls back to `fallback`. */
@@ -61,12 +59,4 @@ export function naturalCompare(a: string, b: string): number {
 /** Health row. "Live process" is a CLI process. "Working" is the chat's own status. They are named apart on purpose. */
 export function chatHealthLine(s: { live: number; working: number; total: number }): string {
   return CHAT_PROCESSES.health(s.live, s.working, s.total);
-}
-
-/**
- * Home's missing-CLI banner. A check that failed is real when no chat of that CLI is already on screen.
- * Chats that exist mean the CLI has been used; the send path still reports a later failure.
- */
-export function showMissingCliBanner(checkFailed: boolean, liveChatsOfThatCli: number): boolean {
-  return checkFailed && liveChatsOfThatCli === 0;
 }

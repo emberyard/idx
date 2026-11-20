@@ -47,6 +47,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
       <RailButton label={n > 0 ? `${shortcutInfo('inbox.go').label}, ${badge.title}` : shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')} selected={view === 'home' || view === 'cockpit'} testId="rail-inbox" onClick={() => actions.openHome()}>
         <Inbox aria-hidden className={icon} />
         {n > 0 ? <span data-nav-count={n} className="absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums text-attn-text">{n}</span> : null}
+        {failed > 0 ? <span aria-hidden data-failed-dot className="absolute bottom-0 right-0 size-1.5 rounded-full bg-error" /> : null}
       </RailButton>
       <RailButton label="Projects" keys={keysFor('projects.go')} selected={view === 'projects'} testId="rail-projects" onClick={() => actions.openProjects()}><LayoutList aria-hidden className={icon} /></RailButton>
       <RailButton label="Activity" keys={keysFor('activity.go')} selected={view === 'activity'} testId="rail-activity" onClick={() => actions.openActivity()}><Gauge aria-hidden className={icon} /></RailButton>

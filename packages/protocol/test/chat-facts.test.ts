@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attentionBadge, chatHealthLine, chatPhase, inboxCounts, inboxGroup, naturalCompare, showMissingCliBanner, storedTitle } from '../src/chat-facts.js';
+import { attentionBadge, chatHealthLine, chatPhase, inboxCounts, inboxGroup, naturalCompare, storedTitle } from '../src/chat-facts.js';
 
 describe('one chat reading', () => {
   it('files failed only as needs-you, queued only as working, and a failed result never as done', () => {
@@ -32,9 +32,9 @@ describe('one chat reading', () => {
     expect(chatHealthLine({ live: 0, working: 1, total: 9 })).not.toMatch(/running/);
   });
 
-  it('the missing-CLI banner stays down while chats of that CLI are already listed', () => {
-    expect(showMissingCliBanner(true, 6)).toBe(false);
-    expect(showMissingCliBanner(true, 0)).toBe(true);
-    expect(showMissingCliBanner(false, 0)).toBe(false);
+  it('the counts line and badge take their words from the shared copy', () => {
+    expect(inboxCounts(0, 0, 2, 3)).toBe('Nothing needs you · 2 working · 3 done today');
+    expect(inboxCounts(3, 1, 0, 0)).toBe('3 need you, 1 failed · 0 working · 0 done today');
+    expect(attentionBadge(2, 2).title).toBe('2 need you, 2 failed');
   });
 });

@@ -11,7 +11,6 @@ import { rowTitleFor } from './rawTitle';
 export function displayedChatTitle(
   session: Pick<Session, 'title' | 'titleSource' | 'smart' | 'preview' | 'titleFull' | 'pinned' | 'labels'>,
   messages: readonly Message[] | undefined,
-  _opts?: { about: boolean; wide: boolean; chars: number },
 ): string {
   return storedTitle(rowTitleFor(session, sessionLabel(session), messages), sessionLabel(session));
 }

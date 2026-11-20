@@ -115,6 +115,15 @@ describe('IDX-47: Home pre-flight', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(screen.queryByTestId('claude-preflight')).toBeNull();
   });
+
+  it('a failed check is shown even when Claude chats already exist, with the paths it looked at', async () => {
+    const { createFakeHost } = await import('../test/fakeHost');
+    const client = createFakeHost({ 'claude.check': () => missing });
+    renderWithIdx(<ChatView />, { client, state: { sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) } } });
+    const notice = await screen.findByTestId('claude-setup-notice');
+    expect(notice).toHaveTextContent(CLAUDE_CLI.notFoundMessage);
+    expect(notice).toHaveTextContent(CLAUDE_CLI.checkedPaths(missing.tried));
+  });
 });
 
 describe('IDX-46: the kept prompt survives Settings and back', () => {
