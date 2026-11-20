@@ -14,12 +14,12 @@ import { bypassConfirmed } from '../store/modes';
 import { useChatSessionId } from '../store/chatScope';
 import { useHostSettings } from '../settings/row';
 import { useActions, useIdx } from '../store/context';
-import { isMetered, kindInfo } from '../store/profiles';
+import { isAntigravity, isMetered, kindInfo } from '../store/profiles';
 import { EMPTY_MESSAGES } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import type { Profile } from '../host/rpc';
 import { Button } from '../ui';
-import { ModeGlyph, modeClass } from '../ui/ModeGlyph';
+import { ModeGlyph } from '../ui/ModeGlyph';
 import { type ChatOptionControls, effortControl, effortLabel, useChatOptionControls, useChatOptionsState } from './ChatOptionsPickers';
 import { chipModel, isAutoChoice, buildModelMenu, modelChipLabel, useChatAgent, useChatModels } from './models';
 import { useAllowedModes } from './Pickers';
@@ -80,7 +80,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
 
   const account = profiles.find((p) => p.id === profileId);
   const cliName = AGENT_CHOICE_LABEL[account ? kindInfo(account).agent : chatCli(agent, false) ?? 'claude'];
-  const own = cli === 'antigravity' ? CHAT_SETTINGS.ownTerminal(CLI_FEATURES.names.antigravity) : undefined;
+  const own = cli === 'antigravity' && isAntigravity(account) ? CHAT_SETTINGS.ownTerminal(CLI_FEATURES.names.antigravity) : undefined;
   const dim = (id: string, label: string, reason: string, icon: LucideIcon): Row => ({ id, label, icon, value: CLI_FEATURES.unavailable, dimmed: reason });
   const R = CHAT_SETTINGS.rows;
   const rows: Row[] = [];
@@ -122,7 +122,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
     const info = permissionModeInfo(mode);
     rows.push({
       id: 'mode', label: R.mode, icon: modeIcon(info.icon), mode, value: GLOSSARY.chip.mode(info.label, mode),
-      ...(cli === 'antigravity' && started ? { note: AGY_MODES.appliesNext } : {}),
+      ...(own && started ? { note: AGY_MODES.appliesNext } : {}),
       options: PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): Option => ({
         id: m.id, mode: m.id, label: m.label, description: permissionModeDescription(m.id, cli === 'antigravity' ? 'antigravity' : agent, held), checked: m.id === mode,
         // Bypass asks once per project: the toolbar chip owns that question.
@@ -233,7 +233,7 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
               <button type="button" role="radio" aria-checked={o.checked} onClick={() => { o.onSelect(); }}
                 className="flex w-full items-start gap-2 rounded-md px-2 py-1 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <Check aria-hidden className={cn('mt-0.5 size-icon-sm shrink-0 text-foreground', !o.checked && 'invisible')} />
-                <span className="flex min-w-0 flex-col"><span className={cn('flex items-center gap-1.5 text-sm text-foreground', o.mode && modeClass(o.mode, 'text'))}>{o.label}{o.mode ? <ModeGlyph mode={o.mode} /> : null}</span>{o.description ? <span className="text-xs text-muted-foreground wrap-anywhere">{o.description}</span> : null}</span>
+                <span className="flex min-w-0 flex-col"><span className={'flex items-center gap-1.5 text-sm text-foreground'}>{o.label}{o.mode ? <ModeGlyph mode={o.mode} /> : null}</span>{o.description ? <span className="text-xs text-muted-foreground wrap-anywhere">{o.description}</span> : null}</span>
               </button>
             </li>
           ))}

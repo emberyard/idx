@@ -22,7 +22,7 @@ describe('ticket 217 sidebar preview line', () => {
   });
 });
 
-describe('IDX-382 mode badge: only where the mode changes from its parent; the bypass colour rule: Bypass is never red and is quiet when inherited', () => {
+describe('mode badge: only where the mode changes from its parent; the bypass colour rule: Bypass is never red and is quiet when inherited', () => {
   it('a chat in its project\'s mode has no badge, including Bypass; another mode has one, never red', () => {
     expect(modeBadge('bypass', 'bypass')).toBeNull();
     expect(modeBadge('plan', 'plan')).toBeNull();

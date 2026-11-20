@@ -25,6 +25,8 @@ export interface TabsProps<V extends string> {
   value: V;
   onValueChange: (v: V) => void;
   variant?: 'segmented' | 'underline';
+  /** A check mark on the picked tab, so the choice is not colour alone. Off by default: only a few option rows (Trust level) ask for it. */
+  checkPicked?: boolean;
   idBase?: string;
   className?: string;
   /**
@@ -53,7 +55,7 @@ export const TABS_VARIANTS = ['segmented', 'underline'] as const;
 export const TABS_SIZE_TOKENS = { xs: 'control-xs', sm: 'control-sm' } as const;
 /** ticket 1164 (K6, K7): contract props (`KIT.Tabs.props`). `testId` is a tab item field; `onClose` makes every tab closable. */
 export const TABS_PROPS = ['testId', 'onClose'] as const satisfies readonly (keyof TabItem<string> | keyof TabsProps<string>)[];
-export function Tabs<V extends string>({ label, items, value, onValueChange, variant = 'segmented', idBase, className, iconOnly = false, onClose, closeLabel }: TabsProps<V>) {
+export function Tabs<V extends string>({ label, items, value, onValueChange, variant = 'segmented', checkPicked = false, idBase, className, iconOnly = false, onClose, closeLabel }: TabsProps<V>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const closeTab = (v: V) => {
     if (!onClose) return;
@@ -117,7 +119,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
             >
               {Icon ? <Icon aria-hidden /> : null}
               {iconsOnly ? null : <span className="min-w-0 truncate">{t.label}</span>}
-              {selected && variant !== 'underline' ? <Check aria-hidden data-tab-check /> : null}
+              {selected && (t.danger || checkPicked) ? <Check aria-hidden data-tab-check /> : null}
               {t.badge ? <span data-tab-badge className="rounded-sm bg-hover px-1 text-xs tabular-nums text-muted-foreground">{t.badge}</span> : null}
               {t.adornment}
             </button>

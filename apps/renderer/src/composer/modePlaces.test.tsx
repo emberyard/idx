@@ -1,4 +1,4 @@
-import { GLOSSARY, MENU_DANGER, MODE_MENU, MODELS, PERMISSION_MODES, modeTone, type PermissionModeId } from '#config';
+import { GLOSSARY, MENU_DANGER, MODE_MENU, MODELS, PERMISSION_MODES, type PermissionModeId } from '#config';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,7 +37,6 @@ const NOT_A_MODE_COLOUR = /(?:^|\s|:)(?:text|bg|border|ring|fill|stroke|outline)
 function expectTone(el: Element, id: PermissionModeId, where: string): void {
   const css = painted(el);
   expect(css, `${where} / ${id}: a mode is never amber, warning, error, info or a status colour`).not.toMatch(NOT_A_MODE_COLOUR);
-  expect(modeTone(id), `${where} / ${id}`).toBe('ink');
   expect(css, `${where} / ${id}: a mode is never red`).not.toMatch(/danger/);
 }
 /** The mode's own icon, drawn (so the shape says it, not only the colour). */
@@ -71,7 +70,6 @@ describe('every mode in every place (ticket 1171)', () => {
   it('the mode table: steps 0-4, Bypass is the only step 4, and no mode is red', () => {
     expect(MODES.map((m) => info(m).step).sort()).toEqual([0, 1, 1, 2, 3, 4]);
     expect(PERMISSION_MODES.filter((m) => m.step === 4).map((m) => m.id)).toEqual(['bypass']);
-    expect(MODES.map((m) => modeTone(m))).toEqual(MODES.map(() => 'ink'));
   });
 
   for (const id of MODES) {
@@ -233,7 +231,7 @@ const MODE_PLACES: Record<string, string> = {
   'shell/placeMenu.ts': 'a text label of the trust level',
 };
 describe('drift guard: every source that draws a mode is a known place', () => {
-  const needle = /\bpermissionModeInfo\(|\bPERMISSION_MODES\b|\bmodeTone\b|\bmodeClass\b|\bModeGlyph\b|\bModeBadge\b|\bTRUST_LEVELS\[/;
+  const needle = /\bpermissionModeInfo\(|\bPERMISSION_MODES\b|\bModeGlyph\b|\bModeBadge\b|\bTRUST_LEVELS\[/;
   it('lists the places', () => {
     const found = sourceFiles(SRC).map((p) => relative(SRC, p)).filter((rel) => rel !== 'config.ts' && needle.test(readFileSync(join(SRC, rel), 'utf8')));
     const unknown = found.filter((f) => !(f in MODE_PLACES));

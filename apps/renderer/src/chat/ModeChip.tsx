@@ -3,7 +3,6 @@ import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
 import { modeIcon } from '../composer/modeIcons';
 import { cn } from '../lib/cn';
-import { modeClass } from '../ui/ModeGlyph';
 
 /** ticket 1171: the header shows the mode only from this step up (Auto 3, Bypass 4); the quiet modes (steps 0-2) are in the message box only. */
 export const MODE_CHIP_MIN_STEP = 3;
@@ -23,7 +22,7 @@ export function ModeChip({ mode, className }: { mode: PermissionModeId | string 
   const hint = `Permission mode: ${info.label}. ${description}`;
   return (
     <span data-testid="mode-chip" data-mode={info.id} title={hint} role="img" aria-label={hint}
-      className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs font-medium bg-overlay-hover text-muted-foreground', modeClass(info.id, 'chip'), className)}>
+      className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs font-medium bg-overlay-hover text-muted-foreground', className)}>
       <Icon aria-hidden className="size-icon-status" />{GLOSSARY.chip.mode(info.label, info.id)}
     </span>
   );
