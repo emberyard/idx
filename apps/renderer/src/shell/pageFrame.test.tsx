@@ -54,7 +54,8 @@ describe('page column', () => {
 
   it('the command palette dims the window behind it', () => {
     renderWithIdx(<CommandPalette />, { state: { paletteOpen: true } });
-    expect(screen.getByRole('dialog', { name: 'Command palette' }).parentElement?.className).toContain('dialog-backdrop');
+    // The kit Dialog draws the dim as its own scrim layer beside the dialog (IDX-1217), not as a class on the wrapper.
+    expect(screen.getByRole('dialog', { name: 'Command palette' }).parentElement?.querySelector(':scope > [data-dialog-scrim]')?.className).toContain('dialog-backdrop');
   });
 
   it('the sidebar list reserves a gutter so the time column does not jump', () => {
