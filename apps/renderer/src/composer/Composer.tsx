@@ -115,7 +115,7 @@ const composerPlaceholder = (emptySandbox: boolean): string => (emptySandbox ? C
  * it returns false when there is nothing to move to, and the key does what it normally does.
  */
 /**
- * IDX-1259: the composer holds the draft text, so it renders on every keystroke. These parts read the store themselves and
+ * ticket 1259: the composer holds the draft text, so it renders on every keystroke. These parts read the store themselves and
  * take only plain props, so they skip that render (measured: about 62 component renders per key before, live harness).
  */
 const HighRiskArrivalsMemo = memo(HighRiskArrivals);

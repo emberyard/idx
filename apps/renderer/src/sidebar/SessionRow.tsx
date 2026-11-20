@@ -164,7 +164,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const pr = usePr(session.id, { ask: false }).pr;
   const hasChips = pr !== null && pr !== undefined && pr.state === 'OPEN';
   const yieldLevel = useYieldLevel(rowBtn, droppable, hasChips, `${stateWord}|${titleKey(session, about)}|${pr?.number ?? 0}|${modeWord}`);
-  // ticket 1176 (SB11): the first ask names a chat whose title is a raw id. IDX-1259: read as a string, so a streamed token does not redraw the row.
+  // ticket 1176 (SB11): the first ask names a chat whose title is a raw id. Ticket 1259: read as a string, so a streamed token does not redraw the row.
   const title = useIdx((s) => displayedChatTitle(session, s.messages[session.id]));
   if (renaming) {
     return (
