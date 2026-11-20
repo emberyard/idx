@@ -59,6 +59,7 @@ import { queuedCount as countQueued } from './stopState';
 import { useRequestStop, useStopNow } from './useRequestStop';
 import { useHintFits } from './toolbarFit';
 import { InRow } from '../newchat/InRow';
+import { WhereChip } from './WhereChip';
 import { caretRows } from './caretRows';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
 import type { SlashCommand } from '../host/rpc';
@@ -150,8 +151,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     const ctx = latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES);
     return ctx && ctx.maxTokens > 0 ? ctx.percentage : null;
   });
-  // The header already shows the percent, so the ring steps aside. A window with no header keeps the ring until the warn level.
-  const ringYields = contextPct !== null && (headerShown || (contextPct >= AGENT_ACTIVITY.contextWarnPercent && windowKind !== 'view'));
+  // ticket 1259 (owner issue 8): the ring is the one always-visible context readout (the header no longer carries a meter chip). It steps aside
+  // only where the status cluster's meter chip shows the warn state instead: a window with no header, at the warn level.
+  const ringYields = contextPct !== null && !headerShown && contextPct >= AGENT_ACTIVITY.contextWarnPercent && windowKind !== 'view';
   // Ticket 350: Up walks the project's prompts across all its chats (the CLI keeps one history per project), this chat's last.
   const client = useClient();
   const [projectPrompts, setProjectPrompts] = useState<readonly string[]>([]);
@@ -793,7 +795,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   };
 
   return (
-    <div className={cn('mx-auto w-full px-gutter pb-2', readingWidth)}>
+    <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
       <HighRiskArrivals />
       {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
       {handedOff && sessionId ? (
@@ -883,12 +885,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       <div
         data-queue-lid={queuedCount > 0 ? '' : undefined}
         className={cn(
-          'composer-surface relative flex flex-col rounded-lg transition-quick',
+          'composer-surface relative flex flex-col rounded-xl transition-quick',
           dragging && 'ring-2 ring-ring/40',
         )}
       >
         {dragging ? (
-          <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-lg bg-background/80 text-sm font-medium text-foreground">
+          <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-xl bg-background/80 text-sm font-medium text-foreground">
             {COMPOSER.dropToAttach}
           </div>
         ) : null}
@@ -977,7 +979,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           onKeyDown={onKeyDown}
           placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : composerPlaceholder(emptySandbox)}
           style={sizing.style}
-          className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'pt-2 text-read')}
+          className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'pt-3 text-base leading-relaxed')}
         />
         {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
         <div ref={hintRow} className="relative mt-auto flex flex-nowrap items-center gap-1 px-3 pb-1">
@@ -1019,7 +1021,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
             {!shell && working && hasContent ? (
               <Tooltip label={`${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}`}>
-                <IconButton type="submit" label={words.sendLabel} shape="square" size="sm" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || startingChat}>
+                <IconButton type="submit" label={words.sendLabel} shape="round" size="sm" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || startingChat}>
                   <ArrowUp />
                 </IconButton>
               </Tooltip>
@@ -1039,7 +1041,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
               ) : <span aria-hidden className="size-control-sm shrink-0" />
             ) : (
               <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
-                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="square" size="sm" variant="ghost" data-testid="composer-send" data-send className="relative" disabled={blocked || startingChat || !hasContent}>
+                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant={hasContent ? 'primary' : 'quiet'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || startingChat || !hasContent}>
                   <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>
@@ -1047,12 +1049,15 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           </div>
         </div>
       </div>
-        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-nowrap items-center px-1">
-          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) items-center">
-            {!sessionId ? <InRow /> : null}<CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker />
+        {/* ticket 1259 (design v3): ONE status row under the box, every item a menu. Left: where the chat runs (project, and its branch once it exists).
+            Right: what it runs on (agent, model, effort, mode). Room runs out in toolbarFit.ts order; the place gives way first. */}
+        <div ref={toolbar} role="group" aria-label="Message options" data-status-row data-compact={compact || undefined} className="relative flex flex-nowrap items-center gap-2 px-1">
+          <div data-where className="flex min-w-0 shrink items-center">{!sessionId ? <InRow /> : <WhereChip sessionId={sessionId} />}</div>
+          <div role="group" aria-label="Chat settings" data-pickers className="ml-auto flex min-w-(--pickers-min) items-center">
+            <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><EffortPicker compact={compact} hideDimmed /><ModePicker />
           </div>
         </div>
-        <div className="hidden" data-composer-palette><EffortPicker compact={compact} /><ChatSettingsChip compact={compact} /></div>
+        <div className="hidden" data-composer-palette><ChatSettingsChip compact={compact} /></div>
       </form>
     </div>
   );

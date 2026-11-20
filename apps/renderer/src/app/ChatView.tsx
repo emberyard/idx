@@ -27,6 +27,7 @@ import { HomeHero } from '../home/HomeHero';
 
 import { NewChatHeading } from '../newchat/NewChatHeading';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
+import { RecentChats } from '../newchat/RecentChats';
 import { TicketStart } from '../newchat/TicketStart';
 import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
@@ -235,6 +236,7 @@ export function ChatView() {
       {/* ticket 705 O2: a draft (New chat, or a new chat in a project) suggests a matching recent chat; never in a chat. */}
       {centred && !sessionId && !termDraft && !agyDraft ? <TicketStart /> : null}
       {centred && !sessionId && !termDraft && !agyDraft ? <ChatSuggestions /> : null}
+      {centred && !sessionId && !termDraft && !agyDraft && !home ? <RecentChats /> : null}
       <DockFlip target={composerSlot} centred={centred} />
       <div data-testid="chat-below" aria-hidden={home ? undefined : true}
         className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0')} />

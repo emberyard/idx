@@ -125,8 +125,14 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     makeSession({ id: 's5', projectId: 'p1', title: 'Waiting', status: 'needs_you', createdAt: ago(240_000), updatedAt: ago(240_000), lastEventAt: ago(240_000), lastActivityAt: ago(240_000) }),
     makeSession({ id: 's6', projectId: 'p2', title: 'Index', status: 'idle', createdAt: ago(300_000), updatedAt: ago(300_000), lastEventAt: ago(300_000), lastActivityAt: ago(300_000) }),
   ] : [];
-  const sessions = [session, ...sidebarSessions];
-  const projects = sidebar ? { p1: project, p2: project2 } : { p1: project };
+  // ticket 1259: New chat lists recent chats under the box; a realistic set (two projects, a long title, older ages).
+  const recentSessions = fresh ? [
+    makeSession({ id: 'r1', projectId: 'p1', title: 'Fix the flaky upload test that times out on slow CI runners', status: 'done', createdAt: ago(CAPTURE_FIXTURE.hourMs * 2), updatedAt: ago(CAPTURE_FIXTURE.hourMs * 2), lastEventAt: ago(CAPTURE_FIXTURE.hourMs * 2), lastActivityAt: ago(CAPTURE_FIXTURE.hourMs * 2) }),
+    makeSession({ id: 'r2', projectId: 'p2', title: 'Index search results by project', status: 'idle', createdAt: ago(CAPTURE_FIXTURE.dayMs), updatedAt: ago(CAPTURE_FIXTURE.dayMs), lastEventAt: ago(CAPTURE_FIXTURE.dayMs), lastActivityAt: ago(CAPTURE_FIXTURE.dayMs) }),
+    makeSession({ id: 'r3', projectId: 'p1', title: 'Release notes for 0.1.88', status: 'done', createdAt: ago(CAPTURE_FIXTURE.dayMs * 3), updatedAt: ago(CAPTURE_FIXTURE.dayMs * 3), lastEventAt: ago(CAPTURE_FIXTURE.dayMs * 3), lastActivityAt: ago(CAPTURE_FIXTURE.dayMs * 3) }),
+  ] : [];
+  const sessions = [session, ...sidebarSessions, ...recentSessions];
+  const projects = sidebar || fresh ? { p1: project, p2: project2 } : { p1: project };
   const sidebarAttention = [{ sessionId: 's4', projectId: 'p1', kind: 'done' as const, since: ago(180_000) }];
   const user = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Make the message box flat and keep the time on the row.')], ts: now - CAPTURE_FIXTURE.twoMinMs });
   const assistant = makeMessage({

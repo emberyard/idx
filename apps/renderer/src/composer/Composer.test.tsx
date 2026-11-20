@@ -18,7 +18,7 @@ const state = (status: 'idle' | 'working', extra = {}) => ({
   ...extra,
 });
 // The model picker loads the chat's catalogue (account.models, then session.models). The mode menu reads settings for the live Bypass sentence. These tests are about turn control.
-const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models' && m !== 'account.models' && m !== 'prompt.history' && m !== 'settings.get');
+const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models' && m !== 'account.models' && m !== 'prompt.history' && m !== 'settings.get' && m !== 'branch.badges'); // branch.badges: the status row reads the chat's branch (ticket 1259)
 
 
 
@@ -41,16 +41,16 @@ describe('Composer', () => {
   it('an empty sandbox reads as a fresh chat; anything else is a neutral "Message" (not every chat is about code)', () => {
     const sandbox = { projects: { p1: makeProject({ id: 'p1', kind: 'sandbox' }) }, messages: { s1: [] } };
     const { unmount } = renderWithIdx(<Composer />, { state: state('idle', sandbox) });
-    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Start a chat');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', COMPOSER.placeholderNew);
     unmount();
     const repo = { projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) }, messages: { s1: [] } };
     renderWithIdx(<Composer />, { state: state('idle', repo) });
-    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Message');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', COMPOSER.placeholder);
   });
   it('sandbox with history keeps the normal placeholder; a focus request focuses the box', async () => {
     const { store } = renderWithIdx(<Composer />, { state: state('idle', { projects: { p1: makeProject({ id: 'p1', kind: 'sandbox' }) } }) });
     const box = screen.getByRole('textbox', { name: 'Message' });
-    expect(box).toHaveAttribute('placeholder', 'Message');
+    expect(box).toHaveAttribute('placeholder', COMPOSER.placeholder);
     expect(box).not.toHaveFocus();
     act(() => store.setState({ composerFocus: 1 }));
     expect(box).toHaveFocus();
@@ -128,11 +128,11 @@ describe('Composer', () => {
     expect(send.className).not.toContain('disabled:opacity-100');
     expect(send.className).not.toContain('!');
   });
-  it('IDX-1177 C2: Send and Stop are the same 28 slot, the last in the toolbar; Stop is a round primary with a 10px square', async () => {
+  it('IDX-1177 C2 / ticket 1259: Send and Stop are the same round 28 slot, the last in the toolbar; Stop is a round primary with a 10px square', async () => {
     const idle = renderWithIdx(<Composer />, { state: state('idle') });
     const slot = () => document.querySelector('.composer-surface [data-actions]')!.querySelectorAll('button').item(0) as HTMLElement;
     expect(slot()).toBe(screen.getByTestId('composer-send'));
-    expect(slot()).toHaveClass('size-control-sm', 'rounded-md');
+    expect(slot()).toHaveClass('size-control-sm', 'rounded-full');
     expect(slot()).not.toHaveAttribute('data-stop');
     idle.unmount();
     renderWithIdx(<Composer />, { state: state('working') });
@@ -257,34 +257,35 @@ describe('Composer', () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
     expect(css).toMatch(/@utility composer-surface \{[^}]*&:focus-within \{ outline-color: var\(--idx-input\); \}/);
   });
-  it('IDX-1191: the resting slab is content height, within 15% of a 720 px window, with the attach row on the floor', () => {
+  it('IDX-1191: the resting slab is content height, within 17% of a 720 px window (16 px text and a 16 px foot, ticket 1259), with the attach row on the floor', () => {
     renderWithIdx(<Composer />, { state: state('idle') });
     const form = screen.getByRole('form', { name: 'Composer' });
     expect(form.className).toContain('gap-2');
     expect(form.className).not.toContain('gap-3');
     const surface = form.querySelector('.composer-surface') as HTMLElement;
-    expect(surface.className).toContain('rounded-lg');
-    expect(surface.className).not.toContain('rounded-xl');
+    // ticket 1259 (design v3): the message box is radius xl (16), the same as a bubble.
+    expect(surface.className).toContain('rounded-xl');
+    expect(surface.className).not.toContain('rounded-lg');
     const box = screen.getByRole('textbox', { name: 'Message' });
     expect(box.className).toContain('placeholder:text-composer-placeholder');
-    expect(box.className).toContain('pt-2');
+    expect(box.className).toContain('pt-3');
+    expect(box.className).toContain('text-base');
     expect(box.className).not.toContain('pt-4');
     const tools = screen.getByRole('button', { name: 'Attach files' }).closest('.mt-auto') as HTMLElement;
     expect(tools).not.toBeNull();
     expect(tools.className).toContain('pb-1');
-    expect(form.parentElement?.className).toContain('pb-2');
+    expect(form.parentElement?.className).toContain('pb-4'); // ticket 1259: 16 px above the window edge
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
     const rule = css.slice(css.indexOf('.composer-surface {'), css.indexOf('.composer-surface[data-queue-lid]'));
-    expect(rule).toContain('border-radius: var(--idx-radius-lg)');
+    expect(rule).toContain('border-radius: var(--idx-radius-xl)');
     expect(rule).not.toMatch(/^\s*min-height:/m);
-    expect(rule).not.toContain('radius-xl');
-    // Field is pt-2 (8) plus the read line (24). Tools are control-sm (28) plus pb-1 (4). Then the 8 px gap, the selector row, and pb-2.
-    const field = 8 + 24;
+    // ticket 1259: field is pt-3 (12) plus the 16 px relaxed line (26). Tools are control-sm (28) plus pb-1 (4). Then the 8 px gap, the status row, and pb-2.
+    const field = 12 + 26;
     const toolRow = 28 + 4;
     const slab = field + toolRow;
-    const area = slab + 8 + 28 + 8;
+    const area = slab + 8 + 28 + 16;
     expect(slab).toBeLessThanOrEqual(72);
-    expect(area).toBeLessThanOrEqual(720 * 0.15);
-    expect(area).toBe(108);
+    expect(area).toBeLessThanOrEqual(720 * 0.17);
+    expect(area).toBe(122);
   });
 });

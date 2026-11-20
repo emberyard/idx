@@ -53,11 +53,12 @@ export function effortControl(cli: ChatCli | null, model: ModelInfo | undefined,
   return levels.length === 0 ? { kind: 'none' } : { kind: 'menu', levels };
 }
 
-export function EffortPicker({ compact = false, className }: { compact?: boolean; className?: string }) {
+export function EffortPicker({ compact = false, className, hideDimmed = false }: { compact?: boolean; className?: string; /** ticket 1259: the status row leaves out an effort the agent does not offer (Chat options still lists it, dimmed with the reason). */ hideDimmed?: boolean }) {
   const actions = useActions();
   const { cli, model, options, loaded } = useChatOptionsState();
   const control = effortControl(cli, model, loaded);
   if (control.kind === 'none') return null;
+  if (control.kind === 'dimmed' && hideDimmed) return null;
   if (control.kind === 'dimmed') {
     // ticket 473 (D2): the chip keeps its place on every CLI.
     return (
@@ -78,7 +79,7 @@ export function EffortPicker({ compact = false, className }: { compact?: boolean
     <DropdownMenu label={CHAT_OPTIONS.effortTitle} side="top" entries={entries}
       trigger={(p) => (
         <Button {...p} aria-label={name} title={name} variant="ghost" data-picker="effort" className={`h-control-sm shrink-1000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min) ${className ?? ''}`}>
-          <Brain />{compact || shown === undefined ? null : <span data-picker-label className="truncate">{effortLabel(shown)}</span>}<ChevronDown />
+          <Brain />{compact ? null : <span data-picker-label className="truncate">{effortLabel(shown)}</span>}<ChevronDown />
         </Button>
       )} />
   );
