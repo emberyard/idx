@@ -646,11 +646,12 @@ exports[`toCss > is stable 1`] = `
   --idx-motion-instant: 0ms;
   --idx-motion-quick: 120ms;
   --idx-motion-fast: 120ms;
-  --idx-motion-base: 180ms;
-  --idx-motion-slow: 240ms;
+  --idx-motion-base: 160ms;
+  --idx-motion-list: 180ms;
+  --idx-motion-slow: 220ms;
   --idx-motion-exit: 120ms;
-  --idx-motion-stream-fade: 240ms;
-  --idx-motion-panel: 240ms;
+  --idx-motion-stream-fade: 180ms;
+  --idx-motion-panel: 220ms;
   --idx-motion-attention: 1200ms;
   --idx-motion-enter-delay: 60ms;
   --idx-motion-popup-scale: 0.98;
@@ -1592,11 +1593,11 @@ exports[`toCss > is stable 1`] = `
   --shadow-menu: var(--idx-shadow-menu);
   --shadow-dialog: var(--idx-shadow-dialog);
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-drawer: cubic-bezier(0.2, 0.8, 0.2, 1);
   --breakpoint-wide: 900px;
 }
 "
