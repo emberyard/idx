@@ -1,5 +1,6 @@
 
 import { TURN_ACTUALS, WORK_ROW } from '#config';
+import { useState } from 'react';
 import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
 import { formatDuration, formatUsd, plural } from '../lib/format';
@@ -36,6 +37,30 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
         <span className="min-w-0 truncate font-normal">{empty ? 'Thinking' : thinkingLabel(entry.text)}</span>
       </Button>
       {fold.open ? <div {...fold.panelProps} className="mb-2 ml-6 text-sm text-muted-foreground"><Markdown text={thinkingMarkdown(entry.text)} /></div> : null}
+    </div>
+  );
+}
+
+/** Live steps stay in the transcript. A long run shows the newest ones; the rest are one "N earlier steps" row. */
+function LiveSteps({ item, now, level, thoughtOnly, panelProps }: {
+  item: Extract<TimelineItem, { kind: 'work' }>;
+  now: number;
+  level: ReturnType<typeof useDetailLevelInForce>;
+  thoughtOnly: boolean;
+  panelProps: ReturnType<typeof useFold>['panelProps'];
+}) {
+  const [all, setAll] = useState(false);
+  const visible = item.entries.map((e, i) => ({ e, i })).filter(({ e }) => !(e.kind === 'thinking' && hidesThinking(level) && !thoughtOnly));
+  const tail = item.live && !all && visible.length > WORK_ROW.liveTail ? visible.slice(visible.length - WORK_ROW.liveTail) : visible;
+  const hidden = visible.length - tail.length;
+  return (
+    <div {...panelProps} data-steps className="pb-2 pl-6">
+      {hidden > 0 ? (
+        <Button variant="quiet" size="sm" data-earlier-steps className="justify-start font-normal text-muted-foreground" onClick={() => setAll(true)}>
+          {WORK_ROW.earlierSteps(hidden)}
+        </Button>
+      ) : null}
+      {tail.map(({ e, i }) => <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />)}
     </div>
   );
 }
@@ -95,9 +120,8 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
       ) : null}
       {took ? <span data-work-time className={cn('shrink-0 pr-1 text-xs tabular-nums text-subtle-foreground', ended && 'animate-footer-in')}>{took}</span> : null}
       </div>
-      {/* ticket 1189: a live run's steps sit over the answer (absolute, capped, scrolling inside) so closing the run when the turn ends
-          does not jump the answer up the column. A finished run stays in the flow. */}
-      {fold.open ? <div {...fold.panelProps} data-steps className={cn('pb-2 pl-6', item.live && 'absolute inset-x-0 top-full z-10 max-h-40 overflow-y-auto bg-background')}>{item.entries.map((e, i) => (e.kind === 'thinking' && hidesThinking(level) && !thoughtOnly ? null : <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />))}</div> : null}
+      {/* A live run grows in the transcript (no inner scrollbar, nothing painted over the next row). A long run keeps the newest steps and folds the rest. */}
+      {fold.open ? <LiveSteps item={item} now={now} level={level} thoughtOnly={thoughtOnly} panelProps={fold.panelProps} /> : null}
       {/* ticket 152: files Claude sent show without opening the fold. */}
       {item.sentBelow ? null : <SentFiles entries={item.entries} />}
       {/* ticket 271: pictures a tool returned stay in view while the steps are folded (the open steps show their own). */}

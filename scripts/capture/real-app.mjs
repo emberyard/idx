@@ -214,7 +214,9 @@ try {
     ['running', 'Running now'],
   ];
 
+  const only = (process.env.CAPTURE_SCENES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   for (const [scene, title] of scenes) {
+    if (only.length > 0 && !only.includes(scene)) continue;
     await shotScene(scene, async () => {
     await resetChrome();
     if (scene !== 'running') await openChat(title);
@@ -238,7 +240,7 @@ try {
         const st = (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chat.id)?.status;
         return st === 'done' || st === 'idle' ? st : null;
       }, 15000);
-      await host.call('session.send', { id: chat.id, input: { text: '!hold' } });
+      await host.call('session.send', { id: chat.id, input: { text: '!hold Rewrite the quiet column and leave the tests that pin the title.' } });
       await until('hold is working', async () => {
         const st = (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chat.id)?.status;
         return st === 'working' ? st : null;
@@ -246,12 +248,14 @@ try {
       await until('work row', () => M.eval(`!!document.querySelector('[role=log] [data-work-label]')`), 10000);
       await M.eval(`(() => { if (document.querySelector('[data-steps]')) return; document.querySelector('[role=log] [data-work-label]')?.closest('button')?.click(); })()`);
       await sleep(200);
-      await until('twelve steps', () => M.eval(`document.querySelectorAll('[data-steps] [data-tool-step], [data-steps] [data-fold]').length >= 12`), 8000);
+      await until('steps in the transcript', () => M.eval(`document.querySelector('[data-steps] [data-earlier-steps], [data-steps] [data-tool-step]') ? true : null`), 8000);
       // A tall queued bubble puts its "Queued · …" line on the last step (the live steps are position:absolute) and leaves the status line under that panel.
       const waiting = `Still waiting on the quieter column. ${'Leave the tests that pin the title. '.repeat(8)}`;
       await host.call('session.send', { id: chat.id, input: { text: waiting } });
       await until('queued line', () => M.eval(`(document.querySelector('[data-queued-state]')?.innerText ?? '').startsWith('Queued') ? true : null`), 8000);
-      await M.eval(`document.querySelector('[role=log] [data-work-label]')?.scrollIntoView({ block: 'start' })`);
+      // The driver only holds on a !hold prompt. The picture shows the sentence, not the fixture prefix.
+      await M.eval(`(() => { const t = window.__idxTest; if (!t) return; const id = ${JSON.stringify(chat.id)}; t.setState((s) => ({ messages: { ...s.messages, [id]: (s.messages[id] ?? []).map((m) => { const text = (m.parts ?? []).find((p) => p.type === 'text')?.text ?? ''; if (m.role !== 'user' || !String(text).startsWith('!hold')) return m; return { ...m, parts: m.parts.map((p) => p.type === 'text' ? { ...p, text: 'Rewrite the quiet column and leave the tests that pin the title.' } : p) }; }) } })); })()`);
+      await M.eval(`document.querySelector('[data-transcript-scroller]')?.scrollTo(0, 1e9)`);
       await sleep(300);
     }
     });

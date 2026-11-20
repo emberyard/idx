@@ -42,6 +42,15 @@ describe('new-chat placement (IDX-15)', () => {
     expect(screen.getByRole('heading', { name: 'What should we work on in site?' })).toBeInTheDocument();
   });
 
+  it('a running chat docks the composer on the floor', () => {
+    const working = state('repo', true);
+    working.sessions.s1 = makeSession({ id: 's1', projectId: 'p1', status: 'working' });
+    renderWithIdx(<ChatView />, { state: working });
+    expect(placement()).toBe('dock');
+    expect(screen.getByTestId('composer-slot')).toHaveClass('mt-auto');
+    expect(screen.getByTestId('chat-below')).toHaveClass('grow-0');
+  });
+
   it('one turn docks the composer; the header stays above the thread', () => {
     renderWithIdx(<ChatView />, { state: { ...state('repo'), messages: { s1: [makeMessage({ sessionId: 's1', role: 'user', parts: [textPart('hello')] })] } } });
     expect(placement()).toBe('dock');

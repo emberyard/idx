@@ -31,10 +31,8 @@ const scenes = [
   'ship-changed', 'ship-pending', 'ship-passing', 'ship-failing', 'ship-merged', 'ship-held',
 ];
 const widths = [[320, 568], [360, 740], [390, 844], [414, 896], [768, 1024]];
-const browser = await chromium.launch({
-  executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  headless: true,
-});
+// Playwright's own managed browser: no machine-specific path.
+const browser = await chromium.launch({ headless: true });
 let n = 0;
 const bad = [];
 for (const [w, h] of widths) {

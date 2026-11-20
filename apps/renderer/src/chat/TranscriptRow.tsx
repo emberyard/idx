@@ -1,4 +1,4 @@
-import { CHAT_SYNC, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, RENDERER, SENDING, sendingCopyFor } from '#config';
+import { CHAT_SYNC, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, QUEUED_WORD, RENDERER, SENDING, sendingCopyFor } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { ArrowDown, ArrowUp, CircleAlert, Ellipsis, GripVertical } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState } from 'react';
@@ -108,7 +108,8 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
     : waitingCard ? SENDING.state.waitingCard
     : words.mode === 'native-queue' ? words.state.queued(item.queuePosition)
     : item.queuedAs === 'now' ? words.state.sentNow
-    : waitingStep !== null ? SENDING.state.waitingStep(waitingStep, wait?.since != null ? formatDuration(now - wait.since) : null)
+    // The running step is already the status line. The queue says Queued once.
+    : waitingStep !== null ? QUEUED_WORD
     : words.state.sent;
   // Shown after SENDING.queuedNow.afterMs of waiting; before that it holds its place (invisible) so nothing moves when it appears.
   const nowOffered = waitingStep !== null;
@@ -161,12 +162,12 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           move((liveReorder.moved() ? liveReorder.result() : null) ?? (side(e) === 'above' ? { before: item.id } : { after: item.id }), from.id);
         },
       } : {})}>
-      <div data-bubble data-queued-bubble data-testid="user-message" className="flex min-w-0 max-w-bubble-max flex-col gap-2 break-words rounded-xl border border-dashed border-border px-3 py-2 text-read text-foreground">
+      <div data-bubble data-queued-bubble data-testid="user-message" className="flex min-w-0 max-w-bubble-max flex-col gap-2 break-words rounded-xl border border-border bg-muted px-3 py-2 text-read text-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} held={item.held === true} />
         <SentText text={item.text} muted />
         <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
       </div>
-      <div className="flex flex-wrap items-center justify-start gap-1 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
         <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued seen={false} />
         {reorder ? (
           <span data-queue-reorder className="flex items-center opacity-0 transition-opacity group-focus-within/q:opacity-100 group-hover/q:opacity-100">
@@ -187,7 +188,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           </span>
         ) : null}
         {/* ticket 839: every waiting line explains itself on hover, for every CLI: why it waits and what the keys do about it. */}
-        <span data-queued-state className="min-w-0 truncate px-1 tabular-nums" title={waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStepHint}` : waitingCard ? undefined : words.whyQueued}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
+        <span data-queued-state className="min-w-0 truncate px-1 tabular-nums" title={waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStep(waitingStep, wait?.since != null ? formatDuration(now - wait.since) : null)} ${SENDING.state.waitingStepHint}` : waitingCard ? undefined : words.whyQueued}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
         {nowOffered ? (
           <Button size="sm" variant="quiet" data-queued-now={nowDue ? 'shown' : 'held'} aria-hidden={nowDue ? undefined : true} tabIndex={nowDue ? undefined : -1}
             className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} title={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button>

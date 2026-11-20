@@ -11884,6 +11884,9 @@ export const WORK_ROW = {
   thought: 'Thought',
   failed: (n: number): string => `${n} failed`,
   retried: (n: number): string => `${n} retried`,
+  /** A live run shows this many newest steps; the rest sit behind one row. */
+  liveTail: 6,
+  earlierSteps: (n: number): string => `${n} earlier ${n === 1 ? 'step' : 'steps'}`,
 } as const;
 
 export const DETAILS = {

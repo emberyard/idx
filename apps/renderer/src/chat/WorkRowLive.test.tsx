@@ -18,15 +18,26 @@ describe('Working row does not repeat the live status line', () => {
     expect(screen.queryByTestId('live-step')).toBeNull();
     expect(screen.getByRole('button').textContent).not.toContain('pnpm test');
   });
-  it('IDX-1189: an open live run lays its steps over the answer, so closing them does not push the column', async () => {
+  it('an open live run stays in the transcript, with no inner scroll', async () => {
     const user = userEvent.setup();
     renderWithIdx(<WorkRow item={work({ id: 'live-open', entries: [bash('ls')] })} now={1000} />);
     await user.click(screen.getByRole('button', { name: /Working/ }));
     const steps = document.querySelector('[data-steps]') as HTMLElement;
     expect(steps).not.toBeNull();
-    expect(steps.className).toMatch(/absolute/);
-    expect(steps.className).toMatch(/overflow-y-auto/);
-    expect(steps.className).toMatch(/max-h-40/);
+    expect(steps.className).not.toMatch(/absolute/);
+    expect(steps.className).not.toMatch(/overflow-y-auto/);
+    expect(steps.className).not.toMatch(/max-h-40/);
+  });
+  it('a long live run collapses older steps into one row and keeps the newest', async () => {
+    const user = userEvent.setup();
+    const entries = Array.from({ length: 8 }, (_, i) => bash(`echo step ${i + 1}`));
+    renderWithIdx(<WorkRow item={work({ id: 'live-long', entries })} now={1000} />);
+    await user.click(screen.getByRole('button', { name: /Working/ }));
+    const earlier = screen.getByRole('button', { name: '2 earlier steps' });
+    expect(document.querySelector('[data-steps]')?.textContent).toContain('echo step 8');
+    expect(document.querySelector('[data-steps]')?.textContent).not.toContain('echo step 1');
+    await user.click(earlier);
+    expect(document.querySelector('[data-steps]')?.textContent).toContain('echo step 1');
   });
   it('a finished turn shows no live step', () => {
     renderWithIdx(<WorkRow item={work({ live: false, durationMs: 4000, entries: [bash('ls')] })} now={0} />);

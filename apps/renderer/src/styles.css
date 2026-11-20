@@ -750,7 +750,9 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-placement='center']:not([data-new-chat-page]) [data-transcript-scroller] { flex: 1 1 auto; }
 /* Wide answers scroll inside their own box. The transcript itself scrolls only up and down, so a code block's sideways scroll is not a second scroller on the same axis. */
 [data-transcript-scroller] { overflow-x: clip; }
-[data-placement='center']:not([data-new-chat-page]) [data-testid='composer-slot'] { margin-bottom: 28vh; }
+[data-placement='center']:not([data-new-chat-page]) > [data-testid='composer-slot'] { margin-bottom: 28vh; }
+/* A chat with a transcript keeps the box on the floor, including while a turn runs. */
+[data-placement='dock'] > [data-testid='composer-slot'] { margin-top: auto; margin-bottom: 0; }
 /* Tool work is a dim row. The answer stays the loud thing (chat-claude-dark-thread). */
 [data-theme='dark'] .dialog-backdrop { backdrop-filter: none; background-color: var(--idx-backdrop); }
 [data-tool-step] { color: var(--idx-muted-foreground); }

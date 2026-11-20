@@ -53,7 +53,7 @@ export interface LiveStatus {
   stepShort?: string | undefined;
   /** When this step began; the line shows the time since. */
   since: number | null;
-  /** ticket 404: "12.4k in context · 830 written so far", only the parts the CLI reported; undefined when none. */
+  /** Kept off the status line. Context, when shown, is the meter's own sentence. */
   usage?: string | undefined;
   /** "2 messages queued" and other quiet extras. */
   extra: string[];
@@ -118,9 +118,9 @@ export function liveUsageText(u: LiveUsage | undefined): string | undefined {
 
 export function liveStatus(i: LiveStatusInput): LiveStatus | null {
   const s = liveStatusBase(i);
-  const usage = s !== null && s.stoppable && s.kind !== 'sent' ? liveUsageText(i.usage) : undefined;
+  // Token counts stay off this line. Context, when shown, is the meter's own words.
   const note = s !== null && s.stoppable && i.activity?.kind === 'note' ? i.activity.text : undefined;
-  return s === null ? s : { ...s, ...(usage === undefined ? {} : { usage }), ...(note === undefined ? {} : { note }) };
+  return s === null ? s : { ...s, ...(note === undefined ? {} : { note }) };
 }
 
 function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
@@ -183,7 +183,6 @@ export function liveStatusText(s: LiveStatus, level: DetailLevelId, now: number,
   const parts: string[] = s.sentence && step ? [] : [s.label];
   if (step) parts.push(step);
   if (withClock && s.since !== null) parts.push(formatDuration(Math.max(0, now - s.since)));
-  if (s.usage) parts.push(s.usage);
   parts.push(...s.extra);
   return parts.join(' · ');
 }
