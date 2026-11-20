@@ -71,7 +71,7 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
         {back ? <Button size="sm" variant="ghost" data-exit="back" onClick={back}>{C.back}</Button> : null}
         <Button size="sm" variant="quiet" data-exit="copy" onClick={() => void copyText(text, C.copied)}>{C.copyDetails}</Button>
       </div>
-      <Fold defaultOpen={spoken && message.includes('\n')} label={C.details} className="max-w-full text-xs text-muted-foreground" headerClassName="cursor-pointer select-none">
+      <Fold retain defaultOpen={spoken && message.includes('\n')} label={C.details} className="max-w-full text-xs text-muted-foreground" headerClassName="cursor-pointer select-none">
         <p data-testid={`${idPrefix}-message`} className="mt-1 max-w-prose select-text whitespace-pre-wrap text-left [overflow-wrap:anywhere]">{message}</p>
       </Fold>
       {extra}

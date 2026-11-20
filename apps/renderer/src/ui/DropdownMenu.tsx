@@ -358,7 +358,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                   </span>
                   {e.trailing ?? null}
                   {e.checked ? <Check aria-hidden /> : null}
-                  {e.submenu ? <ChevronRight aria-hidden /> : null}
+                  {e.submenu ? <ChevronRight aria-hidden className="shrink-0" /> : null}
                   {e.keys ? <Kbd keys={e.keys} /> : null}
                   {e.onPin ? (
                     <button type="button" aria-label={e.pinned ? MODEL_MENU.copy.unpin : MODEL_MENU.copy.pin} aria-pressed={e.pinned === true} data-testid={`pin:${e.id}`}
@@ -394,7 +394,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                     >
                       <span id={`${domId}-label`} className="min-w-0 flex-1 truncate">{e.label}</span>
                       {e.trailing ?? null}
-                      {e.submenu ? <ChevronRight aria-hidden /> : null}
+                      {e.submenu ? <ChevronRight aria-hidden className="shrink-0" /> : null}
                     </div>
                   );
                 })}

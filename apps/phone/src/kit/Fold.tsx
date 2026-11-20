@@ -1,9 +1,10 @@
-import { useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useId, useState, type HTMLAttributes, type ReactNode } from 'react';
 
 /**
- * IDX-1217: the phone disclosure. A button, not a `<details>`, so the kit is the only control.
+ * The phone disclosure. A button, not a raw details element, so the kit is the only control.
  * `open` is controlled when passed; otherwise the first click is remembered here.
- * `data-open` is the old `[open]` attribute the screen styles already key off.
+ * The panel stays mounted when closed (a failure report and a settings fact are still in the page)
+ * and is clipped until the button opens it. `data-open` is what the screen styles key off.
  */
 export const FOLD_VARIANTS = ['default'] as const;
 
@@ -20,14 +21,15 @@ export function Disclosure({
 }) {
   const [local, setLocal] = useState(defaultOpen);
   const open = openProp ?? local;
+  const panelId = useId();
   return (
     <div {...rest} data-kit="fold" data-variant="default" data-fold="" data-open={open || undefined} className={className}>
-      <button type="button" data-fold-summary aria-expanded={open} className={summaryClassName} data-testid={summaryTestId} title={summaryTitle} onClick={() => {
+      <button type="button" data-fold-summary aria-expanded={open} aria-controls={panelId} className={summaryClassName} data-testid={summaryTestId} title={summaryTitle} onClick={() => {
         const next = !open;
         onOpenChange?.(next);
         if (openProp === undefined) setLocal(next);
       }}>{summary}</button>
-      {open ? <div data-fold-panel>{children}</div> : null}
+      <div id={panelId} data-fold-panel>{children}</div>
     </div>
   );
 }

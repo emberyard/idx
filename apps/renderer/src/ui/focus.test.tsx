@@ -39,7 +39,8 @@ describe('every primitive uses the shared focus ring (ticket 1175 R12)', () => {
     render(<><Input aria-label="one" /><Input aria-label="two" size="sm" /></>);
     hasRing(screen.getByLabelText('one'));
     hasRing(screen.getByLabelText('two'));
-    expect(screen.getByLabelText('one').className).toContain('hover:border-foreground');
+    expect(screen.getByLabelText('one').className).toContain('hover:border-(--idx-field-border-hover)');
+    expect(screen.getByLabelText('one').className).toContain('hover:bg-overlay-hover');
   });
   it('Check: the label draws the ring when the input has keyboard focus', () => {
     const { container } = render(<Check aria-label="c" />);
@@ -96,8 +97,9 @@ describe('the three focus utilities and the tokens they read (ticket 1175 R12)',
   it('focus-ring-within draws it on the wrapper when a child has keyboard focus', () => {
     const b = body('focus-ring-within');
     expect(b).toContain('&:has(:focus-visible)');
-    expect(css).toContain("[data-lab-mode='focus'] :is(input, textarea):focus");
+    expect(css).not.toContain("[data-lab-mode='focus']");
     expect(css).toContain('html[data-focus-kbd]');
+    expect(css).toContain('--idx-field-border-hover');
     expect(b).toContain(OUTLINE);
     expect(b).toMatch(/outline-offset:\s*var\(--idx-size-focus-offset\)/);
   });

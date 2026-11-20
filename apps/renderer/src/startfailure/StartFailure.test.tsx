@@ -52,7 +52,7 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'garbage');
     expect(screen.getByTestId('start-failure-reason')).toHaveTextContent('Grok printed something IDX could not read: "Welcome to Grok Build v9.9 (fake)"');
     expect(screen.getByTestId('start-failure-message')).toHaveTextContent('segmentation fault (core dumped)');
-    expect(screen.getByTestId('start-failure-message').closest('details')).toHaveAttribute('open');
+    expect(screen.getByTestId('start-failure-message').closest('[data-kit="fold"]')).toHaveAttribute('data-open');
     expect(exits()).toEqual(['retry', 'cli', 'back', 'copy']); // chat on a profile with no terminal switch here: Retry, Choose another CLI, Back, Copy details
   });
   it('IDX-551: a hung CLI says how long IDX waited', () => {

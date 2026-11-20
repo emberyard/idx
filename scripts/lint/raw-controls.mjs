@@ -1,7 +1,7 @@
 /**
- * IDX-1217: the kit is the only way to draw a control. Fails when apps/renderer/src or apps/phone/src
+ * The kit is the only way to draw a control. Fails when apps/renderer/src or apps/phone/src
  * use a raw radio, checkbox, date, time, range, select, details, summary, or button outside the kit folder.
- * Justified leftovers live in raw-controls.allow.json, each with a reason.
+ * A leftover is one kind in one file, with a count and a reason. A higher count fails. A lower count is stale.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -44,29 +44,40 @@ function hitsIn(src) {
   return hits;
 }
 
-const globRe = (g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
-function allowed(rel) {
-  return allow.find((e) => globRe(e.path).test(rel));
-}
-
-const violations = [];
+const counts = new Map();
 for (const dir of roots) {
   for (const file of walk(join(root, dir))) {
     const rel = relative(root, file).split(sep).join('/');
     if (skipFile(rel)) continue;
     const found = hitsIn(readFileSync(file, 'utf8'));
-    if (!found.length) continue;
-    const why = allowed(rel);
-    if (why) continue;
-    for (const h of found) violations.push(`${rel}:${h.line} ${h.what}`);
+    for (const h of found) {
+      const key = `${rel}\0${h.what}`;
+      const row = counts.get(key) ?? { path: rel, what: h.what, n: 0, line: h.line };
+      row.n += 1;
+      counts.set(key, row);
+    }
   }
 }
 
-const reasons = allow.filter((e) => !e.reason || !String(e.reason).trim());
+const reasons = allow.filter((e) => !e.reason || !String(e.reason).trim() || !e.what || typeof e.count !== 'number' || e.path.includes('*'));
 if (reasons.length) {
-  console.error('raw-controls.allow.json entries need a reason:');
-  for (const e of reasons) console.error(`  ${e.path}`);
+  console.error('raw-controls.allow.json entries need a path, a kind, a count and a reason (no whole-file globs):');
+  for (const e of reasons) console.error(`  ${e.path ?? '(no path)'} ${e.what ?? ''}`);
   process.exit(1);
+}
+
+const violations = [];
+const seen = new Set();
+for (const e of allow) {
+  const key = `${e.path}\0${e.what}`;
+  if (seen.has(key)) violations.push(`${e.path} ${e.what}: listed twice`);
+  seen.add(key);
+  const got = counts.get(key)?.n ?? 0;
+  if (got !== e.count) violations.push(`${e.path} ${e.what}: ${got} in the tree, allow list says ${e.count}${got < e.count ? ' (stale)' : ''}`);
+}
+for (const row of counts.values()) {
+  const key = `${row.path}\0${row.what}`;
+  if (!seen.has(key)) violations.push(`${row.path}:${row.line} ${row.what} x${row.n} is not on the allow list`);
 }
 
 if (violations.length) {

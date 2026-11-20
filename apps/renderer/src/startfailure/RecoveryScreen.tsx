@@ -182,7 +182,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
               <Button size="sm" variant="quiet" onClick={() => onExit('copy')}>{C.exits.copy.label}</Button>
             </div>
           )}
-          <Fold label={C.screen.detailsLabel} className="max-w-full text-xs text-muted-foreground" headerClassName="cursor-pointer select-none">
+          <Fold retain label={C.screen.detailsLabel} className="max-w-full text-xs text-muted-foreground" headerClassName="cursor-pointer select-none">
             <p data-testid="recovery-message" className="mt-1 select-text whitespace-pre-wrap text-left [overflow-wrap:anywhere]">{detailsText(report)}</p>
           </Fold>
           {showList ? (

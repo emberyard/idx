@@ -1,6 +1,6 @@
 import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, TRUST, modeTone, permissionModeInfo, permissionModeDescription, AGY_MODES } from '#config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
-import { Brain, Check, ChevronDown, Cpu, Gauge, Palette, ShieldCheck, ShieldOff, SlidersHorizontal, UserRound, Zap, type LucideIcon } from 'lucide-react';
+import { Brain, ChevronDown, Cpu, Gauge, Palette, ShieldCheck, ShieldOff, SlidersHorizontal, UserRound, Zap, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { AccountIcon } from '../accounts/parts';
 import { useAccountMeta, planOf } from '../accounts/meta';
@@ -18,7 +18,7 @@ import { isMetered, kindInfo } from '../store/profiles';
 import { EMPTY_MESSAGES } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import type { Profile } from '../host/rpc';
-import { Button } from '../ui';
+import { Button, RadioGroup } from '../ui';
 import { ModeGlyph, modeClass } from '../ui/ModeGlyph';
 import { type ChatOptionControls, effortControl, effortLabel, useChatOptionControls, useChatOptionsState } from './ChatOptionsPickers';
 import { chipModel, isAutoChoice, buildModelMenu, modelChipLabel, useChatAgent, useChatModels } from './models';
@@ -214,30 +214,26 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
       </span>
     </>
   );
-  const look = 'flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left';
+  const look = 'flex h-auto w-full shrink items-start justify-start gap-2.5 whitespace-normal rounded-md px-2 py-1.5 text-left font-normal';
   return (
     <li data-testid={`chat-setting-${row.id}`} data-dimmed={row.dimmed !== undefined ? '' : undefined} data-tone={row.tone} className={cn(row.dimmed !== undefined && 'opacity-(--idx-effect-disabled-opacity)')}>
       {row.toggle ? (
-        <button type="button" aria-pressed={row.toggle.on} aria-label={`${row.label}: ${row.value}`} className={cn(look, 'transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}
-          onClick={() => row.toggle?.onSelect()}>{body}</button>
+        <Button variant="ghost" aria-pressed={row.toggle.on} aria-label={`${row.label}: ${row.value}`} className={look}
+          onClick={() => row.toggle?.onSelect()}>{body}</Button>
       ) : row.options || row.chip ? (
-        <button type="button" aria-expanded={row.options ? open : undefined} aria-label={`${row.label}: ${row.value}`} className={cn(look, 'transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}
-          onClick={() => { if (row.options) onToggle(); else if (row.chip) { onClose(); openChip(row.chip); } }}>{body}</button>
+        <Button variant="ghost" aria-expanded={row.options ? open : undefined} aria-label={`${row.label}: ${row.value}`} className={look}
+          onClick={() => { if (row.options) onToggle(); else if (row.chip) { onClose(); openChip(row.chip); } }}>{body}</Button>
       ) : (
         <div role="group" aria-label={`${row.label}: ${row.value}${row.dimmed ? `. ${row.dimmed}` : ''}`} className={look}>{body}</div>
       )}
       {open && row.options ? (
-        <ul role="radiogroup" aria-label={row.label} className="mb-1 ml-11 flex flex-col">
+        <RadioGroup label={row.label} className="mb-1 ml-11">
           {row.options.map((o) => (
-            <li key={o.id}>
-              <button type="button" role="radio" aria-checked={o.checked} onClick={() => { o.onSelect(); }}
-                className="flex w-full items-start gap-2 rounded-md px-2 py-1 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <Check aria-hidden className={cn('mt-0.5 size-icon-sm shrink-0 text-foreground', !o.checked && 'invisible')} />
-                <span className="flex min-w-0 flex-col"><span className={cn('flex items-center gap-1.5 text-sm text-foreground', o.mode && modeClass(o.mode, 'text'))}>{o.label}{o.mode ? <ModeGlyph mode={o.mode} /> : null}</span>{o.description ? <span className="text-xs text-muted-foreground wrap-anywhere">{o.description}</span> : null}</span>
-              </button>
-            </li>
+            <Button key={o.id} variant="ghost" role="radio" aria-checked={o.checked} onClick={() => { o.onSelect(); }}>
+              <span className="flex min-w-0 flex-col"><span className={cn('flex items-center gap-1.5 text-sm text-foreground', o.mode && modeClass(o.mode, 'text'))}>{o.label}{o.mode ? <ModeGlyph mode={o.mode} /> : null}</span>{o.description ? <span className="text-xs text-muted-foreground wrap-anywhere">{o.description}</span> : null}</span>
+            </Button>
           ))}
-        </ul>
+        </RadioGroup>
       ) : null}
     </li>
   );

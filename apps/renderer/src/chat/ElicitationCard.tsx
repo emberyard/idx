@@ -6,7 +6,7 @@ import { preload } from '../host/preload';
 import type { Permission } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
-import { Button, Check, Input, Select, Tooltip } from '../ui';
+import { Button, Check, Input, Radio, RadioGroup, Select, Tooltip } from '../ui';
 import { buildContent, type Field, fieldError, type FieldValue, type FormValues, initialValues, parseSchema, urlParts } from './elicitationForm';
 import { CardShell, StoppedNote } from './PermissionCard';
 
@@ -99,14 +99,14 @@ function FieldRow({ field: f, value, error, onChange, onBlur }: { field: Field; 
   } else if (f.kind === 'select') {
     const opts = f.options ?? [];
     control = opts.length <= ELICITATION.radioMax ? (
-      <div role="radiogroup" aria-labelledby={`${id}-l`} className="flex flex-col gap-1">
+      <RadioGroup label={f.label} className="gap-1">
         {opts.map((o) => (
-          <label key={o.value} className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm hover:bg-hover', value === o.value ? 'border-input bg-hover' : 'border-transparent')}>
-            <input type="radio" name={id} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} onBlur={onBlur} className="accent-current" />
+          <Radio key={o.value} name={id} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} onBlur={onBlur}
+            className={cn('rounded-md border px-2.5 py-1.5 text-sm hover:bg-hover', value === o.value ? 'border-input bg-hover' : 'border-transparent')}>
             <span className="text-foreground">{o.label}</span>
-          </label>
+          </Radio>
         ))}
-      </div>
+      </RadioGroup>
     ) : (
       <div onBlur={onBlur}>
         <Select id={id} aria-describedby={described} invalid={error !== undefined} label={f.label} emptyText={copy.choose} value={typeof value === 'string' ? value : ''}

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
-describe('IDX-1217 raw controls', () => {
+describe('raw controls stay in the kit', () => {
   it('fails the lint when a screen draws a control outside the kit without a reason', () => {
     const r = spawnSync(process.execPath, [join(root, 'scripts/lint/raw-controls.mjs')], { cwd: root, encoding: 'utf8' });
     expect(r.status, r.stderr || r.stdout).toBe(0);

@@ -1,5 +1,6 @@
 import { forwardRef, type ComponentProps } from 'react';
 import { cn } from '../lib/cn';
+import { FIELD_HOVER } from './fieldHover';
 
 /** ticket 1164: the contract's size tokens (`size.input` 32, `size.input-sm` 28) and variants (the search variant is `SearchField`). */
 export const INPUT_SIZE_TOKENS = { md: 'input', sm: 'input-sm' } as const;
@@ -17,7 +18,8 @@ export const Input = forwardRef<HTMLInputElement, Omit<ComponentProps<'input'>, 
       className={cn(
         'w-full rounded-md border border-field-border bg-transparent px-3 text-sm text-foreground shadow-none transition-quick',
         size === 'sm' ? 'h-input-sm' : 'h-input',
-        'placeholder:text-subtle-foreground hover:border-foreground focus-ring aria-invalid:border-danger-text',
+        'placeholder:text-subtle-foreground focus-ring aria-invalid:border-danger-text',
+        FIELD_HOVER,
         'disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity)',
         className,
       )}
