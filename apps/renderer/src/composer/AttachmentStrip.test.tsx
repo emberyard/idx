@@ -26,6 +26,6 @@ describe('AttachmentStrip', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove a.ts' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove src' }));
     expect(onRemove.mock.calls).toEqual([['a'], ['b']]);
-    expect(screen.getByTitle('/tmp/a.ts')).toHaveAccessibleName(/a\.ts/);
+    expect(screen.getByRole('button', { name: /^a\.ts/ })).toHaveAttribute('aria-description', '/tmp/a.ts');
   });
 });
