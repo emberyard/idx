@@ -309,6 +309,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const showNative = page && !popped && !failure && !otherKind;
   // ticket 1247: the Reports tab with no report in front is its list, the whole body (no address bar, no page).
   const reportsOnly = kind === 'reports' && !onlyTab && (!active || otherKind || !page);
+  const oneRow = kind === 'sites' && !onlyTab && rep.siteTabs.length <= 1 && !sideTabsOn;
   const tag = addressTag(shownUrl, failure?.kind ?? null);
   const fileShown = tag === 'file' && !addressFocused && fileNameOf(shownUrl) !== null;
   // ticket 87: the start page has no address field of its own; a new tab (or an empty panel) puts the caret in the
@@ -369,7 +370,9 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col">
       {onlyTab ? null : (
-        <div data-testid="browser-tabrow" hidden={reportsOnly || undefined} className="flex items-center gap-2 px-2 pt-2">
+        // ticket 1247 r2: one control row when there is one page or none: the tab row (with nothing to switch between) folds away and its New tab
+        // button joins the address row. A second page brings the row back.
+        <div data-testid="browser-tabrow" hidden={reportsOnly || oneRow || undefined} className="flex items-center gap-2 px-2 pt-2">
         {kind === 'sites' ? (
           // ticket 659: site tabs on top (the strip) or down the side (a list), remembered per project.
           <Tooltip label={sideTabs ? TABS.topTabs : TABS.sideTabs}>
@@ -497,6 +500,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
           )} />
         <DropdownMenu label={bar.more} align="end" entries={more}
           trigger={(p) => <Tooltip label={bar.more}><IconButton {...p} label={bar.more} size="sm" variant="quiet" disabled={!active}><Ellipsis /></IconButton></Tooltip>} />
+        {oneRow ? <Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="sm" variant="quiet" data-new-tab-inline onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip> : null}
         {loading ? <div role="progressbar" aria-label={bar.loading} data-testid="browser-progress" className="absolute inset-x-0 bottom-0 h-0.5 animate-pulse-status bg-ring" /> : null}
       </form>
       {active?.device ? <BrowserDeviceBar device={active.device} onChange={(d) => cmd({ type: 'device', device: d })} /> : null}
@@ -517,7 +521,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
         {/* Keyed by project + tab: a change unmounts the old host, whose cleanup hides the OLD placement (v0.1.6). */}
         {showNative ? <NativeViewHost key={`${projectId}:${active.id}`} layoutKey={active.device ? `${active.device.width}x${active.device.height}${active.device.rotated ? 'r' : ''}` : ''} place={place} snapshot={() => api.snapshot(active.id)} /> : null}
         {!active || !page || otherKind ? (
-          <BrowserStartPage projectId={projectId} servers={servers} recent={state.recent} onOpen={open} onClearRecent={() => api.clearRecent(projectId)} />
+          <BrowserStartPage projectId={projectId} servers={servers} recent={state.recent} onOpen={open} onClearRecent={() => api.clearRecent(projectId)} onTypeAddress={() => addressRef.current?.focus()} />
         ) : failure && !popped ? (
           <BrowserViewError error={failure} onRetry={() => api.navigateTab(active.id, failure.url)} onCopy={() => void copyUrl()}
             onOpenExternal={() => cmd({ type: 'openIn', app: 'default' })} onReveal={(path) => void preload().revealInFinder(path)} />

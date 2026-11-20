@@ -41,7 +41,8 @@ describe('Files panel: filter box (audit Next)', () => {
     expect(screen.queryByRole('note')).toBeNull();
     expect(screen.queryByRole('tree')).toBeNull();
     await user.click(within(results).getByRole('button', { name: 'src/greet.js' }));
-    expect(await screen.findByRole('region', { name: 'Preview' })).toHaveTextContent('src/greet.js');
+    // ticket 1247 r2: the file's place reads as a breadcrumb (Files › src › greet.js).
+    expect(await screen.findByTestId('files-breadcrumb')).toHaveTextContent(/Files.*src.*greet\.js/);
     await user.type(box, '{Escape}');
     expect(box).toHaveValue('');
     expect(screen.getByRole('tree')).toBeInTheDocument();
