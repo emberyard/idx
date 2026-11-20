@@ -64,7 +64,7 @@ export interface OpenOptions {
 export function currentEditor(): { choice: EditorChoice; label: string } {
   useInstalledEditors.getState().load();
   const choice = resolveEditor(usePrefs.getState().editor, useInstalledEditors.getState().list);
-  return { choice, label: usePrefs.getState().editor === null && useInstalledEditors.getState().list === null ? 'editor' : editorLabel(choice) };
+  return { choice, label: editorLabel(choice) };
 }
 
 /**

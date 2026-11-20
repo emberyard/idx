@@ -73,7 +73,7 @@ describe('Files panel: row context menu (audit Next)', () => {
     const row = await screen.findByRole('treeitem', { name: 'README.md' });
     fireEvent.contextMenu(row);
     const menu = await screen.findByRole('menu', { name: 'File' });
-    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Open in IDXClick', 'Open in Cursor⌘-click', 'Open with default app', 'Reveal in Finder', 'Copy path', 'Mention in chat']);
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Open in IDXClick', 'Open with default app⌘-click', 'Reveal in Finder', 'Copy path', 'Mention in chat']);
     await user.click(within(menu).getByRole('menuitem', { name: 'Mention in chat' }));
     expect(store.getState().composerInsert).toMatchObject({ text: '@README.md' });
     fireEvent.contextMenu(row);
@@ -83,8 +83,8 @@ describe('Files panel: row context menu (audit Next)', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Reveal in Finder' }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/work/idx/README.md');
     fireEvent.contextMenu(row);
-    await user.click(await screen.findByRole('menuitem', { name: /^Open in Cursor/ }));
-    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/README.md', 'cursor');
+    await user.click(await screen.findByRole('menuitem', { name: /^Open with default app/ }));
+    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/README.md', 'default');
   });
 
   it('a click shows the file in this panel; ⌘-click opens the editor instead and shows nothing', async () => {
