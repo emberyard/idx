@@ -406,13 +406,13 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         </span>
       ) : null}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
-      {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The ink is the subtle text token (it stays readable on a light header). */}
+      {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}
       {toggle.state !== 'hidden' ? (
         inBar ? (
           <Tooltip label={terminalHold && !chatTerm ? terminalHold : chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} side="bottom">
             <span className="inline-flex shrink-0" data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined}>
               <IconButton label={chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} size="sm" variant="quiet" data-testid="chat-cli-toggle" aria-pressed={chatTerm !== null && chatTerm !== undefined}
-                aria-disabled={terminalHold !== null && !chatTerm ? true : undefined} className={cn('shrink-0', terminalHold !== null && !chatTerm && 'text-subtle-foreground', noDrag)} onClick={() => { if (terminalHold !== null && !chatTerm) return; switchSurface(chatTerm ? 'chat' : 'terminal'); }}>
+                aria-disabled={terminalHold !== null && !chatTerm ? true : undefined} className={cn('shrink-0', terminalHold !== null && !chatTerm && 'text-foreground opacity-(--idx-effect-disabled-opacity)', noDrag)} onClick={() => { if (terminalHold !== null && !chatTerm) return; switchSurface(chatTerm ? 'chat' : 'terminal'); }}>
                 {chatTerm ? <MessageSquare /> : <SquareTerminal />}
               </IconButton>
             </span>

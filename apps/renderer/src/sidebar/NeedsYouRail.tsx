@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useIdx } from '../store/context';
-import { placeOf, selectActiveSessionId, sessionLabel } from '../store/selectors';
+import { placeOf, sessionLabel } from '../store/selectors';
 import type { WaitCause } from '../store/needsYou';
 import { type GlyphKind, Row, useEnterMotion } from '../ui';
 import { CliMark } from '../ui/CliMark';
@@ -36,7 +36,6 @@ export function NeedsYouRail() {
 }
 
 function RailList({ items }: { items: NeedsYouEntry[] }) {
-  const activeId = useIdx(selectActiveSessionId);
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const live = useIdx((s) => s.live);

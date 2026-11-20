@@ -1,5 +1,5 @@
 import { ATTENTION_STATE, CHAT_TERMINAL } from '#config';
-import { contrast, paint } from '@idx/tokens';
+import { contrast, effect, lookPalette, paint } from '@idx/tokens';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
@@ -61,10 +61,20 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
     const cli = within(group).getByRole('radio', { name: /CLI/ });
     expect(cli).toHaveAttribute('aria-disabled', 'true');
     expect(cli).toHaveAttribute('title', expect.stringMatching(/\S/));
-    expect(cli.className).toContain('text-subtle-foreground');
-    expect(cli.className).not.toContain('disabled-opacity');
-    // A dimmed icon has to stay readable on a light header (UI glyph floor is 3:1).
-    expect(contrast(paint('light', ['subtle-foreground']), paint('light', ['background']))).toBeGreaterThanOrEqual(3);
+    expect(cli.className).toContain('opacity-(--idx-effect-disabled-opacity)');
+  });
+  it('the dim is measurable: weaker than the live control and still above the 3:1 icon floor, in both themes and both looks', () => {
+    const alpha = Number(effect['disabled-opacity']) * 100;
+    for (const palette of [undefined, lookPalette('dark'), lookPalette('light')]) {
+      for (const theme of ['light', 'dark'] as const) {
+        const bg = paint(theme, ['background'], palette);
+        // The live quiet control is muted ink; the held one is the full ink at the disabled opacity.
+        const live = contrast(paint(theme, ['background', 'muted-foreground'], palette), bg);
+        const dim = contrast(paint(theme, ['background', ['foreground', alpha]], palette), bg);
+        expect(dim).toBeLessThan(live - 1);
+        expect(dim).toBeGreaterThanOrEqual(3);
+      }
+    }
   });
   it('hovering the dimmed terminal control shows why, on a wrapper the button does not swallow', () => {
     const slot = document.createElement('div');
