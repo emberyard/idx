@@ -37,7 +37,8 @@ export function Screen({ children, testID, edges = ['top', 'left', 'right', 'bot
 /** The name Back shows: the screen this one was opened from. */
 export function placeTitle(place: Place, sessions: Readonly<Record<string, Session>>, projects: ReadonlyArray<{ id: string; name: string }>): string {
   const r = place.route;
-  if (r.name === 'inbox') return PHONE_V2.tabs.find((t) => t.id === place.tab)?.label ?? N.inbox;
+  if (r.name === 'inbox') return N.inbox;
+  if (r.name === 'projects') return PHONE_V2.copy.projects.title;
   if (r.name === 'chat') return sessions[r.id]?.title || GLOSSARY.newChat;
   if (r.name === 'project') return projects.find((p) => p.id === r.id)?.name ?? N.project;
   if (r.name === 'new-chat') return GLOSSARY.newChat;
@@ -56,15 +57,15 @@ export function Bar({ title, subtitle, onBack, backLabel, action }: { title: str
   const { c } = useTheme();
   return (
     <View>
-      <View style={[s.bar, { borderBottomColor: c.separator }]}>
+      <View style={[s.bar, { borderBottomColor: c.hairline }]}>
         {onBack ? (
           <Press onPress={onBack} testID="bar-back" label={backLabel ?? A.back} style={s.back}>
             <Chevron color={c.foreground} dir="left" size={SPACE.lg + SPACE.xs} />
           </Press>
         ) : <View style={s.barSide} />}
         <View style={s.barTitle}>
-          <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk accessibilityRole="header" accessibilityLabel={title} maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
-          {subtitle ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
+          <T style={[TYPE.navTitle, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk accessibilityRole="header" accessibilityLabel={title} maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
+          {subtitle ? <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
         </View>
         <View style={s.barSide}>{action}</View>
       </View>
@@ -78,8 +79,8 @@ export function LargeHeader({ title, action, compact, quiet }: { title: string; 
   const { c } = useTheme();
   return (
     <View>
-      <View style={[s.largeHeader, compact ? s.largeCompact : null, compact ? { borderBottomColor: c.separator } : null]}>
-        <T testID={compact ? 'title-compact' : 'title-large'} style={[compact ? TYPE.headline : TYPE.largeTitle, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}
+      <View style={[s.largeHeader, compact ? s.largeCompact : null, compact ? { borderBottomColor: c.hairline } : null]}>
+        <T testID={compact ? 'title-compact' : 'title-large'} style={[compact ? TYPE.navTitle : TYPE.largeTitle, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}
           maxFontSizeMultiplier={CHROME_SCALE} adjustsFontSizeToFit minimumFontScale={0.85}>{title}</T>
         {action}
       </View>
@@ -98,12 +99,12 @@ export function useCompactHeader(): { compact: boolean; onScroll: (e: NativeSynt
   return { compact, onScroll, scrollEventThrottle: 16 };
 }
 
-/** A section heading above a grouped list. Sentence case: capitals are harder to read and VoiceOver spells them. */
+/** A section heading above a list: 15 semibold in the second ink, sentence case (capitals are harder to read and VoiceOver spells them), the count in the third ink. */
 export function SectionTitle({ title, count, inset = true, tone }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined; plain?: boolean }) {
   const { c } = useTheme();
   return (
-    <T style={[TYPE.footnote, TYPE.num, SEMIBOLD, s.section, inset ? null : s.flush, { letterSpacing: 0, color: tone === 'needs' ? c['attn-text'] : c['muted-foreground'] }]} accessibilityRole="header">
-      {title}{count ? `  ${count}` : ''}
+    <T style={[TYPE.section, s.section, inset ? null : s.flush, { color: tone === 'needs' ? c['attn-text'] : c['ink-2'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>
+      {title}{count ? <T style={[TYPE.section, TYPE.num, { color: c['ink-3'] }]}>{`  ${count}`}</T> : null}
     </T>
   );
 }
@@ -111,22 +112,20 @@ export function SectionTitle({ title, count, inset = true, tone }: { title: stri
 /** An inset grouped list. `tone="error"` is a red-edged group (a failure the reader should not miss). */
 export function Group({ children, tone, testID }: { children: ReactNode; tone?: 'needs' | 'error'; testID?: string }) {
   const { c } = useTheme();
-  const look = tone === 'error' ? { backgroundColor: c['danger-surface'], borderColor: c.danger, borderWidth: HAIRLINE } : { backgroundColor: c.card };
+  const look = tone === 'error' ? { backgroundColor: c['danger-surface'], borderColor: c.danger, borderWidth: HAIRLINE } : { backgroundColor: c.raised, borderColor: c.hairline, borderWidth: HAIRLINE };
   return <View style={[s.group, look]} testID={testID} accessibilityLabel={tone === 'needs' ? 'needs' : undefined}>{children}</View>;
 }
 
-/** Inbox usage: a short meter, the words, and a chevron. At least 44 pt. */
+/** Inbox usage: one quiet row at the end of the list (no box). A short meter, the words in the second ink, a chevron. At least 44 pt. */
 export function UsageGlance({ text, percent, onPress }: { text: string; percent: number; onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <View style={[s.glance, { backgroundColor: c.card }]}>
-      <Row variant="nav" first testID="usage-glance" onPress={onPress} accessibilityLabel={text}>
-        <View style={s.glanceBody}>
-          <Meter percent={percent} width={SPACE.xxl} />
-          <T style={[TYPE.subhead, TYPE.num, s.shrink, s.grow, { color: c.foreground }]} numberOfLines={1}>{text}</T>
-        </View>
-      </Row>
-    </View>
+    <Row variant="nav" first testID="usage-glance" onPress={onPress} accessibilityLabel={text}>
+      <View style={s.glanceBody}>
+        <Meter percent={percent} width={SPACE.xxl} />
+        <T style={[TYPE.secondary, TYPE.num, s.shrink, s.grow, { color: c['ink-2'] }]} numberOfLines={1}>{text}</T>
+      </View>
+    </Row>
   );
 }
 
@@ -160,9 +159,9 @@ export function ConnectionLine() {
     : since ? N.lastSeen(clock(since)) : A.offline;
   const bad = conn === 'unpaired';
   return (
-    <View style={[s.conn, { backgroundColor: c.muted }]} testID={`conn-${conn}`} accessibilityRole="alert">
-      {conn === 'connecting' ? <Loader size="tiny" /> : <View style={[s.dot, { backgroundColor: c['subtle-foreground'] }]} />}
-      <T style={[TYPE.footnote, s.shrink, { color: c.foreground }]}>{text}</T>
+    <View style={s.conn} testID={`conn-${conn}`} accessibilityRole="alert">
+      {conn === 'connecting' ? <Loader size="tiny" /> : <View style={[s.dot, { backgroundColor: bad ? c.danger : c['ink-3'] }]} />}
+      <T style={[TYPE.meta, s.shrink, { color: c['ink-2'] }]}>{text}</T>
     </View>
   );
 }
@@ -183,14 +182,14 @@ export const s = StyleSheet.create({
   largeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs, gap: SPACE.sm, minHeight: HIT + SPACE.md },
   largeCompact: { minHeight: HIT, paddingTop: 0, borderBottomWidth: HAIRLINE },
   /** IDX-1256: every section heading sits on the page edge (16 pt), the same line as the cards and the Needs you heading. */
-  section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg, letterSpacing: 0.4 },
+  section: { marginTop: SPACE.xl + SPACE.xs, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg },
   flush: { marginHorizontal: SPACE.xs, marginTop: SPACE.md, marginBottom: 0 },
   listTop: { paddingTop: SPACE.sm },
   group: { marginHorizontal: SPACE.lg, borderRadius: RADIUS.card, overflow: 'hidden' },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
-  conn: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'center', marginTop: SPACE.sm, marginHorizontal: SPACE.lg, paddingVertical: SPACE.xs + SPACE.xs / 2, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill },
+  /** One quiet line on the page edge: a dot (or a spinner) and the words. No pill. */
+  conn: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs, marginHorizontal: SPACE.lg, minHeight: SPACE.xl },
   empty: { marginHorizontal: SPACE.lg, marginVertical: SPACE.sm },
-  glance: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm, borderRadius: RADIUS.card, overflow: 'hidden' },
   glanceBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
   pad: { padding: SPACE.lg, gap: SPACE.md },
 });
