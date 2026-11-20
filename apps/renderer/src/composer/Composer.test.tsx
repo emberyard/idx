@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SENDING } from '#config';
+import { COMPOSER, SENDING } from '#config';
+import { contrast, resolveToken, size } from '@idx/tokens';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -127,7 +128,7 @@ describe('Composer', () => {
     expect(send.className).not.toContain('disabled:opacity-100');
     expect(send.className).not.toContain('!');
   });
-  it('IDX-1177 C2: Send and Stop are the same round 28 slot, the last in the toolbar; the ids follow the mode', async () => {
+  it('IDX-1177 C2: Send and Stop are the same 28 slot, the last in the toolbar; Stop is a round primary with a 10px square', async () => {
     const idle = renderWithIdx(<Composer />, { state: state('idle') });
     const slot = () => document.querySelector('.composer-surface [data-actions]')!.querySelectorAll('button').item(0) as HTMLElement;
     expect(slot()).toBe(screen.getByTestId('composer-send'));
@@ -136,8 +137,21 @@ describe('Composer', () => {
     idle.unmount();
     renderWithIdx(<Composer />, { state: state('working') });
     expect(slot()).toHaveAttribute('data-stop');
-    expect(slot()).toHaveClass('size-control-sm', 'rounded-md');
-    expect(slot()).toHaveAccessibleName('Stop');
+    expect(slot()).toHaveClass('size-control-sm', 'rounded-full', 'bg-primary', 'text-primary-foreground');
+    expect(Number.parseFloat(size['control-sm'])).toBeGreaterThanOrEqual(28);
+    expect(slot()).toHaveAccessibleName(COMPOSER.stop);
+    const glyph = slot().querySelector('[data-stop-glyph]');
+    expect(glyph).toHaveClass('size-[calc(var(--idx-size-spacing)*2.5)]', 'bg-current', 'rounded-[calc(var(--idx-size-spacing)*0.5)]');
+    expect(glyph!.className).not.toContain('focus-ring');
+    expect(glyph).not.toHaveClass('size-icon', 'rounded-sm', 'text-muted-foreground');
+    expect(slot().querySelector('[data-stop-word]')).toHaveTextContent(COMPOSER.stop);
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
+    expect(css).not.toMatch(/\.composer-surface \[data-stop\] \{[^}]*background:/);
+    expect(css).toMatch(/\[data-stop\]:hover \[data-stop-word\]/);
+    expect(css).toMatch(/\[data-stop\]:focus-visible \[data-stop-word\]/);
+    for (const theme of ['dark', 'light'] as const) {
+      expect(contrast(resolveToken(theme, 'primary'), resolveToken(theme, 'primary-foreground'))).toBeGreaterThanOrEqual(4.5);
+    }
     expect(screen.queryByTestId('composer-send')).toBeNull(); // nothing typed: only the Stop slot
   });
   it('IDX-1177 1b-23: Attach and the ring stay left with the chips; mid-turn typing only adds Send (and Send now) left of Stop', async () => {
@@ -156,6 +170,13 @@ describe('Composer', () => {
     expect(names.at(-1)).toBe('Stop');
     expect(names.at(-2)).toBe('Send');
     expect(buttons.at(-1)).toHaveAttribute('data-stop');
+    expect(buttons.at(-1)).toHaveClass('bg-primary');
+    const send = buttons.find((b) => b.getAttribute('aria-label') === 'Send');
+    const sendNow = buttons.find((b) => b.getAttribute('aria-label') === SENDING.names.sendNow);
+    expect(send).toHaveAttribute('data-variant', 'ghost');
+    expect(send).not.toHaveClass('bg-primary');
+    expect(sendNow).toHaveAttribute('data-variant', 'ghost');
+    expect(sendNow).not.toHaveClass('bg-primary');
   });
   it('recalls the previous prompt with ↑', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('idle') });
@@ -235,5 +256,35 @@ describe('Composer', () => {
     // The slab's hairline firms to the input border while anything inside has focus (IDX-11: no 2-px halo; IDX-54: neutral, no accent).
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
     expect(css).toMatch(/@utility composer-surface \{[^}]*&:focus-within \{ outline-color: var\(--idx-input\); \}/);
+  });
+  it('IDX-1191: the resting slab is content height, within 15% of a 720 px window, with the attach row on the floor', () => {
+    renderWithIdx(<Composer />, { state: state('idle') });
+    const form = screen.getByRole('form', { name: 'Composer' });
+    expect(form.className).toContain('gap-2');
+    expect(form.className).not.toContain('gap-3');
+    const surface = form.querySelector('.composer-surface') as HTMLElement;
+    expect(surface.className).toContain('rounded-lg');
+    expect(surface.className).not.toContain('rounded-xl');
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    expect(box.className).toContain('placeholder:text-composer-placeholder');
+    expect(box.className).toContain('pt-2');
+    expect(box.className).not.toContain('pt-4');
+    const tools = screen.getByRole('button', { name: 'Attach files' }).closest('.mt-auto') as HTMLElement;
+    expect(tools).not.toBeNull();
+    expect(tools.className).toContain('pb-1');
+    expect(form.parentElement?.className).toContain('pb-2');
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
+    const rule = css.slice(css.indexOf('.composer-surface {'), css.indexOf('.composer-surface[data-queue-lid]'));
+    expect(rule).toContain('border-radius: var(--idx-radius-lg)');
+    expect(rule).not.toMatch(/^\s*min-height:/m);
+    expect(rule).not.toContain('radius-xl');
+    // Field is pt-2 (8) plus the read line (24). Tools are control-sm (28) plus pb-1 (4). Then the 8 px gap, the selector row, and pb-2.
+    const field = 8 + 24;
+    const toolRow = 28 + 4;
+    const slab = field + toolRow;
+    const area = slab + 8 + 28 + 8;
+    expect(slab).toBeLessThanOrEqual(72);
+    expect(area).toBeLessThanOrEqual(720 * 0.15);
+    expect(area).toBe(108);
   });
 });

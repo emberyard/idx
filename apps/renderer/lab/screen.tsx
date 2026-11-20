@@ -5,10 +5,27 @@ import { useAccountMeta } from '../src/accounts/meta';
 import { installCapturePreload } from '../harness/preloadStub';
 import type { HostClient, Permission } from '../src/host/rpc';
 import type { IdxStore } from '../src/store/store';
+import { DEFAULT_NAV } from '../src/store/nav';
 import { createIdxStore } from '../src/store/store';
+import { noteSignals } from '../src/store/liveSignal';
+import { useSnoozePicker } from '../src/store/useSnooze';
 import { createFakeHost } from '../src/test/fakeHost';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
+import { setUsagePanelOpen } from '../src/usage/usagePanel';
 import { usePrefs } from '../src/theme/prefs';
+
+/**
+ * the bypass colour rule (D04): the bypass-notice story must paint in both themes. `usePrefs.setState` does not write localStorage, so a
+ * later `update` merges the stored blob and puts "Don't show again" back. `update` writes the scene's own value, and the
+ * story calls this again once boot is ready so a capture cannot depend on leftover storage or theme order.
+ */
+export function seedLabPrefs(scene: LabScene): void {
+  usePrefs.getState().update({
+    detailLevel: scene === 'work' ? 'everything' : 'summary',
+    bypassNoticeDismissed: scene !== 'bypass',
+    ...(scene === 'age' ? { tuning: { tooltipDelayMs: 0 } } : {}),
+  });
+}
 
 export type LabScene =
   | 'new-chat'
@@ -22,13 +39,54 @@ export type LabScene =
   | 'sidebar'
   | 'model'
   | 'usage'
-  | 'bypass';
+  | 'bypass'
+  | 'hold-long'
+  | 'hold-short'
+  | 'labs'
+  | 'turn-empty'
+  | 'quiet'
+  | 'remove'
+  | 'chat-options'
+  | 'age'
+  | 'snooze'
+  | 'question'
+  | 'mcp';
 
 const RISK = {
   'approval-safe': { level: 'safe' as const, reason: 'Reads a file' },
   'approval-caution': { level: 'caution' as const, reason: 'Installs packages' },
   'approval-serious': { level: 'serious' as const, reason: 'Deletes the build folder' },
+  'hold-long': { level: 'serious' as const, reason: 'Deletes the build folder' },
+  'hold-short': { level: 'serious' as const, reason: 'Deletes the build folder' },
 };
+
+const LONG_COMMAND = 'rm -rf ./build ./dist ./coverage .turbo node_modules/.cache && echo cleaned';
+
+const SETTINGS = new Set<LabScene>(['settings', 'appearance', 'labs']);
+const questionPermission = (now: number): Permission => makePermission({
+  id: 'permq', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs,
+  input: {
+    questions: [
+      { question: 'Which port?', header: 'Port', multiSelect: false, options: [{ label: '3000', description: 'The usual dev server' }, { label: '8080', description: 'The other one' }] },
+      { question: 'Which checks?', header: 'Checks', multiSelect: true, options: [{ label: 'Types', description: 'tsc' }, { label: 'Tests', description: 'vitest' }] },
+    ],
+  },
+});
+const mcpPermission = (now: number): Permission => makePermission({
+  id: 'permm', sessionId: 's1', tool: 'mcp-elicitation', ts: now - CAPTURE_FIXTURE.fortyFiveSecMs,
+  elicitation: {
+    serverName: 'calendar', message: 'When should this run?', mode: 'form',
+    requestedSchema: {
+      type: 'object',
+      required: ['when', 'count', 'room'],
+      properties: {
+        when: { type: 'string', format: 'date', title: 'Day' },
+        count: { type: 'integer', title: 'How many', minimum: 1, maximum: 9 },
+        room: { type: 'string', title: 'Room', enum: ['Oak', 'Elm'] },
+      },
+    },
+  },
+});
 
 let preloadReady = false;
 
@@ -38,14 +96,37 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     preloadReady = true;
   }
   const now = Date.now();
-  const project = makeProject({ id: 'p1', name: 'Repo', path: '/tmp/idx-lab/repo', kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.minuteMs });
-  const profile = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
+  const project = makeProject({ id: 'p1', name: 'Repo', path: '/private/tmp/idx-lab/repo', kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.minuteMs });
+  const agy = scene === 'chat-options';
+  const profile = agy
+    ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
+    : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
   const fresh = scene === 'new-chat';
+  const running = scene === 'turn-empty' || scene === 'quiet';
+  const sidebar = scene === 'sidebar';
   const session = makeSession({
     id: 's1', projectId: 'p1', profileId: 'personal', title: 'Composer',
+    kind: agy ? 'gemini' : 'claude',
     permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
-    status: 'idle', createdAt: now - CAPTURE_FIXTURE.hourMs, updatedAt: now - CAPTURE_FIXTURE.minuteMs, lastEventAt: now - CAPTURE_FIXTURE.minuteMs,
+    status: running ? 'working' : 'idle',
+    createdAt: now - CAPTURE_FIXTURE.hourMs,
+    updatedAt: scene === 'quiet' ? now - CAPTURE_FIXTURE.hourMs : now - CAPTURE_FIXTURE.minuteMs,
+    lastEventAt: scene === 'quiet' ? now - CAPTURE_FIXTURE.hourMs : now - CAPTURE_FIXTURE.minuteMs,
+    ...(sidebar ? { lastActivityAt: now } : {}),
   });
+  // The sidebar story is a dense project list, one row for each state. The chat story stays one project.
+  const project2 = makeProject({ id: 'p2', name: 'Library', path: '/private/tmp/idx-lab/library', kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.hourMs });
+  const ago = (ms: number) => now - ms;
+  const sidebarSessions = sidebar ? [
+    makeSession({ id: 's2', projectId: 'p1', title: 'Building', status: 'working', createdAt: ago(60_000), updatedAt: ago(60_000), lastEventAt: ago(60_000), lastActivityAt: ago(60_000) }),
+    makeSession({ id: 's3', projectId: 'p1', title: 'Deploy failed', status: 'error', createdAt: ago(120_000), updatedAt: ago(120_000), lastEventAt: ago(120_000), lastActivityAt: ago(120_000) }),
+    makeSession({ id: 's4', projectId: 'p1', title: 'Notes', status: 'done', createdAt: ago(180_000), updatedAt: ago(180_000), lastEventAt: ago(180_000), lastActivityAt: ago(180_000) }),
+    makeSession({ id: 's5', projectId: 'p1', title: 'Waiting', status: 'needs_you', createdAt: ago(240_000), updatedAt: ago(240_000), lastEventAt: ago(240_000), lastActivityAt: ago(240_000) }),
+    makeSession({ id: 's6', projectId: 'p2', title: 'Index', status: 'idle', createdAt: ago(300_000), updatedAt: ago(300_000), lastEventAt: ago(300_000), lastActivityAt: ago(300_000) }),
+  ] : [];
+  const sessions = [session, ...sidebarSessions];
+  const projects = sidebar ? { p1: project, p2: project2 } : { p1: project };
+  const sidebarAttention = [{ sessionId: 's4', projectId: 'p1', kind: 'done' as const, since: ago(180_000) }];
   const user = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Make the message box flat and keep the time on the row.')], ts: now - CAPTURE_FIXTURE.twoMinMs });
   const assistant = makeMessage({
     id: 'a1', sessionId: 's1', role: 'assistant',
@@ -57,19 +138,21 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ts: now - CAPTURE_FIXTURE.minuteMs,
   });
   const messages = fresh ? [] : [user, assistant];
-  const approval = scene.startsWith('approval-') ? scene as keyof typeof RISK : null;
-  const permission: Permission | null = approval
+  const approval = scene in RISK ? scene as keyof typeof RISK : null;
+  const permission: Permission | null = scene === 'question' ? questionPermission(now) : scene === 'mcp' ? mcpPermission(now) : approval
     ? makePermission({
       id: 'perm1', sessionId: 's1', tool: 'Bash',
-      input: { command: approval === 'approval-serious' ? 'rm -rf ./build' : 'pnpm test' },
+      input: { command: scene === 'hold-long' ? LONG_COMMAND : scene === 'approval-serious' || scene === 'hold-short' ? 'rm -rf ./build' : 'pnpm test' },
       ts: now - CAPTURE_FIXTURE.fortyFiveSecMs,
       risk: RISK[approval],
     })
     : null;
-  usePrefs.setState({ detailLevel: scene === 'work' ? 'everything' : 'summary', bypassNoticeDismissed: scene !== 'bypass' });
+  if (scene === 'quiet') noteSignals([{ type: 'status', sessionId: 's1' } as never], now - CAPTURE_FIXTURE.hourMs);
+  seedLabPrefs(scene);
   if (scene === 'usage') {
     useAccountMeta.setState({
       loaded: true,
+      details: { personal: { plan: 'Pro' } },
       usage: {
         personal: {
           accountId: 'personal', current: 'five_hour', updatedAt: now - CAPTURE_FIXTURE.minuteMs,
@@ -82,34 +165,42 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     });
   }
   const host = createFakeHost({
-    'project.list': () => [project],
+    'project.list': () => (sidebar ? [project, project2] : [project]),
     'profile.list': () => [profile],
     'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
     'window.list': () => [{
       id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
-      projectIds: ['p1'], activeProjectId: 'p1',
-      layout: { sidebarOpen: true, activeSessionByProject: { p1: 's1' }, rightPanel: 'closed', windowRole: 'detached' },
+      projectIds: sidebar ? ['p1', 'p2'] : ['p1'], activeProjectId: 'p1',
+      layout: { sidebarOpen: true, activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' }, rightPanel: 'closed', windowRole: 'detached', ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } : {}) },
     } as never],
-    'session.list': () => [session],
+    'session.list': () => sessions,
     'session.messages': () => ({ messages, pendingPermissions: permission ? [permission] : [] }),
-
-    'attention.list': () => (permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : []),
+    'session.changes': () => ({ source: 'git' as const, files: [], base: { label: '', at: null, sha: null }, chatFiles: [], truncated: false }),
+    'labs.get': () => ({
+      features: [{
+        id: 'test.fixture', name: 'Sample lab', what: 'A switch used only in the screen lab.', writes: 'Nothing.', since: '0.1.56', ships: 'off' as const,
+        limited: { kind: 'projects' as const }, state: 'off' as const, projects: [], cap: null,
+      }],
+    }),
+    'attention.list': () => (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : []),
   });
   const store = createIdxStore('w1', {
     connection: 'open',
-    projects: { p1: project },
+    projects,
     profiles: [profile],
-    windowProjectIds: ['p1'],
+    windowProjectIds: sidebar ? ['p1', 'p2'] : ['p1'],
     activeProjectId: 'p1',
-    sessions: { s1: session },
-    activeSessionByProject: { p1: 's1' },
+    sessions: Object.fromEntries(sessions.map((s) => [s.id, s])),
+    activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' },
+    ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'], otherOpen: true } } : {}),
     messages: { s1: messages },
     messagesLoad: { s1: { status: 'ready', error: null } },
     permissions: permission ? { s1: [permission] } : {},
-    attention: permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [],
+    attention: sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [],
     sidebarOpen: true,
-    view: scene === 'settings' || scene === 'appearance' ? 'settings' : 'chat',
-    settingsSection: scene === 'appearance' ? 'appearance' : 'general',
+    view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
+    settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
+    rightPanel: scene === 'turn-empty' ? { open: true, tab: 'diff' as const } : { open: false, tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
       : { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
@@ -126,10 +217,12 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
     const put = () => {
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
+      seedLabPrefs(scene);
       boot.store.setState({
-        view: scene === 'settings' || scene === 'appearance' ? 'settings' : 'chat',
-        settingsSection: scene === 'appearance' ? 'appearance' : 'general',
+        view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
+        settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
         activeProjectId: 'p1',
+        rightPanel: scene === 'turn-empty' ? { open: true, tab: 'diff' as const } : boot.store.getState().rightPanel,
         ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
       });
     };
@@ -138,17 +231,58 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
   }, [boot, scene]);
   useEffect(() => {
     if (scene !== 'model' && scene !== 'usage') return undefined;
-    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="plan-usage"]';
+    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="thin-usage-bar"] button';
     const id = window.setInterval(() => {
       const el = document.querySelector<HTMLElement>(sel);
       if (!el) return;
-      el.click();
+      // The footer bar's click toggles. Opening the store once the button is mounted shows the popover; a click would close it.
+      if (scene === 'usage') setUsagePanelOpen(true);
+      else el.click();
       window.clearInterval(id);
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [scene]);
+  useEffect(() => {
+    if (scene === 'snooze') useSnoozePicker.getState().open('s1');
+    if (scene !== 'labs' && scene !== 'remove' && scene !== 'chat-options' && scene !== 'age' && scene !== 'hold-long' && scene !== 'hold-short') return undefined;
+    const id = window.setInterval(() => {
+      if (scene === 'labs') {
+        const more = document.querySelector<HTMLElement>('[data-lab] button[aria-label="More"]');
+        if (!more) return;
+        more.click();
+        window.clearInterval(id);
+      } else if (scene === 'remove') {
+        const menu = document.querySelector<HTMLElement>('[data-row-menu]');
+        if (!menu) return;
+        menu.click();
+        window.setTimeout(() => {
+          const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => (el.textContent ?? '').includes('Remove'));
+          item?.click();
+        }, 200);
+        window.clearInterval(id);
+      } else if (scene === 'chat-options') {
+        const chip = document.querySelector<HTMLElement>('[data-testid="chat-settings-chip"]');
+        if (!chip) return;
+        chip.click();
+        window.setTimeout(() => document.querySelector<HTMLElement>('[data-testid="chat-setting-mode"] button')?.click(), 200);
+        window.clearInterval(id);
+      } else if (scene === 'hold-long' || scene === 'hold-short') {
+        const review = document.querySelector<HTMLElement>('[data-testid="approval-review"]');
+        if (!review) return;
+        review.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        window.clearInterval(id);
+      } else {
+        const age = document.querySelector<HTMLElement>('[data-row-age] time');
+        if (!age) return;
+        window.setTimeout(() => age.parentElement?.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true })), 250);
+        window.clearInterval(id);
+      }
     }, 200);
     return () => window.clearInterval(id);
   }, [scene]);
   return (
     <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={scene}>
+      {scene === 'age' ? <style>{'[data-lab-scene="age"] [data-chat-row] span.hidden{display:grid !important}[data-lab-scene="age"] [data-row-age]{opacity:1 !important;margin-right:3.5rem}'}</style> : null}
       <App client={boot.host} store={boot.store} />
     </div>
   );

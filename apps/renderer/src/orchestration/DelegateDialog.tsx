@@ -44,7 +44,7 @@ export function DelegateDialog({ open, onOpenChange, mainId, onStarted }: { open
         </Field>
         <div className="flex flex-wrap gap-3">
           <Field label={C.cliLabel} className="w-40">
-            {(c) => <Select id={c.id} testId="delegate-cli" label={C.cliLabel} value={cli} emptyText="No CLIs" options={CLIS.map((x) => ({ id: x, label: x }))}
+            {(c) => <Select id={c.id} testId="delegate-cli" label={C.cliLabel} value={cli} emptyText="No agents" options={CLIS.map((x) => ({ id: x, label: x }))}
               onValueChange={(id) => { setCli(id as (typeof CLIS)[number]); setProfileId(''); setAsk(null); }} />}
           </Field>
           <Field label={C.accountLabel} className="min-w-0 flex-1">

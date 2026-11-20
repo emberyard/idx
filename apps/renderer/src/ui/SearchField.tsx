@@ -1,6 +1,7 @@
 import { Search, X } from 'lucide-react';
 import { type ChangeEvent, type InputHTMLAttributes, type KeyboardEvent, type Ref, useRef } from 'react';
 import { cn } from '../lib/cn';
+import { FIELD_HOVER } from './fieldHover';
 import { IconButton } from './Button';
 import { Loader } from './Loader';
 
@@ -26,8 +27,8 @@ export interface SearchFieldProps {
   autoFocus?: boolean;
   onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
   inputRef?: Ref<HTMLInputElement>;
-  /** Combobox wiring for a results list. Absent, the field is a search box. */
-  listbox?: { expanded: boolean; controls: string; activeId?: string | null };
+  /** List wiring. A settings picker becomes a combobox; a plain search box stays a search box. */
+  listbox?: { expanded: boolean; controls: string; activeId?: string | null; combobox?: boolean };
   inputProps?: InputHTMLAttributes<HTMLInputElement> & { 'data-browser-search'?: string };
 }
 export function SearchField({ value, onValueChange, label, placeholder, clearLabel = 'Clear', size = 'md', loading = false, disabled = false, className, autoFocus, onKeyDown: onKeyDownProp, inputRef, listbox, inputProps }: SearchFieldProps) {
@@ -49,11 +50,11 @@ export function SearchField({ value, onValueChange, label, placeholder, clearLab
   return (
     <div
       data-kit="search-field" data-variant="search" data-size={size} data-loading={loading || undefined}
-      className={cn('flex w-full items-center gap-2 rounded-md border border-field-border bg-transparent px-2 text-foreground transition-quick focus-ring-within hover:border-foreground/40', heights[size], disabled && 'pointer-events-none opacity-(--idx-effect-disabled-opacity)', className)}
+      className={cn('flex w-full items-center gap-2 rounded-md border border-field-border bg-transparent px-2 text-foreground transition-quick focus-ring-within', FIELD_HOVER, heights[size], disabled && 'pointer-events-none opacity-(--idx-effect-disabled-opacity)', className)}
     >
       <Search aria-hidden className="size-icon shrink-0 text-muted-foreground" />
       <input
-        ref={setRef} type="search" role={listbox ? 'combobox' : 'searchbox'} aria-label={label} value={value} placeholder={placeholder} disabled={disabled} autoFocus={autoFocus}
+        ref={setRef} type="search" role={listbox?.combobox ? 'combobox' : 'searchbox'} aria-label={label} value={value} placeholder={placeholder} disabled={disabled} autoFocus={autoFocus}
         aria-expanded={listbox ? listbox.expanded : undefined} aria-controls={listbox?.controls} aria-autocomplete={listbox ? 'list' : undefined}
         aria-activedescendant={listbox?.expanded && listbox.activeId ? listbox.activeId : undefined}
         onChange={(e: ChangeEvent<HTMLInputElement>) => onValueChange(e.target.value)} onKeyDown={onKeyDown}

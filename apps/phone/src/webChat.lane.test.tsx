@@ -1,4 +1,7 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -34,11 +37,31 @@ describe('IDX-1185 web chat lane', () => {
     expect(screen.queryByTestId('stop')).toBeNull();
     usePhone.setState({ sessions: { s1: session({ status: 'working' }) } });
     rerender(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
-    expect(screen.getByTestId('stop')).toBeInTheDocument();
+    const stop = screen.getByTestId('stop');
+    expect(stop).toHaveTextContent('Stop');
+    expect(stop.querySelector('.stop-glyph')).not.toBeNull();
+    expect(stop).toHaveAccessibleName('Stop');
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'styles.css'), 'utf8');
+    // The pill sits inside the composer's padding (two spacing steps right and bottom), not on its border.
+    expect(css).toMatch(/\.composer-row:has\(\.composer-stop\) \{ padding: [^}]*\* 2\) calc\(var\(--s\) \* 2\) calc\(var\(--s\) \* 1\); \}/);
+    expect(css).not.toMatch(/\.stop-glyph \{[^}]*focus-ring/);
     expect(screen.queryByTestId('send')).toBeNull();
     expect(screen.getByRole('banner').textContent).not.toMatch(/Working/);
     expect(workingLine([], Date.now(), Date.now() - 40_000)).not.toContain('quiet');
     expect(QUIET_AFTER_MS).toBe(60_000);
+  });
+
+  it('a queued follow-up sits under the live step', () => {
+    const messages = [
+      { id: 'u', sessionId: 's1', role: 'user', ts: 1, parts: [{ type: 'text', text: 'Crop the hero' }] },
+      { id: 'a', sessionId: 's1', role: 'assistant', ts: 2, parts: [{ type: 'tool_use', id: 't', name: 'Edit', input: { file_path: 'Hero.tsx' } }] },
+      { id: 'q', sessionId: 's1', role: 'user', ts: 3, queued: true, parts: [{ type: 'text', text: 'Also update the OG image' }] },
+    ] as Message[];
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { s1: session({ status: 'working' }) }, profiles: [{ id: 'personal', provider: 'claude', label: 'Personal' }] as Profile[], chats: { s1: { messages, pending: [], streaming: {}, loaded: true } } });
+    render(<ConnContext.Provider value={connOf(async () => ({}))}><ChatScreen id="s1" /></ConnContext.Provider>);
+    const live = screen.getByTestId('working');
+    const bubble = screen.getByText('Also update the OG image');
+    expect(live.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('PH-42: a failed step is one line with the X and the failed word', () => {
@@ -47,8 +70,21 @@ describe('IDX-1185 web chat lane', () => {
     render(<MessageView m={m} results={results} />);
     const steps = screen.getAllByTestId('step');
     expect(steps).toHaveLength(1);
-    expect(steps[0]!.textContent).toContain(PHONE_WORDS.state.failed === 'Failed' ? 'failed' : 'failed');
+    expect(steps[0]!.textContent).toContain('failed');
     expect(steps[0]!.querySelector('[data-icon="x"]')).not.toBeNull();
+  });
+
+  it('a stack trace is one sentence, and the trace stays behind Show details', () => {
+    const trace = 'TypeError: Cannot read properties of undefined (reading token)\n at gateway.ts:120';
+    const m = { id: 'a', sessionId: 's1', role: 'assistant', ts: 1, parts: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'pnpm -r test' } }] } as Message;
+    const results = resultsOf([{ id: 'r', sessionId: 's1', role: 'tool', ts: 2, parts: [{ type: 'tool_result', id: 't', isError: true, output: trace }] } as Message]);
+    render(<MessageView m={m} results={results} />);
+    expect(screen.getByTestId('step').textContent).toContain('Tests failed in gateway.ts');
+    expect(screen.getByTestId('step').textContent).not.toContain('Try again');
+    expect(screen.getByTestId('step').textContent).not.toContain('pnpm');
+    expect(screen.queryByText(/gateway.ts:120/)).toBeNull();
+    fireEvent.click(screen.getByTestId('output-details'));
+    expect(screen.getByTestId('failed-output').textContent).toContain('gateway.ts:120');
   });
 
   it('PH-45: the turn-end card has one checks line, Review and Re-run, and Send failure is the filled button', async () => {

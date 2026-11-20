@@ -19,3 +19,15 @@ export const Sidebar: Story = scene('sidebar');
 export const ModelMenu: Story = scene('model');
 export const UsagePopover: Story = scene('usage');
 export const BypassNotice: Story = scene('bypass');
+export const HoldLong: Story = scene('hold-long');
+export const HoldShort: Story = scene('hold-short');
+export const LabsLimited: Story = scene('labs');
+/** A running turn: round Stop (primary), square mark, the word on hover or focus. Send stays quiet. */
+export const TurnEmpty: Story = scene('turn-empty');
+export const QuietRow: Story = scene('quiet');
+export const RemoveDialog: Story = scene('remove');
+export const ChatOptions: Story = scene('chat-options');
+export const ChatAge: Story = scene('age');
+export const SnoozeTime: Story = scene('snooze');
+export const QuestionChoices: Story = scene('question');
+export const McpFields: Story = scene('mcp');

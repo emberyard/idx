@@ -1,0 +1,6 @@
+{
+  "headline": "A shared live batch uses the free slots instead of running one suite at a time.",
+  "behind": [
+    "Failures from the previous result for the same inputs run first, and a failed suite can be checked twice or against dev alone."
+  ]
+}

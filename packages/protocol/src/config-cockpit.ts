@@ -3,6 +3,6 @@
  * two words the sidebar and the palette still read are kept until the navigation lane (IDX-1163 lane C) drops those two rows. Delete this file then.
  */
 export const COCKPIT = {
-  nav: 'Board',
-  palette: 'Open the board',
+  nav: 'Inbox',
+  palette: 'Open the Inbox',
 } as const;

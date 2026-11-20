@@ -211,7 +211,7 @@ describe('actions', () => {
     const s = await actions.newChat('first prompt');
     expect(s?.id).toBe('sq');
     expect(host.calls.map((c) => c.method)).toEqual(['session.quickStart', 'project.open']); // sessions already known: no session.list
-    expect(host.calls[0]!.params).toEqual({ permissionMode: 'ask', firstPrompt: 'first prompt', profileId: 'personal' });
+    expect(host.calls[0]!.params).toEqual({ permissionMode: 'ask', asPicked: true, firstPrompt: 'first prompt', profileId: 'personal' });
     const st = store.getState();
     expect(st.windowProjectIds).toEqual(['p1', 'chat1']);
     // D1: the quick chat opens selected without a strip tab (it lives in the sidebar's Chats list).
@@ -288,11 +288,12 @@ describe('actions', () => {
     expect(store.getState().activeSessionByProject.p1).toBeNull();
     actions.openProjects();
     expect(store.getState()).toMatchObject({ activeProjectId: 'p1', view: 'chat', paletteOpen: true, paletteScope: 'recent' });
-    store.setState({ dedicatedProjectId: null, paletteOpen: false });
-    // IDX-1162: in a main window with a real project in front, New chat is that project's blank chat, not "No project".
+    store.setState({ dedicatedProjectId: null, paletteOpen: false, activeProjectId: 'p1' });
+    // In a main window New chat follows the project in front. The In chip can switch to No project.
     await actions.newChat();
-    expect(store.getState()).toMatchObject({ activeProjectId: 'p1', view: 'chat' });
-    expect(store.getState().activeSessionByProject.p1).toBeNull();
+    expect(store.getState()).toMatchObject({ activeProjectId: 'p1', homeIn: 'p1', view: 'chat', activeSessionByProject: { p1: null } });
+    actions.placeNewChat(null);
+    expect(store.getState()).toMatchObject({ activeProjectId: null, homeIn: null, view: 'chat' });
     // With nothing in front (Home, Projects) it is the project-less page.
     store.setState({ activeProjectId: null });
     await actions.newChat();
