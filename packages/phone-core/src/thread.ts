@@ -175,7 +175,9 @@ export function queueSend(queue: readonly string[], text: string): readonly stri
 
 /** The name a person reads, and the shorter chip. Unknown id stays the id. No id uses the fallback. */
 export function modelLabel(id: string | undefined, names: Readonly<Record<string, string>>, unknown: string, max: number = C.modelChipChars): { full: string; chip: string } {
-  const full = !id ? unknown : (names[id] || id);
+  // One format: the Mac's display name; a bare alias with no name ("opus") is capitalised, and the default reads as the default.
+  const alias = id && /^[a-z]+$/.test(id) && id !== 'default' ? `${id[0]!.toUpperCase()}${id.slice(1)}` : id;
+  const full = !id || id === 'default' ? unknown : (names[id] || alias || id);
   const chip = full.length > max ? `${full.slice(0, max - 1)}…` : full;
   return { full, chip };
 }

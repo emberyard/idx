@@ -45,6 +45,7 @@ export const COLOR_ROLES = [
   'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-border',
   'sidebar-row-hover', 'sidebar-row-active', 'sidebar-guide',
   'tab-active', 'project-icon',
+  'accent-solid', 'accent-on', 'accent-surface', 'accent-text',
   'scrollbar-thumb', 'scrollbar-thumb-hover',
   'status-working', 'status-approval', 'status-done', 'status-error', 'status-idle',
   'attn-needs', 'attn-needs-foreground', 'attn-error', 'attn-error-foreground', 'attn-running',
@@ -59,6 +60,7 @@ export const COLOR_ROLES = [
   'backdrop',
   'project-1', 'project-2', 'project-3', 'project-4', 'project-5', 'project-6', 'project-7',
   'cli-claude', 'cli-gemini', 'cli-antigravity', 'cli-grok', 'cli-cursor', 'cli-kimi',
+  'chart-1', 'chart-2', 'chart-3', 'chart-4',
 ] as const;
 export type ColorRole = (typeof COLOR_ROLES)[number];
 
@@ -83,7 +85,9 @@ const onWellDark = {
 } as const;
 /** Light: the same hues, deepened to ink weight so each clears 4.5:1 on the near-white well. */
 const onWellLight = {
-  'well-foreground': n(0.27, 0.0075), 'well-muted': n(0.5, 0.012),
+  'well-foreground': n(0.27, 0.0075),
+  /* IDX-1194 (folded in by IDX-1259): line numbers on a diff tint were 4.05:1 at .50; .47 clears 4.5 and stays quieter than code ink. */
+  'well-muted': n(0.47, 0.012),
   'well-border': n(0.3, 0.02, 0.1), 'well-raised': n(0.3, 0.02, 0.05),
   'diff-add': oklch(0.56, 0.13, 152), 'diff-add-surface': tint('diff-add', 16),
   /* Ticket 1191: the light well dropped to 0.94, so this ink steps down until a removed-count (text) still clears 4.5:1 on the well. */
@@ -121,6 +125,12 @@ const projectAccents = (l: number, c: number) => Object.fromEntries(PROJECT_ACCE
  * right in it, so Claude gets a rose instead), 3:1 on the window and the sidebar, and each CLI its own hue.
  */
 export const CLI_MARK_HUES = { claude: 336, gemini: 250, antigravity: 196, grok: 216, cursor: 150, kimi: 115 } as const;
+/**
+ * Chart series: four hues that belong to data, so a project-colour dot in the sidebar never means a series here. Same rules as the project
+ * accents: clear of the red and amber band, no purple, 3:1 on the window, each hue at least 20 degrees from the next.
+ */
+export const CHART_HUES = [250, 160, 336, 205] as const;
+const chartSeries = (l: number, c: number) => Object.fromEntries(CHART_HUES.map((h, i) => [`chart-${i + 1}`, oklch(l, c, h)])) as Record<`chart-${1 | 2 | 3 | 4}`, string>;
 const cliAccents = (l: number, c: number) => Object.fromEntries(Object.entries(CLI_MARK_HUES).map(([k, h]) => [`cli-${k}`, oklch(l, c, h)])) as Record<`cli-${keyof typeof CLI_MARK_HUES}`, string>;
 
 /**
@@ -161,16 +171,22 @@ const meaning = {
     'danger-solid': oklch(0.56, 0.19, 24), 'on-danger': oklch(0.985, 0.004, 85),
     attn: oklch(0.8, 0.14, 68), 'attn-text': oklch(0.86, 0.1, 72), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 35),
     ok: oklch(0.75, 0.1, 152), 'ok-text': oklch(0.82, 0.11, 152), 'ok-surface': tint('ok', 12),
-    focus: oklch(0.72, 0.07, FOCUS_HUE), 'focus-text': oklch(0.78, 0.07, FOCUS_HUE),
+    focus: oklch(0.735, 0.073, FOCUS_HUE), 'focus-text': oklch(0.8, 0.07, FOCUS_HUE),
+    /* IDX-1259: the one accent IS the focus blue (#7fb0d3 on dark). Only the primary action, the selected sidebar row and the active tab paint it. */
+    'accent-solid': oklch(0.735, 0.073, FOCUS_HUE), 'accent-on': oklch(0.2, 0.0075, 85), 'accent-surface': tint('accent-solid', 18),
+    'accent-text': oklch(0.8, 0.07, FOCUS_HUE),
     /* Warm white over any surface: hover 6%, pressed 9%, selected 12% (IDX-1183; spec 3.2 says 11%, the darker sidebar needs 12 to stay >= 1.25 off itself): hover >= 1.10, selected >= 1.14 off hover against the surface, on sidebar, window, card and popover. */
     'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.09), 'overlay-selected': oklch(0.95, 0.01, NH, 0.12),
   },
   light: {
     danger: oklch(0.55, 0.2, 24), 'danger-text': oklch(0.49, 0.19, 24), 'danger-surface': tint('danger', 9),
     'danger-solid': oklch(0.56, 0.19, 24), 'on-danger': oklch(0.985, 0.004, 85),
-    attn: oklch(0.58, 0.15, 56), 'attn-text': oklch(0.48, 0.12, 55), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 50),
-    ok: oklch(0.54, 0.11, 152), 'ok-text': oklch(0.46, 0.12, 152), 'ok-surface': tint('ok', 9),
-    focus: oklch(0.55, 0.075, FOCUS_HUE), 'focus-text': oklch(0.5, 0.075, FOCUS_HUE),
+    attn: oklch(0.575, 0.145, 57), 'attn-text': oklch(0.48, 0.12, 55), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 50),
+    ok: oklch(0.54, 0.11, 152), 'ok-text': oklch(0.45, 0.12, 152), 'ok-surface': tint('ok', 9),
+    focus: oklch(0.46, 0.072, FOCUS_HUE), 'focus-text': oklch(0.44, 0.075, FOCUS_HUE),
+    /* IDX-1259: deep steel blue #2f5d7c, the light accent (and focus). */
+    'accent-solid': oklch(0.46, 0.072, FOCUS_HUE), 'accent-on': oklch(0.985, 0.004, 85), 'accent-surface': tint('accent-solid', 14),
+    'accent-text': oklch(0.44, 0.075, FOCUS_HUE),
     /* Warm ink over any surface: hover 6.5%, pressed 9%, selected 13%: hover >= 1.06, selected >= 1.25 against the surface. */
     'overlay-hover': oklch(0.3, 0.02, NH, 0.065), 'overlay-pressed': oklch(0.3, 0.02, NH, 0.09), 'overlay-selected': oklch(0.3, 0.02, NH, 0.13),
   },
@@ -183,7 +199,9 @@ type Table = Omit<Record<ColorRole, string>, AliasedRole | MeaningRole>;
 const light: Table = {
   /* Ivory paper. Deep enough (L .972) that a white card still steps ≥1.08:1 off it. IDX-1191: the sidebar is the lighter slab, the same step dark uses
      (window + .035, clamped to white): window .972 < sidebar = card = popover 1.0. A light popover is told from a card by its border and the `menu` shadow. */
-  background: n(0.972, 0.007), foreground: n(0.27, 0.0075), 'foreground-strong': n(0.2, 0.0075),
+  /* IDX-1259 foundations v2: three levels. Page (window, chat) warm off-white .97, panel (sidebar, right panel, settings nav) a step
+     darker .94, raised (cards, composer, menus, dialogs) white with a hairline and the shadow. Each step >= 1.08:1 (tested). */
+  background: n(0.97, 0.006), foreground: n(0.27, 0.0075), 'foreground-strong': n(0.2, 0.0075),
   card: n(1, 0), popover: n(1, 0),
   /* Graphite ink, like the icon tile; hover lifts a step. */
   primary: n(0.27, 0.0075), 'primary-foreground': n(0.985, 0.004),
@@ -200,7 +218,7 @@ const light: Table = {
   /* A text field under the pointer: one step darker than its resting edge. */
   'field-border-hover': n(0.46, 0.012),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
-  sidebar: n(1, 0), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012),
+  sidebar: n(0.94, 0.006), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012),
   'sidebar-border': n(0.87, 0.012),
   /* IDX-424 layer cues without hue: the hairline that ties a project's chats to it, the one folder colour. (The raised tab and the selected
      row are `overlay-selected` now: IDX-1170.) */
@@ -217,40 +235,46 @@ const light: Table = {
   backdrop: n(0.3, 0.02, 0.16),
   ...projectAccents(0.55, 0.13),
   ...cliAccents(0.55, 0.13),
+  ...chartSeries(0.55, 0.13),
 };
 const dark: Table = {
-  /* Dark is the primary theme (warm charcoal, hue 85). IDX-1191: the sidebar is the lighter slab, as Claude's #1d1d1d sits above #181818,
-     and the code well is 0.16, a step under the window, not the old 0.11 hole.
-     well .16 < window .205 < sidebar .24 < card .27 < popover .31 < message .33 (no grain; painted = token).
-     Anything that can touch steps >= 1.08:1 and >= .035 L (tested in ladder.test.ts). Not pure black. */
-  background: n(0.205), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
-  card: n(0.27), popover: n(0.31),
+  /* Dark is the primary theme. IDX-1259 foundations v2 (DESIGN-V3): a calm near-neutral charcoal (hue 85 at chroma .003-.004, not the old
+     warm brown). Three levels: page (window, chat), panel (sidebar, right panel, settings nav, lighter, as Claude's sidebar sits above its
+     page), raised (cards, composer, dialogs; a hairline carries the edge). A menu or popover floats a step above raised so it still separates
+     over a card. Each touching step is >= 1.08:1 and >= .035 L, which this deep needs about .04 L (V3's .205 / .24 measured 1.06).
+     well .215 < window .175 < sidebar .215 < card .255 < message .26 < popover .30 (no grain; painted = token; the well is the one
+     surface out of order: it is the panel level, see `well` below). Not pure black. */
+  background: n(0.175, 0.003), foreground: n(0.93, 0.004), 'foreground-strong': n(0.975, 0.003),
+  card: n(0.255, 0.004), popover: n(0.3, 0.004),
   /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
   primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
   'primary-hover': n(0.85, 0.01),
   'primary-pressed': n(0.78, 0.01),
-  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.82, 0.011), 'subtle-foreground': n(0.79, 0.011),
-  /* IDX-1191 gap B: see the light table. Dark 0.70 paints about 4.57:1 on message L 0.33. */
-  'composer-placeholder': n(0.7, 0.011),
-  message: n(0.33, 0.0065),
-  /* Hairlines are 12% warm white: 1.38:1 on the window, 1.41 on a card (8% vanished on cards). */
-  border: n(0.95, 0.01, 0.12), input: n(0.95, 0.01, 0.16),
+  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.78, 0.005), 'subtle-foreground': n(0.75, 0.005),
+  /* IDX-1191 gap B: see the light table. Must clear 4.5:1 on the message slab. */
+  'composer-placeholder': n(0.66, 0.005),
+  message: n(0.26, 0.004),
+  /* Hairlines are 12% white (10% measured 1.27:1 on the new window, under the 1.3 floor).  */
+  border: n(0.97, 0.004, 0.12), input: n(0.97, 0.004, 0.16),
   'field-border': n(0.95, 0.01, 0.46),
   'field-border-hover': n(0.95, 0.01, 0.72),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
-  sidebar: n(0.24), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
-  'sidebar-border': n(0.95, 0.01, 0.12),
+  sidebar: n(0.215, 0.003), 'sidebar-foreground': n(0.92, 0.004), 'sidebar-muted-foreground': n(0.78, 0.005), 'sidebar-subtle-foreground': n(0.75, 0.005),
+  'sidebar-border': n(0.97, 0.004, 0.12),
   'sidebar-guide': n(0.95, 0.01, 0.12), 'project-icon': n(0.72, 0.02),
   'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
   /* Idle dot must clear 3:1 on the lighter sidebar and its selected row (0.60 measured 2.98 on the selected row). */
   'status-idle': n(0.68, 0.01),
   'attn-running': n(0.6, 0.01),
-  well: n(0.16),
+  /* IDX-1259: the code well sits a step ABOVE the page (the panel level), not under it: under a .175 page a well that steps 1.08 is
+     .10, a black hole (the thing IDX-1191 removed). On a raised card it reads as an inset, a step below the card. */
+  well: n(0.215, 0.003),
   ...onWellDark,
   /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
   backdrop: n(0.13, 0.005, 0.55),
   ...projectAccents(0.78, 0.15),
   ...cliAccents(0.78, 0.15),
+  ...chartSeries(0.78, 0.15),
 };
 
 export const colors: Record<ThemeName, Record<ColorRole, string>> = {
@@ -276,8 +300,8 @@ export const font = {
  * - `caption` 12/16: times, counts, key hints, badges, the risk chip. Always tabular, never wraps.
  * - `meta` 13/18: a row's second line, column and table headers, descriptions (the most used size).
  * - `ui` 14/20: buttons, menu items, row titles, table cells, settings.
- * - `read` 15/24: conversation text (answers, the user bubble, the message box), one size so you write at the size you read.
- * - `title-card` 16/22 (500), `title-section` 17/24 (600), `title-page` 22/28 (600), `stat` 22/28 (600, tabular): the titles and the big number.
+ * - `read` 16/26 (IDX-1259, was 15/24): conversation text (answers, the user bubble, the message box), one size so you write at the size you read.
+ * - IDX-1259: `title-card` 17/24 (600), `title-section` 20/28 (600), `title-page` 28/34 (600, -0.015em), `stat` 22/28 (600, tabular): the titles and the big number.
  * - `code` 13/20 and `code-inline` 13/18: mono.
  * Old keys (same values, kept so a size class still resolves; `TYPE_ALIASES` names the target): `3xs`, `2xs` = caption, `xs` = meta, `sm` = ui,
  * `prose`, `prompt` = read, `base` 16/24, `lg` 18/26, `xl` 22/30.
@@ -286,13 +310,13 @@ export const text = {
   caption: ['12px', '16px'],
   meta: ['13px', '18px'],
   ui: ['14px', '20px'],
-  read: ['15px', '24px'],
-  'title-card': ['16px', '22px'],
-  'title-section': ['17px', '24px'],
-  'title-page': ['22px', '28px'],
+  read: ['16px', '26px'],
+  'title-card': ['17px', '24px'],
+  'title-section': ['20px', '28px'],
+  'title-page': ['28px', '34px'],
   stat: ['22px', '28px'],
-  /* The h1 of an answer (IDX-1173): h2 is `title-section`, h3 and h4 are `read` (they step down by weight). */
-  'md-h1': ['20px', '28px'],
+  /* The h1 of an answer (IDX-1173; IDX-1259 22/30 so it stays above the 20 section title): h2 is the reading size at 600, h3 and h4 are `read` (they step down by weight). */
+  'md-h1': ['22px', '30px'],
   /* Old keys. */
   '3xs': ['12px', '16px'],
   '2xs': ['12px', '16px'],
@@ -300,8 +324,8 @@ export const text = {
   'code-inline': ['13px', '18px'],
   code: ['13px', '20px'],
   sm: ['14px', '20px'],
-  prompt: ['15px', '24px'],
-  prose: ['15px', '24px'],
+  prompt: ['16px', '26px'],
+  prose: ['16px', '26px'],
   base: ['16px', '24px'],
   lg: ['18px', '26px'],
   xl: ['22px', '30px'],
@@ -317,9 +341,9 @@ export const TYPE_ALIASES = {
  * Lane Y's usage tests read this table; the CSS utilities in styles.css are built from it.
  */
 export const typeRoles = {
-  'title-page': { text: 'title-page', weight: '600', tracking: '-0.01em', numerals: 'proportional', wrap: 'one line, ellipsis' },
+  'title-page': { text: 'title-page', weight: '600', tracking: '-0.015em', numerals: 'proportional', wrap: 'one line, ellipsis' },
   'title-section': { text: 'title-section', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'max 2 lines' },
-  'title-card': { text: 'title-card', weight: '500', tracking: '0', numerals: 'proportional', wrap: 'max 3 lines (Inbox row: 1 line + ellipsis)' },
+  'title-card': { text: 'title-card', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'max 3 lines (Inbox row: 1 line + ellipsis)' },
   read: { text: 'read', weight: '400', tracking: '0', numerals: 'proportional', wrap: 'wraps, measure 68ch' },
   ui: { text: 'ui', weight: '400', tracking: '0', numerals: 'tabular', wrap: 'rows: 1 line + ellipsis' },
   meta: { text: 'meta', weight: '400', tracking: '0', numerals: 'tabular', wrap: '1 line + ellipsis; descriptions max 2 lines' },
@@ -344,8 +368,8 @@ export const typeRoles = {
 export const titles = {
   page: { text: 'title-page', weight: '600' },
   section: { text: 'title-section', weight: '600' },
-  /* IDX-1183 (direction 1.5): a card title is 14/500: one size fewer on every page, weight carries it. */
-  card: { text: 'ui', weight: '500' },
+  /* IDX-1259 (DESIGN-V3): a card title is the title-card role, 17/24 600 (IDX-1183 had it at 14/500, so nothing led). */
+  card: { text: 'title-card', weight: '600' },
 } as const satisfies Record<string, { text: keyof typeof text; weight: '400' | '500' | '600' | '700' }>;
 
 /**
@@ -442,12 +466,13 @@ export const size = {
    * (px here are CSS px; the window is zoomed by Display size, so a 3840 window at 150% has 2560 CSS px to draw in.)
    */
   /**
-   * IDX-926: the longest line of answer prose (paragraphs, lists, headings, quotes). A wide reading column keeps its width for what
-   * needs it (code, tables, diffs, step cards) while sentences stop at about 95 characters: at 4K Auto had them run to about 190.
+   * IDX-926, IDX-1219: the longest line of answer prose (paragraphs, lists, headings, quotes), in em of the answer text so it grows
+   * with the type and not with the window: 41em is about 85 characters at every size (75 to 90 reads best). A wide reading column keeps
+   * its width for what needs it (code, tables, diffs, step cards, the message box).
    */
-  'prose-measure': '80ch',
+  'prose-measure': '41em',
   /**
-   * IDX-1191: the one reading measure. Prose, tables and code share one left and right edge, 680 px of content (Claude's chat column
+   * IDX-1191: the one reading measure (the floor; a window past 1280 px widens it, `useReadingFrame`, and the lab shows this floor). Prose, tables and code share one left and right edge, 680 px of content (Claude's chat column
    * measured about 655 pt; 720 was wide of that). A column narrower than that fills it. Never narrower than 600 where the window allows.
    * Styles alias it as `--chat-measure`, the variable the message box is sized from.
    */
@@ -561,19 +586,25 @@ export const layout = { floatOffset: 6, viewportMargin: 8, floatTopInset: Number
  * transform animate (never width/height/top/flex: the layout snaps once, the content eases in).
  *
  * Durations, by what moves:
+ * - `instant` 0ms: a cut. Reduced motion uses it where a transform must not travel. A fade never uses it (a 0ms fade pops).
+ * - `quick` 120ms: the 100–150 slot. The same length as `fast`. Hover, press fill, tab content, the streaming caret.
  * - `fast` 120ms: state changes in place. Hover/press colour, row reveal, tooltips, chevrons, every exit.
- * - `base` 180ms: small floating layers entering. Menus, popovers, ⌘K, dialogs, toasts, the update pill.
- * - `slow` 240ms: big surfaces entering. Right panel, terminal drawer, sidebar, pop-out placeholders, a new message.
+ * - `base` 160ms: small floating layers entering. Menus, popovers, ⌘K, dialogs, toasts, the update pill (fade + scale from 0.98).
+ * - `list` 180ms: a list changes. A row or message arrives, rows reorder, streamed text fades in.
+ * - `slow` 220ms: big surfaces entering. Right panel, terminal drawer, sidebar fold, pop-out placeholders.
+ * The scale is design direction v3 §1.9 (120 hover/press, 160 menus, 180 lists, 220 panels, one ease-out curve).
  * - `exit` 120ms: anything leaving is quicker than it came (the eye already knows what it was).
  * - `enter-delay` 60ms: a control that arrives beside a moving surface waits this long, so the surface leaves first.
- * - `attention` 1200ms: a one-shot "look here" (a waiting chat's edge flash, a found setting's tint). Nothing else is that slow except the loops.
+ * - `attention` 1200ms: a one-shot "look here" (a waiting chat's edge flash, a found setting's tint). The hold-to-allow
+ *   fill uses this same length (`SERIOUS_APPROVAL.holdMs`). Nothing else is that slow except the loops.
  * Desktop has no press scale: a pressed control is a fill step (`overlay-pressed`), never a size or opacity change (IDX-1181).
- * Curves (see `ease`): `out` for things arriving, `in` for leaving, `standard` for in-place state, `drawer` for
- * surfaces sliding from an edge. Distances: `rise` is how far a message/toast travels, `shift` a panel or drawer.
+ * Curves (see `ease`): `enter` (and `out`) for things arriving, `exit` (and `in`) for leaving, `standard` for in-place
+ * state, `drawer` for surfaces sliding from an edge. Distances: `rise` is how far a message/toast travels, `shift` a panel or drawer.
  * `stream-fade` is opacity only (a streaming reply's new block), so streamed text never moves.
  */
 export const motion = {
-  fast: '120ms', base: '180ms', slow: '240ms', exit: '120ms', 'stream-fade': '240ms', panel: '240ms', attention: '1200ms', 'enter-delay': '60ms',
+  instant: '0ms', quick: '120ms',
+  fast: '120ms', base: '160ms', list: '180ms', slow: '220ms', exit: '120ms', 'stream-fade': '180ms', panel: '220ms', attention: '1200ms', 'enter-delay': '60ms',
   'popup-scale': '0.98', rise: '4px', shift: '12px',
   'pulse-period': '2000ms', 'skeleton-period': '2400ms',
   // IDX-651: the one loader (ui/Loader.tsx). `loader-period` is one smooth, linear turn; `loader-breathe` is the slow opacity breath a still
@@ -583,11 +614,18 @@ export const motion = {
 } as const;
 
 /** Every curve's y control points sit in 0..1: no spring, no overshoot (tested). */
+const arrive = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+const leave = 'cubic-bezier(0.4, 0, 1, 1)';
 export const ease = {
   standard: 'cubic-bezier(0.4, 0, 0.2, 1)',
-  out: 'cubic-bezier(0.16, 1, 0.3, 1)',
-  in: 'cubic-bezier(0.4, 0, 1, 1)',
-  drawer: 'cubic-bezier(0.32, 0.72, 0, 1)',
+  /** Arriving. `enter` is the same curve; kept so `--ease-out` stays valid. */
+  out: arrive,
+  /** Leaving. `exit` is the same curve; kept so `--ease-in` stays valid. */
+  in: leave,
+  enter: arrive,
+  exit: leave,
+  /** Surfaces sliding from an edge use the one arriving curve (design v3: a single ease-out). Kept as a name for its call sites. */
+  drawer: arrive,
 } as const;
 
 export const effect = {

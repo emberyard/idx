@@ -29,6 +29,17 @@ describe('ticket 63: queued bubbles', () => {
     expect(within(last).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
     expect(within(last).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
+  it('reads steps, then the live status line, then the queued message', () => {
+    const later = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('still going')], ts: 3 });
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued, later]) });
+    const log = screen.getByRole('log', { name: 'Transcript' });
+    const steps = screen.getByText('still going');
+    const live = log.querySelector('[data-testid="live-status"]') as HTMLElement;
+    const waiting = log.querySelector('[data-queued]') as HTMLElement;
+    expect(live).toBeTruthy();
+    expect(steps.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(live.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
   it('Cancel withdraws it (session.cancelQueued) and the bubble goes', async () => {
     const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued]) });
     await user.click(screen.getByRole('button', { name: 'Cancel' }));

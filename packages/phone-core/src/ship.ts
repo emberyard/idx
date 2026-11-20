@@ -83,15 +83,27 @@ const splitPath = (path: string): { dir: string; name: string } => {
   return i < 0 ? { dir: '', name: path } : { dir: path.slice(0, i + 1), name: path.slice(i + 1) };
 };
 
+/** The one place a change total is added up: the sum of the file rows, so a card, a result and the Changes list always agree. */
+export function changeTotals(files: ReadonlyArray<{ add: number; del: number }>): { add: number; del: number } {
+  return files.reduce((n, f) => ({ add: n.add + f.add, del: n.del + f.del }), { add: 0, del: 0 });
+}
+
+/** A turn's total: the sum of its file rows when the list holds every file, else the host's own figure. */
+export function resultTotals(f: { count: number; add: number; del: number; list: ReadonlyArray<{ add: number; del: number }> }): { add: number; del: number } {
+  return f.list.length >= f.count ? changeTotals(f.list) : { add: f.add, del: f.del };
+}
+
 /** The card's head and file rows from the turn's result; `null` when the turn changed nothing (no card, as on the Mac). */
 export function phoneCard(result: Pick<ChatResult, 'files'>, shown: number = PHONE_REMOTE.v2.result.filesShown): PhoneCard | null {
   // An answer that does not fit the shape (an odd or older Mac) is no card, never a crash.
   const f = (result as { files?: ChatResult['files'] } | null)?.files;
   if (!f || typeof f.count !== 'number' || f.count === 0 || !Array.isArray(f.list)) return null;
   const rows = f.list.slice(0, shown).map((x): PhoneCardFile => ({ path: x.path, ...splitPath(x.path), add: x.add, del: x.del }));
+  // A list that holds every file is the source of the total; a list the host cut short keeps the host's own total.
+  const total = resultTotals(f);
   return {
-    head: C.card.files(f.count), add: f.add, del: f.del,
-    large: f.count > REVIEW.largeFiles || f.add + f.del > REVIEW.largeLines,
+    head: C.card.files(f.count), add: total.add, del: total.del,
+    large: f.count > REVIEW.largeFiles || total.add + total.del > REVIEW.largeLines,
     files: rows, more: Math.max(0, f.count - rows.length),
   };
 }
