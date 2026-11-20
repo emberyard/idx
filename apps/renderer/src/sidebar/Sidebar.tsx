@@ -2,6 +2,7 @@ import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
 import { keysFor, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
+import { attentionBadge } from '@idx/protocol/chat-facts';
 
 import { ChevronDown, Gauge, Inbox, LayoutList, Settings, SquarePen } from 'lucide-react';
 import type React from 'react';
@@ -38,7 +39,7 @@ import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
-function NavItem({ icon, label, keys, current, onClick, count, failed, testId, roving }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; failed?: number | undefined; testId?: string; roving?: boolean }) {
+function NavItem({ icon, label, keys, current, onClick, count, title, testId, roving }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; title?: string | undefined; testId?: string; roving?: boolean }) {
   // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The count and the key hint share the right edge; the hint takes the count's place on hover (no shift).
   const hasMeta = count !== undefined || !!keys;
   return (
@@ -47,7 +48,7 @@ function NavItem({ icon, label, keys, current, onClick, count, failed, testId, r
       controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}) }}
       {...(hasMeta ? { meta: (
         <span className="grid text-right text-xs tabular-nums">
-          {count !== undefined || (failed !== undefined && failed > 0) ? <span className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick group-hover/row:opacity-0 group-focus-within/row:opacity-0">{count !== undefined ? <span data-nav-count={count} className="font-normal text-attn-text">{count}</span> : null}{failed !== undefined && failed > 0 ? <span data-failed-count={failed} className="font-normal text-danger-text">{failed}<span className="sr-only"> Failed</span></span> : null}</span> : null}
+          {count !== undefined ? <span className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick group-hover/row:opacity-0 group-focus-within/row:opacity-0"><span data-nav-count={count} title={title} className="font-normal text-attn-text">{count}</span></span> : null}
           {keys ? <span className="col-start-1 row-start-1 opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100"><span className="text-muted-foreground">{formatShortcut(keys)}</span></span> : null}
         </span>
       ) } : {})} />
@@ -60,12 +61,11 @@ function NavItem({ icon, label, keys, current, onClick, count, failed, testId, r
  */
 function InboxNav({ current }: { current: boolean }) {
   const actions = useActions();
-  // Failures are counted apart from "needs you" (the Inbox page already splits them). The amber number is waits; the red number is failed chats.
   const items = useNeedsYouList();
   const failed = items.filter((i) => i.waiting.cause === 'error').length;
-  const n = items.length - failed;
+  const badge = attentionBadge(items.length, failed);
   return <NavItem testId="nav-inbox" roving icon={<Inbox aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')}
-    current={current} count={n > 0 ? n : undefined} failed={failed} onClick={() => actions.openHome()} />;
+    current={current} count={badge.count > 0 ? badge.count : undefined} title={badge.count > 0 ? badge.title : undefined} onClick={() => actions.openHome()} />;
 }
 
 /**

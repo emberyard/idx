@@ -99,8 +99,8 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(idsIn([...group.querySelectorAll('[data-needs-row]')], 'data-needs-row')).toEqual(want);
     // 2. the Inbox nav row
     expect(screen.getByTestId('nav-inbox')).toHaveTextContent('Inbox');
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toHaveAttribute('data-nav-count', '4');
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-failed-count]')).toHaveAttribute('data-failed-count', '1');
+    expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toHaveAttribute('data-nav-count', '5');
+    expect(screen.getByTestId('nav-inbox').querySelector('[data-failed-count]')).toBeNull();
     // 3. header pill: IDX-1183 (RM-23) only while the sidebar is hidden (its Inbox row carries the count)
     expect(screen.queryByTestId('needs-you-count')).toBeNull();
     // 4. palette section: first heading, every waiting chat
@@ -141,8 +141,8 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     const { store } = renderWithIdx(ui, { state: world });
     act(() => store.setState({ attention: [...attention, makeAttention({ sessionId: 'idle', projectId: 'p2', kind: 'question', since: now })] }));
     expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '6');
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toHaveAttribute('data-nav-count', '5');
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-failed-count]')).toHaveAttribute('data-failed-count', '1');
+    expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toHaveAttribute('data-nav-count', '6');
+    expect(screen.getByTestId('nav-inbox').querySelector('[data-failed-count]')).toBeNull();
     expect(screen.getAllByTestId('palette-needs-you')).toHaveLength(6);
     act(() => store.setState({ attention }));
     expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '5');
@@ -153,8 +153,9 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     const { user, store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: false } });
     expect(screen.queryByTestId('needs-you-group')).toBeNull();
     const pill = screen.getByTestId('needs-you-count');
-    expect(pill).toHaveTextContent(NEEDS_YOU.count(4));
-    expect(pill.querySelector('[data-failed-count]')).toHaveAttribute('data-failed-count', '1');
+    expect(pill).toHaveTextContent(NEEDS_YOU.count(5));
+    expect(pill.querySelector('[data-failed-count]')).toBeNull();
+    expect(pill).toHaveAttribute('aria-label', expect.stringContaining('1 failed'));
     await user.click(pill);
     expect(store.getState().view).toBe('home');
   });

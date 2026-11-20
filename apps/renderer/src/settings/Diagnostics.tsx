@@ -2,7 +2,8 @@ import { FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog, BypassLog } from './ApprovalSettings';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { type ReactNode, useState } from 'react';
-import { FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
+import { CHAT_PROCESSES, FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
+import { chatHealthLine } from '@idx/protocol/chat-facts';
 import { SYNC_CHECK } from '@idx/protocol/config-sync-check';
 import { useLab } from '../store/labs';
 import { LogHealth } from './LogHealth';
@@ -74,13 +75,13 @@ export function Diagnostics() {
             <Value>{d.host ? `up ${formatDuration(d.host.uptimeMs)} · ${formatBytes(d.host.memory.rssBytes)} · pid ${d.host.pid}` : 'Not reachable'}</Value>
           </Row>
           <Row label="Restarts since launch" compact><Value>{String(d.main.host.restarts)}</Value></Row>
-          <Row label="Chats" compact><Value>{d.host ? `${d.host.sessions.live} running · ${d.host.sessions.working} working · ${d.host.sessions.total} total` : '—'}</Value></Row>
+          <Row label="Chats" compact><Value>{d.host ? chatHealthLine(d.host.sessions) : '—'}</Value></Row>
           <Row label="Terminals open" compact><Value>{d.host ? String(d.host.terminals) : '—'}</Value></Row>
           <Row label="App process" compact><Value>{`up ${formatDuration(d.main.main.uptimeMs)} · ${formatBytes(d.main.main.rssBytes)}`}</Value></Row>
           <Row label="Crash reports kept" description={`In ${OBSERVABILITY.crashes.dir}/ inside the data folder; never uploaded.`} compact><Value>{String(d.main.crashDumps)}</Value></Row>
         </Section>
       ) : null}
-      <Section name="Running now" bare><RunningNow /></Section>
+      <Section name={CHAT_PROCESSES.section} bare><RunningNow /></Section>
       <Section name={SUPERVISOR.copy.section} bare><SupervisorCard /></Section>
       <Section name="Approvals log"><ApprovalsLog /></Section>
       <Section name={BYPASS_HELD.copy.logTitle} bare><BypassLog /></Section>

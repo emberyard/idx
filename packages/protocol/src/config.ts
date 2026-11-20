@@ -1983,6 +1983,8 @@ export const CLAUDE_CLI = {
   installDocsUrl: 'https://code.claude.com/docs/en/setup',
   /** Shown inline in the composer and on Home when no usable `claude` was found. */
   notFoundMessage: 'Claude Code not found — install it or set its path in Settings',
+  /** Paths the last check actually looked at, shown under the missing banner. */
+  checkedPaths: (paths: readonly string[]): string => (paths.length === 0 ? 'No path was checked.' : `Checked ${paths.join(', ')}.`),
   /** Max length of the Settings path field. */
   pathMaxLength: 4096,
 } as const;
@@ -8195,7 +8197,12 @@ export const CHAT_PROCESSES = {
   childrenFile: 'children.json',
   /** `ps` output read for Diagnostics memory and the reaper, capped at this many bytes. */
   psMaxBytes: 16 * 1024 * 1024,
-  /** Settings ▸ Diagnostics refreshes "Running now" this often while it is open. */
+  /** Settings ▸ Diagnostics names the process list apart from chat status, so the two lines cannot contradict. */
+  section: 'CLI processes',
+  noneRunning: 'No CLI process is running',
+  noneHint: 'A chat starts its CLI when you send to it.',
+  health: (live: number, working: number, total: number): string => `${live} with a live process · ${working} working · ${total} total`,
+  /** Settings ▸ Diagnostics refreshes the process list this often while it is open. */
   diagnosticsRefreshMs: 5000,
   /** Test-only env overrides (the live lifecycle check cannot wait 10 minutes). */
   envIdleStopMs: 'IDX_CHAT_IDLE_STOP_MS',
@@ -8349,7 +8356,7 @@ export const CHAT_STOP = {
       { label: 'Archive', text: 'Hides the chat and stops its program. Settings ▸ Archive restores it.' },
       { label: 'Quit', text: 'Stops every program. Everything is still there when you open the app again.' },
     ] as readonly { label: string; text: string }[],
-    footer: 'Nothing here deletes a chat. Settings ▸ Diagnostics ▸ Running now lists what is running, with a Stop for each.',
+    footer: 'Nothing here deletes a chat. Settings ▸ Diagnostics ▸ CLI processes lists each one, with a Stop.',
   },
 } as const;
 

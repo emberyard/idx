@@ -1,3 +1,4 @@
+import { showMissingCliBanner } from '@idx/protocol/chat-facts';
 import { useClient, useIdx } from '../store/context';
 import { useAsync } from '../lib/useAsync';
 import { ClaudeSetupNotice } from './ClaudeSetupNotice';
@@ -12,11 +13,12 @@ export function ClaudePreflight({ folded = false, onProblem }: PreflightFold = {
   const nonce = useIdx((s) => s.claudeCheckNonce);
   const check = useAsync(() => client.call('claude.check', {}), [client, nonce]);
   const c = check.data;
-  useReportProblem('claude', !!c && (!c.found || c.signedIn === false), onProblem);
+  const liveClaude = useIdx((s) => Object.values(s.sessions).filter((x) => x.kind === 'claude' && !x.archived).length);
+  useReportProblem('claude', !!c && (showMissingCliBanner(!c.found, liveClaude) || (c.found && c.signedIn === false)), onProblem);
   if (folded) return null;
   // Loading, or a host too old to answer: say nothing rather than alarm.
   if (!c) return null;
-  if (!c.found) {
+  if (showMissingCliBanner(!c.found, liveClaude)) {
     return <ClaudeSetupNotice kind="missing" check={c} onRetry={check.retry} retryLabel="Check again" className="mt-3 w-full text-left" />;
   }
   if (c.signedIn === false) {

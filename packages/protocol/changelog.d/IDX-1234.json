@@ -1,0 +1,8 @@
+{
+  "headline": "Inbox, the sidebar, Diagnostics and the chat title now share one reading of a chat.",
+  "behind": [
+    "A failed chat stays with the chats that need you, and a queued send stays with the chats that are working.",
+    "The needs-you badge is one number. Diagnostics names a live CLI process apart from a chat that is working.",
+    "The header keeps the stored chat name. Numbered chat names sort in numeric order when activity ties."
+  ]
+}

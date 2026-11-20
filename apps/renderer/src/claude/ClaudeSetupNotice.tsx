@@ -31,6 +31,7 @@ export function ClaudeSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
   const actions = useActions();
   const title = kind === 'missing' ? CLAUDE_CLI.notFoundMessage : 'Claude Code is not signed in — sign in to start chatting';
   const why = kind === 'missing' ? checkProblem(check) : undefined;
+  const looked = kind === 'missing' && check?.tried?.length ? CLAUDE_CLI.checkedPaths(check.tried) : undefined;
   return (
     <div role="alert" data-testid="claude-setup-notice" data-kind={kind}
       className={cn('flex flex-col gap-2 rounded-lg border border-attn-border bg-attn-surface px-3 py-2.5 text-sm', className)}>
@@ -38,7 +39,7 @@ export function ClaudeSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
         <TriangleAlert aria-hidden className="mt-0.5 size-icon-sm shrink-0" />
         <span>{title}</span>
       </p>
-      {why || detail ? <div className="text-xs text-muted-foreground">{why ?? detail}</div> : null}
+      {why || detail || looked ? <div className="text-xs text-muted-foreground">{why ?? detail}{looked ? <div>{looked}</div> : null}</div> : null}
       <div className="flex flex-wrap gap-1.5">
         {kind === 'missing' ? (
           <>

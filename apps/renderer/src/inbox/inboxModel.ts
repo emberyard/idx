@@ -8,6 +8,7 @@ import { isSeriousRequest, permissionDanger } from '../chat/PermissionCard';
 import { EDIT_TOOLS, parseQuestions, type Question, str } from '../chat/toolSteps';
 import { toolSummary } from '../chat/tools';
 import type { WaitingChat } from '../store/needsYou';
+import { chatPhase, inboxGroup } from '@idx/protocol/chat-facts';
 import { activityAt, byActivity, isQuickChat } from '../store/selectors';
 
 /*
@@ -139,10 +140,10 @@ export const turnStartedAt = (x: Session): number | undefined => (x as Session &
 
 export interface WorkingRow { session: Session; projectId: string; /** When the running turn began (the host's field, else the last activity). */ startedAt: number; exact: boolean }
 
-/** Working: the chat's own status (the same fact as its sidebar spinner), not waiting on you. Oldest started first, so a new one appends. */
-export function workingRows(f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; waiting: ReadonlySet<string> }): WorkingRow[] {
+/** Working: the shared phase (status working, or a send still queued), not waiting on you. Oldest started first, so a new one appends. */
+export function workingRows(f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; waiting: ReadonlySet<string>; queued?: ReadonlySet<string> }): WorkingRow[] {
   return Object.values(f.sessions)
-    .filter((x) => x.status === 'working' && !f.waiting.has(x.id) && listed(x, f))
+    .filter((x) => inboxGroup(chatPhase({ status: x.status, queued: f.queued?.has(x.id) === true })) === 'working' && !f.waiting.has(x.id) && listed(x, f))
     .map((x): WorkingRow => { const t = turnStartedAt(x); return { session: x, projectId: x.projectId, startedAt: t ?? activityAt(x), exact: t !== undefined }; })
     .sort((a, b) => a.startedAt - b.startedAt || a.session.id.localeCompare(b.session.id));
 }
@@ -158,14 +159,16 @@ export function quietMs(lastSignalAt: number | undefined, now: number): number |
 
 export interface DoneRow { result: ChatResult; session: Session; projectId: string; unread: boolean }
 
-/** Done today: newest first, one row per chat; a chat that is waiting on you or working now is listed in its own group instead. */
-export function doneRows(results: readonly ChatResult[], f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; attention: readonly AttentionItem[]; busy: ReadonlySet<string> }): DoneRow[] {
+/** Done today: newest first, one row per chat. Failed and still-working (including a queued send) stay out. */
+export function doneRows(results: readonly ChatResult[], f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; attention: readonly AttentionItem[]; busy: ReadonlySet<string>; queued?: ReadonlySet<string> }): DoneRow[] {
   const unread = new Set(f.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
   const seen = new Set<string>();
   const out: DoneRow[] = [];
   for (const r of [...results].sort((a, b) => b.finishedAt - a.finishedAt)) {
     const x = f.sessions[r.sessionId];
     if (!x || !listed(x, f) || f.busy.has(x.id) || seen.has(x.id)) continue;
+    const phase = chatPhase({ status: x.status, queued: f.queued?.has(x.id) === true, outcome: r.outcome === 'failed' ? 'failed' : r.outcome === 'done' ? 'done' : null });
+    if (inboxGroup(phase) !== 'done') continue;
     seen.add(x.id);
     out.push({ result: r, session: x, projectId: x.projectId, unread: unread.has(x.id) });
   }

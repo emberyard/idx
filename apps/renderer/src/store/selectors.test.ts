@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession, T0 } from '../test/fixtures';
-import { activityAt, activityOf, byActivity, projectSummary, groupSessions, stripOrder, windowTitle, windowPlaces, sidebarChats, chatTitle, isListedProject, isQuickChat, placeOf, projectLabel, UNTITLED_SANDBOX } from './selectors';
+import { activityAt, activityOf, byActivity, byCreated, projectSummary, groupSessions, stripOrder, windowTitle, windowPlaces, sidebarChats, chatTitle, isListedProject, isQuickChat, placeOf, projectLabel, UNTITLED_SANDBOX } from './selectors';
 
 const DAY = 86_400_000;
 it('groups sessions into Working / Idle / Settled (Needs you: needsYou.test.ts)', () => {
@@ -126,6 +126,17 @@ describe('IDX-688 one activity time', () => {
     const b = makeSession({ id: 'b', createdAt: T0 + 1, lastActivityAt: T0 + 10 });
     const c = makeSession({ id: 'c', createdAt: T0 + 2, lastEventAt: T0 + 99_999 });
     expect([a, c, b].sort(byActivity).map((x) => x.id)).toEqual(['b', 'a', 'c']);
+  });
+  it('a creation tie uses the stored title in natural order, then the id', () => {
+    const rows = [
+      makeSession({ id: 'z', createdAt: T0, title: 'Sidebar chat 10' }),
+      makeSession({ id: 'a', createdAt: T0, title: 'Sidebar chat 02' }),
+      makeSession({ id: 'm', createdAt: T0, title: 'Sidebar chat 01' }),
+      makeSession({ id: 'b', createdAt: T0, title: 'Tool run' }),
+      makeSession({ id: 'c', createdAt: T0, title: 'Still writing' }),
+    ];
+    expect([...rows].sort(byCreated).map((x) => x.title)).toEqual(['Sidebar chat 01', 'Sidebar chat 02', 'Sidebar chat 10', 'Still writing', 'Tool run']);
+    expect([makeSession({ id: 'b', createdAt: T0, title: 'Same' }), makeSession({ id: 'a', createdAt: T0, title: 'Same' })].sort(byCreated).map((x) => x.id)).toEqual(['a', 'b']);
   });
   it('a project row shows the same activity time its order uses; opening it changes nothing', () => {
     const p = makeProject({ id: 'p1', lastOpenedAt: T0 + 50_000 });
