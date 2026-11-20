@@ -1818,7 +1818,7 @@ export const PHONE_REMOTE = {
       project: 'Project',
       cli: 'Agent',
       model: 'Model',
-      modelDefault: 'Default',
+      modelDefault: 'Default model',
       /** The new-chat sheet shows this many models, then one chip for the rest. */
       modelChipCap: 6,
       moreModels: (n: number) => `More models (${n})`,
@@ -3330,7 +3330,7 @@ export const LIVE_REORDER = {
   settleOpacity: 0.55,
   settleScale: 1.015,
   /** Glide duration tokens (CSS custom properties from @idx/tokens `motion`): `base` for lists, `fast` (120 ms) for the project tab strip. */
-  glideToken: { base: '--idx-motion-base', fast: '--idx-motion-fast' },
+  glideToken: { base: '--idx-motion-list', fast: '--idx-motion-fast' },
   /** The pointer may stray this far (px) across the list's axis before the drop no longer lands in it: the rows return to rest and the line hides. */
   crossSlackPx: 24,
   /** After a drop the transforms / lift are kept until the new order has rendered, at most this long (ms), so the list never snaps back and forward. */
@@ -8527,8 +8527,10 @@ export const CLI_FEATURES = {
   contextNotReportedHelp: (cli: string): string => `${cli} does not tell the app how full its context is.`,
   contextLabel: 'Context',
   /** IDX-632 (H4): the context panel's name, and its chat menu row (the header chip shows only from the warn level up). */
-  contextPanel: 'Context window',
-  contextMenu: 'Context window\u2026',
+  contextPanel: 'Memory',
+  contextMenu: 'Memory\u2026',
+  /** The panel's one sentence: how full the chat's memory is, with no token counts. */
+  memoryFull: (pct: number): string => `Memory ${pct}% full`,
   contextWaiting: 'Shown after the first reply.',
   /** Claude-only controls on another CLI: one line each, the CLI's name in front. */
   claudeOnlyReason: {
@@ -11970,6 +11972,9 @@ export const WORK_ROW = {
   thought: 'Thought',
   failed: (n: number): string => `${n} failed`,
   retried: (n: number): string => `${n} retried`,
+  /** A live run shows this many newest steps; the rest sit behind one row. */
+  liveTail: 6,
+  earlierSteps: (n: number): string => `Show ${n} earlier ${n === 1 ? 'step' : 'steps'}`,
 } as const;
 
 export const DETAILS = {

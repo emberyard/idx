@@ -49,6 +49,7 @@ export const PHONE_NATIVE = {
     seriousHint: 'Serious: open it to read the whole command first.',
     moreLines: (n: number): string => `${plural(n, 'more line')}`,
     allowOffline: 'Allow works again when your Mac is back.',
+    extra: { reply: 'New reply', checks: 'Checks are failing', send: 'A message did not send' },
   },
   /** The request card in a chat and its sheets. */
   approval: {
@@ -107,6 +108,8 @@ export const PHONE_NATIVE = {
     thisApp: (version: string): string => `This app is ${version}.`,
     onThisMac: (version: string): string => `On the Mac: ${version}`,
     needsIdx: (version: string): string => `Needs ${version} or later`,
+    onThisPhone: (version: string): string => `On this iPhone: ${version}`,
+    macIsOlder: 'The Mac is the older one. Update it, not this app.',
     kindShort: {
       approval: 'Needs you',
       finished: 'A chat finished',

@@ -4,7 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import type { ChatResult, PrCheck, PrInfo } from '@idx/protocol/schemas';
 import { PrChip, ShipCard } from '../src/chat/ShipCard';
-import { ChatScreen } from '../src/screens/Chat';
+import { ChatV2 } from '../src/screens/ChatV2';
 import { ChangesScreen } from '../src/screens/Changes';
 import { putPr, usePrs } from '../src/ship';
 import { useApp } from '../src/store';
@@ -121,7 +121,7 @@ describe('the Changes screen and the chat (iPhone app)', () => {
     useApp.setState({ conn: 'online', hosts: [], sessions: { s: { id: 's', projectId: 'p', kind: 'claude', title: 'Chat', status: 'idle', archived: false, lastEventAt: 1, model: 'opus', permissionMode: 'ask' } as never }, projects: [], attention: [], labs: null,
       chats: { s: { messages: [], pending: [], streaming: {}, loaded: true } } });
     putPr('s', { pr: pr(), checks: [chk('build', 'fail')], loaded: true });
-    await wrap(<ChatScreen id="s" conn={conn} />);
+    await wrap(<ChatV2 id="s" conn={conn} />);
     expect((await screen.findAllByTestId('pr-chip')).length).toBeGreaterThan(0);
   });
 });
