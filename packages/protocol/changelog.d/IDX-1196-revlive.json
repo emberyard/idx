@@ -1,0 +1,7 @@
+{
+  "headline": "Live and CI checks fail closed when a diff, a load sample, or a lock hides the real result.",
+  "behind": [
+    "A release-bump diff keeps changed lines whose text starts with plus or minus signs.",
+    "A missing load average, a failed screen-guard read, and a Ctrl-C during a slot wait no longer continue as a pass."
+  ]
+}
