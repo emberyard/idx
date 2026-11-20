@@ -100,13 +100,19 @@ a { color: inherit; text-decoration: none; }
 .mac-card p { margin: 0; font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); }
 .mac-card-head { display: flex; align-items: center; gap: calc(var(--s) * 2.5); min-height: var(--touch); }
 .mac-card-head b { flex: 1; min-width: 0; font-weight: 600; }
-.mac-card-off { border-color: var(--idx-border); }
+.mac-card-off { border-color: var(--idx-attn); }
 .mac-card-error { background: var(--idx-muted); border-color: transparent; color: var(--idx-foreground); }
 .mac-card-error .btn { align-self: flex-start; margin-top: calc(var(--s) * 2); }
-.mac-retry { margin-right: calc(var(--s) * -2); }
+.mac-retry { align-self: flex-start; }
+.mac-hint { color: var(--idx-muted-foreground); }
+.mac-status-line { margin: 0; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); }
 .mac-dot { flex: none; width: calc(var(--s) * 2); height: calc(var(--s) * 2); border-radius: var(--idx-size-phone-round); background: var(--idx-muted-foreground); }
 .mac-dot-on { background: var(--idx-ok); }
-.mac-dot-off { background: var(--idx-subtle-foreground); }
+.mac-dot-off { background: var(--idx-attn); }
+.mac-sub { display: block; white-space: nowrap; }
+@media (max-width: 359px) {
+  .mac-retry { align-self: stretch; width: 100%; }
+}
 .mac-dot-wait { background: var(--idx-subtle-foreground); }
 
 /* Sections and rows. */
@@ -147,8 +153,8 @@ a { color: inherit; text-decoration: none; }
 .row-meta-wrap { flex-wrap: wrap; }
 /* A project or summary is the part that gives way: it truncates, the state word and the time never do. */
 .row-meta > .shrink { flex: 0 1 auto; min-width: 1.5em; overflow: hidden; text-overflow: ellipsis; }
-.row-meta > * + *::before { content: '·'; margin-right: calc(var(--s) * 1.5); color: var(--idx-subtle-foreground); }
-.row-meta > .cli-mark + *::before { content: none; }
+.row-meta > *:not(:last-child)::after { content: '·'; margin-left: calc(var(--s) * 1.5); color: var(--idx-subtle-foreground); }
+.row-meta > .cli-mark::after { content: none; }
 .row-detail { font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-summary { font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); color: var(--idx-foreground); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .row-value { color: var(--idx-muted-foreground); font-size: var(--idx-ios-subhead); }
@@ -274,13 +280,14 @@ a { color: inherit; text-decoration: none; }
 /* The chat. */
 .screen-chat { display: flex; flex-direction: column; min-height: var(--full); padding-bottom: 0; }
 .thread { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: calc(var(--s) * 4) var(--pad-x-right) calc(var(--s) * 4) var(--pad-x-left); display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
-.thread-fill { margin-top: auto; display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
+.thread-fill { display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
 .chat-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .load-earlier { align-self: center; }
 .msg { max-width: var(--full); min-width: 0; overflow-wrap: anywhere; }
 .msg-user { align-self: flex-end; max-width: var(--idx-size-phone-bubble-max); padding: calc(var(--s) * 2) calc(var(--s) * 3); border-radius: var(--idx-radius-xl); background: transparent; border: var(--idx-size-phone-hairline) solid var(--idx-border); }
 .msg-agent { display: flex; flex-direction: column; gap: calc(var(--s) * 2); max-width: 100%; }
 .msg-streaming { color: var(--idx-muted-foreground); }
+.msg-meta-end { margin: 0; text-align: end; }
 .msg-meta { display: block; font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 .rich { min-width: 0; font-size: var(--idx-ios-body); line-height: var(--idx-ios-leading-prose); }
 .rich h1 { font-size: var(--idx-ios-title3); line-height: 1.3; font-weight: 600; margin: 0 0 calc(var(--s) * 2); }
@@ -377,6 +384,14 @@ a { color: inherit; text-decoration: none; }
 .round-btn.is-hot { color: var(--idx-foreground); background: var(--idx-muted); }
 .btn:focus-visible, .tab:focus-visible, .seg:focus-visible, .row:focus-visible, .icon-btn:focus-visible { outline: 2px solid var(--idx-ring); outline-offset: 2px; }
 .composer-row { display: flex; align-items: flex-end; gap: calc(var(--s) * 2); }
+.will-send { display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
+.will-send-label { margin: 0; font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
+.will-send-label { text-align: end; }
+/* A queued message sits where a sent one does, right-aligned and dimmed; the one label above says what it is. */
+.will-send-item { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s); }
+.will-send-item .msg-user { opacity: 0.7; }
+.will-send-item .msg-meta { display: none; }
+.will-send-actions { display: flex; gap: calc(var(--s) * 2); }
 .composer textarea { flex: 1; min-width: 0; min-height: var(--touch); max-height: var(--idx-size-phone-panel-max); padding: calc(var(--s) * 2.5) calc(var(--s) * 4); border-radius: var(--idx-radius-xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-message); resize: none; field-sizing: content; font-size: var(--idx-ios-body); }
 .composer-note { margin: 0; font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); }
 
@@ -649,6 +664,7 @@ b, strong, .rich strong { font-weight: 600; }
 .composer-tools { display: flex; align-items: center; min-width: 0; min-height: var(--touch); gap: calc(var(--s) * 1); flex-wrap: wrap; }
 .composer-actions { margin-left: auto; display: flex; align-items: center; flex: none; }
 .composer-stop { flex: none; border-radius: var(--idx-size-phone-pill); padding-inline: calc(var(--s) * 3); }
+.composer-row:has(.composer-stop) { padding: calc(var(--s) * 1) calc(var(--s) * 2) calc(var(--s) * 2) calc(var(--s) * 1); }
 .stop-glyph { width: calc(var(--s) * 4); height: calc(var(--s) * 4); border-radius: calc(var(--s) * 0.5); background: currentColor; flex: none; }
 .composer-row:has(:focus-visible) { border-color: var(--idx-ring); }
 .mode-inline { flex: 0 1 auto; min-width: 0; max-width: 100%; align-self: center; display: inline-flex; align-items: center; gap: calc(var(--s) * 1); border: 0; background: transparent; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); font-weight: 400; min-height: var(--touch); padding: 0 calc(var(--s) * 2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

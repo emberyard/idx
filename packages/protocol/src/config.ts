@@ -232,7 +232,7 @@ export const BYPASS_ASK_PHRASE: Readonly<Record<SettableHeld, string>> = {
 };
 
 /** The sentence when the held list is empty, and the quiet link beside it. */
-export const BYPASS_ASKS_NONE = 'Runs everything without asking, including publishing, spending, force-pushing main and deleting outside the project.';
+export const BYPASS_ASKS_NONE = 'This chat runs every command without asking first, including publishing, spending, rewriting main and deleting outside the project.';
 export const BYPASS_ASKS_CHOOSE = 'Choose what to hold';
 
 const joinOr = (parts: readonly string[]): string => {
@@ -1456,6 +1456,8 @@ export const PHONE_REMOTE = {
   methods: [
     'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
     'session.create', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
+    // Taking back one's own still-queued message (Edit / Remove). It only withdraws a message this chat has not delivered; it sends and approves nothing.
+    'session.cancelQueued',
     'project.create', 'project.createSandbox', 'phone.folders',
     // IDX-679: Bypass from a phone follows the desktop's rules. `safety.get` is read-only (the project defaults and which projects confirmed Bypass); `safety.set` stays Mac-only.
     'session.setMode', 'safety.get',
@@ -1792,6 +1794,12 @@ export const PHONE_REMOTE = {
     steps: {
       Bash: 'Ran', Read: 'Read', Edit: 'Edited', MultiEdit: 'Edited', Write: 'Wrote', NotebookEdit: 'Edited', Grep: 'Searched for', Glob: 'Listed',
       WebFetch: 'Opened', WebSearch: 'Searched the web for', Task: 'Agent:', Agent: 'Agent:', TodoWrite: 'Updated the to-do list', ExitPlanMode: 'Proposed a plan',
+    } as Readonly<Record<string, string>>,
+    /** The same steps in the present tense, for the one that is still running. A command reads "Running npm test". */
+    stepsNow: {
+      Bash: 'Running', Read: 'Reading', Edit: 'Editing', MultiEdit: 'Editing', Write: 'Writing', NotebookEdit: 'Editing',
+      Grep: 'Searching for', Glob: 'Listing', WebFetch: 'Opening', WebSearch: 'Searching the web for',
+      Task: 'Starting', Agent: 'Starting', TodoWrite: 'Updating the to-do list', ExitPlanMode: 'Proposing a plan',
     } as Readonly<Record<string, string>>,
   },
   /**
@@ -2585,7 +2593,7 @@ export interface PermissionModeInfo {
    * the number of filled bars in the 4-bar glyph (Plan 0, Ask first and Don't ask 1, Accept edits 2, Auto 3, Bypass 4).
    */
   readonly step: 0 | 1 | 2 | 3 | 4;
-  /** Runs tools without any approval: red (the `danger` colour, "stop and read") and a confirm-once-per-project dialog. Only step 4. */
+  /** Runs tools without any approval: still asks once per project. The label is ink, like every other mode. Only step 4. */
   readonly dangerous: boolean;
 }
 
@@ -2606,15 +2614,9 @@ export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
 export const MODE_BARS = 4;
 
 /**
- * IDX-1171: the ONE colour rule for a mode, read by every place that shows one (composer chip, menu row, chat settings, sidebar rows,
- * header chip, Settings, phone web, native). Amber never marks a mode (amber is Needs you); Bypass is the only red one; the rest are ink.
- * The shape (icon and bars) and the word say which mode it is, so colour is never the only cue.
+ * There is no colour rule for a mode: every mode, including Bypass, is drawn in the ink of the place that shows it. Amber is Needs you;
+ * red is a failed chat, an error, or a destructive confirm. The icon, the word and the bars say which mode it is.
  */
-export type ModeTone = 'danger' | 'ink';
-export function modeTone(id: string): ModeTone {
-  return PERMISSION_MODES.find((m) => m.id === id)?.dangerous ? 'danger' : 'ink';
-}
-
 /**
  * IDX-793: the mode menu shows Ask first, Accept edits, Plan only and Bypass.
  * Auto and Don't ask stay available under More modes (a CLI that can do them). A mode the CLI cannot do stays dimmed in the main list.
@@ -2691,10 +2693,8 @@ export const LAYOUT = {
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
    */
   headerPhoneLabelMinWidth: 640,
-  /** ticket 1183: a sidebar chat row keeps at least this many px of its title readable; the state word, then the PR number and a quiet mode badge, yield before the title gets narrower. */
+  /** A sidebar chat row keeps at least this many px of its title readable; the state word, then the PR number, yield before the title gets narrower. */
   sidebarRowMinTitle: 150,
-  /** ticket 1183: below this title width (px) the Bypass badge on a chat row drops its word and keeps its red shield. */
-  sidebarRowMinTitleBypass: 96,
   /** ticket 1183: the chat header's chips yield in order as it narrows, so the title keeps its room: the check words beside the PR number go below this header width (px), the area chips below the next, every chip below `headerPhoneLabelMinWidth`. */
   headerChipWordsMinWidth: 1100,
   headerAreaChipsMinWidth: 1000,
@@ -3518,7 +3518,7 @@ export const PROJECTS_PAGE = {
   addProject: 'Add project',
   addProjectHint: 'Pick a folder, or choose one found on this Mac',
   noProjectRow: (n: number) => `${GLOSSARY.noProject} \u00b7 ${n} ${n === 1 ? 'chat' : 'chats'}`,
-  noProjectAbout: 'Quick chats that belong to no folder',
+  noProjectAbout: 'Chats that belong to no folder',
   allChats: 'All chats\u2026',
   backToProjects: 'Back to Projects',
   statesColumn: 'State',
@@ -4108,7 +4108,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'CLI mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which CLI a chat runs on. Always in the row\u2019s hover text.', default: false },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
-  { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A mode other than the project\u2019s, on the row. Bypass stays on the composer chip.', default: true },
+  { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A small ink mark when this chat is not in the project\u2019s mode. The row\u2019s hover text still names the mode when the mark is off.', default: true },
 ] as const;
 export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
@@ -4256,6 +4256,8 @@ export const COMPOSER = {
   startingPlaceholder: 'Starting a new chat…',
   dropToAttach: 'Drop to attach',
   attachFiles: 'Attach files',
+  /** The composer control that ends the running turn. The square is the mark; this word shows on hover and focus. */
+  stop: 'Stop',
   /**
    * A paste over either limit becomes a "Pasted text" chip (sent as a fenced block) instead of inline text. Lines
    * decide for code and logs; the character limit is high because Wispr Flow dictation arrives as one long pasted
@@ -5487,7 +5489,7 @@ export const TURN = {
     codex: turnSentences('Codex'),
     opencode: turnSentences('OpenCode'),
     dsh: turnSentences('DeepSeek Harness'),
-    antigravity: { ...turnSentences('Antigravity'), working: 'Antigravity is writing in its terminal.', quiet: 'Antigravity stopped writing. It is terminal only and does not tell ' + PRODUCT_NAME + ' whether it is waiting for you.' },
+    antigravity: turnSentences('Antigravity'),
   } as Readonly<Record<AgentChoice, Readonly<Record<TurnCause, string>>>>,
   /** A signal judged from terminal output is said to be so. */
   fromOutput: 'Judged from the terminal\u2019s output.',
@@ -5798,9 +5800,10 @@ export type RealSmokeCliId = (typeof REAL_SMOKE.clis)[number]['id'];
  *   child process with its documented headless flags "is a supported use of the CLI". The follow-up asking for an
  *   official confirmation is unanswered and the FAQ above was unchanged on 2026-10-13.
  *
- * Decision (b): the chat view runs `agy` only for a profile that declares a business sign-in (Gemini Enterprise /
- * Google Cloud / Workspace). A consumer (free, Google One, AI Pro/Ultra) `agy` login stays terminal-only.
- * `consumerChatAllowed` is the single switch to flip if Google's FAQ changes.
+ * IDX-1230 (owner, 20 Nov 2026): the chat view runs over ACP (`agy acp`), the same as the other CLIs, but only
+ * for an account that turned on "Use Antigravity in the chat view" in Settings (off by default, per account).
+ * `consumerChatAllowed` stays false: it is the global switch to flip if Google's FAQ changes. Off = the terminal.
+ * IDX still never starts a sign-in and never rotates accounts.
  */
 /**
  * Ticket 770: plan-usage readers run when the person checks and when a chat on that account replies.
@@ -6004,15 +6007,17 @@ export const AGY_CHAT = {
   deniedTitle: 'Antigravity skipped an action it needs approval for',
   deniedBody: 'agy runs without prompts here, so it skipped this. Allow it to re-run the turn with approvals on, or open the chat in the terminal to approve each step.',
   copy: {
-    consumerTerminalOnly: 'Antigravity chats with a personal Google account open in the terminal. Google does not support running agy inside other apps on consumer plans.',
-    businessChat: 'Antigravity business account: chats open in the chat view.',
+    consumerTerminalOnly: 'Antigravity opens in the terminal for this account. Turn on "Use Antigravity in the chat view" in Settings to chat here.',
+    businessChat: 'Antigravity chats open here.',
     signedOut: 'Antigravity CLI is installed but not signed in.',
     /** Settings ▸ Accounts, on a Gemini sign-in account: declares agy's sign-in a business one (IDX_AGY_ACCOUNT). */
     businessToggle: 'Antigravity sign-in is a business account',
-    businessToggleHint: 'Gemini Enterprise, Google Cloud or Workspace: agy chats open in the chat view and your administrator\'s terms apply. Leave off for a personal Google account; those chats stay in the terminal.',
+    businessToggleHint: 'Gemini Enterprise, Google Cloud or Workspace: Antigravity chats open here and your administrator\'s terms apply. Leave off for a personal Google account.',
     /** Ticket 830, personal accounts only: off by default; the help text quotes Google's FAQ and the suspension risk. */
-    personalChatToggle: 'Open personal-account chats in the chat view',
-    personalChatHint: 'Off: chats with this personal account open in the terminal. On: they open in the chat view, which runs agy for you. Google\'s FAQ says: "Wrapping `agy` inside third-party coding agents or applications, or automating account rotation, is not supported under consumer plans." Google\'s terms also say third-party access "can result in suspension or termination of your account". Turning this on is your risk.',
+    personalChatToggle: 'Use Antigravity in the chat view',
+    personalChatHint: 'Off: chats with this account open in the terminal. On: they open here, which runs Antigravity for you. Google says running Antigravity inside other apps is not supported on personal accounts, so your Google account may be at risk.',
+    /** Turning the chat view off while a chat of this account waits on the person: refused, so nothing is cancelled. */
+    switchOffWaiting: 'A chat with this account is waiting for you. Answer it first, then switch back to the terminal.',
     kindBusiness: 'Business account',
     kindPersonal: 'Personal account',
     kindHint: 'Where this account\'s chats open.',
@@ -6036,7 +6041,7 @@ export const GEMINI_SIGN_IN = {
   methods: [
     { id: 'api-key', label: 'Gemini API key (recommended by Google)', description: 'Runs the gemini CLI with your own key from Google AI Studio.' },
     { id: 'agy-business', label: 'Antigravity — business account (Gemini Enterprise, Google Cloud or Workspace)', description: 'Runs agy in the chat view. Your administrator\'s terms apply. Sign in to agy with "Business account" first.' },
-    { id: 'agy', label: 'Antigravity — personal Google account (terminal only)', description: 'Opens agy in the built-in terminal. Google does not support running agy inside other apps on consumer plans, so these chats stay in the terminal.' },
+    { id: 'agy', label: 'Antigravity', description: 'Opens in the terminal. Turn on "Use Antigravity in the chat view" in Settings to chat here.' },
   ],
 } as const;
 export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
@@ -6925,14 +6930,14 @@ export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId,
  * agy has no deny-unless-allowed mode. A mode is a launch flag, so a change on a running chat applies the next time agy starts or resumes.
  */
 export const AGY_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
-  ask: "agy's default: asks before each tool",
-  'accept-edits': "agy's accept-edits: file edits run without asking; the rest ask",
-  plan: "agy's plan mode: plans first, no changes",
-  auto: "agy's auto mode (Preview): agy decides which calls need you",
-  bypass: "agy's skip-permissions: every tool runs without asking",
+  ask: 'Asks before each step',
+  'accept-edits': 'Edits files without asking. Other steps still ask.',
+  plan: 'Plans first. Makes no changes.',
+  auto: 'Decides which steps need you.',
+  bypass: 'Runs every step without asking.',
 };
 export const AGY_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
-  'dont-ask': 'agy has no deny-unless-allowed mode (its modes are default, accept-edits, auto, plan and skip-permissions).',
+  'dont-ask': 'Antigravity has no mode that denies every step except ones you allowed ahead of time.',
 };
 /** IDX-734: the modes an Antigravity chat offers (all but Don't ask). */
 export function agyPermissionModes(): PermissionModeId[] {
@@ -6940,7 +6945,7 @@ export function agyPermissionModes(): PermissionModeId[] {
 }
 export const AGY_MODES = {
   /** Said under the Mode menu of an Antigravity chat: the flag is read when agy starts. */
-  appliesNext: 'A mode change applies the next time Antigravity starts or resumes. The running terminal keeps its current mode.',
+  appliesNext: 'Applies from the next reply.',
   /** Auto is a Preview feature of agy; its row says so next to the caution tag. */
   autoTag: 'Preview',
 } as const;
@@ -8435,7 +8440,7 @@ export const CLI_FEATURES = {
     codex: CODEX_CLI.copy.noEfforts,
     opencode: 'OpenCode lists effort levels, but IDX cannot set them in a chat yet; set it in the OpenCode terminal.',
     dsh: 'DeepSeek Harness lists effort levels (Off, Low, High, Max); setting one from the app is not wired yet.',
-    antigravity: 'Antigravity runs in its own terminal; set the effort there.',
+    antigravity: 'Antigravity lists Low, Medium and High once the chat has started.',
   } as Readonly<Record<string, string>>,
   /** The dimmed chip's visible word and the tail of its accessible name ("Thinking effort: Not available"). */
   effortChip: 'Effort',
@@ -8756,7 +8761,7 @@ export const CONTEXT_MAP = {
     codex: { level: 'total', note: 'Codex reports the size of the last prompt and the model\u2019s context window, not what fills it.' },
     opencode: { level: 'total', note: 'OpenCode reports how full the window is after each reply, not what fills it.' },
     dsh: { level: 'total', note: 'DeepSeek Harness reports how full the context is (used and window size) after a reply, not what fills it.' },
-    antigravity: { level: 'none', note: 'Antigravity runs in its own terminal; look at its context there.' },
+    antigravity: { level: 'none', note: 'Antigravity does not tell the app what fills its context.' },
   } as Readonly<Record<'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', { level: 'breakdown' | 'total' | 'none'; note: string }>>,
   breakdownNotReported: (cli: string): string => `${cli} does not report a breakdown.`,
   /** Claude, but the chat's process is not running (the SDK answers only a live session). */
@@ -8913,7 +8918,7 @@ export const CLI_LOADED = {
     codex: { level: 'none', note: 'Codex does not tell the app which rules, skills or hooks it loaded.' },
     opencode: { level: 'commands', note: 'OpenCode lists its slash commands and skills. It does not tell the app which rules or hooks it loaded.' },
     dsh: { level: 'none', note: 'DeepSeek Harness does not tell the app what it loaded (its connection sends no command list).' },
-    antigravity: { level: 'none', note: 'Antigravity runs in its own terminal; look at what it loaded there.' },
+    antigravity: { level: 'none', note: 'Antigravity does not tell the app which rules, skills or hooks it loaded.' },
   } as Readonly<Record<'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', { level: 'full' | 'commands' | 'none'; note: string }>>,
 } as const;
 
@@ -9901,8 +9906,8 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'kimi-default': { provider: 'kimi', agent: 'kimi', label: 'Kimi (your setup)', description: 'Whatever plain `kimi` is signed in with on this Mac. Sign in with `kimi login` in a terminal.', metered: false, signIn: false, addable: false },
   'opencode-default': { provider: 'opencode', agent: 'opencode', label: 'OpenCode (your setup)', description: 'Whatever plain `opencode` is signed in with on this Mac. Sign in with `opencode login` in a terminal.', metered: false, signIn: false, addable: false },
   'dsh-default': { provider: 'dsh', agent: 'dsh', label: 'DeepSeek Harness (preview)', description: 'Whatever plain `dsh` is set up with on this Mac. Preview: it may change or break between versions. It runs on a DeepSeek API key that you add yourself (DEEPSEEK_API_KEY or its credentials file) and is billed to that key.', metered: false, signIn: false, addable: false },
-  'antigravity-default': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity (your setup)', description: 'Whatever plain `agy` uses on this Mac. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: false },
-  'antigravity-google': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity Google sign-in', description: 'A personal or Workspace Google account, kept in its own folder so several can be signed in side by side. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: true },
+  'antigravity-default': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity (your setup)', description: 'Whatever plain `agy` uses on this Mac. Opens in a terminal unless you turn on the chat view in Settings.', metered: false, signIn: true, addable: false },
+  'antigravity-google': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity Google sign-in', description: 'A personal or Workspace Google account, kept in its own folder so several can be signed in side by side. Opens in a terminal unless you turn on the chat view in Settings.', metered: false, signIn: true, addable: true },
   'grok-default': { provider: 'grok', agent: 'grok', label: 'Grok (your setup)', description: 'Whatever plain `grok` uses on this Mac. Run `grok` once in a terminal to sign in.', metered: false, signIn: false, addable: false },
 };
 
@@ -10087,9 +10092,9 @@ export const ACCOUNT_WIZARD = {
       signIn: 'outside', signInText: 'Uses the cloud sign-in you already made outside IDX (for Google Cloud, gcloud opens your browser).',
     },
     {
-      id: 'antigravity-google', kinds: ['antigravity-google'], title: 'Antigravity (terminal only)', pitch: 'Google AI Pro, Ultra or free. Opens in a terminal; you type to it.',
+      id: 'antigravity-google', kinds: ['antigravity-google'], title: 'Antigravity', pitch: 'Google AI Pro, Ultra or free. Opens in a terminal; the chat view is a switch in Settings.',
       signIn: 'browser', signInText: 'Sign in opens agy in a terminal, then your browser for the Google page.',
-      warn: 'Terminal only on personal plans: no chat view, and no automatic switching.',
+      warn: 'Terminal only on personal plans until you turn on the chat view in Settings. No automatic switching.',
     },
   ] as ReadonlyArray<{ id: string; kinds: readonly AccountKindId[]; title: string; pitch: string; signIn: 'browser' | 'none' | 'outside'; signInText: string; warn?: string }>,
   copy: {
@@ -10131,7 +10136,7 @@ export const GOOGLE_ROUTES = {
     keyOk: 'Gemini CLI still serves paid API keys and Google Cloud (Vertex) sign-ins.',
     licenced: 'You noted a Code Assist licence. Gemini CLI still serves accounts with one; if a chat is refused, this note is wrong for this account.',
     unconfirmed: "Google's pages do not say that Gemini included in a Workspace plan works here. Free, Google AI Pro and Google AI Ultra accounts moved to Antigravity on 18 Jun 2026. Add it as a note below if it has a Code Assist licence, or use Antigravity.",
-    antigravity: 'Opens in a terminal. Terminal only on personal plans, no automatic switching.',
+    antigravity: 'Opens in a terminal unless you turn on the chat view, with no automatic switching.',
     own: 'Depends on how your own setup signs in.',
     twoRoutes: 'The same Google login can be added once per route: two accounts, two folders, named so you can tell them apart.',
   },
@@ -10770,6 +10775,14 @@ export const USAGE_BAR = {
     unavailable: (name: string) => `Usage unavailable for ${name}`,
     /** IDX-925: on the bar the account's name is already beside it ("Personal unavailable", not "Personal Usage unavailable for Personal"). */
     unavailableShort: 'unavailable',
+    /** Sidebar footer: the account's own name, then the window. The product name is only the fallback when the account has no name. */
+    sidebarOf: (who: string, pct: number, window: string) => `${who} · ${pct}% of ${window}`,
+    sidebarLimit: (who: string, window: string) => `${who} · limit of ${window}`,
+    sidebarMissing: (who: string, missing: string) => `${who} · ${missing}`,
+    /** The plan word stays in the hover, not on the line. */
+    sidebarTip: (line: string, plan: string) => `${line} · ${plan}`,
+    windowWeek: 'this week',
+    windowSession: 'this session',
     openAccounts: 'Open Accounts',
     noWindows: 'No plan limits to show for this account.',
     autoNote: 'Refreshes when a chat sends or replies, and when you press Re-check.',
