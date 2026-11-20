@@ -153,7 +153,7 @@ try {
   check('4 the waiting and the pinned chats are never parked, nor the one in front', !p1.includes(CHAT.waiting) && !p1.includes(CHAT.pinned) && !p1.includes(CHAT.socket), p1);
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.socket)})`);
   await sleep(600);
-  const fold = await C.eval(`document.querySelector('[data-this-project] [data-put-away-chats]')?.innerText ?? ''`);
+  const fold = await C.eval(`document.querySelector('[data-this-project] [data-snoozed-chats]')?.innerText ?? ''`);
   check('4 the sidebar folds them into the put-away row', /3 put away/.test(fold), fold);
   // Put away is until a reply. A later activity stamp does not list the chat again (that path only cleared the old parked prefs).
   await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(CHAT.old1)}: { ...st.sessions[${JSON.stringify(CHAT.old1)}], lastActivityAt: Date.now() + 1000 } } }); return 1`);
