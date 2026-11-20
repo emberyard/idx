@@ -66,6 +66,11 @@ export function useClamped(ref: RefObject<HTMLElement | null>, deps: readonly un
   return clamped;
 }
 
+/** A title the host or a list already cut ends in a literal "…". The box adds its own when it clips, so the literal one is dropped: no "……". */
+export function withoutCutMark(text: string): string {
+  return text.replace(/\s*(?:\u2026|\.{3})$/u, '');
+}
+
 type TruncateProps = { text: string; /** ticket 180: more text than is shown (a chat's uncut title); always the hover title when it differs from `text`. */ full?: string | undefined; /** Two lines wrap; the full title is the tooltip only while the second line still cuts it. */ lines?: 1 | 2; children?: ReactNode; className?: string } & { [k: `data-${string}`]: string | boolean | undefined };
 
 /**

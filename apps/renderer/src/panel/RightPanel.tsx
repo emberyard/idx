@@ -79,7 +79,7 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
           <IconButton label={PANEL_MENU.close} size="sm" variant="quiet" onClick={() => actions.closePanel()}><X /></IconButton>
         </Tooltip>
       </div>
-      <div role="tabpanel" id={`panel-panel-${tab}`} aria-labelledby={`panel-tab-${tab}`} className="flex min-h-0 flex-1 flex-col">
+      <div key={tab} role="tabpanel" id={`panel-panel-${tab}`} aria-labelledby={`panel-tab-${tab}`} className="tab-in flex min-h-0 flex-1 flex-col">
         {views[tab]}
       </div>
     </>

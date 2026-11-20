@@ -224,11 +224,11 @@ export function ChatView() {
       {intro.mounted ? (
         // ticket 1177 (1b-25): when the first message goes, the heading and the In row fade out (exit 120, ease in) where they stood, out of the flow, while the box slides down.
         <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
-          className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-in)_forwards]')}>
+          className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-exit)_forwards] motion-reduce:animate-none')}>
           <NewChatHeading />
         </div>
       ) : null}
-      <div ref={composerSlot} data-testid="composer-slot" className={!centred && sessionId ? 'pt-6' : undefined}>
+      <div ref={composerSlot} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}

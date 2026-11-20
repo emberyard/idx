@@ -1,6 +1,6 @@
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { GitBranch } from 'lucide-react';
-import { useEffect } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { shortBranch } from '../chat/branchBadge';
 import { middle } from './model';
 import { PrChip } from './PrChip';
@@ -22,20 +22,22 @@ export function BranchChip({ branch, className }: { branch: string; className?: 
  * ticket 1166 (lane E, spec 3 "Ship bar", 5.7, 6.2): the Changes view's bar, 40 high: the branch, how far ahead, the PR chip with its check glyph and
  * word, and ONE action slot on the right (Commit… / Push and open PR… / Open PR / Send failure to agent). Under it, when asked for: the Checks list
  * and the Commit or Ship sheet (the sheets slide in at the top of the Changes view, not a modal). Hidden for a folder that is not a git repository.
- * Lane D mounts it: `<ShipBar sessionId />`.
+ * Lane D mounts it: `<ShipBar sessionId />`. ticket 1247: `end` (the Changes view's "N files changed" summary) sits at the right of the same row, so the
+ * view has one control row and one status row, never a third; a folder that is not a git repository shows `end` alone.
  */
-export function ShipBar({ sessionId }: { sessionId: string }) {
+export function ShipBar({ sessionId, end }: { sessionId: string; end?: ReactNode }) {
   const { git, pr, checks, ui, review, state } = useShipState(sessionId);
   useEffect(() => registerShipBar(sessionId), [sessionId]);
-  if (git !== null && !git.repo) return null;
+  if (git !== null && !git.repo) return end ? <div data-testid="ship-bar-plain" className="flex h-10 min-w-0 shrink-0 items-center gap-2 border-b border-border px-3"><span className="flex-1" />{end}</div> : null;
   const fixSends = review?.fixSends ?? 0;
   const runIds = failingRunIds(checks);
   return (
     <div data-testid="ship-bar-wrap" className="flex min-w-0 flex-col @container">
-      <div data-testid="ship-bar" data-state={state?.kind ?? 'none'} className="flex h-10 min-w-0 shrink-0 items-center gap-2 px-3">
+      <div data-testid="ship-bar" data-state={state?.kind ?? 'none'} className="flex h-10 min-w-0 shrink-0 items-center gap-2 border-b border-border px-3">
         {git ? <BranchChip branch={git.branch} /> : null}
         {git && git.ahead > 0 ? <span data-testid="ship-ahead" className="shrink-0 type-meta tabular-nums text-muted-foreground">{SHIP_UI.ahead(git.ahead)}</span> : null}
         {pr ? <PrChip sessionId={sessionId} pr={pr} checks={checks} onPress={() => setChecksOpen(sessionId, !ui.checksOpen)} expanded={ui.checksOpen} /> : null}
+        {end ? <><span className="flex-1" />{end}</> : null}
       </div>
       {ui.checksOpen && pr ? <div data-testid="ship-checks" className="px-3 pb-2"><ChecksList checks={checks} /></div> : null}
       <FixStatus sessionId={sessionId} sentAt={ui.fixSentAt} held={review?.shipHold === true} tries={fixSends} />

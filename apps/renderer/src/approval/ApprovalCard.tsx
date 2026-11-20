@@ -22,7 +22,7 @@ import { useOverflowing } from '../ui/Truncate';
 import { CliMark } from '../ui/CliMark';
 import { useAgentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, PermissionBody, ReasonBox, StoppedNote, useCardKeys } from './parts';
 import { CardFrame, FrameHead, RiskChipView } from './CardFrame';
-import { riskHint, riskTier } from './riskWord';
+import { riskHint, riskReason, riskTier } from './riskWord';
 import { setCardUndoVisible } from './PendingAllowWatch';
 import { useAnswerFlow } from './useAnswerFlow';
 
@@ -49,7 +49,7 @@ export interface ApprovalCardProps {
 const SLOT = 'min-w-24';
 /** Inbox rows: every Deny / Allow is one fixed width, so the buttons of every card share two columns whatever the variant (a filled button has no border and used to come out 2 px narrower). */
 const SLOT_ROW = 'w-44';
-const hint = 'opacity-0 transition-opacity group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100 group-data-[selected]/perm:opacity-100';
+const hint = 'opacity-0 transition-quick group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100 group-data-[selected]/perm:opacity-100';
 
 /** The risk chip: shape (icon) plus word, never colour alone (drawn by `CardFrame`'s `RiskChipView`). */
 export function RiskChip({ permission }: { permission: Permission }) {
@@ -158,7 +158,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const unfold = state === 'confirm' || state === 'review';
   const plainStep = !!steps && !!command && steps.steps.length === 1 && !permission.held && !command.includes('\n') && command.length <= APPROVAL_CARD.collapsedChars && steps.steps[0]!.text.split('\n').length <= APPROVAL_CARD.collapsedLines;
   const compact = variant === 'row' && !unfold;
-  const reasonText = permission.risk?.reason ?? null;
+  const reasonText = riskReason(permission);
   const send = (d: 'allow' | 'deny' | 'always', how: 'pointer' | 'key') => guardKeyboard(armed, () => flow.press(d, undefined, how));
   const click = (d: 'allow' | 'deny' | 'always') => (e: { detail: number }) => send(d, e.detail === 0 ? 'key' : 'pointer')(e);
   const allowLabel = stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : APPROVAL_FLOW.copy.allow;

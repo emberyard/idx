@@ -1,3 +1,4 @@
+import { resultTotals } from '@idx/phone-core';
 import { PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult } from '@idx/protocol/schemas';
@@ -50,7 +51,7 @@ export function ResultDetail({ result, loading, repeats = false, hideFiles = fal
       )}
       {!hideFiles && result.files.count > 0 ? (
         <div className="result-block" data-testid="result-files">
-          <h3>{R.files} · {result.files.count} <Notice as="span">+{result.files.add} −{result.files.del}</Notice></h3>
+          <h3>{R.files} · {result.files.count} <Notice as="span">+{resultTotals(result.files).add} −{resultTotals(result.files).del}</Notice></h3>
           <ul className="files">{result.files.list.map((f) => <li key={f.path}><code>{f.path}</code> <Notice as="span">+{f.add} −{f.del}</Notice></li>)}</ul>
           {result.files.count > result.files.list.length ? <Notice>{A.filesCount(result.files.count - result.files.list.length)} more on the Mac.</Notice> : null}
         </div>

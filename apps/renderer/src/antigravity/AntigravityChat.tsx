@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { preload } from '../host/preload';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isAntigravity } from '../store/profiles';
-import { TerminalView } from '../terminal';
+import { LazySlot, LazyTerminalView, preloadTerminalView } from '../app/lazySurfaces';
 import { Button, TextLink } from '../ui';
 import { StartFailure } from '../startfailure/StartFailure';
 import { markWorking, setDraftStartFailure, useDraftStartFailure } from '../startfailure/failedStarts';
@@ -63,14 +63,15 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
   // ticket 531: a failed start or resume is the shared failure screen (Retry, Choose another CLI, Back, Copy details), never only a toast.
   const failure = (message: string, retry: () => void, retrying: boolean) => <StartFailure sessionId={sessionId} message={message} surface="terminal" canSwitch={false} onRetry={retry} retrying={retrying} />;
   const showTerminal = live;
+  void preloadTerminalView();
   return (
     <div data-testid="antigravity-chat" data-live={live || undefined} className="relative flex min-h-0 flex-1 flex-col bg-well">
       {showTerminal ? (
         <div className="relative flex min-h-0 flex-1 flex-col p-3">
-          <TerminalView key={sessionId} terminalId={`${GEMINI.terminalIdPrefix}${sessionId}`} open={{ projectId, cwd, ...RENDERER.terminalInitial }} visible
+          <LazySlot fill label="Loading terminal"><LazyTerminalView key={sessionId} terminalId={`${GEMINI.terminalIdPrefix}${sessionId}`} open={{ projectId, cwd, ...RENDERER.terminalInitial }} visible
             onReady={() => { if (profileId) markWorking({ sessionId, profileId, surface: 'terminal' }); }}
             restart={() => client.call('session.resume', { sessionId })}
-            renderFailure={(f) => failure(f.message, f.retry, f.retrying)} />
+            renderFailure={(f) => failure(f.message, f.retry, f.retrying)} /></LazySlot>
         </div>
       ) : resumeError !== null ? (
         <div className="m-auto flex min-h-0 flex-1 items-center">{failure(resumeError, resume, busy)}</div>

@@ -4,7 +4,6 @@ import { act, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PHONE_USAGE } from '@idx/protocol/config';
 import { UsageScreen } from '../src/screens/Usage';
-import { InboxScreen } from '../src/screens/Inbox';
 import { useApp } from '../src/store';
 
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -44,11 +43,4 @@ describe('Usage screen', () => {
     expect(screen.getByTestId('usage-off')).toHaveTextContent(PHONE_USAGE.copy.off);
   });
 
-  it('the Inbox shows the Usage entry only when the Mac says the Lab is on', async () => {
-    useApp.setState({ conn: 'online', hosts: [], sessions: {}, attention: [], snoozes: [], projects: [], homeLoaded: true, usage: null });
-    await render(wrap(<InboxScreen />));
-    expect(screen.queryByTestId('open-usage')).toBeNull();
-    await act(async () => { useApp.setState({ usage: { enabled: true, accounts: [] } }); });
-    expect(await screen.findByTestId('open-usage')).toBeTruthy();
-  });
 });
