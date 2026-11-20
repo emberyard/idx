@@ -1,4 +1,5 @@
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
+import { naturalCompare } from '@idx/protocol/chat-facts';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { phoneBadgeCount } from '@idx/protocol/phone-badge';
 import type { Attention, Message, Permission, PrCheck, PrInfo, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
@@ -201,7 +202,7 @@ export function inboxOf(s: Pick<CoreState, 'attention' | 'sessions' | 'projects'
 
 /** A project's live chats, newest activity first. */
 export function chatsOf(s: Pick<CoreState, 'sessions'>, projectId: string): Session[] {
-  return Object.values(s.sessions).filter((x) => x.projectId === projectId && listable(x)).sort((a, b) => b.lastEventAt - a.lastEventAt);
+  return Object.values(s.sessions).filter((x) => x.projectId === projectId && listable(x)).sort((a, b) => b.lastEventAt - a.lastEventAt || naturalCompare(a.title, b.title));
 }
 
 /** The account a phone starts a chat with: the CLI's first account that is not billed per token (else its first). Never Antigravity. */
