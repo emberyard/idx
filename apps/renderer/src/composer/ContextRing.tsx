@@ -78,7 +78,8 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
         )}
       >
         <svg viewBox="0 0 20 20" className="size-icon" aria-hidden>
-          <circle cx="10" cy="10" r="7" fill="none" stroke="var(--idx-border)" strokeWidth="2" />
+          {/* IDX-1259 polish: the track is the ring's own ink, faded, so an empty ring stays legible on the white light-theme box (3:1). */}
+          <circle data-context-track cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeOpacity={known ? 0.25 : 0.7} strokeWidth="2" />
           {known ? (
             <circle
               cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="2" pathLength={100}

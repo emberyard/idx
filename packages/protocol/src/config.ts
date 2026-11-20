@@ -2720,7 +2720,8 @@ export const LAYOUT = {
   sidebar: { min: 200, max: 420, default: 280, /** ticket 1176: an undragged sidebar is this wide under `compactBelow` window px, and the minimum under `narrowBelow`. */ compact: 240, compactBelow: 1280, narrowBelow: 1100, /** ticket 1164 (K2): the undragged width under `narrowBelow`: 200 cut chat titles to about 10 characters at 1024; a dragged width is still free down to `min`. */ narrow: 224, /** ticket 1183 (R2A2): under `narrowBelow` the sidebar is this icon rail (px), and the full sidebar opens over the page. */ railWidth: 56 },
   /** Right panel width; max is a fraction of the window width. Default matches the `panel` size token. */
   rightPanel: {
-    min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.35,
+    /** IDX-1259 polish: 0.375 so an undragged panel at 1440 (540 px) holds all five tabs and More in its row, measured. */
+    min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.375,
     /**
      * IDX-1183 (R2-63, R2-64): from this window width (px) the panel sits beside the chat and pushes it; under it the panel replaces the chat
      * (with a back control) and never overlays it. It was a floating sheet over the transcript and the message box at 1440.
@@ -12229,7 +12230,8 @@ export const WORK_ROW = {
   thoughtStep: 'Thought',
   failed: (n: number): string => `${n} failed`,
   retried: (n: number): string => `${n} retried`,
-  openDiff: 'Open diff',
+  /** IDX-1259 polish: named after the panel tab it opens (Changes), as on the end-of-turn card. */
+  openDiff: `Open ${PANEL_MENU.tabLabel.diff.toLowerCase()}`,
   /** A live run shows this many newest steps; the rest sit behind one row. */
   liveTail: 6,
   earlierSteps: (n: number): string => `Show ${n} earlier ${n === 1 ? 'step' : 'steps'}`,

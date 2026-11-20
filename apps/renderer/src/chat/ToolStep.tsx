@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
 import { lineDiff, trimContext, type DiffLine } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
-import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, Truncate, TruncatePath, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, IconButton, Tooltip, Truncate, TruncatePath, useFold } from '../ui';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { Disclosure } from './Disclosure';
 import { Linkified } from '../links/Linkified';
@@ -289,6 +289,8 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
     : shownOutput !== null && shownOutput.trim() !== '' ? <OutputBlock text={shownOutput} error={err} {...(err ? { label: 'Error' } : {})} chipFor={call} markdown={resultFormat(name, shownOutput) === 'markdown'} /> : null;
   if (name === 'Bash') {
     const out = bashOutput(output);
+    // IDX-1259 polish: while it runs, the row above already names the command; the well shows only what it has printed so far.
+    if (status === 'running') return out.trim() === '' ? null : <OutputBlock text={out.trimEnd()} chipFor={call} lines={QUIET_WORK.stepWellLines} />;
     return (
       // The command and what it printed, together in one well (no second fold inside an open step), cut after a few lines.
       <OutputBlock text={[bashTitle(input).described ? `# ${bashTitle(input).title}` : '', `$ ${str(input, 'command') ?? ''}`, out.trimEnd()].filter((x) => x.trim() !== '').join('\n')} error={err} chipFor={call} lines={QUIET_WORK.stepWellLines} />
@@ -449,7 +451,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const levelOpen = useFoldDefault('tool', { failed: failedStep });
   // ticket 400 (Labs Follow mode): in the running block only the followed step opens by itself; a failed one stays open.
   const fold = useFold(call.id, failedStep || followToolDefault(useFollow(), call.id, levelOpen));
-  const open = fold.open;
+  // IDX-1259 polish: a running command with nothing printed yet has nothing to show under it, so it does not read as open.
+  const open = fold.open && !(status === 'running' && (call.output === null || call.output.trim() === ''));
   const rel = useRel();
   const elapsed = stepElapsed(call, status, now);
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -467,7 +470,9 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const failed = status === 'error' && !unrun && !blocked;
   const head = (
     <>
-      {running ? <span data-running className={cn(STEP_GRID.icon, 'inline-grid place-items-center')}><StatusGlyph kind="working" label="Running" /></span>
+      {/* IDX-1259 polish: a running step keeps its still icon in primary ink. The live line under the thread ("Working · 13s") is the
+          turn's one moving mark; a spinner here as well was a second. */}
+      {running ? <Icon aria-label="Running" role="img" data-running className={cn(STEP_GRID.icon, 'text-foreground')} />
         : <Icon aria-hidden data-step-icon className={cn(STEP_GRID.icon, failed ? 'text-error-foreground' : 'text-muted-foreground')} />}
       <span data-step-label className="type-ui shrink-0 text-muted-foreground">{unrun ? toolTitle(call.name, call.input) : verb}</span>
       {unrun ? <span data-tool-summary className="type-ui min-w-0 truncate text-muted-foreground">{retriedText}</span>

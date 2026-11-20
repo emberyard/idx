@@ -30,9 +30,11 @@ export function NoPreview({ abs, why, title = C.noPreviewTitle, thumbnail = fals
   return (
     // `my-auto` centres the card while it fits and lets it scroll from its top when it does not (justify-center would push the picture up
     // over the file's header).
-    <div data-testid="file-no-preview" className="flex flex-1 flex-col items-center">
-      <div className="my-auto flex w-full flex-col items-center gap-4 py-4">
-      {thumb ? <img data-testid="file-thumbnail" src={thumb} alt={C.firstPage(basename(abs))} className="max-h-details-output max-w-full rounded-md border border-well-border bg-well object-contain" /> : null}
+    // IDX-1259 polish: the picture is the part that gives way. In a short panel it shrinks (never below a readable stub) so the Open button
+    // stays on screen.
+    <div data-testid="file-no-preview" className="flex min-h-0 flex-1 flex-col items-center">
+      <div className="my-auto flex max-h-full min-h-0 w-full flex-col items-center gap-4 py-4">
+      {thumb ? <img data-testid="file-thumbnail" src={thumb} alt={C.firstPage(basename(abs))} className="min-h-24 max-h-details-output min-w-0 max-w-full shrink rounded-md border border-well-border bg-well object-contain" /> : null}
       <EmptyState variant="page" icon={FileQuestion} title={thumb ? C.firstPageTitle : title} description={thumb ? C.firstPageWhy : why}
         // Reveal and Copy path are already in the file's Open in… menu above: the card adds the one way that is missing.
         action={<Button size="sm" variant="secondary" data-testid="open-default" onClick={() => void preload().openInEditor(abs, 'default')}><AppWindow />{C.openWithDefault}</Button>} />

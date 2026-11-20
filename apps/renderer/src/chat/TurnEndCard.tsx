@@ -33,7 +33,7 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
   const actions = useActions();
   const deps = useFileDeps({ chat: sessionId });
   const menu = useFileMenu<HTMLLIElement>(() => fileMenu(deps, { abs: f.path }, diffAvailable
-    ? [{ kind: 'item', id: 'file-open-diff', label: 'Open diff', icon: FileDiff, onSelect: () => actions.openDiff({ sessionId, messageId, path: rel }) }] : []), rel);
+    ? [{ kind: 'item', id: 'file-open-diff', label: C.openDiff, icon: FileDiff, onSelect: () => actions.openDiff({ sessionId, messageId, path: rel }) }] : []), rel);
   const row = 'flex h-control-xs w-full items-center gap-2 type-code';
   const { name, dir } = fileParts(rel, CHANGED_FILES.elide);
   const letter = f.status ? C.status[f.status] : null;
@@ -55,7 +55,7 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
     <li ref={menu.ref} data-changed-file={rel} data-reverted={reverted || undefined} className="group/row relative flex items-center" onContextMenu={menu.onContextMenu}>
       <div className="min-w-0 flex-1">
         {diffAvailable ? (
-          <Button variant="quiet" size="sm" aria-label={`Open diff of ${rel}`} onClick={() => actions.openDiff({ sessionId, messageId, path: rel })}
+          <Button variant="quiet" size="sm" aria-label={`${C.openDiff}: ${rel}`} onClick={() => actions.openDiff({ sessionId, messageId, path: rel })}
             className="w-full justify-start gap-2 font-normal type-code text-foreground">
             {body}
           </Button>

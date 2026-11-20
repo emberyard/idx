@@ -1,4 +1,5 @@
 import { PROVENANCE } from '#config';
+import { CornerDownRight } from 'lucide-react';
 import { isUnresolvedModelId, modelLabel, useTurnModelLabel } from '../composer/models';
 import { CliMark, agentOfSession } from '../ui/CliMark';
 import { useIdx } from '../store/context';
@@ -23,6 +24,17 @@ export function TurnAuthor({ sessionId, lead }: { sessionId: string; lead: Lead 
   if (!agent && !lead.self) return null;
   // The session header already names this CLI and its model. The line earns its place when the turn used another model, or went on by itself.
   if (!lead.self && (model === undefined || model === chatModel)) return null;
+  // IDX-1259 polish: a turn the agent began by itself (a background helper finished) stays in the main thread under one quiet label:
+  // a small mark and "Continued on its own" in tertiary ink (the header already names the agent), plus the model only if it changed.
+  if (lead.self) {
+    return (
+      <div data-turn-author data-self className="type-meta flex min-w-0 items-center gap-1.5 text-subtle-foreground">
+        <CornerDownRight aria-hidden className="size-icon-sm shrink-0" />
+        <span data-turn-self className="shrink-0">{C.onItsOwn}</span>
+        {model && model !== chatModel ? <span data-turn-model className="min-w-0 truncate">{`\u00b7 ${model}`}</span> : null}
+      </div>
+    );
+  }
   return (
     <div data-turn-author data-self={lead.self || undefined} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       {session && agent ? <CliMark session={session} agent={agent} always words surface="panel" /> : null}

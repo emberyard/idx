@@ -29,10 +29,11 @@ describe('ticket 824 approval row', () => {
 });
 
 describe('ticket 823 turn author', () => {
-  it('names the CLI and says when the turn went on by itself', () => {
+  it('a turn that went on by itself is one quiet label (the header already names the CLI)', () => {
     const state = { state: { sessions: { s1: makeSession({ id: 's1', kind: 'grok' }) } } };
     const { container } = renderWithIdx(<TurnAuthor sessionId="s1" lead={{ self: true }} />, state);
-    expect(container.querySelector('[data-cli-mark="grok"]')).not.toBeNull();
+    expect(container.querySelector('[data-cli-mark]')).toBeNull();
+    expect(container.querySelector('[data-turn-author]')?.className).toContain('text-subtle-foreground');
     expect(container.querySelector('[data-turn-self]')?.textContent).toContain(PROVENANCE.copy.onItsOwn);
   });
 });
