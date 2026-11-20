@@ -46,6 +46,25 @@ it('jumps by type-ahead, and Esc closes and gives the focus back', async () => {
   expect(screen.queryByRole('listbox')).toBeNull();
   expect(trigger).toHaveFocus();
 });
+it('keeps an invalid select at the caller width, with the arrow inside the button', () => {
+  render(<div className="flex flex-col items-start"><Select label="Branch" value="main" onValueChange={() => {}} options={options} emptyText="No branches" invalid className="w-56" /></div>);
+  const trigger = screen.getByRole('combobox', { name: 'Branch' });
+  expect(trigger).toHaveAttribute('aria-invalid', 'true');
+  expect(trigger.querySelector('svg')).not.toBeNull();
+  expect(trigger.className).toMatch(/\bw-full\b/);
+  expect(trigger.className).not.toMatch(/\bw-56\b/);
+  expect(trigger.parentElement?.className).toMatch(/\bw-56\b/);
+  expect(trigger.parentElement?.className).toMatch(/max-w-full/);
+});
+it('puts a width class on the box and a face class on the button', () => {
+  render(<Select label="Branch" value="main" onValueChange={() => {}} options={options} emptyText="No branches" className="w-56 type-code" triggerClassName="type-code" />);
+  const trigger = screen.getByRole('combobox', { name: 'Branch' });
+  expect(trigger.className).toMatch(/\btype-code\b/);
+  expect(trigger.className).not.toMatch(/\btype-ui\b/);
+  expect(trigger.className).not.toMatch(/\bw-56\b/);
+  expect(trigger.parentElement?.className).toMatch(/\bw-56\b/);
+  expect(trigger.parentElement?.className).not.toMatch(/\btype-code\b/);
+});
 it('marks the chosen option with a tick and has the shared ring, edge and disabled opacity', async () => {
   const user = userEvent.setup();
   render(<Host />);
