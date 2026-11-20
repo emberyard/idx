@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
 import { modelQueryRank } from '@idx/protocol/model-search';
 import { BrandIcon } from '../parts/ui';
-import { go, loadSafety, useConn } from '../app';
+import { go, hrefOf, loadSafety, useConn } from '../app';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { useListsKnown } from './Home';
 import { upsertSession, usePhone } from '../store';
@@ -11,7 +11,7 @@ import { BypassOnce, BypassSheet, bypassNoticeDismissed, dismissBypassNotice } f
 import { Icon } from '../parts/icons';
 import { takeShareDraft } from '../share';
 import { accountFor, agentsOf } from './NewChat';
-import { Button, Chip, EmptyState, Field, Input, Notice, Select, Textarea } from '../kit';
+import { Button, ButtonLink, Chip, EmptyState, Field, Input, Notice, Select, Textarea } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.v2.newChat;
@@ -109,14 +109,18 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         {/* IDX-922: the message first (ChatGPT's and the iPhone app's order); where and how it runs are chips under it. */}
         <Textarea prompt aria-label={N.prompt} placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} />
         {/* IDX-1185 PH-55: prompt, Project, CLI (hidden when there is one), Model, Mode, then suggestions. */}
-        {choices.length === 0 && !known ? <EmptyState data-testid="new-chat-unknown">{E.unknownYet}</EmptyState> : (
+        {choices.length === 0 && !known ? <EmptyState data-testid="new-chat-unknown">{E.unknownYet}</EmptyState> : choices.length === 0 && !allowNone ? (
+          <EmptyState>
+            <p data-testid="new-chat-update-mac">{E.updateMac}</p>
+            <ButtonLink variant="primary" data-testid="new-chat-new-project" href={hrefOf({ name: 'new-project' })}>{A.newProject}</ButtonLink>
+          </EmptyState>
+        ) : (
           <Field label={N.project}>
             <Select data-testid="sheet-project" value={pid} onChange={(e) => changeProject(e.target.value)}>
               {allowNone ? <option value="">{GLOSSARY.noProject}</option> : null}
               {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
-            {choices.length === 0 && allowNone ? <Notice as="small" data-testid="new-chat-no-projects">{E.noProjectsYet}</Notice> : null}
-            {choices.length === 0 && !allowNone ? <Notice as="small" data-testid="new-chat-update-mac">{E.updateMac}</Notice> : null}
+            {choices.length === 0 ? <Notice as="small" data-testid="new-chat-no-projects">{E.noProjectsYet}</Notice> : null}
             {!pid && mode === 'bypass' ? <Notice as="small" data-testid="bypass-needs-project">{E.bypassNeedsProject}</Notice> : null}
           </Field>
         )}
@@ -146,7 +150,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
           {mode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(pid); setNoticeOff(true); }} /> : null}
         </fieldset>
         <div className="chips" data-testid="sheet-templates" role="group" aria-label={N.templates}>
-          {N.templatesList.map((t) => <Chip key={t.id} variant="value" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</Chip>)}
+          {(pid ? N.templatesList : N.templatesNoProject).map((t) => <Chip key={t.id} variant="value" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</Chip>)}
         </div>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
       </form>

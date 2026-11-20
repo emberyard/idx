@@ -1,8 +1,6 @@
 import { PROJECTS_PAGE } from '#config';
 import { ChevronDown } from 'lucide-react';
 import { useMemo } from 'react';
-import { cn } from '../lib/cn';
-import { useReadingWidth } from '../lib/readingWidth';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { draftMemory } from '../store/restoreMemory';
 import { useActions, useIdx } from '../store/context';
@@ -11,12 +9,11 @@ import { homeTargetProject, projectLabel, stripProjectIds } from '../store/selec
 import { DropdownMenu, Truncate } from '../ui';
 
 /**
- * The new-chat place chip, above the message box. It shows where the first send will go
+ * The new-chat place chip, the first item in the message box's option row. It shows where the first send will go
  * ("In: <project>" or "In: No project") and can switch before anything is created.
  */
 export function InRow() {
   const actions = useActions();
-  const width = useReadingWidth();
   const projects = useIdx((s) => s.projects);
   const here = useIdx((s) => s.windowProjectIds);
   const target = useIdx((s) => homeTargetProject(s));
@@ -35,7 +32,7 @@ export function InRow() {
   const current = target ? projects[target] : undefined;
   const name = current ? projectLabel(current) : PROJECTS_PAGE.noProject;
   return (
-    <div data-testid="in-row" className={cn('mx-auto flex w-full items-center px-gutter pb-2', width)}>
+    <div data-testid="in-row" className="flex min-w-0 shrink items-center">
       <DropdownMenu label={PROJECTS_PAGE.inAria} entries={[
         ...open.map((p) => ({
           kind: 'item' as const, id: p.id, label: projectLabel(p), checked: target === p.id,

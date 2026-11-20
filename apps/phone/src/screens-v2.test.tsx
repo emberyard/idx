@@ -86,12 +86,26 @@ describe('New chat sheet', () => {
     expect(spy.mock.calls.some(([m]) => m === 'session.create')).toBe(false);
   });
 
+  it('a chat with no project suggests starters that are not about code', async () => {
+    useV2.setState({ on: true, checked: true, quickStart: true });
+    seed({ projects: [], profiles: [profile('a')], loadedAt: 1, fromCache: false });
+    withConn(() => ({}), <NewChat projectId="" />);
+    expect(screen.getByTestId('template-plan')).toBeTruthy();
+    expect(screen.queryByTestId('template-fix-failing')).toBeNull();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('template-question'));
+    expect((screen.getByTestId('first-message') as HTMLTextAreaElement).value).toBe(V.newChat.templatesNoProject.find((t) => t.id === 'question')!.text);
+  });
+
   it('an older Mac does not offer a chat with no project', async () => {
     useV2.setState({ on: true, checked: true, quickStart: false });
     seed({ projects: [], profiles: [profile('a')], loadedAt: 1, fromCache: false });
     const { spy } = withConn(() => ({}), <NewChat projectId="" />);
     expect(screen.getByTestId('new-chat-update-mac').textContent).toBe(PHONE_WEB.copy.newChatEmpty.updateMac);
     expect(screen.queryByRole('option', { name: 'No project' })).toBeNull();
+    // A Mac without the update and no projects must still offer a way forward: no empty select, a New project link.
+    expect(screen.queryByTestId('sheet-project')).toBeNull();
+    expect(screen.getByTestId('new-chat-new-project').getAttribute('href')).toBe('#/new-project');
     const user = userEvent.setup();
     await user.type(screen.getByTestId('first-message'), 'hello');
     expect((screen.getByTestId('start-chat') as HTMLButtonElement).disabled).toBe(true);

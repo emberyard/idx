@@ -1,6 +1,6 @@
 import { useWaitingChats } from '../store/useWaiting';
 import { hintSwitch } from '../keys/hints';
-import { GLOSSARY, RENDERER, STATUS_HINTS } from '#config';
+import { CHAT_LIST, GLOSSARY, RENDERER, STATUS_HINTS } from '#config';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -200,7 +200,7 @@ export function ChatsList() {
           {open || waiting > 0 ? null : <RollupDot rollup={rollupFor(byProject, rows.map((r) => r.project.id))} />}
         </>}>
         {rows.length === 0 ? (
-          <p className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-muted-foreground')}>Chats that are not in a project. Start one with New chat.</p>
+          <p className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-muted-foreground')}>{CHAT_LIST.noProjectHelp}</p>
         ) : null}
         {shown.length > 0 ? (
           <ul ref={listRef} aria-label={GLOSSARY.chats} className="flex flex-col gap-px">

@@ -1830,6 +1830,13 @@ export const PHONE_REMOTE = {
         { id: 'explain', label: 'Explain this project', text: 'Explain what this project does, how it is laid out and where to start reading.' },
         { id: 'tests', label: 'Add missing tests', text: 'Find code with no tests and add focused tests for it. Run them.' },
       ] as readonly { id: string; label: string; text: string }[],
+      /** Starters for a chat that is not in a project: nothing about code or checks. */
+      templatesNoProject: [
+        { id: 'plan', label: 'Plan something', text: 'Help me plan something. Ask me what I need, then suggest a simple plan.' },
+        { id: 'error', label: 'Explain an error', text: 'Explain this error in plain words and tell me what to try first:' },
+        { id: 'script', label: 'Draft a script', text: 'Draft a small script for me. Ask me what it should do first.' },
+        { id: 'question', label: 'Ask a question', text: 'I have a question:' },
+      ] as readonly { id: string; label: string; text: string }[],
     },
     result: {
       happened: 'What happened',
@@ -3554,7 +3561,8 @@ export const PROJECTS_PAGE = {
   /** The place chip on a new chat: "In: <name>" or "In: No project". The sidebar group for chats with no folder stays "Chats". */
   inLabel: (name: string): string => `In: ${name}`,
   /** IDX-1178 (polish E1): the one line over a new chat's box; it names the project when the chat has one. */
-  newChatHeading: (project: string | null): string => (project ? `What should we work on in ${project}?` : 'What should we work on today?'),
+  /** The heading never names the project: the place chip in the message box says where the chat goes. */
+  newChatHeading: 'What should we work on?',
   inAria: 'Where the chat goes',
 } as const;
 
@@ -3702,6 +3710,8 @@ export const CLOSE_MANY = {
 } as const;
 
 export const CHAT_LIST = {
+  /** The line under the Chats group when it is empty. */
+  noProjectHelp: 'Chats that are not in a project. Start one with New chat.',
   perProject: 10,
   /** How many more rows one "See more" adds. */
   pageSize: 10,
