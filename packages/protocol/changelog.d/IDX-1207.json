@@ -1,0 +1,5 @@
+{
+  "behind": [
+    "The live checks read their wording from the shared word lists, so a rename no longer turns them red."
+  ]
+}

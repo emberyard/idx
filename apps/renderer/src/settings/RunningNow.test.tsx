@@ -8,7 +8,7 @@ const MB = 1024 * 1024;
 const GB = 1024 * MB;
 
 describe('Settings ▸ Diagnostics ▸ Running now (ticket 157)', () => {
-  it('lists each CLI with chat, agent, memory and idle time; Stop frees one; the idle setting moved to General', async () => {
+  it('lists each agent with chat, agent, memory and idle time; Stop frees one; the idle setting moved to General', async () => {
     let stopped: string | null = null;
     const idle = 45;
     const client = createFakeHost({

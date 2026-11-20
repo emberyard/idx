@@ -1,4 +1,4 @@
-import { GLOSSARY, MODELS, type PermissionModeId, permissionModeInfo, permissionModeDescription } from '#config';
+import { CHAT_PILL, GLOSSARY, MODELS, type PermissionModeId, permissionModeInfo, permissionModeDescription } from '#config';
 import { BYPASS_HELD, type SettableHeld } from '@idx/protocol/config-bypass';
 import type { Message, ModelInfo, Permission, Session } from '../host/rpc';
 import { isUnresolvedModelId, modelLabel } from '../composer/models';
@@ -39,24 +39,31 @@ export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   return out;
 }
 
-/** ticket 382: the one mode badge: its label, whether it is the red one (a mode that runs tools without asking), and its hover text. */
-export interface ModeBadgeInfo { /** The mode id, so the badge draws that mode's own icon and bars (ticket 1171). */ mode: PermissionModeId; label: string; danger: boolean; hint: string }
+/** The one mode badge: its label and its hover text. Ink for every mode, including Bypass. */
+export interface ModeBadgeInfo { /** The mode id, so the badge draws that mode's own icon. */ mode: PermissionModeId; label: string; hint: string }
 
 /**
- * ticket 382 mode badge rule: a badge appears only where the mode CHANGES from its parent. A chat shows one only when it runs in a mode
+ * A badge appears only where the mode changes from its parent. A chat shows one only when it runs in a mode
  * other than the one its project starts new chats in (`inherited`); a project shows one only when it differs from what new chats start
- * in everywhere; "New chat" shows one only when that differs from the app default. So an inherited Bypass is said once, on the project
- * (or on New chat), never repeated on every row (ticket 330: never silent).
- * ticket 1171: the one exception is the mode that never asks (Bypass). It is always badged, red, on its own chat row and project row even when
- * inherited: it must never be missing from the row of the chat that is running in it.
+ * in everywhere. An inherited Bypass is said once, on the project, and again in each chat row's hover text (`modeHoverLabel`).
  */
 export function modeBadge(mode: PermissionModeId | null | undefined, inherited: PermissionModeId, held: readonly SettableHeld[] = BYPASS_HELD.defaultHeld): ModeBadgeInfo | null {
   if (!mode) return null;
   const info = permissionModeInfo(mode);
-  // Ask first is the quiet default. Naming it on every row that is safer than the project mode ate the title. A dangerous mode is never quiet.
-  if (!info.dangerous && (mode === 'ask' || mode === inherited)) return null;
+  // Ask first is the quiet default. Naming it on every row that is safer than the project mode ate the title.
+  if (mode === 'ask' || mode === inherited) return null;
   const description = mode === 'bypass' ? permissionModeDescription('bypass', 'claude', held) : info.description;
-  return { mode, label: GLOSSARY.chip.mode(info.label, mode), danger: info.dangerous, hint: `Permission mode: ${info.label}. ${description}` };
+  return { mode, label: GLOSSARY.chip.mode(info.label, mode), hint: `Permission mode: ${info.label}. ${description}` };
+}
+
+/**
+ * The mode word for a chat row's hover text. A badge is only for a mode that differs from the project; Bypass is still named
+ * when the project itself starts chats in Bypass, so a row is never silent about an unattended chat.
+ */
+export function modeHoverLabel(mode: PermissionModeId | null | undefined, badge: ModeBadgeInfo | null): string {
+  if (badge) return badge.label;
+  if (mode === 'bypass') return permissionModeInfo('bypass').label;
+  return '';
 }
 
 /** Lower-case words without punctuation: "What we have..???" and "what we have" are the same words. */
@@ -90,7 +97,7 @@ export function previewLine(session: Session, messages: readonly Message[] | und
   const ask = permissions?.[0];
   if (ask) return `Needs you: ${ask.title ?? `Allow ${ask.displayName ?? ask.tool}?`}`;
   if (session.status === 'working') return 'Working…';
-  if (session.status === 'error') return session.lastError ? plainLine(session.lastError, max) : 'Stopped with an error';
+  if (session.status === 'error') return session.lastError ? plainLine(session.lastError, max) : CHAT_PILL.label.error;
   if (messages) {
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i]!;

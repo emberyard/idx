@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AGENT_CHOICE_LABEL, PHONE_REMOTE, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
 import { modelQueryRank } from '@idx/protocol/model-search';
 import { BrandIcon } from '../parts/ui';
 import { go, hrefOf, loadSafety, useConn } from '../app';
@@ -7,11 +7,11 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { useListsKnown } from './Home';
 import { upsertSession, usePhone } from '../store';
 import { loadModels, useV2 } from '../v2';
-import { BypassSheet } from '../parts/ui';
+import { BypassOnce, BypassSheet, bypassNoticeDismissed, dismissBypassNotice } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { takeShareDraft } from '../share';
 import { accountFor, agentsOf } from './NewChat';
-import { Button, ButtonLink, Chip, EmptyBlock, EmptyState, Field, Input, Notice, Select, Textarea } from '../kit';
+import { Button, ButtonLink, Chip, EmptyState, Field, Input, Notice, Select, Textarea } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.v2.newChat;
@@ -31,8 +31,11 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const profiles = usePhone((s) => s.profiles);
   const safety = usePhone((s) => s.safety);
   const choices = useMemo(() => projects.filter((p) => !p.archived && !p.quick).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt), [projects]);
-  const [projectId, setProjectId] = useState(initialProject);
-  const project = choices.find((p) => p.id === projectId) ?? (initialProject ? undefined : choices[0]);
+  const quickStart = useV2((s) => s.quickStart);
+  // Unknown still offers no project (the Mac has not answered). A definite no hides it.
+  const allowNone = quickStart !== false;
+  const [projectId, setProjectId] = useState(allowNone ? initialProject : (initialProject || choices[0]?.id || ''));
+  const project = choices.find((p) => p.id === projectId);
   const pid = project?.id ?? '';
   const agents = useMemo(() => agentsOf(profiles), [profiles]);
   const [kind, setKind] = useState<PhoneKind | null>(null);
@@ -44,6 +47,8 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const [mode, setMode] = useState<PhoneMode>(PHONE_REMOTE.defaultMode);
   const touched = useRef(false);
   const [confirming, setConfirming] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'bypass');
+  const [noticeOff, setNoticeOff] = useState(() => bypassNoticeDismissed(pid));
+  useEffect(() => { setNoticeOff(bypassNoticeDismissed(pid)); }, [pid]);
   const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
   const [text, setText] = useState(() => takeShareDraft());
   const [busy, setBusy] = useState(false);
@@ -62,21 +67,28 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   // Switching project can leave Bypass chosen where it was never confirmed: fall back to the project's own default, never carry it over.
   const changeProject = (id: string) => {
     setProjectId(id);
+    if (!id && mode === 'bypass') { touched.current = true; setMode(PHONE_REMOTE.defaultMode); return; }
     if (mode === 'bypass' && !bypassConfirmedFor(safety, id) && !confirmed[id]) { touched.current = false; setMode(phoneStartMode(safety, id, PHONE_REMOTE.modes) as PhoneMode); }
   };
-  const ready = !busy && !!agent && !!pid && text.trim() !== '' && !needsConfirm(mode);
+  const modes = PHONE_REMOTE.modes.filter((m) => pid || m !== 'bypass');
+  const ready = !busy && !!agent && text.trim() !== '' && (pid ? !needsConfirm(mode) : allowNone && mode !== 'bypass');
 
   const start = async () => {
     if (!ready || !agent) return;
     setBusy(true);
     setError(null);
     try {
-      const session = await conn.call('session.create', {
+      const session = pid ? await conn.call('session.create', {
         projectId: pid, kind: agent, permissionMode: mode,
         ...(mode === 'bypass' && confirmed[pid] ? { confirmBypass: true } : {}),
         ...(account ? { profileId: account.id } : {}),
         ...(model ? { model } : {}),
-      });
+      }) : (await conn.call('session.quickStart', {
+        kind: agent, permissionMode: mode,
+        ...(account ? { profileId: account.id } : {}),
+        ...(model ? { model } : {}),
+        firstPrompt: text.trim(),
+      })).session;
       upsertSession(session);
       await conn.call('session.send', { id: session.id, input: { text: text.trim() } });
       go({ name: 'chat', id: session.id }, true);
@@ -90,23 +102,26 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
     <main className="screen screen-form" data-testid="new-chat-sheet">
       <header className="bar bar-sheet">
         <Button variant="quiet" className="bar-text-btn" data-testid="sheet-cancel" onClick={() => (window.history.length > 1 ? window.history.back() : window.location.replace('#/'))}>{N.cancel}</Button>
-        <div className="bar-title bar-title-center"><h1>{N.title}</h1></div>
+        <div className="bar-title bar-title-center"><h1>{N.title}</h1>{pid ? <p className="bar-sub" data-testid="new-chat-sub">{[choices.find((p) => p.id === pid)?.name, agent ? AGENT_CHOICE_LABEL[agent] : null].filter(Boolean).join(' · ')}</p> : null}</div>
         <span />
       </header>
       <form className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
         {/* IDX-922: the message first (ChatGPT's and the iPhone app's order); where and how it runs are chips under it. */}
         <Textarea prompt aria-label={N.prompt} placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} />
         {/* IDX-1185 PH-55: prompt, Project, CLI (hidden when there is one), Model, Mode, then suggestions. */}
-        {choices.length === 0 ? (known ? (
-          <EmptyBlock data-testid="new-chat-no-projects">
-            <p>{E.noProjectsYet}</p>
-            <ButtonLink variant="primary" href={hrefOf({ name: 'new-project' })}>{A.newProject}</ButtonLink>
-          </EmptyBlock>
-        ) : <EmptyState data-testid="new-chat-unknown">{E.unknownYet}</EmptyState>) : (
+        {choices.length === 0 && !known ? <EmptyState data-testid="new-chat-unknown">{E.unknownYet}</EmptyState> : choices.length === 0 && !allowNone ? (
+          <EmptyState>
+            <p data-testid="new-chat-update-mac">{E.updateMac}</p>
+            <ButtonLink variant="primary" data-testid="new-chat-new-project" href={hrefOf({ name: 'new-project' })}>{A.newProject}</ButtonLink>
+          </EmptyState>
+        ) : (
           <Field label={N.project}>
             <Select data-testid="sheet-project" value={pid} onChange={(e) => changeProject(e.target.value)}>
+              {allowNone ? <option value="">{GLOSSARY.noProject}</option> : null}
               {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
+            {choices.length === 0 ? <Notice as="small" data-testid="new-chat-no-projects">{E.noProjectsYet}</Notice> : null}
+            {!pid && mode === 'bypass' ? <Notice as="small" data-testid="bypass-needs-project">{E.bypassNeedsProject}</Notice> : null}
           </Field>
         )}
         {agents.length === 0 ? (known ? <EmptyState>{A.noAgents}</EmptyState> : null) : agents.length === 1 ? null : (
@@ -125,16 +140,17 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         </Field>
         <fieldset className="pick pick-row-chips">
           <legend>{N.mode}</legend>
-          {PHONE_REMOTE.modes.map((m) => (
+          {modes.map((m) => (
             <Chip key={m} variant="filter" big aria-pressed={mode === m} onClick={() => pick(m)} data-testid={`mode-${m}`}>
-              <span className={permissionModeInfo(m).dangerous ? 'word-danger' : undefined}>{permissionModeInfo(m).label}</span>
+              <span>{permissionModeInfo(m).label}</span>
               {mode === m ? <Icon name="check" /> : null}
             </Chip>
           ))}
           <Notice as="small" className="pick-note" data-testid="mode-note">{permissionModeDescription(mode, 'claude', safety.bypassHeld)}</Notice>
+          {mode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(pid); setNoticeOff(true); }} /> : null}
         </fieldset>
         <div className="chips" data-testid="sheet-templates" role="group" aria-label={N.templates}>
-          {N.templatesList.map((t) => <Chip key={t.id} variant="value" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</Chip>)}
+          {(pid ? N.templatesList : N.templatesNoProject).map((t) => <Chip key={t.id} variant="value" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</Chip>)}
         </div>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
       </form>
