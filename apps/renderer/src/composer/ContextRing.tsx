@@ -10,7 +10,7 @@ import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import type { ContextMap } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { cn } from '../lib/cn';
-import { Meter } from '../ui';
+import { Meter, Tooltip } from '../ui';
 import { formatTokens } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useClient, useIdx } from '../store/context';
@@ -62,6 +62,7 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
   const never = cli ? CONTEXT_MAP.cli[cli].level === 'none' : false;
   return (
     <>
+      <Tooltip label={tip}>
       <button
         ref={anchor}
         type="button"
@@ -86,6 +87,7 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
           ) : null}
         </svg>
       </button>
+      </Tooltip>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top" align="start">
         <div data-testid="context-ring-panel" className="flex flex-col gap-2 p-2">
           <p className="text-sm font-medium text-foreground">{title}</p>

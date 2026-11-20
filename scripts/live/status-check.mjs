@@ -126,7 +126,7 @@ try {
   await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-toggle][aria-expanded=false]')?.click()`);
   const opened = await strip();
   // IDX-955: #733 (IDX-884): a dev server row shows a short plain name; the full sentence/command is in the hover.
-  const hoverFull = await M.eval(`[...document.querySelectorAll('[data-testid=background-work] [title]')].some((e) => /npm run dev/.test(e.getAttribute('title') ?? ''))`);
+  const hoverFull = await M.eval(`[...document.querySelectorAll('[data-testid=background-work] [title], [data-testid=background-work] [aria-description]')].some((e) => /npm run dev/.test(e.getAttribute('title') || e.getAttribute('aria-description') || ''))`);
   check('3 opening the summary shows the short job name (Dev server), the command in its hover', /Dev server/.test(opened?.text ?? '') && hoverFull, { opened, hoverFull });
   check('3 the live line does not repeat it', bgSamples.every((x) => x.line === null || x.line.kind !== 'background'), bgSamples.find((x) => x.line?.kind === 'background'));
   await until('background task ended', async () => (await strip()) === null, 20000).catch(() => undefined);
