@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { riskKind, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
@@ -44,6 +45,7 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
   const chatName = row.session.title || GLOSSARY.newChat;
   const headline = identify ? chatName : ask;
   const project = row.project && !row.project.quick ? row.project.name : null;
+  const consequence = failed ? null : p?.risk?.reason && p.risk.reason !== ask ? p.risk.reason : null;
   const summary = failed ? (row.item.summary && row.item.summary !== PHONE_WORDS.state.failed && row.item.summary !== chatName ? row.item.summary : null) : null;
   const options = firstQuestion?.options ?? [];
   const shown = options.slice(0, QUESTION_OPTIONS_SHOWN);
@@ -69,6 +71,7 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
         </div>
         {quiet ? lead : <a className="needs-link" href={hrefOf({ name: 'chat', id: row.session.id })} aria-label={identify ? chatName : `${ask}. ${chatName}`}>{lead}</a>}
         {summary ? <Notice className="needs-consequence" dir="auto">{summary}</Notice> : null}
+        {consequence ? <Notice className="needs-consequence" dir="auto">{consequence}</Notice> : null}
         {!online && !failed ? <Notice>{N.allowOffline}</Notice> : null}
         {shown.length > 0 ? (
           <ul className="needs-options" data-testid="needs-options">
@@ -91,7 +94,7 @@ function SwipeLater({ children, onLater, show, ...rest }: { children: ReactNode;
       {...rest}
       onPointerDown={(e) => { start.current = e.clientX; }}
       onPointerUp={(e) => {
-        if (show && start.current !== null && e.clientX - start.current >= 48) setOpen(true);
+        if (show && start.current !== null && e.clientX - start.current >= 48) flushSync(() => setOpen(true));
         start.current = null;
       }}
       onPointerCancel={() => { start.current = null; }}>

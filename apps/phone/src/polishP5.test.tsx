@@ -72,8 +72,10 @@ describe('Inbox: every waiting request, most urgent first', () => {
     withConn(<Home />);
     const c = screen.getAllByTestId('needs-card').find((x) => x.getAttribute('data-risk') === 'high')!;
     expect(c.textContent).not.toContain('Chat c');
-    expect(c.textContent).toContain('run c');
-    expect(c.textContent).not.toContain('Why c');
+    // A serious card says why in words, above the command (the owner's rule).
+    const text = c.textContent ?? '';
+    expect(text.indexOf('Why c')).toBeGreaterThan(-1);
+    expect(text.indexOf('Why c')).toBeLessThan(text.indexOf('run c'));
   });
   it('one waiting request docks its buttons (solo)', () => {
     setHome({ projects: [project], sessions: [session('a')], attention: [att('a', 1)], profiles: [] }, now);
