@@ -102,7 +102,7 @@ export function ProjectsPage() {
 function ChatsFilter({ shown, archivedCount, choose, children }: { shown: ShownTab; archivedCount: number | null; choose(t: ShownTab): void; children: ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2" data-testid="projects-chats-filter" data-filter={shown}>
-      <Segmented label={PROJECTS_PAGE.chatFilters.label} size="xs" className="self-start" value={shown} onValueChange={(v) => choose(v)}
+      <Segmented label={PROJECTS_PAGE.chatFilters.label} size="xs" className="ml-3 self-start" value={shown} onValueChange={(v) => choose(v)}
         options={[{ value: 'idx', label: PROJECTS_PAGE.chatFilters.inIdx }, { value: 'past', label: PROJECTS_PAGE.chatFilters.saved }, { value: 'archived', label: PROJECTS_PAGE.chatFilters.archived(archivedCount) }]} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
     </div>

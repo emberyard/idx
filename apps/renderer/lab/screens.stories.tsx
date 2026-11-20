@@ -32,3 +32,5 @@ export const QuestionChoices: Story = scene('question');
 export const McpFields: Story = scene('mcp');
 export const InboxLanding: Story = scene('inbox');
 export const AllChats: Story = scene('all-chats');
+export const AllChatsSaved: Story = scene('all-chats-saved');
+export const SidebarHidden: Story = scene('sidebar-hidden');

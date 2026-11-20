@@ -39,10 +39,13 @@ export type LabScene =
   | 'question'
   | 'mcp'
   | 'inbox'
-  | 'all-chats';
+  | 'all-chats'
+  | 'all-chats-saved'
+  | 'sidebar-hidden';
 
 const RISK = {
   'approval-safe': { level: 'safe' as const, reason: 'Reads a file' },
+  'sidebar-hidden': { level: 'safe' as const, reason: 'Reads a file' },
   'approval-caution': { level: 'caution' as const, reason: 'Installs packages' },
   'approval-serious': { level: 'serious' as const, reason: 'Deletes the build folder' },
   'hold-long': { level: 'serious' as const, reason: 'Deletes the build folder' },
@@ -163,7 +166,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     'window.list': () => [{
       id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
       projectIds: sidebar ? ['p1', 'p2'] : ['p1'], activeProjectId: 'p1',
-      layout: { sidebarOpen: true, activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: 's1' }, rightPanel: 'closed', windowRole: 'detached', ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } : {}) },
+      layout: { sidebarOpen: scene !== 'sidebar-hidden', activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: 's1' }, rightPanel: 'closed', windowRole: 'detached', ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } : {}) },
     } as never],
     'session.list': () => sessions,
     'session.messages': () => ({ messages, pendingPermissions: permission ? [permission] : [] }),
@@ -189,10 +192,10 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     messagesLoad: { s1: { status: 'ready', error: null } },
     permissions: permission ? { s1: [permission] } : {},
     attention: sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [],
-    sidebarOpen: true,
-    view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' ? 'projects' : scene === 'quiet' || scene === 'inbox' ? 'home' : 'chat',
+    sidebarOpen: scene !== 'sidebar-hidden',
+    view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
-    projectsTab: scene === 'all-chats' ? 'past' as const : 'projects' as const,
+    projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
     rightPanel: scene === 'turn-empty' ? { open: true, tab: 'diff' as const } : { open: false, tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
@@ -211,10 +214,10 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
       boot.store.setState({
-        view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' ? 'projects' : scene === 'quiet' || scene === 'inbox' ? 'home' : 'chat',
+        view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox' ? 'home' : 'chat',
         settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
-        activeProjectId: scene === 'inbox' || scene === 'all-chats' ? null : 'p1',
-        projectsTab: scene === 'all-chats' ? 'past' as const : 'projects' as const,
+        activeProjectId: scene === 'inbox' || scene === 'all-chats' || scene === 'all-chats-saved' ? null : 'p1',
+        projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
         rightPanel: scene === 'turn-empty' ? { open: true, tab: 'diff' as const } : boot.store.getState().rightPanel,
         ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
       });
