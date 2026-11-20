@@ -1,0 +1,11 @@
+{
+  "headline": "The sidebar and the side panel edges are easier to grab and no longer jump while you drag them.",
+  "fixed": [
+    "Dragging the sidebar on a small window no longer snaps back for a moment as it passes its usual width.",
+    "Details with nothing open now shows a centred note with room around it instead of text pressed against the edge."
+  ],
+  "behind": [
+    "The edge between the sidebar or side panel and the chat lights up wider when you point at it or drag it; double-click puts the sidebar back to its usual width for the window, and the arrow keys move a focused edge.",
+    "Sections in the sidebar sit 8 px apart instead of 12."
+  ]
+}
