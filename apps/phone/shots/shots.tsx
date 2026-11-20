@@ -143,7 +143,37 @@ if (S === 'serious') {
   sessions = [sess('s2', { title: 'Tidy the branch', lastEventAt: now - 120_000 })];
 }
 
+// IDX-1247: voice-note states (?s=voice | voice-working | voice-error). Microphone input cannot be simulated in a browser test, so the
+// recorder and its level are fakes here; a real iPhone/Safari recording is not covered by these pictures.
+const VOICE = S.startsWith('voice');
+if (VOICE) {
+  let t = 0;
+  class FakeRecorder {
+    static isTypeSupported = (x: string) => x === 'audio/mp4';
+    mimeType = 'audio/mp4';
+    ondataavailable: ((e: { data: Blob }) => void) | null = null;
+    onstop: (() => void) | null = null;
+    start() { /* fake */ }
+    stop() { this.ondataavailable?.({ data: new Blob([new Uint8Array(20_000)], { type: 'audio/mp4' }) }); this.onstop?.(); }
+  }
+  (window as unknown as { MediaRecorder: unknown }).MediaRecorder = FakeRecorder;
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop() { /* fake */ } }] }) } });
+  class FakeAudio {
+    createAnalyser() { return { fftSize: 512, getByteTimeDomainData(b: Uint8Array) { t += 1; const amp = 18 + 40 * Math.abs(Math.sin(t / 3)) * (0.5 + 0.5 * Math.sin(t / 11)); for (let i = 0; i < b.length; i += 1) b[i] = 128 + Math.round(amp * Math.sin(i / 3)); } }; }
+    createMediaStreamSource() { return { connect() { /* fake */ } }; }
+    close() { return Promise.resolve(); }
+  }
+  (window as unknown as { AudioContext: unknown }).AudioContext = FakeAudio;
+}
+
 async function call(m: string, p: Record<string, unknown>): Promise<unknown> {
+  if (VOICE && m === 'host.hello') return { hostVersion: '0.1.89', protocol: { current: 1, min: 1 }, features: ['voice.notes'], methods: ['voice.status', 'voice.transcribe'], events: [], deprecated: [] };
+  if (VOICE && m === 'voice.status') return { ready: true, engine: 'assemblyai', reason: null, maxSeconds: 300, maxBytes: 10485760, chunkBytes: 524288 };
+  if (VOICE && m === 'voice.transcribe') {
+    if (S === 'voice-working') return new Promise(() => undefined);
+    if (S === 'voice-error') throw new Error('offline');
+    return { text: 'Run the tests again, then fix the login page so the error shows under the field.', engine: 'assemblyai' };
+  }
   if (S === 'resultfail' && (m === 'session.answerPermission' || m === 'session.result')) throw new Error('connection reset');
   if (SHIP && m === 'session.result') return shipResult;
   if (SHIP && m === 'session.results') return SHIP === 'done' ? [shipResult] : [];

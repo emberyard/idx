@@ -13,6 +13,7 @@ import {
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
+import { voiceMethods } from './voice.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
@@ -1190,6 +1191,8 @@ export const methods = {
   ...yantraImportMethods,
   /** IDX-169/170: trust levels' folder trust, Always-allow rules, macOS permission guide. */
   ...trustMethods,
+  /** IDX-1247: voice notes from the phone (`voice.status` and `voice.transcribe` are phone methods; config is Mac only). */
+  ...voiceMethods,
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

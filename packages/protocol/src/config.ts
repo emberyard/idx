@@ -1479,6 +1479,9 @@ export const PHONE_REMOTE = {
     'project.cards', 'session.search', 'search.status',
     // IDX-1166: read-only PR and review state, and the one write the phone gets: sending the failing checks to the agent (a message; the same 3rd-send confirm and ship hold). Commit, push, revert and accept stay on the Mac.
     'pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure',
+    // IDX-1247: voice notes. Is the Mac ready, and one piece of a recorded note (the reply to the last piece is the text). The audio
+    // stays in memory, is deleted after, and the Mac's engine key never reaches the phone. voice.config / voice.save stay on the Mac.
+    'voice.status', 'voice.transcribe',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe'] as const,
@@ -2191,7 +2194,7 @@ export const STOPPED_ASK = {
  */
 /** ticket 1160: the one slim header row (44 px). Names for the pages that have no chat, and the words of the menu that took over the bar's extra buttons. */
 export const TOP_BAR = {
-  viewTitle: { settings: 'Settings', home: 'Inbox', projects: 'Projects', cockpit: 'Inbox', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
+  viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
     search: 'Search\u2026',
@@ -2287,7 +2290,18 @@ export const ACTION_COPY = {
  */
 export const PANEL_MENU = {
   label: 'Panel menu',
-  popOutWhat: { files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window' },
+  popOutWhat: { files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
+  /**
+   * IDX-1247 (owner issue 3): the panel's tabs are words, never a row of bare icons. Changes first (what the agent did), then the project's
+   * Files, the Browser (web pages only), Reports (the HTML reports the agent wrote, apart from the browser), the Terminal, and Opened (what you
+   * opened from a chip in the chat; the tab shows only while something is open). Tabs that do not fit go under More.
+   */
+  tabLabel: { diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened' },
+  tabOrder: ['diff', 'files', 'browser', 'reports', 'terminal', 'details'] as const,
+  /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
+  tabsFirst: ['diff', 'files', 'browser'] as const,
+  moreTabs: 'More',
+  moreTabsLabel: 'More panel tabs',
   maximize: 'Maximize panel',
   restore: 'Restore panel',
   close: 'Close panel',
@@ -2711,12 +2725,13 @@ export const LAYOUT = {
    */
   topBarCompactMaxWidth: 720,
   /**
-   * IDX-18: a right-panel header narrower than this stops showing every tab's label; IDX-218: first only the selected tab
-   * keeps its label, and under `panelActiveLabelMinWidth` all tabs are icon-only (name on hover and to screen readers).
-   * IDX-794: every tab keeps its short label from 360px. Narrower than that, only the selected tab keeps its label, then icons only.
+   * IDX-1247: the right panel's tabs are words only. A header at least this wide shows the five usual tabs (Changes, Files, Browser, Reports,
+   * Terminal) beside its three buttons; each further tab (Opened) needs `panelTabExtraPx` more. Narrower, Changes, Files, Browser and the tab
+   * in front stay and the rest go under More; under `panelActiveLabelMinWidth` only the tab in front stays. Never icon-only.
    */
-  panelTabLabelsMinWidth: 600,
-  panelActiveLabelMinWidth: 400,
+  panelTabLabelsMinWidth: 460,
+  panelTabExtraPx: 72,
+  panelActiveLabelMinWidth: 320,
   /**
    * IDX-218: the chat header drops the "Continue on phone" label as it narrows, so the title and the chat menu never get
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
@@ -2742,7 +2757,17 @@ export const LAYOUT = {
   settingsColumnWidth: 720,
   /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen); IDX-1183 r2: Activity is one 960 column of full-width cards. */
   activityColumnWidth: 960,
-  projectsColumnWidth: 1280,
+  /**
+   * Inbox, Activity and Projects share one centred column. The width follows the MAIN AREA (the space beside the sidebar), never the window,
+   * and steps up as that area grows: base, wide, 4K, ultra. The "At" values are main-area CSS px; the widths only ever grow.
+   */
+  pageColumnBase: 960,
+  pageColumnWideAt: 1500,
+  pageColumnWide: 1120,
+  pageColumnFourKAt: 2100,
+  pageColumnFourK: 1360,
+  pageColumnUltraAt: 2900,
+  pageColumnUltra: 1600,
   settingsTopNavBelow: 1100,
   /**
    * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
@@ -5308,13 +5333,13 @@ export const OPEN_PLACE = {
   copy: {
     section: 'Where things open',
     fileLabel: 'Files open in',
-    fileHelp: 'A click on a file opens it in this tab of the right panel, every time. Web pages always open in Browser and changes in Diff.',
-    tab: { details: 'Details', files: 'Files' } as Readonly<Record<string, string>>,
+    fileHelp: 'A click on a file opens it in this tab of the right panel, every time. Web pages always open in Browser and changes in Changes.',
+    tab: { details: 'Opened', files: 'Files' } as Readonly<Record<string, string>>,
     noChat: 'With no chat open, a file is shown in the Files tab.',
   },
 } as const;
 export type OpenKind = (typeof OPEN_PLACE.kinds)[number];
-export type OpenTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details';
+export type OpenTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports';
 
 
 /**
@@ -7743,9 +7768,9 @@ export const SHORTCUTS = [
   // Ticket 530: one shortcut per right-panel tab, listed under View ▸ Right Panel. ⌃⌘1…5 are free in the app (⌘1…9 switch projects).
   { id: 'panel.files', keys: ['ctrl+mod+1'], label: 'Show Files', scope: 'app', menu: 'view', menuLabel: 'Files', command: 'panel-files' },
   { id: 'panel.browser', keys: ['ctrl+mod+2'], label: 'Show Browser', scope: 'app', menu: 'view', menuLabel: 'Browser', command: 'panel-browser' },
-  { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Diff', scope: 'app', menu: 'view', menuLabel: 'Diff', command: 'panel-diff' },
+  { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes', scope: 'app', menu: 'view', menuLabel: 'Changes', command: 'panel-diff' },
   { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal', scope: 'app', menu: 'view', menuLabel: 'Terminal', command: 'panel-terminal' },
-  { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-details' },
+  { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened', scope: 'app', menu: 'view', menuLabel: 'Opened', command: 'panel-details' },
   // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc stays with the shell; ⌃` again (hide) or ⌘L (composer.focus) returns to the composer.
   { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
   // IDX-1183 R3-07: the chat-column terminal has one way back at the top of that view. ⌘⇧. was free.
@@ -12087,9 +12112,10 @@ export const DETAILS = {
     agentName: 'Agent',
     workerRunningBackground: 'Running in the background',
     workerFailed: (n: number): string => `${n} failed`,
-    tab: 'Details',
-    empty: 'Nothing open',
-    emptyHint: 'Open a file, output, change, plan or sub-agent from its chip in the chat. Nothing here opens by itself.',
+    /** IDX-1247: the tab holds what you opened from the chat (a file, an output, a change, a plan, a sub-agent), so it says so. */
+    tab: 'Opened',
+    empty: 'Nothing opened yet',
+    emptyHint: 'Click a file, output, change, plan or sub-agent in the chat to read it here. Nothing opens by itself.',
     gone: 'This item is no longer available',
     goneHint: 'It is not in the part of this chat that is loaded. Scroll up in the chat to load earlier messages.',
     open: 'Open',
@@ -12099,7 +12125,7 @@ export const DETAILS = {
     previewMarker: 'Preview',
     previewHint: 'Preview: the next item you open replaces this tab. Double-click to keep it open.',
     closeItem: 'Close item',
-    closePanel: 'Close Details',
+    closePanel: 'Close Opened',
     /** The panel header over an item: its place among the chat's items of that kind (the item's own name is in the view below). */
     itemTitle: (kind: string, index: number, total: number): string => { const k = ({ agent: 'Sub-agent', output: 'Output', diff: 'Change', plan: 'Plan', todos: 'To-do', file: 'File' } as Record<string, string>)[kind] ?? 'Item'; return total > 1 && index >= 0 ? `${k} ${index + 1} of ${total}` : k; },
     previousOf: (kind: string): string => `Previous ${({ agent: 'sub-agent', output: 'output', diff: 'change', plan: 'plan', todos: 'item', file: 'file' } as Record<string, string>)[kind] ?? 'item'}`,
@@ -12190,6 +12216,15 @@ export const DETAILS = {
       htmlNote: 'Scripts are off in this preview. Use Open in Browser tab to see the page run.',
       imageAlt: (name: string) => `Preview of ${name}`,
       fit: 'Fit', zoomIn: 'Zoom in', zoomOut: 'Zoom out', actual: 'Actual size',
+      /** ticket 1247: a click on the picture switches between Fit and its actual size. */
+      clickToZoom: 'Click to see it at actual size', clickToFit: 'Click to fit it in the panel',
+      /** ticket 1247: a file the panel cannot show (a PDF, an archive, a design file, a video format the app cannot play): what it is, and ways to open it. Nothing opens by itself. */
+      noPreviewTitle: 'No preview for this file',
+      noPreviewWhy: (kind: string) => `${kind} files are not shown inside the app. Open it in the app your Mac uses for it.`,
+      cannotPlay: 'This file did not play here. Open it in the app your Mac uses for it.',
+      openWithDefault: 'Open in default app',
+      /** The facts line of a file that is not text and has no preview of its own. */
+      fileKind: 'File',
       previewTitle: (name: string) => `Preview ${name}`,
     },
   },
@@ -13601,7 +13636,9 @@ export const BROWSER_REPORTS = {
     search: 'Search reports',
     noMatch: 'No report matches',
     emptyTitle: 'No reports yet',
-    emptyBody: 'HTML files you open in this project are listed here by title, newest first.',
+    emptyBody: 'Reports are HTML pages an agent writes in this project. Open one from the chat and it is kept here, newest first.',
+    /** IDX-1247: the Reports tab with reports listed but none open. */
+    pickOne: 'Pick a report to read it here.',
     projectRoot: 'Project folder',
     changed: 'Changed on disk',
     reload: 'Reload',
@@ -14003,6 +14040,14 @@ export const LABS = {
       what: 'Opens a chat page in a browser on this Mac\'s phone address. You can read chats, send a message and answer a request. Pair the browser the same way as the phone. The page never receives the app\'s own connection secret.',
       writes: 'Sends a message and answers a request only after you do it on that page. Does not start a new chat, change settings, or open files.',
       since: '0.1.78', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-1247 (VOICE_NOTES in config-voice.ts): starts whisper.cpp on this Mac or talks to AssemblyAI, so it is a Labs switch. It ships On
+      // (the labs test's rule): nothing runs until the person records a note on a paired phone, and AssemblyAI only after they save a key.
+      id: 'phone.voice-notes', name: 'Voice notes from the phone',
+      what: 'Record a voice note on the phone and get it back as text in the message box. The iPhone app uses its own speech when it can; otherwise this Mac writes it down with AssemblyAI (your key) or whisper.cpp.',
+      writes: 'Keeps the audio in memory and in one temporary file while it is turned into text, then deletes both. Sends the audio to AssemblyAI only when a key is saved in Settings ▸ Phone, and deletes the transcript there after. Nothing is stored.',
+      since: '0.1.89', ships: 'on', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
   states: LAB_STATES,

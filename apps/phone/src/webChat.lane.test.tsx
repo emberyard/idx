@@ -38,7 +38,8 @@ describe('IDX-1185 web chat lane', () => {
     usePhone.setState({ sessions: { s1: session({ status: 'working' }) } });
     rerender(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
     const stop = screen.getByTestId('stop');
-    // IDX-1256: Stop is the round button in Send's place, a square glyph with its name for screen readers.
+    // Stop is never an unlabelled square: the word sits beside the glyph, in Send's place at the right of the bar.
+    expect(stop).toHaveTextContent('Stop');
     expect(stop.querySelector('.stop-glyph')).not.toBeNull();
     expect(stop).toHaveAccessibleName('Stop');
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'styles.css'), 'utf8');
