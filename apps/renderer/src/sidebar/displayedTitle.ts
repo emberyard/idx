@@ -1,3 +1,4 @@
+import { DEFAULT_SESSION_TITLE } from '#config';
 import type { Message, Session } from '../host/rpc';
 import { sessionLabel } from '../store/selectors';
 import { aboutLine, aboutPlacement, withLabelTicket } from './aboutLine';
@@ -14,22 +15,21 @@ export function displayedChatTitle(
   messages: readonly Message[] | undefined,
   opts: { about: boolean; wide: boolean; chars: number },
 ): string {
-  const named = rowTitleFor(session, sessionLabel(session), messages);
+  const stored = sessionLabel(session);
+  const named = rowTitleFor(session, stored, messages);
   const about = opts.about && opts.wide ? aboutLine(session, messages, opts.chars) : '';
   return about && aboutPlacement(session) === 'title' ? withLabelTicket(session, about) : named;
 }
 
 /**
- * The header name. Always the chat's own name, at every window width.
- * The about-line settings (what was asked, and how many characters) apply in the sidebar only.
+ * The header shows the chat's name only, at every window width: never the first-ask-to-latest-ask line the wide
+ * sidebar row uses. A placeholder name stays the placeholder; the first message stays in the hover.
  */
 export function headerChatTitle(
   session: Pick<Session, 'title' | 'titleSource' | 'smart' | 'preview' | 'titleFull' | 'pinned' | 'labels'>,
   messages: readonly Message[] | undefined,
 ): string {
-  return rowTitleFor(session, sessionLabel(session), messages);
-}
-
-export function useDisplayedChatTitle(session: Pick<Session, 'title' | 'titleSource' | 'smart' | 'preview' | 'titleFull' | 'pinned' | 'labels'>, messages: readonly Message[] | undefined): string {
-  return headerChatTitle(session, messages);
+  const stored = sessionLabel(session);
+  if (stored === DEFAULT_SESSION_TITLE) return stored;
+  return displayedChatTitle(session, messages, { about: false, wide: false, chars: 0 });
 }

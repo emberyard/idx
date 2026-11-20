@@ -46,13 +46,13 @@ describe('IDX-916 / IDX-933 Bypass notifier', () => {
     n.add(ran('c', 's2', 'rm -rf ~/x', 'delete-outside'));
     expect(phone).toEqual([]);
     await advance(N.batchMs);
-    expect(phone).toEqual([['s1', 'Ran in Bypass: Publish or deploy, Admin rights and system settings'], ['s2', 'Ran in Bypass: Delete outside the project']]);
+    expect(phone).toEqual([['s1', 'Ran in Run without asking: Publish or deploy, Admin rights and system settings'], ['s2', 'Ran in Run without asking: Delete outside the project']]);
     expect(mails).toHaveLength(2);
     const [alert, activity] = [mails[0]!.mail, mails[1]!.mail];
     expect(mails[0]!.key).toBe('re_test');
     expect(alert).toMatchObject({ to: ['me@example.com'], from: 'IDX Alerts <onboarding@resend.dev>', subject: '2 risky actions ran in Proj', headers: { 'X-IDX-Email': 'alert', 'X-IDX-Tier': 'urgent' } });
     for (const s of ['npm publish', 'rm -rf ~/x', 'Chat s1', 'Chat s2', 'Cannot be undone', 'https://mac.tail.ts.net/#/c/s1']) expect(alert.text).toContain(s);
-    expect(activity).toMatchObject({ from: 'IDX Activity <onboarding@resend.dev>', subject: 'Bypass ran 1 risky command in Proj' });
+    expect(activity).toMatchObject({ from: 'IDX Activity <onboarding@resend.dev>', subject: 'Run without asking ran 1 risky command in Proj' });
     expect(activity.text).toContain('launchctl unload /Library/LaunchDaemons/x.plist');
     expect(n.entries().map((e) => [e.id, e.told])).toEqual([['c', ['phone', 'email']], ['b', ['phone', 'email']], ['a', ['phone', 'email']]]);
   });

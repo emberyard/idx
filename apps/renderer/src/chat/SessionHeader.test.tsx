@@ -1,7 +1,8 @@
 import { ATTENTION_STATE, CHAT_TERMINAL } from '#config';
 import { contrast, effect, lookPalette, paint } from '@idx/tokens';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mockMatchMedia } from '../test/media';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -387,7 +388,7 @@ describe('ticket 925: an errored chat names its state in the header', () => {
     // IDX-1158: the status pill says it (the bare tag word is gone).
     const pill = within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('chat-status-pill');
     expect(pill).toHaveAttribute('data-state', 'error');
-    expect(pill).toHaveTextContent('Failed'); // ticket 1172: the pill says Failed, like the sidebar row
+    expect(pill).toHaveTextContent('Failed');
     expect(screen.queryByRole('img', { name: 'Needs you' })).toBeNull();
   });
   it('a calm finished chat still has no tag', () => {
@@ -448,5 +449,20 @@ describe('IDX-1183: the header says little after the title, and rename gives foc
     const header = screen.getByRole('banner', { name: 'Chat' });
     expect(within(header).getAllByTestId('chat-status-pill')).toHaveLength(1);
     expect(header.querySelectorAll('[data-cli-mark], [data-testid="chat-status-pill"], [data-turn-tag]').length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('the header names the chat at every width', () => {
+  const original = window.matchMedia;
+  afterEach(() => { window.matchMedia = original; });
+  it('at a wide window an auto-named chat with two asks still reads its name, never first ask to latest ask', () => {
+    mockMatchMedia((q) => q.includes('min-width'));
+    const auto = makeSession({ id: 's1', projectId: 'p1', title: 'Fix the login redirect', titleSource: 'auto-local' });
+    const messages = { s1: [
+      makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Fix the login redirect')] }),
+      makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('Now also add tests for the logout path please')] }),
+    ] };
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: auto }, messages } });
+    expect(screen.getByRole('button', { name: /^Rename chat: Fix the login redirect$/ })).toBeInTheDocument();
   });
 });
