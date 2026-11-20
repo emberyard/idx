@@ -47,7 +47,7 @@ import { useTurn } from '../store/useTurn';
 import { setSmartTag, useSmartTag } from './smartTag';
 import { useChatAttention } from '../store/attention';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { aboutLine, aboutPlacement, labelsMeta } from './aboutLine';
+import { aboutLine, labelsMeta, withoutInnerCutMark } from './aboutLine';
 import { useSimpler } from '../store/labs';
 import { ROW_NESTED, ROW_NESTED_PAD } from './geometry';
 import { useWaitingIds } from './waitingOnce';
@@ -112,7 +112,6 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 617: row details (Settings ▸ General ▸ Sidebar).
   const showModel = usePrefs((p) => p.showRowModel !== false);
   const cliName = useIdx((s) => { const a = agentOfSession(session, s.profiles); return a ? cliMarkLabel(a, session, s.profiles, s.models) : ''; });
-  const placement = aboutPlacement(session);
   const models = useIdx((s) => s.models);
   const profileModel = useIdx((s) => s.profiles.find((p) => p.id === session.profileId)?.model ?? null);
   const projectModel = usePreferredModel(session.projectId);
@@ -183,12 +182,12 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
     );
   }
   const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }));
-  // ticket 599: an auto title gives line 1 to the about line; a name you gave, a CLI title and a pinned chat keep it (the line goes beneath).
+  // The title is the stored name; the about line always goes beneath it.
   const fullName = sessionLabel(session);
-  const title = displayedChatTitle(session, messagesHere, { about: aboutOn && !slim, wide, chars: aboutChars });
+  const title = displayedChatTitle(session, messagesHere);
   // ticket 382 one repeated-preview rule: the meta line never repeats the title.
   const said = preview ? distinctPreview(title, preview) : '';
-  const beneath = about && (simpler || placement === 'beneath') ? distinctPreview(title, about) : '';
+  const beneath = about ? distinctPreview(title, about) : '';
   // ticket 702: the "did" line and a ticket line 1 does not name (rules only, read by the host; off with the about line).
   const labelsText = aboutOn && wide && !slim ? labelsMeta(session, title) : '';
   const meta = [modelBit && !detail.some((d) => d.text === modelBit) ? modelBit : '', ...detail.map((d) => d.text), beneath, labelsText, said].filter(Boolean);
@@ -214,7 +213,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
                     extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
         }
         className={cn('group w-full', DROP_LINE)}
-        title={title} titleFull={about && placement === 'title' ? undefined : session.titleFull}
+        title={withoutInnerCutMark(title)} titleFull={session.titleFull}
         leading={
           <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} hollow={!stopped && !interrupted && glyph.hollow === true} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
         }

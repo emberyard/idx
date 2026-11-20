@@ -465,7 +465,7 @@ exports[`toCss > is stable 1`] = `
   --idx-zoom: 1;
   --idx-floor: calc(12px / var(--idx-zoom));
   --idx-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --idx-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --idx-font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Roboto Mono", "Droid Sans Mono", monospace;
   --idx-text-caption: max(12px, var(--idx-floor));
   --idx-leading-caption: 16px;
   --idx-text-meta: max(13px, var(--idx-floor));
@@ -643,12 +643,15 @@ exports[`toCss > is stable 1`] = `
   --idx-size-meter-reset: 120px;
   --idx-size-picker-label-min: 48px;
   --idx-size-resize-handle: 6px;
+  --idx-motion-instant: 0ms;
+  --idx-motion-quick: 120ms;
   --idx-motion-fast: 120ms;
-  --idx-motion-base: 180ms;
-  --idx-motion-slow: 240ms;
+  --idx-motion-base: 160ms;
+  --idx-motion-list: 180ms;
+  --idx-motion-slow: 220ms;
   --idx-motion-exit: 120ms;
-  --idx-motion-stream-fade: 240ms;
-  --idx-motion-panel: 240ms;
+  --idx-motion-stream-fade: 180ms;
+  --idx-motion-panel: 220ms;
   --idx-motion-attention: 1200ms;
   --idx-motion-enter-delay: 60ms;
   --idx-motion-popup-scale: 0.98;
@@ -1306,7 +1309,7 @@ exports[`toCss > is stable 1`] = `
 }
 :root[data-look="v2"] {
   --idx-font-sans: "Inter Bundled", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --idx-font-mono: "JetBrains Mono Bundled", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --idx-font-mono: "JetBrains Mono Bundled", ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Roboto Mono", "Droid Sans Mono", monospace;
   --idx-size-sidebar: 248px;
 }
 @theme inline {
@@ -1590,9 +1593,11 @@ exports[`toCss > is stable 1`] = `
   --shadow-menu: var(--idx-shadow-menu);
   --shadow-dialog: var(--idx-shadow-dialog);
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-drawer: cubic-bezier(0.2, 0.8, 0.2, 1);
   --breakpoint-wide: 900px;
 }
 "

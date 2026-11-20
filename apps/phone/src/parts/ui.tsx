@@ -19,13 +19,13 @@ export { Loader };
 
 const A = PHONE_REMOTE.app;
 
-export function Header({ title, subtitle, back, action }: { title: string; subtitle?: string | undefined; back?: boolean; action?: ReactNode }) {
+export function Header({ title, subtitle, back, action }: { title: string; subtitle?: ReactNode; back?: boolean; action?: ReactNode }) {
   return (
     <header className="bar">
       {back ? <IconButton variant="ghost" className="bar-back" aria-label={A.back} onClick={() => window.history.length > 1 ? window.history.back() : window.location.replace('#/')}><Icon name="back" /></IconButton> : null}
       <div className="bar-title">
         <h1 dir="auto">{title}</h1>
-        {subtitle ? <p>{subtitle}</p> : null}
+        {subtitle ? <p className="bar-sub">{subtitle}</p> : null}
       </div>
       {action ?? <span className="bar-spacer" />}
     </header>
@@ -128,7 +128,7 @@ export const ago = relTime;
 /** A titled group of rows. `tone` colours the count: amber only for Needs you (tinted, readable), grey otherwise. */
 export function Section({ title, count, children, action, tone = 'quiet' }: { title: string; count?: number; children: ReactNode; action?: ReactNode; tone?: 'needs' | 'quiet' }) {
   return (
-    <section className="section">
+    <section className="section" data-tone={tone}>
       <div className="section-head">
         <h2>{title}{count ? <span className={`count count-${tone}`}>{count}</span> : null}</h2>
         {action}

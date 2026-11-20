@@ -266,7 +266,8 @@ export const windowBackground: { dark: string; light: string } = {
 
 export const font = {
   sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
-  mono: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+  /** Named faces first. The generic family is last so a phone without those faces still draws code in a mono face. */
+  mono: 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Roboto Mono", "Droid Sans Mono", monospace',
 } as const;
 
 /**
@@ -560,19 +561,25 @@ export const layout = { floatOffset: 6, viewportMargin: 8, floatTopInset: Number
  * transform animate (never width/height/top/flex: the layout snaps once, the content eases in).
  *
  * Durations, by what moves:
+ * - `instant` 0ms: a cut. Reduced motion uses it where a transform must not travel. A fade never uses it (a 0ms fade pops).
+ * - `quick` 120ms: the 100–150 slot. The same length as `fast`. Hover, press fill, tab content, the streaming caret.
  * - `fast` 120ms: state changes in place. Hover/press colour, row reveal, tooltips, chevrons, every exit.
- * - `base` 180ms: small floating layers entering. Menus, popovers, ⌘K, dialogs, toasts, the update pill.
- * - `slow` 240ms: big surfaces entering. Right panel, terminal drawer, sidebar, pop-out placeholders, a new message.
+ * - `base` 160ms: small floating layers entering. Menus, popovers, ⌘K, dialogs, toasts, the update pill (fade + scale from 0.98).
+ * - `list` 180ms: a list changes. A row or message arrives, rows reorder, streamed text fades in.
+ * - `slow` 220ms: big surfaces entering. Right panel, terminal drawer, sidebar fold, pop-out placeholders.
+ * The scale is design direction v3 §1.9 (120 hover/press, 160 menus, 180 lists, 220 panels, one ease-out curve).
  * - `exit` 120ms: anything leaving is quicker than it came (the eye already knows what it was).
  * - `enter-delay` 60ms: a control that arrives beside a moving surface waits this long, so the surface leaves first.
- * - `attention` 1200ms: a one-shot "look here" (a waiting chat's edge flash, a found setting's tint). Nothing else is that slow except the loops.
+ * - `attention` 1200ms: a one-shot "look here" (a waiting chat's edge flash, a found setting's tint). The hold-to-allow
+ *   fill uses this same length (`SERIOUS_APPROVAL.holdMs`). Nothing else is that slow except the loops.
  * Desktop has no press scale: a pressed control is a fill step (`overlay-pressed`), never a size or opacity change (IDX-1181).
- * Curves (see `ease`): `out` for things arriving, `in` for leaving, `standard` for in-place state, `drawer` for
- * surfaces sliding from an edge. Distances: `rise` is how far a message/toast travels, `shift` a panel or drawer.
+ * Curves (see `ease`): `enter` (and `out`) for things arriving, `exit` (and `in`) for leaving, `standard` for in-place
+ * state, `drawer` for surfaces sliding from an edge. Distances: `rise` is how far a message/toast travels, `shift` a panel or drawer.
  * `stream-fade` is opacity only (a streaming reply's new block), so streamed text never moves.
  */
 export const motion = {
-  fast: '120ms', base: '180ms', slow: '240ms', exit: '120ms', 'stream-fade': '240ms', panel: '240ms', attention: '1200ms', 'enter-delay': '60ms',
+  instant: '0ms', quick: '120ms',
+  fast: '120ms', base: '160ms', list: '180ms', slow: '220ms', exit: '120ms', 'stream-fade': '180ms', panel: '220ms', attention: '1200ms', 'enter-delay': '60ms',
   'popup-scale': '0.98', rise: '4px', shift: '12px',
   'pulse-period': '2000ms', 'skeleton-period': '2400ms',
   // IDX-651: the one loader (ui/Loader.tsx). `loader-period` is one smooth, linear turn; `loader-breathe` is the slow opacity breath a still
@@ -582,11 +589,18 @@ export const motion = {
 } as const;
 
 /** Every curve's y control points sit in 0..1: no spring, no overshoot (tested). */
+const arrive = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+const leave = 'cubic-bezier(0.4, 0, 1, 1)';
 export const ease = {
   standard: 'cubic-bezier(0.4, 0, 0.2, 1)',
-  out: 'cubic-bezier(0.16, 1, 0.3, 1)',
-  in: 'cubic-bezier(0.4, 0, 1, 1)',
-  drawer: 'cubic-bezier(0.32, 0.72, 0, 1)',
+  /** Arriving. `enter` is the same curve; kept so `--ease-out` stays valid. */
+  out: arrive,
+  /** Leaving. `exit` is the same curve; kept so `--ease-in` stays valid. */
+  in: leave,
+  enter: arrive,
+  exit: leave,
+  /** Surfaces sliding from an edge use the one arriving curve (design v3: a single ease-out). Kept as a name for its call sites. */
+  drawer: arrive,
 } as const;
 
 export const effect = {

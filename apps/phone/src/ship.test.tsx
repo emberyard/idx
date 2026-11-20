@@ -6,6 +6,7 @@ import type { Connection } from './connection';
 import { MessageView } from './parts/Message';
 import { TurnEndCard } from './parts/TurnEndCard';
 import { PrChip } from './parts/PrChip';
+import { CommandWell } from './parts/Approve';
 import { ChatScreen } from './screens/Chat';
 import { Home } from './screens/Home';
 import { putPr, usePrs } from './ship';
@@ -42,11 +43,13 @@ describe('the turn-end card on the phone', () => {
     expect(within(card).getByRole('heading', { name: '3 files changed' })).toBeInTheDocument();
     expect(within(card).getByTestId('ship-counts')).toHaveTextContent('+120 −14');
     expect(within(card).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(card).getByTestId('see-changes')).toHaveTextContent('Review');
+    expect(within(card).getByTestId('see-changes')).toHaveTextContent('See changes');
     expect(within(card).getByTestId('see-changes').getAttribute('href')).toContain('changes');
     const buttons = [...card.querySelectorAll('button, a.btn')].map((b) => b.textContent ?? '');
     for (const word of ['Commit', 'Undo', 'Revert', 'Push', 'Accept', 'Open pull request']) expect(buttons.join('|')).not.toContain(word);
-    expect(within(card).getByTestId('from-the-mac')).toHaveTextContent('Commit and push from the Mac');
+    const mac = within(card).getByTestId('from-the-mac');
+    expect(mac).toHaveTextContent('Commit and push from the Mac');
+    expect(mac.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('info');
   });
   it('a turn that changed nothing has no card; a merged PR drops the "from the Mac" line', () => {
     usePhone.setState({ conn: 'online' });
@@ -56,6 +59,8 @@ describe('the turn-end card on the phone', () => {
     putPr('s1', { pr: pr({ state: 'MERGED' }), checks: [], loaded: true });
     rerender(<ConnContext.Provider value={conn}><TurnEndCard result={result()} sessionId="s1" working={false} /></ConnContext.Provider>);
     expect(screen.getByTestId('ship-row')).toHaveTextContent('PR #894 merged');
+    expect(screen.getByTestId('ship-row').querySelector('[data-glyph="merged"] circle')).toBeTruthy();
+    expect(screen.getByTestId('open-pr')).toHaveTextContent('Open PR');
     expect(screen.queryByTestId('from-the-mac')).toBeNull();
   });
   it.each([
@@ -69,12 +74,34 @@ describe('the turn-end card on the phone', () => {
     expect(screen.getByTestId('ship-row')).toHaveTextContent(text as string);
     expect(screen.getByTestId('ship-row').querySelector('[data-testid="check-glyph"]')?.getAttribute('data-glyph')).toBe(glyph);
   });
+  it('a failing row paints only the failing count red; the number and check names stay muted', () => {
+    usePhone.setState({ conn: 'online' });
+    putPr('s1', { pr: pr(), checks: [chk('build', 'fail'), chk('lint', 'fail')], loaded: true });
+    withConn(<TurnEndCard result={result()} sessionId="s1" working={false} />);
+    const row = screen.getByTestId('ship-row');
+    const red = row.querySelectorAll('.word-danger');
+    expect(red).toHaveLength(1);
+    expect(red[0]).toHaveTextContent(/^2 checks failing$/);
+    expect(row.querySelector('.ship-muted')).toHaveTextContent('PR #894');
+  });
   it('only a failing PR offers Send failure; passing and running offer Open PR', () => {
     usePhone.setState({ conn: 'online' });
     putPr('s1', { pr: pr({ checks: 'passing' }), checks: [chk('a', 'pass')], loaded: true });
     withConn(<TurnEndCard result={result()} sessionId="s1" working={false} />);
     expect(screen.queryByTestId('send-failure')).toBeNull();
     expect(screen.getByTestId('open-pr')).toHaveTextContent('Open PR');
+  });
+  it('a failing card shows send and re-run, and See changes as a link', () => {
+    usePhone.setState({ conn: 'online' });
+    putPr('s1', { pr: pr(), checks: [chk('build', 'fail')], loaded: true });
+    withConn(<TurnEndCard result={result()} sessionId="s1" working={false} />);
+    const card = screen.getByTestId('turn-end-card');
+    expect(within(card).getByTestId('send-failure')).toHaveTextContent('Send failure to agent');
+    expect(within(card).getByTestId('rerun-checks')).toHaveTextContent('Re-run failed checks');
+    const see = within(card).getByTestId('see-changes');
+    expect(see.tagName).toBe('A');
+    expect(see.className).not.toContain('btn');
+    expect(card.querySelector('details')).toBeNull();
   });
 });
 
@@ -92,7 +119,12 @@ describe('the PR chip', () => {
     usePhone.setState({ conn: 'online', loadedAt: now, fromCache: false, results: { s1: result() } });
     putPr('s1', { pr: pr(), checks: [chk('build', 'fail')], loaded: true });
     withConn(<Home />);
-    expect(within(screen.getByTestId('done-row')).getByTestId('pr-chip')).toHaveTextContent('Checks failing');
+    // The card's headline already says "Checks failing"; its chip is the number and the cross, so the words are on screen once.
+    const card = screen.getByTestId('needs-card');
+    expect(within(card).getByTestId('pr-chip')).toHaveTextContent('#894');
+    expect(within(card).getByTestId('pr-chip')).not.toHaveTextContent('Checks failing');
+    expect(within(card).getAllByText('Checks failing')).toHaveLength(1);
+    expect(screen.queryByTestId('nothing-needs-you')).toBeNull();
     cleanup();
     usePhone.setState({ conn: 'online', projects: [project], sessions: { s1: session() }, chats: { s1: { messages: [], pending: [], streaming: {}, loaded: true } }, loadedAt: now });
     withConn(<ChatScreen id="s1" />);
@@ -168,7 +200,26 @@ describe('review comments and notes in the transcript', () => {
   });
   it('a note after a revert is the muted "Told the agent" line above the message', () => {
     render(<MessageView results={new Map()} m={user([{ type: 'agent_note', text: 'Note from IDX: src/a.ts: whole file put back to before turn 2. Re-read.' }, { type: 'text', text: 'Carry on' }])} />);
-    expect(screen.getByTestId('agent-note')).toHaveTextContent('Told the agent: 1 file reverted');
+    const note = screen.getByTestId('agent-note');
+    expect(note).toHaveTextContent('Told the agent: 1 file reverted');
+    expect(screen.queryByTestId('agent-note-detail')).toBeNull();
+    fireEvent.click(note);
+    expect(screen.getByTestId('agent-note-detail')).toHaveTextContent('whole file put back');
     expect(screen.getByTestId('msg-user')).toHaveTextContent('Carry on');
+  });
+});
+
+describe('Copy command', () => {
+  it('swaps the copy icon for a check mark after a copy, then back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    render(<CommandWell text="ls" />);
+    const btn = () => screen.getByRole('button', { name: /^Cop/ });
+    expect(btn().querySelector('path')?.getAttribute('d')).not.toBe('M20 6 9 17 4 12');
+    fireEvent.click(btn());
+    await waitFor(() => expect(btn().querySelector('path')?.getAttribute('d')).toBe('M20 6 9 17 4 12'));
+    vi.advanceTimersByTime(1600);
+    await waitFor(() => expect(btn().querySelector('path')?.getAttribute('d')).not.toBe('M20 6 9 17 4 12'));
+    vi.useRealTimers();
   });
 });
