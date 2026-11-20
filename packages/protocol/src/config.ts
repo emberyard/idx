@@ -1315,6 +1315,8 @@ export const PHONE_USAGE = {
     unknownHint: 'Not reported yet. It shows after a chat on this account runs.',
     notReported: 'Not reported by this agent',
     resets: (when: string): string => `Resets ${when}`,
+    /** Short weekday, used when a reset is more than a day away. */
+    weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as readonly string[],
     reported: (age: string): string => `Reported ${age}`,
     used: (pct: number): string => `${pct}% used`,
     /** Share still available (the bar is how much is used; the words say what is left). */
@@ -1872,6 +1874,7 @@ export const PHONE_REMOTE = {
     usage: {
       title: 'Usage',
       open: 'Usage',
+      noneReported: 'No usage reported yet. Open IDX on your Mac to refresh.',
       fromMac: 'From your Mac, as each agent last reported it',
       asOf: (ago: string): string => `Updated ${ago} ago`,
       subscriptions: 'Subscriptions',
@@ -1958,6 +1961,8 @@ export const CLAUDE_REPORTED = {
  */
 export const CLAUDE_CLI = {
   binaryName: 'claude',
+  /** N9-96-05: the last path that answered like Claude Code (data root), re-checked before use after a restart. */
+  lastFoundFile: 'claude-last-found.txt',
   /** Searched after the setting, the env override and the login shell. `~/` is the user's home. */
   candidateDirs: [
     '~/.local/bin', // native installer (manages ~/.local/bin/claude)
@@ -1998,6 +2003,14 @@ export const CLAUDE_CLI = {
   installDocsUrl: 'https://code.claude.com/docs/en/setup',
   /** Shown inline in the composer and on Home when no usable `claude` was found. */
   notFoundMessage: 'Claude Code not found — install it or set its path in Settings',
+  /** Shown inline when `claude` runs but is not signed in. */
+  signedOutMessage: 'Claude Code is not signed in — sign in to start chatting',
+  /** Where a signed-out notice says it found the CLI. */
+  signedOutDetail: (version: string | undefined, path: string | undefined): string => `Claude Code ${version ?? ''} found at ${path ?? ''}.`,
+  /** The notice's re-check button. */
+  checkAgain: 'Check again',
+  /** Diagnostics only (never the Home or composer notice): the fold header over the places the last check looked. */
+  checkedHeading: (n: number): string => (n === 0 ? 'No place was checked' : n === 1 ? 'Looked in 1 place' : `Looked in ${n} places`),
   /** Max length of the Settings path field. */
   pathMaxLength: 4096,
 } as const;
@@ -4086,6 +4099,8 @@ export const NEEDS_YOU = {
   chats: 'Chats that need you',
   filterChats: 'Filter chats that need you',
   nothing: 'Nothing needs you.',
+  /** Appended to the needs-you label when some of those chats failed. Empty when none did. */
+  failedNote: (failed: number): string => (failed <= 0 ? '' : failed === 1 ? ', 1 failed' : `, ${failed} failed`),
   /** IDX-410: what a waiting chat is waiting on when there is no request text to show (one line per cause). */
   cause: { permission: 'Waiting for permission', question: 'Asked you a question', error: 'Failed' },
   /** IDX-410: the rail's button for a chat that waits with no request it can answer in place. */
@@ -8219,7 +8234,12 @@ export const CHAT_PROCESSES = {
   childrenFile: 'children.json',
   /** `ps` output read for Diagnostics memory and the reaper, capped at this many bytes. */
   psMaxBytes: 16 * 1024 * 1024,
-  /** Settings ▸ Diagnostics refreshes "Running now" this often while it is open. */
+  /** Settings ▸ Diagnostics names the process list apart from chat status, so the two lines cannot contradict. */
+  section: 'Agent processes',
+  noneRunning: 'No agent process is running',
+  noneHint: 'A chat starts its agent when you send to it.',
+  health: (live: number, working: number, total: number): string => `${live} with a live process · ${working} working · ${total} total`,
+  /** Settings ▸ Diagnostics refreshes the process list this often while it is open. */
   diagnosticsRefreshMs: 5000,
   /** Test-only env overrides (the live lifecycle check cannot wait 10 minutes). */
   envIdleStopMs: 'IDX_CHAT_IDLE_STOP_MS',
@@ -8327,6 +8347,17 @@ export function stopIsRetryable(raw: string): boolean {
   return STOP_ERROR.networkPattern.test(raw) || STOP_ERROR.serverDownPattern.test(raw);
 }
 
+/**
+ * Words for a failed tool step's one plain sentence (the parsing is in `tool-failure.ts`). A count appears only when a test runner printed it;
+ * a file only when the output names it; otherwise the neutral sentence.
+ */
+export const TOOL_FAILURE = {
+  neutral: 'This step failed. See the details.',
+  tests: (n: number, files: readonly string[]): string => `${n} ${n === 1 ? 'test' : 'tests'} failed${files.length === 1 ? ` in ${files[0]}` : files.length > 1 ? ` in ${files.length} files` : ''}.`,
+  testsNoCount: (files: readonly string[]): string => `Tests failed${files.length === 1 ? ` in ${files[0]}` : files.length > 1 ? ` in ${files.length} files` : ''}.`,
+  somethingIn: (file: string): string => `Something failed in ${file}.`,
+} as const;
+
 /** IDX-1158: the end of a failed chat's output (the last lines, cut from the front when long) and whether anything was left out. */
 export function stopExcerpt(detail: string): { text: string; clipped: boolean } {
   const lines = detail.replace(/\s+$/, '').split('\n');
@@ -8336,33 +8367,7 @@ export function stopExcerpt(detail: string): { text: string; clipped: boolean } 
   return { text, clipped };
 }
 
-const TOOL_FILE = /([\w.-]+\.(?:ts|tsx|js|jsx|mjs|py|go|rs)):(\d+)/;
-
 const normEcho = (s: string): string => s.trim().replace(/\s+/g, ' ').replace(/[.!?]+$/g, '').toLowerCase();
-
-/**
- * A failed tool's raw output (a stack, a shell dump) becomes one sentence.
- * A next step is not added here: a tool step inside a turn retries itself. The raw text stays as `detail`.
- * A count is used only when the output states one.
- */
-export function plainToolFailure(output: string, command?: string): { sentence: string; detail: string } {
-  const text = output.trim();
-  const file = TOOL_FILE.exec(text);
-  const tests = command !== undefined && /\b(test|vitest|jest|pytest|go test)\b/i.test(command);
-  const where = file ? (file[1]!.split('/').pop() ?? file[1]) : null;
-  const stated = /\b(\d+)\s+(?:(failing|failed)|(errors?))\b/i.exec(text);
-  const count = stated ? Number(stated[1]) : null;
-  if (where && file && (text.includes('\n') || /\b[A-Z][A-Za-z]*Error\b/.test(text))) {
-    let lead: string;
-    if (!tests) lead = `Something failed in ${where}`;
-    else if (count === null || count <= 0) lead = `Tests failed in ${where}`;
-    else if (stated![3]) lead = `${count} ${count === 1 ? 'error' : 'errors'} in the tests (first in ${where})`;
-    else lead = `${count} ${count === 1 ? 'test' : 'tests'} failed (first in ${where})`;
-    return { sentence: `${lead}.`, detail: text };
-  }
-  const mapped = describeStopError(text);
-  return { sentence: mapped.reason, detail: mapped.detail ?? text };
-}
 
 /** A short reply that is exactly the mapped reason (or the whole stored text). A shorter overlap stays visible. */
 export function echoesStopError(reply: string, raw: string): boolean {
@@ -8426,7 +8431,7 @@ export const CHAT_STOP = {
       { label: 'Archive', text: 'Hides the chat and stops its program. Settings ▸ Archive restores it.' },
       { label: 'Quit', text: 'Stops every program. Everything is still there when you open the app again.' },
     ] as readonly { label: string; text: string }[],
-    footer: 'Nothing here deletes a chat. Settings ▸ Diagnostics ▸ Running now lists what is running, with a Stop for each.',
+    footer: 'Nothing here deletes a chat. Settings ▸ Diagnostics ▸ Agent processes lists each one, with a Stop.',
   },
 } as const;
 
@@ -13682,6 +13687,15 @@ export const PHONE_CHAT_V2 = {
     showMore: (n: number): string => `Show ${n} more lines`,
     showLess: 'Show less',
     earlierLines: (n: number): string => n === 1 ? '1 earlier line' : `${n} earlier lines`,
+    /** A failed step: one plain sentence first, the raw command and log only behind this link. */
+    showDetails: 'Show details',
+    /** The two ways on under a failed run. */
+    askFix: 'Ask agent to fix',
+    askFixText: 'Please fix the error above.',
+    /** Under a failed run: the phone sends your last message again; it cannot retry one step, so the word does not promise that. */
+    sendAgain: 'Send again',
+    /** The live line while more than one step runs at once; the steps are listed under it. */
+    runningMany: (n: number): string => `Running ${n} steps`,
     copyCode: 'Copy',
     copied: 'Copied',
     codeLang: 'Code',

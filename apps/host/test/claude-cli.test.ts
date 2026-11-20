@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CLAUDE_CLI, fallbackShellFor } from '@idx/protocol/config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { candidateDirs, realLoginShellPath, resolveClaudeCli, type ResolverIo } from '../src/claude/cli-resolver.js';
-import { ClaudeCliService, parseVersion, type Run } from '../src/claude/cli-service.js';
+import { ClaudeCliService, fileRemembered, parseVersion, type Run } from '../src/claude/cli-service.js';
 
 const HOME = '/Users/me';
 /** A fake machine: `files` are executables; `shellPath` is what the login shell reports (null = failed/timeout). */
@@ -129,6 +129,58 @@ describe('ClaudeCliService (IDX-46/47)', () => {
   it('check: an executable that is not a working claude is reported, not trusted', async () => {
     const svc = new ClaudeCliService({ setting: () => '/bin/false', home: HOME, env: {}, io: io(['/bin/false']), run: run({ '--version': { code: null, stdout: '', timedOut: true } }) });
     expect(await svc.check()).toMatchObject({ found: false, path: '/bin/false', error: expect.stringMatching(/not a working Claude Code.*timed out/) });
+  });
+
+  it('check: one slow `--version` is asked again before the CLI is called broken', async () => {
+    let n = 0;
+    const slowOnce: Run = vi.fn(async (_f: string, args: readonly string[]) => {
+      if (args[0] === '--version') return n++ === 0 ? { code: null, stdout: '', timedOut: true } : { code: 0, stdout: '2.1.295 (Claude Code)', timedOut: false };
+      return { code: 0, stdout: '{"loggedIn":true}', timedOut: false };
+    });
+    const svc = new ClaudeCliService({ setting: () => '', home: HOME, env: {}, io: io(['/Users/me/.local/bin/claude'], ''), run: slowOnce });
+    expect(await svc.check()).toMatchObject({ found: true, version: '2.1.295' });
+  });
+
+  it('check: a path that worked before is kept when a later search comes up empty, but a deleted CLI is not found', async () => {
+    const files = ['/opt/custom/bin/claude'];
+    let shellPath: string | null = '/opt/custom/bin';
+    const machine: ResolverIo = {
+      isExecutable: async (p) => files.includes(p), listDir: async () => [],
+      loginShellPath: async () => ({ path: shellPath, timedOut: shellPath === null }),
+    };
+    const svc = new ClaudeCliService({ setting: () => '', home: HOME, env: {}, io: machine, run: run({ '--version': { code: 0, stdout: '2.1.295 (Claude Code)' }, 'auth status --json': { code: 0, stdout: '{"loggedIn":true}' } }) });
+    expect(await svc.check()).toMatchObject({ found: true, path: '/opt/custom/bin/claude', source: 'login-shell' });
+    shellPath = null; // the login shell now times out: the search alone would say "not found"
+    expect(await svc.check()).toMatchObject({ found: true, path: '/opt/custom/bin/claude', source: 'common' });
+    files.length = 0; // the CLI is really gone
+    expect(await svc.check()).toMatchObject({ found: false, error: CLAUDE_CLI.notFoundMessage });
+  });
+
+  it('N9-96-05: the last good path survives an app restart (file store), and is still re-checked before use', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-claude-last-'));
+    try {
+      const file = join(dir, CLAUDE_CLI.lastFoundFile);
+      const files = ['/opt/custom/bin/claude'];
+      let shellPath: string | null = '/opt/custom/bin';
+      const machine: ResolverIo = {
+        isExecutable: async (p) => files.includes(p), listDir: async () => [],
+        loginShellPath: async () => ({ path: shellPath, timedOut: shellPath === null }),
+      };
+      const ok = run({ '--version': { code: 0, stdout: '2.1.295 (Claude Code)' }, 'auth status --json': { code: 0, stdout: '{"loggedIn":true}' } });
+      const first = new ClaudeCliService({ setting: () => '', home: HOME, env: {}, io: machine, run: ok, remembered: fileRemembered(file) });
+      expect(await first.check()).toMatchObject({ found: true, path: '/opt/custom/bin/claude' });
+      // relaunch with launchd's thin PATH: a brand-new service still finds the CLI from the stored path
+      shellPath = null;
+      const relaunched = new ClaudeCliService({ setting: () => '', home: HOME, env: {}, io: machine, run: ok, remembered: fileRemembered(file) });
+      expect(relaunched.currentPath()).toBe('/opt/custom/bin/claude');
+      expect(await relaunched.check()).toMatchObject({ found: true, path: '/opt/custom/bin/claude' });
+      // a stored path that no longer runs is not trusted
+      files.length = 0;
+      const gone = new ClaudeCliService({ setting: () => '', home: HOME, env: {}, io: machine, run: ok, remembered: fileRemembered(file) });
+      expect(await gone.check()).toMatchObject({ found: false });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('ensure: throws the typed ClaudeNotFound error; never caches a miss; caches a hit until the setting changes', async () => {
