@@ -5489,7 +5489,7 @@ export const TURN = {
     codex: turnSentences('Codex'),
     opencode: turnSentences('OpenCode'),
     dsh: turnSentences('DeepSeek Harness'),
-    antigravity: { ...turnSentences('Antigravity'), working: 'Antigravity is writing in its terminal.', quiet: 'Antigravity stopped writing. It is terminal only and does not tell ' + PRODUCT_NAME + ' whether it is waiting for you.' },
+    antigravity: turnSentences('Antigravity'),
   } as Readonly<Record<AgentChoice, Readonly<Record<TurnCause, string>>>>,
   /** A signal judged from terminal output is said to be so. */
   fromOutput: 'Judged from the terminal\u2019s output.',
@@ -5800,9 +5800,10 @@ export type RealSmokeCliId = (typeof REAL_SMOKE.clis)[number]['id'];
  *   child process with its documented headless flags "is a supported use of the CLI". The follow-up asking for an
  *   official confirmation is unanswered and the FAQ above was unchanged on 2026-10-13.
  *
- * Decision (b): the chat view runs `agy` only for a profile that declares a business sign-in (Gemini Enterprise /
- * Google Cloud / Workspace). A consumer (free, Google One, AI Pro/Ultra) `agy` login stays terminal-only.
- * `consumerChatAllowed` is the single switch to flip if Google's FAQ changes.
+ * IDX-1230 (owner, 20 Nov 2026): the chat view runs over ACP (`agy acp`), the same as the other CLIs, but only
+ * for an account that turned on "Use Antigravity in the chat view" in Settings (off by default, per account).
+ * `consumerChatAllowed` stays false: it is the global switch to flip if Google's FAQ changes. Off = the terminal.
+ * IDX still never starts a sign-in and never rotates accounts.
  */
 /**
  * Ticket 770: plan-usage readers run when the person checks and when a chat on that account replies.
@@ -6006,15 +6007,17 @@ export const AGY_CHAT = {
   deniedTitle: 'Antigravity skipped an action it needs approval for',
   deniedBody: 'agy runs without prompts here, so it skipped this. Allow it to re-run the turn with approvals on, or open the chat in the terminal to approve each step.',
   copy: {
-    consumerTerminalOnly: 'Antigravity chats with a personal Google account open in the terminal. Google does not support running agy inside other apps on consumer plans.',
-    businessChat: 'Antigravity business account: chats open in the chat view.',
+    consumerTerminalOnly: 'Antigravity opens in the terminal for this account. Turn on "Use Antigravity in the chat view" in Settings to chat here.',
+    businessChat: 'Antigravity chats open here.',
     signedOut: 'Antigravity CLI is installed but not signed in.',
     /** Settings ▸ Accounts, on a Gemini sign-in account: declares agy's sign-in a business one (IDX_AGY_ACCOUNT). */
     businessToggle: 'Antigravity sign-in is a business account',
-    businessToggleHint: 'Gemini Enterprise, Google Cloud or Workspace: agy chats open in the chat view and your administrator\'s terms apply. Leave off for a personal Google account; those chats stay in the terminal.',
+    businessToggleHint: 'Gemini Enterprise, Google Cloud or Workspace: Antigravity chats open here and your administrator\'s terms apply. Leave off for a personal Google account.',
     /** Ticket 830, personal accounts only: off by default; the help text quotes Google's FAQ and the suspension risk. */
-    personalChatToggle: 'Open personal-account chats in the chat view',
-    personalChatHint: 'Off: chats with this personal account open in the terminal. On: they open in the chat view, which runs agy for you. Google\'s FAQ says: "Wrapping `agy` inside third-party coding agents or applications, or automating account rotation, is not supported under consumer plans." Google\'s terms also say third-party access "can result in suspension or termination of your account". Turning this on is your risk.',
+    personalChatToggle: 'Use Antigravity in the chat view',
+    personalChatHint: 'Off: chats with this account open in the terminal. On: they open here, which runs Antigravity for you. Google says running Antigravity inside other apps is not supported on personal accounts, so your Google account may be at risk.',
+    /** Turning the chat view off while a chat of this account waits on the person: refused, so nothing is cancelled. */
+    switchOffWaiting: 'A chat with this account is waiting for you. Answer it first, then switch back to the terminal.',
     kindBusiness: 'Business account',
     kindPersonal: 'Personal account',
     kindHint: 'Where this account\'s chats open.',
@@ -6038,7 +6041,7 @@ export const GEMINI_SIGN_IN = {
   methods: [
     { id: 'api-key', label: 'Gemini API key (recommended by Google)', description: 'Runs the gemini CLI with your own key from Google AI Studio.' },
     { id: 'agy-business', label: 'Antigravity — business account (Gemini Enterprise, Google Cloud or Workspace)', description: 'Runs agy in the chat view. Your administrator\'s terms apply. Sign in to agy with "Business account" first.' },
-    { id: 'agy', label: 'Antigravity — personal Google account (terminal only)', description: 'Opens agy in the built-in terminal. Google does not support running agy inside other apps on consumer plans, so these chats stay in the terminal.' },
+    { id: 'agy', label: 'Antigravity', description: 'Opens in the terminal. Turn on "Use Antigravity in the chat view" in Settings to chat here.' },
   ],
 } as const;
 export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
@@ -6927,14 +6930,14 @@ export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId,
  * agy has no deny-unless-allowed mode. A mode is a launch flag, so a change on a running chat applies the next time agy starts or resumes.
  */
 export const AGY_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
-  ask: "agy's default: asks before each tool",
-  'accept-edits': "agy's accept-edits: file edits run without asking; the rest ask",
-  plan: "agy's plan mode: plans first, no changes",
-  auto: "agy's auto mode (Preview): agy decides which calls need you",
-  bypass: "agy's skip-permissions: every tool runs without asking",
+  ask: 'Asks before each step',
+  'accept-edits': 'Edits files without asking. Other steps still ask.',
+  plan: 'Plans first. Makes no changes.',
+  auto: 'Decides which steps need you.',
+  bypass: 'Runs every step without asking.',
 };
 export const AGY_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
-  'dont-ask': 'agy has no deny-unless-allowed mode (its modes are default, accept-edits, auto, plan and skip-permissions).',
+  'dont-ask': 'Antigravity has no mode that denies every step except ones you allowed ahead of time.',
 };
 /** IDX-734: the modes an Antigravity chat offers (all but Don't ask). */
 export function agyPermissionModes(): PermissionModeId[] {
@@ -6942,7 +6945,7 @@ export function agyPermissionModes(): PermissionModeId[] {
 }
 export const AGY_MODES = {
   /** Said under the Mode menu of an Antigravity chat: the flag is read when agy starts. */
-  appliesNext: 'A mode change applies the next time Antigravity starts or resumes. The running terminal keeps its current mode.',
+  appliesNext: 'Applies from the next reply.',
   /** Auto is a Preview feature of agy; its row says so next to the caution tag. */
   autoTag: 'Preview',
 } as const;
@@ -8437,7 +8440,7 @@ export const CLI_FEATURES = {
     codex: CODEX_CLI.copy.noEfforts,
     opencode: 'OpenCode lists effort levels, but IDX cannot set them in a chat yet; set it in the OpenCode terminal.',
     dsh: 'DeepSeek Harness lists effort levels (Off, Low, High, Max); setting one from the app is not wired yet.',
-    antigravity: 'Antigravity runs in its own terminal; set the effort there.',
+    antigravity: 'Antigravity lists Low, Medium and High once the chat has started.',
   } as Readonly<Record<string, string>>,
   /** The dimmed chip's visible word and the tail of its accessible name ("Thinking effort: Not available"). */
   effortChip: 'Effort',
@@ -8758,7 +8761,7 @@ export const CONTEXT_MAP = {
     codex: { level: 'total', note: 'Codex reports the size of the last prompt and the model\u2019s context window, not what fills it.' },
     opencode: { level: 'total', note: 'OpenCode reports how full the window is after each reply, not what fills it.' },
     dsh: { level: 'total', note: 'DeepSeek Harness reports how full the context is (used and window size) after a reply, not what fills it.' },
-    antigravity: { level: 'none', note: 'Antigravity runs in its own terminal; look at its context there.' },
+    antigravity: { level: 'none', note: 'Antigravity does not tell the app what fills its context.' },
   } as Readonly<Record<'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', { level: 'breakdown' | 'total' | 'none'; note: string }>>,
   breakdownNotReported: (cli: string): string => `${cli} does not report a breakdown.`,
   /** Claude, but the chat's process is not running (the SDK answers only a live session). */
@@ -8915,7 +8918,7 @@ export const CLI_LOADED = {
     codex: { level: 'none', note: 'Codex does not tell the app which rules, skills or hooks it loaded.' },
     opencode: { level: 'commands', note: 'OpenCode lists its slash commands and skills. It does not tell the app which rules or hooks it loaded.' },
     dsh: { level: 'none', note: 'DeepSeek Harness does not tell the app what it loaded (its connection sends no command list).' },
-    antigravity: { level: 'none', note: 'Antigravity runs in its own terminal; look at what it loaded there.' },
+    antigravity: { level: 'none', note: 'Antigravity does not tell the app which rules, skills or hooks it loaded.' },
   } as Readonly<Record<'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', { level: 'full' | 'commands' | 'none'; note: string }>>,
 } as const;
 
@@ -9903,8 +9906,8 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'kimi-default': { provider: 'kimi', agent: 'kimi', label: 'Kimi (your setup)', description: 'Whatever plain `kimi` is signed in with on this Mac. Sign in with `kimi login` in a terminal.', metered: false, signIn: false, addable: false },
   'opencode-default': { provider: 'opencode', agent: 'opencode', label: 'OpenCode (your setup)', description: 'Whatever plain `opencode` is signed in with on this Mac. Sign in with `opencode login` in a terminal.', metered: false, signIn: false, addable: false },
   'dsh-default': { provider: 'dsh', agent: 'dsh', label: 'DeepSeek Harness (preview)', description: 'Whatever plain `dsh` is set up with on this Mac. Preview: it may change or break between versions. It runs on a DeepSeek API key that you add yourself (DEEPSEEK_API_KEY or its credentials file) and is billed to that key.', metered: false, signIn: false, addable: false },
-  'antigravity-default': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity (your setup)', description: 'Whatever plain `agy` uses on this Mac. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: false },
-  'antigravity-google': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity Google sign-in', description: 'A personal or Workspace Google account, kept in its own folder so several can be signed in side by side. Opens in a terminal; you type to it.', metered: false, signIn: true, addable: true },
+  'antigravity-default': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity (your setup)', description: 'Whatever plain `agy` uses on this Mac. Opens in a terminal unless you turn on the chat view in Settings.', metered: false, signIn: true, addable: false },
+  'antigravity-google': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity Google sign-in', description: 'A personal or Workspace Google account, kept in its own folder so several can be signed in side by side. Opens in a terminal unless you turn on the chat view in Settings.', metered: false, signIn: true, addable: true },
   'grok-default': { provider: 'grok', agent: 'grok', label: 'Grok (your setup)', description: 'Whatever plain `grok` uses on this Mac. Run `grok` once in a terminal to sign in.', metered: false, signIn: false, addable: false },
 };
 
@@ -10089,9 +10092,9 @@ export const ACCOUNT_WIZARD = {
       signIn: 'outside', signInText: 'Uses the cloud sign-in you already made outside IDX (for Google Cloud, gcloud opens your browser).',
     },
     {
-      id: 'antigravity-google', kinds: ['antigravity-google'], title: 'Antigravity (terminal only)', pitch: 'Google AI Pro, Ultra or free. Opens in a terminal; you type to it.',
+      id: 'antigravity-google', kinds: ['antigravity-google'], title: 'Antigravity', pitch: 'Google AI Pro, Ultra or free. Opens in a terminal; the chat view is a switch in Settings.',
       signIn: 'browser', signInText: 'Sign in opens agy in a terminal, then your browser for the Google page.',
-      warn: 'Terminal only on personal plans: no chat view, and no automatic switching.',
+      warn: 'Terminal only on personal plans until you turn on the chat view in Settings. No automatic switching.',
     },
   ] as ReadonlyArray<{ id: string; kinds: readonly AccountKindId[]; title: string; pitch: string; signIn: 'browser' | 'none' | 'outside'; signInText: string; warn?: string }>,
   copy: {
@@ -10133,7 +10136,7 @@ export const GOOGLE_ROUTES = {
     keyOk: 'Gemini CLI still serves paid API keys and Google Cloud (Vertex) sign-ins.',
     licenced: 'You noted a Code Assist licence. Gemini CLI still serves accounts with one; if a chat is refused, this note is wrong for this account.',
     unconfirmed: "Google's pages do not say that Gemini included in a Workspace plan works here. Free, Google AI Pro and Google AI Ultra accounts moved to Antigravity on 18 Jun 2026. Add it as a note below if it has a Code Assist licence, or use Antigravity.",
-    antigravity: 'Opens in a terminal. Terminal only on personal plans, no automatic switching.',
+    antigravity: 'Opens in a terminal unless you turn on the chat view, with no automatic switching.',
     own: 'Depends on how your own setup signs in.',
     twoRoutes: 'The same Google login can be added once per route: two accounts, two folders, named so you can tell them apart.',
   },

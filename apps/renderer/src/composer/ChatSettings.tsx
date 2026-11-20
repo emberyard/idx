@@ -14,7 +14,7 @@ import { bypassConfirmed } from '../store/modes';
 import { useChatSessionId } from '../store/chatScope';
 import { useHostSettings } from '../settings/row';
 import { useActions, useIdx } from '../store/context';
-import { isMetered, kindInfo } from '../store/profiles';
+import { isAntigravity, isMetered, kindInfo } from '../store/profiles';
 import { EMPTY_MESSAGES } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import type { Profile } from '../host/rpc';
@@ -80,7 +80,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
 
   const account = profiles.find((p) => p.id === profileId);
   const cliName = AGENT_CHOICE_LABEL[account ? kindInfo(account).agent : chatCli(agent, false) ?? 'claude'];
-  const own = cli === 'antigravity' ? CHAT_SETTINGS.ownTerminal(CLI_FEATURES.names.antigravity) : undefined;
+  const own = cli === 'antigravity' && isAntigravity(account) ? CHAT_SETTINGS.ownTerminal(CLI_FEATURES.names.antigravity) : undefined;
   const dim = (id: string, label: string, reason: string, icon: LucideIcon): Row => ({ id, label, icon, value: CLI_FEATURES.unavailable, dimmed: reason });
   const R = CHAT_SETTINGS.rows;
   const rows: Row[] = [];
@@ -122,7 +122,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
     const info = permissionModeInfo(mode);
     rows.push({
       id: 'mode', label: R.mode, icon: modeIcon(info.icon), mode, value: GLOSSARY.chip.mode(info.label, mode),
-      ...(cli === 'antigravity' && started ? { note: AGY_MODES.appliesNext } : {}),
+      ...(own && started ? { note: AGY_MODES.appliesNext } : {}),
       options: PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): Option => ({
         id: m.id, mode: m.id, label: m.label, description: permissionModeDescription(m.id, cli === 'antigravity' ? 'antigravity' : agent, held), checked: m.id === mode,
         // Bypass asks once per project: the toolbar chip owns that question.
