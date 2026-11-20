@@ -887,7 +887,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-menu-shape="model"] [role="menuitemcheckbox"][aria-checked="true"] { background-color: transparent; }
 /* Change 24: the settings dialog box. */
 [data-settings-dialog] {
-  /* IDX-1225: Settings is a full pane on the page. */
+  /* ticket 1225: Settings is a full pane on the page. */
   background: var(--idx-background);
   border-radius: 0;
 }
