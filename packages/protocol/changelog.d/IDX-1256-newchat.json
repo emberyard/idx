@@ -1,11 +1,13 @@
 {
   "headline": "New chat on the phone web app starts from one raised box, with where and how it runs grouped under it.",
   "new": [
-    "New chat puts what you ask in the same raised box as a chat, with the suggestions right under it and project, model and mode in one card."
+    "New chat puts what you ask in the same raised box as a chat, with the suggestions right under it and project, model and mode in one card.",
+    "Recording a voice note on the phone web app happens inside the message box: Cancel at the left, the timer and level, Done where Send is."
   ],
   "fixed": [
     "On a tablet or a computer, a phone that was removed on the Mac shows how to pair again instead of offering chats.",
     "The model list only shows a filter when it is long enough to need one.",
-    "An approval card says once when it was asked (\"2 min ago\", not \"2 min ago ago\")."
+    "An approval card says once when it was asked (\"2 min ago\", not \"2 min ago ago\").",
+    "On a narrow phone, what the chat runs on moves to its own row in the message box, so no chip or button is cut."
   ]
 }

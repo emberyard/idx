@@ -900,3 +900,24 @@ b, strong, .rich strong { font-weight: 600; }
 .composer-runs .mode-inline + .mode-inline { flex-shrink: 0; }
 .composer-runs .mode-inline:first-child { display: block; line-height: var(--touch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-bar .composer-stop { padding: 0 calc(var(--s) * 3); }
+/* The round buttons and Stop never squeeze: only what the chat runs on gives way. */
+.composer-bar > :not(.composer-runs) { flex-shrink: 0; }
+/* On a narrow phone (320-360) what the chat runs on takes its own row under the field, so no chip or button is ever cut. */
+.composer-box { container-type: inline-size; }
+@container (max-width: 340px) {
+  .composer-bar { flex-wrap: wrap; row-gap: 0; }
+  .composer-runs { order: -1; flex: 1 1 100%; padding-left: calc(var(--s) * 1); }
+  .composer-add { margin-right: auto; }
+}
+/* IDX-1256: a voice note is a state of the message box, not a second box. The lane covers the box at the same size (nothing jumps):
+   Cancel at the left, the dot, timer and level in the middle, Done where Send sits. */
+.composer-box { position: relative; }
+.composer-box > .voice-lane { position: absolute; inset: 0; z-index: 1; margin: 0; border: 0; border-radius: inherit; background: var(--idx-card); padding: 0 calc(var(--s) * 1.5) 0 calc(var(--s) * 1); gap: calc(var(--s) * 2.5); animation: msg-in var(--idx-motion-fast) var(--ease-out) both; }
+.composer-box > .voice-lane.is-cancel { background: var(--idx-danger-surface); }
+.composer-box > .voice-lane .voice-lane-actions { display: contents; }
+.composer-box > .voice-lane [data-testid='voice-cancel'] { order: -1; }
+.composer-box > .voice-lane [data-testid='voice-done'] { order: 99; margin-left: auto; min-height: var(--touch); padding: 0 calc(var(--s) * 4); border-radius: var(--idx-size-phone-pill); }
+.composer-box > .voice-lane .voice-level { height: calc(var(--s) * 8); }
+.composer-box > .voice-lane .voice-lane-hint { order: 98; margin-left: auto; }
+.composer-box > .voice-lane.is-error { align-content: center; padding: calc(var(--s) * 2) calc(var(--s) * 3); overflow-y: auto; }
+.composer-box > .voice-lane[data-phase='working'] .voice-lane-text { flex: 1; }
