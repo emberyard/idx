@@ -887,10 +887,11 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-menu-shape="model"] [role="menuitemcheckbox"][aria-checked="true"] { background-color: transparent; }
 /* Change 24: the settings dialog box. */
 [data-settings-dialog] {
-  /* ticket 1259 r2: the content is raised, the nav is the panel level with one hairline between them; the box has the dialog corner. */
-  background: var(--idx-card);
-  border-radius: var(--idx-radius-dialog);
+  /* IDX-1225: Settings is a full pane on the page. */
+  background: var(--idx-background);
+  border-radius: 0;
 }
+/* ticket 1259 r2: its section list is the panel level with one hairline, like the sidebar. */
 [data-settings-nav-slot] {
   background: var(--idx-sidebar);
   border-right: var(--idx-size-hairline) solid var(--idx-sidebar-border);

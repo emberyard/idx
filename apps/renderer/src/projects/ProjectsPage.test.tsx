@@ -43,7 +43,7 @@ describe('Projects page (ticket 1165)', () => {
   it('has the three tabs and lists every project by recent activity, then the No project row', async () => {
     renderWithIdx(<ProjectsPage />, { state });
     for (const id of ['projects', 'past', 'archived']) expect(screen.getByTestId(`projects-tab-${id}`)).toBeInTheDocument();
-    expect(screen.getByTestId('projects-tab-projects')).toHaveTextContent('Projects3');
+    expect(screen.getByTestId('projects-tab-projects')).toHaveTextContent('Active3');
     expect(screen.queryByRole('tab', { name: /Chats with no project|Found folders/ })).toBeNull();
     expect(screen.queryByText('Recent chats')).toBeNull(); // the aside repeated the sidebar and the Inbox
     expect(rowsOf().map((r) => r.getAttribute('data-projects-row'))).toEqual(['p1', 'p2', 'p3']);
@@ -62,9 +62,9 @@ describe('Projects page (ticket 1165)', () => {
     const [p1, p2, p3] = rowsOf();
     expect(within(p2!).getByTestId('projects-col-needs')).toHaveTextContent('3');
     expect(within(p1!).getByTestId('projects-col-working')).toHaveTextContent('2');
-    expect(within(p1!).getByTestId('projects-col-needs')).toHaveTextContent('');
-    expect(within(p3!).getByTestId('projects-col-needs')).toHaveTextContent('');
-    expect(within(p3!).getByTestId('projects-col-working')).toHaveTextContent('');
+    expect(within(p1!).getByTestId('projects-col-needs')).toHaveTextContent('0');
+    expect(within(p3!).getByTestId('projects-col-needs')).toHaveTextContent('0');
+    expect(within(p3!).getByTestId('projects-col-working')).toHaveTextContent('0');
     expect(within(p2!).getByLabelText(PROJECTS_PAGE.needsCount(3))).toBeInTheDocument();
   });
 
@@ -150,7 +150,9 @@ describe('Projects page (ticket 1165)', () => {
     const { user } = renderWithIdx(<ProjectsPage />, { state, client });
     await user.click(within(rowsOf()[2]!).getByRole('button', { name: 'Project actions: api' }));
     await user.click(await screen.findByRole('menuitem', { name: /^Remove from list/ }));
-    expect(await screen.findByText(/your folder \(\/code\/api\) is not touched/)).toBeInTheDocument();
+    expect(await screen.findByText(/The folder is not touched/)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Folder:\s?\/code\/api/);
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('/private');
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
     expect(client.calls.some((c) => c.method === 'project.delete')).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Remove' }));

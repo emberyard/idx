@@ -74,7 +74,8 @@ describe('ticket 174 Archive page', () => {
     await user.click(screen.getByRole('button', { name: 'More for old-site' }));
     await user.click(await screen.findByRole('menuitem', { name: /Delete…/ }));
     expect(client.calls.some((c) => c.method === 'project.delete')).toBe(false);
-    expect(screen.getByText(/your folder \(\/code\/old-site\) is not touched/)).toBeInTheDocument();
+    expect(screen.getByText(/The folder is not touched/)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('Folder:');
     expect(screen.getByText(/Its chats are kept in the Archive/)).toBeInTheDocument(); // ticket 655
     await user.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'project.delete').map((c) => c.params)).toEqual([{ projectId: 'p2' }]));
