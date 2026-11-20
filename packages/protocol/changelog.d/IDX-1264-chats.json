@@ -5,7 +5,7 @@
     "Every sidebar group folds, including Needs you and Pinned, and the app remembers which ones you folded.",
     "A folded group shows small dots when something inside waits on you (amber), failed (red) or has a reply you have not read.",
     "Finished chats that have been quiet for two days, or whose pull request merged, move into a folded Settled group at the end of the list. One comes back by itself when something happens in it.",
-    "View all chats at the end of the list (or Command Shift K) opens All chats in the main window: every chat in every project, with search, filters for Active, Needs you, Pinned, Settled and Archived, a project and a CLI filter, and three sorts.",
+    "View all chats at the end of the list (or Command Shift K) opens All chats in the main window: every chat in every project, with search, filters for Active, Needs you, Pinned, Settled and Archived, a project and an agent filter, and three sorts.",
     "On All chats you can pick many chats with their boxes, Shift-click, Space or Command A, then pin, unpin, archive or restore them together. Archiving several asks once and says how many.",
     "On a wide window the chat you are on is previewed beside the list: its project, state, CLI, model, its last messages and quick actions.",
     "An open project group shows a filter button (its chats on All chats) and a + for a new chat in it."

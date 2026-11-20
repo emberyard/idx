@@ -100,7 +100,7 @@ export function needsYouByProject(list: readonly Pick<NeedsYouEntry, 'projectId'
  * ticket 652: the roll-up of many chats into one mark. Needs you anywhere wins; else any new reply (an unread finished turn) shows the ink dot;
  * else nothing. Counts say how many chats are behind the mark (for its words). Running, parked and quiet chats add nothing.
  */
-export interface Rollup { state: 'needs_you' | 'new_reply'; count: number; /** IDX-1264: the three dots of a folded group: waiting on you (not failed), failed, new replies. */ waiting?: number; failed?: number; fresh?: number }
+export interface Rollup { state: 'needs_you' | 'new_reply'; count: number; /** ticket 1264: the three dots of a folded group: waiting on you (not failed), failed, new replies. */ waiting?: number; failed?: number; fresh?: number }
 export function rollupOf(states: Iterable<Pick<ChatAttention, 'state'> & Partial<Pick<ChatAttention, 'reason'>>>): Rollup | null {
   let needs = 0; let fresh = 0; let failed = 0;
   for (const a of states) { if (a.state === 'needs_you') { needs++; if (a.reason === 'error') failed++; } else if (a.state === 'new_reply') fresh++; }

@@ -66,7 +66,7 @@ export function PinnedSection() {
             const x = sessions[id];
             if (!x) return null;
             const p = projects[x.projectId];
-            return <SessionRow key={id} session={x} now={now} active={openId === id} place={p ? (isQuickChat(p) ? ALL_CHATS.copy.noProject : projectLabel(p)) : undefined}
+            return <SessionRow key={id} session={x} now={now} nested active={openId === id} place={p ? (isQuickChat(p) ? ALL_CHATS.copy.noProject : projectLabel(p)) : undefined}
               onSelect={() => { if (openId !== id) hintSwitch('chat'); void actions.openChat(x.projectId, id); }} />;
           })}
         </div>
@@ -76,7 +76,7 @@ export function PinnedSection() {
 }
 
 /**
- * IDX-1264: the folded "Settled N" group at the end of the chat list: finished, quiet chats (sidebar/settled.ts) out of the working list, newest
+ * ticket 1264: the folded "Settled N" group at the end of the chat list: finished, quiet chats (sidebar/settled.ts) out of the working list, newest
  * activity first. A chat leaves it by itself when something happens in it. Folded by default; the fold is remembered.
  */
 export function SettledSection() {
@@ -100,7 +100,7 @@ export function SettledSection() {
         actions={<Tooltip label={ALL_CHATS.copy.settledHint}><IconButton label={ALL_CHATS.copy.settledGroup} size="xs" variant="quiet" onClick={() => actions.openAllChats(null, 'settled')}><ListFilter /></IconButton></Tooltip>} />
       {fold.open ? ids.map((id) => {
         const x = sessions[id]!;
-        return <SessionRow key={id} session={x} now={now} active={openId === id} place={projectLabel(projects[x.projectId])} onSelect={() => void actions.openChat(x.projectId, id)} />;
+        return <SessionRow key={id} session={x} now={now} nested active={openId === id} place={projectLabel(projects[x.projectId])} onSelect={() => void actions.openChat(x.projectId, id)} />;
       }) : null}
     </section>
   );

@@ -158,7 +158,7 @@ export function Sidebar() {
           className="scroll-overlay edge-fade-y min-h-0 flex-1 px-2 py-2 @max-3xs:[--spacing-tree-indent:--spacing(4)]">
           {/* ticket 1163: Needs you is pinned here, above This project: every chat that waits, from the one list the header count and the palette also read. */}
           <NeedsYouRail />
-          {/* IDX-1264: pinned chats from every project, above the project groups (a pinned chat is listed here only). */}
+          {/* ticket 1264: pinned chats from every project, above the project groups (a pinned chat is listed here only). */}
           {turnFiltered ? null : <PinnedSection />}
           {turnFiltered ? <TurnList /> : null}
           <div hidden={turnFiltered}>
@@ -171,7 +171,7 @@ export function Sidebar() {
                 : focused || !showOpen ? null : <SectionMenu key={id} label={sidebarItem('openProjects').label} hideId="openProjects" moveId={id}><OtherProjects currentId={current} /></SectionMenu>
               ))}
             </div>
-            {/* IDX-1264: the one door to every chat (search, filters, select many), at the end of the list. */}
+            {/* ticket 1264: the one door to every chat (search, filters, select many), at the end of the list. */}
             <SettledSection />
             <ViewAllChatsRow />
           </div>

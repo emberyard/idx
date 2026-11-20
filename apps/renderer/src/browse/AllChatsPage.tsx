@@ -1,4 +1,4 @@
-import { type AgentChoice, ALL_CHATS, type AllChatsFilter, type AllChatsSort, CLI_MARK, keysFor, RENDERER, SEARCH } from '#config';
+import { type AgentChoice, ALL_CHATS, LISTS, type AllChatsFilter, type AllChatsSort, CLI_MARK, keysFor, RENDERER, SEARCH } from '#config';
 import { Archive, ArchiveRestore, ArrowUpRight, MessagesSquare, Pin, PinOff, SearchX, X } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Message, Session } from '../host/rpc';
@@ -87,7 +87,7 @@ function useArchivedItems(on: boolean, waiting: ReadonlySet<string>): AllChatIte
   return rows;
 }
 
-const statusWords = (c: AllChatItem): string => (c.archived ? ALL_CHATS.copy.filters.archived : c.waiting ? ALL_CHATS.copy.filters.needsYou : c.settled ? ALL_CHATS.copy.filters.settled : glyphFor(c.session.status, false, c.session.lastError).label);
+const statusWords = (c: AllChatItem): string => (c.archived ? ALL_CHATS.copy.filters.archived : c.waiting ? ALL_CHATS.copy.filters.needsYou : c.settled ? ALL_CHATS.copy.filters.settled : c.session.status === 'idle' ? '' : glyphFor(c.session.status, false, c.session.lastError).label);
 
 interface RowProps {
   c: AllChatItem; idx: number; domId: string; now: number; active: boolean; picked: boolean; selecting: boolean; hit: string | undefined;
@@ -193,7 +193,7 @@ function PreviewPane({ c, now, onOpen }: { c: AllChatItem | null; now: number; o
                 : shown.map((m) => (
                   <div key={m.id} data-preview-message={m.role} className={cn('flex flex-col gap-1', m.role === 'user' && 'items-end')}>
                     <span className="type-caption text-muted-foreground">{m.role === 'user' ? C.you : c.agent ? CLI_MARK.products[c.agent] : C.agent}</span>
-                    <p className={cn('line-clamp-6 whitespace-pre-wrap type-ui text-foreground [overflow-wrap:anywhere]', m.role === 'user' && 'max-w-[85%] rounded-2xl bg-muted px-3 py-2')}>{textOf(m)}</p>
+                    <p className={cn('line-clamp-6 whitespace-pre-wrap type-ui text-foreground [overflow-wrap:anywhere]', m.role === 'user' && 'ml-8 rounded-2xl bg-muted px-3 py-2')}>{textOf(m)}</p>
                   </div>
                 ))}
       </div>
@@ -202,7 +202,7 @@ function PreviewPane({ c, now, onOpen }: { c: AllChatItem | null; now: number; o
 }
 
 /**
- * IDX-1264: All chats, in this window's main area (never a dialog). Every chat in every project: search (title, project, first message, and the
+ * ticket 1264: All chats, in this window's main area (never a dialog). Every chat in every project: search (title, project, first message, and the
  * message index when it is on), filters (All, Active, Needs you, Pinned, Archived), a project and a CLI filter, three sorts, and select many
  * (box, Shift-click for a range, ⌘A, Space) with Pin, Unpin, Archive and Restore for all of them at once. Chats are never deleted here.
  * Wide windows show the highlighted chat beside the list. Virtualised: thousands of chats scroll at frame rate.
@@ -315,7 +315,7 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
       if (e.shiftKey) { const id = order[next]!; setSel((s) => selectRange(s.anchor ? s : { ids: new Set([order[active]!]), anchor: order[active]! }, order, id)); }
       move(next);
     } else if (e.key === 'PageDown' || e.key === 'PageUp') {
-      e.preventDefault(); move(e.key === 'PageDown' ? Math.min(n - 1, active + 10) : Math.max(0, active - 10));
+      e.preventDefault(); move(e.key === 'PageDown' ? Math.min(n - 1, active + LISTS.overscanRows) : Math.max(0, active - LISTS.overscanRows));
     } else if ((e.key === 'Home' || e.key === 'End') && !inSearch) {
       e.preventDefault(); move(e.key === 'Home' ? 0 : n - 1);
     } else if (e.key === 'Enter') {
@@ -357,12 +357,12 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
         <Segmented label={C.filterLabel} value={filter} onValueChange={(f) => { setFilter(f); setActive(0); }}
           options={ALL_CHATS.filters.map((f) => ({ value: f, label: C.filters[f], ...(counts[f] > 0 && f !== 'all' ? { badge: counts[f] } : {}) }))} />
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @[75rem]:grid-cols-[minmax(0,1fr)_minmax(24rem,30rem)] @[140rem]:grid-cols-[minmax(0,1fr)_minmax(30rem,40rem)]">
-        <Card padded={false} className="@container/list flex min-h-0 flex-col overflow-hidden">
+      <div className="flex min-h-0 flex-1 gap-4">
+        <Card padded={false} className="@container/list flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {/* One header line: the box that selects all shown, the count, and (with chats picked) the actions for all of them. Same height either way: nothing jumps. */}
           <div data-testid="all-chats-bar" data-selected={sel.ids.size || undefined}
             className={cn('flex h-12 shrink-0 items-center gap-2 border-b border-border pr-3 pl-1 transition-quick', selecting && 'bg-accent-surface')}>
-            <Tooltip label={selecting ? C.clearSelection : C.selectAll} keys="mod+a">
+            <Tooltip label={selecting ? C.clearSelection : C.selectAll} keys={ALL_CHATS.keys.selectAll}>
               <Check aria-label={selecting ? C.clearSelection : C.selectAll} checked={selecting && sel.ids.size === order.length && order.length > 0} disabled={order.length === 0}
                 onChange={() => setSel((s) => (s.ids.size > 0 ? EMPTY_SELECTION : selectAll(s, order)))} />
             </Tooltip>
@@ -400,12 +400,12 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
             </div>
           )}
           <footer className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2 type-caption text-muted-foreground">
-            <span>↑↓ {C.keysHint.move}</span><span>↵ {C.keysHint.open}</span><span>{formatShortcut('mod+enter')} {C.openNewWindow}</span><span>Space {C.keysHint.select}</span>
-            <span>⇧ click {C.keysHint.range}</span><span>{formatShortcut('mod+a')} {C.keysHint.all}</span><span>Esc {C.keysHint.clear}</span>
+            <span>↑↓ {C.keysHint.move}</span><span>↵ {C.keysHint.open}</span><span>{formatShortcut(keysFor('palette.openNewWindow'))} {C.openNewWindow}</span><span>Space {C.keysHint.select}</span>
+            <span>⇧ click {C.keysHint.range}</span><span>{formatShortcut(ALL_CHATS.keys.selectAll)} {C.keysHint.all}</span><span>Esc {C.keysHint.clear}</span>
             {keysFor('chats.go') ? <span className="ml-auto">{formatShortcut(keysFor('chats.go')!)} {C.title}</span> : null}
           </footer>
         </Card>
-        <div className="hidden min-h-0 @[75rem]:flex @[75rem]:flex-col">
+        <div className="hidden min-h-0 w-96 shrink-0 @6xl:flex @6xl:flex-col @7xl:w-lg">
           <PreviewPane c={current} now={now} onOpen={(mode) => open(active, { metaKey: mode === 'newWindow' })} />
         </div>
       </div>

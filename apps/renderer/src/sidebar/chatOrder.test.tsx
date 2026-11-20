@@ -32,7 +32,7 @@ describe('ticket 339: Previous / Next Chat walk the order the sidebar shows', ()
       expect(visibleChatIds(store.getState(), 'p1', now)).toEqual(listed());
     });
   }
-  it('the project rows are the recent chats; archived chats are not in it; the pinned one is walked from the Pinned group (IDX-1264)', () => {
+  it('the project rows are the recent chats; archived chats are not in it; the pinned one is walked from the Pinned group (ticket 1264)', () => {
     const { store } = renderWithIdx(<Sidebar />, { state: state() });
     expect(visibleChatIds(store.getState(), 'p1', now)).toEqual(['a', 'b']); // IDX-1183: d waits on you, so it is in the Needs you group; c is pinned
     expect(walkOrder(store.getState(), 'p1', now).map((s) => s.sessionId)).toEqual(['d', 'c', 'a', 'b']);

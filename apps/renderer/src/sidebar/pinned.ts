@@ -2,7 +2,7 @@ import { byActivity } from '../store/selectors';
 import type { IdxState } from '../store/store';
 
 /**
- * IDX-1264: the pinned chats, from every project (a project's own window: that project's), newest activity first. A pinned chat is listed here
+ * ticket 1264: the pinned chats, from every project (a project's own window: that project's), newest activity first. A pinned chat is listed here
  * and not in its project group, so its project name rides along as quiet text. A chat that waits on you is in Needs you instead (one row per chat).
  * Pure, for the walk keys and tests.
  */

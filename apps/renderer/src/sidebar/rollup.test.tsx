@@ -74,7 +74,7 @@ describe('ticket 652 the roll-up on tabs and folded sidebar headers', () => {
     expect(head().querySelector('[data-rollup="new_reply"]')).not.toBeNull();
     act(() => store.setState({ sessions: { ...sessions, b: { ...sessions.b, status: 'needs_you' } }, attention: [done('c', 'p3'), ask('b', 'p2')] }));
     expect(head().querySelector('[data-rollup="needs_you"]')).not.toBeNull();
-    // IDX-1264: three small dots (waiting, failed, new reply), the counts in words.
+    // ticket 1264: three small dots (waiting, failed, new reply), the counts in words.
     expect(head().querySelector('[data-rollup="needs_you"] [data-rollup-dot="waiting"]')).not.toBeNull();
     expect(head().querySelector('[data-rollup="needs_you"] [data-rollup-dot="fresh"]')).not.toBeNull();
     expect(head().querySelector('[data-rollup="needs_you"]')).toHaveAccessibleName('1 waits on you, 1 new reply');

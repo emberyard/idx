@@ -65,11 +65,9 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
       {/* ticket 1259: Needs you reads first by its place, its amber dot and its count, not by a coloured box (the amber border and tint were the
           loudest thing in the app). Light and dark alike: the rows sit on the sidebar fill like every other group. */}
       <div data-needs-card className="flex flex-col">
-      {/* IDX-1264: the group folds like every other (remembered); folded, its header still shows the amber dot and the count. */}
-      <h2 className="contents">
-        <GroupHead testId="needs-you" label={SIDEBAR_NAV.copy.needsYou} count={items.length} open={fold.open} onToggle={() => fold.set(!fold.open)}
-          icon={<span aria-hidden data-needs-count={items.length} className="size-1.5 rounded-full bg-attn" />} />
-      </h2>
+      {/* ticket 1264: the group folds like every other (remembered); folded, its header still shows the amber dot and the count. */}
+      <GroupHead testId="needs-you" label={SIDEBAR_NAV.copy.needsYou} count={items.length} open={fold.open} onToggle={() => fold.set(!fold.open)}
+        icon={<span aria-hidden data-needs-count={items.length} className="size-1.5 rounded-full bg-attn" />} />
       {fold.open ? <div className="flex min-h-0 flex-col gap-0 overflow-y-auto overscroll-contain" style={{ maxHeight: maxRows }}>
         {items.map((a) => {
           const title = sessionLabel(a.session);

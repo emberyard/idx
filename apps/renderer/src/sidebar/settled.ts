@@ -26,7 +26,7 @@ export interface SettleFacts {
 /** Tests of other features use fixed old fixture times; they turn the rule off (test/setup.ts) and the Settled tests turn it on. */
 export const SETTLE_RULE = { on: true };
 
-/** IDX-1264: is this chat settled (finished and quiet)? Pure. Never while it works, waits on you or has a reply you have not read. */
+/** ticket 1264: is this chat settled (finished and quiet)? Pure. Never while it works, waits on you or has a reply you have not read. */
 export function isSettled(x: Pick<Session, 'id' | 'status' | 'pinned' | 'archived' | 'kind' | 'lastActivityAt' | 'createdAt'>, f: SettleFacts): boolean {
   if (!SETTLE_RULE.on || x.archived || x.pinned || x.kind === 'shell' || x.status === 'working') return false;
   if (f.waiting.has(x.id) || f.unread.has(x.id) || f.front.has(x.id) || f.snoozed.has(x.id) || f.marks[x.id]?.flagAt !== undefined) return false;

@@ -30,7 +30,7 @@ export interface VirtualListProps<T> {
   handle?: Ref<VirtualListHandle>;
   id?: string;
   activeId?: string | undefined;
-  /** IDX-1264: a list that takes focus itself (arrow keys, Space to select), and lets several rows be selected. */
+  /** ticket 1264: a list that takes focus itself (arrow keys, Space to select), and lets several rows be selected. */
   tabIndex?: number;
   onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void;
   multiselectable?: boolean;

@@ -162,7 +162,7 @@ describe('ticket 76 sidebar windows', () => {
     expect(screen.getByRole('button', { name: /New chat in this project/ })).toBeInTheDocument();
     expect(document.querySelector('[data-new-chat-in]')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Show more' }));
-    expect(store.getState().view).not.toBe('chats'); // IDX-1183 (R3-22), IDX-1264: Show more expands in the sidebar (the next page)
+    expect(store.getState().view).not.toBe('chats'); // IDX-1183 (R3-22), ticket 1264: Show more expands in the sidebar (the next page)
     expect(screen.getAllByRole('button', { name: /Thread/ }).length).toBeGreaterThan(10);
     // ticket 112: switching project from a project window is the ⌘K switcher (projects and chats), not a modal list.
     await user.click(screen.getByRole('button', { name: 'Project: project-002. Switch project' }));
@@ -189,7 +189,7 @@ describe('ticket 112 All chats page (in the window, never a modal)', () => {
     }
     return { ...s, attention: [makeAttention({ sessionId: 'x7', projectId: 'p1', kind: 'permission' })] };
   };
-  it('lists hundreds virtualised; search, status filter; Esc clears the search, then goes back (IDX-1264: every project, one page)', async () => {
+  it('lists hundreds virtualised; search, status filter; Esc clears the search, then goes back (ticket 1264: every project, one page)', async () => {
     const { user, store } = renderWithIdx(<AllChatsPage />, { state: { ...ready, ...big(), view: 'chats', chatsFor: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1' } });
     expect(screen.getByRole('region', { name: 'All chats' })).toBeInTheDocument();
     const list = () => screen.getByRole('listbox', { name: 'All chats' });

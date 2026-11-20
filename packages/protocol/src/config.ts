@@ -3886,6 +3886,8 @@ export const ALL_CHATS = {
   /** Message search (the search index) joins in from this many characters, after this pause (ms). */
   contentSearchDelayMs: 200,
   contentSearchLimit: 200,
+  /** Keys of the list (the shortcut table owns the app-wide ones). */
+  keys: { selectAll: 'mod+a' },
   copy: {
     title: 'All chats',
     summary: (n: number, waiting: number, working: number): string => [n === 1 ? '1 chat' : `${n.toLocaleString('en-US')} chats`, waiting > 0 ? `${waiting} need you` : '', working > 0 ? `${working} working` : ''].filter(Boolean).join(' \u00b7 '),
@@ -3897,8 +3899,8 @@ export const ALL_CHATS = {
     search: 'Search chats, projects and messages',
     anyProject: 'All projects',
     projectLabel: 'Project',
-    anyCli: 'Every CLI',
-    cliLabel: 'CLI',
+    anyCli: 'Every agent',
+    cliLabel: 'Agent',
     noProject: 'No project',
     empty: 'No chats yet. Start one with New chat.',
     emptyFilter: (what: string): string => `No ${what.toLowerCase()} chats.`,
@@ -3928,7 +3930,7 @@ export const ALL_CHATS = {
     previewEmpty: 'No messages yet.',
     previewLoading: 'Loading the last messages\u2026',
     previewFailed: 'Could not read this chat\u2019s messages.',
-    facts: { project: 'Project', cli: 'CLI', model: 'Model', created: 'Started', last: 'Last activity', status: 'Status' },
+    facts: { project: 'Project', cli: 'Agent', model: 'Model', created: 'Started', last: 'Last activity', status: 'Status' },
     you: 'You',
     agent: 'Agent',
     keysHint: { move: 'Move', open: 'Open', select: 'Select', range: 'Select a range', all: 'Select all', clear: 'Clear' },

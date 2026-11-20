@@ -233,11 +233,11 @@ export interface IdxState {
   windowLocks: Record<string, boolean>;
   /** ticket 165: a move or Bring Here targeted this locked window: the project to ask about ("Unlock this window to add it?"). */
   unlockFor: string | null;
-  /** ticket 112 / IDX-1264: the All chats page's starting project filter (a project id, or null = every project) while `view` is 'chats'. */
+  /** ticket 112 / ticket 1264: the All chats page's starting project filter (a project id, or null = every project) while `view` is 'chats'. */
   chatsFor: string | null;
-  /** IDX-1264: bumped each time the All chats page is opened, so a new door starts with its own filter. */
+  /** ticket 1264: bumped each time the All chats page is opened, so a new door starts with its own filter. */
   chatsOpened: number;
-  /** IDX-1264: the filter the page starts on (a door can open straight on Settled, Pinned…); null = All. */
+  /** ticket 1264: the filter the page starts on (a door can open straight on Settled, Pinned…); null = All. */
   chatsStartFilter: AllChatsFilter | null;
   /** ticket 63 / ticket 113: the project whose terminal chats the Import dialog lists (any place's menu opens it). */
   importFor: string | null;

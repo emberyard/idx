@@ -29,7 +29,7 @@ const items = liveItems({ sessions, projects, pendingArchive: { y: true }, profi
 const ids = (list: { id: string }[]) => list.map((c) => c.id);
 const q = { filter: 'all' as const, projectId: null, agent: null, query: '' };
 
-describe('IDX-1264 All chats: what is listed', () => {
+describe('ticket 1264 All chats: what is listed', () => {
   it('every chat in every project, never a terminal, an archived chat, one being archived or one in an archived project', () => {
     expect(ids(items).sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
     expect(items.find((c) => c.id === 'e')).toMatchObject({ quick: true, projectName: 'No project' });
@@ -64,7 +64,7 @@ describe('IDX-1264 All chats: what is listed', () => {
   });
 });
 
-describe('IDX-1264 All chats: select many', () => {
+describe('ticket 1264 All chats: select many', () => {
   const order = ['b', 'e', 'a', 'c', 'd'];
   it('a click toggles one and sets the anchor; Shift-click adds the range from the anchor; ⌘A all, again none', () => {
     let sel = toggleOne(EMPTY_SELECTION, 'e');

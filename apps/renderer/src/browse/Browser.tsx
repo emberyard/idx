@@ -358,7 +358,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false, everywhe
   );
 }
 
-// IDX-1264: the All chats page (every chat, every project, select many) is AllChatsPage.tsx; this file keeps the project and per-project chat lists.
+// ticket 1264: the All chats page (every chat, every project, select many) is AllChatsPage.tsx; this file keeps the project and per-project chat lists.
 
 /** Days → ms for "active" windows (exported for tests). */
 export const activeSinceMs = (now: number): number => now - LISTS.activeDays * DAY_MS;

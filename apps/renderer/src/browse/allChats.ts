@@ -4,7 +4,7 @@ import { agentOfSession } from '../ui/CliMark';
 import { activityAt, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
 
 /**
- * IDX-1264: the All chats page's model, pure (tested without React). One item per chat in every project; filters, sort and the
+ * ticket 1264: the All chats page's model, pure (tested without React). One item per chat in every project; filters, sort and the
  * multi-select rules live here so the page, the keys and the tests agree.
  */
 
@@ -26,7 +26,7 @@ export interface AllChatItem {
   archived: boolean;
   working: boolean;
   waiting: boolean;
-  /** IDX-1264: finished and quiet (sidebar/settled.ts): in the sidebar's Settled group. */
+  /** ticket 1264: finished and quiet (sidebar/settled.ts): in the sidebar's Settled group. */
   settled: boolean;
   agent: AgentChoice | null;
 }

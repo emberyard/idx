@@ -215,7 +215,7 @@ export interface Actions {
    * projects goes to Home's full project list (a project's own window: the ⌘K switcher). null leaves the page.
    */
   openBrowser(spec: BrowserSpec | null): void;
-  /** IDX-1264: the All chats page in this window's main area, every chat in every project, optionally starting on one project. */
+  /** ticket 1264: the All chats page in this window's main area, every chat in every project, optionally starting on one project. */
   openAllChats(projectId?: string | null, filter?: AllChatsFilter): void;
   /** ticket 76: pin a project (to the end of Pinned) or unpin it; shown at once, restored if the host refuses. */
   pinProject(projectId: string, pinned: boolean): Promise<void>;

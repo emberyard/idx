@@ -17,7 +17,7 @@ export function RowActions({ label, newChat, find, menuOpen, onMenuOpenChange, e
   label: string;
   /** ticket 382: a project row's "+": a new chat in it (on hover and focus, so it is not repeated under every project). */
   newChat?: { label: string; keys?: string | undefined; run: () => void } | undefined;
-  /** IDX-1264: an open project group's filter: its chats on the All chats page (search, filters, select many). */
+  /** ticket 1264: an open project group's filter: its chats on the All chats page (search, filters, select many). */
   find?: { label: string; run: () => void } | undefined;
   menuOpen: boolean;
   onMenuOpenChange(open: boolean): void;

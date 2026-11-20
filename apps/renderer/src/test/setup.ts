@@ -30,7 +30,7 @@ window.matchMedia ??= ((query: string) => ({
 })) as unknown as typeof window.matchMedia;
 
 beforeEach(() => {
-  // IDX-1264: fixtures use one fixed old time, so every chat would be settled; the Settled tests switch the rule on themselves.
+  // ticket 1264: fixtures use one fixed old time, so every chat would be settled; the Settled tests switch the rule on themselves.
   SETTLE_RULE.on = false;
   localStorage.clear();
   resetRestoreMemoryForTests();

@@ -33,7 +33,7 @@ const state = {
 beforeEach(() => { SETTLE_RULE.on = true; });
 afterEach(() => { SETTLE_RULE.on = false; });
 
-describe('IDX-1264 Pinned group', () => {
+describe('ticket 1264 Pinned group', () => {
   it('pinned chats from every project, newest activity first, in one group above the projects, with the project name; not repeated in the project', () => {
     renderWithIdx(<Sidebar />, { state });
     const sections = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
@@ -67,7 +67,7 @@ describe('IDX-1264 Pinned group', () => {
   });
 });
 
-describe('IDX-1264 Settled', () => {
+describe('ticket 1264 Settled', () => {
   const facts = (o: Partial<SettleFacts> = {}): SettleFacts => ({ waiting: new Set(), unread: new Set(), front: new Set(), snoozed: new Set(), marks: {}, merged: new Map(), now, ...o });
   it('the rule: finished and quiet for two days, or its pull request merged and an hour quiet; never working, waiting, unread, pinned, flagged or in front', () => {
     expect(isSettled(sessions.d, facts())).toBe(true);

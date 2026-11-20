@@ -10,7 +10,7 @@ import { createFakeHost } from '../src/test/fakeHost';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
 
 /**
- * IDX-1264: the All chats page and the sidebar's Pinned / Settled groups, on realistic content: many projects, long titles, pinned, working,
+ * ticket 1264: the All chats page and the sidebar's Pinned / Settled groups, on realistic content: many projects, long titles, pinned, working,
  * waiting, failed, settled and archived chats. `n` chats in all (2,000 for the frame-time check).
  */
 const meta = { title: 'Chats' } satisfies Meta;
@@ -137,7 +137,11 @@ function ChatsScreen({ scene }: { scene: Scene }): ReactNode {
           const el = document.querySelector<HTMLInputElement>('[data-all-chats-page] input[type="search"], [data-all-chats-page] input');
           if (el) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, 'kubernetes autoscaler'); el.dispatchEvent(new Event('input', { bubbles: true })); }
         }
-        if (scene === 'sidebar') document.querySelector<HTMLElement>('[data-testid="settled-fold"]')?.click();
+        if (scene === 'sidebar') {
+          document.querySelector<HTMLElement>('[data-testid="settled-fold"]')?.click();
+          // The end of the list: Settled, unfolded, and View all chats.
+          window.setTimeout(() => document.querySelector('[data-testid="sidebar-view-all-chats"]')?.scrollIntoView({ block: 'end' }), 150);
+        }
         window.setTimeout(() => setReady(true), 400);
       }, 700);
     };

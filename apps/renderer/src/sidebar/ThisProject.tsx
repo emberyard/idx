@@ -49,7 +49,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const byProject = useAttentionByProject();
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
-  const settled = useSettledIds(); // IDX-1264: finished, quiet chats are in the Settled group
+  const settled = useSettledIds(); // ticket 1264: finished, quiet chats are in the Settled group
   const waiting = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
   const chats = useMemo(() => withoutWaiting(projectChats({ sessions, pendingArchive: pending }, projectId).filter((x) => notPinned(x) && !settled.has(x.id)), waiting, activeSession), [sessions, pending, projectId, waiting, activeSession, settled]);
   const list = useProjectChatList(projectId, chats, activeSession, now);

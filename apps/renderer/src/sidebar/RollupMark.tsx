@@ -15,7 +15,7 @@ export function RollupDot({ rollup }: { rollup: Rollup | null }) {
 /** ticket 652: a folded section header: needs you wins (the sidebar's needs-you look: the shape and the count), else the new-reply dot. */
 export function SectionRollup({ rollup }: { rollup: Rollup | null }) {
   if (!rollup) return null;
-  // IDX-1264: a folded group shows up to three small dots, each only when something inside is in that state: amber = waits on you,
+  // ticket 1264: a folded group shows up to three small dots, each only when something inside is in that state: amber = waits on you,
   // red = failed, ink = a new reply you have not read (the same ink dot as the chat rows). The words are the hover text and the accessible name.
   const C = PROJECT_ROLLUP.copy;
   const waiting = rollup.waiting ?? (rollup.state === 'needs_you' ? rollup.count : 0);

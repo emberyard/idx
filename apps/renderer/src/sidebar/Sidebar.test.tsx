@@ -86,7 +86,7 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(row.querySelector('[data-glyph="approval"]')).toBeNull();
   });
 
-  it('the chevron expands a project in place: chats newest first with dots; the open header has + for a new chat in it (IDX-1264)', async () => {
+  it('the chevron expands a project in place: chats newest first with dots; the open header has + for a new chat in it (ticket 1264)', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: base });
     await user.click(screen.getByRole('button', { name: 'Expand idx' }));
     expect(store.getState().nav.expanded).toEqual(['p1']);
@@ -102,7 +102,7 @@ describe('Sidebar (ticket 66): project-first', () => {
 
   it('IDX-469: every New chat in this project control says so and promises no key (⌘T follows focus, it is not always a chat)', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } });
-    // IDX-1264: an open group's header has + again (on hover); like every other door it promises no key.
+    // ticket 1264: an open group's header has + again (on hover); like every other door it promises no key.
     const buttons = Array.from(document.querySelectorAll<HTMLElement>('[data-new-chat-in], [data-row-new-chat]'));
     expect(document.querySelectorAll('[data-row-new-chat]').length).toBeGreaterThan(0);
     for (const b of buttons) expect(`${b.getAttribute('title') ?? ''}${b.getAttribute('aria-label') ?? ''}${b.textContent ?? ''}`).not.toMatch(/⌘/);

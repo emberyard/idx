@@ -19,5 +19,5 @@ export function withoutWaiting<T extends { id: string }>(chats: readonly T[], wa
   return chats.filter((c) => c.id === openId || !waiting.has(c.id));
 }
 
-/** IDX-1264: a pinned chat is listed in the Pinned group, not in its project group (one row per chat). */
+/** ticket 1264: a pinned chat is listed in the Pinned group, not in its project group (one row per chat). */
 export const notPinned = (x: { pinned: boolean }): boolean => !x.pinned;

@@ -20,7 +20,7 @@ const state = { ...ready, projects, sessions, view: 'chats' as const, chatsFor: 
 const list = () => screen.getByRole('listbox', { name: 'All chats' });
 const shown = () => [...list().querySelectorAll('[data-all-chat]')].map((e) => e.getAttribute('data-all-chat'));
 
-describe('IDX-1264 All chats page', () => {
+describe('ticket 1264 All chats page', () => {
   it('is a page in the main area: every chat newest first, with a summary; filters narrow it; Project sort groups by project', async () => {
     const { user } = renderWithIdx(<AllChatsPage />, { state });
     expect(screen.queryByRole('dialog')).toBeNull();

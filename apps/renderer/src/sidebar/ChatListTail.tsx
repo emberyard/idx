@@ -99,7 +99,7 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
   }
 }
 
-/** IDX-1264: the last row of the sidebar's chat list: every chat, in every project, on the All chats page (⌘⇧K). */
+/** ticket 1264: the last row of the sidebar's chat list: every chat, in every project, on the All chats page (⌘⇧K). */
 export function ViewAllChatsRow() {
   const actions = useActions();
   const any = useIdx((s) => Object.values(s.sessions).some((x) => !x.archived && x.kind !== 'shell'));
@@ -107,7 +107,7 @@ export function ViewAllChatsRow() {
   const k = keysFor('chats.go');
   return (
     <Row variant="list" size="sm" title={ALL_CHATS.copy.viewAll} leading={<MessagesSquare aria-hidden />} className="mt-2"
-      meta={k ? <span className="text-xs text-sidebar-subtle-foreground opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100">{formatShortcut(k)}</span> : undefined}
+      meta={k ? <span className="opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100"><span className="text-xs text-sidebar-muted-foreground">{formatShortcut(k)}</span></span> : undefined}
       onClick={() => actions.openAllChats()} controlProps={{ 'data-testid': 'sidebar-view-all-chats', 'data-roving': 'chat' }} />
   );
 }

@@ -39,12 +39,12 @@ describe('IDX-295 sidebar sections', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
     // ticket 879: an empty No project fold is not drawn. IDX-1163: Needs you is pinned first again, from the one list.
-    // IDX-1264: Pinned (every project's pinned chats) sits under Needs you, above the project groups.
+    // ticket 1264: Pinned (every project's pinned chats) sits under Needs you, above the project groups.
     expect(names).toEqual(['needs-you', 'pinned', 'this-project', 'other-projects']);
     expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Hero copy')).toBeInTheDocument();
   });
 
-  it('This project shows the project in front; its pinned chat is in Pinned (IDX-1264), not repeated here; it is not repeated in Other projects', () => {
+  it('This project shows the project in front; its pinned chat is in Pinned (ticket 1264), not repeated here; it is not repeated in Other projects', () => {
     renderWithIdx(<Sidebar />, { state });
     const mine = screen.getByRole('region', { name: 'This project' });
     expect(within(mine).getByText('idx')).toBeInTheDocument();
@@ -53,7 +53,7 @@ describe('IDX-295 sidebar sections', () => {
     const pinned = screen.getByRole('region', { name: 'Pinned' });
     expect([...pinned.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))).toEqual(['b']);
     expect(pinned.querySelector('[data-row-place]')).toHaveTextContent('idx');
-    // With chats the text row is gone. IDX-1264: the open group's header carries + (a new chat in it) and the filter (its chats on All chats), on hover.
+    // With chats the text row is gone. ticket 1264: the open group's header carries + (a new chat in it) and the filter (its chats on All chats), on hover.
     expect(mine.querySelector('[data-new-chat-in="p1"]')).toBeNull();
     expect(mine.querySelector('[data-row-new-chat]')).toHaveAccessibleName('New chat in idx');
     expect(mine.querySelector('[data-row-find]')).toHaveAccessibleName('Find a chat in idx');

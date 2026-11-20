@@ -204,7 +204,7 @@ export function useGlobalShortcuts() {
     'activity.go': () => { actions.openActivity(); focusMainSoon(); },
     // ticket 1163: the Inbox (the Board's and Home's key; the Board route lands here too).
     'inbox.go': () => { actions.openHome(); focusMainSoon(); },
-    // IDX-1264: All chats (every chat, search, filters, select many).
+    // ticket 1264: All chats (every chat, search, filters, select many).
     'chats.go': () => { actions.openAllChats(); focusMainSoon(); },
     // ticket 461: a new item of the kind in focus (terminal, Browser tab), else a chat. The menu command and the key take this one path.
     'session.new': () => void actions.newInFocus(focusedPaneNow()),

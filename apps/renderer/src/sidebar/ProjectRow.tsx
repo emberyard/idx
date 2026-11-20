@@ -101,7 +101,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const permissions = useIdx((s) => s.permissions);
   const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project]);
   const tag = useSmartTag();
-  const settled = useSettledIds(); // IDX-1264
+  const settled = useSettledIds(); // ticket 1264
   const waitingIds = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
   const chats = useMemo(() => (expanded ? withoutWaiting(projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => notPinned(s) && !settled.has(s.id) && (!tag || s.smart?.tags.includes(tag))), waitingIds, active ? activeSession : null) : []), [expanded, sessions, pending, project.id, tag, waitingIds, active, activeSession, settled]);
   const card = useProjectCard(project.id);
@@ -130,7 +130,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   // ticket 382: the project's state at the right, by shape: a spinner while a chat works, a diamond + count while chats wait on you; idle says nothing.
   // ticket 652: folded, a reply you have not read in one of its chats shows the chat row's ink dot here (needs you still wins; it clears with the row's dot).
   const byProject = useAttentionByProject();
-  // IDX-1264: folded, the three-dot roll-up (waiting, failed, new reply) so the whole sidebar can stay folded.
+  // ticket 1264: folded, the three-dot roll-up (waiting, failed, new reply) so the whole sidebar can stay folded.
   const fresh = !expanded ? rollupFor(byProject, [project.id]) : null;
   // ticket 1183 (R2A2): amber means "needs you" and shows one way: the chat's own row in the Needs you group (and the Inbox count). A project row never wears the amber triangle for the same chat.
   const dot = summary.status === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : null; // ticket 617 / 630: a still ring in lists, one spinner only (chat header)
@@ -229,7 +229,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
 }
 
 /** ticket 76: opens the chat browser for this project (or for quick chats when `projectId` is null). */
-/** IDX-1264: the quiet "Show more" row at the end of a long group: the next page of its chats, in place. (Every chat: View all chats, at the end of the list.) */
+/** ticket 1264: the quiet "Show more" row at the end of a long group: the next page of its chats, in place. (Every chat: View all chats, at the end of the list.) */
 export function ShowAllChats({ projectId, total, nested = false, onExpand }: { projectId: string | null; total: number; nested?: boolean; onExpand: () => void }) {
   return (
     <Row variant="list" size="sm" title={ALL_CHATS.copy.showMore} leading={<span aria-hidden />} rootProps={{ 'data-hidden-count': total } as never}
