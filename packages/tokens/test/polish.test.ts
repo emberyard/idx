@@ -33,6 +33,7 @@ describe('size tokens behind the bar (R1 / R2 / R12)', () => {
     expect(size['focus-ring']).toBe('2px');
     expect(size['focus-offset']).toBe('2px');
     expect(size['composer-min']).toBe('24px');
+    expect(size['composer-slab']).toBe('72px');
     expect(size['prose-gap']).toBe('12px');
   });
   it('icons come in four sizes', () => {
@@ -73,7 +74,7 @@ describe('states (R7)', () => {
 });
 
 describe('motion (R8)', () => {
-  it('has fast 120, base 180 and slow 240', () => {
-    expect([motion.fast, motion.base, motion.slow]).toEqual(['120ms', '180ms', '240ms']);
+  it('has fast 120, base 160 and slow 220 (design v3 §1.9)', () => {
+    expect([motion.fast, motion.base, motion.slow]).toEqual(['120ms', '160ms', '220ms']);
   });
 });

@@ -16,7 +16,7 @@ const EXEMPT = new Set(['disabled', 'unknown']);
 
 describe('kit contract (IDX-1164 K0)', () => {
   it('names every component once and every surface has some', () => {
-    expect(KIT_NAMES.length).toBe(42);
+    expect(KIT_NAMES.length).toBe(43);
     for (const s of ['desktop', 'phone-web', 'native'] as const) expect(kitFor(s).length).toBeGreaterThan(10);
   });
 
@@ -78,7 +78,7 @@ describe('kit contract (IDX-1164 K0)', () => {
   });
 
   it('list status glyphs match the phone contract (IDX-1185 PH-64)', () => {
-    expect(WIDGETS.statusGlyph.keys).toEqual(['waiting', 'failed', 'working']);
+    expect(WIDGETS.statusGlyph.keys).toEqual(['waiting', 'failed', 'working', 'stopped']);
     expect(WIDGETS.statusGlyph.waiting).toMatchObject({ shape: 'triangle', lucide: 'triangle', sfSymbol: 'triangle.fill', motion: 'still', sizePt: 12 });
     expect(WIDGETS.statusGlyph.failed).toMatchObject({ shape: 'x', lucide: 'x', sfSymbol: 'xmark', motion: 'still' });
     expect(WIDGETS.statusGlyph.working).toMatchObject({ shape: 'ring', lucide: 'circle', sfSymbol: 'circle', motion: 'still' });
@@ -88,6 +88,13 @@ describe('kit contract (IDX-1164 K0)', () => {
   it('button heights are the control tokens: 32, 28 and xs = 28 (IDX-1183)', () => {
     expect(KIT.Button.sizes.desktop).toEqual({ md: 32, sm: 28, xs: 28 });
     expect(KIT.IconButton.sizes.desktop).toEqual(KIT.Button.sizes.desktop);
+  });
+
+  it('IDX-1191: a toast rests on the card, a tooltip corner is md', () => {
+    expect(KIT.Toast.roles).toEqual({ info: { rest: 'card' }, undo: { rest: 'card' }, error: { rest: 'card' } });
+    expect(KIT.Toast.tokens).toEqual(expect.arrayContaining(['card', 'foreground', 'danger-text']));
+    expect(KIT.Toast.tokens).not.toContain('popover');
+    expect(KIT.Tooltip.radius).toBe('md');
   });
 
   describe('widgets obey the meaning map', () => {

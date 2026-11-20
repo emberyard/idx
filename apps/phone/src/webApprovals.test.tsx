@@ -10,6 +10,7 @@ import { PendingAllowHost, PendingAllowToasts, resetPendingAllows } from './part
 import { PermissionCard } from './parts/PermissionCard';
 import { NeedsCard } from './parts/NeedsCard';
 import { Home } from './screens/Home';
+import { useV2 } from './v2';
 import { NO_SAFETY, keepLists, restoreLists, setHome, usePhone } from './store';
 
 /** IDX-1185 web approvals: the shared undo store, one card, compact Inbox, Allow all low risk. Medium stays two presses. */
@@ -17,8 +18,9 @@ const call = vi.fn(async () => ({}));
 const conn = { call, retryNow: vi.fn() } as unknown as Connection;
 const project = { id: 'p1', name: 'App', path: '/x', kind: 'folder', archived: false, lastOpenedAt: 1 } as unknown as Project;
 const session = (id: string): Session => ({ id, projectId: 'p1', profileId: 'a', kind: 'claude', title: `Chat ${id}`, status: 'needs_you', createdAt: 1, updatedAt: 1, lastEventAt: 1, pinned: false, archived: false } as Session);
+const KNOWN: Record<'safe' | 'caution' | 'serious', string> = { safe: 'pnpm test', caution: 'pnpm install', serious: 'git reset --hard' };
 const perm = (id: string, level: 'safe' | 'caution' | 'serious', title = 'Resize the hero images'): Permission =>
-  ({ id, sessionId: id === 'r1' ? 's1' : id, tool: 'Bash', ts: 1, title, input: { command: `run ${id}` }, description: `run ${id}`, risk: { level, reason: 'because' }, allowAlways: false } as unknown as Permission);
+  ({ id, sessionId: id === 'r1' ? 's1' : id, tool: 'Bash', ts: 1, title, input: { command: KNOWN[level] }, description: `run ${id}`, risk: { level, reason: 'because' }, allowAlways: false } as unknown as Permission);
 
 beforeEach(() => { vi.useFakeTimers(); call.mockClear(); resetPendingAllows(); usePhone.setState({ conn: 'online', safety: NO_SAFETY, waiting: {}, sessions: {}, attention: [], projects: [], loadedAt: 1, fromCache: false }); });
 afterEach(() => { resetPendingAllows(); cleanup(); vi.useRealTimers(); window.location.hash = ''; });
@@ -92,11 +94,21 @@ describe('one approval card and deny with a note', () => {
 describe('Inbox', () => {
   const row = (id: string) => ({ session: session(id), project, item: { sessionId: id, projectId: 'p1', kind: 'permission' as const, since: 1, summary: 'Resize the hero images' } });
 
+  it('the cut check reads the command, not a short description over a long command', () => {
+    const long = `pnpm -r exec ${'--flag-number-one '.repeat(12)}`;
+    const asked = { ...perm('a', 'caution'), description: 'Runs a script', input: { command: long } } as Permission;
+    usePhone.setState({ conn: 'online', waiting: { a: asked }, loadedAt: 1 });
+    render(<ConnContext.Provider value={conn}><NeedsCard row={row('a')} now={Date.now()} /></ConnContext.Provider>);
+    expect(screen.queryByTestId(APPROVAL_TEST_IDS.allow)).toBeNull();
+    expect(screen.getByTestId('review')).toBeTruthy();
+    expect(screen.getByTestId('needs-card').textContent).toContain('--flag-number-one');
+  });
+
   it('offline keeps the chip and the command and disables the answer', () => {
     usePhone.setState({ conn: 'offline', waiting: { a: perm('a', 'safe') }, loadedAt: 1, fromCache: true });
     render(<ConnContext.Provider value={conn}><NeedsCard row={row('a')} now={Date.now()} /></ConnContext.Provider>);
     const card = screen.getByTestId('needs-card');
-    expect(card.textContent).toContain('run a');
+    expect(card.textContent).toContain(KNOWN.safe); // IDX-1241: the real command, not the description
     expect(card.querySelector('[data-testid="risk-pill"]')).toBeTruthy();
     expect(card.textContent?.match(/Resize the hero images/g)).toHaveLength(1);
     expect((screen.getByTestId(APPROVAL_TEST_IDS.allow) as HTMLButtonElement).disabled).toBe(true);
@@ -145,10 +157,12 @@ describe('Inbox', () => {
   it('an empty Inbox is one centred line and no filled New chat', () => {
     setHome({ projects: [], sessions: [], attention: [], profiles: [] });
     usePhone.setState({ conn: 'online', loadedAt: 1, fromCache: false });
+    useV2.setState({ on: true, checked: true });
     render(<ConnContext.Provider value={conn}><Home /></ConnContext.Provider>);
     const empty = screen.getByTestId('nothing-needs-you');
     expect(empty.textContent).toBe(PHONE_REMOTE.app.nothingNeedsYou);
-    expect(screen.queryByTestId('empty-new-chat')).toBeNull();
+    expect(screen.getByTestId('start-chat')).toBeInTheDocument();
+    expect(screen.getByTestId('v2-new-chat')).toBeInTheDocument();
     expect((empty.parentElement as HTMLElement).style.textAlign).toBe('center');
   });
 });

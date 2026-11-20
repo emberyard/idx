@@ -1,6 +1,6 @@
 import { REVIEW } from '@idx/protocol/config-review';
-import { SNAPSHOTS } from '#config';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { CHANGED_FILES, SNAPSHOTS } from '#config';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SnapshotPlan } from '../host/rpc';
@@ -31,12 +31,22 @@ const ship = async (): Promise<HTMLElement> => screen.findByTestId('turn-end-shi
 const calls = (c: FakeHost, m: string): unknown[] => c.calls.filter((x) => x.method === m).map((x) => x.params);
 
 describe('turn-end card: every state (spec 2)', () => {
+  it('one file: the reply total is in the header once, and the row repeats no second number', () => {
+    mount({}, { files: [{ path: '/proj/src/sort.py', add: 12, del: 3 }] });
+    const card = screen.getByTestId('turn-end-card');
+    expect(card.textContent!.split(CHANGED_FILES.thisTurn).length - 1).toBe(1);
+    expect(card.querySelectorAll('[data-testid="diff-counts"]')).toHaveLength(1);
+    expect(card.querySelector('[data-changed-file] [data-testid="diff-counts"]')).toBeNull();
+  });
   it('changed: "3 files changed +a −b", rows, Review rightmost with Undo left of it, "Uncommitted on <branch>" and [Commit…]', async () => {
     mount();
     const card = screen.getByTestId('turn-end-card');
     expect(screen.getByTestId('turn-end-head')).toHaveTextContent('3 files changed');
     expect(card).toHaveTextContent('+26');
     expect(card).toHaveTextContent('−3');
+    // "this reply" is printed once, in the header; the rows carry plain counts under it.
+    expect(card.textContent!.split(CHANGED_FILES.thisTurn).length - 1).toBe(1);
+    expect(card.querySelectorAll('[data-changed-file] [data-testid="diff-counts"]')).toHaveLength(3);
     expect(card.querySelectorAll('[data-changed-file]')).toHaveLength(3);
     const row = await ship();
     expect(card).toHaveAttribute('data-state', 'changed');
@@ -63,7 +73,7 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(card.querySelector('[data-changed-file="src/sort.py"]')).toHaveTextContent('−2');
     expect(screen.getByTestId('turn-end-undo')).toHaveTextContent('Discard changes');
   });
-  it('R2 lift 10: a zero side is not printed (no "−0"), and only one Undo shows once the turn is committed', async () => {
+  it('R2 lift 10: a zero side is not printed (no "−0"), and only one Undo shows once the reply is committed', async () => {
     mount({}, { files: [{ path: '/proj/a.ts', add: 4, del: 0 }] });
     const card = screen.getByTestId('turn-end-card');
     expect(card).toHaveTextContent('+4');
@@ -92,9 +102,9 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(screen.getByTestId('card-file-reverted')).toHaveTextContent('Reverted');
   });
 
-  it('unknown edits: says the CLI did not report them and offers Show uncommitted changes (no Undo)', () => {
+  it('unknown edits: says the agent did not report them and offers Show uncommitted changes (no Undo)', () => {
     mount({}, { files: [], unknownEdits: true, diffAvailable: false });
-    expect(screen.getByTestId('turn-end-head')).toHaveTextContent('This CLI did not report file edits');
+    expect(screen.getByTestId('turn-end-head')).toHaveTextContent('This agent did not report file edits');
     expect(screen.getByTestId('turn-end-review')).toHaveTextContent('Show uncommitted changes');
     expect(screen.queryByTestId('turn-end-undo')).toBeNull();
   });
@@ -113,7 +123,7 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(within(row).getByTestId('ship-action-push-pr')).toHaveTextContent('Push and open PR…');
   });
 
-  it('IDX-1183: once the turn is committed there is exactly one Undo (Undo commit); the head\'s discard button is gone', async () => {
+  it('IDX-1183: once the reply is committed there is exactly one Undo (Undo commit); the head\'s discard button is gone', async () => {
     mount({ 'git.status': () => gitCommitted }, { files: [{ path: '/proj/a.ts', add: 4, del: 1 }] });
     await ship();
     const card = screen.getByTestId('turn-end-card');
@@ -235,7 +245,7 @@ describe('Undo a commit, truthfully', () => {
   });
 });
 
-describe('Undo this turn (Medium)', () => {
+describe('Undo this reply (Medium)', () => {
   const plan: SnapshotPlan = { messageId: 'm1', available: true, snapshotAt: 1, skipped: [], undo: null, files: [
     { path: '/proj/src/sort.py', effect: 'revert', add: 18, del: 2, binary: false, status: 'ready' }, { path: '/proj/README.md', effect: 'revert', add: 3, del: 0, binary: false, status: 'changed', changedBy: { kind: 'hand' } },
   ] };
@@ -297,11 +307,10 @@ describe('failing checks come back into the chat (spec 6)', () => {
 
   it('"What the agent gets" is one fold away and reads the host only when opened', async () => {
     const report = vi.fn(() => ({ text: 'exact text', failing: 2 }));
-    const { client } = mount({ ...failing, 'pr.failureReport': report });
+    const { client, user } = mount({ ...failing, 'pr.failureReport': report });
     await waitFor(() => expect(screen.getByTestId('report-lazy')).toBeInTheDocument());
     expect(report).not.toHaveBeenCalled();
-    const d = screen.getByTestId('report-lazy') as HTMLDetailsElement;
-    d.open = true; fireEvent(d, new Event('toggle'));
+    await user.click(within(screen.getByTestId('report-lazy')).getByRole('button', { name: /what the agent gets/i }));
     expect(await screen.findByTestId('report-text')).toHaveTextContent('exact text');
     expect(calls(client, 'pr.failureReport')).toHaveLength(1);
   });
@@ -321,7 +330,7 @@ describe('failing checks come back into the chat (spec 6)', () => {
     expect(rerun).toHaveBeenCalledTimes(1);
   });
 
-  it('while a fix runs the agent\'s own push is held and the card says so, in Bypass too; "Let the agent push" lifts it', async () => {
+  it('while a fix runs the agent\'s own push is held and the card says so, in Run without asking too; "Let the agent push" lifts it', async () => {
     const hold = vi.fn(() => ({}));
     const { user } = mount({ ...failing, 'review.get': () => review({ shipHold: true, fixSends: 1 }), 'pr.shipHold': hold }, {}, state('bypass'));
     const note = await screen.findByTestId('ship-held');

@@ -31,6 +31,10 @@ describe('ticket 887: the dot of a chat row', () => {
   it('IDX-755: an error already dismissed keeps the cross (how it ended) but is not a blocker', () => {
     expect(rowDot(facts({ status: 'error' }))).toMatchObject({ kind: 'error', blocker: false });
   });
+  it('an overloaded host error is an ink ring named Stopped, not a red failure', () => {
+    const d = rowDot(facts({ status: 'error', lastError: 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}' }));
+    expect(d).toMatchObject({ kind: 'idle', hollow: true, blocker: false, label: 'Stopped' });
+  });
   it('a failed start is the cross, with its own words', () => {
     expect(rowDot(facts({ startFailed: true }))).toMatchObject({ kind: 'error', label: 'Did not start', blocker: true });
   });

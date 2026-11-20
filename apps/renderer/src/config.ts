@@ -1,17 +1,17 @@
 /** The renderer's single config entry point (subpath import `#config`); everything comes from @idx/protocol. */
 export {
   FOCUS_NAV, BRANCH_BADGE, PRODUCT_NAME, APP_ID, RENDERER, PROJECT_ACCENT, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_NAME_PREFIX, QUICK_CHAT_ID_LENGTH, SANDBOX_CLEANUP_MAX_DAYS, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, MODELS, URGENT_ATTENTION_KINDS,
-  REWIND, SNAPSHOTS, LINE_WHY, STATUS_HINTS, MODE_ROW_PREFIX, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODE_BARS, modeTone, PERMISSION_CYCLE, PERMISSION_MODE_IDS, DEFAULT_PERMISSION_MODE, permissionModeInfo, permissionModeDescription, PERMISSION_ANSWER, LAYOUT, PERF, HISTORY, LIFECYCLE, AGENT_ACTIVITY, CLAUDE_CLI, SHORTCUTS, SHORTCUT_SCOPE_LABELS, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, SHORTCUT_LEARNING, MAC_SYSTEM_SHORTCUTS, shortcutCollisions, shortcutsInGuideGroup, shortcutInfo, keysFor, EDITORS, EDITOR_IDS, SYSTEM_EDITOR_LABEL, editorLabel, OPEN_IN, GEMINI_SIGN_IN, FILES_PANEL, CHAT_LINKS, COMPOSER, ABOUT, UPDATE_PILL, UPDATE_UI, UPDATE_NOTES_URL, UNITS, DAY_MS, SEARCH, parseSearchQuery, MCP, SECRETS, TERMINAL_CHATS, PHONE_ACCESS, PHONE_REMOTE, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, CHAT_TERMINAL, CLI_READINESS, CLI_IDS, cursorBuildIsOld, cursorVersionFromHint, GEMINI_AUTH_LABELS, AGY_CHAT, agyChatDeclared, CHAT_SYNC, TRANSCRIPT_REPAIR,
+  REWIND, SNAPSHOTS, LINE_WHY, STATUS_HINTS, MODE_ROW_PREFIX, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODE_BARS, PERMISSION_CYCLE, PERMISSION_MODE_IDS, DEFAULT_PERMISSION_MODE, permissionModeInfo, permissionModeDescription, PERMISSION_ANSWER, LAYOUT, PERF, HISTORY, LIFECYCLE, AGENT_ACTIVITY, CLAUDE_CLI, SHORTCUTS, SHORTCUT_SCOPE_LABELS, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, SHORTCUT_LEARNING, MAC_SYSTEM_SHORTCUTS, shortcutCollisions, shortcutsInGuideGroup, shortcutInfo, keysFor, EDITORS, EDITOR_IDS, SYSTEM_EDITOR_LABEL, editorLabel, OPEN_IN, GEMINI_SIGN_IN, FILES_PANEL, CHAT_LINKS, COMPOSER, ABOUT, UPDATE_PILL, UPDATE_UI, UPDATE_NOTES_URL, UNITS, DAY_MS, SEARCH, parseSearchQuery, MCP, SECRETS, TERMINAL_CHATS, PHONE_ACCESS, PHONE_REMOTE, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, CHAT_TERMINAL, CLI_READINESS, CLI_IDS, cursorBuildIsOld, cursorVersionFromHint, GEMINI_AUTH_LABELS, AGY_CHAT, agyChatDeclared, CHAT_SYNC, TRANSCRIPT_REPAIR,
   ACCOUNTS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, CONNECTIONS, ACCOUNT_CAPABILITIES, CAPABILITY_IDS, CAPABILITY_LABELS, CAPABILITY_COPY, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, AGENT_CHOICE_LABEL, ANTIGRAVITY, GEMINI,
   BROWSER, BROWSER_ATTACH, ANNOTATE, annotationPageKey, formatAnnotation, formatPageContext, resolveAttachErrors, BROWSER_DEVICES, BROWSER_LOAD, BROWSER_PREFS, resolveSearchTemplate, resolveStartUrl, isSignInPage, isLocalHostName, recentUrl, searchQueryOf, BROWSER_THROTTLE, LISTS, LIST_CAPS, ARCHIVE_PAGE, PROJECTS_PAGE, GLOSSARY,
   APPROVALS, APPROVAL_RISK, approvalRiskLine, PERMISSIONS, TRUST, TRUST_LEVELS, TRUST_LEVEL_IDS, DEFAULT_TRUST_LEVEL, trustLevelMode, trustLevelOfMode,
-  INTERRUPT, ACP_TURN, STOP_ERROR, describeStopError, stopExcerpt, CHAT_PILL, SENDING, SEND_LATENCY, sendingCopyFor, TURN_USAGE, TURN_ACTUALS, CHANGED_FILES, STOP_CONFIRM, QUIET_WORK, BACKGROUND_REPLY, COMPACT_ROW, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, cursorPermissionModes, cursorUnavailableModes, geminiVersionStatus, grokPermissionModes,
+  INTERRUPT, ACP_TURN, STOP_ERROR, describeStopError, echoesStopError, stopExcerpt, stopIsRetryable, CHAT_PILL, QUEUED_WORD, SENDING, SEND_LATENCY, sendingCopyFor, TURN_USAGE, TURN_ACTUALS, CHANGED_FILES, STOP_CONFIRM, QUIET_WORK, BACKGROUND_REPLY, COMPACT_ROW, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, cursorPermissionModes, cursorUnavailableModes, geminiVersionStatus, grokPermissionModes,
 } from '@idx/protocol/config';
 export { CONTEXT_MAP, CONTEXT_CHANGES, CONTEXT_REVIEW, CONTEXT_RING } from '@idx/protocol/config';
 export { TRANSCRIPT_CHECK } from '@idx/protocol/config';
 export { CLI_LOADED, SUBAGENT_BOARD } from '@idx/protocol/config';
 export type { AnnotationKind, AnnotationTarget } from '@idx/protocol/config';
-export type { PermissionModeId, PermissionModeInfo, ModeTone, ModeAgent, BrowserLoadErrorKind } from '@idx/protocol/config';
+export type { PermissionModeId, PermissionModeInfo, ModeAgent, BrowserLoadErrorKind } from '@idx/protocol/config';
 export { CURSOR_CLI, DSH_CLI, KIMI_CLI, kimiPermissionModes, codexPermissionModes, OPENCODE_CLI, opencodePermissionModes, CLI_CHIP, TERMINAL_START_CLIS, GEMINI_TERMINAL_START, TERMINAL_START, BILLED_MODEL_CONFIRM } from '@idx/protocol/config';
 export { TUNING, resolveTuning, FIRST_RUN, CLI_SWITCH, GROK_START, GROK_CONTEXT, grokContextWindow, NEW_CHAT_CLI, USAGE_LEDGER, USAGE_READERS } from '@idx/protocol/config';
 export type { ChatPillState } from '@idx/protocol/config';
@@ -32,6 +32,7 @@ export { GUIDE, renderKnowledgeTransfer, type GuideSettingsPage } from '@idx/pro
 export type { LabState, LabFeature } from '@idx/protocol/config';
 export type { KeepAwakeMode } from '@idx/protocol/config';
 export { BEHIND_MARK, CHANGELOG_GROUPS, CHANGELOG_SECTIONS } from '@idx/protocol/changelog';
+export { userNoteFor } from '@idx/protocol/whats-new-notes';
 export { CHANGELOG, changelogEntry, changelogUpTo } from '@idx/protocol/changelog-app';
 export type { ChangelogEntry } from '@idx/protocol/changelog';
 export type { AccountKindInfo, AccountKindId, AgentChoice, EarlyModel, AccountCapabilities, CapabilityCell, CapabilityId, CapabilityState, UsageStyle } from '@idx/protocol/config';
@@ -48,7 +49,7 @@ export { CLI_MARK, PROVENANCE, SNOOZE, OUTSIDE_CHATS, LESSONS } from '@idx/proto
 export type { SnoozePresetId } from '@idx/protocol/config';
 export { CLI_FEATURES, CHAT_SETTINGS, INTEL_POINTERS, RUN_SHELL, WORKING_RULES, WORK_ROW, MID_RUN, LONG_REPLY } from '@idx/protocol/config';
 export type { FileOpenMode } from '@idx/protocol/config';
-export { TERMINAL, TERMINAL_COPY_ON_SELECT, TERMINAL_MENU, TERMINAL_RESET, OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS, CHAT_WIDTH, CHAT_WIDTH_IDS, FOLDS, CODE_FOLD, ANSWER_MARKUP, DETAILS, OPEN_MODE, MODE_MEMORY, WHATS_NEW, DETAIL_LEVEL, DETAIL_LEVEL_IDS } from '@idx/protocol/config';
+export { TERMINAL, TERMINAL_COPY_ON_SELECT, TERMINAL_MENU, TERMINAL_RESET, OBSERVABILITY, DISPLAY, DISPLAY_SIZE_IDS, CHAT_WIDTH, CHAT_WIDTH_IDS, READING_FRAME, FOLDS, CODE_FOLD, ANSWER_MARKUP, DETAILS, OPEN_MODE, MODE_MEMORY, WHATS_NEW, DETAIL_LEVEL, DETAIL_LEVEL_IDS } from '@idx/protocol/config';
 export type { DisplaySizeId, ChatWidthId, DetailLevelId, OpenModeId } from '@idx/protocol/config';
 export type { TimingName } from '@idx/protocol/config';
 export type { PhoneAccessDefault, ShortcutGuideGroup, ShortcutId, ShortcutInfo, ShortcutScope, EditorChoice, EditorId, GeminiSignIn, OpenInTarget } from '@idx/protocol/config';
@@ -104,3 +105,26 @@ export { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, recallWords, isRecallTool, type 
 export { DATA_PAGE } from '@idx/protocol/config';
 export { EDIT_PROMPT } from '@idx/protocol/config';
 export { REPLY_CARD } from '@idx/protocol/config';
+
+/**
+ * Clock numbers for the kit date-time field. The field source may not hold two-digit literals
+ * (the constants lint). Strings and tests may.
+ */
+export const DATE_TIME = {
+  stepMinutes: 30,
+  eveningHour: 18,
+  morningHour: 9,
+  noonHour: 12,
+  dayHours: 24,
+  dayEndHour: 23,
+  dayEndMinute: 59,
+  monthCount: 12,
+  hourMs: 3_600_000,
+  minuteMs: 60_000,
+  eveningLeadMs: 60_000,
+  msPerSecond: 1_000,
+  maxYear: 9999,
+  /** `YYYY-MM-DD` length. A longer stored value carries a time. */
+  dateChars: 10,
+  yearWidth: 4,
+} as const;

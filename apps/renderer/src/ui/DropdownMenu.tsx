@@ -75,8 +75,8 @@ export interface DropdownMenuProps {
    */
   search?: { label: string; placeholder: string; empty: string; /** Rank by model id (exact, prefix, word, subsequence). */ rank?: 'model'; sort?: { value: 'recent' | 'most' | 'az'; set: (v: 'recent' | 'most' | 'az') => void; labels: { recent: string; most: string; az: string; group: string } } };
   /**
-   * Change 18: the model menu is the model-menu size, radius xl, and a checked row is a tick only
-   * (no selected fill). Other menus stay on the shared menu metrics.
+   * The model menu is at least `size.model-menu` and grows with its line up to `size.model-menu-max`. Radius stays xl.
+   * A checked row is a tick only (no selected fill). Other menus stay on the shared menu metrics.
    */
   shape?: 'model';
 }
@@ -278,8 +278,8 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
             // ticket 587: focus stays on this container; the screen reader follows the active row (same model as the listboxes).
             aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
-            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-menu-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
-            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain border border-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-model-menu min-w-model-menu max-w-model-menu rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
+            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(${shape === 'model' ? '--idx-size-model-menu-max' : '--idx-size-menu-max'}), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
+            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain overflow-x-hidden border border-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-max min-w-model-menu max-w-model-menu-max rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-y-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
           >
             {filtering && search ? (
               <input
@@ -336,7 +336,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                   onMouseEnter={() => { if (idx >= 0) { setKeyNav(true); setActive(idx); } }}
                   onClick={() => { if (!e.disabled) choose(e); }}
                   className={cn(
-                    'flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',
+                    'flex min-h-menu-item min-w-0 max-w-full cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',
                     'data-[active]:bg-overlay-selected [&_svg]:size-icon',
                     e.destructive || e.caution ? 'text-danger-text [&_svg]:text-danger-text' : '[&_svg]:text-muted-foreground',
                   )}
@@ -346,19 +346,19 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                       {e.glyph ?? (Icon ? <Icon aria-hidden className={cn(dim)} /> : <span aria-hidden className="size-4 shrink-0" />)}
                     </span>
                   ) : null}
-                  <span className="flex min-w-0 flex-1 flex-col">
+                  <span data-menu-label className={cn('flex min-w-0 max-w-full flex-col', shape === 'model' ? 'w-full' : 'flex-1')}>
                     <span id={`${domId}-label`} className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', dim)}>{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
-                    {e.code && e.code !== e.label ? <span aria-hidden className="truncate type-code text-muted-foreground">{e.code}</span> : null}
-                    {e.quiet ? <span aria-hidden className="shrink-0 text-xs text-muted-foreground">{e.quiet}</span> : null}
-                    {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
+                    {e.code && e.code !== e.label ? <span aria-hidden className="block min-w-0 max-w-full truncate type-code text-muted-foreground">{e.code}</span> : null}
+                    {e.quiet ? <span aria-hidden className="min-w-0 truncate text-xs text-muted-foreground">{e.quiet}</span> : null}
+                    {/* A model hint stays one line. Past the menu cap it truncates; the menu itself is the piece that grows. */}
                     {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}
                     {e.tooltip && !e.description ? <span id={`${domId}-desc`} className="sr-only">{e.tooltip}</span> : null}
-                    {e.description ? <span id={`${domId}-desc`} title={e.oneLine ? (e.tooltip ?? e.description) : undefined} className={descriptions === 'tooltip' ? 'sr-only' : cn('text-xs text-muted-foreground', e.oneLine ? 'truncate' : 'text-pretty')}><InlineCode text={e.description} /></span> : null}
+                    {e.description ? <span id={`${domId}-desc`} title={shape === 'model' || e.oneLine ? (e.tooltip ?? e.description) : undefined} className={descriptions === 'tooltip' ? 'sr-only' : cn('min-w-0 text-xs text-muted-foreground', shape === 'model' || e.oneLine ? 'truncate' : 'text-pretty')}><InlineCode text={e.description} /></span> : null}
                     {e.extra ? <span className="mt-0.5" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>{e.extra}</span> : null}
                   </span>
                   {e.trailing ?? null}
                   {e.checked ? <Check aria-hidden /> : null}
-                  {e.submenu ? <ChevronRight aria-hidden /> : null}
+                  {e.submenu ? <ChevronRight aria-hidden className="shrink-0" /> : null}
                   {e.keys ? <Kbd keys={e.keys} /> : null}
                   {e.onPin ? (
                     <button type="button" aria-label={e.pinned ? MODEL_MENU.copy.unpin : MODEL_MENU.copy.pin} aria-pressed={e.pinned === true} data-testid={`pin:${e.id}`}
@@ -394,7 +394,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                     >
                       <span id={`${domId}-label`} className="min-w-0 flex-1 truncate">{e.label}</span>
                       {e.trailing ?? null}
-                      {e.submenu ? <ChevronRight aria-hidden /> : null}
+                      {e.submenu ? <ChevronRight aria-hidden className="shrink-0" /> : null}
                     </div>
                   );
                 })}

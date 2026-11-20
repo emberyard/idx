@@ -180,7 +180,7 @@ function FinishedTray({ tasks, sessionId, messages, now, onOpened }: { tasks: re
       {folded ? (
         <li data-bg-finished-agents={agents.length} className="px-2 py-1">
           <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="text-left text-muted-foreground">{LONG_CHAT.finishedAgents(agents.length)}</Button>
-          {open ? <ul className="mt-1 flex flex-col motion-safe:transition-opacity motion-safe:duration-(--idx-motion-fast) motion-reduce:transition-none">{agents.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={onOpened} />)}</ul> : null}
+          {open ? <ul className="mt-1 flex flex-col motion-safe:transition-opacity motion-safe:duration-(--idx-motion-quick) motion-reduce:transition-none">{agents.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={onOpened} />)}</ul> : null}
         </li>
       ) : null}
       {rows.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={onOpened} />)}
@@ -277,7 +277,7 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
       ) : null}
       <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => { setOpen(false); setMapOpen(false); }} label={CLI_FEATURES.contextPanel}>
         <div className="flex flex-col gap-2 p-2">
-          <p className="text-sm text-foreground">{`${formatTokens(ctx.usedTokens)} of ${formatTokens(ctx.maxTokens)} tokens in context`}</p>
+          <p className="text-sm text-foreground">{CLI_FEATURES.memoryFull(pct)}</p>
           <div aria-hidden className="h-1 overflow-hidden rounded-full bg-hover">
             <div className={cn('h-full rounded-full bg-foreground/70', pct >= AGENT_ACTIVITY.contextWarnPercent && 'bg-attn', pct >= AGENT_ACTIVITY.contextAlertPercent && 'bg-danger')} style={{ width: `${Math.min(100, Math.max(0, ctx.percentage))}%` }} />
           </div>
@@ -288,7 +288,7 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
           </Button>
           {mapOpen && cli ? <ContextMapView sessionId={sessionId} cli={cli} cliName={CLI_FEATURES.names[cli]} /> : null}
           <p className="text-xs text-muted-foreground">Compacting summarises the conversation so far to free space. Claude Code also does it on its own when the context fills up.</p>
-          <Button size="sm" variant="secondary" disabled={working} title={working ? 'Available when Claude finishes this turn' : undefined} onClick={compact} className="self-start">
+          <Button size="sm" variant="secondary" disabled={working} title={working ? 'Available when Claude finishes this reply' : undefined} onClick={compact} className="self-start">
             <Minimize2 />Compact now
           </Button>
         </div>

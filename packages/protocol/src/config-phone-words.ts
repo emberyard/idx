@@ -42,6 +42,8 @@ export const PHONE_WORDS = {
     plan: APPROVAL_FLOW.copy.risk.plan,
     unrated: APPROVAL_FLOW.copy.risk.unknown,
   },
+  /** A tablet (768 px and up) shows the chat list beside the open chat: the line over an empty detail pane. */
+  tablet: { pick: 'Pick a chat from the Inbox.' },
   /** Buttons: the approval card, the Inbox row, the composer and the Mac card. */
   buttons: {
     allow: APPROVAL_FLOW.copy.allow,
@@ -59,6 +61,7 @@ export const PHONE_WORDS = {
     start: newChat.start,
     reply: PHONE_REMOTE.v2.result.actionReply,
     tryAgain: PHONE_NATIVE.mac.retry,
+    askFix: PHONE_WEB.copy.runError.askFix,
     pairAgain: PHONE_NATIVE.mac.pairAgain,
   },
   /** Words the phones must not say (`phone.json` vocabulary): use the word in `PHONE_WORDS` instead. The parity tests fail on a literal copy. */

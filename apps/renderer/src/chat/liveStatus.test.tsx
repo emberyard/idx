@@ -7,6 +7,7 @@ import { lastSignal, noteSignals } from '../store/liveSignal';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { LiveStatusLine } from './LiveStatusLine';
+import { Transcript } from './Transcript';
 import { liveStatus, liveStatusText, quietLevel, type LiveStatusInput } from './liveStatus';
 import { FollowContext } from './follow';
 import { buildTimeline, type TaskPart } from './timeline';
@@ -22,22 +23,40 @@ function input(messages: Message[], o: Partial<LiveStatusInput> = {}): LiveStatu
   return { status, connection: 'open', items: buildTimeline(messages, status === 'working'), messages, activity: undefined as Activity | undefined, pending: 0, sending: 0, lastSignalAt: undefined, now: T + 42_000, ...o };
 }
 
-describe('ticket 404 live usage on the working line', () => {
+describe('ticket 404 live usage stays off the working line', () => {
   const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
-  it('says only what the CLI reported, after the clock; nothing for a CLI that reported none', () => {
+  it('keeps the step and the clock, and never the token counts', () => {
     const s = liveStatus(input(msgs, { usage: { inputTokens: 20_100, outputTokens: 1_250 } }))!;
-    expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Working · Bash npm test · 42s · 20.1k in context · 1.3k written so far');
-    expect(liveStatusText(liveStatus(input(msgs, { usage: { outputTokens: 830 } }))!, 'normal', T + 43_000)).toBe('Working · Bash npm test · 42s · 830 written so far');
+    expect(s.usage).toBeUndefined();
+    expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Working · Bash npm test · 42s');
+    expect(liveStatusText(s, 'normal', T + 43_000)).not.toMatch(/in context|written so far/);
+    expect(liveStatusText(liveStatus(input(msgs, { usage: { outputTokens: 830 } }))!, 'normal', T + 43_000)).toBe('Working · Bash npm test · 42s');
     for (const usage of [undefined, {}, { inputTokens: 0, outputTokens: 0 }]) expect(liveStatus(input(msgs, { usage }))!.usage).toBeUndefined();
-    expect(liveStatusText(liveStatus(input(msgs))!, 'normal', T + 43_000)).toBe('Working · Bash npm test · 42s');
   });
   it('is not shown before the model answered, or while waiting on the person', () => {
     expect(liveStatus(input([prompt], { usage: { outputTokens: 5 } }))!.usage).toBeUndefined();
     expect(liveStatus(input(msgs, { status: 'needs_you', usage: { outputTokens: 5 } }))!.usage).toBeUndefined();
   });
+  it('an error is stopped, with no working mark, or work is still going', () => {
+    const stopped = liveStatus(input(msgs, { status: 'error' }))!;
+    expect(stopped.kind).toBe('stopped');
+    expect(stopped.label).toBe(LIVE_STATUS.copy.stoppedWaiting);
+    const running = [...msgs, makeMessage({ id: 'bg', sessionId: 's1', role: 'assistant', parts: [task()], ts: T + 2000 })];
+    expect(liveStatus(input(running, { status: 'error' }))!.kind).toBe('working');
+    expect(liveStatus(input(running, { status: 'error' }))!.label).toBe(LIVE_STATUS.copy.stillWorking);
+  });
+  it('the stopped line uses the idle mark, not a spinner', () => {
+    renderWithIdx(<LiveStatusLine sessionId="s1" items={[]} slot="after" />, { state: { connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', status: 'error' }) }, messages: { s1: msgs } } });
+    const line = screen.getByTestId('live-status');
+    expect(line).toHaveAttribute('data-kind', 'stopped');
+    expect(line.querySelector('[data-glyph-shape="loader"]')).toBeNull();
+    expect(line).toHaveTextContent(LIVE_STATUS.copy.stoppedWaiting);
+    expect(screen.queryByTestId('live-status')).toBe(line);
+  });
   it('the line follows the store: shown from the host event, gone when the chat stops working', () => {
     const { store } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: { activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) }, messages: { s1: msgs }, liveUsage: { s1: { inputTokens: 900, outputTokens: 12 } } } });
-    expect(screen.getByTestId('live-status').textContent).toContain('900 in context · 12 written so far');
+    expect(screen.getByTestId('live-status').textContent).not.toMatch(/in context|written so far/);
+    expect(screen.getByTestId('live-status').textContent).toMatch(/Working/);
     act(() => { store.setState((s) => applySessionEvent(s, { sessionId: 's1', type: 'status', status: 'idle' } as never)); });
     expect(store.getState().liveUsage.s1).toBeUndefined();
   });
@@ -132,12 +151,13 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
     const done = [prompt, makeMessage({ id: 'task:t1', sessionId: 's1', role: 'system', parts: [task({ status: 'completed' })], ts: T + 1 })];
     expect(liveStatus(input(done, { status: 'idle' }))).toBeNull();
   });
-  it('NEVER LIES: idle, done and error chips with nothing running have no status, whatever the thread holds', () => {
+  it('NEVER LIES: idle and done chips with nothing running have no status, whatever the thread holds', () => {
     const busyThread = [prompt, use('b1', 'Bash', { command: 'x' }, T + 1000)]; // a dangling tool_use in an old, ended turn
-    for (const status of ['idle', 'done', 'error'] as SessionStatus[]) {
+    for (const status of ['idle', 'done'] as SessionStatus[]) {
       expect(liveStatus(input(busyThread, { status }))).toBeNull();
       expect(liveStatus(input([prompt], { status }))).toBeNull();
     }
+    expect(liveStatus(input(busyThread, { status: 'error' }))!.label).toBe(LIVE_STATUS.copy.stoppedWaiting);
   });
   it('quiet scale: nothing, quiet age, then the plain no-output hint', () => {
     const base = liveStatus(input([prompt, use('b1', 'Bash', { command: 'x' }, T + 1000)], { lastSignalAt: T + 42_000 - 3000 }))!;
@@ -244,5 +264,42 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
   it('ticket 755: a wait is not said again on the thread line', () => {
     renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline([prompt], true)} />, { state: state('needs_you', [prompt]) });
     expect(screen.queryByTestId('live-status')).toBeNull();
+  });
+});
+
+describe('the running task sentence shows once', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); vi.setSystemTime(T + 10_000); noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000); });
+  afterEach(() => vi.useRealTimers());
+  const SENTENCE = 'Rewrite the quiet column and leave the tests';
+  const msgs = [prompt, use('b1', 'Bash', { command: 'sleep 600', description: SENTENCE }, T + 1000)];
+  const run = () => renderWithIdx(<Transcript sessionId="s1" />, { state: { activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) }, messages: { s1: msgs } } });
+  // Seen on screen: the live line's visible text and the step rows (the screen-reader copy is not counted).
+  const count = () => [...document.querySelectorAll('[data-live-text], [data-steps]')].map((e) => e.textContent ?? '').join('|').split(SENTENCE).length - 1;
+
+  it('folded steps: the status line says the task', () => {
+    run();
+    const head = screen.getByRole('button', { name: /step/ });
+    if (head.getAttribute('aria-expanded') === 'true') act(() => { head.click(); });
+    expect(screen.getByTestId('live-status').textContent).toContain(SENTENCE);
+    expect(count()).toBe(1);
+  });
+  it('open steps: the step row says it, the status line only says Working and the clock', () => {
+    run();
+    const head = screen.getByRole('button', { name: /step/ });
+    if (head.getAttribute('aria-expanded') !== 'true') act(() => { head.click(); });
+    expect(count()).toBe(1);
+    expect(screen.getByTestId('live-status').textContent).not.toContain(SENTENCE);
+    expect(screen.getByTestId('live-status').textContent).toMatch(/^Working · \d+s/);
+  });
+  it('while running, exactly one element on screen carries the live Working word', () => {
+    run();
+    const head = screen.getByRole('button', { name: /step/ });
+    if (head.getAttribute('aria-expanded') !== 'true') act(() => { head.click(); });
+    const seen = [...document.querySelectorAll('[data-work-label], [data-live-text], [data-steps]')].filter((e) => /\bWorking\b/.test(e.textContent ?? ''));
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toHaveAttribute('data-live-text');
+    // Folded, the status line says the task itself and the header never says Working.
+    act(() => { head.click(); });
+    expect(head.textContent).not.toMatch(/Working/);
   });
 });

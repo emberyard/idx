@@ -40,6 +40,7 @@ export const WhatsNew: Story = scene('whats-new');
 export const HoldLong: Story = scene('hold-long');
 export const HoldShort: Story = scene('hold-short');
 export const LabsLimited: Story = scene('labs');
+/** A running turn: round Stop (primary), square mark, the word on hover or focus. Send stays quiet. */
 export const TurnEmpty: Story = scene('turn-empty');
 export const QuietRow: Story = scene('quiet');
 export const RemoveDialog: Story = scene('remove');
@@ -48,3 +49,6 @@ export const ChatAge: Story = scene('age');
 export const SnoozeTime: Story = scene('snooze');
 export const QuestionChoices: Story = scene('question');
 export const McpFields: Story = scene('mcp');
+export const ClaudeMissing: Story = scene('claude-missing');
+export const PanelChanges: Story = scene('changes');
+export const PanelChangesOneFile: Story = scene('changes-one');

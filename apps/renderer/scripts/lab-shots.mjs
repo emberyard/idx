@@ -57,14 +57,36 @@ for (const story of stories) {
     }
     const force = await page.$('[data-force]');
     const mode = force ? await force.getAttribute('data-force') : null;
-    if (mode === 'hover') {
-      const target = await page.$('[data-force] button, [data-force] input, [data-force] textarea, [data-force] label');
-      if (target) await target.hover();
+    if (mode === 'hover' || mode === 'focus-visible') {
+      // A portaled dialog marks the page, and the lab iframe also has zero-size buttons. Use the first control that is actually on screen.
+      const target = await page.evaluateHandle(() => {
+        const list = document.querySelectorAll('[data-force] button, [data-force] input, [data-force] textarea, [data-force] label, [data-force] [data-kit="search-field"]');
+        for (const el of list) {
+          const box = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          if (box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none') return el;
+        }
+        return null;
+      });
+      const el = target.asElement();
+      if (el) {
+        if (mode === 'hover') await el.hover();
+        else {
+          // Chromium's ElementHandle.focus() does not match :focus-visible, and a text field hides its ring until a key moved focus.
+          await page.evaluate(() => document.documentElement.setAttribute('data-focus-kbd', ''));
+          await el.evaluate((node) => { if (node instanceof HTMLElement) node.focus({ focusVisible: true }); });
+        }
+      }
+      await target.dispose();
     }
-    if (mode === 'focus-visible') {
-      const target = await page.$('[data-force] button, [data-force] input, [data-force] textarea');
-      if (target) await target.focus();
-    }
+    await page.evaluate(() => new Promise((resolve) => {
+      const dialog = document.querySelector('[role="dialog"]');
+      if (!dialog) { resolve(null); return; }
+      let done = false;
+      const finish = () => { if (done) return; done = true; resolve(null); };
+      dialog.addEventListener('animationend', finish, { once: true });
+      setTimeout(finish, 400);
+    }));
     if (id.startsWith('screens')) {
       try {
         await page.waitForFunction(() => {
@@ -78,9 +100,12 @@ for (const story of stories) {
         console.error(`lab:shots: ${id} ${theme} not ready (scene=${scene} ready=${readyAttr})\n${text.slice(0, 800)}`);
         throw err;
       }
+      // the bypass colour rule: the notice is the subject. Wait until it is in the document so a late boot cannot drop it in one theme.
+      if (id.includes('bypass-notice')) await page.waitForSelector('[data-bypass-notice]', { timeout: 15_000 });
       await page.waitForTimeout(200);
     }
-    if (id.includes('model-menu') || id.includes('usage-popover')) await page.waitForTimeout(800);
+    if (id.includes('model-menu') || id.includes('usage-popover') || id.includes('datetime')) await page.waitForTimeout(800);
+    if (id.includes('toast')) await page.waitForSelector('[data-kit="toast"]', { timeout: 5_000 });
     const file = join(out, `${id}--${theme}.png`);
     await page.screenshot({ path: file });
     n += 1;

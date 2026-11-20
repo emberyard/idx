@@ -116,6 +116,8 @@ export const SERIOUS_APPROVAL = {
     holdHint: PHONE_NATIVE.approval.holdHint,
     /** The one caption line under Hold to allow (the longer hint is the button's tooltip). */
     holdCaption: 'Letting go early sends nothing',
+    /** How long the hold takes, in plain words (the button's key chip uses the same Allow key). */
+    holdDuration: (ms: number): string => `Hold ${(ms / 1000).toFixed(1).replace(/\.0$/, '')} s`,
     notNow: 'Not now',
   },
 } as const;
@@ -142,6 +144,8 @@ export const APPROVAL_CARD = {
     waiting: 'Needs your OK to continue',
     /** Headline: one step, all read-only, mixed. */
     one: (agent: string, what: string) => `${agent} wants to run ${what}`,
+    /** A delete is a finished sentence. "a command that deletes" stops before saying what. */
+    deleteFiles: (agent: string) => `${agent} wants to delete files`,
     allRead: (agent: string, n: number, cloud: string | null) => `${agent} wants to run ${n} read-only ${n === 1 ? 'check' : 'checks'}${cloud ? ` on ${cloud}` : ''}`,
     someCloud: (n: number, provider: string) => ` (${n} on ${provider})`,
     mixed: (agent: string, n: number, parts: string) => `${agent} wants to run ${n} steps: ${parts}`,
@@ -168,7 +172,7 @@ export const APPROVAL_CARD = {
     alwaysHintProject: 'Saved to this project’s Claude settings',
     alwaysHintGrok: 'For the rest of this chat; Grok may also remember it for this project',
     /** Shown when the chat is in Bypass and the CLI asked anyway (Grok keeps its own safety prompts, IDX-660 finding). */
-    bypassNote: (agent: string) => `This chat is in Bypass, and ${agent} asked anyway.`,
+    bypassNote: (agent: string) => `This chat is in Run without asking, and ${agent} asked anyway.`,
     /**
      * IDX-1183: the quiet decision line of an answer nobody pressed for, naming the rule the person chose that gave it. Every answer IDX gives
      * on its own writes one (a press writes "… by you from your Mac / phone").
@@ -201,6 +205,8 @@ export const APPROVAL_FLOW = {
     risk: PHONE_V2.copy.risk,
     confirmTitle: PHONE_V2.copy.confirmTitle,
     notNow: PHONE_V2.copy.confirmCancel,
+    /** A quiet way out of a decision sheet that sends nothing, for a person who cannot reach the scrim (VoiceOver, keyboard). */
+    decideLater: 'Decide later',
     undo: PHONE_V2.copy.undo,
     sendNow: PHONE_V2.copy.runNow,
     allowing: (s: number): string => `Allowing in ${s} s`,

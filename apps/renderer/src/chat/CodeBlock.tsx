@@ -8,9 +8,8 @@ import { CodeFoldMinContext, codeFoldId, codeFolds, codeLineCount, codePreview }
 import { useFoldDefault } from './detailLevel';
 import { RunButtons, RunConfirm, useRunShell } from './RunShell';
 import { useCodeLinks } from './codeLinks';
+import { loadHighlighter } from './highlight';
 
-/** Shiki is loaded on first use (its own chunk), so the app shell stays small. */
-let highlighter: Promise<(code: string, lang: string) => Promise<string>> | null = null;
 /** ticket 59: a diff fence paints its added / removed lines like the Diff panel (row tint + coloured text). */
 const DIFF_LANGS = new Set(['diff', 'patch']);
 /**
@@ -46,18 +45,14 @@ export function diffLineClass(line: string): 'diff-add' | 'diff-del' | 'diff-hun
   if (line.startsWith('@@')) return 'diff-hunk';
   return null;
 }
-function loadHighlighter() {
-  highlighter ??= import('shiki').then(({ codeToHtml, createCssVariablesTheme }) => {
-    const theme = createCssVariablesTheme({ name: 'idx', variablePrefix: '--shiki-', fontStyle: true });
-    return (code: string, lang: string) => {
-      if (!DIFF_LANGS.has(lang)) return codeToHtml(code, { lang, theme });
-      const lines = code.split('\n');
-      return codeToHtml(code, { lang, theme, transformers: [{
-        line(node, n) { const c = diffLineClass(lines[n - 1] ?? ''); if (c) this.addClassToHast(node, c); },
-      }] });
-    };
-  });
-  return highlighter;
+function diffTransformers(code: string) {
+  const lines = code.split('\n');
+  return [{
+    line(this: { addClassToHast(node: object, cls: string): void }, node: object, n: number) {
+      const c = diffLineClass(lines[n - 1] ?? '');
+      if (c) this.addClassToHast(node, c);
+    },
+  }];
 }
 
 export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetNonce, foldLong = false, runnable = false }: { code: string; lang?: string | undefined; lineNumbers?: boolean; /** ticket 317: 1-based line to scroll to and mark. */ targetLine?: number | undefined; targetNonce?: number | undefined; /** ticket 253: a block in an answer folds to a preview when long (a file preview never does). */ foldLong?: boolean; /** ticket 541: a block in an answer may get Run / Paste (shell blocks only; a file preview never does). */ runnable?: boolean }) {
@@ -75,7 +70,8 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
   const [wrap, setWrap] = useState(false);
   useEffect(() => {
     let live = true;
-    loadHighlighter().then((highlight) => highlight(shown, lang ?? 'text')).then(
+    const langId = lang ?? 'text';
+    loadHighlighter().then((highlight) => highlight(shown, langId, DIFF_LANGS.has(langId) ? diffTransformers(shown) : undefined)).then(
       (h) => live && setHighlighted({ of: shown, html: DIFF_LANGS.has(lang ?? '') ? withDiffGutter(h) : h }),
       () => live && setHighlighted(null),
     );

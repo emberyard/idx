@@ -45,20 +45,33 @@ describe('Where did my time go (ticket 732)', () => {
     expect((await tile('agent')).getAttribute('title')).toContain('1h 10m with at least one agent working');
     expect((await tile('wait')).textContent).toContain('18m');
     expect((await tile('wait')).getAttribute('title')).toContain('1 wait · median 18m');
-    const unmeasured = await tile('notMeasured');
+    expect(document.querySelector('[data-time-tile=notMeasured]')).toBeNull();
+    const unmeasured = document.querySelector('[data-time-legend=gaps]') as HTMLElement;
     expect(unmeasured.getAttribute('title')).toContain('Mac asleep 8h 0m');
-    expect(unmeasured.getAttribute('title')).toContain('No input 20m');
+    expect(unmeasured.getAttribute('title')).toContain(`${TIME_LEDGER.copy.gapCause.idle} 20m`);
     // hatched bands carry their reason
     expect([...document.querySelectorAll('[data-time-gap]')].map((g) => g.getAttribute('data-time-gap'))).toEqual(['asleep', 'idle']);
     expect(screen.getByText(/20m 0s of agent time is judged from terminal output/)).toBeInTheDocument();
     // groups: by CLI and by ticket
     const { user } = view;
     await user.click((await screen.findAllByRole('button', { name: 'Details' }))[0]!);
-    await user.click(screen.getByRole('button', { name: /By CLI/ }));
+    await user.click(screen.getByRole('button', { name: /By agent/ }));
     await user.click(screen.getByRole('button', { name: /By ticket/ }));
     const clis = document.querySelector('[data-time-group=clis]') as HTMLElement;
     expect(within(clis).getByText('gemini')).toBeInTheDocument();
     expect(within(document.querySelector('[data-time-group=tickets]') as HTMLElement).getByText('IDX-732')).toBeInTheDocument();
+  });
+
+  it('hours of today before recording began are a neutral hatch with their own legend, never the "away or closed" colour', async () => {
+    const recorded = [span('focus', 9 * 60 * M, 9 * 60 * M + 30 * M)];
+    const h = createFakeHost({ 'time.summary': (p) => summarizeSpans(recorded, { from: p.from, to: p.to, now: day.from + 12 * 60 * M, since: day.from + 7 * 60 * M, enabled: true }), 'time.status': () => ({ enabled: true, rows: 1, since: '2026-10-31', idleLimitMs: TIME_LEDGER.idleLimitMs, open: 0 }) });
+    const view = renderWithIdx(<ActivityPage />, { ...timeState, client: h });
+    await view.user.click(await screen.findByRole('radio', { name: 'Today' }));
+    const before = await waitFor(() => { const el = document.querySelector('[data-time-gap=before]'); if (!el) throw new Error('no before band'); return el as HTMLElement; });
+    expect(before.className).toContain('hatch-unmeasured');
+    expect(before.className).not.toContain('bg-chart-4');
+    expect(document.querySelector('[data-time-legend=before]')).not.toBeNull();
+    expect(document.querySelector('[data-time-legend=gaps]')).toBeNull();
   });
 
   it('the default range draws the recorded day as a row and says once that the six days before recording began (no hatched rows); Today draws one; the earlier period moves the request back and Later comes back to now', async () => {
@@ -84,6 +97,31 @@ describe('Where did my time go (ticket 732)', () => {
     await user.click(screen.getByRole('radio', { name: '30 days' }));
     await waitFor(() => expect(screen.getByTestId('activity-time-perday')).toBeInTheDocument());
     expect(document.querySelectorAll('[data-testid=activity-time-perday] [data-time-day]')).toHaveLength(30);
+  });
+
+  it('30 days: days before recording are hatched columns said once, and the axis names the days and months without cutting them', async () => {
+    const { user } = renderWithIdx(<ActivityPage />, { ...timeState, client: host() });
+    await user.click(screen.getByRole('radio', { name: '30 days' }));
+    const chart = await screen.findByTestId('activity-time-perday');
+    const hatched = chart.querySelectorAll('[data-time-before]');
+    expect(hatched.length).toBeGreaterThanOrEqual(28);
+    for (const el of hatched) expect(el.querySelector('.hatch-unmeasured')).not.toBeNull();
+    // one statement, no second legend chip for the same thing
+    expect(screen.getAllByTestId('activity-time-before')).toHaveLength(1);
+    expect(document.querySelector('[data-time-legend=before]')).toBeNull();
+    const labels = [...chart.querySelectorAll<HTMLElement>('[data-axis-day], [data-axis-month]')];
+    expect(labels.length).toBeGreaterThan(10);
+    for (const el of labels) { expect(el.className).not.toMatch(/\btruncate\b|overflow-hidden/); expect(el.textContent ?? '').not.toContain('…'); }
+    expect(chart.querySelector('[data-axis-month]')?.className).toContain('whitespace-nowrap');
+    // today is labelled (the last bar is never skipped by the stride)
+    expect(chart.querySelectorAll('[data-time-day]')).toHaveLength(30);
+  });
+
+  it('the week rows carry "Wed 18"-style names without the year, and the tiles keep the legend order', async () => {
+    renderWithIdx(<ActivityPage />, { ...timeState, client: host() });
+    await waitFor(() => expect(document.querySelector('[data-time-tile]')).not.toBeNull());
+    expect([...document.querySelectorAll('[data-time-tile]')].map((t) => t.getAttribute('data-time-tile'))).toEqual(['focus', 'agent', 'wait']);
+    for (const el of document.querySelectorAll<HTMLElement>('[data-time-day] > span')) expect(el.textContent ?? '').not.toMatch(/20\d\d/);
   });
 
   it('nothing recorded: the range is "before recording began", not zero time', async () => {

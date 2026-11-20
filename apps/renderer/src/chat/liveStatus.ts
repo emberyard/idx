@@ -17,7 +17,7 @@ export const isToolApproval = (p: Pick<Permission, 'tool' | 'isQuestion' | 'elic
   p.elicitation === undefined && p.isQuestion !== true && p.tool !== 'AskUserQuestion' && p.tool !== 'ExitPlanMode';
 
 export type LiveKind =
-  | 'sent' | 'thinking' | 'tool' | 'writing' | 'agents' | 'working' | 'waiting-you' | 'retrying' | 'compacting' | 'background' | 'reconnecting';
+  | 'sent' | 'thinking' | 'tool' | 'writing' | 'agents' | 'working' | 'waiting-you' | 'retrying' | 'compacting' | 'background' | 'reconnecting' | 'stopped';
 
 export interface LiveStatusInput {
   status: SessionStatus;
@@ -53,7 +53,7 @@ export interface LiveStatus {
   stepShort?: string | undefined;
   /** When this step began; the line shows the time since. */
   since: number | null;
-  /** ticket 404: "12.4k in context · 830 written so far", only the parts the CLI reported; undefined when none. */
+  /** Kept off the status line. Context, when shown, is the meter's own sentence. */
   usage?: string | undefined;
   /** "2 messages queued" and other quiet extras. */
   extra: string[];
@@ -118,9 +118,9 @@ export function liveUsageText(u: LiveUsage | undefined): string | undefined {
 
 export function liveStatus(i: LiveStatusInput): LiveStatus | null {
   const s = liveStatusBase(i);
-  const usage = s !== null && s.stoppable && s.kind !== 'sent' ? liveUsageText(i.usage) : undefined;
+  // Token counts stay off this line. Context, when shown, is the meter's own words.
   const note = s !== null && s.stoppable && i.activity?.kind === 'note' ? i.activity.text : undefined;
-  return s === null ? s : { ...s, ...(usage === undefined ? {} : { usage }), ...(note === undefined ? {} : { note }) };
+  return s === null ? s : { ...s, ...(note === undefined ? {} : { note }) };
 }
 
 function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
@@ -139,6 +139,12 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
   }
   if (waits || (i.pending > 0 && working)) {
     return { ...base, kind: 'waiting-you', label: LIVE_STATUS.copy.waitingYou, stoppable: false, quietMs: null, since: i.lastSignalAt ?? null };
+  }
+  if (i.status === 'error') {
+    const tasks = runningTasks(i.messages);
+    // A failed run is not working. A task that is still running keeps the working line.
+    if (tasks.length > 0) return { ...base, kind: 'working', label: LIVE_STATUS.copy.stillWorking, stoppable: false, quietMs: null };
+    return { ...base, kind: 'stopped', label: LIVE_STATUS.copy.stoppedWaiting, stoppable: false, quietMs: null };
   }
   if (working) {
     if (i.activity?.kind === 'retry') return { ...base, kind: 'retrying', label: LIVE_STATUS.copy.retrying(i.activity.attempt, i.activity.maxRetries), step: i.activity.error ? i.activity.error.replaceAll('_', ' ') : undefined, since: i.lastSignalAt ?? null };
@@ -183,7 +189,6 @@ export function liveStatusText(s: LiveStatus, level: DetailLevelId, now: number,
   const parts: string[] = s.sentence && step ? [] : [s.label];
   if (step) parts.push(step);
   if (withClock && s.since !== null) parts.push(formatDuration(Math.max(0, now - s.since)));
-  if (s.usage) parts.push(s.usage);
   parts.push(...s.extra);
   return parts.join(' · ');
 }

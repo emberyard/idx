@@ -1,9 +1,9 @@
-import { CHAT_SYNC, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, RENDERER, SENDING, sendingCopyFor } from '#config';
+import { CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, QUEUED_WORD, RENDERER, SENDING, sendingCopyFor } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { ArrowDown, ArrowUp, CircleAlert, Ellipsis, GripVertical } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useIdx, useIdxStore } from '../store/context';
 import { Button, DropdownMenu, FOLD_HEADER, FoldChevron, IconButton, Tooltip, useFold, type MenuEntry } from '../ui';
 import { withoutExpectation } from '@idx/protocol/measured';
 import { isCorrection } from '@idx/protocol/config-correct-course';
@@ -82,6 +82,19 @@ function PromptNote({ note, tone, held }: { note?: string | undefined; tone?: 'i
   return <p data-prompt-note className={`flex items-start gap-1 text-xs ${color}`}>{tone === 'error' ? <CircleAlert aria-hidden className="mt-px size-icon-sm shrink-0" /> : null}{note}</p>;
 }
 
+/** Task parts only (id, status, and what queueWait reads). A text token does not change it. */
+function taskPartsSig(messages: readonly Message[] | undefined): string {
+  if (!messages) return '';
+  let sig = '';
+  for (const m of messages) {
+    for (const p of m.parts) {
+      if (p.type !== 'task') continue;
+      sig += `${m.id}\0${p.taskId}\0${p.status}\0${p.taskType}\0${p.background ? 1 : 0}\0${p.toolUseId ?? ''};`;
+    }
+  }
+  return sig;
+}
+
 function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
   const actions = useActions();
   const [busy, setBusy] = useState(false);
@@ -94,8 +107,13 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   // ticket 689: a message sent with Send into a steering agent (Claude) is read only when the running step ends. Say which step, for how long,
   // and (after a while) offer Send now on the message itself, which moves that step to the background instead of stopping it.
   const items = useContext(LiveItemsContext);
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
-  const queuedAt = useMemo(() => messages.find((m) => m.id === item.id)?.ts, [messages, item.id]);
+  const store = useIdxStore();
+  const queuedAt = useIdx((s) => s.messages[sessionId]?.find((m) => m.id === item.id)?.ts);
+  const taskSig = useIdx((s) => taskPartsSig(s.messages[sessionId]));
+  const messages = useMemo(() => {
+    void taskSig;
+    return store.getState().messages[sessionId] ?? EMPTY_MESSAGES;
+  }, [taskSig, sessionId, store]);
   const steering = words.mode === 'steer' && item.heldBy !== 'host' && !waitingCard;
   // ticket 839: a message the app holds says how long the turn it waits on has run, so a long wait is never a mystery.
   const heldHere = item.heldBy === 'host' && !waitingCard;
@@ -108,7 +126,8 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
     : waitingCard ? SENDING.state.waitingCard
     : words.mode === 'native-queue' ? words.state.queued(item.queuePosition)
     : item.queuedAs === 'now' ? words.state.sentNow
-    : waitingStep !== null ? SENDING.state.waitingStep(waitingStep, wait?.since != null ? formatDuration(now - wait.since) : null)
+    // The running step is already the status line. The queue says Queued once.
+    : waitingStep !== null ? QUEUED_WORD
     : words.state.sent;
   // Shown after SENDING.queuedNow.afterMs of waiting; before that it holds its place (invisible) so nothing moves when it appears.
   const nowOffered = waitingStep !== null;
@@ -161,15 +180,15 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           move((liveReorder.moved() ? liveReorder.result() : null) ?? (side(e) === 'above' ? { before: item.id } : { after: item.id }), from.id);
         },
       } : {})}>
-      <div data-bubble data-queued-bubble data-testid="user-message" className="flex min-w-0 max-w-bubble-max flex-col gap-2 break-words rounded-xl border border-dashed border-border px-3 py-2 text-read text-foreground">
+      <div data-bubble data-queued-bubble data-testid="user-message" className="flex min-w-0 max-w-bubble-max flex-col gap-2 break-words rounded-xl border border-border bg-muted px-3 py-2 text-read text-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} held={item.held === true} />
         <SentText text={item.text} muted />
         <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
       </div>
-      <div className="flex flex-wrap items-center justify-start gap-1 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
         <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued seen={false} />
         {reorder ? (
-          <span data-queue-reorder className="flex items-center opacity-0 transition-opacity group-focus-within/q:opacity-100 group-hover/q:opacity-100">
+          <span data-queue-reorder className="flex items-center opacity-0 transition-quick group-focus-within/q:opacity-100 group-hover/q:opacity-100">
             <Tooltip label={SENDING.queue.handle}>
               <button type="button" data-queue-handle draggable aria-label={SENDING.queue.handleLabel(at + 1, total)} disabled={busy}
                 onKeyDown={onHandleKey}
@@ -186,18 +205,18 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
             <IconButton label={SENDING.queue.moveLater} size="xs" variant="quiet" disabled={busy || !later} onClick={() => move('later')}><ArrowDown /></IconButton>
           </span>
         ) : null}
-        {/* ticket 839: every waiting line explains itself on hover, for every CLI: why it waits and what the keys do about it. */}
-        <span data-queued-state className="min-w-0 truncate px-1 tabular-nums" title={waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStepHint}` : waitingCard ? undefined : words.whyQueued}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
         {nowOffered ? (
           <Button size="sm" variant="quiet" data-queued-now={nowDue ? 'shown' : 'held'} aria-hidden={nowDue ? undefined : true} tabIndex={nowDue ? undefined : -1}
             className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} title={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button>
         ) : null}
         {words.withdrawable || item.heldBy === 'host' ? (
-          <span className="inline-flex items-center gap-1 opacity-0 transition-opacity group-focus-within/q:opacity-100 group-hover/q:opacity-100">
+          <span className="inline-flex items-center gap-1 opacity-0 transition-quick group-focus-within/q:opacity-100 group-hover/q:opacity-100">
             <Button size="sm" variant="quiet" disabled={busy} onClick={() => withdraw(true)}>{SENDING.withdraw.edit}</Button>
             <Button size="sm" variant="quiet" disabled={busy} onClick={() => withdraw(false)}>{SENDING.withdraw.cancel}</Button>
           </span>
         ) : null}
+        {/* ticket 839: every waiting line explains itself on hover, for every CLI: why it waits and what the keys do about it. */}
+        <span data-queued-state className="min-w-0 truncate px-1 tabular-nums" title={waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStep(waitingStep, wait?.since != null ? formatDuration(now - wait.since) : null)} ${SENDING.state.waitingStepHint}` : waitingCard ? undefined : words.whyQueued}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
       </div>
       {statusAsk && wait !== null ? <StatusAnswer wait={wait} now={now} sessionId={sessionId} /> : null}
     </div>
@@ -406,11 +425,13 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
 type TextItem = Extract<TimelineItem, { kind: 'text' }>;
 
 function TextRow({ item, sessionId, latest, ended = false }: { item: TextItem; sessionId: string; latest: boolean; ended?: boolean }) {
+  const stopRaw = useIdx((s) => (s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? '' : ''));
   // ticket 739: the agent's "Expected: …" line is shown as a chip on the Worked line, not in the reply. Display only: the stored text, Copy and the
   // answer's markdown are untouched. A reply that is only that line is shown as written, never hidden.
   const stripped = useMemo(() => withoutExpectation(item.text), [item.text]);
   const text = stripped.trim() === '' ? item.text : stripped;
   if (stripped.trim() === '' && !item.answer) return null;
+  if (stopRaw && echoesStopError(text, stopRaw)) return null;
   // Only a reply that is streaming fades in. A row that mounts finished (a whole answer arriving at once,
   // history, switching sessions) renders at full opacity: `stream-in` starts from 0 on every mount.
   return item.answer ? (
@@ -445,6 +466,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   if (a.kind === 'shell' && b.kind === 'shell') return a.id === b.id && a.part === b.part && a.call === b.call;
   if (a.kind === 'repaired' && b.kind === 'repaired') return a.id === b.id && a.hidden === b.hidden && a.raw === b.raw;
   if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count && a.note === b.note && a.fork === b.fork && a.branchable === b.branchable && a.self === b.self;
+  if (a.kind === b.kind && (a.kind === 'work' || a.kind === 'agent' || a.kind === 'files' || a.kind === 'summary')) return JSON.stringify(a) === JSON.stringify(b);
   return false;
 }
 

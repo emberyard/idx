@@ -2,7 +2,7 @@ import { ChevronDown, Ellipsis, Info, RotateCcw, X } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, type SettingsEntryId } from '#config';
 import { cn } from '../../lib/cn';
-import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, TextLink, Tooltip, type MenuEntry, Card as KitCard } from '../../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, TextLink, Tooltip, type MenuEntry } from '../../ui';
 import { StackContext } from './context';
 import { useFoldWanted } from '../reveal';
 import { type Encoding, type HomeValue, useHomeValue } from './homeValue';
@@ -70,8 +70,9 @@ export interface SettingRowProps {
 }
 
 /**
- * The frame of every row: label on the left, the control right-aligned in the 760 column, the reset slot between them, one line of help under the label.
- * a grid of the label, a 24-wide reset slot and the control; spec section 3 gives the sizes.
+ * The frame of every row: label on the left, the control right-aligned in the 760 column, the reset slot between them.
+ * Help is one muted line in the row at rest. It is never inserted on hover, so the row does not change height under the pointer.
+ * An error replaces that line. Every row keeps the same bottom hairline, including a section that has only one row.
  */
 export function SettingRow({ k, label, help, more, changed = false, defaultLabel = '', onReset, error, onActivate, below, disabled, legacyHelp, stack: stackProp, attrs, children }: SettingRowProps) {
   const w = wordsOf(k, label, help);
@@ -82,7 +83,7 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
   return (
     <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined}
       onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
-      className={cn('group/row group/sw grid items-center gap-x-3 border-b border-border/70 px-4 py-2 last:border-b-0', hasHelp ? 'min-h-12' : 'min-h-9',
+      className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-border/70 px-0', hasHelp ? 'min-h-12 py-1.5' : 'min-h-control',
         stack ? 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)]' : 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)_auto]', onActivate && !disabled && 'cursor-pointer')}>
       <div className="min-w-0 type-ui text-foreground">
         <span>{w.label}</span>
@@ -173,8 +174,8 @@ export function SegmentedRow<V extends string>({ k, label, help, more, enc, mode
   const w = wordsOf(k, label, help);
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed} defaultLabel={defaultText(m.default, options)} onReset={() => m.reset()}>
-      <Segmented label={w.label} value={m.value} options={options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}) }))}
-        onValueChange={(v) => (onChange ? onChange(v) : m.set(v))} {...(disabled || !m.ready ? { className: 'pointer-events-none opacity-(--idx-effect-disabled-opacity)' } : {})} />
+      <Segmented label={w.label} value={m.value} options={options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}), ...(disabled || !m.ready ? { disabled: true } : {}) }))}
+        onValueChange={(v) => (onChange ? onChange(v) : m.set(v))} />
     </SettingRow>
   );
 }
@@ -197,7 +198,7 @@ export function SelectRow<V extends string>({ k, label, help, more, enc, model, 
 }
 
 /** Commits on blur or Enter, Esc puts the saved value back. An invalid value says so in place of the help line and is not saved. */
-export function TextRow({ k, label, help, more, enc, model, disabled, path = false, short = false, placeholder, validate, testId }: ModelProps<string> & { path?: boolean; /** A short figure (dollars): same field width as a NumberRow, right-aligned. */ short?: boolean; placeholder?: string; validate?(v: string): string | null }) {
+export function TextRow({ k, label, help, more, enc, model, disabled, path = false, short = false, prefix, placeholder, validate, testId, saveLabel }: ModelProps<string> & { path?: boolean; /** A short figure (dollars): same field width as a NumberRow, right-aligned. */ short?: boolean; /** A unit shown in the field (a dollar sign). */ prefix?: string; placeholder?: string; validate?(v: string): string | null; /** A button that writes the draft. Without it, leaving the field or Enter writes it. */ saveLabel?: string }) {
   const m = useModel<string>({ k, enc, model });
   const w = wordsOf(k, label, help);
   const [draft, setDraft] = useState<string | null>(null);
@@ -213,9 +214,14 @@ export function TextRow({ k, label, help, more, enc, model, disabled, path = fal
   };
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more} error={error} changed={m.changed} defaultLabel={defaultText(m.default)} onReset={() => { setDraft(null); setError(null); m.reset(); }}>
-      <Input size="sm" aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? String(m.default ?? '')} disabled={disabled || !m.ready}
-        className={cn(short ? 'w-28 text-right tabular-nums' : path ? 'w-100' : 'w-70')} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
-        onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
+      <span className="relative inline-flex shrink-0 items-center">
+        {prefix ? <span className="pointer-events-none absolute left-2.5 type-meta text-muted-foreground" aria-hidden>{prefix}</span> : null}
+        <Input size="sm" aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? String(m.default ?? '')} disabled={disabled || !m.ready}
+          className={cn(short ? 'w-28 text-right tabular-nums' : path ? 'w-100' : 'w-70', prefix && 'pl-6')} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+          onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
+      </span>
+      {short ? <span className="w-8 shrink-0" aria-hidden /> : null}
+      {saveLabel ? <Button size="sm" variant="secondary" onClick={commit}>{saveLabel}</Button> : null}
     </SettingRow>
   );
 }
@@ -242,7 +248,7 @@ export function NumberRow({ k, label, help, more, enc, model, disabled, unit, mi
       <Input size="sm" inputMode="numeric" aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? (m.default === null || m.default === undefined ? '' : String(m.default))}
         disabled={disabled || !m.ready} className="w-28 text-right tabular-nums" onChange={(e) => setDraft(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
-      {unit ? <span className="shrink-0 type-meta text-muted-foreground">{unit}</span> : null}
+      <span className="w-8 shrink-0 type-meta text-muted-foreground">{unit ?? ''}</span>
     </SettingRow>
   );
 }
@@ -325,21 +331,23 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
 }
 
 /**
- * A titled block: a heading (13/18, 500, muted), 8 above its card; sections sit 32 apart. An optional menu (⋯) at the heading's right edge holds the section's
- * resets. `name` is what a deep link and a search result scroll to.
+ * A titled block: a heading (13/18, 500, muted). Sections sit 32 apart. The rows sit on the dialog surface, flush with
+ * the heading (no inner inset, no card fill). Each row's hairline is the divider. An optional menu at the heading's
+ * right edge holds the section's resets. `name` is what a deep link and a search result scroll to. `bare` keeps a gap
+ * for blocks that are already their own cards.
  */
-export function Section({ name, title, menu, menuKey, more, bare = false, children }: { name: string; title?: string; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no card around them. */ bare?: boolean; children: ReactNode }) {
+export function Section({ name, title, menu, menuKey, more, bare = false, heading = true, children }: { name: string; title?: string; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no extra group around them. */ bare?: boolean; /** False when the only row already names the setting, so the page does not say it twice. */ heading?: boolean; children: ReactNode }) {
   return (
     <section data-settings-section={name} aria-label={title ?? name} className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="group-label text-muted-foreground">{title ?? name}</h2>
+      <div className={cn('flex h-6 items-center justify-between gap-2', !heading && !menu?.length && 'hidden')}>
+        {heading ? <h2 className="group-label px-0 text-muted-foreground">{title ?? name}</h2> : <span />}
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
-            trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="sm" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         ) : null}
       </div>
       {more ? <p className="type-meta text-muted-foreground">{typeof more === 'string' ? <InlineCode text={more} /> : more}</p> : null}
-      {bare ? <div className="flex flex-col gap-3">{children}</div> : <KitCard padded={false}>{children}</KitCard>}
+      {bare ? <div className="flex flex-col gap-3">{children}</div> : <div data-settings-group className="flex flex-col">{children}</div>}
     </section>
   );
 }
@@ -364,7 +372,7 @@ export function AdvancedFold({ count, children }: { count: number; children: Rea
   );
 }
 
-/** Gaps between sections: 32. */
+/** Gaps between sections: 16. With the 24 px heading and 8 px under it, one card to the next is 48. */
 export function Sections({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-8">{children}</div>;
+  return <div className="flex flex-col gap-4">{children}</div>;
 }

@@ -23,7 +23,10 @@ const sizeNames = new Set(Object.keys(text));
 /** Colour classes whose name is no token, from every class-looking token in the string literals of `src`. */
 export function unmappedColourClasses(src: string): string[] {
   const out: string[] = [];
-  for (const [, , str] of src.matchAll(/(['"`])((?:(?!\1)[^\n\\]|\\.)*)\1/g)) {
+  for (const m0 of src.matchAll(/(['"`])((?:(?!\1)[^\n\\]|\\.)*)\1/g)) {
+    const str = m0[2];
+    // A `data-*` attribute value is a name for tests and the kit, never a class list (`data-kit="text-link"`).
+    if (/\bdata-[\w-]+=\{?$/.test(src.slice(0, m0.index))) continue;
     if (/[.,;:] /.test(str!)) continue; // prose, not a class list
     for (const raw of str!.split(/\s+/)) {
       const cls = raw.replace(/^(?:(?:[^\s:[\]]+|\[[^\]]*\]):)+/, '').replace(/^[!-]/, '');
@@ -45,6 +48,10 @@ describe('colour classes map to a token', () => {
     for (const cls of ['text-destructive', 'hover:bg-danger-bg/20', 'dark:border-nope', 'focus-visible:ring-primary-strong', '[&_svg]:text-brand', 'bg-error-bg']) {
       expect(unmappedColourClasses(`<p className="p-2 ${cls}">`), cls).toEqual([cls]);
     }
+  });
+  it('does not read a data attribute value as a class', () => {
+    expect(unmappedColourClasses('<button data-kit="text-link" data-tone={\'text-nope\'} className="p-2">')).toEqual([]);
+    expect(unmappedColourClasses('<button className="text-nope">')).toEqual(['text-nope']);
   });
   it('accepts real tokens, sizes, widths and keywords', () => {
     const ok = 'text-error-foreground/70 bg-diff-del-surface border-l-3 border-field-border text-sm text-2xs text-center ring-2 ring-ring hover:bg-transparent fill-current decoration-muted-foreground/50 to-background';
