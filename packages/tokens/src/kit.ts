@@ -1,3 +1,4 @@
+import { STATUS_RULE } from './statusColour.ts';
 import type { ColorRole, radius, motion } from './tokens.ts';
 
 /**
@@ -240,9 +241,9 @@ export const WIDGETS = {
   /** Status chip: the states in the order a list reads them (`ATTENTION_STATE` words). */
   statusChip: {
     states: ['needs_you', 'running', 'failed', 'done', 'snoozed', 'new_reply'],
-    tone: { needs_you: 'attn', running: 'neutral', failed: 'danger', done: 'ok', snoozed: 'neutral', new_reply: 'neutral' },
+    tone: { needs_you: STATUS_RULE.waiting.hue, running: STATUS_RULE.running.hue, failed: STATUS_RULE.failed.hue, done: STATUS_RULE.done.hue, snoozed: STATUS_RULE.stopped.hue, new_reply: STATUS_RULE.stopped.hue },
     /** Working carries a live glyph (no hue); every state has a shape and a word. */
-    glyph: { needs_you: 'triangle', running: 'loader', failed: 'x', done: 'check', snoozed: 'clock', new_reply: 'dot' },
+    glyph: { needs_you: STATUS_RULE.waiting.icon, running: STATUS_RULE.running.icon, failed: STATUS_RULE.failed.icon, done: STATUS_RULE.done.icon, snoozed: 'clock', new_reply: 'dot' },
     fill: { attn: 'attn-surface', danger: 'danger-surface', ok: 'ok-surface', neutral: 'overlay-hover' },
     ink: { attn: 'attn-text', danger: 'danger-text', ok: 'ok-text', neutral: 'muted-foreground' },
   },
@@ -258,11 +259,11 @@ export const WIDGETS = {
    */
   statusGlyph: {
     keys: ['waiting', 'failed', 'working', 'stopped'],
-    waiting: { shape: 'triangle', lucide: 'triangle', sfSymbol: 'triangle.fill', tone: 'attn', sizePt: 12, motion: 'still' },
-    failed: { shape: 'x', lucide: 'x', sfSymbol: 'xmark', tone: 'danger', sizePt: 12, motion: 'still' },
-    working: { shape: 'ring', lucide: 'circle', sfSymbol: 'circle', tone: 'neutral', sizePt: 12, motion: 'still' },
-    /** Stopped and paused are ink (`STATUS_RULE.stopped`). Never the failed cross. */
-    stopped: { shape: 'ring', lucide: 'circle', sfSymbol: 'circle', tone: 'neutral', sizePt: 12, motion: 'still' },
+    waiting: { shape: 'triangle', lucide: 'triangle', sfSymbol: 'triangle.fill', tone: STATUS_RULE.waiting.hue, sizePt: 12, motion: 'still' },
+    failed: { shape: STATUS_RULE.failed.icon, lucide: STATUS_RULE.failed.icon, sfSymbol: 'xmark', tone: STATUS_RULE.failed.hue, sizePt: 12, motion: 'still' },
+    working: { shape: 'ring', lucide: 'circle', sfSymbol: 'circle', tone: STATUS_RULE.running.hue, sizePt: 12, motion: 'still' },
+    /** Stopped and paused are ink. Never the failed cross. */
+    stopped: { shape: 'ring', lucide: 'circle', sfSymbol: 'circle', tone: STATUS_RULE.stopped.hue, sizePt: 12, motion: 'still' },
   },
   /** Usage meter: `ACCOUNTS.usage.warnAtPercent` (protocol) is the near threshold; 100 is reached; a missing value is `unknown` ("Not reported by <CLI>"), never 0. */
   usageMeter: { nearAt: 80, reachedAt: 100, unknown: 'unknown' },

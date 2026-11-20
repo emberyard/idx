@@ -1,13 +1,16 @@
 import { SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
+import { HOLD_ALLOW } from '@idx/tokens';
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Tooltip } from '../ui/Tooltip';
+import { Kbd } from '../ui/Kbd';
 import { guardKeyboard } from './cardFocus';
+import { KEYS } from '../approval/parts';
 import { Button } from '../ui';
 
 /**
  * Allow for a serious request: press and hold for `SERIOUS_APPROVAL.holdMs`. The button is the strong neutral primary
- * (IDX-1218). A fill runs across it while the pointer is held. Red stays on the risk word. Letting
+ * A fill runs across it while the pointer is held. Red stays on the risk word. Letting
  * go early (or leaving the button) sends nothing. A keyboard press (Enter or Space, a click with `detail === 0`) allows at once
  * once the card is armed: the person already pressed Review and moved focus here on purpose, and holding a key is not possible
  * for everyone (same reasoning as VoiceOver's plain tap in the iPhone app).
@@ -30,9 +33,9 @@ export const HoldAllow = forwardRef<HTMLButtonElement, { onDone: () => void; arm
         onClick={(e) => { if (e.detail === 0) keyboard(e); }}
         className={cn('relative overflow-hidden', className)}>
         {/* The fill is a transform (scaleX from the left), never a width: it runs the hold time linear, and lets go at the exit speed. */}
-        <span aria-hidden className="pointer-events-none absolute inset-0 origin-left bg-primary-foreground/25"
+        <span aria-hidden className={cn('pointer-events-none absolute inset-0 origin-left', HOLD_ALLOW.fillClass)}
           style={{ transform: holding ? 'scaleX(1)' : 'scaleX(0)', transition: holding ? `transform ${SERIOUS_APPROVAL.holdMs}ms linear` : 'transform var(--idx-motion-fast) var(--ease-in)' }} />
-        <span className="relative">{holding ? SERIOUS_APPROVAL.copy.holding : SERIOUS_APPROVAL.copy.hold}</span>
+        <span className="relative">{holding ? SERIOUS_APPROVAL.copy.holding : SERIOUS_APPROVAL.copy.hold} <Kbd keys={KEYS.allow} size="sm" tone="on-primary" /></span>
       </Button>
     </Tooltip>
   );

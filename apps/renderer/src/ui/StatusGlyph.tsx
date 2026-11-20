@@ -1,4 +1,5 @@
 import { NEEDS_YOU, STATUS_HINTS } from '#config';
+import { STATUS_RULE, type StatusId } from '@idx/tokens';
 import { Badge } from './Badge';
 import { Check, Gauge, X } from 'lucide-react';
 import { Loader } from './Loader';
@@ -20,9 +21,24 @@ export type GlyphKind = 'working' | 'approval' | 'approval-safe' | 'approval-ser
  *   stopped   (`hollow`, ticket 232) an empty ring: the chat's process is not running
  * Every glyph sits in the same `icon-status` box so rows line up whatever the state.
  */
-/** IDX-1218 (`STATUS_RULE`): `attn` waits on you, `danger` is a failed result, `ok` is done. Stopped is ink. The contract's variants. */
+/** Hue of each glyph, taken from the status table. Waiting is amber, a failed result is red, done is ok, a stopped chat is ink. */
+const KIND_STATUS: Record<GlyphKind, StatusId> = {
+  working: 'running', running: 'running', approval: 'waiting', 'approval-safe': 'waiting', 'approval-serious': 'failed', input: 'waiting', plan: 'waiting', answer: 'waiting', limit: 'waiting', done: 'done', unread: 'stopped', error: 'failed', idle: 'stopped',
+};
 export const STATUS_GLYPH_TONE: Readonly<Record<GlyphKind, 'attn' | 'danger' | 'ok' | 'neutral'>> = {
-  working: 'neutral', approval: 'attn', 'approval-safe': 'attn', 'approval-serious': 'danger', input: 'attn', plan: 'attn', done: 'ok', error: 'danger', idle: 'neutral', running: 'neutral', unread: 'neutral', answer: 'attn', limit: 'attn',
+  working: STATUS_RULE[KIND_STATUS.working].hue,
+  running: STATUS_RULE[KIND_STATUS.running].hue,
+  approval: STATUS_RULE[KIND_STATUS.approval].hue,
+  'approval-safe': STATUS_RULE[KIND_STATUS['approval-safe']].hue,
+  'approval-serious': STATUS_RULE[KIND_STATUS['approval-serious']].hue,
+  input: STATUS_RULE[KIND_STATUS.input].hue,
+  plan: STATUS_RULE[KIND_STATUS.plan].hue,
+  answer: STATUS_RULE[KIND_STATUS.answer].hue,
+  limit: STATUS_RULE[KIND_STATUS.limit].hue,
+  done: STATUS_RULE[KIND_STATUS.done].hue,
+  unread: STATUS_RULE[KIND_STATUS.unread].hue,
+  error: STATUS_RULE[KIND_STATUS.error].hue,
+  idle: STATUS_RULE[KIND_STATUS.idle].hue,
 };
 export const STATUS_GLYPH_VARIANTS = ['attn', 'danger', 'ok', 'neutral'] as const;
 export const STATUS_GLYPH_SIZE_TOKENS = { sm: 'icon-status', md: 'icon' } as const;

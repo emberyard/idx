@@ -1,6 +1,7 @@
 import { needsYouCount } from '@idx/phone-core';
 import { WIDGETS } from '@idx/tokens';
-import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE, stopIsRetryable } from '@idx/protocol/config';
+import { STATUS_RULE } from '@idx/tokens';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Session } from '@idx/protocol/schemas';
@@ -15,14 +16,16 @@ import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 const A = PHONE_REMOTE.app;
 
 /** IDX-1185 PH-53 / PH-64: one 12 px glyph. The waiting row is the only row that also says the word. */
-function stateOf(c: Session, unread: boolean): { glyph: 'waiting' | 'failed' | 'working' | null; word: string | null; flag: boolean } {
+function stateOf(c: Session, unread: boolean): { glyph: 'waiting' | 'failed' | 'working' | 'stopped' | null; word: string | null; flag: boolean } {
   if (c.status === 'needs_you') return { glyph: 'waiting', word: PHONE_WORDS.state.needs_you, flag: false };
-  if (c.status === 'error') return { glyph: 'failed', word: null, flag: false };
+  if (c.status === 'error') return c.lastError && stopIsRetryable(c.lastError)
+    ? { glyph: 'stopped', word: STATUS_RULE.stopped.label, flag: false }
+    : { glyph: 'failed', word: STATUS_RULE.failed.label, flag: false };
   if (c.status === 'working') return { glyph: 'working', word: null, flag: false };
   return { glyph: null, word: null, flag: unread };
 }
 
-function StatusGlyph({ kind }: { kind: 'waiting' | 'failed' | 'working' }) {
+function StatusGlyph({ kind }: { kind: 'waiting' | 'failed' | 'working' | 'stopped' }) {
   const spec = WIDGETS.statusGlyph[kind];
   const name = spec.lucide === 'triangle' ? 'triangle' : spec.lucide === 'x' ? 'x' : 'circle';
   return (

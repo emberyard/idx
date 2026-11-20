@@ -95,7 +95,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 887: the dot is one pure mapping (rowDot.ts): a chat that needs you never wears the grey idle dot.
   const failedStart = useFailedStarts((s) => s.bySession[session.id]);
   const limitTip = useLimitTip(session.profileId, session.model);
-  const glyph = rowDot({ status: session.status, attn, riskGlyph: attn.state === 'needs_you' && attn.reason === 'approve' && worst ? glyphOfRisk(worst) : null, unread, startFailed: failedStart !== undefined, limitTip, failedLabel: START_FAILURE.copy.sidebarState });
+  const glyph = rowDot({ status: session.status, attn, riskGlyph: attn.state === 'needs_you' && attn.reason === 'approve' && worst ? glyphOfRisk(worst) : null, unread, startFailed: failedStart !== undefined, limitTip, failedLabel: START_FAILURE.copy.sidebarState, lastError: session.lastError ?? null });
   // ticket 942: a working row's mark stands still once its work is not visibly going on (CLI not running, or quiet for a while).
   const quietMark = useQuietMark(session.id, glyph.kind === 'running' || glyph.kind === 'working');
   // ticket 502: whose turn it is (the same answer as the chat header).
@@ -213,7 +213,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         className={cn('group w-full', DROP_LINE, nested && ROW_NESTED)}
         title={title} titleFull={about && placement === 'title' ? undefined : session.titleFull}
         leading={
-          <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
+          <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} hollow={!stopped && !interrupted && glyph.hollow === true} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
         }
         meta={
           <span className="inline-flex items-center gap-1.5">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WIDGETS } from '../src/kit.ts';
-import { AMBER_USES, CARD_TREATMENT, HOLD_ALLOW, RED_USES, RISK_RULE, STATUS_FROM_SESSION, STATUS_IDS, STATUS_RULE, statusUsesRed } from '../src/statusColour.ts';
+import { AMBER_USES, CARD_TREATMENT, HOLD_ALLOW, RED_USES, RISK_RULE, STATUS_FROM_SESSION, STATUS_IDS, STATUS_RULE, statusIdForSession, statusUsesRed } from '../src/statusColour.ts';
 
 describe('IDX-1218 status and risk colour', () => {
   it('red is failed only among the five statuses, and stopped is ink', () => {
@@ -21,7 +21,7 @@ describe('IDX-1218 status and risk colour', () => {
   });
 
   it('hold to allow is the neutral primary, and a card has no coloured rail', () => {
-    expect(HOLD_ALLOW).toEqual({ variant: 'primary', hue: 'neutral' });
+    expect(HOLD_ALLOW).toEqual({ variant: 'primary', hue: 'neutral', fillClass: 'bg-overlay-pressed' });
     expect(CARD_TREATMENT.rail).toBe('none');
   });
 
@@ -37,5 +37,9 @@ describe('IDX-1218 status and risk colour', () => {
     expect(WIDGETS.riskChip.tone.serious).toBe('danger');
     expect(STATUS_FROM_SESSION.error).toBe('failed');
     expect(STATUS_FROM_SESSION.idle).toBe('stopped');
+    expect(statusIdForSession('error', true)).toBe('stopped');
+    expect(statusIdForSession('error', false)).toBe('failed');
+    expect(STATUS_RULE.stopped.hue).not.toBe('danger');
+    expect(HOLD_ALLOW.fillClass).toBe('bg-overlay-pressed');
   });
 });

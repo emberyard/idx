@@ -94,7 +94,7 @@ describe('Sidebar (ticket 66): project-first', () => {
     const titles = within(row).getAllByRole('button').map((b) => b.textContent ?? '').filter((t) => /Fix login|Write docs/.test(t));
     expect(titles[0]).toMatch(/Write docs/);
     expect(titles[1]).toMatch(/Fix login/);
-    expect(within(row).getAllByLabelText('Working').length).toBeGreaterThanOrEqual(1);
+    expect(within(row).getAllByLabelText('Running').length).toBeGreaterThanOrEqual(1);
     expect(within(row).getByRole('button', { name: /New chat in / })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Collapse idx' }));
     expect(store.getState().nav.expanded).toEqual([]);

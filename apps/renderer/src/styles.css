@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@idx/tokens/tokens.css";
+@source "../../../packages/tokens/src/statusColour.ts";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -422,7 +423,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   border-style: solid;
   overflow: hidden;
 }
-/* IDX-1218: the transcript card keeps its hairline in both themes. */
+/* The transcript card keeps its hairline in both themes. */
 /* ticket 1177 (motion rules, Disclosure): a step or fold body opens by grid-template-rows 0fr -> 1fr (base, standard), closes in exit, in; a tall body opens at once and fades in. */
 [data-disclosure] { display: grid; grid-template-rows: 0fr; contain: layout paint style; }
 [data-disclosure][data-state='open'] { grid-template-rows: 1fr; transition: grid-template-rows var(--idx-motion-base) var(--ease-standard); }
@@ -767,7 +768,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 
 /* ticket 1176 (W4): the sidebar edge is one separator: in dark the fill step alone, in light the hairline too (the step is only .946 vs .972). */
 [data-theme="dark"] [data-sidebar-edge] { border-right-width: 0; }
-/* IDX-1218: a card is the same in light and dark (fill and the hairline from the kit). No theme-only border, no amber rail. */
+/* A card is the same in light and dark (fill and the hairline from the kit). No theme-only border, no amber rail. */
 /* Change 18: a checked model row is a tick, not a highlight bar. */
 [data-menu-shape="model"] [role="menuitemcheckbox"][aria-checked="true"] { background-color: transparent; }
 /* Change 24: the settings dialog box. */

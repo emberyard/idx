@@ -116,6 +116,8 @@ export const SERIOUS_APPROVAL = {
     holdHint: PHONE_NATIVE.approval.holdHint,
     /** The one caption line under Hold to allow (the longer hint is the button's tooltip). */
     holdCaption: 'Letting go early sends nothing',
+    /** How long the hold takes, in plain words (the button's key chip uses the same Allow key). */
+    holdDuration: 'Hold 1 s',
     notNow: 'Not now',
   },
 } as const;

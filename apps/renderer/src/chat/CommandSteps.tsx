@@ -1,6 +1,6 @@
-import { APPROVAL_CARD, STEP_TAGS } from '@idx/protocol/config-approval-card';
+import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import type { CommandDescription, CommandStep } from '@idx/protocol/command-steps';
-import { Check, Copy, TriangleAlert } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
@@ -16,14 +16,10 @@ const OP_SHOWN: Readonly<Record<string, string>> = { '&&': '&&', '||': '||', '|'
  * ticket 1183: no tag chips (reads, writes, AWS · reads…). The only mark a step can carry is one red risk mark when it deletes or can spend
  * money; its words are in the tooltip and the accessible name. Everything else is the command, plain.
  */
+/** The risk chip on the card is the one red mark. The command well does not add a second warning glyph. */
 export function RiskMark({ step }: { step: CommandStep }) {
-  const t = STEP_TAGS[step.tag];
-  if (!t.danger) return null;
-  return (
-    <Tooltip label={t.hint}>
-      <span data-step-risk={step.tag} role="img" aria-label={t.label} className="inline-flex h-5 shrink-0 items-center text-danger-text"><TriangleAlert aria-hidden className="size-icon-sm" /></span>
-    </Tooltip>
-  );
+  void step;
+  return null;
 }
 
 /** ticket 1179 (polish A6): Copy is one icon at the command's right end (never a word that wraps under a long command); its tooltip says what it copies. */

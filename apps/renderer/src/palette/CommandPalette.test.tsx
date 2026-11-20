@@ -20,7 +20,7 @@ it('opens with grouped results, filters, runs on Enter and closes', async () => 
   // IDX-1150: the search field is a 24px target. The type stays text-base.
   expect(input).toHaveClass('h-control-xs');
   expect(screen.getByRole('group', { name: 'Projects' })).toBeInTheDocument();
-  expect(within(screen.getByRole('group', { name: 'Chats' })).getByRole('img', { name: 'Working' })).toBeInTheDocument();
+  expect(within(screen.getByRole('group', { name: 'Chats' })).getByRole('img', { name: 'Running' })).toBeInTheDocument();
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('blog');
   await user.type(input, 'launch');
   expect(screen.getAllByRole('option')).toHaveLength(1);

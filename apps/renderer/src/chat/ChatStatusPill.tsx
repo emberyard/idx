@@ -1,4 +1,5 @@
-import { CHAT_PILL, type ChatPillState } from '#config';
+import { CHAT_PILL, stopIsRetryable, type ChatPillState } from '#config';
+import { STATUS_RULE, statusIdForSession } from '@idx/tokens';
 import { useChatLimit } from '../accounts/limit';
 import { cn } from '../lib/cn';
 import { useIdxOr } from '../store/context';
@@ -20,11 +21,11 @@ export function pillState(status: string | undefined, limited = false): ChatPill
  * colour is the `-text` variant of its hue, measured 4.5:1 on its own surface in both themes (tokens contrast PAIRS).
  */
 const TONE: Record<ChatPillState, string> = {
-  working: 'bg-overlay-hover text-foreground',
-  needs_you: 'bg-attn-surface text-attn-text',
-  limit: 'bg-attn-surface text-attn-text',
-  error: 'bg-danger-surface text-danger-text',
-  done: 'bg-ok-surface text-ok-text',
+  working: STATUS_RULE.running.className,
+  needs_you: STATUS_RULE.waiting.className,
+  limit: STATUS_RULE.waiting.className,
+  error: STATUS_RULE.failed.className,
+  done: STATUS_RULE.done.className,
 };
 /** The same mark the chat wears in the sidebar, the pinned group and the palette (StatusGlyph), so one state is one mark everywhere. */
 export const PILL_GLYPH: Record<ChatPillState, GlyphKind> = { working: 'working', needs_you: 'approval', limit: 'limit', error: 'error', done: 'done' };
@@ -44,10 +45,15 @@ export function ChatStatusPill({ sessionId, className }: { sessionId: string | n
   const limitTip = reach ? `${reach.name} limit reached` : undefined;
   const state = pillState(session?.status, reach !== null);
   if (!state) return null;
+  const retryable = state === 'error' && !!session?.lastError && stopIsRetryable(session.lastError);
+  const id = retryable ? statusIdForSession('error', true) : state === 'error' ? statusIdForSession('error', false) : state === 'needs_you' ? statusIdForSession('needs_you') : state === 'done' ? statusIdForSession('done') : state === 'working' ? statusIdForSession('working') : null;
+  const word = id ? STATUS_RULE[id].label : CHAT_PILL.label[state];
+  const tone = id ? STATUS_RULE[id].className : TONE[state];
+  const glyph = retryable ? 'idle' as const : PILL_GLYPH[state];
   return (
-    <span data-testid="chat-status-pill" data-state={state} {...(state === 'limit' && limitTip ? { title: limitTip } : {})} data-glyph-kind={PILL_GLYPH[state]} className={cn('inline-flex h-pill shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-caption font-medium', TONE[state], className)}>
-      <span aria-hidden className="inline-flex"><StatusGlyph kind={PILL_GLYPH[state]} label={CHAT_PILL.label[state]} /></span>
-      {CHAT_PILL.label[state]}
+    <span data-testid="chat-status-pill" data-state={retryable ? 'stopped' : state} {...(state === 'limit' && limitTip ? { title: limitTip } : {})} data-glyph-kind={glyph} className={cn('inline-flex h-pill shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-caption font-medium', tone, className)}>
+      <span aria-hidden className="inline-flex"><StatusGlyph kind={glyph} hollow={retryable} label={word} /></span>
+      {word}
     </span>
   );
 }

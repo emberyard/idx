@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeStopError, STOP_ERROR } from '../src/config.js';
+import { describeStopError, stopIsRetryable, STOP_ERROR } from '../src/config.js';
 
 describe('IDX-926 describeStopError', () => {
   it('maps a Claude API status to a plain line and keeps the raw text as detail', () => {
@@ -15,5 +15,9 @@ describe('IDX-926 describeStopError', () => {
     expect(describeStopError('Resume failed: the session file is missing')).toEqual({ reason: 'the session file is missing.', detail: null, status: null });
     const long = `Error: ${'x'.repeat(300)}\n  at y`;
     expect(describeStopError(long)).toEqual({ reason: STOP_ERROR.fallback, detail: long, status: null });
+    expect(stopIsRetryable('API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}')).toBe(true);
+    expect(stopIsRetryable('Send failed: fetch failed (ECONNRESET)')).toBe(true);
+    expect(stopIsRetryable('Resume failed: the session file is missing')).toBe(false);
+    expect(stopIsRetryable('API Error: 401 refused')).toBe(false);
   });
 });

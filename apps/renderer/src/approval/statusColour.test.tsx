@@ -12,6 +12,7 @@ describe('IDX-1218 risk chip and hold', () => {
     expect(screen.getByTestId('approval-risk').className).not.toMatch(/danger|attn/);
     rerender(<RiskChipView tier="medium" />);
     expect(screen.getByTestId('approval-risk').className).toContain(`text-${RISK_RULE.medium.ink}`);
+    expect(screen.getByTestId('approval-risk')).toHaveAttribute('data-risk-icon', RISK_RULE.medium.icon);
     rerender(<RiskChipView tier="high" />);
     expect(screen.getByTestId('approval-risk').className).toContain(`text-${RISK_RULE.high.ink}`);
   });
@@ -22,6 +23,7 @@ describe('IDX-1218 risk chip and hold', () => {
     expect(HOLD_ALLOW.variant).toBe('primary');
     expect(btn.className).toMatch(/bg-primary/);
     expect(btn.className).not.toMatch(/danger/);
+    expect(btn.querySelector('[aria-hidden]')?.className).toContain(HOLD_ALLOW.fillClass);
     expect(STATUS_RULE.stopped.hue).not.toBe('danger');
     expect(STATUS_RULE.failed.hue).toBe('danger');
   });

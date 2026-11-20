@@ -517,11 +517,11 @@ export function CommandPalette() {
           options={results.map((r) => {
             const chat = r.sessionId ? sessions[r.sessionId] : undefined;
             // ticket 935: a chat row carries a status mark only when it says something (working, needs you, error); idle and read rows have none.
-            const glyph = chat && r.group === 'Chats' ? glyphFor(chat.status, false) : null;
-            const mark = glyph && glyph.kind !== 'idle' && glyph.kind !== 'done' ? glyph : null;
+            const glyph = chat && r.group === 'Chats' ? glyphFor(chat.status, false, chat.lastError) : null;
+            const mark = glyph && (glyph.hollow || (glyph.kind !== 'idle' && glyph.kind !== 'done')) ? glyph : null;
             // Every chat row keeps the mark's place, so titles line up whether or not a row has a mark.
             const SettingIcon = r.settingIcon;
-            const slot = SettingIcon ? { icon: <SettingIcon aria-hidden className="size-icon-sm" /> } : r.glyph ? { icon: <StatusGlyph kind={r.glyph.kind} label={r.glyph.label} /> } : r.group === 'Chats' ? { icon: mark ? <StatusGlyph kind={mark.kind} label={mark.label} /> : <span aria-hidden data-mark-slot className="size-icon shrink-0" /> } : {};
+            const slot = SettingIcon ? { icon: <SettingIcon aria-hidden className="size-icon-sm" /> } : r.glyph ? { icon: <StatusGlyph kind={r.glyph.kind} label={r.glyph.label} /> } : r.group === 'Chats' ? { icon: mark ? <StatusGlyph kind={mark.kind} {...(mark.hollow ? { hollow: true } : {})} label={mark.label} /> : <span aria-hidden data-mark-slot className="size-icon shrink-0" /> } : {};
             return { id: r.id, label: r.label, group: headingOf(r), icon: <span data-palette-icon className="grid size-icon shrink-0 place-items-center">{r.id.startsWith('project:') && projects[r.id.slice(8)] ? <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> : (slot as { icon?: ReactNode }).icon ?? null}</span>, ...(r.hint ? { description: r.hint } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}), ...(chat ? { trail: <CliMark session={chat} surface="panel" bare /> } : {}) };
           })} />
         )}

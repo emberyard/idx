@@ -8285,6 +8285,15 @@ export function describeStopError(raw: string): { reason: string; detail: string
     : { reason: STOP_ERROR.fallback, detail: text, status };
 }
 
+/** Host conditions the person can try again. These are Stopped (ink), not a failed result. */
+const RETRYABLE_STOP_STATUS = new Set<number>([408, 429, 500, 502, 503, 504, 529]);
+
+export function stopIsRetryable(raw: string): boolean {
+  const { status } = describeStopError(raw);
+  if (status !== null && RETRYABLE_STOP_STATUS.has(status)) return true;
+  return STOP_ERROR.networkPattern.test(raw) || STOP_ERROR.serverDownPattern.test(raw);
+}
+
 /** IDX-1158: the end of a failed chat's output (the last lines, cut from the front when long) and whether anything was left out. */
 export function stopExcerpt(detail: string): { text: string; clipped: boolean } {
   const lines = detail.replace(/\s+$/, '').split('\n');

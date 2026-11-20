@@ -113,7 +113,7 @@ describe('SessionRow (IDX-15)', () => {
   });
   it('IDX-789: a failed send uses the error mark, and a working row uses the working colour', () => {
     row({ status: 'error' });
-    expect(screen.getByRole('img', { name: 'Error' })).toHaveAttribute('data-glyph', 'error');
+    expect(screen.getByRole('img', { name: 'Failed' })).toHaveAttribute('data-glyph', 'error');
   });
   it('IDX-789: a working row loader is ink (no hue), at full contrast', () => {
     const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });
@@ -139,7 +139,7 @@ describe('SessionRow (IDX-15)', () => {
   });
   it('IDX-382: the status glyph is at the left with its label, the time says what it counts', () => {
     const b = row({ status: 'working' });
-    const glyph = screen.getByRole('img', { name: 'Working' });
+    const glyph = screen.getByRole('img', { name: 'Running' });
     // ticket 1164 (K2): the kit Row's leading slot holds the mark, first in the row's one button.
     expect(b.querySelector('button')!.firstElementChild?.firstElementChild).toBe(glyph);
     expect(b.querySelector('[data-age]')).toHaveAttribute('title', expect.stringMatching(/^Last activity: /));
@@ -157,7 +157,7 @@ describe('SessionRow (IDX-15)', () => {
     const b = row({ status: 'working' });
     expect(b.querySelector('[data-state-word]')).toBeNull();
     expect(b.querySelector('[data-glyph]')).not.toBeNull();
-    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Working'));
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Running'));
   });
   it('a default session is one line: status dot, title, relative time; no second line', () => {
     const b = row({});

@@ -3,7 +3,8 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Session } from '@idx/protocol/schemas';
-import { WIDGETS } from '@idx/tokens';
+import { STATUS_RULE, WIDGETS, statusIdForSession } from '@idx/tokens';
+import { stopIsRetryable } from '@idx/protocol/config';
 import { useApp } from '../store';
 import { HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, T } from './base';
@@ -30,11 +31,14 @@ export type StatusState = (typeof WIDGETS.statusChip.states)[number];
 const SESSION_STATE: Readonly<Record<string, StatusState>> = { needs_you: 'needs_you', working: 'running', error: 'failed' };
 
 /** The word for a chat's state, in the contract's tone (Needs you amber, Failed red, Working quiet). Nothing for a state with no word. */
-export function StatusChip({ status, testID }: { status: Session['status']; testID?: string }) {
-  const state = SESSION_STATE[status];
-  const text = status === 'working' ? A.working : status === 'needs_you' ? A.waiting : status === 'error' ? PHONE_WORDS.state.failed : null;
-  if (!state || !text) return null;
-  return <Badge text={text} tone={TONE_BADGE[WIDGETS.statusChip.tone[state]] ?? 'neutral'} {...(testID ? { testID } : {})} />;
+export function StatusChip({ status, lastError, testID }: { status: Session['status']; lastError?: string | null; testID?: string }) {
+  const retryable = status === 'error' && !!lastError && stopIsRetryable(lastError);
+  const id = statusIdForSession(status, retryable);
+  const state = retryable ? null : SESSION_STATE[status];
+  const text = status === 'working' ? A.working : status === 'needs_you' ? A.waiting : status === 'error' ? STATUS_RULE[id].label : null;
+  if (!text || (!state && !retryable)) return null;
+  const tone = retryable ? 'neutral' : TONE_BADGE[WIDGETS.statusChip.tone[state!]] ?? 'neutral';
+  return <Badge text={text} tone={tone} {...(testID ? { testID } : {})} />;
 }
 
 /** A clock time for "last seen" and "lists from" lines. */

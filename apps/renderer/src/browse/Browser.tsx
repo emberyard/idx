@@ -184,7 +184,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
   const client = useClient();
   const [renaming, setRenaming] = useState(false);
   const ops = useArchiveOps();
-  const g = c.session ? glyphFor(c.session.status) : glyphFor('idle');
+  const g = c.session ? glyphFor(c.session.status, true, c.session.lastError) : glyphFor('idle');
   const secondary = chatSecondary({ title: c.title, session: c.session, lastAt: c.lastAt }, now, (siblings.get(c.title) ?? 0) > 1);
   if (renaming) {
     return (
@@ -210,7 +210,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
   return (
     <div id={domId} role="option" aria-selected={active} data-browser-chat={c.id} data-active={active || undefined} onMouseEnter={onHover}
       className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-overlay-selected">
-      <span className="flex size-icon shrink-0 items-center justify-center"><ChatMark kind={g.kind} label={g.label} /></span>
+      <span className="flex size-icon shrink-0 items-center justify-center"><ChatMark kind={g.kind} label={g.label} {...(g.hollow ? { hollow: true } : {})} /></span>
       <button type="button" tabIndex={-1} onClick={(e) => onOpen(e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default')} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none">
         <span className="flex min-w-0 items-center gap-1.5">
           <Truncate text={c.title} className={cn('text-sm font-medium', c.archived ? 'text-muted-foreground' : 'text-foreground')} />

@@ -1,11 +1,12 @@
 import { APPROVAL_FLOW, SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
+import { RISK_RULE } from '@idx/tokens';
+import { OctagonAlert, Shield, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { forwardRef, type HTMLAttributes, type ReactNode } from 'react';
 import { guardKeyboard } from '../chat/cardFocus';
 import { HoldAllow } from '../chat/HoldAllow';
-import { riskIcon } from '../chat/risk';
 import { cn } from '../lib/cn';
 import { Button, Card } from '../ui';
-import { type RiskTier, tierLevel } from './riskWord';
+import { type RiskTier } from './riskWord';
 
 /**
  * ticket 1166 (wave 5): the approval card's frame, taken out of `ApprovalCard` so the ship confirms (commit on a protected branch, push, open a
@@ -14,19 +15,16 @@ import { type RiskTier, tierLevel } from './riskWord';
  * `ApprovalCard` renders its own section through `CardFrame` and its chip through `RiskChipView`; nothing about how it looks or behaves changed.
  */
 
-/** ticket 1183: one chip fill for every tier; the tier shows in the icon and the word (amber while it waits, red for High), never in a tinted box. */
-const CHIP: Record<RiskTier, string> = {
-  low: 'text-muted-foreground',
-  medium: 'text-attn-text',
-  high: 'text-danger-text',
-};
+/** Icon named by the risk table (low shield, medium triangle, high octagon). */
+const RISK_ICON: Record<(typeof RISK_RULE)[RiskTier]['icon'], LucideIcon> = { shield: Shield, triangle: TriangleAlert, octagon: OctagonAlert };
 
-/** The risk chip: shape (icon) plus word, never colour alone. */
+/** The risk chip: shape (icon) plus word, never colour alone. Colour is the risk table. */
 export function RiskChipView({ tier, hint }: { tier: RiskTier; hint?: string | undefined }) {
-  const Icon = riskIcon(tierLevel(tier));
+  const rule = RISK_RULE[tier];
+  const Icon = RISK_ICON[rule.icon];
   return (
-    <span data-testid="approval-risk" data-risk-chip={tier} {...(hint ? { title: hint } : {})}
-      className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm bg-overlay-hover px-1.5 type-caption font-medium tabular-nums', CHIP[tier])}>
+    <span data-testid="approval-risk" data-risk-chip={tier} data-risk-icon={rule.icon} {...(hint ? { title: hint } : {})}
+      className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm bg-overlay-hover px-1.5 type-caption font-medium tabular-nums', rule.className)}>
       <Icon aria-hidden className="size-icon-sm" />{APPROVAL_FLOW.copy.risk[tier]}
     </span>
   );
@@ -43,7 +41,7 @@ export interface CardFrameProps extends Omit<HTMLAttributes<HTMLElement>, 'class
 }
 
 /**
- * The card (the kit's `Card`). IDX-1218: one treatment in light and dark (fill and the card hairline). Risk is the chip, never a coloured rail.
+ * The card (the kit's `Card`). One treatment in light and dark (fill and the card hairline). Risk is the chip, never a coloured rail.
  * `data-accent` stays as a data attribute for tests and scripts. It does not paint the card.
  */
 export const CardFrame = forwardRef<HTMLElement, CardFrameProps>(function CardFrame({ tier, variant = 'full', enter = false, className, children, ...rest }, ref) {

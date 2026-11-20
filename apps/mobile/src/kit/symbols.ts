@@ -12,6 +12,8 @@ export const SF_SYMBOL = {
   'arrow-up': 'arrow.up',
   stop: 'stop.fill',
   close: 'xmark',
+  /** Failed result. Same SF Symbol as close; the status table names this shape `x`. */
+  x: 'xmark',
 } as const;
 
 export type IconName = keyof typeof SF_SYMBOL;

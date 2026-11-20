@@ -1,6 +1,6 @@
 # Status and risk colour
 
-IDX-1218. The table lives in `packages/tokens/src/statusColour.ts` (`STATUS_RULE`, `RISK_RULE`). Desktop, phone web and iOS read those roles. Light and dark use the same treatment.
+The table lives in `packages/tokens/src/statusColour.ts` (`STATUS_RULE`, `RISK_RULE`). Desktop, phone web and iOS read those roles. Light and dark use the same treatment. A retryable host error (overloaded, rate limit, network) is Stopped (ink). A real failed result is Failed (red).
 
 ## Status
 

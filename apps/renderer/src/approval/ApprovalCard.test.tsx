@@ -253,7 +253,8 @@ describe('High risk can never be allowed by one click or one key', () => {
     expect(maybe('approval-always')).toBeNull();
     mouse(tid('approval-review'));
     expect(tid('approval-card')).toHaveAttribute('data-state', 'review');
-    expect(document.querySelector('[data-serious-title]')).toHaveTextContent(SERIOUS_APPROVAL.copy.title);
+    expect(document.querySelector('[data-serious-title]')).toBeNull();
+    expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdDuration);
     expect(maybe('approval-always')).toBeNull();
     expect(answers(client.calls)).toHaveLength(0);
   });
@@ -454,12 +455,13 @@ describe('polish (IDX-1179)', () => {
   it('High review: the title is plain ink, red stays on the consequence and the Hold button, and one short caption replaces the helper', () => {
     show(HIGH);
     mouse(tid('approval-review'));
-    expect(document.querySelector('[data-serious-title]')!.className).not.toMatch(/error|danger/);
+    expect(document.querySelector('[data-serious-title]')).toBeNull();
     expect(document.querySelector('[data-risk-reason]')!.className).not.toMatch(/error|danger/); // IDX-1183: the reason is plain ink, the chip carries the red
-    expect(tid('approval-hold').className).toMatch(/bg-primary/); // IDX-1218: Hold to allow is the strong neutral primary
+    expect(tid('approval-hold').className).toMatch(/bg-primary/);
     expect(tid('approval-hold').className).not.toMatch(/danger/);
-    expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdCaption);
-    expect(document.querySelector('[data-hold-hint]')).not.toHaveTextContent(SERIOUS_APPROVAL.copy.holdHint);
+    expect(tid('approval-hold').querySelector('kbd')).not.toBeNull();
+    expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdDuration);
+    expect(document.querySelector('[data-hold-hint]')).not.toHaveTextContent(SERIOUS_APPROVAL.copy.title);
   });
   it('the hold fill is a transform, never a width', () => {
     show(HIGH);

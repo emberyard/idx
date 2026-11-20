@@ -3,7 +3,7 @@ import { useId } from 'react';
 import { cn } from '../lib/cn';
 
 /**
- * ticket 1164 (wave 3 kit): the one card. `plain` is the page's card fill with a hairline in both themes (IDX-1218). `raised` is the popover fill. ticket 1183: the `alert` rail variant is gone (a coloured rail is not a meaning); a blocking state is a banner, a status is a chip. A card is not interactive: put a `Row` or a `Button` inside it. It is a landmark-free group; when it has a `title` the group is named by it.
+ * ticket 1164 (wave 3 kit): the one card. `plain` is the page's card fill with a hairline in both themes. `raised` is the popover fill. ticket 1183: the `alert` rail variant is gone (a coloured rail is not a meaning); a blocking state is a banner, a status is a chip. A card is not interactive: put a `Row` or a `Button` inside it. It is a landmark-free group; when it has a `title` the group is named by it.
  */
 export const CARD_VARIANTS = ['plain', 'raised'] as const;
 export type CardVariant = (typeof CARD_VARIANTS)[number];

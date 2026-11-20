@@ -1,13 +1,13 @@
 import { CircleAlert, Copy, FileText, RotateCw } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopExcerpt, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, STOP_ERROR } from '#config';
+import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopExcerpt, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, STOP_ERROR } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { copyText } from '../lib/clipboard';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { startFreshWithNotes } from './RecapCard';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useSessionActions } from '../store/sessionActions';
-import { Button, Tooltip } from '../ui';
+import { Button, StatusGlyph, Tooltip } from '../ui';
 
 /**
  * ticket 926: the end of a chat that stopped with an error. Desktop critique: the reason was a grey 12 px line ("This chat stopped:
@@ -41,6 +41,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   const sa = useSessionActions();
   const lastPromptId = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).findLast((m) => m.role === 'user')?.id ?? null);
   const { reason, detail } = describeStopError(message);
+  const retryable = stopIsRetryable(message);
   const repeatsTitle = reason.toLowerCase().startsWith(STOP_ERROR.title.toLowerCase());
   const excerpt = detail === null ? null : stopExcerpt(detail);
   const [open, setOpen] = useState(false);
@@ -48,9 +49,11 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   const gone = STOP_ERROR.conversationGonePattern.test(message);
   const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
   return (
-    <div role="alert" data-testid="session-stopped" data-stop-card={sessionId} className="transcript-card bg-card p-4 text-sm text-foreground">
+    <div role="alert" data-testid="session-stopped" data-stop-card={sessionId} data-stop-kind={retryable ? 'stopped' : 'failed'} className="transcript-card border-border bg-card p-4 text-sm text-foreground">
       <div className="flex items-start gap-2">
-        <CircleAlert aria-hidden className="mt-0.5 size-icon shrink-0 text-danger-text" />
+        {retryable
+          ? <StatusGlyph kind="idle" hollow label={STOP_ERROR.title} />
+          : <CircleAlert aria-hidden className="mt-0.5 size-icon shrink-0 text-danger-text" />}
         <div className="min-w-0 flex-1">
           {/* R2-14: a title and the reason under it; the red is the icon alone (no rail). */}
           {/* ticket 1183: said once. A reason that starts with the title ("The agent stopped before it answered.") is the title line itself. */}
