@@ -59,7 +59,7 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: waiting }, permissions: { s1: [{ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 }] } } });
     const group = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('radiogroup', { name: 'Show this chat as' });
     expect(group).not.toHaveClass('invisible');
-    const cli = within(group).getByRole('radio', { name: /CLI/ });
+    const cli = within(group).getByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel('Claude') });
     expect(cli).toHaveAttribute('aria-disabled', 'true');
     expect(cli).toHaveAttribute('title', expect.stringMatching(/\S/));
     expect(cli.className).toContain('opacity-(--idx-effect-disabled-opacity)');
