@@ -285,9 +285,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
                 <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
               </Press>
               <View style={s.grow} />
-              <VoiceMic v={voice} />
+              {/* IDX-1247: the mic takes the Send button's place while the box is empty (Send has nothing to send then), so the row keeps its room at 375 pt. */}
+              {text.trim() === '' || voice.st.phase !== 'idle' ? <VoiceMic v={voice} /> : null}
               {working ? <StopButton onPress={stop} /> : null}
-              {!working || text.trim() !== '' ? (
+              {text.trim() !== '' ? (
                 <Press label={offline ? CN.offline : A.send} disabled={!sendEnabled}
                   onPress={() => void send()} testID="send"
                   style={[st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }]}>
