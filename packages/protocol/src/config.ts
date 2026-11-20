@@ -3616,7 +3616,7 @@ export const PROJECTS_PAGE = {
   inAria: 'Where the chat goes',
   /** IDX-1259: under the New chat box, the last few chats, so the page is a way back as well as a start. */
   recentHeading: 'Recent',
-  recentMax: 4,
+  recentMax: 5,
   recentOpen: (title: string, place: string, age: string): string => `Open ${title}, ${place}, ${age}`,
 } as const;
 
@@ -8944,6 +8944,10 @@ export const CONTEXT_RING = {
   /** IDX-1259 (owner issue 8): the ring is always there for a chat; with no reading it is an empty ring that says so plainly. */
   unknownLabel: 'Context: not reported yet',
   unknownTitle: 'How full this chat is',
+  /** The number beside the ring. */
+  pct: (n: number): string => `${n}%`,
+  /** Beside an empty ring (no reading yet): names what the ring is. */
+  word: 'Context',
   /** The CLI reports a total after a reply; none has come yet. */
   waiting: (cli: string): string => `${cli} reports how full the chat is after each reply. No reading has come in yet.`,
   /** The facts the popover lists under the meter, only the ones the chat really has. */

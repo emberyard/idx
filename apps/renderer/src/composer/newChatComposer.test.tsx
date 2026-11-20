@@ -20,7 +20,7 @@ describe('IDX-1162: new chat and message box', () => {
     renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, windowProjectIds: ['p1'], activeSessionByProject: { p1: null }, homeIn: 'p1' } as never });
     const options = screen.getByRole('group', { name: 'Message options' });
     expect(options.contains(screen.getByTestId('in-chip'))).toBe(true);
-    expect(screen.getByTestId('in-chip')).toHaveTextContent('In: Checkout app');
+    expect(screen.getByTestId('in-chip')).toHaveTextContent(/^Checkout app$/);
     expect(options.querySelector('[data-testid=in-row]')!.nextElementSibling ?? options.querySelector('[data-picker=profile]')).not.toBeNull();
   });
   it('a started chat has no place chip in its option row', () => {

@@ -1003,7 +1003,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'pt-3 text-read')}
         />
         {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
-        <div ref={hintRow} className="relative mt-auto flex flex-nowrap items-center gap-1 px-3 pb-1">
+        <div ref={hintRow} className="relative mt-auto flex flex-nowrap items-center gap-1 px-3 pb-3">
           {/* ticket 1177 (1b-23): Attach and the ring join the chips on the left; typing mid-turn only changes the right cluster, so neither ever moves. */}
           <div data-lead className="flex shrink-0 items-center gap-1">
             {/* ticket 62: with the chat header hidden, the running tray lives here. Context is the ring beside Attach. */}
@@ -1013,7 +1013,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {/* ticket 626: the header no longer carries a meter chip (ticket 1183). The countdown stays on the message box, header shown or not. */}
             {sessionId ? <CacheWarmChipMemo sessionId={sessionId} /> : null}
             <Tooltip label={COMPOSER.attachFiles}>
-              <IconButton label={COMPOSER.attachFiles} size="sm" variant="quiet" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
+              <IconButton label={COMPOSER.attachFiles} shape="round" size="md" variant="quiet" data-attach disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
             </Tooltip>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
             {/* The header meter (or this toolbar, when the header is hidden) owns the warn state. The ring is the calm readout below that. A view with no header keeps the ring. */}
@@ -1025,31 +1025,31 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
             {canCorrect && correctPlan.ok ? (
               <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>
-                <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="sm" variant="secondary" data-testid="correct-course" disabled={blocked || startingChat} className={FAMILY_IN}
+                <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="md" variant="secondary" data-testid="correct-course" disabled={blocked || startingChat} className={FAMILY_IN}
                   onClick={() => void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true)}><Compass /></IconButton>
               </Tooltip>
             ) : null}
             {midTurn && !shell && words.noNow === undefined && hasContent ? (
               <Tooltip label={`${SENDING.names.sendNow} (${formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '')}) · ${SENDING.explain.sendNow}`}>
-                <IconButton label={SENDING.names.sendNow} shape="round" size="sm" variant="ghost" className={FAMILY_IN} disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
+                <IconButton label={SENDING.names.sendNow} shape="round" size="md" variant="ghost" className={FAMILY_IN} disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
               </Tooltip>
             ) : null}
             {shell && working && text.trim() ? (
               <Tooltip label={COMPOSER.shellRunTooltip}>
-                <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="sm" variant="primary" className={FAMILY_IN} disabled={blocked || startingChat}><Play /></IconButton>
+                <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="md" variant="primary" className={FAMILY_IN} disabled={blocked || startingChat}><Play /></IconButton>
               </Tooltip>
             ) : null}
             {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
             {!shell && working && hasContent ? (
               <Tooltip label={`${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}`}>
-                <IconButton type="submit" label={words.sendLabel} shape="round" size="sm" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || startingChat}>
+                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || startingChat}>
                   <ArrowUp />
                 </IconButton>
               </Tooltip>
             ) : null}
             {working ? (
               <Tooltip label={STOP_TOOLTIP}>
-                <IconButton label={COMPOSER.stop} shape="round" size="sm" variant="primary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
+                <IconButton label={COMPOSER.stop} shape="round" size="md" variant="primary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
                   <span data-stop-glyph aria-hidden className="size-[calc(var(--idx-size-spacing)*2.5)] shrink-0 rounded-[calc(var(--idx-size-spacing)*0.5)] bg-current" />
                   <span data-stop-word>{COMPOSER.stop}</span>
                 </IconButton>
@@ -1057,12 +1057,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : shell ? (
               text.trim() ? (
                 <Tooltip label={COMPOSER.shellRunTooltip}>
-                  <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="sm" variant="primary" disabled={blocked || startingChat}><Play /></IconButton>
+                  <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="md" variant="primary" disabled={blocked || startingChat}><Play /></IconButton>
                 </Tooltip>
-              ) : <span aria-hidden className="size-control-sm shrink-0" />
+              ) : <span aria-hidden className="size-control shrink-0" />
             ) : (
               <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
-                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant={hasContent ? 'primary' : 'quiet'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || startingChat || !hasContent}>
+                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || startingChat || !hasContent}>
                   <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>
@@ -1075,7 +1075,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         <div ref={toolbar} role="group" aria-label="Message options" data-status-row data-compact={compact || undefined} className="relative flex flex-nowrap items-center gap-2 px-1">
           <div data-where className="flex min-w-0 shrink items-center">{!sessionId ? <InRowMemo /> : <WhereChipMemo sessionId={sessionId} />}</div>
           <div role="group" aria-label="Chat settings" data-pickers className="ml-auto flex min-w-(--pickers-min) items-center">
-            <CliPickerMemo compact={compact} hideWhenFixed /><ModelPickerMemo compact={compact} /><EffortPickerMemo compact={compact} hideDimmed /><ModePickerMemo />{compact ? null : <ChatSettingsChipMemo compact={compact} />}
+            <CliPickerMemo compact={compact} hideWhenFixed /><ModelPickerMemo compact={compact} /><EffortPickerMemo compact={compact} hideDimmed /><ModePickerMemo />{compact ? null : <ChatSettingsChipMemo compact />}
           </div>
         </div>
         <div className="hidden" data-composer-palette>{compact ? <ChatSettingsChipMemo compact={compact} /> : null}</div>

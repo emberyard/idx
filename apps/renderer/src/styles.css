@@ -288,10 +288,10 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   background-color: var(--idx-popover);
   backdrop-filter: none;
   box-shadow: none;
-  outline: var(--idx-size-hairline) solid var(--idx-border);
-  /* Focus = the hairline firms up to the input border, neutral like Claude's composer (the textarea has no outline of
-     its own). The composer is focused most of the time, so a coloured ring here would be a permanent accent. */
-  &:focus-within { outline-color: var(--idx-input); }
+  /* ticket 1259: a hairline you can see at rest (the input edge, not the faint divider), and it firms to the field ink on focus.
+     Neutral like Claude's composer (the textarea has no outline of its own): no glow, no accent ring on a box that is focused most of the time. */
+  outline: var(--idx-size-hairline) solid var(--idx-input);
+  &:focus-within { outline-color: var(--idx-field-border); }
   /* ticket 357: shell mode (a `!` command runs on this Mac): a firmer ring, so the mode is never missed. */
   &[data-mode='shell'], &[data-mode='shell']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-ring); }
   /* ticket 1190: Bypass is the mode chip only. Focus stays the neutral input edge, never a red ring. */
@@ -745,7 +745,7 @@ button[data-picker] .lucide-chevron-down {
 }
 /* Stop is a round primary button. The word stays clipped until hover or keyboard focus, then the button widens. Fill comes from the button variant. */
 .composer-surface [data-stop] {
-  width: var(--idx-size-control-sm);
+  width: var(--idx-size-control);
   padding-inline: 0;
   overflow: hidden;
 }
@@ -843,7 +843,11 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-new-chat-page][data-placement='center'] [data-testid='composer-slot'] { order: -1; }
 /* ticket 1190 round 2: heading and box are one group, a little above the true middle, at every window height.
    The transcript column must not grow on this page (it used to pin the heading to the top and park the box two thirds down). */
-[data-new-chat-page][data-placement='center'] { justify-content: center; padding-bottom: 10vh; }
+/* ticket 1259 (design v3): the box's centre sits at about 42% of the column's height at any window height. A spacer above the
+   greeting takes 42% less the greeting and half the box (--new-chat-lead); whatever follows the box (Recent) hangs below it and
+   never pushes the pair up. */
+[data-new-chat-page][data-placement='center'] { --new-chat-lead: calc(var(--idx-size-spacing) * 26); justify-content: flex-start; padding-bottom: 0; }
+[data-new-chat-page][data-placement='center']::before { content: ""; order: -2; flex: 0 0 max(calc(var(--idx-size-spacing) * 4), calc(42% - var(--new-chat-lead))); }
 [data-new-chat-page][data-placement='center'] > .relative { flex: 0 0 auto; }
 [data-new-chat-page][data-placement='center'] [data-transcript-scroller] { flex: 0 0 auto; padding-top: 0; }
 [data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 4); }

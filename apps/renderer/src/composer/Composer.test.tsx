@@ -128,16 +128,16 @@ describe('Composer', () => {
     expect(send.className).not.toContain('disabled:opacity-100');
     expect(send.className).not.toContain('!');
   });
-  it('IDX-1177 C2 / ticket 1259: Send and Stop are the same round 28 slot, the last in the toolbar; Stop is a round primary with a 10px square', async () => {
+  it('IDX-1177 C2 / ticket 1259: Send and Stop are the same round 32 slot, the last in the toolbar; Stop is a round primary with a 10px square', async () => {
     const idle = renderWithIdx(<Composer />, { state: state('idle') });
     const slot = () => document.querySelector('.composer-surface [data-actions]')!.querySelectorAll('button').item(0) as HTMLElement;
     expect(slot()).toBe(screen.getByTestId('composer-send'));
-    expect(slot()).toHaveClass('size-control-sm', 'rounded-full');
+    expect(slot()).toHaveClass('size-control', 'rounded-full');
     expect(slot()).not.toHaveAttribute('data-stop');
     idle.unmount();
     renderWithIdx(<Composer />, { state: state('working') });
     expect(slot()).toHaveAttribute('data-stop');
-    expect(slot()).toHaveClass('size-control-sm', 'rounded-full', 'bg-accent-solid', 'text-accent-on');
+    expect(slot()).toHaveClass('size-control', 'rounded-full', 'bg-accent-solid', 'text-accent-on');
     expect(Number.parseFloat(size['control-sm'])).toBeGreaterThanOrEqual(28);
     expect(slot()).toHaveAccessibleName(COMPOSER.stop);
     const glyph = slot().querySelector('[data-stop-glyph]');
@@ -255,9 +255,9 @@ describe('Composer', () => {
     expect(screen.getByRole('form', { name: 'Composer' }).querySelector('.composer-surface')).not.toBeNull();
     // The slab's hairline firms to the input border while anything inside has focus (IDX-11: no 2-px halo; IDX-54: neutral, no accent).
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
-    expect(css).toMatch(/@utility composer-surface \{[^}]*&:focus-within \{ outline-color: var\(--idx-input\); \}/);
+    expect(css).toMatch(/@utility composer-surface \{[^}]*outline: var\(--idx-size-hairline\) solid var\(--idx-input\);[^}]*&:focus-within \{ outline-color: var\(--idx-field-border\); \}/);
   });
-  it('IDX-1191: the resting slab is content height, within 17% of a 720 px window (16 px text and a 16 px foot, ticket 1259), with the attach row on the floor', () => {
+  it('IDX-1191: the resting slab is content height, within 19% of a 720 px window (32 px buttons, a 12 px pad and a 16 px foot, ticket 1259), with the attach row on the floor', () => {
     renderWithIdx(<Composer />, { state: state('idle') });
     const form = screen.getByRole('form', { name: 'Composer' });
     expect(form.className).toContain('gap-2');
@@ -273,19 +273,19 @@ describe('Composer', () => {
     expect(box.className).not.toContain('pt-4');
     const tools = screen.getByRole('button', { name: 'Attach files' }).closest('.mt-auto') as HTMLElement;
     expect(tools).not.toBeNull();
-    expect(tools.className).toContain('pb-1');
+    expect(tools.className).toContain('pb-3'); // ticket 1259: 12 px under the 32 px buttons
     expect(form.parentElement?.className).toContain('pb-4'); // ticket 1259: 16 px above the window edge
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
     const rule = css.slice(css.indexOf('.composer-surface {'), css.indexOf('.composer-surface[data-queue-lid]'));
     expect(rule).toContain('border-radius: var(--idx-radius-xl)');
     expect(rule).not.toMatch(/^\s*min-height:/m);
-    // ticket 1259: field is pt-3 (12) plus the 16 px relaxed line (26). Tools are control-sm (28) plus pb-1 (4). Then the 8 px gap, the status row, and pb-2.
-    const field = 12 + 26;
-    const toolRow = 28 + 4;
+    // ticket 1259: field is pt-3 (12) plus the reading line (24). Tools are the 32 px buttons plus pb-3 (12). Then the 8 px gap, the status row (28) and the 16 px foot.
+    const field = 12 + 24;
+    const toolRow = 32 + 12;
     const slab = field + toolRow;
     const area = slab + 8 + 28 + 16;
-    expect(slab).toBeLessThanOrEqual(72);
-    expect(area).toBeLessThanOrEqual(720 * 0.17);
-    expect(area).toBe(122);
+    expect(slab).toBeLessThanOrEqual(80);
+    expect(area).toBeLessThanOrEqual(720 * 0.19);
+    expect(area).toBe(132);
   });
 });
