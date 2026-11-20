@@ -25,6 +25,7 @@
  "chat-question",
  "chat-plan",
  "chat-running",
+ "chat-running-many",
  "chat-error",
  "chat-offline",
  "inbox-edge",

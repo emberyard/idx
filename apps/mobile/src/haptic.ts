@@ -16,6 +16,12 @@ export function denyHaptic(): void {
   Vibration.vibrate(PHONE_V2.hapticMs);
 }
 
+/** Medium impact: Stop was pressed. */
+export function stopHaptic(): void {
+  if (ios()) { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); return; }
+  Vibration.vibrate(PHONE_V2.hapticMs);
+}
+
 /** Selection tick when a high-risk hold starts. */
 export function holdStartHaptic(): void {
   if (ios()) void Haptics.selectionAsync();

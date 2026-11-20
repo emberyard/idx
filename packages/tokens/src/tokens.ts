@@ -281,7 +281,8 @@ export const windowBackground: { dark: string; light: string } = {
 
 export const font = {
   sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
-  mono: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+  /** Named faces first. The generic family is last so a phone without those faces still draws code in a mono face. */
+  mono: 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Roboto Mono", "Droid Sans Mono", monospace',
 } as const;
 
 /**
