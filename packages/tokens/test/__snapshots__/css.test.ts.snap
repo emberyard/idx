@@ -562,7 +562,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-icon-sm: 14px;
   --idx-size-icon-status: 12px;
   --idx-size-icon-lg: 20px;
-  --idx-size-prose-measure: 80ch;
+  --idx-size-prose-measure: 41em;
   --idx-size-chat-measure: 680px;
   --idx-size-chat-wide-block: 1100px;
   --idx-size-chat: 736px;

@@ -42,6 +42,8 @@ export const PHONE_WORDS = {
     plan: APPROVAL_FLOW.copy.risk.plan,
     unrated: APPROVAL_FLOW.copy.risk.unknown,
   },
+  /** A tablet (768 px and up) shows the chat list beside the open chat: the line over an empty detail pane. */
+  tablet: { pick: 'Pick a chat from the Inbox.' },
   /** Buttons: the approval card, the Inbox row, the composer and the Mac card. */
   buttons: {
     allow: APPROVAL_FLOW.copy.allow,

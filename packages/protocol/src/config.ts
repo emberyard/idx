@@ -2687,7 +2687,7 @@ export const LAYOUT = {
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
    * right panel (Files / Diff / Terminal beside the chat). Only an undragged size follows these; a dragged one wins.
    */
-  wide: { minWidth: 2200, sidebarDefault: 280, /** IDX-1191: a fresh 2560 window stays on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3, /** a brand-new window at least this wide (real px) opens with the right panel docked */ autoPanelMinWidth: 2400 },
+  wide: { minWidth: 2200, sidebarDefault: 280, /** IDX-1191: a fresh 2560 window stays on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3 },
   /*
    * IDX-18: below `sidebar.default + mainMin + rightPanel.min` the three columns cannot all sit side by side; the
    * sidebar docks only at or above `breakpoints.wide` (tokens), and a right panel that would push the chat column
@@ -11907,6 +11907,31 @@ export const CHAT_WIDTH = {
     scopeWindow: 'this window',
     scopeDefault: 'everywhere',
   },
+} as const;
+
+/**
+ * The reading column that grows with the window (Auto chat width), and the type that steps up on a big window. All sizes are
+ * for the window's real width (`outerWidth`, which Display size zoom never changes). The column is the whole reading width,
+ * gutters included: `columnMin` at `growFrom` and below, `columnMax` at `growTo` and above, a straight line between.
+ * Design v3 (21 Nov): 760 for a laptop, about 880 from a 1600 px window. Prose still stops at `proseEm`; code blocks and
+ * tables break out of the column up to `chat-wide-block` (1100) when the chat has the room (styles.css `[data-wide-block]`), so a wide
+ * window never shows cramped code next to empty gutters (owner issue 11).
+ * `typeSteps` are the answer-text CSS size from each window width up (never smaller on a wider window; Display size zoom scales it like all text). Changes opens by itself from `panelMinWidth`,
+ * only when the chat has file changes.
+ */
+export const READING_FRAME = {
+  columnMin: 760,
+  columnMax: 880,
+  growFrom: 1440,
+  growTo: 1600,
+  typeSteps: [{ minWidth: 3840, px: 18, leading: 28 }, { minWidth: 2560, px: 17, leading: 27 }, { minWidth: 1920, px: 16, leading: 25 }] as readonly { minWidth: number; px: number; leading: number }[],
+  panelMinWidth: 1920,
+  /** A line of answer prose stops at this many em of the text (`prose-measure` in packages/tokens): about 85 characters at every size, never more than 90. */
+  proseEm: 41,
+  /** Chats the person closed Changes for are remembered (newest this many), so it stays closed after a restart. */
+  closedKeep: 500,
+  /** The average width of a character in the answer font, in em (measured on real paragraphs: 0.48). Used by the line-length test. */
+  avgCharEm: 0.48,
 } as const;
 
 /**
