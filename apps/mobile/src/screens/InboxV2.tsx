@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { APPROVAL_TEST_IDS, attentionLoad, denyNoteMessage, failingCheckIds, inboxV2Of, lowRiskBatch, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
+import { APPROVAL_TEST_IDS, attentionLoad, denyNoteMessage, inboxV2Of, lowRiskBatch, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Permission } from '@idx/protocol/schemas';
 import { Sheet } from '../chat/Sheet';
 import { PrChip } from '../chat/ShipCard';
-import { usePr, usePrs } from '../ship';
-import { phoneOutbox } from './ChatV2';
+import { usePr } from '../ship';
+import { useNeedsFacts } from '../attention';
 import { Approval, CommandWell } from '../chat/Approval';
 import { unpairMac } from '../cache';
 import { allowSentHaptic, denyHaptic } from '../haptic';
@@ -98,7 +99,7 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onDenyNote, onReview }: { r:
   const error = r.item.kind === 'error';
   const action = cardAction(error, p);
   const risk = error ? null : riskKind(p);
-  const title = r.session.title || GLOSSARY.newChat;
+  const title = r.why === 'checks' ? PHONE_WEB.copy.needs.checks : r.why === 'send' ? PHONE_WEB.copy.needs.sendFailed : (r.session.title || GLOSSARY.newChat);
   const command = p ? requestDetail(p.input) ?? p.description : undefined;
   const what = error ? (r.item.summary ?? PHONE_WORDS.state.failed) : action.kind === 'answer' ? action.label : (p?.title ?? r.item.summary ?? A.waiting);
   const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
@@ -158,12 +159,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const online = state === 'online';
   const query = useApp((x) => x.inboxQuery);
   const chrome = useApp((x) => x.nativeChrome);
-  const prs = usePrs((x) => x.byChat);
-  const facts = useMemo(() => ({
-    failingChecks: failingCheckIds(prs),
-    failedSends: new Set(Object.keys(phoneOutbox.all())),
-    macOffline: state === 'offline',
-  }), [prs, state]);
+  const facts = useNeedsFacts();
   const load = useMemo(() => attentionLoad({ sessions, attention, projects, snoozes }, facts), [sessions, attention, projects, snoozes, facts]);
   const inbox = useMemo(() => {
     const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now(), undefined, facts);
@@ -234,7 +230,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           <SectionTitle plain title={load.count > 0 ? I.needYou(load.count) : A.needsYou} />
           {lowBatch.length > 0 ? <Button variant="quiet" label={ALLOW_ALL_SAFE.copy.button(lowBatch.length)} onPress={() => { pendingAllows.pressAllowAll(lowBatch); }} testID={APPROVAL_TEST_IDS.allowAll} /> : null}
         </View>
-        {load.count === 0
+        {inbox.needsYou.length === 0
           ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
           : (
             <View style={st.cards}>

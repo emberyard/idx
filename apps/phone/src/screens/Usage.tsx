@@ -1,15 +1,35 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ACCOUNTS, DEV_MARKER, PHONE_REMOTE } from '@idx/protocol/config';
+import { ACCOUNTS, ACCOUNT_KIND_INFO, DEV_MARKER, PHONE_REMOTE, type AccountKindId } from '@idx/protocol/config';
+import type { BrandIconId } from '@idx/protocol/brand-icons';
 import { usageResetLine, usageUsedLine } from '@idx/phone-core';
 import { useConn } from '../app';
 import { usePhone } from '../store';
-import { Header, Section, ago } from '../parts/ui';
+import { BrandIcon, Header, Section, ago } from '../parts/ui';
 import { loadUsage, useV2, usageRows, type UsageRow } from '../v2';
 import { MacCard } from '../parts/MacCard';
 import { Skeleton } from './Home';
 import { Button, EmptyState, Meter, MeterLine, Notice, RowButton, RowItem, RowTitle, Sheet } from '../kit';
 
 const U = PHONE_REMOTE.v2.usage;
+const MARKS = new Set<string>(['claude', 'gemini', 'grok', 'cursor', 'codex', 'kimi', 'opencode', 'antigravity']);
+
+function accountFace(kind: string | undefined): { mark: BrandIconId | null; plan: string | null } {
+  const info = kind ? ACCOUNT_KIND_INFO[kind as keyof typeof ACCOUNT_KIND_INFO] : undefined;
+  const agent = info?.agent;
+  const mark = agent && MARKS.has(agent) ? agent as BrandIconId : null;
+  const plan = kind && Object.prototype.hasOwnProperty.call(ACCOUNTS.info.signInMethod, kind) ? ACCOUNTS.info.signInMethod[kind as AccountKindId] : null;
+  return { mark, plan };
+}
+
+function AccountTitle({ profile }: { profile: UsageRow['profile'] }) {
+  const face = accountFace(profile.kind);
+  return (
+    <RowTitle style={{ display: 'flex', alignItems: 'center', gap: 'calc(var(--s) * 2)', whiteSpace: 'normal' }}>
+      {face.mark ? <BrandIcon id={face.mark} label={face.plan ?? profile.label} /> : null}
+      <span data-testid="usage-plan">{face.plan ? `${profile.label} · ${face.plan}` : profile.label}</span>
+    </RowTitle>
+  );
+}
 
 function Meters({ row, onSwitch }: { row: UsageRow; onSwitch?: (() => void) | undefined }) {
   return (
@@ -65,13 +85,13 @@ export function UsageScreen() {
           <ul className="list">
             {plan.map((r) => (
               <RowItem variant="setting" key={r.profile.id} data-testid="usage-account">
-                <RowTitle>{r.profile.label}</RowTitle>
+                <AccountTitle profile={r.profile} />
                 <Meters row={r} onSwitch={others(r).length > 0 ? () => setSwitching(r) : undefined} />
               </RowItem>
             ))}
             {unknown.map((r) => (
               <RowItem variant="setting" key={r.profile.id} data-testid="usage-unknown">
-                <RowTitle>{r.profile.label}</RowTitle>
+                <AccountTitle profile={r.profile} />
                 <Notice as="small">{U.unknown}. {U.unknownNote}</Notice>
               </RowItem>
             ))}
@@ -83,7 +103,7 @@ export function UsageScreen() {
           <ul className="list">
             {billed.map((r) => (
               <RowItem variant="setting" key={r.profile.id} data-testid="usage-billed">
-                <RowTitle>{r.profile.label}</RowTitle>
+                <AccountTitle profile={r.profile} />
                 <Notice as="small">{U.billedNote}</Notice>
               </RowItem>
             ))}

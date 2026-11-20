@@ -1,9 +1,7 @@
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { attentionLoad, failingCheckIds } from '@idx/phone-core';
-import { phoneOutbox } from './screens/ChatV2';
-import { usePrs } from './ship';
+import { useAttentionCount } from './attention';
 import { goTab, useApp, type Tab } from './store';
 import { Tabs, type IconName } from './kit';
 
@@ -35,17 +33,7 @@ export function ShellFrame({ children }: { children: React.ReactNode }) {
 export function TabBar() {
   const insets = useSafeAreaInsets();
   const tab = useApp((x) => x.tab);
-  const sessions = useApp((x) => x.sessions);
-  const attention = useApp((x) => x.attention);
-  const projects = useApp((x) => x.projects);
-  const snoozes = useApp((x) => x.snoozes);
-  const conn = useApp((x) => x.conn);
-  const prs = usePrs((x) => x.byChat);
-  const count = attentionLoad({ sessions, attention, projects, snoozes }, {
-    failingChecks: failingCheckIds(prs),
-    failedSends: new Set(Object.keys(phoneOutbox.all())),
-    macOffline: conn === 'offline',
-  }).count;
+  const count = useAttentionCount();
   const items = BAR.map((t) => ({ id: t.id, label: t.label, icon: ICON[t.id as Tab], count: t.id === 'inbox' ? count : undefined }));
   return <Tabs variant="underline" items={items} value={tab} onChange={(id) => goTab(id as Tab)} bottomInset={insets.bottom} testID="tab-bar" />;
 }

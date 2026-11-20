@@ -1,9 +1,6 @@
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { hrefOf, type Route } from '../app';
-import { attentionLoad, failingCheckIds } from '@idx/phone-core';
-import { readOutbox } from '../outbox';
-import { usePrs } from '../ship';
-import { usePhone } from '../store';
+import { useAttentionLoad } from '../attention';
 import { Icon, type IconName } from './icons';
 
 const T = PHONE_WEB.copy.tabs;
@@ -18,17 +15,7 @@ const TABS: ReadonlyArray<{ id: Tab; route: Route; label: string; icon: IconName
  * Needs-you count). Settings opens from the gear on the Inbox. Usage lives in Settings: a third tab made the phone feel like a dashboard.
  */
 export function TabBar({ current }: { current: Tab; more?: boolean }) {
-  const attention = usePhone((s) => s.attention);
-  const sessions = usePhone((s) => s.sessions);
-  const projects = usePhone((s) => s.projects);
-  const snoozes = usePhone((s) => s.snoozes);
-  const conn = usePhone((s) => s.conn);
-  const prs = usePrs((s) => s.byChat);
-  const count = attentionLoad({ attention, sessions, projects, snoozes }, {
-    failingChecks: failingCheckIds(prs),
-    failedSends: new Set(Object.keys(readOutbox())),
-    macOffline: conn === 'offline',
-  }).count;
+  const count = useAttentionLoad().count;
   return (
     <nav className="tabbar" aria-label={PHONE_WEB.copy.title} data-testid="tabbar">
       <div className="tabbar-row">

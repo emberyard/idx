@@ -1,4 +1,5 @@
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { phoneBadgeCount } from '@idx/protocol/phone-badge';
 import type { Attention, Message, Permission, PrCheck, PrInfo, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
 import { phoneShip } from './ship.ts';
@@ -116,8 +117,9 @@ export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects
       push(session, { sessionId: id, projectId: session.projectId, kind: 'done', since: session.lastEventAt, summary }, why);
     }
   };
-  extra(facts?.failingChecks, 'checks', 'Checks failing');
-  extra(facts?.failedSends, 'send', 'Message not sent');
+  // A failing check upgrades a chat the host already marked done (above). It does not pull a calm chat out of Done:
+  // the pull-request chip on that row is the signal, and the Done list keeps its place.
+  extra(facts?.failedSends, 'send', PHONE_WEB.copy.needs.sendFailed);
   return rows;
 }
 

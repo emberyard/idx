@@ -22,6 +22,12 @@ export interface PhoneOutbox {
   replay(sessionId: string): readonly string[];
   /** Drop the oldest queued text after it has been sent. */
   shift(sessionId: string): string | null;
+  /** Chats whose send failed. A queued offline message is not a failure. */
+  failed(): readonly string[];
+  markFailed(sessionId: string): void;
+  clearFailed(sessionId: string): void;
+  subscribe(listener: () => void): () => void;
+  version(): number;
 }
 
 const clean = (raw: unknown): Record<string, string[]> => {
@@ -36,12 +42,23 @@ const clean = (raw: unknown): Record<string, string[]> => {
 };
 
 export function createOutbox(storage: OutboxStorage, key: string = PHONE_WEB.outbox.key): PhoneOutbox {
+  const failedKey = `${key}.failed`;
   let data = clean(read(storage, key));
+  let failed = readIds(storage, failedKey);
+  let rev = 0;
+  const listeners = new Set<() => void>();
+  const touch = (): void => { rev += 1; for (const listener of listeners) listener(); };
 
   const save = (): void => {
     const kept = Object.fromEntries(Object.entries(data).filter(([, list]) => list.length > 0));
     if (Object.keys(kept).length === 0) storage.removeItem(key);
     else storage.setItem(key, JSON.stringify(kept));
+    touch();
+  };
+  const saveFailed = (): void => {
+    if (failed.length === 0) storage.removeItem(failedKey);
+    else storage.setItem(failedKey, JSON.stringify(failed));
+    touch();
   };
 
   return {
@@ -66,7 +83,29 @@ export function createOutbox(storage: OutboxStorage, key: string = PHONE_WEB.out
       save();
       return first;
     },
+    failed: () => failed,
+    markFailed(sessionId) {
+      if (!sessionId || failed.includes(sessionId)) return;
+      failed = [...failed, sessionId];
+      saveFailed();
+    },
+    clearFailed(sessionId) {
+      if (!failed.includes(sessionId)) return;
+      failed = failed.filter((id) => id !== sessionId);
+      saveFailed();
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    version: () => rev,
   };
+}
+
+function readIds(storage: OutboxStorage, key: string): string[] {
+  const raw = read(storage, key);
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((id): id is string => typeof id === 'string' && id !== '');
 }
 
 export const OUTBOX_QUEUE_MAX = PHONE_CHAT_V2.queueMax;
