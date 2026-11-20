@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PHONE_REMOTE, plainToolFailure } from '../src/config';
+import { PHONE_REMOTE, plainToolFailure } from '../src/config.js';
 
 describe('plainToolFailure', () => {
   it('names the failing test file and the count of failed tests', () => {
