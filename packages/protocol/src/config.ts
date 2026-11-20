@@ -2871,7 +2871,7 @@ export const LAYOUT = {
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
    * right panel (Files / Diff / Terminal beside the chat). Only an undragged size follows these; a dragged one wins.
    */
-  wide: { minWidth: 2200, sidebarDefault: 280, /** IDX-1191: a fresh 2560 window stays on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3 },
+  wide: { minWidth: 2200, /** IDX-1259 (large display): 320 from 2200 px, so chat titles in the sidebar stop truncating at about 25 characters while 2000 px of the window sit empty (it was 280, Claude's laptop column). */ sidebarDefault: 320, /** IDX-1191: a fresh 2560 window was on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3 },
   /*
    * IDX-18: below `sidebar.default + mainMin + rightPanel.min` the three columns cannot all sit side by side; the
    * sidebar docks only at or above `breakpoints.wide` (tokens), and a right panel that would push the chat column
@@ -2908,6 +2908,9 @@ export const LAYOUT = {
    * it put a control about 1500 pt from its label. Under `settingsTopNavBelow` window px the nav is a Select at the top of the column.
    */
   settingsColumnWidth: 760,
+  /** IDX-1259 (large display): from this window width (CSS px, the `huge` breakpoint) the Settings dialog grows to 1280 × 1000 and its page column to this. */
+  settingsLargeFrom: 2000,
+  settingsColumnWidthLarge: 920,
   /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen); IDX-1183 r2: Activity is one 960 column of full-width cards. */
   activityColumnWidth: 960,
   projectsColumnWidth: 1280,
@@ -2922,6 +2925,12 @@ export const LAYOUT = {
   pageColumnFourK: 1360,
   pageColumnUltraAt: 2900,
   pageColumnUltra: 1600,
+  /**
+   * IDX-1259 (large display): from this main-area width (CSS px) Inbox and Activity become two columns in a wider frame (Needs you beside
+   * Working and Done; Cost beside Limits and Time), so a 2560 px window is not one 1360 px column between two empty fields.
+   */
+  pageSplitAt: 1800,
+  pageColumnSplit: 1840,
   settingsTopNavBelow: 760,
   /**
    * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
@@ -3575,7 +3584,9 @@ export const PROJECT_CLOSE = {
     confirmClose: 'Close project',
     migrated: 'Sidebar now shows open projects only; close the ones you are not using.',
     /** Home, when this window has no project in front. "Other" would name a project that is not there. */
-    noneOpen: 'Open a project when you want its chats here.',
+    noneOpen: 'Chats of the projects you open show here.',
+    /** IDX-1259: the action under that line (it opens Projects). */
+    noneOpenAction: 'Open a project',
     openProject: GLOSSARY.goToProject,
     closedRunning: 'Running in closed projects',
   },
@@ -3765,6 +3776,13 @@ export const PROJECTS_PAGE = {
   /** IDX-1178 (polish E1): first launch. */
   emptyTitle: 'Add your first project',
   emptyHint: 'Pick a folder to work in (or drop one here), or start a sandbox to try it with no setup.',
+  /** IDX-1259 (large display): the first-run Projects page: what a project gives you (one line each) and a small invented table beside it. */
+  emptyBenefits: ['Every chat about a folder stays together, in the sidebar and here', 'Chats see the branch and the changes in that folder', 'A sandbox is a throwaway folder to try something safely'],
+  emptyExample: [
+    { name: 'docs-site', path: '~/code/docs-site', state: '1 needs you', attn: true },
+    { name: 'billing-api', path: '~/code/billing-api', state: '2 working', attn: false },
+    { name: 'mobile-app', path: '~/code/mobile-app', state: 'Yesterday', attn: false },
+  ],
   noChatsEmpty: 'No chats without a project yet. Use New chat and leave it on No project.',
   /** The New chat page: where the chat goes (no visible label: the choice speaks for itself, R2-16). */
   noProject: GLOSSARY.noProject,
@@ -3774,9 +3792,35 @@ export const PROJECTS_PAGE = {
   /** The heading never names the project: the place chip in the message box says where the chat goes. */
   newChatHeading: 'What should we work on?',
   inAria: 'Where the chat goes',
+  /** IDX-1259: the search box of that menu, and what it says when nothing matches. */
+  inSearch: 'Search folders',
+  inSearchEmpty: 'No folder matches',
   /** IDX-1259: under the New chat box, the last few chats, so the page is a way back as well as a start. */
+  /** IDX-1259 (large display): the column beside the projects table that lists one project's chats. */
+  detailLabel: 'Chats of the selected project',
+  detailNewChat: (name: string): string => `New chat in ${name}`,
+  detailRules: 'Rules & memory',
+  detailScheduled: 'Scheduled',
   recentHeading: 'Recent',
   recentMax: 5,
+  /** IDX-1259 (large display): with nothing waiting, a wide New chat page lists this many recent chats in two columns. */
+  recentMaxWide: 6,
+  /** IDX-1259 (large display): task starters under the New chat box. A click puts the sentence in the box to finish; nothing is sent by itself. */
+  /** IDX-1259: under the New chat box, the recent folders to start the chat in (a click moves the new chat there; nothing is created). */
+  startInHeading: 'Start in',
+  startInMax: 4,
+  startInOpen: (name: string): string => `Start the new chat in ${name}`,
+  startersHeading: 'Start with',
+  starterHint: 'puts a starting sentence in the message box',
+  starters: [
+    { id: 'bug', label: 'Fix a bug', text: 'Find and fix the bug where ' },
+    { id: 'review', label: 'Review my changes', text: 'Review the changes on this branch and list anything that looks wrong or risky.' },
+    { id: 'plan', label: 'Write a plan', text: 'Write a step-by-step plan for ' },
+    { id: 'explain', label: 'Explain this project', text: 'Explain how this project is organised and where I should start reading.' },
+    { id: 'test', label: 'Add tests', text: 'Add tests for ' },
+  ] as const,
+  /** IDX-1259: the last row of the New chat page's Needs you list when more chats wait than it shows; it opens the Inbox. */
+  deckMore: (n: number): string => (n === 1 ? '1 more in Inbox' : `${n} more in Inbox`),
   recentOpen: (title: string, place: string, age: string): string => `Open ${title}, ${place}, ${age}`,
 } as const;
 
@@ -12281,7 +12325,7 @@ export const CHAT_WIDTH = {
   hints: {
     auto: 'Wide on a big window, Standard on a laptop',
     standard: 'A reading column; lines stay short',
-    wide: 'Longer lines; code and tables get more room',
+    wide: 'A wider column; code, tables and diffs get more room',
     full: 'The whole chat area',
   } as Readonly<Record<ChatWidthId, string>>,
   /** Stored by older builds: `normal` was the default; Narrow and Medium are now Standard. */
@@ -12290,13 +12334,16 @@ export const CHAT_WIDTH = {
   autoWideFrom: 1600,
   /** ticket 1207: after a one-step resize the window width is read again once it has settled (ms). */
   resizeSettleMs: 150,
-  /** Wide: the longest line of prose and the widest code block, table or diff (CSS px). */
-  wideProse: 1040,
+  /**
+   * Wide: the column (your messages, the message box) and the widest code block, table or diff (CSS px). IDX-1259 (large display): a line of
+   * answer text stops at the prose measure at every width; 1040 px of 17 px text was about 130 characters a line on a 2560 window.
+   */
+  wideProse: 960,
   wideBlock: 1400,
   /** Full: the space kept each side of the chat area (CSS px). */
   fullMargin: 32,
-  /** The most characters a line of answer text may reach in Auto (the new look at the 1800 px cap measures about 267); live:display checks it. */
-  autoMaxLineChars: 280,
+  /** The most characters a line of answer text may reach in Auto (IDX-1259: the prose measure keeps it near 90 at every width); live:display checks it. */
+  autoMaxLineChars: 100,
   /** IDX-406: Reset in Settings puts the width back to `default`. */
   resetLabel: 'Reset',
   copy: {
