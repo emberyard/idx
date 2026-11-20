@@ -13633,6 +13633,7 @@ export const PHONE_CHAT_V2 = {
     macUnreachable: 'Mac not reachable',
     queuedSend: 'Will send when the Mac is back',
     details: 'Details',
+    hideDetails: 'Hide details',
     errorGeneric: 'That did not work. Try again.',
     send: 'Send',
   },
