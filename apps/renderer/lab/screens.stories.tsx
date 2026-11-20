@@ -20,6 +20,7 @@ export const InboxApproval: Story = scene('inbox-approval');
 export const Settings: Story = scene('settings');
 export const Appearance: Story = scene('appearance');
 export const Sidebar: Story = scene('sidebar');
+export const SidebarBusy: Story = scene('sidebar-busy');
 export const ModelMenu: Story = scene('model');
 export const UsagePopover: Story = scene('usage');
 export const BypassNotice: Story = scene('bypass');

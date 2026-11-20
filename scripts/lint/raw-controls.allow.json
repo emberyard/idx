@@ -232,5 +232,11 @@
     "what": "button",
     "count": 1,
     "reason": "The usage strip is the popover anchor along the window edge."
+  },
+  {
+    "path": "apps/renderer/src/usage/SidebarUsage.tsx",
+    "what": "button",
+    "count": 1,
+    "reason": "The sidebar footer's usage preview is a meter (mark, account, percent and bar on two lines) that opens the usage popover, not a Button."
   }
 ]
