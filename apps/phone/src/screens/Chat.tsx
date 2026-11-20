@@ -19,7 +19,7 @@ import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissByp
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
-import { BareButton, Button, Chip, EmptyState, IconButton, Loader, RowButton, RowMeta, Sheet, Textarea } from '../kit';
+import { BareButton, Button, Chip, Disclosure, EmptyState, IconButton, Loader, RowButton, RowMeta, Sheet, Textarea } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
@@ -84,11 +84,12 @@ export function workingLine(messages: readonly Message[], now: number, lastOutpu
 function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray<{ id: string; title: string; name: string; input: unknown }>; results: Map<string, { isError: boolean }> }) {
   if (steps.length === 0) return <p className="working" role="status" data-testid="working"><Loader /><span className="live-text">{line}</span></p>;
   return (
-    <details className="live" data-testid="live">
-      <summary className="working" role="status" data-testid="working">
-        <Loader /><span className="live-text">{line}</span>
+    <Disclosure retain className="live" data-testid="live" summaryClassName="working" summaryTestId="working" summary={
+      <>
+        <Loader /><span className="live-text" role="status">{line}</span>
         <Icon name="chevron" className="chev live-chev" />
-      </summary>
+      </>
+    }>
       <ol className="live-steps" data-testid="live-steps">
         {steps.map((st, i) => {
           const r = results.get(st.id);
@@ -97,7 +98,7 @@ function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray
           return <li key={st.id} className={r?.isError ? 'step-failed' : running ? 'step-running' : undefined}>{r?.isError ? <Icon name="x" /> : null}{title}{r?.isError ? ` · ${A.toolFailed}` : ''}</li>;
         })}
       </ol>
-    </details>
+    </Disclosure>
   );
 }
 

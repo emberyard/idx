@@ -118,7 +118,7 @@ export const PHONE_V2 = {
     },
     search: {
       title: 'Search', placeholder: 'Search chats, projects, messages', hint: 'Type at least 2 letters.', searching: 'Searching messages.', chats: 'Chats', messages: 'Messages', projects: 'Projects', none: 'Nothing found.',
-      cli: 'CLI', state: 'State', date: 'Date', project: 'Project', clear: 'Clear filters', filters: 'Filters', cancel: 'Cancel',
+      cli: 'Agent', state: 'State', date: 'Date', project: 'Project', clear: 'Clear filters', filters: 'Filters', cancel: 'Cancel',
       stateLabel: { needs: 'Needs you', running: 'Running', done: 'Done', stopped: 'Stopped' } as Readonly<Record<'needs' | 'running' | 'done' | 'stopped', string>>,
       dateLabel: { today: 'Today', week: '7 days', month: '30 days' } as Readonly<Record<'today' | 'week' | 'month', string>>,
       /** A day count that is not one of the chips above. */

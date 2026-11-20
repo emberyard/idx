@@ -24,7 +24,7 @@ const host = (o: { claude?: unknown; grok?: unknown } = {}) => createFakeHost({
 beforeEach(() => { usePrefs.getState().update({ firstRunSeen: false, newChatCli: 'last' }); labOn(true); });
 
 describe('ticket 517: first-run setup card', () => {
-  it('lists the CLIs that are installed, keeps the missing ones behind "Add another CLI" with a copy button, and never signs in or installs', async () => {
+  it('lists the agents that are installed, keeps the missing ones behind "Add another agent" with a copy button, and never signs in or installs', async () => {
     const { client, user } = renderWithIdx(<FirstRunSetup />, { client: host(), state: ready });
     const dlg = await screen.findByRole('dialog');
     await waitFor(() => expect(within(dlg).getByText(FIRST_RUN.copy.state['ok']!)).toBeTruthy());
@@ -35,7 +35,7 @@ describe('ticket 517: first-run setup card', () => {
     // one ready CLI = nothing to choose
     expect(within(dlg).queryByRole('radiogroup')).toBeNull();
     expect(client.calls.map((c) => c.method).filter((m) => !m.endsWith('.check'))).toEqual([]);
-    await user.click(within(dlg).getByRole('button', { name: /^Add another CLI/ }));
+    await user.click(within(dlg).getByRole('button', { name: /^Add another agent/ }));
     expect(dlg.querySelector('[data-cli="grok"]')?.getAttribute('data-state')).toBe('missing');
     expect(dlg.querySelector('[data-cli="grok"]')).toHaveTextContent(FIRST_RUN.copy.state['missing']!);
     // ticket 925: a missing CLI shows its install command to copy (never run); Antigravity has none verified, so it gets none.
@@ -56,13 +56,13 @@ describe('ticket 517: first-run setup card', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(pm().pickFolder).toHaveBeenCalledTimes(1);
   });
-  it('with two ready CLIs it offers which one new chats start with', async () => {
+  it('with two ready agents it offers which one new chats start with', async () => {
     const { user } = renderWithIdx(<FirstRunSetup />, { client: host({ grok: { found: true, version: '1.0.0', auth: 'cli', tried: [] } }), state: ready });
     const dlg = await screen.findByRole('dialog');
     await user.click(await within(dlg).findByRole('radio', { name: 'Grok' }));
     expect(usePrefs.getState().newChatCli).toBe('grok');
   });
-  it('with no CLI ready it says so, offers no default and can be skipped', async () => {
+  it('with no agent ready it says so, offers no default and can be skipped', async () => {
     const { user } = renderWithIdx(<FirstRunSetup />, { client: host({ claude: { found: false, tried: [] } }), state: ready });
     const dlg = await screen.findByRole('dialog');
     await waitFor(() => expect(dlg.querySelector('[data-none-ready]')).not.toBeNull());
@@ -73,7 +73,7 @@ describe('ticket 517: first-run setup card', () => {
     expect(usePrefs.getState().firstRunSeen).toBe(true);
     expect(usePrefs.getState().newChatCli).toBe('last');
   });
-  it('a signed-out CLI is shown as such and not offered', async () => {
+  it('a signed-out agent is shown as such and not offered', async () => {
     renderWithIdx(<FirstRunSetup />, { client: host({ claude: { found: true, version: '2.1.295', signedIn: false, tried: [] } }), state: ready });
     const dlg = await screen.findByRole('dialog');
     await waitFor(() => expect(dlg.querySelector('[data-cli="claude"]')?.getAttribute('data-state')).toBe('signed-out'));

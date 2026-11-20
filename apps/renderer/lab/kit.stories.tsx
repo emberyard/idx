@@ -115,11 +115,12 @@ function Layers({ mode }: { mode: Mode }) {
         <div className="p-4"><Button variant="secondary" onClick={() => setOpen(false)}>Close</Button></div>
       </Dialog>
       <Button ref={anchor} variant="secondary" disabled={mode === 'disabled'} onClick={() => setOpen(true)}>Open dialog</Button>
-      <Popover open={mode === 'hover' || mode === 'focus'} onOpenChange={() => {}} anchorRef={anchor} label="Details">
+      {/* A popover or menu never opens over an open dialog: the dialog is modal. */}
+      <Popover open={mode === 'hover'} onOpenChange={() => {}} anchorRef={anchor} label="Details">
         <p className="type-ui p-3">A popover on the menu shadow.</p>
       </Popover>
       <Tooltip label="Settings"><IconButton label="Settings"><Settings aria-hidden /></IconButton></Tooltip>
-      <DropdownMenu label="Chat menu" open={mode === 'focus'} entries={[{ kind: 'item', id: 'pin', label: 'Pin', onSelect: () => {} }]} />
+      <DropdownMenu label="Chat menu" open={mode === 'hover'} entries={[{ kind: 'item', id: 'pin', label: 'Pin', icon: Settings, onSelect: () => {} }]} />
       <Listbox id="lab-projects" label="Projects" options={opts} activeId="main" onActiveChange={() => {}} onSelect={() => {}} emptyText="None" />
     </Hold>
   );

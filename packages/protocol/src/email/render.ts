@@ -236,7 +236,7 @@ export function renderRiskAlert(input: readonly BypassAction[], ctx: EmailContex
   }
   if (many) body.push(openBlock(first.chat, plain));
   else if (first.chat.url) body.push(row(note(`${link(first.chat.url, `${E.open} →`)}`, 0), 26, 0));
-  const why = 'Bypass is on and you asked to be emailed about what it runs';
+  const why = 'Run without asking is on and you asked to be emailed about what it runs';
   plain.rule().line(E.footerWhy(why)).line(E.footerChange(E.settingsBypass));
   if (ctx.sample) plain.line(E.sample);
   return { purpose: 'alerts', tier: 'urgent', subject, preheader, text: plain.toString(), html: (doc({ title: subject, preheader, tier: 'urgent', body: body.join(''), footer: footer(ctx, why) })) };
@@ -264,7 +264,7 @@ function activity(actions: readonly BypassAction[], ctx: EmailContext, fullCap: 
   const to = clock(list[0]!.ts, ctx.timeZone);
   const span = from === to ? from : `${from}–${to}`;
   const waiting = [...chats.values()].some((xs) => xs[0]!.chat.status === 'needs_you');
-  const head = `Bypass ran ${plural(list.length, 'risky command')}`;
+  const head = `Run without asking ran ${plural(list.length, 'risky command')}`;
   const subject = `${head} in ${listWords(projects.slice(0, 3))}${projects.length > 3 ? ` and ${projects.length - 3} more` : ''}`;
   const kindCount = new Map<HeldCategory, number>();
   for (const a of list) for (const k of new Set(a.kinds)) kindCount.set(k, (kindCount.get(k) ?? 0) + 1);
@@ -273,13 +273,13 @@ function activity(actions: readonly BypassAction[], ctx: EmailContext, fullCap: 
   const plain = new Plain();
   plain.line(`${PRODUCT_NAME} ACTIVITY · ${span}`).blank().line(head.toUpperCase()).line(`In ${plural(chats.size, 'chat')}, ${span}.`);
   const body: string[] = [
-    row(kicker(`${PRODUCT_NAME} · Bypass activity`, span, 'notable'), 26, 0),
+    row(kicker(`${PRODUCT_NAME} · Run without asking activity`, span, 'notable'), 26, 0),
     row(title(head) + `<div class="e-muted" style="${ty('lead', 'muted', 'margin-top:6px;')}">${esc(`In ${plural(chats.size, 'chat')}: ${listWords([...chats.values()].map((x) => x[0]!.chat.chat).slice(0, 3))}${chats.size > 3 ? ' and more' : ''}`)}</div>`, 0, 0),
     // A count per kind helps only when the list is long; for a few commands it repeats what follows.
     list.length > 3 ? row(`<div style="line-height:26px;">${[...kindCount].sort((a, b) => b[1] - a[1]).map(([k, n]) => chip(`${n} · ${labelOf(k)}`, 'notable')).join(' ')}</div>`, 14, 0) : '',
-    row(banner(waiting ? 'notable' : 'good', waiting ? 'A chat needs you.' : 'Nothing needs you.', 'These ran without asking because the chats are in Bypass. Each has how to undo it.'), 16, 0),
+    row(banner(waiting ? 'notable' : 'good', waiting ? 'A chat needs you.' : 'Nothing needs you.', 'These ran without asking because the chats are in Run without asking. Each has how to undo it.'), 16, 0),
   ];
-  plain.para(`${kindsLine}.`).para(`${waiting ? 'A chat needs you.' : 'Nothing needs you.'} These ran without asking because the chats are in Bypass.`);
+  plain.para(`${kindsLine}.`).para(`${waiting ? 'A chat needs you.' : 'Nothing needs you.'} These ran without asking because the chats are in Run without asking.`);
 
   let shown = 0;
   let full = 0;
@@ -343,12 +343,12 @@ function activity(actions: readonly BypassAction[], ctx: EmailContext, fullCap: 
   }
   const rest = list.length - shown;
   if (rest > 0) {
-    const more = `And ${plural(rest, 'more command')}: Settings ▸ Diagnostics ▸ What Bypass did lists every one.`;
+    const more = `And ${plural(rest, 'more command')}: Settings ▸ Diagnostics ▸ What Run without asking did lists every one.`;
     body.push(row(note(esc(more), 0, 'muted'), 22, 0));
     plain.para(more);
   }
   if (![...chats.values()].some((xs) => xs[0]!.chat.url)) { body.push(row(note(esc(E.noLink(PRODUCT_NAME)), 0, 'muted'), 22, 0)); plain.para(E.noLink(PRODUCT_NAME)); }
-  const why = 'Bypass is on and you asked to be emailed about what it runs';
+  const why = 'Run without asking is on and you asked to be emailed about what it runs';
   plain.rule().line(E.footerWhy(why)).line(E.footerChange(E.settingsBypass));
   if (ctx.sample) plain.line(E.sample);
   return { purpose: 'activity', tier: 'notable', subject, preheader, text: plain.toString(), html: (doc({ title: subject, preheader, tier: 'notable', body: body.join(''), footer: footer(ctx, why) })) };

@@ -195,8 +195,8 @@ export const PHONE_WEB = {
       unknownYet: 'Projects and agents show once your Mac answers.',
       /** The paired Mac does not list a chat with no project. */
       updateMac: 'Update your Mac to start a chat without a project',
-      /** Bypass is a project setting. With no project chosen it is not offered. */
-      bypassNeedsProject: 'Bypass needs a project',
+      /** Run without asking is a project setting. With no project chosen it is not offered. */
+      bypassNeedsProject: 'Run without asking needs a project',
       /** The older new-chat screen has no chat without a project. Never the raw field error. */
       pickProject: 'Pick a project to start this chat.',
     },
