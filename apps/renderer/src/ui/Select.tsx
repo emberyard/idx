@@ -27,7 +27,10 @@ export interface SelectProps {
   disabled?: boolean;
   invalid?: boolean;
   loading?: boolean;
+  /** Box classes (width, flex). A font class here still reaches the button. */
   className?: string;
+  /** Classes for the trigger button (a code face on a branch name). Width stays on `className`. */
+  triggerClassName?: string;
   id?: string;
   /** `data-testid` of the trigger button. */
   testId?: string;
@@ -37,7 +40,19 @@ export interface SelectProps {
 }
 /** ticket 1164 (K6): contract props (`KIT.Select.props`), typed against `SelectProps`. */
 export const SELECT_PROPS = ['testId'] as const satisfies readonly (keyof SelectProps)[];
-export function Select({ value, onValueChange, options, label, placeholder, emptyText, size = 'md', disabled = false, invalid = false, loading = false, className, id, testId, 'aria-describedby': describedBy, defaultOpen = false }: SelectProps) {
+/** Width and flex stay on the box. A face or colour class stays on the button, where the text is. */
+const BOX_CLASS = /^(?:!)?(?:w-|min-w-|max-w-|flex-1|flex-auto|flex-none|flex-initial|basis-|grow|shrink|self-)/;
+export function selectClassParts(className: string | undefined): { box: string; trigger: string } {
+  const box: string[] = [];
+  const trigger: string[] = [];
+  for (const token of (className ?? '').split(/\s+/)) {
+    if (!token) continue;
+    (BOX_CLASS.test(token) ? box : trigger).push(token);
+  }
+  return { box: box.join(' '), trigger: trigger.join(' ') };
+}
+
+export function Select({ value, onValueChange, options, label, placeholder, emptyText, size = 'md', disabled = false, invalid = false, loading = false, className, triggerClassName, id, testId, 'aria-describedby': describedBy, defaultOpen = false }: SelectProps) {
   const [open, setOpen] = useState(defaultOpen);
   const trigger = useRef<HTMLButtonElement>(null);
   const listId = useId();
@@ -72,19 +87,24 @@ export function Select({ value, onValueChange, options, label, placeholder, empt
       if (hit) setActive(hit.id);
     }
   };
+  const parts = selectClassParts(className);
+  const face = [parts.trigger, triggerClassName].filter(Boolean).join(' ');
   return (
     <>
+      {/* A button with width 100% inside an `items-start` column resolves that percentage against the canvas (Chrome). The width class sits on this box; the button fills the box, so an invalid select keeps its width and its arrow. */}
+      <div className={cn('min-w-0 max-w-full', parts.box)}>
       <button
         ref={trigger} id={id} data-testid={testId} type="button" role="combobox" disabled={disabled} aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
         aria-activedescendant={open && active !== null ? optionDomId(listId, active) : undefined} aria-invalid={invalid || undefined} aria-describedby={describedBy}
         data-kit="select" data-variant="default" data-size={size} data-open={open || undefined}
         onClick={() => setOpen((o) => !o)} onKeyDown={onKeyDown}
-        className={cn('flex w-full items-center gap-2 rounded-md border border-field-border bg-transparent px-3 text-left type-ui text-foreground transition-quick focus-ring aria-invalid:border-danger-text disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity)', FIELD_HOVER, heights[size], className)}
+        className={cn('flex w-full min-w-0 items-center gap-2 rounded-md border border-field-border bg-transparent px-3 text-left text-foreground transition-quick focus-ring aria-invalid:border-danger-text disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity)', FIELD_HOVER, heights[size], face.includes('type-') ? face : cn('type-ui', face))}
       >
         <span className={cn('min-w-0 flex-1 truncate', !chosen && 'text-subtle-foreground')}>{chosen?.label ?? placeholder ?? ''}</span>
         {loading ? <Loader className="size-icon-status" /> : null}
         <ChevronDown aria-hidden className="size-icon shrink-0 text-muted-foreground" />
       </button>
+      </div>
       <Popover open={open} onOpenChange={setOpen} anchorRef={trigger} label={label} focus="stay" role="presentation" matchAnchorWidth>
         <Listbox id={listId} label={label} options={decorated} activeId={active} onActiveChange={setActive} onSelect={choose} emptyText={emptyText} />
       </Popover>

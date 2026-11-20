@@ -179,8 +179,8 @@ const st = StyleSheet.create({
   large: { marginLeft: 'auto' },
   file: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, borderTopWidth: HAIRLINE, paddingTop: SPACE.md },
-  actions: { flexDirection: 'row', gap: SPACE.md },
-  action: { flex: 1 },
-  primary: { flex: 2 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.md },
+  action: { flexGrow: 1, flexShrink: 1, flexBasis: '46%', minWidth: 0 },
+  primary: { flexGrow: 1, flexShrink: 1, flexBasis: '46%', minWidth: 0 },
   report: { borderWidth: HAIRLINE, borderRadius: RADIUS.code, padding: SPACE.md },
 });

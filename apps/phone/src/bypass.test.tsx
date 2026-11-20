@@ -5,10 +5,14 @@ import { DANGER_DIALOGS, bypassConfirmedFor, phoneStartMode } from '@idx/protoco
 import type { Profile, Project, Session } from '@idx/protocol/schemas';
 import { ConnContext } from './app';
 import type { Connection } from './connection';
-import { ModeBadge } from './parts/ui';
+import { BypassOnce, ModeBadge, bypassNoticeDismissed, dismissBypassNotice } from './parts/ui';
 import { ChatScreen } from './screens/Chat';
 import { NewChat } from './screens/NewChat';
 import { NO_SAFETY, usePhone } from './store';
+import { useV2 } from './v2';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const FACTS = { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
 const session = (over: Partial<Session> = {}): Session => ({
@@ -31,7 +35,7 @@ function host(over: Partial<typeof FACTS> = {}) {
 const reset = (over: Partial<ReturnType<typeof usePhone.getState>> = {}) =>
   usePhone.setState({ conn: 'online', projects: [project], sessions: { s1: session() }, attention: [], chats: {}, safety: NO_SAFETY, profiles: [{ id: 'personal', provider: 'claude' }] as unknown as Profile[], ...over });
 
-afterEach(() => { cleanup(); window.location.hash = ''; });
+afterEach(() => { cleanup(); window.location.hash = ''; window.localStorage.clear(); });
 
 describe('Bypass from the phone (IDX-679): rules shared with the desktop', () => {
   it('asks once per project; Always use Bypass and the Full level never ask', () => {
@@ -92,7 +96,7 @@ describe('Bypass on the phone screens', () => {
     await waitFor(() => expect(screen.getByTestId('mode-bypass')).toHaveAttribute('aria-pressed', 'true'));
   });
 
-  it('Chat: switching to Bypass asks, then calls session.setMode with the confirmation and the mode control turns red (ticket 1171)', async () => {
+  it('Chat: switching to Bypass asks, then calls session.setMode with the confirmation, and the mode control stays ink (IDX-1211)', async () => {
     reset();
     const { call, conn } = host();
     render(<ConnContext.Provider value={conn}><ChatScreen id="s1" /></ConnContext.Provider>);
@@ -105,7 +109,8 @@ describe('Bypass on the phone screens', () => {
     await waitFor(() => expect(usePhone.getState().sessions.s1?.permissionMode).toBe('bypass'));
     const button = await screen.findByTestId('mode-button');
     expect(button).toHaveTextContent('Bypass');
-    expect(button.querySelector('.word-danger')).not.toBeNull();
+    expect(button.querySelector('.word-danger')).toBeNull();
+    expect(button.className).not.toMatch(/mode-danger|danger/);
   });
 
   it('Chat: an already-confirmed project switches without asking', async () => {
@@ -120,15 +125,40 @@ describe('Bypass on the phone screens', () => {
 });
 
 describe('mode badge', () => {
-  it('shows only when the chat differs from its project default, except Bypass which is always there, red with its icon, bars and word (ticket 1171)', () => {
+  it('shows only when the chat differs from its project default, except Bypass which is always there, in ink (IDX-1211)', () => {
     reset();
     const { rerender } = render(<ModeBadge mode="ask" projectId="p1" />);
     expect(screen.queryByTestId('mode-badge')).toBeNull();
     rerender(<ModeBadge mode="bypass" projectId="p1" />);
     expect(screen.getByTestId('mode-badge')).toHaveTextContent('Bypass');
-    expect(screen.getByTestId('mode-badge')).toHaveClass('tag-danger');
+    expect(screen.getByTestId('mode-badge')).not.toHaveClass('tag-danger');
     usePhone.setState({ safety: { ...NO_SAFETY, alwaysBypass: true } });
     rerender(<ModeBadge mode="bypass" projectId="p1" />);
-    expect(screen.getByTestId('mode-badge')).toHaveClass('tag-danger');
+    expect(screen.getByTestId('mode-badge')).not.toHaveClass('tag-danger');
+  });
+});
+
+describe('Bypass stays ink and the notice is per project (IDX-1193)', () => {
+  it('the new-chat mode chips, including Bypass, never take the danger chip', async () => {
+    reset();
+    useV2.setState({ on: false, checked: true });
+    const { conn } = host();
+    render(<ConnContext.Provider value={conn}><NewChat projectId="p1" /></ConnContext.Provider>);
+    const chip = await screen.findByTestId('mode-bypass');
+    expect(chip.className).not.toMatch(/chip-danger|word-danger|mode-danger/);
+    expect(screen.queryByTestId('bypass-confirm')).toBeNull();
+  });
+
+  it('the notice names Bypass, shares the composer side pad, and closing it is per project', () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'styles.css'), 'utf8');
+    expect(css).toMatch(/\.bypass-once \{[^}]*margin-left:\s*var\(--pad-x-left\)/);
+    expect(css).toMatch(/\.bypass-once \{[^}]*margin-right:\s*var\(--pad-x-right\)/);
+    expect(css).toMatch(/\.composer \{[^}]*padding:[^;]*var\(--pad-x-right\)[^;]*var\(--pad-x-left\)/);
+    render(<BypassOnce held={undefined} onDismiss={() => undefined} />);
+    expect(screen.getByTestId('bypass-asks').textContent).toMatch(/^Bypass is on\./);
+    dismissBypassNotice('p1');
+    expect(bypassNoticeDismissed('p1')).toBe(true);
+    expect(bypassNoticeDismissed('p2')).toBe(false);
+    expect(window.localStorage.getItem('idx.phone.bypassNoticeDismissed')).toBeNull();
   });
 });

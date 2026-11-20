@@ -18,7 +18,7 @@ export function Check({ className, disabled, ...props }: Omit<InputHTMLAttribute
       disabled ? 'cursor-default opacity-(--idx-effect-disabled-opacity)' : 'cursor-pointer', className)}>
       <input type="checkbox" className="peer absolute inset-0 m-0 size-full cursor-[inherit] appearance-none opacity-0" disabled={disabled} {...props} />
       <span aria-hidden className={cn('pointer-events-none grid size-icon place-items-center rounded-sm border border-field-border bg-transparent transition-quick [&>svg]:opacity-0 [&>svg]:transition-quick',
-        'group-hover/check:border-foreground/40 peer-checked:border-primary peer-checked:bg-primary peer-checked:group-hover/check:border-primary peer-checked:[&>svg]:opacity-100')}>
+        'group-hover/check:border-foreground/40 peer-checked:border-primary peer-checked:bg-primary peer-checked:peer-enabled:group-hover/check:border-primary-hover peer-checked:peer-enabled:group-hover/check:bg-primary-hover peer-checked:[&>svg]:opacity-100')}>
         <CheckMark className="size-icon-status text-primary-foreground" />
       </span>
     </label>
