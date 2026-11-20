@@ -184,7 +184,9 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const formOnMac = !!p.elicitation && qs.length === 0;
   const off = busy || !online;
   const edge = c.separator;
-  const box = [st.card, { backgroundColor: c.raised, borderColor: edge }, sheet ? st.flat : null, shot ? st.shotOnly : null];
+  // IDX-1256: a 3 pt stripe on the left edge says the risk before the words do (never colour alone: the pill names it too).
+  const stripe = p.isQuestion || isPlan ? c.link : serious ? c.danger : risk === 'medium' ? c.attn : c.ok;
+  const box = [st.card, { backgroundColor: c.raised, borderColor: edge }, sheet ? st.flat : { borderLeftWidth: STRIPE, borderLeftColor: stripe }, shot ? st.shotOnly : null];
   const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
   const head = <RiskPill risk={risk} question={!!p.isQuestion} plan={isPlan} />;
   const heading = <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={qs.length === 1 ? undefined : 3}>{qs.length === 1 ? qs[0]!.question : title}</T>;
@@ -351,6 +353,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   );
 }
 
+/** The risk stripe on the card's left edge (DESIGN-V3: 3 px). */
+const STRIPE = HAIRLINE * 3;
 const st = StyleSheet.create({
   card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE * 2 },
   flat: { borderWidth: 0, padding: 0 },

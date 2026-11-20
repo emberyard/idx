@@ -11,7 +11,7 @@ export const TABS_VARIANTS = ['segmented', 'underline'] as const;
 export const TABS_SIZES = { regular: PHONE_V2.tabBarPt } as const;
 export interface TabItem { id: string; label: string; icon?: IconName; count?: number | undefined }
 
-export function Tabs({ items, value, onChange, variant = 'underline', bottomInset = 0, testID }: { items: ReadonlyArray<TabItem>; value: string; onChange: (id: string) => void; variant?: (typeof TABS_VARIANTS)[number]; bottomInset?: number; testID: string }) {
+export function Tabs({ items, value, onChange, variant = 'underline', bottomInset = 0, testID, trailing }: { items: ReadonlyArray<TabItem>; value: string; onChange: (id: string) => void; variant?: (typeof TABS_VARIANTS)[number]; bottomInset?: number; testID: string; /** An action at the bar's right end (New chat), in the thumb zone. */ trailing?: React.ReactNode }) {
   const { c } = useTheme();
   const bar = variant === 'underline';
   return (
@@ -27,8 +27,8 @@ export function Tabs({ items, value, onChange, variant = 'underline', bottomInse
             <View>
               {bar && t.icon ? <Icon name={t.icon} color={color} size={PHONE_V2.tabIconPt} /> : null}
               {bar && count > 0 ? (
-                <View style={[st.badge, { backgroundColor: c.accent, borderColor: c.background }]} testID={`tab-${t.id}-count`}>
-                  <T style={[TYPE.caption, SEMIBOLD, st.badgeText, { color: c['on-accent'] }]} maxFontSizeMultiplier={1}>{count > 99 ? '99+' : count}</T>
+                <View style={[st.badge, { backgroundColor: c['attn-fill'], borderColor: c.background }]} testID={`tab-${t.id}-count`}>
+                  <T style={[TYPE.caption, SEMIBOLD, st.badgeText, { color: c['on-attn'] }]} maxFontSizeMultiplier={1}>{count > 99 ? '99+' : count}</T>
                 </View>
               ) : null}
             </View>
@@ -36,6 +36,7 @@ export function Tabs({ items, value, onChange, variant = 'underline', bottomInse
           </Pressable>
         );
       })}
+      {trailing ? <View style={st.trailing}>{trailing}</View> : null}
     </View>
   );
 }
@@ -47,4 +48,5 @@ const st = StyleSheet.create({
   segTab: { flex: 1, minHeight: TABS_SIZES.regular, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -SPACE.xs, right: -SPACE.md, minWidth: SPACE.lg + SPACE.xs, height: SPACE.lg + SPACE.xs, paddingHorizontal: SPACE.xs, borderRadius: SPACE.md, borderWidth: HAIRLINE * 2, alignItems: 'center', justifyContent: 'center' },
   badgeText: { lineHeight: SPACE.lg },
+  trailing: { justifyContent: 'center', paddingHorizontal: SPACE.lg },
 });

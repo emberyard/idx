@@ -21,7 +21,7 @@ import { bindAllowSender, pendingAllows, PendingAllowToast, UndoToast, useArmedA
 import { copyText } from './ChatParts';
 import { narrowInbox } from '../links';
 import { go, useApp } from '../store';
-import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Group, LargeHeader, Screen, SectionTitle, ago, clock, s, statusWord, useCompactHeader } from '../ui';
 import { Button, CliMark, EmptyState, IconButton, MacCard, Press, RiskChip, Row, Skeleton, T, Textarea } from '../kit';
 
@@ -115,8 +115,10 @@ function NeedsCard({ r, p, online, commandLines, tight, onAllow, onDeny, onDenyN
   const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
   const open = () => go({ name: 'chat', id });
   const chip = error ? 'serious' as const : risk === 'high' ? 'serious' as const : risk === 'medium' ? 'caution' as const : risk === 'low' ? 'safe' as const : null;
+  // IDX-1256: the same 3 pt risk stripe as the card in the chat, so a request looks the same wherever it is answered.
+  const stripe = chip === 'serious' ? c.danger : chip === 'caution' ? c.attn : chip === 'safe' ? c.ok : c.link;
   return (
-    <View style={[st.card, { backgroundColor: c.raised, borderColor: c.separator }]} testID={`needs-${id}`}>
+    <View style={[st.card, { backgroundColor: c.raised, borderColor: c.separator, borderLeftColor: stripe }]} testID={`needs-${id}`}>
       <Press label={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} hitSlop={0} style={[st.cardTop, tight ? st.cardTopTight : null]}>
         <View style={st.meta}>
           <CliMark kind={r.session.kind} />
@@ -129,23 +131,23 @@ function NeedsCard({ r, p, online, commandLines, tight, onAllow, onDeny, onDenyN
         ) : null}
         {command && !error ? (
           <View>
-            <T style={[TYPE.code, { color: c['muted-foreground'] }]} numberOfLines={commandLines} testID={`needs-command-${id}`}>{command}</T>
-            <T style={[TYPE.code, st.measure]} onTextLayout={(e) => setNeeded(e.nativeEvent.lines.length)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" testID={`needs-measure-${id}`}>{command}</T>
+            <T style={[TYPE.code, st.well, { color: c['well-foreground'], backgroundColor: c.well }]} numberOfLines={commandLines} testID={`needs-command-${id}`}>{command}</T>
+            <T style={[TYPE.code, st.well, st.measure]} onTextLayout={(e) => setNeeded(e.nativeEvent.lines.length)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" testID={`needs-measure-${id}`}>{command}</T>
           </View>
         ) : null}
       </Press>
-      <View style={[st.actions, tight ? st.actionsTight : null, { borderTopColor: c.separator }]}>
+      <View style={[st.actions, tight ? st.actionsTight : null]}>
         {action.kind === 'allow' ? (
           <>
-            <Button variant="secondary" label={PHONE_WORDS.buttons.deny} accessibilityLabel={`${PHONE_WORDS.buttons.deny}: ${title}`} onPress={() => { denyHaptic(); onDeny(); }} onLongPress={onDenyNote} disabled={!online} testID={`deny-${id}`} style={st.hit} />
-            <Button variant="primary" label={PHONE_WORDS.buttons.allow} accessibilityLabel={`${PHONE_WORDS.buttons.allow}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.hit} />
+            <Button variant="secondary" label={PHONE_WORDS.buttons.deny} accessibilityLabel={`${PHONE_WORDS.buttons.deny}: ${title}`} onPress={() => { denyHaptic(); onDeny(); }} onLongPress={onDenyNote} disabled={!online} testID={`deny-${id}`} style={st.answer} />
+            <Button variant="primary" label={PHONE_WORDS.buttons.allow} accessibilityLabel={`${PHONE_WORDS.buttons.allow}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.answer} />
           </>
         ) : action.kind === 'review' ? (
-          <Button variant="primary" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={() => onReview(cut)} testID={`review-${id}`} style={st.hit} />
+          <Button variant="primary" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={() => onReview(cut)} testID={`review-${id}`} style={st.answer} />
         ) : action.kind === 'answer' ? (
-          <Button variant="primary" label={ND.answer} onPress={open} testID={`answer-${id}`} style={st.hit} />
+          <Button variant="primary" label={ND.answer} onPress={open} testID={`answer-${id}`} style={st.answer} />
         ) : action.kind === 'open' ? (
-          <Button variant="secondary" label={ND.open} onPress={open} testID={`open-${id}`} style={st.hit} />
+          <Button variant="secondary" label={ND.open} onPress={open} testID={`open-${id}`} style={st.answer} />
         ) : (
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID={`checking-${id}`}>{ND.checking}</T>
         )}
@@ -245,7 +247,10 @@ export function InboxV2({ conn }: { conn?: Connection }) {
       <>
         {note ? <T style={[TYPE.subhead, st.note, { color: c['danger-text'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
         <View style={st.sectionHead}>
-          <SectionTitle plain title={load.count > 0 ? I.needYou(load.count) : A.needsYou} />
+          <View style={st.headTitle}>
+            {load.count > 0 ? <View style={[st.attnDot, { backgroundColor: c.attn }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}
+            <T style={[TYPE.title3, TYPE.num, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE} testID="needs-heading">{load.count > 0 ? I.needYou(load.count) : A.needsYou}</T>
+          </View>
           {lowBatch.length > 0 ? <Button variant="quiet" label={ALLOW_ALL_SAFE.copy.button(lowBatch.length)} disabled={!online} onPress={() => { if (online) pendingAllows.pressAllowAll(lowBatch); }} testID={APPROVAL_TEST_IDS.allowAll} /> : null}
         </View>
         {inbox.needsYou.length === 0
@@ -374,22 +379,27 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingRight: SPACE.lg },
-  list: { flexGrow: 1, paddingBottom: SPACE.lg },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: SPACE.lg, paddingRight: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.sm, minHeight: HIT },
+  headTitle: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexShrink: 1 },
+  attnDot: { width: SPACE.sm + SPACE.xs / 2, height: SPACE.sm + SPACE.xs / 2, borderRadius: SPACE.sm },
+  list: { flexGrow: 1, paddingBottom: SPACE.xl },
   next: { marginTop: SPACE.xxl },
   note: { marginHorizontal: SPACE.lg + SPACE.lg },
   cards: { gap: SPACE.sm, marginHorizontal: SPACE.lg },
   actionsTight: { paddingVertical: SPACE.xs },
-  card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE * 1.5, overflow: 'hidden' },
+  card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE, borderLeftWidth: HAIRLINE * 3, overflow: 'hidden' },
+  well: { borderRadius: RADIUS.code, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, overflow: 'hidden' },
   /** An invisible copy of the command with no line limit, only to read how many lines it needs. */
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
-  cardTop: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },
+  cardTop: { paddingHorizontal: SPACE.md, paddingTop: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.sm },
   cardTopTight: { paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
   meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   what: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs, marginTop: (TYPE.subhead.lineHeight! - SPACE.sm) / 2 },
   cmd: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: SPACE.sm, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.sm, borderTopWidth: HAIRLINE },
+  /** The answers fill the card's width (thumb reach): Deny left, Allow right, each at least 44 pt. */
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.md, paddingBottom: SPACE.md, paddingTop: SPACE.xs },
+  answer: { flexGrow: 1, flexBasis: 0, minWidth: SPACE.xxl * 2, minHeight: HIT },
   reveal: { position: 'absolute', left: 0, top: 0, bottom: 0, width: SWIPE_PX + SPACE.lg, justifyContent: 'center', paddingLeft: SPACE.lg, borderRadius: RADIUS.card },
   hit: { minWidth: HIT, minHeight: HIT },
   prChip: { alignSelf: 'flex-start', marginTop: SPACE.xs },
