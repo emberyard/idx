@@ -15,6 +15,10 @@ import { BarPrChip, ShipCard, useChatPr } from '../chat/ShipCard';
 import { SettingsSheet } from '../chat/SettingsSheet';
 import { StopButton } from '../chat/StopButton';
 import { ToolCard } from '../chat/ToolCard';
+import { VoiceLane, VoiceMic } from '../chat/VoiceNote';
+import { loadSpeech, sendStraightAway, useVoiceNote } from '../chat/voice';
+import { joinVoiceText } from '@idx/protocol/config-voice';
+import { voiceStatusWords } from '@idx/phone-core';
 import { loadChat, loadSafety } from '../net';
 import { sendHaptic } from '../haptic';
 import { back, go, upsertSession, useApp } from '../store';
@@ -210,6 +214,20 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     if (lastText) void submit(lastText);
   };
   const askFix = () => { void submit(C.askFixText); };
+  // IDX-1247: voice notes. Apple's speech on this iPhone first; the Mac turns the recording into text when the iPhone could not.
+  const speech = useMemo(() => loadSpeech(), []);
+  const voice = useVoiceNote({
+    speech,
+    call: (m, p, opts) => conn.call(m, p, opts),
+    macReady: async () => {
+      const r = await conn.call('voice.status', {});
+      return r.ready ? { ready: true } : { ready: false, message: voiceStatusWords(r.reason) };
+    },
+    onText: (said) => {
+      if (sendStraightAway() && !text.trim() && !offline && !sending) { void submit(said).then((ok) => { if (!ok) setText(said); }); return; }
+      setText((cur) => joinVoiceText(cur, said));
+    },
+  });
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
   const setMode = async (mode: PermissionModeId, confirmBypass: boolean) => {
     setSheetError(null);
@@ -272,11 +290,14 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
               { label: modeLabel, a11y: `${C.modeHeading}: ${modeLabel}`, testID: 'chip-mode', ink: modeInk(c, mode?.id).fg, ...(modeInk(c, mode?.id).bg ? { bg: modeInk(c, mode?.id).bg } : {}),
                 ...(mode ? { trailing: <ModeBars mode={mode.id} color={modeInk(c, mode.id).fg} /> } : {}) },
             ]}
-            notice={offline || error ? (
+            micSlot={<VoiceMic v={voice} />}
+            notice={offline || error || voice.st.phase !== 'idle' ? (
               <View style={st.status}>
                 {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
                 {offline ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}
                 {error ? <RpcNote raw={error} /> : null}
+                {/* IDX-1247: the voice-note lane (recording, writing it down, or why it failed) sits right above the box. */}
+                <VoiceLane v={voice} />
               </View>
             ) : null} />
         </View>

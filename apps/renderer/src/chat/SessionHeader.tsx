@@ -10,7 +10,7 @@ import { useHeaderSlot } from '../shell/headerSlot';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { useShallow } from 'zustand/react/shallow';
-import type { Session } from '../host/rpc';
+import type { Message, Session } from '../host/rpc';
 import { useAccountCapabilities } from '../accounts/capabilities';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
@@ -143,6 +143,14 @@ function HeaderTurn({ sessionId, hidden, column, className, compact }: { session
  * twice (bar + row). It is then always shown (the window has no other title), borderless, and its controls opt out
  * of the window drag region.
  */
+/** Done/total of the agent's checklist, computed once per message list (the selector runs on every store change). */
+const checklistCounts = new WeakMap<readonly Message[], string>();
+function checklistCount(messages: readonly Message[]): string {
+  let v = checklistCounts.get(messages);
+  if (v === undefined) { const c = chatChecklist(messages); v = `${c.done}/${c.items.length}`; checklistCounts.set(messages, v); }
+  return v;
+}
+
 export const SessionHeader = memo(function SessionHeader({ embedded = false }: { embedded?: boolean } = {}) {
   const scope = useChatScope();
   // ticket 217: in chat columns the header says which chat each column is, so it is always shown there.
@@ -237,13 +245,14 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const branch = useBranchBadge(sessionId || 'none');
   const conflictPrompt = useConflictPrompt(sessionId || 'none');
   const putConflictPrompt = usePutConflictPrompt(sessionId || 'none');
-  const messagesHere = useIdx((st) => (sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
-  const checklist = useMemo(() => chatChecklist(messagesHere), [messagesHere]);
+  // Ticket 1259: the header reads strings and counts from the messages, never the list itself, so a streamed text token does not redraw it.
+  const checklistKey = useIdx((st) => checklistCount(sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const checklist = useMemo(() => { const [done, total] = checklistKey.split('/').map(Number); return { done: done ?? 0, total: total ?? 0 }; }, [checklistKey]);
   // The one-row header no longer wears a Worked chip. The same total (this app's clock, steps, last turn) is a row of the … menu.
   const [measuredRow, setMeasuredRow] = useState<{ label: string; title: string } | null>(null);
   const awake = useKeepAwake();
   // Length and the last id: a new message, not a growing text token.
-  const measuredKey = sessionId ? `${sessionId}:${messagesHere.length}:${messagesHere.at(-1)?.id ?? ''}` : '';
+  const measuredKey = useIdx((st) => { const m = sessionId ? st.messages[sessionId] : undefined; return sessionId ? `${sessionId}:${m?.length ?? 0}:${m?.at(-1)?.id ?? ''}` : ''; });
   useEffect(() => {
     if (!sessionId) { setMeasuredRow(null); return; }
     let live = true;
@@ -255,7 +264,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     return () => { live = false; };
   }, [client, sessionId, measuredKey, metered]);
   // The header and the selected row share one helper. A placeholder name is not replaced by the first message.
-  const shownTitle = headerChatTitle(session ?? { title: '', pinned: false }, messagesHere);
+  const shownTitle = useIdx((st) => headerChatTitle(session ?? { title: '', pinned: false }, sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
@@ -314,7 +323,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ...(links.ticket?.url ? [{ kind: 'item', id: 'ticket', label: `Open ${links.ticket.key}`, icon: ExternalLink, onSelect: () => void preload().openExternal(links.ticket!.url!) } satisfies MenuEntry] : []),
         ...(branch ? [{ kind: 'item', id: 'copy-branch', label: 'Copy branch name', icon: GitBranch, description: branch.branch, onSelect: () => void copyText(branch.branch, 'Branch') } satisfies MenuEntry] : []),
         ...(conflictPrompt ? [{ kind: 'item', id: 'resolve-conflicts', label: WORKTREE_TASK.copy.resolveWith(session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel), icon: GitFork, onSelect: () => putConflictPrompt(conflictPrompt) } satisfies MenuEntry] : []),
-        ...(checklist.items.length > 0 ? [{ kind: 'item', id: 'checklist', label: `To-do ${checklist.done} of ${checklist.items.length}`, icon: ListChecks, onSelect: () => { detailsMemory.open(sessionId, { kind: 'todos', id: DETAILS.todosLatestId }); actions.openPanel('details'); } } satisfies MenuEntry] : []),
+        ...(checklist.total > 0 ? [{ kind: 'item', id: 'checklist', label: `To-do ${checklist.done} of ${checklist.total}`, icon: ListChecks, onSelect: () => { detailsMemory.open(sessionId, { kind: 'todos', id: DETAILS.todosLatestId }); actions.openPanel('details'); } } satisfies MenuEntry] : []),
         // ticket 231 / 247: the width choices (incl. Only this window) and how much of the work shows.
         { kind: 'item', id: 'chat-width', label: 'Chat width', icon: MoveHorizontal, keys: keysFor('chat.width'), submenu: widthEntries, onSelect: () => undefined },
         { kind: 'item', id: 'detail-level', label: DETAIL_LEVEL.copy.menu, icon: ChevronsDownUp, keys: keysFor('detail.cycle'), submenu: detail.level, onSelect: () => undefined },

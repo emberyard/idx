@@ -1,3 +1,5 @@
+import { previewVoice } from './chat/voice';
+import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { useEffect, useRef, useState } from 'react';
 import { LogBox, Settings, Text, View } from 'react-native';
 LogBox.ignoreAllLogs();
@@ -324,6 +326,11 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-edge-approval': { data: edge, pending: { e1: [edge().waiting.e1!] }, screen: chat('e1') },
   'projects-edge': { data: edge, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
   'chat-image': { data: base, screen: chat('d2') },
+  // IDX-1247: voice-note states in the message box (the recorder is a preview state: a simulator has no microphone to record).
+  'chat-voice-recording': { data: base, screen: () => { previewVoice({ phase: 'recording', ms: 12_000, levels: Array.from({ length: 24 }, (_, i) => 0.25 + 0.7 * Math.abs(Math.sin(i / 2.3))) }); return chat('d1')(); } },
+  'chat-voice-holding': { data: base, screen: () => { previewVoice({ phase: 'recording', ms: 4_000, holding: true, levels: Array.from({ length: 24 }, (_, i) => 0.25 + 0.7 * Math.abs(Math.sin(i / 2.3))) }); return chat('d1')(); } },
+  'chat-voice-working': { data: base, screen: () => { previewVoice({ phase: 'working', where: 'mac' }); return chat('d1')(); } },
+  'chat-voice-error': { data: base, screen: () => { previewVoice({ phase: 'error', error: VOICE_NOTES.copy.errors.unreachable, canRetry: true }); return chat('d1')(); } },
   new: { data: base, screen: () => <NewChatScreen conn={conn} /> },
   projects: { data: base, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
   project: { data: base, tab: 'projects', screen: () => tabbed(<ProjectDetail id="p" conn={conn} />) },
@@ -339,6 +346,7 @@ export const SCENES: Record<string, SceneDef> = {
 export const sceneOf = (id: string): SceneDef | null => (Object.hasOwn(SCENES, id) ? SCENES[id]! : null);
 
 export function seed(id: string): void {
+  previewVoice(null);
   const sc = sceneOf(id);
   if (!sc) return;
   const d = sc.data();

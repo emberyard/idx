@@ -40,5 +40,9 @@
  "usage",
  "settings",
  "pair",
- "update"
+ "update",
+ "chat-voice-recording",
+ "chat-voice-holding",
+ "chat-voice-working",
+ "chat-voice-error"
 ]
