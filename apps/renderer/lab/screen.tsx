@@ -358,6 +358,8 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const host = createFakeHost({
     'project.list': () => (sidebar ? [project, project2] : [project]),
     'profile.list': () => [profile],
+    // ticket 1268: the mic's tooltip names the engine the Mac would use.
+    'voice.status': () => ({ ready: true, engine: 'local' as const, reason: null, maxSeconds: 300, maxBytes: 10_485_760, chunkBytes: 524_288 }),
     ...(scene === 'claude-missing' ? { 'claude.check': () => ({ found: false, signedIn: null, tried: Array.from({ length: 20 }, (_, i) => `/opt/tools/place-${i + 1}/bin/claude`), error: 'Claude Code not found' }) } : {}),
     'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
     'window.list': () => [{

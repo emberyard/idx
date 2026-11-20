@@ -115,7 +115,12 @@ export const DictationButton = memo(function DictationButton({ box, onText, disa
   const runFix = () => {
     if (!fix) return;
     if (fix === 'privacy') { void preload().permissions.openPane('microphone').catch(() => undefined); return; }
-    if (fix === 'settings') { actions?.openSettings('general', { reveal: { section: DICTATION.copy.settings.name } }); ctl.dismiss(); return; }
+    if (fix === 'settings') {
+      if (phase === 'error' && state.reason === 'off') actions?.openSettings('labs');
+      else actions?.openSettings('general', { reveal: { section: DICTATION.copy.settings.name } });
+      ctl.dismiss();
+      return;
+    }
     ctl.toggle();
   };
 
@@ -147,7 +152,9 @@ export const DictationButton = memo(function DictationButton({ box, onText, disa
       ) : phase === 'error' ? (
         <div data-dictation-pill data-dictation-error className="flex h-control min-w-0 items-center gap-1.5 text-danger-text">
           <CircleAlert aria-hidden className="size-icon-sm shrink-0" />
-          <span className="type-meta min-w-0 truncate" title={state.text}>{state.text}</span>
+          <Tooltip label={state.text} className="min-w-0">
+            <span data-dictation-brief tabIndex={0} className="type-meta min-w-0 truncate rounded-sm focus-ring">{state.reason === 'micDenied' ? C.brief.micDenied(PRODUCT_NAME) : C.brief[state.reason]}</span>
+          </Tooltip>
           {fix ? (
             <Button size="sm" variant="quiet" data-dictation-fix className="shrink-0 text-foreground" onClick={runFix}>
               {fix === 'privacy' ? C.openPrivacy : fix === 'settings' ? C.openSettings : C.tryAgain}

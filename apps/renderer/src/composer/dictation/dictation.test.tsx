@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '#config';
 import { DICTATION, VOICE_NOTES, insertDictation } from '@idx/protocol/config-voice';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
@@ -323,7 +324,9 @@ describe('the mic in the message box (fake recorder)', () => {
     const { user } = renderWithIdx(<Composer />, { state: state() });
     await user.click(screen.getByRole('button', { name: DICTATION.copy.label }));
     await waitFor(() => expect(document.querySelector('[data-dictation-error]')).toBeInTheDocument());
-    expect(document.querySelector('[data-dictation-error]')!.textContent).toMatch(/Privacy & Security ▸ Microphone/);
+    expect(document.querySelector('[data-dictation-brief]')).toHaveTextContent(DICTATION.copy.brief.micDenied(PRODUCT_NAME));
+    // The full steps are read aloud and sit in the tooltip of the short words.
+    expect(document.querySelector('[data-dictation] [aria-live]')!.textContent).toMatch(/System Settings ▸ Privacy & Security ▸ Microphone/);
     expect(screen.getByRole('button', { name: DICTATION.copy.openPrivacy })).toBeInTheDocument();
   });
 

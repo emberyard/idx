@@ -214,7 +214,7 @@ export const DICTATION = {
     announceStart: 'Recording. Press Enter to stop, Escape to cancel.',
     announceCancel: 'Dictation cancelled.',
     openSettings: 'Open Settings',
-    openPrivacy: 'Open Privacy settings',
+    openPrivacy: 'Open Privacy',
     tryAgain: 'Try again',
     dismiss: 'Dismiss',
     errors: {
@@ -229,6 +229,20 @@ export const DICTATION = {
       tooMany: 'Too many dictations this hour. Try again later.',
       unreachable: 'Lost the connection to the background service. Try again.',
       failed: 'Could not turn that into text. Try again.',
+    },
+    /** The same errors in the few words that fit beside the mic (the full sentence is in the tooltip and is read aloud). */
+    brief: {
+      micDenied: (app: string): string => `Microphone is off. Allow it, then reopen ${app}.`,
+      micMissing: 'No microphone found.',
+      micBusy: 'Another app is using the microphone.',
+      off: 'Dictation is off in Labs.',
+      noEngine: 'Speech to text is not set up yet.',
+      locked: 'Saved keys are locked. Try again soon.',
+      keyRefused: 'AssemblyAI refused the saved key.',
+      noSpeech: 'No speech heard.',
+      tooMany: 'Too many dictations this hour.',
+      unreachable: 'Lost the connection. Try again.',
+      failed: 'Could not turn that into text.',
     },
     /** Settings ▸ General: the same card as Settings ▸ Phone ▸ Voice notes (one engine for both). */
     settings: {
