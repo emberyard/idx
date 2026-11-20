@@ -19,11 +19,11 @@ describe('IDX-1218 risk chip and hold', () => {
     expect(screen.getByTestId('approval-risk').className).toContain(`text-${RISK_RULE.high.ink}`);
   });
 
-  it('Hold to allow is the neutral primary', () => {
+  it('Hold to allow is the one primary (the steel-blue accent, ticket 1259), never red', () => {
     render(<HoldAllow armed={() => true} onDone={() => undefined} />);
     const btn = screen.getByTestId('approval-hold');
     expect(HOLD_ALLOW.variant).toBe('primary');
-    expect(btn.className).toMatch(/bg-primary/);
+    expect(btn.className).toMatch(/bg-accent-solid/);
     expect(btn.className).not.toMatch(/danger/);
     expect(btn.querySelector('[aria-hidden]')?.className).toContain(HOLD_ALLOW.fillClass);
     expect(STATUS_RULE.stopped.hue).not.toBe('danger');

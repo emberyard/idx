@@ -36,3 +36,5 @@ export const AllChats: Story = scene('all-chats');
 export const AllChatsSaved: Story = scene('all-chats-saved');
 export const SidebarHidden: Story = scene('sidebar-hidden');
 export const ClaudeMissing: Story = scene('claude-missing');
+export const PanelChanges: Story = scene('changes');
+export const PanelChangesOneFile: Story = scene('changes-one');

@@ -1,3 +1,4 @@
+import { resultTotals } from '@idx/phone-core';
 import { PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { hrefOf } from '../app';
@@ -8,7 +9,8 @@ const A = PHONE_REMOTE.app;
 /** "3 files · +12 −4", or null when the answer changed nothing. */
 export function filesLine(r: Pick<ChatResult, 'files'>): string | null {
   if (r.files.count === 0) return null;
-  return `${A.filesCount(r.files.count)} · +${r.files.add} −${r.files.del}`;
+  const totals = resultTotals(r.files);
+  return `${A.filesCount(r.files.count)} · +${totals.add} −${totals.del}`;
 }
 
 /**

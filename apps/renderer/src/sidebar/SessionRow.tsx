@@ -47,7 +47,7 @@ import { useTurn } from '../store/useTurn';
 import { setSmartTag, useSmartTag } from './smartTag';
 import { useChatAttention } from '../store/attention';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { aboutLine, labelsMeta } from './aboutLine';
+import { aboutLine, labelsMeta, withoutInnerCutMark } from './aboutLine';
 import { useSimpler } from '../store/labs';
 import { ROW_NESTED, ROW_NESTED_PAD } from './geometry';
 import { useWaitingIds } from './waitingOnce';
@@ -204,7 +204,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
       <Row
-        variant="list" size="sm" selected={active} onClick={onSelect} trailingOnHover={false}
+        variant="list" size="sm" selected={active} onClick={onSelect} accent trailingOnHover={false}
         rootRef={rowBtn}
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, title: yieldLevel >= 2 && chipText ? chipText : undefined, ...target } as never}
         trailing={
@@ -213,7 +213,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
                     extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
         }
         className={cn('group w-full', DROP_LINE)}
-        title={title} titleFull={session.titleFull}
+        title={withoutInnerCutMark(title)} titleFull={session.titleFull}
         leading={
           <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} hollow={!stopped && !interrupted && glyph.hollow === true} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
         }

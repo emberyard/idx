@@ -61,7 +61,7 @@ function LineRow({ row, cursor }: { row: Extract<Row, { t: 'line' }>; cursor: bo
           <span className={diffNum}>{l.newNo ?? ''}</span>
         </div>
       </div>
-      <span className={cn('min-w-0 flex-1', b.wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre')}>{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}{l.text}</span>
+      <span className={cn('min-w-0 flex-1', b.wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')}>{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}{l.text}</span>
     </div>
   );
 }
@@ -77,7 +77,7 @@ function Half({ row, line, side }: { row: Extract<Row, { t: 'split' }>; line: im
     <div data-testid="split-cell" data-kind={line.kind} className={cn('flex min-w-0 flex-1 overflow-hidden', diffTone[line.kind], commentable && inRange(b, row.fm.path, side, no) && 'bg-overlay-selected')}>
       <AddSlot path={row.fm.path} side={side} line={commentable ? no : null} hunkHash={row.hunk.hash} pins={commentable ? pins : []} />
       <span className={diffNum}>{no ?? ''}</span>
-      <span className={cn('min-w-0 flex-1', b.wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre')}>{line.text}</span>
+      <span className={cn('min-w-0 flex-1', b.wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')}>{line.text}</span>
     </div>
   );
 }
@@ -161,6 +161,7 @@ export interface DiffBodyProps {
 export function DiffBody({ flat, ctx, setViewport, onSend, canSend, handle, dim = false, label }: DiffBodyProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
+  const [scrollLeft, setScrollLeft] = useState(0);
   const [view, setView] = useState<{ h: number }>({ h: LISTS.fallbackViewportPx });
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -175,7 +176,7 @@ export function DiffBody({ flat, ctx, setViewport, onSend, canSend, handle, dim 
   const frame = useRef(0);
   const onScroll = useCallback(() => {
     if (frame.current) return;
-    frame.current = requestAnimationFrame(() => { frame.current = 0; setScrollTop(scroller.current?.scrollTop ?? 0); });
+    frame.current = requestAnimationFrame(() => { frame.current = 0; setScrollTop(scroller.current?.scrollTop ?? 0); setScrollLeft(scroller.current?.scrollLeft ?? 0); });
   }, []);
   useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); }, []);
 
@@ -243,8 +244,14 @@ export function DiffBody({ flat, ctx, setViewport, onSend, canSend, handle, dim 
     }
   };
 
+  // ticket 1247: lines wider than the panel scroll sideways; a soft edge on the side that has more says so (overlay scrollbars hide until used).
+  const moreRight = ctx.contentW - (scrollLeft + ctx.viewportW) > 1;
+  const moreLeft = scrollLeft > 1;
   return (
     <BodyContext.Provider value={ctx}>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      {moreLeft ? <div aria-hidden data-testid="diff-more-left" className="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-linear-to-r from-card to-transparent" /> : null}
+      {moreRight ? <div aria-hidden data-testid="diff-more-right" className="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-linear-to-l from-card to-transparent" /> : null}
       <div ref={scroller} onScroll={onScroll} onKeyDown={onKeyDown} tabIndex={0} role="region" aria-label={label} data-testid="diff-body" data-rendered={end - start} data-total={rows.length}
         style={dim ? { opacity: VIEW.dimmedOpacity } : undefined}
         className="relative min-h-0 flex-1 overflow-auto overscroll-contain bg-card focus-ring-inset">
@@ -263,6 +270,7 @@ export function DiffBody({ flat, ctx, setViewport, onSend, canSend, handle, dim 
             );
           })}
         </div>
+      </div>
       </div>
     </BodyContext.Provider>
   );

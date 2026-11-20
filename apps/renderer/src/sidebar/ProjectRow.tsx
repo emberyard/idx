@@ -142,7 +142,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
     <li className={cn('flex flex-col', expanded && 'mb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className="group/proj relative">
         <Row
-          variant="list" size="md" selected={active && !activeSession} onClick={open} trailingOnHover={false}
+          variant="list" size="md" selected={active && !activeSession} accent onClick={open} trailingOnHover={false}
           className={cn('group', DROP_LINE)}
           rootProps={{ 'data-menu-open': menuOpen || undefined, ...target } as never}
           title={projectLabel(project)}

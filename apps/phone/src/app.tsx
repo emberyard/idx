@@ -23,6 +23,9 @@ import { captureShare } from './share';
 import { applyTheme, loadV2, useV2 } from './v2';
 import { ButtonLink, Notice } from './kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { Icon } from './parts/icons';
+import { tabletSplits, useViewportWidth } from './tablet';
 
 export const ConnContext = createContext<Connection | null>(null);
 export function useConn(): Connection {
@@ -241,13 +244,22 @@ export function App({ conn }: { conn: Connection }) {
   // Until the Mac says which screens it has, Usage and Settings stay (they read what they can, and Settings works offline).
   const more = v2On || !v2Checked;
   const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
+  const viewport = useViewportWidth();
+  const split = tabletSplits(viewport);
   return (
     <ConnContext.Provider value={conn}>
       <PendingAllowHost />
       <Banner route={route} />
-      {/* IDX-922: one odd answer from the Mac breaks one screen, with a way out, never the whole app. Keyed so a new route starts clean. */}
-      <ScreenBoundary key={hrefOf(route)}>{screen}</ScreenBoundary>
-      {tab ? <TabBar current={tab} more={more} /> : null}
+      {/* A tablet keeps the list beside the open chat; under 768 px it is one column with the tab bar underneath. */}
+      <div className={split ? 'tablet-split' : undefined} data-testid="phone-shell" data-tablet-split={split || undefined}>
+        {split ? <TabBar current={tab ?? (route.name === 'chat' ? 'home' : null)} more={more} /> : null}
+        {split ? <aside className="tablet-list" aria-label={PHONE_WEB.copy.tabs.inbox}><Home openId={route.name === 'chat' ? route.id : undefined} /></aside> : null}
+        <div className={split ? 'tablet-detail' : undefined}>
+          {/* IDX-922: one odd answer from the Mac breaks one screen, with a way out, never the whole app. Keyed so a new route starts clean. */}
+          <ScreenBoundary key={hrefOf(route)}>{split && route.name === 'home' ? <div className="tablet-pick" data-testid="tablet-pick"><Icon name="inbox" /><p>{PHONE_WORDS.tablet.pick}</p></div> : screen}</ScreenBoundary>
+        </div>
+        {!split && tab ? <TabBar current={tab} more={more} /> : null}
+      </div>
     </ConnContext.Provider>
   );
 }

@@ -92,7 +92,7 @@ export function ProjectsPage() {
           { value: 'projects', label: PROJECTS_PAGE.tabs.projects, badge: total, testId: 'projects-tab-projects' },
           { value: 'chats', label: PROJECTS_PAGE.tabs.chats, testId: 'projects-tab-chats' },
         ]} />
-      <div id={`projects-panel-${pageTab}`} role="tabpanel" aria-labelledby={`projects-tab-${pageTab}`} className="flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>
+      <div key={pageTab} id={`projects-panel-${pageTab}`} role="tabpanel" aria-labelledby={`projects-tab-${pageTab}`} className="tab-in flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>
       <AddProjectDialog open={adding} onClose={() => setAdding(false)} />
     </section>
   );

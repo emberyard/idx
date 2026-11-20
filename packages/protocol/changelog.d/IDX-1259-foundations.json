@@ -1,0 +1,13 @@
+{
+  "headline": "IDX has a calmer dark look, bigger reading text and titles, and one steel-blue accent.",
+  "new": [
+    "Dark is a calm near-neutral charcoal with three clear levels: the page, the side panels a step lighter, and cards, menus and the message box a step above that.",
+    "In light, the side panels sit a step darker than the page and cards are white.",
+    "Answers read at a larger size, and page, section and card titles are larger, so each screen has a clear first thing to read.",
+    "The main action button, the open chat in the sidebar and the active tab are steel blue. Nothing else is."
+  ],
+  "fixed": [
+    "Line numbers in a light code block stay readable on an added or removed line.",
+    "Links on the iPhone use the readable blue, so they clear contrast on every surface."
+  ]
+}
