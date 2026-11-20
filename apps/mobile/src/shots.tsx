@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { LogBox, View } from 'react-native';
+import { LogBox, Settings, Text, View } from 'react-native';
 LogBox.ignoreAllLogs();
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -28,11 +28,31 @@ import { useTheme } from './theme';
 /**
  * Layout inventory only. Compiled in when EXPO_PUBLIC_PHONE_SHOTS=1; a normal build never enters this. Data is made up.
  * The capture script runs a tiny server on the Mac (the simulator shares its localhost): the app asks it which scene to show,
- * draws it, waits for it to settle, then says so; only then is the screenshot taken. No clock walk, no "one screen off".
+ * draws it, and says so only once the scene's own view has been laid out and two frames have been presented; only then is the screenshot
+ * taken (and the script still refuses a flat-colour picture). No timer, no clock walk, no "one screen off".
+ * An id that is not a scene is refused (a message on screen and /fail), never shown as another screen.
  * Without the server (a plain launch) the app shows the Inbox.
+ * The server's port is a launch argument (`-IDX_SHOT_PORT <n>`, read as a user default), so runs in parallel do not share one; the build's port is the fallback.
  */
-const SCENE_URL = `http://127.0.0.1:${process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765'}`;
-const SETTLE_MS = 1100;
+const BAKED_PORT = process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765';
+export function shotPort(): string {
+  try {
+    const v: unknown = Settings.get('IDX_SHOT_PORT');
+    if ((typeof v === 'string' && /^\d+$/.test(v)) || typeof v === 'number') return String(v);
+  } catch { /* no user defaults: use the build's port */ }
+  return BAKED_PORT;
+}
+const sceneUrl = () => `http://127.0.0.1:${shotPort()}`;
+/** Two presented frames after `cb` is asked for: layout is done and the first draw has gone to the screen. Returns a cancel. */
+export function afterFrames(cb: () => void, frames = 2): () => void {
+  let id = 0;
+  let left = frames;
+  const step = () => { left -= 1; if (left <= 0) cb(); else id = requestAnimationFrame(step); };
+  id = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(id);
+}
+const report = (path: 'ack' | 'fail', key: string, why?: string) =>
+  void fetch(`${sceneUrl()}/${path}?id=${encodeURIComponent(key)}${why ? `&why=${encodeURIComponent(why)}` : ''}`).catch(() => undefined);
 
 const now = Date.now();
 const min = 60_000;
@@ -98,6 +118,8 @@ const base = (): Data => {
     waiting: { n1: P_LOW, n2: P_MED, n3: P_SER },
   };
 };
+/** `base` with nothing waiting on the person. */
+const quiet = (): Data => { const d = base(); return { ...d, sessions: d.sessions.filter((x) => x.status !== 'needs_you'), attention: [], waiting: {} }; };
 const many = (): Data => {
   const titles = ['Wire the usage meter into the inbox header and the activity tab', 'Audit phone copy for developer words', 'Refactor the pairing flow so a Mac that sleeps is woken first', 'Fix the flaky sidebar order test', 'Crop the hero image', 'Write the release notes for 0.1.75', 'Move the approval rules into one place', 'Check the TestFlight build on the SE'];
   const sessions: Session[] = [];
@@ -175,6 +197,12 @@ const chatMessages = (id: string): Message[] => {
       { id: 'tr', sessionId: id, role: 'tool', ts: now - 2 * min, parts: [{ type: 'tool_result', id: 't1', output: 'ok', isError: false }, { type: 'tool_result', id: 't2', output: 'ok', isError: false }] },
     ] as Message[];
   }
+  if (id === 'r2') {
+    return [
+      { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Summarise yesterday’s interviews into themes.' }], ts: now - 4 * min },
+      { id: 'a', sessionId: id, role: 'assistant', ts: now - 3 * min, parts: ['one', 'two', 'three'].map((n, i) => ({ type: 'tool_use', id: `p${i}`, name: 'Read', input: { file_path: `interviews/${n}.md` } })) },
+    ] as Message[];
+  }
   if (id === 'e3' || id === 'e1') {
     return [
       { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: UNBROKEN }], ts: now - 5 * min },
@@ -191,7 +219,7 @@ const chatMessages = (id: string): Message[] => {
     return [
       { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Run the full test suite and fix what fails.' }], ts: now - 3 * hour },
       { id: 'a', sessionId: id, role: 'assistant', ts: now - 2 * hour, parts: [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'pnpm -r test --reporter=verbose' } }, { type: 'text', text: 'Three tests fail in `gateway.test.ts`. The token is read before the pairing record loads. I will move the read behind `await store.ready()`.' }] },
-      { id: 't', sessionId: id, role: 'tool', ts: now - 2 * hour, parts: [{ type: 'tool_result', id: 'b1', output: Array.from({ length: 30 }, (_, i) => (i > 24 ? `FAIL gateway.test.ts > pairs ${i}: expected token, got undefined` : `ok ${i} test`)).join('\n'), isError: true }] },
+      { id: 't', sessionId: id, role: 'tool', ts: now - 2 * hour, parts: [{ type: 'tool_result', id: 'b1', output: Array.from({ length: 30 }, (_, i) => (i > 26 ? `FAIL gateway.test.ts > pairs ${i}: expected token, got undefined` : `ok ${i} test`)).join('\n'), isError: true }] },
     ] as Message[];
   }
   return [
@@ -275,8 +303,9 @@ export const SCENES: Record<string, SceneDef> = {
   'ship-running': { data: base, pr: { sh1: PR_RUNNING }, screen: chat('sh1') },
   'ship-passing': { data: base, pr: { sh1: PR_PASSING }, screen: chat('sh1') },
   'ship-changes': { data: base, screen: () => <ChangesScreen conn={conn} id="d1" summaryId="sum" /> },
-  'inbox-done': { data: () => { const d = base(); return { ...d, sessions: d.sessions.filter((x) => x.status !== 'needs_you'), attention: [], waiting: {} }; }, pr: { d1: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
-  'inbox-pr': { data: base, pr: { d1: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
+  'inbox-done': { data: quiet, pr: { d1: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
+  /** Nothing waits on you, so the Done rows are on the first screen; three chats carry a pull request in different states. */
+  'inbox-pr': { data: quiet, pr: { d1: PR_PASSING, sh1: PR_RUNNING, d2: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
   'inbox-v1': { data: base, v1: true, screen: () => <InboxScreen conn={conn} /> },
   'chat-v1': { data: base, v1: true, screen: chat('d1') },
   'chat-v1-approval': { data: base, v1: true, pending: { n2: [P_MED] }, screen: chat('n2') },
@@ -288,6 +317,7 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
   'chat-plan': { data: base, pending: { n1: [P_PLAN] }, screen: chat('n1') },
   'chat-running': { data: base, screen: chat('r1') },
+  'chat-running-many': { data: base, screen: chat('r2') },
   'chat-error': { data: base, screen: chat('d3') },
   'chat-offline': { data: base, net: 'offline', pending: { n2: [P_MED] }, screen: chat('n2') },
   'inbox-edge': { data: edge, screen: () => tabbed(<InboxV2 conn={conn} />) },
@@ -306,8 +336,12 @@ export const SCENES: Record<string, SceneDef> = {
   update: { data: base, screen: () => <UpdateNeededScreen kind="appOld" hostVersion="0.1.40" minVersion={featureSince('pair.native')} origin="http://shot.local" onTryAgain={() => undefined} /> },
 };
 
-function seed(id: string): void {
-  const sc = SCENES[id] ?? SCENES.inbox!;
+/** A scene by id, or null. Never another scene's definition. */
+export const sceneOf = (id: string): SceneDef | null => (Object.hasOwn(SCENES, id) ? SCENES[id]! : null);
+
+export function seed(id: string): void {
+  const sc = sceneOf(id);
+  if (!sc) return;
   const d = sc.data();
   const net = sc.net ?? 'online';
   pendingFor = sc.pending ?? {};
@@ -337,15 +371,27 @@ function Shell({ children }: { children: React.ReactNode }) {
   return <ShellFrame>{children}</ShellFrame>;
 }
 
+/** Says "drawn" for one scene: after its own view has been laid out and two frames have gone out. */
+function Drawn({ k, children }: { k: string; children: React.ReactNode }) {
+  const [laid, setLaid] = useState(false);
+  useEffect(() => (laid ? afterFrames(() => report('ack', k)) : undefined), [laid, k]);
+  return <View style={{ flex: 1 }} onLayout={() => setLaid(true)}>{children}</View>;
+}
+
+function UnknownScene({ k, id }: { k: string; id: string }) {
+  useEffect(() => { report('fail', k, `unknown scene ${id}`); }, [k, id]);
+  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff' }}><Text testID="unknown-scene" style={{ color: '#000000' }}>{`Unknown scene: ${id}`}</Text></View>;
+}
+
 export function ShotApp() {
   const [scene, setScene] = useState<{ id: string; n: number } | null>(null);
-  const { name } = useTheme();
+  const { name, c } = useTheme();
   const cur = useRef('');
   useEffect(() => {
     let live = true;
     const tick = async () => {
       try {
-        const r = await fetch(`${SCENE_URL}/scene`);
+        const r = await fetch(`${sceneUrl()}/scene`);
         const j = (await r.json()) as { id: string; n: number };
         const key = `${j.id}:${j.n}`;
         if (live && key !== cur.current) { cur.current = key; seed(j.id); setScene(j); }
@@ -357,16 +403,16 @@ export function ShotApp() {
     void tick();
     return () => { live = false; clearInterval(t); };
   }, []);
-  useEffect(() => {
-    if (!scene) return;
-    const t = setTimeout(() => { void fetch(`${SCENE_URL}/ack?id=${encodeURIComponent(`${scene.id}:${scene.n}`)}`).catch(() => undefined); }, SETTLE_MS);
-    return () => clearTimeout(t);
-  }, [scene]);
-  const sc = scene ? SCENES[scene.id] ?? SCENES.inbox! : null;
+  const key = scene ? `${scene.id}:${scene.n}` : '';
+  const sc = scene ? sceneOf(scene.id) : null;
   return (
     <SafeAreaProvider>
       <StatusBar style={name === 'dark' ? 'light' : 'dark'} />
-      {sc && scene ? <View key={`${scene.id}:${scene.n}`} style={{ flex: 1 }}>{sc.screen(scene.id)}</View> : null}
+      {/* The root paints the theme's page colour, so a scene that is still mounting is never a black frame. */}
+      <View style={{ flex: 1, backgroundColor: c.background }}>
+        {scene && !sc ? <UnknownScene key={key} k={key} id={scene.id} /> : null}
+        {sc && scene ? <Drawn key={key} k={key}>{sc.screen(scene.id)}</Drawn> : null}
+      </View>
     </SafeAreaProvider>
   );
 }

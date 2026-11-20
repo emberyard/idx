@@ -1,7 +1,7 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, HTMLAttributes, MouseEvent, ReactNode, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { Loader } from './Loader';
-import { Truncate } from './Truncate';
+import { Truncate, withoutCutMark } from './Truncate';
 
 /**
  * ticket 1164 (wave 3 kit): the one row. Heights are the polish rule R2: `sm` 28 for a list, `md` 32 for navigation and settings, `lg` 40 when there is a second line.
@@ -60,7 +60,7 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
     <>
       {loading ? <span aria-hidden data-row-leading className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status" /></span> : leading ? <span data-row-leading className="inline-grid size-icon shrink-0 place-items-center text-muted-foreground [&_svg:not([class*=size-])]:size-icon">{leading}</span> : null}
       <span className="flex min-w-0 flex-1 flex-col">
-        <Truncate text={title} full={titleFull} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} />
+        <Truncate text={titleFull && titleFull !== title ? withoutCutMark(title) : title} full={titleFull} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} />
         {description ? <Truncate text={description} className="type-meta text-muted-foreground" data-row-description="" /> : null}
         {note}
       </span>
