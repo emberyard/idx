@@ -115,17 +115,20 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const rep = useBrowserReports(projectId, state.tabs, active, api);
   // ticket 1247: a browser is a browser. Opening the Browser or Reports tab brings a page of its kind to the front; a page of the other kind
   // coming to the front while the tab is open (a report opened from the chat, a link in a report to a website) moves to the other tab.
-  const seen = useRef<{ kind: BrowserMode; key: string } | null>(null);
+  // A tab that merely came to the front because the one before it closed does not move the panel; this tab shows its own empty state.
+  const seen = useRef<{ kind: BrowserMode; key: string; ids: ReadonlySet<string> } | null>(null);
   useEffect(() => {
     if (onlyTab || !known) return;
     const key = active ? `${active.id}|${active.error?.url ?? active.url}` : '';
-    const first = seen.current?.kind !== kind;
-    const moved = !first && seen.current?.key !== key;
-    seen.current = { kind, key };
+    const prev = seen.current;
+    const first = prev?.kind !== kind;
+    const closed = !!prev && [...prev.ids].some((id) => !state.tabs.some((t) => t.id === id));
+    const fresh = !!active && !first && prev?.key !== key && !closed;
+    seen.current = { kind, key, ids: new Set(state.tabs.map((t) => t.id)) };
     if (!active || rep.mode === kind) return;
     if (first) rep.switchTo(kind);
-    else if (moved) actions.openPanel(rep.mode === 'reports' ? 'reports' : 'browser');
-  }, [kind, known, active, rep, onlyTab, actions]);
+    else if (fresh) actions.openPanel(rep.mode === 'reports' ? 'reports' : 'browser');
+  }, [kind, known, active, rep, onlyTab, actions, state.tabs]);
   const otherKind = !onlyTab && !!active && rep.mode !== kind;
   const store = useIdxStore();
   const projectPath = useIdx((s) => s.projects[projectId]?.path ?? null);

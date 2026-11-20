@@ -59,6 +59,13 @@ describe('Reports tab and Browser tab (ticket 658, ticket 1247: a browser is a b
     expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'reports' });
   });
 
+  it('closing the last report leaves the Reports tab on its list; a site that only came to the front does not move the panel', async () => {
+    const { store } = await mount([site, { ...swap, active: true }]);
+    act(() => push(state([{ ...site, active: true }])));
+    expect(store.getState().rightPanel.tab).toBe('reports');
+    expect(await screen.findByTestId('reports-body')).toBeInTheDocument();
+  });
+
   it('opening the Reports tab on a site brings the open report to the front, not a new tab', async () => {
     await mount([{ ...site, active: true }, swap]);
     expect(pm().browser.selectTab).toHaveBeenCalledWith('p1', 'r1');
