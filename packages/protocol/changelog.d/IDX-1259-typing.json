@@ -1,0 +1,7 @@
+{
+  "headline": "Typing and streaming answers do less work.",
+  "behind": [
+    "The model, mode, agent and usage parts under the message box no longer redraw on each keystroke: about half as many parts redraw per key (62 to 33, measured).",
+    "The open chat's row in the sidebar no longer redraws on every streamed word; it redraws only when its title text changes."
+  ]
+}
