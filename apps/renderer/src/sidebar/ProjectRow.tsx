@@ -78,7 +78,7 @@ export const PROJECT_CHATS_NESTED = `${PROJECT_CHATS} relative`;
  * ticket 1259: the project line reads as a group header, not as another row: caption size (12), medium weight, tertiary ink; hover brings it to the
  * sidebar ink. The chats under it start their titles on the header's text column (the tree indent equals the header's icon column), so no guide line is needed.
  */
-export const PROJECT_HEADER = '[&_[data-row-title]]:type-caption [&_[data-row-title]]:text-sidebar-subtle-foreground hover:[&_[data-row-title]]:text-sidebar-foreground mt-2';
+export const PROJECT_HEADER = '[&_[data-row-title]]:type-caption [&_[data-row-title]]:text-sidebar-subtle-foreground hover:[&_[data-row-title]]:text-sidebar-foreground';
 
 /**
  * ticket 66: one project in the sidebar. The row opens the project (its newest chat); the chevron expands it in place to
@@ -144,7 +144,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   }
   const newChat = { label: SIDEBAR_NAV.copy.newChatNamed(projectLabel(project)), run: () => void actions.newChatInProject(project.id) };
   return (
-    <li className={cn('flex flex-col', expanded && 'mb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
+    <li className={cn('mt-1 flex flex-col', expanded && 'mb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className="group/proj relative">
         <Row
           variant="list" size="sm" selected={active && !activeSession} accent onClick={open} trailingOnHover={false}
