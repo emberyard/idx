@@ -1,6 +1,6 @@
 import { ACCOUNTS } from '#config';
 import { Bell, Plus, Settings } from 'lucide-react';
-import { useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import {
   Badge, Button, Card, Check, Chip, DateRange, Dialog, DropdownMenu, EmptyState, Field, FoldHeader, IconButton, InlineCode,
@@ -41,7 +41,7 @@ function Fields({ mode }: { mode: Mode }) {
       <Input aria-label="Name" defaultValue="api-server" disabled={off} aria-invalid={bad || undefined} autoFocus={mode === 'focus'} className="w-56" />
       <SearchField label="Search" value={q} onValueChange={setQ} disabled={off} className="w-56" />
       <Textarea aria-label="Note" defaultValue="A short note." disabled={off} aria-invalid={bad || undefined} className="w-56" />
-      <Select label="Branch" value="main" onValueChange={() => {}} options={opts} emptyText="None" disabled={off} invalid={bad} />
+      <Select label="Branch" value="main" onValueChange={() => {}} options={opts} emptyText="None" disabled={off} invalid={bad} className="w-56" />
       <Field label="Name" {...(bad ? { error: 'Use a single word.' } : {})}>
         {(c) => <Input {...c} defaultValue={bad ? 'api server' : 'api-server'} disabled={off} className="w-56" />}
       </Field>
@@ -138,10 +138,24 @@ function Nav({ mode }: { mode: Mode }) {
   );
 }
 function ToastDemo() {
+  useEffect(() => {
+    toast({ title: 'Saved', description: 'The draft is on this Mac.', durationMs: 120_000 });
+  }, []);
   return (
     <Hold mode="default">
+      {/* The product stack clears the top bar. This frame is that bar, so the picture shows the real corner, with no position override. */}
+      <div aria-hidden className="h-topbar w-full border-b border-border" />
       <Button variant="secondary" onClick={() => toast({ title: 'Saved' })}><Bell aria-hidden />Show notice</Button>
       <ToastViewport />
+    </Hold>
+  );
+}
+function SentenceOnly() {
+  return (
+    <Hold mode="error">
+      <Field label="Name" error="Use a single word.">
+        {(c) => <Input {...c} defaultValue="api server" className="w-56" />}
+      </Field>
     </Hold>
   );
 }
@@ -162,6 +176,7 @@ export const FieldHover: Story = part(() => <Fields mode="hover" />);
 export const FieldFocus: Story = part(() => <Fields mode="focus" />);
 export const FieldDisabled: Story = part(() => <Fields mode="disabled" />);
 export const FieldError: Story = part(() => <Fields mode="error" />);
+export const FieldSentence: Story = part(() => <SentenceOnly />);
 
 export const ChoiceDefault: Story = part(() => <Choices mode="default" />);
 export const ChoiceHover: Story = part(() => <Choices mode="hover" />);

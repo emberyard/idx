@@ -90,6 +90,7 @@ describe('forced-colors and prefers-contrast', () => {
     for (const v of ['border', 'input', 'sidebar-border', 'well-border']) expect(b).toContain(`--idx-${v}: var(--idx-field-border)`);
     expect(b).toContain('--idx-muted-foreground: var(--idx-foreground)');
     expect(b).toContain('--idx-sidebar-muted-foreground: var(--idx-sidebar-foreground)');
+    expect(b).toContain('--idx-composer-placeholder: var(--idx-foreground)');
   });
   it('every status glyph keeps its own shape, a check or a cross (a shape per meaning, not a hue)', () => {
     const shapes: Record<string, string | null> = {};
