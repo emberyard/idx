@@ -11355,7 +11355,11 @@ export const USAGE_ACTIVITY = {
         noLimitOne: (name: string) => `${name} does not report plan limits.`,
         cliMark: (cli: string) => cli,
       },
+      /** ticket 1259: the headline tiles at the top of Activity, for the chosen range. Only figures the ledger has. */
+      stats: { label: 'This period', cost: 'Cost', chats: 'Chats', replies: 'Replies', agentTime: 'Agents working', notReported: 'Not reported' },
       cost: {
+        /** ticket 1259: the Daily chart with replies on fewer than two days says so instead of drawing empty bars. */
+        dailySparse: (days: number) => (days === 0 ? 'No replies on any day in this range.' : 'Replies on one day only in this range. The chart shows once two days have replies.'),
         title: 'Cost', byCli: 'By agent', daily: 'Daily', dailyTurns: 'Replies per day', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
         total: 'Total', turns: (n: number, chats: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'reply' : 'replies'} · ${chats.toLocaleString('en-US')} ${chats === 1 ? 'chat' : 'chats'}`,
         vs: (pct: number) => `${pct > 0 ? '+' : pct < 0 ? '-' : ''}${Math.abs(pct)}% vs the period before`, noPrev: 'Nothing recorded in the period before',

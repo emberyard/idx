@@ -295,7 +295,7 @@ describe('an agent with no plan window', () => {
 });
 
 describe('IDX-1183: Activity when no cost is reported', () => {
-  const noCost = () => host({ 'usage.activity': (q) => result({ rows: [row('claude', 'claude', { costCliUsd: null, chats: 4 })], rowCount: 1, totals: totals({ costCliUsd: null, turns: 4, chats: 4 }), previous: null, days: [{ day: new Date(NOW).toISOString().slice(0, 10), cli: 'claude', out: 10, turns: 4, costCliUsd: null }], ...(q.groupBy === 'chat' ? { rows: chatRows(), rowCount: 3 } : {}) }) });
+  const noCost = () => host({ 'usage.activity': (q) => result({ rows: [row('claude', 'claude', { costCliUsd: null, chats: 4 })], rowCount: 1, totals: totals({ costCliUsd: null, turns: 4, chats: 4 }), previous: null, days: [{ day: new Date(NOW).toISOString().slice(0, 10), cli: 'claude', out: 10, turns: 4, costCliUsd: null }, { day: new Date(NOW - 86_400_000).toISOString().slice(0, 10), cli: 'claude', out: 5, turns: 2, costCliUsd: null }], ...(q.groupBy === 'chat' ? { rows: chatRows(), rowCount: 3 } : {}) }) });
   it('the Daily chart draws replies per day (the host\'s count) and says so, instead of an empty chart of dashes', async () => {
     renderWithIdx(<ActivityPage />, { client: noCost(), state });
     const daily = await screen.findByTestId('activity-daily');
@@ -304,6 +304,13 @@ describe('IDX-1183: Activity when no cost is reported', () => {
     const fill = today?.querySelector<HTMLElement>('div > div');
     expect(fill?.style.height).toBe('100%');
     expect(within(daily).queryByText('—')).toBeNull();
+  });
+  it('ticket 1259: replies on one day only is a line saying so, not a chart of empty bars', async () => {
+    const oneDay = () => host({ 'usage.activity': () => result({ rows: [row('claude', 'claude', { chats: 1 })], rowCount: 1, totals: totals({ turns: 3, chats: 1 }), previous: null, days: [{ day: new Date(NOW).toISOString().slice(0, 10), cli: 'claude', out: 10, turns: 3, costCliUsd: 1 }] }) });
+    renderWithIdx(<ActivityPage />, { client: oneDay(), state });
+    expect(await screen.findByTestId('activity-daily-sparse')).toHaveTextContent('one day only');
+    expect(screen.queryByTestId('activity-daily')).toBeNull();
+    expect(await screen.findByTestId('activity-stat-replies')).toHaveTextContent('3');
   });
   it('a table cell with no cost is a quiet dash that still says "Not reported" to a screen reader and on hover', async () => {
     renderWithIdx(<ActivityPage />, { client: noCost(), state });
