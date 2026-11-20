@@ -1,4 +1,4 @@
-import { DANGER_DIALOGS, LABS, SETTING_HOMES, SETTINGS_NAV, SMART_TITLES, USAGE_STRIP } from '#config';
+import { LABS, LAYOUT, SETTING_HOMES, SETTINGS_NAV, SMART_TITLES, USAGE_STRIP } from '#config';
 import { folderShown } from '@idx/protocol/config';
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -7,13 +7,13 @@ import { SettingsShell } from './settings/SettingsView';
 import type { LabRow } from '@idx/protocol/schemas';
 import { labLine } from './settings/LabsSettings';
 
-describe('IDX-1225 settings, projects, usage copy', () => {
+describe('settings, projects, usage copy', () => {
   it('settings fills the window and the page can fade', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
     const pane = document.querySelector('[data-settings-dialog]') as HTMLElement;
     expect(pane).toHaveAttribute('data-settings-pane', 'full');
-    expect(pane.className).toContain('h-full');
+    expect(pane.className).toContain('flex-1');
     expect(pane.className).toContain('w-full');
     expect(pane.className).not.toContain('h-settings-dialog-h');
     expect(document.querySelector('[data-settings-scrim]')?.className).not.toContain('dialog-backdrop');
@@ -28,13 +28,22 @@ describe('IDX-1225 settings, projects, usage copy', () => {
     const home = SETTING_HOMES.newChatCli;
     expect(home && home.kind === 'setting' ? home.help : '').toMatch(/Which assistant/);
     expect(SETTINGS_NAV.entries.find((e) => e.id === 'profiles')?.label).toBe('Accounts');
-    expect(SMART_TITLES.copy.gemini).toBe('Fast online model');
+    expect(SMART_TITLES.copy.gemini).toBe('Fast online model (Google)');
     expect(LABS.copy.keepsData).toBe('Turning it off keeps what it made.');
-    expect(folderShown('/private/tmp/idx-lab/repo')).toBe('…/idx-lab/repo');
+    expect(folderShown('/private/tmp/idx-lab/repo')).toBe('/tmp/idx-lab/repo');
     expect(folderShown('/Users/ada/code/repo')).toBe('~/code/repo');
-    expect(DANGER_DIALOGS.archiveDelete.removeLost('/private/tmp/idx-lab/repo')).not.toContain('/private/tmp');
-    expect(DANGER_DIALOGS.archiveDelete.removeLost('/private/tmp/idx-lab/repo')).toContain('Folder: …/idx-lab/repo');
     expect(labLine({ id: 'x', what: 'A feature you can try.' } as LabRow)).toBe('A feature you can try.');
     expect(USAGE_STRIP.copy.usedOf(88, 'Weekly')).toBe('88% of the weekly limit used');
+  });
+
+  it('the pane starts below a drag strip and its column stays one readable width', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 2560 });
+    renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
+    const strip = document.querySelector('[data-settings-titlebar]') as HTMLElement;
+    expect(strip.className).toContain('app-drag');
+    expect(strip.nextElementSibling).toBe(document.querySelector('[data-settings-dialog]'));
+    const column = screen.getByTestId('settings-column');
+    expect(column.style.maxWidth).toBe(`${LAYOUT.settingsColumnWidth}px`);
+    expect(column.className).toContain('mx-auto');
   });
 });

@@ -535,6 +535,7 @@ describe('the Board is the Inbox (IDX-1163)', () => {
       expect(q.className).not.toMatch(/attn|amber|danger|error/);
       expect(within(row('q1')).queryByTestId('row-elapsed')).toBeNull();
       expect(row('q1')).toHaveAttribute('data-stalled', 'true');
+      expect(within(row('q1')).getByTestId('row-stop')).toBeVisible();
       expect(within(row('q2')).queryByTestId('row-quiet')).toBeNull();
     } finally { clearSignal('q1'); clearSignal('q2'); }
   });

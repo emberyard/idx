@@ -2792,7 +2792,7 @@ export const MODELS = {
   autoLabel: 'Default model',
   /** One line under Auto, per agent. `now` is the model the alias resolves to today, when known. */
   autoHint: {
-    claude: (now: string | null) => (now ? `Claude Code picks (now ${now})` : 'Claude Code picks the model'),
+    claude: (now: string | null) => (now ? `Claude Code chooses (now ${now})` : 'Claude Code chooses the model'),
     gemini: () => 'Gemini CLI picks Pro or Flash per message',
     grok: () => 'Grok uses its own default model',
     // IDX-459: Cursor has no auto model IDX trusts (its router may choose a per-token model), so the row means "an included one".
@@ -3510,7 +3510,7 @@ export const RENDERER = {
 /** IDX-456: the Projects page and the New chat page. The page is "Projects"; "Home" no longer exists. */
 export const PROJECTS_PAGE = {
   title: 'Projects',
-  tabs: { projects: GLOSSARY.projects, past: 'Past chats', archived: 'Archived', noProject: 'Chats with no project' },
+  tabs: { projects: 'Active', past: 'Past chats', archived: 'Archived', noProject: 'Chats with no project' },
   /** IDX-1165: the sort control, the table columns that are new, and the Add project dialog. */
   sorts: [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }, { id: 'status', label: 'Needs you' }] as const,
   tablist: 'Projects page',
@@ -3945,7 +3945,7 @@ export const SMART_TITLES = {
     settingsHelp: 'A short title, a short description and a few topic tags for a chat you are working in. Idle chats are left alone. A name you typed stays.',
     off: 'Off',
     local: 'Local model',
-    gemini: 'Fast online model',
+    gemini: 'Fast online model (Google)',
     caps: (daily: number) => `At most one update a minute per chat, and ${daily} a day.`,
     costNote: (usdIn: number, usdOut: number, inn: number, out: number) =>
       `A model on this Mac is free when it is already installed. Nothing is downloaded. The fast online model is about $${usdIn} per million tokens in and $${usdOut} out (Google list, November 2026). One update sends about ${inn} tokens and asks for about ${out} back, well under a cent. Off until you choose.`,
@@ -11351,13 +11351,9 @@ export const DIALOG_SEVERITY = {
 } as const satisfies { default: string; levels: Record<string, { token: string | null; icon: string | null; shape: 'rounded' | 'square' }> };
 export type DialogSeverity = keyof typeof DIALOG_SEVERITY.levels;
 
-/** A folder path for a sentence: home becomes ~, /private is dropped, and only the last two folders stay. */
+/** A folder path for a sentence: home becomes ~ and /private is dropped. The whole path stays, so the person sees exactly which folder. */
 export function folderShown(path: string): string {
-  const tidy = path.replace(/^\/private(?=\/)/, '').replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~');
-  const parts = tidy.split('/').filter(Boolean);
-  if (parts.length <= 2) return tidy.startsWith('~') ? tidy : path.startsWith('/') && !tidy.startsWith('/') ? `/${parts.join('/')}` : tidy || path;
-  const tail = parts.slice(-2).join('/');
-  return tidy.startsWith('~') ? `~/${tail}` : `…/${tail}`;
+  return path.replace(/^\/private(?=\/)/, '').replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~') || path;
 }
 
 /**
@@ -11387,9 +11383,10 @@ export const DANGER_DIALOGS = {
     removeTitle: (name: string) => `Remove “${name}”?`,
     // IDX-655: chats are never deleted. The project goes; its chats stay in the Archive, and restoring one brings the project back.
     deleteLost: (path: string) => `The sandbox's folder (${path}) is deleted; that can't be undone. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
-    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}. The folder is not touched. Its chats are kept in the Archive; restoring one brings the project back. Folder: ${folderShown(path)}`,
+    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}. The folder is not touched. Its chats are kept in the Archive; restoring one brings the project back.`,
     deleteConfirm: 'Delete',
     removeConfirm: 'Remove',
+    folderLabel: 'Folder',
   },
 } as const;
 
@@ -13108,6 +13105,8 @@ export const USAGE_STRIP = {
     noPace: 'Window length not known, so no even-pace mark',
     used: (pct: number) => `${pct}% used`,
     /** Footer line: the number is how much of a named limit is used, never a bare percent. */
+    limitWord: 'limit',
+    planWord: 'plan',
     usedOf: (pct: number, window: string) => `${pct}% of the ${window.toLowerCase()} limit used`,
     resets: 'Resets',
     asOf: (time: string) => `As last reported at ${time}`,

@@ -1,4 +1,4 @@
-import { ACCOUNTS } from '#config';
+import { ACCOUNTS, MODELS } from '#config';
 import { Bell, Plus, Settings } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -7,7 +7,7 @@ import {
   Input, Kbd, Listbox, Loader, Meter, Notice, Popover, Radio, RadioGroup, Row, SearchField, Segmented, Select, Skeleton,
   StatusGlyph, Switch, Table, Tabs, Td, Textarea, TextLink, Th, Tooltip, Tr, useFold,
 } from '../src/ui';
-import { ToastViewport, toast } from '../src/ui/Toast';
+import { ToastViewport, toast, useToasts } from '../src/ui/Toast';
 
 /**
  * One story per kit part. Hover and focus are real pointer and keyboard states: the node is marked
@@ -139,7 +139,10 @@ function Nav({ mode }: { mode: Mode }) {
 }
 function ToastDemo() {
   useEffect(() => {
-    toast({ title: 'Saved', description: 'The draft is on this Mac.', durationMs: 120_000 });
+    const have = useToasts.getState().items;
+    if (!have.some((t) => t.title === 'Saved')) toast({ title: 'Saved', description: 'The draft is on this Mac.', tone: 'neutral', durationMs: 120_000 });
+    if (!have.some((t) => t.title === 'Needs you')) toast({ title: 'Needs you', tone: 'attn', durationMs: 120_000 });
+    if (!have.some((t) => t.title === 'Could not save')) toast({ title: 'Could not save', description: 'The file is in use.', tone: 'error', durationMs: 120_000 });
   }, []);
   return (
     <Hold mode="default">
@@ -201,3 +204,23 @@ export const LayerDisabled: Story = part(() => <Layers mode="disabled" />);
 
 export const NavDefault: Story = part(() => <Nav mode="default" />);
 export const ToastDefault: Story = part(() => <ToastDemo />);
+
+/** Long Gemini ids stay inside the 320 px model menu. */
+function LongModelMenu() {
+  const id = 'gemini-2.5-pro-preview-06-05-thinking-exp-01-21';
+  return (
+    <div className="w-96 bg-background p-4 text-foreground">
+      <DropdownMenu label="Model" shape="model" open entries={[
+        { kind: 'item', id: 'auto', label: MODELS.autoLabel, description: MODELS.autoHint.claude('Claude Opus'), checked: true, onSelect: () => {} },
+        { kind: 'item', id: 'long', label: 'Gemini 2.5 Pro', code: id, onSelect: () => {} },
+      ]} trigger={(p) => <Button {...p}>Model</Button>} />
+    </div>
+  );
+}
+export const ModelMenuLong: Story = part(() => <LongModelMenu />);
+/** The picture script focuses the button, so the tooltip is open in the shot. */
+export const TooltipOpen: Story = part(() => (
+  <div data-force="focus-visible" className="bg-background p-16 pt-8">
+    <Tooltip label="Settings" side="bottom"><IconButton label="Settings"><Settings aria-hidden /></IconButton></Tooltip>
+  </div>
+));
