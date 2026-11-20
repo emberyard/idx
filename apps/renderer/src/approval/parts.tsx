@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import type { Permission, PermissionDecision } from '../host/rpc';
 import { isEditableTarget } from '../lib/dom';
-import { Button, FoldToggle, Kbd, Textarea } from '../ui';
+import { Button, Fold, Kbd, Textarea } from '../ui';
 import { agentOfSession } from '../ui/CliMark';
 import { useIdx } from '../store/context';
 import { useStoppedChat } from '../chat/stoppedAsk';
@@ -89,21 +89,17 @@ export function StoppedNote({ sessionId }: { sessionId: string }) {
   const { stopped, resuming } = useStoppedChat(sessionId);
   if (!stopped) return null;
   return (
-    <p role="status" data-stopped-note className="mt-2 text-xs text-muted-foreground">
-      <span className="font-medium text-foreground">{resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.title}</span>
-      <span> · {STOPPED_ASK.copy.noteShort}</span>
-      {resuming ? null : <ResumeFold />}
-    </p>
-  );
-}
-
-function ResumeFold() {
-  const [open, setOpen] = useState(false);
-  return (
-    <span className="mt-1 block">
-      <FoldToggle open={open} onToggle={() => setOpen((v) => !v)} className="text-xs">What resume does</FoldToggle>
-      {open ? <span className="mt-1 block">{STOPPED_ASK.copy.note}</span> : null}
-    </span>
+    <div className="mt-2" data-stopped-note>
+      <p role="status" className="text-xs text-muted-foreground">
+        <span className="font-medium text-foreground">{resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.title}</span>
+        {resuming ? null : <span> · {STOPPED_ASK.copy.noteShort}</span>}
+      </p>
+      {resuming ? null : (
+        <Fold label={STOPPED_ASK.copy.resumeHelp} className="mt-1">
+          <p className="pb-1 text-xs text-muted-foreground">{STOPPED_ASK.copy.note}</p>
+        </Fold>
+      )}
+    </div>
   );
 }
 

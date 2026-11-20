@@ -4,7 +4,7 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* ticket 1191: the conversation width. Prose, tables, code and the message box all read this (the value, 680 CSS pixels, is size.chat-measure in packages/tokens). */
+/* ticket 1191: the conversation width. Prose, tables, code and the message box all read this (the value below 1280 px, 680 CSS pixels, is size.chat-measure in packages/tokens; `useReadingFrame` widens it with the window). */
 :root { --chat-measure: var(--idx-size-chat-measure); }
 
 @theme {
@@ -309,10 +309,10 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
     opacity: var(--idx-effect-grain-opacity);
   }
 }
-/* ticket 732: "not measured" in the time view: thin stripes in the border colour, so a hole never reads as time spent. */
+/* ticket 732: "not measured" in the time view: thin stripes in the field-border colour (3:1 on the chart well and the card, a test holds it), so a hole never reads as time spent. */
 @utility hatch-unmeasured {
   --hatch: calc(var(--idx-size-hairline) * 2);
-  background-image: repeating-linear-gradient(135deg, var(--idx-border) 0 var(--hatch), transparent var(--hatch) calc(var(--hatch) * 3));
+  background-image: repeating-linear-gradient(135deg, var(--idx-field-border) 0 var(--hatch), transparent var(--hatch) calc(var(--hatch) * 3));
 }
 /* A sideways scroller with no visible scrollbar (trackpad / wheel / keyboard still scroll it). */
 @utility scrollbar-none {
@@ -590,13 +590,20 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
      inside its own box. Room = column width minus the prose's left offset minus a margin; pure CSS, no measuring. */
   /* ticket 801: a wide table or code block scrolls inside this box. width max-content (and a cap wider than the prose) made the prose's
      scroll width the table's, so the answer pushed the column at 1440. The box is the prose's width; the table scrolls inside it. */
+  /* Design v3 / owner issue 11: a code block or table starts at the prose's left edge, is at least the column wide, and grows to the right only as far as
+     its content needs, up to the breakout edge: half the way from the column to `chat-wide-block` (1100) on each side, or the chat column less its
+     gutters. Past that it scrolls inside its own box. `cqw` is the chat column (`@container` in ChatView), which already excludes a docked right panel. */
   & > [data-wide-block] {
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
+    --wide-w: max(100%, min(var(--idx-size-chat-wide-block), 100cqw - 2 * var(--idx-size-gutter)));
+    width: fit-content;
+    min-width: 100%;
+    max-width: calc(100% + (var(--wide-w) - 100%) / 2);
   }
+  /* A table is only as wide as its content (it may be narrower than the column). */
+  & > [data-table] { width: fit-content; }
+  & > [data-table][data-wide-block] { min-width: 0; }
   /* ticket 926: sentences stop at a readable line; code, tables and cards keep the whole reading column. */
-  & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: max(var(--idx-size-prose-measure), var(--chat-measure)); }
+  & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: min(var(--idx-size-prose-measure), var(--chat-measure)); }
   /* ticket 1173: answers read at `read` (15/24) at every width, the size of the message box. Headings step down h1 20 > h2 17 > h3 15 (semibold) > h4 15 (medium),
      all below the 22 page title, so a heading is a heading and not body text with a heavier weight. Sizes come from the `md-*` type roles in packages/tokens. */
   & h1 { font-size: var(--idx-text-md-h1); line-height: var(--idx-leading-md-h1); font-weight: 600; }
@@ -626,7 +633,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & blockquote { margin: 0; border-left: calc(var(--idx-size-focus-ring) * 1.5) solid var(--idx-field-border); padding-left: 0.9em; color: var(--idx-muted-foreground); }
   & blockquote p { margin: 0; }
   /* ticket 222 / ticket 801: a wide table scrolls; the first column stays put; rows alternate so cells stay readable. */
-  & table { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: var(--idx-text-ui); line-height: var(--idx-leading-ui); font-variant-numeric: tabular-nums; }
+  & table { border-collapse: separate; border-spacing: 0; width: auto; min-width: 0; font-size: var(--idx-text-ui); line-height: var(--idx-leading-ui); font-variant-numeric: tabular-nums; }
   /* ticket 1177 T2: one outer hairline and radius lg on the wrapper, horizontal rules only, no vertical lines, no zebra, transparent cells, 8 12 padding. */
   & th, & td { border: 0; border-bottom: var(--idx-size-hairline) solid var(--idx-border); padding: calc(var(--idx-size-spacing) * 2) calc(var(--idx-size-spacing) * 3); overflow-wrap: normal; word-break: normal; vertical-align: top; text-align: start; background: transparent; }
   & th { font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); font-weight: 500; color: var(--idx-muted-foreground); white-space: nowrap; }
