@@ -27,15 +27,13 @@ export const useInstalledEditors = create<InstalledEditors>((set, get) => ({
 }));
 
 /**
- * The saved choice when it is still usable; else config's default editor (D4: Cursor) when installed, else the first
- * installed editor in the "Open in" order, else any installed one, else the macOS default app.
+ * ticket 1247 (owner issue 2): an editor is used only when the person chose one. The saved choice while it is installed (or not yet known);
+ * otherwise, and when nothing was chosen, the system default app for the file. The app never picks Cursor (or any editor) by itself.
  */
 export function resolveEditor(pref: EditorChoice | null, installed: readonly EditorId[] | null): EditorChoice {
-  if (pref === 'default') return 'default';
-  if (pref !== null && (installed === null || installed.includes(pref))) return pref;
-  if (installed === null) return 'default'; // not known yet: never name an editor that may be missing
-  const ordered: EditorId[] = OPEN_IN.menuOrder.flatMap((t) => (t !== 'finder' && installed.includes(t) ? [t] : []));
-  return installed.includes(OPEN_IN.defaultEditor) ? OPEN_IN.defaultEditor : ordered[0] ?? installed[0] ?? 'default';
+  if (pref === null || pref === 'default') return 'default';
+  if (installed === null || installed.includes(pref)) return pref;
+  return 'default';
 }
 
 /**
@@ -66,14 +64,13 @@ export function useOpenInEntries(): (absPath: string) => MenuEntry[] {
   ];
 }
 
-/** The editor every plain "Open" / "Open in <editor>" uses (D4 default: Cursor), its label, and an opener. */
+/** The editor every plain "Open in editor" uses (the one the person chose, else the system default app), its label, and an opener. */
 export function useEditor(): { choice: EditorChoice; label: string; open(absPath: string): void } {
   const pref = usePrefs((p) => p.editor);
   const list = useInstalledEditors((s) => s.list);
   const load = useInstalledEditors((s) => s.load);
   useEffect(() => { load(); }, [load]);
   const choice = resolveEditor(pref, list);
-  // Until the shell answers (first frame), say "editor" rather than naming one that may not be installed.
-  const label = pref === null && list === null ? 'editor' : editorLabel(choice);
+  const label = editorLabel(choice);
   return { choice, label, open: (abs) => void preload().openInEditor(abs, choice) };
 }

@@ -60,6 +60,7 @@ export const COLOR_ROLES = [
   'backdrop',
   'project-1', 'project-2', 'project-3', 'project-4', 'project-5', 'project-6', 'project-7',
   'cli-claude', 'cli-gemini', 'cli-antigravity', 'cli-grok', 'cli-cursor', 'cli-kimi',
+  'chart-1', 'chart-2', 'chart-3', 'chart-4',
 ] as const;
 export type ColorRole = (typeof COLOR_ROLES)[number];
 
@@ -124,6 +125,12 @@ const projectAccents = (l: number, c: number) => Object.fromEntries(PROJECT_ACCE
  * right in it, so Claude gets a rose instead), 3:1 on the window and the sidebar, and each CLI its own hue.
  */
 export const CLI_MARK_HUES = { claude: 336, gemini: 250, antigravity: 196, grok: 216, cursor: 150, kimi: 115 } as const;
+/**
+ * Chart series: four hues that belong to data, so a project-colour dot in the sidebar never means a series here. Same rules as the project
+ * accents: clear of the red and amber band, no purple, 3:1 on the window, each hue at least 20 degrees from the next.
+ */
+export const CHART_HUES = [250, 160, 336, 205] as const;
+const chartSeries = (l: number, c: number) => Object.fromEntries(CHART_HUES.map((h, i) => [`chart-${i + 1}`, oklch(l, c, h)])) as Record<`chart-${1 | 2 | 3 | 4}`, string>;
 const cliAccents = (l: number, c: number) => Object.fromEntries(Object.entries(CLI_MARK_HUES).map(([k, h]) => [`cli-${k}`, oklch(l, c, h)])) as Record<`cli-${keyof typeof CLI_MARK_HUES}`, string>;
 
 /**
@@ -228,6 +235,7 @@ const light: Table = {
   backdrop: n(0.3, 0.02, 0.16),
   ...projectAccents(0.55, 0.13),
   ...cliAccents(0.55, 0.13),
+  ...chartSeries(0.55, 0.13),
 };
 const dark: Table = {
   /* Dark is the primary theme. IDX-1259 foundations v2 (DESIGN-V3): a calm near-neutral charcoal (hue 85 at chroma .003-.004, not the old
@@ -266,6 +274,7 @@ const dark: Table = {
   backdrop: n(0.13, 0.005, 0.55),
   ...projectAccents(0.78, 0.15),
   ...cliAccents(0.78, 0.15),
+  ...chartSeries(0.78, 0.15),
 };
 
 export const colors: Record<ThemeName, Record<ColorRole, string>> = {

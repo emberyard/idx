@@ -28,36 +28,43 @@ function read<T>(prefix: string, key: string): T | null {
   }
 }
 
-function writeNow<T>(prefix: string, key: string, v: T | null): void {
+function writeNow<T>(prefix: string, key: string, v: T | null): boolean {
   try {
     const s = storage();
-    if (!s) return;
+    if (!s) return false;
     if (v === null) s.removeItem(prefix + key);
     else s.setItem(prefix + key, JSON.stringify({ v, at: Date.now() } satisfies Entry<T>));
+    return true;
   } catch {
-    // Full or blocked storage: the draft still lives in memory for this run.
+    // Full or blocked storage: the caller keeps the value pending so this run can still read it.
+    return false;
   }
 }
 
 /** Debounced writes, one timer per entry; `flush` writes everything pending now (unmount, page hide). */
 function createWriter(prefix: string, delayMs: number) {
-  const pending = new Map<string, { v: unknown; t: ReturnType<typeof setTimeout> }>();
+  const pending = new Map<string, { v: unknown; t: ReturnType<typeof setTimeout> | null }>();
+  const keep = (key: string, v: unknown) => { pending.set(key, { v, t: null }); };
   const flushOne = (key: string) => {
     const p = pending.get(key);
     if (!p) return;
-    clearTimeout(p.t);
+    if (p.t) clearTimeout(p.t);
     pending.delete(key);
-    writeNow(prefix, key, p.v);
+    if (!writeNow(prefix, key, p.v)) keep(key, p.v);
   };
   return {
     write(key: string, v: unknown, now = false) {
       const prev = pending.get(key);
-      if (prev) clearTimeout(prev.t);
-      if (now) { pending.delete(key); writeNow(prefix, key, v); return; }
+      if (prev?.t) clearTimeout(prev.t);
+      if (now) {
+        pending.delete(key);
+        if (!writeNow(prefix, key, v)) keep(key, v);
+        return;
+      }
       pending.set(key, { v, t: setTimeout(() => flushOne(key), delayMs) });
     },
     flush() { for (const key of [...pending.keys()]) flushOne(key); },
-    discard() { for (const p of pending.values()) clearTimeout(p.t); pending.clear(); },
+    discard() { for (const p of pending.values()) if (p.t) clearTimeout(p.t); pending.clear(); },
     peek(key: string): { v: unknown } | undefined { const p = pending.get(key); return p ? { v: p.v } : undefined; },
   };
 }

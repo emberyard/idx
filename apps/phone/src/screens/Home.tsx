@@ -9,6 +9,7 @@ import { stageDraft } from '../share';
 import { usePhone } from '../store';
 import { MessageView, resultsOf } from '../parts/Message';
 import { MacCard, clock } from '../parts/MacCard';
+import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { filesLine } from '../parts/ResultCard';
 import { pressPendingAllowAll, riskFor, ToolActions } from '../parts/Approve';
 import { NeedsCard, byUrgency } from '../parts/NeedsCard';
@@ -158,13 +159,14 @@ export function Home({ openId }: { openId?: string | undefined } = {}) {
     if (!p || riskFor(p) !== 'low' || !swipeApprovable(p)) return [];
     return [{ requestId: p.id, sessionId: row.session.id, risk: 'low' as const, title: p.title ?? p.displayName ?? p.tool }];
   }), [needs, waiting]);
-  const allowAll = lowBatch.length > 0 && online ? (
-    <Button variant="quiet" data-testid={APPROVAL_TEST_IDS.allowAll} onClick={() => {
+  const allowAll = lowBatch.length > 0 ? (
+    <Button variant="secondary" disabled={!online} data-testid={APPROVAL_TEST_IDS.allowAll} onClick={() => {
+      if (!online) return;
       pressPendingAllowAll(lowRiskBatch(lowBatch).map((item) => {
         const title = lowBatch.find((row) => row.requestId === item.requestId)?.title;
         return title ? { ...item, title } : item;
       }));
-    }}>{`Allow all low risk (${lowBatch.length})`}</Button>
+    }}>{ALLOW_ALL_SAFE.copy.button(lowBatch.length)}</Button>
   ) : null;
   const nothingYet = loadedAt === null;
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
