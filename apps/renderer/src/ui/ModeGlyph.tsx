@@ -1,21 +1,5 @@
-import { MODE_BARS, modeTone, permissionModeInfo, type ModeTone } from '#config';
+import { MODE_BARS, permissionModeInfo } from '#config';
 import { cn } from '../lib/cn';
-
-/**
- * ticket 1171: the ONE place a permission mode gets its colour classes. Every surface that shows a mode (composer chip, mode menu row, chat
- * settings row, sidebar chat and project rows, header chip, Settings) reads them from here, so the same mode is the same colour
- * everywhere. Every mode is ink, including Bypass. Amber is never a mode: amber means Needs you. `modeTone` (config)
- * decides the colour; this file only turns the tone into classes.
- * A mode is never shown by colour alone: each place also draws the mode's own icon, its word, and the bars glyph below.
- */
-export const MODE_TONE_CLASS: Readonly<Record<ModeTone, { /** Text and icon colour only (a row, a line). */ text: string; /** A filled chip. */ chip: string; /** A menu row: text plus every icon inside it. */ row: string }>> = {
-  ink: { text: '', chip: '', row: '' },
-};
-
-/** The classes for a mode in one of the three shapes. */
-export function modeClass(mode: string, shape: 'text' | 'chip' | 'row'): string {
-  return MODE_TONE_CLASS[modeTone(mode)][shape];
-}
 
 /**
  * The 4-bar exposure glyph: a mode fills `step` of the bars (Plan only none, Ask first one, Accept edits two, Auto three, Bypass all four).

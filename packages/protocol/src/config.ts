@@ -232,7 +232,7 @@ export const BYPASS_ASK_PHRASE: Readonly<Record<SettableHeld, string>> = {
 };
 
 /** The sentence when the held list is empty, and the quiet link beside it. */
-export const BYPASS_ASKS_NONE = 'Bypass is on: this chat runs everything without asking, including publishing, spending, rewriting main and deleting outside the project.';
+export const BYPASS_ASKS_NONE = 'This chat runs every command without asking first, including publishing, spending, rewriting main and deleting outside the project.';
 export const BYPASS_ASKS_CHOOSE = 'Choose what to hold';
 
 const joinOr = (parts: readonly string[]): string => {
@@ -2606,15 +2606,9 @@ export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
 export const MODE_BARS = 4;
 
 /**
- * The one colour rule for a mode, read by every place that shows one (composer chip, menu row, chat settings,
- * sidebar rows, header chip, Settings, phone web, native). Every mode is ink, including Bypass. Amber is Needs you; red is a failed
- * chat, an error, or a destructive confirm. The icon and the word say which mode it is.
+ * There is no colour rule for a mode: every mode, including Bypass, is drawn in the ink of the place that shows it. Amber is Needs you;
+ * red is a failed chat, an error, or a destructive confirm. The icon, the word and the bars say which mode it is.
  */
-export type ModeTone = 'ink';
-export function modeTone(_id: string): ModeTone {
-  return 'ink';
-}
-
 /**
  * IDX-793: the mode menu shows Ask first, Accept edits, Plan only and Bypass.
  * Auto and Don't ask stay available under More modes (a CLI that can do them). A mode the CLI cannot do stays dimmed in the main list.

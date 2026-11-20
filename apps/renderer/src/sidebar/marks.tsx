@@ -31,7 +31,7 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
  */
 export function ModeBadge({ info }: { info: ModeBadgeInfo; /** Kept so older call sites compile; the word is the hover text, never a pill. */ compact?: boolean }) {
   const Icon = modeIcon(permissionModeInfo(info.mode).icon);
-  // Ticket 1183 (R3-24): one status-size glyph. The word is the tooltip. No tinted pill, no signal bars, no red shield.
+  // One status-size glyph. The word is the tooltip. No tinted pill, no signal bars, no red shield.
   return (
     <span data-mode-badge="mode" data-mode={info.mode} role="img" aria-label={info.hint} title={info.label} className="inline-flex shrink-0 text-sidebar-muted-foreground">
       <Icon aria-hidden className="size-icon-status" />
