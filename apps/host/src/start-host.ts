@@ -460,7 +460,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   // IDX-709: Off until the person switches it on (Settings > Diagnostics); results live in the data folder.
   const smokeStore = new SmokeStore(join(paths.root, REAL_SMOKE.fileName));
-  const smokeScheduler = new RealSmokeScheduler({ enabled: () => settings.get().dailyRealCliCheck === true, store: smokeStore, run: () => runRealSmoke({ log: (m) => log(`real-cli-check: ${m}`) }), now, log });
+  const smokeScheduler = new RealSmokeScheduler({ enabled: () => settings.get().dailyRealCliCheck === true, store: smokeStore, run: async () => {
+    // IDX-1272: the Ask-first probe on Grok through the app's own driver, when Grok is installed (it once ran rm with no card).
+    const grokPath = await grokCli.usablePath().catch(() => null);
+    const askProbes = grokPath ? [{ cli: `grok${REAL_SMOKE.askProbe.suffix}`, make: () => new GrokDriver('real-smoke-ask', { grokPath: () => grokPath, baseEnv: { ...process.env }, clientVersion: HOST_VERSION, extraEnv: () => ({ ...GROK_CLI.leanEnv }) }) }] : [];
+    return runRealSmoke({ log: (m) => log(`real-cli-check: ${m}`), askProbes });
+  }, now, log });
   if (!options.noSmokeScheduler) smokeScheduler.start();
   const safety = new SafetyPrefsService({ db, now, changed: (snap) => deps.broadcast('safety.changed', snap) });
   // IDX-708: Settings ▸ Labs. The test row exists only when a test asks for it (never in a shipped registry).

@@ -28,6 +28,8 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   'apps/host/src/router.ts': { n: 1, why: 'the RPC handler' },
   'packages/adapter-gemini/src/gemini-session.ts': { n: 1, why: 'driver delegating to its inner driver' },
   'apps/host/src/sessions/session-service.ts': { n: 4, why: 'the driver call (2, the answer itself); the app’s own reading tools: past chats (Settings switch) and, IDX-1271, the agent server’s read tools for chats the app handed it (one call, decision line names the rule); Bypass (the mode the person chose, held list waits)' },
+  // Checks that never ship
+  'apps/host/src/smoke/real-smoke.ts': { n: 1, why: 'real-agent check only: refuses every approval request in the Ask-first probe; never ships in the app’s answer path' },
   // Rules the person chose
   'apps/host/src/start-host.ts': { n: 2, why: '"If I don’t answer" timeout (default Never; decision line names it); Answer for me when away (questions and plans only, default off, its own note)' },
   'apps/host/src/cli-bridge/cli-bridge-service.ts': { n: 1, why: 'Act for me (another chat answers; off by default; decision line names it)' },

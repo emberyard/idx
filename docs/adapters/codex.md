@@ -4,6 +4,21 @@ Codex (OpenAI, `codex`) is driven over `codex app-server`: newline-delimited JSO
 
 Tested against: the generated schema of **rust-v0.167.1** (npm `@openai/codex` dist-tag `latest` = 0.167.1, read 11 Nov 2026). No `codex` binary exists on the machine this lane was built on, so nothing was run against a real Codex and no sign-in was made. The fake (`packages/adapter-codex/test/fake-app-server.ts`) replays the shapes of the schema and of the docs.
 
+**First real run (IDX-1269, 21 Nov 2026): codex-cli 0.171.0** (npm `@openai/codex` latest, GitHub `rust-v0.171.0`), signed in with ChatGPT, the app's own `CodexDriver` in a scratch git repo, Ask first, 12 tiny prompts:
+
+| Check | Result |
+|---|---|
+| Reply ("ok") | Pass; status goes `done` after `turn/completed`. |
+| Read a file | Pass, through a command (`Bash` step). |
+| Write a file | Pass: it came as `item/commandExecution/requestApproval` (a **command**, not a file change), the card was allowed, the file held the text. No write without a card. |
+| Stop mid-reply | Pass: `turn/interrupt`, `turn/completed` status `interrupted`, "Stopped by you". |
+| Resume / Fork | Pass: `thread/resume` same id; `thread/fork` new id; both answered "ok". |
+| Effort | `turn/start` carries it. At **Low** the model twice refused to write ("this workspace is read-only") instead of asking; Medium and High asked and wrote. The composer leaves Low out for Codex. |
+| Schema 0.171.0 vs 0.167.1 | Only additions the driver does not use (`modelProvider/*`, `account/securitySetup/read`, `thread/search/partial`, optional fields). |
+| Smoke (`codex exec --sandbox read-only --ephemeral`, the real-agent check's command) | Pass in 12 s. |
+
+Captures: `packages/adapter-codex/fixtures/real-0.171.0/` (ids and home folder replaced). Still open: (1) `codex.verify` counts only Edit/Write approvals, but this Codex writes through commands, so a live check as described below records nothing; (2) the per-turn token line read 0 in / 0 out on some turns while the usage part had the real numbers (`thread/tokenUsage/updated` baseline, not settled); (3) the Codex inside Codex.app is 0.153.1, below `minVersion`, and is not on the search path.
+
 ## Safety rules (what the code guarantees)
 
 | Rule | Where it is enforced | Test |
@@ -85,7 +100,7 @@ Also unverified: the exact output of `codex --version` (the pattern takes any `x
 
 ## Safety gate (IDX-1167 follow-up: nothing unproven reaches the owner)
 
-The adapter has never run against a real Codex. Three guards keep it that way until the owner has seen it work.
+The adapter ran against a real Codex once (0.171.0, see the top of this file). Three guards stay until the owner has seen it work on his own setup.
 
 | Guard | Behaviour | Where | Test |
 |---|---|---|---|
