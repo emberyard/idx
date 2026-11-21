@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { CLI_BRIDGE } from '@idx/protocol/config';
 import { ENV_CONTROL_CALLER, ENV_CONTROL_TOKEN } from '@idx/protocol/config-control';
@@ -18,7 +19,13 @@ export function cliBridgeCommand(o: { dataDir: string; execPath?: string; binPat
 }
 
 function resolveBin(): string {
-  try { return createRequire(import.meta.url).resolve('@idx/mcp/bin'); } catch { return '<path to the idx-mcp server>'; }
+  try {
+    const found = createRequire(import.meta.url).resolve('@idx/mcp/bin');
+    // IDX-1271: a host run from source (the `@idx/source` condition) resolves the TypeScript file, which a plain node cannot start; the
+    // built server beside it is the one an agent can run.
+    const built = found.replace(/[\\/]src[\\/]bin\.ts$/, '/dist/bin.js');
+    return built !== found && existsSync(built) ? built : found;
+  } catch { return '<path to the idx-mcp server>'; }
 }
 
 /**
