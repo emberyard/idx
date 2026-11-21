@@ -237,6 +237,11 @@ describe('old routes land on the right place (ticket 1165)', () => {
     expect(screen.queryByText(/Reading CLI stores/)).toBeNull();
     expect(screen.getByRole('radio', { name: 'Saved on this Mac' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /^Archived/ })).toBeInTheDocument();
+    // the agent mark is at the left of the title (as in the sidebar rows), not at the right
+    const row = list.querySelector('[data-browser-chat]') as HTMLElement;
+    const mark = row.querySelector('[data-all-chats-agent]') as HTMLElement;
+    expect(mark).not.toBeNull();
+    expect(mark.compareDocumentPosition(row.querySelector('[data-testid], button, .truncate') as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('IDX-1183: one centred column; every row action, the menu included, shows on hover or focus', () => {

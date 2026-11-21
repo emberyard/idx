@@ -188,7 +188,7 @@ try {
   const waitTitle = await T(C, `return s.getState().sessions[${JSON.stringify(waitingChat)}]?.title ?? ''`);
   await mode(C, 'side');
   await T(C, `s.actions.setNav({ otherOpen: true }); return 1`);
-  await C.eval(`document.querySelector('[data-testid=status-strip] [data-status-counts]')?.click()`);
+  await C.eval(`window.__idxTest.actions.openHome()`); // IDX-1259: the status strip counts button is gone; the Inbox opens by its action (shortcut inbox.go)
   // Needs you is the one list for a waiting chat, including one whose project is closed (ticket 1183). The Inbox still lists it.
   check('3 a chat that needs you in a closed project is in Needs you and in the Inbox', await until('inbox', () => C.eval(`(() => {
     const title = ${JSON.stringify(String(waitTitle).slice(0, 24))};

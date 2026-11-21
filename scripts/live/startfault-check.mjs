@@ -52,7 +52,7 @@ async function pick(M, kind, re) {
   return until(`${kind} menu row ${re}`, () => M.eval(`(() => {
     const row = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText));
     if (row) { row.click(); return true; }
-    const t = document.querySelector('[data-picker=${kind}]');
+    const t = document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]');
     if (t && !t.disabled && t.getAttribute('aria-expanded') !== 'true') t.click();
     return false;
   })()`), 8000).then(() => sleep(250));
@@ -105,7 +105,7 @@ try {
     try {
       writeFileSync(c.modeFile, c.fault);
       await clickProjectNewChat(M, project.id);
-      await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=profile]')`));
+      await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=model]')`));
       if (c.provider) {
         const prof = profiles.find((p) => p.provider === c.provider && !String(p.kind ?? '').startsWith('antigravity'));
         if (!prof) throw new Error(`no ${c.provider} account to start with`);
