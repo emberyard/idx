@@ -24,9 +24,9 @@ import { copyText } from './ChatParts';
 import { narrowInbox } from '../links';
 import { InboxHeaderActions } from '../shell';
 import { go, upsertSession, useApp } from '../store';
-import { HIT, MOTION, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
+import { HAIRLINE, HIT, MOTION, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { ConnectionLine, LargeHeader, Screen, UsageGlance, ago, clock, s, statusWord, useCompactHeader } from '../ui';
-import { Button, CodeWell, EmptyState, FLOATING_CLEARANCE, FloatingAction, MacCard, Press, Row, Section, Skeleton, StripeCard, T, Textarea, TextButton } from '../kit';
+import { Button, CodeWell, EmptyState, FloatingAction, MacCard, Press, Row, Section, Skeleton, StripeCard, T, Textarea, TextButton } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -406,7 +406,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   return (
     <Screen testID="screen-inbox" edges={chrome ? ['left', 'right'] : ['top', 'left', 'right']}>
       {chrome ? null : <LargeHeader quiet compact={compact.compact} title={N.inbox} action={<InboxHeaderActions />} />}
-      <ScrollView style={s.grow} contentContainerStyle={[st.list, { paddingBottom: FLOATING_CLEARANCE + bottomInset }]} testID="inbox-list" contentInsetAdjustmentBehavior={chrome ? 'automatic' : 'never'} onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
+      <ScrollView style={s.grow} contentContainerStyle={[st.list, { paddingBottom: SPACE.lg }]} testID="inbox-list" contentInsetAdjustmentBehavior={chrome ? 'automatic' : 'never'} onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined}>
         {state === 'connecting' ? <ConnectionLine /> : null}
         {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
@@ -417,7 +417,10 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         <PendingAllowToast />
         <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       </View>
-      <FloatingAction label={I.compose} icon="compose" onPress={newChat} testID="new-chat" bottom={fabBottom} />
+      {/* New chat sits in its own dock under the list (the list ends above it), so it never covers a card's Allow or Review. */}
+      <View style={[st.dock, { height: FAB_HEIGHT + SPACE.md * 2 + bottomInset, backgroundColor: c.background, borderTopColor: c.hairline }]} testID="inbox-dock">
+        <FloatingAction label={I.compose} icon="compose" onPress={newChat} testID="new-chat" bottom={fabBottom} />
+      </View>
       <Sheet visible={!!confirm} hug onClose={() => setConfirm(null)} testID="inbox-confirm"
         footer={
           <>
@@ -450,6 +453,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 }
 
 const st = StyleSheet.create({
+  dock: { borderTopWidth: HAIRLINE },
   list: { flexGrow: 1 },
   note: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm },
   cards: { gap: SPACE.md, marginHorizontal: SPACE.lg },

@@ -6,7 +6,7 @@ import type { Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { useApp } from '../store';
 import { usePr } from '../ship';
-import { Button, Chevron, Grouped, Meter, MenuRow, Row, Section, T, TextButton, type MenuItem } from '../kit';
+import { Button, Chevron, Grouped, Meter, MenuRow, Press, Row, Section, T, TextButton, type MenuItem } from '../kit';
 import { MEDIUM, SPACE, TYPE, useTheme } from '../theme';
 import { Sheet } from './Sheet';
 import { prLine } from './ShipCard';
@@ -54,11 +54,16 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
   return (
     <Sheet visible={visible} onClose={close} detent="medium" label={C.chatDetails} testID="settings-sheet">
       <View style={st.bar}>
-        {page !== 'root' && !confirming ? (
-          <TextButton label={C.chatDetails} onPress={() => setPage('root')} testID="settings-back" />
-        ) : <View />}
-        <T style={[TYPE.navTitle, st.title, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1} ellipsizeMode="middle">{title}</T>
-        <TextButton label={C.close} onPress={close} testID="settings-done" align="flex-end" />
+        {/* Equal sides keep the title centred; the way back is a chevron (named for VoiceOver) so no long word is cut at the edge. */}
+        <View style={st.side}>
+          {page !== 'root' && !confirming ? (
+            <Press onPress={() => setPage('root')} testID="settings-back" label={C.chatDetails} hitSlop={0} style={st.back}>
+              <Chevron color={c.link} dir="left" size={SPACE.lg + SPACE.xs} />
+            </Press>
+          ) : null}
+        </View>
+        <T style={[TYPE.navTitle, st.title, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}>{title}</T>
+        <View style={[st.side, st.sideEnd]}><TextButton label={C.close} onPress={close} testID="settings-done" align="flex-end" /></View>
       </View>
       {confirming ? (
         <View style={st.gap} testID="bypass-confirm">
@@ -163,6 +168,9 @@ function Picker({ children, note, footer }: { children: ReactNode; note?: string
 const st = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.sm, marginHorizontal: -SPACE.sm },
   title: { flex: 1, textAlign: 'center' },
+  side: { width: SPACE.xxl + SPACE.xl, justifyContent: 'center' },
+  sideEnd: { alignItems: 'flex-end' },
+  back: { width: SPACE.xxl + SPACE.md, height: SPACE.xxl + SPACE.md, justifyContent: 'center' },
   gap: { gap: SPACE.md },
   buttons: { flexDirection: 'row', gap: SPACE.md },
   flex: { flex: 1 },
