@@ -44,19 +44,22 @@ describe('Reports tab and Browser tab (ticket 658, ticket 1247: a browser is a b
     return r;
   };
 
-  it('the Browser tab shows sites only, with no Reports switch; opening it on a report brings the last site to the front', async () => {
+  it('the Browser tab is one strip of pages, with no Reports or Sites switch', async () => {
     await mount([{ ...site, active: false }, tab({ id: 's2', url: 'http://localhost:4000/', title: 'Docs' }), { ...swap, active: true }], 'sites');
     expect(screen.queryByRole('radio', { name: /Reports/ })).toBeNull();
+    expect(screen.queryByRole('radio', { name: /Sites/ })).toBeNull();
     const strip = screen.getByRole('tablist', { name: 'Browser tabs' });
-    expect(within(strip).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Dev server', 'Docs']);
+    expect(within(strip).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Dev server', 'Docs', 'Swap test']);
+    expect(within(strip).getByRole('tab', { name: 'Swap test' }).closest('[data-browser-tab]')?.querySelector('[data-tab-kind=file]')).not.toBeNull();
     expect(screen.queryByTestId('browser-reports')).toBeNull();
-    expect(pm().browser.selectTab).toHaveBeenCalledWith('p1', 's1');
+    expect(pm().browser.selectTab).not.toHaveBeenCalled();
   });
 
-  it('a report coming to the front while the Browser tab is open moves to the Reports tab', async () => {
+  it('a report coming to the front while the Browser tab is open stays a page tab', async () => {
     const { store } = await mount([{ ...site, active: true }, swap], 'sites');
     act(() => push(state([site, { ...swap, active: true }])));
-    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'reports' });
+    expect(store.getState().rightPanel.tab).not.toBe('reports');
+    expect(screen.getByRole('tab', { name: 'Swap test' })).toBeInTheDocument();
   });
 
   it('closing the last report leaves the Reports tab on its list; a site that only came to the front does not move the panel', async () => {

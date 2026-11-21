@@ -51,7 +51,7 @@ const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isCon
 /** One tab's label and icon, from the transcript when it is loaded. */
 function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: string): { label: string; Icon: typeof Bot } {
   const r = resolveItem(items, ref);
-  if (!r) return { label: 'Unavailable', Icon: Bot };
+  if (!r) return { label: ref.kind, Icon: Bot };
   if (r.kind === 'agent') {
     const { type, description } = agentIdentity(r.item);
     return { label: description ? `${type} \u00b7 ${description}` : type, Icon: Bot };
@@ -68,7 +68,7 @@ function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: 
 
 function ItemTabs({ chat, items, root }: { chat: string; items: ReturnType<typeof useChatTimeline>; root: string }) {
   const { details, closeItem } = useDetails(chat);
-  const tabs = detailsMemory.tabs(chat);
+  const tabs = detailsMemory.tabs(chat).filter((ref) => resolveItem(items, ref));
   if (tabs.length === 0) return null;
   const activeKey = details.active && tabs.some((t) => sameItem(t, details.active)) ? itemKey(details.active) : itemKey(tabs[0]!);
   return (
@@ -191,7 +191,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
   const timeline = useChatTimeline(chat);
   const { level } = useChatDetailLevel(chat);
   const { details, closeItem, dismiss, go } = useDetails(chat);
-  // ticket 239: "What the CLI loaded" replaces the body while it is on; per chat in front, off again when the chat changes.
+  // What the agent loaded replaces the body while it is on; per chat in front, off again when the chat changes.
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const showLoaded = chat !== null && loadedFor === chat;
   // ticket 460 A2: the chat memory record view replaces the body the same way, behind Labs ▸ Chat memory record.
@@ -217,6 +217,13 @@ export function DetailsView({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (chat && runningId && details.follow && !details.paused) detailsMemory.followTo(chat, { kind: 'agent', id: runningId });
   }, [chat, runningId, details.follow, details.paused, details.active]);
+  const messagesReady = useIdx((s) => (chat ? s.messages[chat] !== undefined : false));
+  useEffect(() => {
+    if (!chat || !messagesReady) return;
+    for (const ref of [...detailsMemory.tabs(chat)]) {
+      if (!resolveItem(timeline, ref)) detailsMemory.close(chat, ref);
+    }
+  }, [chat, messagesReady, timeline]);
   // ticket 1151: every hook runs before the no-chat return. A useMemo after it crashed the panel (React error 300/310) whenever the chat in
   // front went away or came back with Details mounted (New chat, a closed chat, a project switch), and the panel stayed on its error card.
   const active = details.active;
@@ -276,7 +283,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
           </Tooltip>
         ) : null}
         <h2 data-details-header tabIndex={-1} className="min-w-0 truncate header-title focus-ring">
-          {active ? (resolved ? (active.kind === 'file' ? basename(active.id) : DETAILS.copy.itemTitle(active.kind, at, same.length)) : DETAILS.copy.gone) : null /* ticket 631: nothing open: the panel body says so once */}
+          {active && resolved ? (active.kind === 'file' ? basename(active.id) : DETAILS.copy.itemTitle(active.kind, at, same.length)) : null}
         </h2>
         {same.length > 1 ? (
           <Tooltip label={DETAILS.copy.nextOf(active?.kind ?? 'agent')} keys={keysFor('details.next')}>
@@ -328,7 +335,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
                   : showTimeline ? <TimelineView sessionId={chat} />
                   : !active ? <EmptyState variant="page" icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} action={<BrowseFilesButton />} />
                   : resolved ? <ItemBody resolved={resolved} chat={chat} root={project?.path ?? ''} timeline={timeline} />
-                  : <EmptyState variant="page" icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}
+                  : null}
               </ChatLinksProvider>
             </ProjectRootContext.Provider>
           </DetailLevelContext.Provider>

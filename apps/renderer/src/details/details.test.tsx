@@ -152,10 +152,12 @@ describe('IDX-1259: the reply\'s agents block and the Agents group', () => {
     });
     expect(screen.getByTestId('agent-steps')).toHaveTextContent('later step');
   });
-  it('an item whose messages are not loaded reads "no longer available", calmly', () => {
+  it('a preview whose item is gone is dropped and leaves no Unavailable chip', () => {
     detailsMemory.open('s1', ref('toolu_GONE'));
     renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn()) });
-    expect(screen.getAllByText(DETAILS.copy.gone).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Unavailable')).toBeNull();
+    expect(screen.queryByText(DETAILS.copy.gone)).toBeNull();
+    expect(detailsMemory.tabs('s1').some((t) => t.id === 'toolu_GONE')).toBe(false);
   });
   it('IDX-1151: the chat in front going away and coming back keeps Details alive (no hook-order crash, React error 300/310)', () => {
     detailsMemory.open('s1', A);

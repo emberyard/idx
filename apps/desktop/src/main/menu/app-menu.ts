@@ -1,6 +1,7 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { DATA_REMOVAL, HELP_MENU, UPDATE_NOTICE } from '@idx/protocol/config-desktop';
 import { ABOUT, CHAT_ACTIONS, CHAT_STOP, PANEL_MENU, PROJECT_MENU, WHATS_NEW, OBSERVABILITY, WINDOW_PLACE, menuBarLabel, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
+import { INFO_PAGE } from '@idx/protocol/config-panel-info';
 import { GUIDE } from '@idx/protocol/config-guide';
 import { TILES } from '@idx/protocol/config-tiles';
 import type { MenuCommand, ProjectSlot, UpdateStatus } from '../../shared/bridge';
@@ -127,7 +128,10 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         {
           label: PANEL_MENU.viewMenu,
           submenu: [
-            ...PANEL_MENU.tabs.map((t) => sc(t.shortcut)),
+            ...PANEL_MENU.tabs.map((t) => {
+              const item = sc(t.shortcut);
+              return t.tab === 'info' ? { ...item, label: INFO_PAGE.label } : item;
+            }),
             sep,
             { label: menuBarLabel(PANEL_MENU.popOutMenu), click: () => d.send(PANEL_MENU.popOutCommand) },
           ],

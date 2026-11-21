@@ -19,8 +19,8 @@ export function TabIcon({ tab }: { tab: BrowserTab }) {
 }
 
 /**
- * ticket 657: every Browser tab of the project in one searchable list (the "All tabs N" button and ⌘⇧A). Files and sites
- * are listed apart; ↑↓ move, Enter goes to the tab, ⌘⌫ closes the highlighted one; the footer closes many (with Undo).
+ * Every Browser tab of the project in one searchable list (the "All tabs N" button and ⌘⇧A).
+ * ↑↓ move, Enter goes to the tab, ⌘⌫ closes the highlighted one; the footer closes many (with Undo).
  */
 export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, onCloseMany, projectPath, showButton }: {
   tabs: readonly BrowserTab[];
@@ -38,8 +38,7 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
   const listId = useId();
   const [query, setQuery] = useState('');
   const shown = useMemo(() => tabs.filter((t) => matchesTab(t, query, NEW_TAB, projectPath)), [tabs, query, projectPath]);
-  // Reports (local files) first, then sites; each in strip order.
-  const ordered = useMemo(() => [...shown.filter(isFileTab), ...shown.filter((t) => !isFileTab(t))], [shown]);
+  const ordered = shown;
   const [active, setActive] = useState<string | null>(null);
   useEffect(() => { if (open) { setQuery(''); setActive(tabs.find((t) => t.active)?.id ?? tabs[0]?.id ?? null); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (open) requestAnimationFrame(() => input.current?.focus()); }, [open]);
@@ -57,7 +56,6 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
     else if (e.key === 'Backspace' && e.metaKey && active) { e.preventDefault(); onClose(active); }
   };
   const pivot = active ?? tabs.find((t) => t.active)?.id ?? '';
-  const groups: Array<[string, BrowserTab[]]> = [[T.reports, ordered.filter(isFileTab)], [T.sites, ordered.filter((t) => !isFileTab(t))]];
   const keys = keysFor('browser.allTabs');
   return (
     <>
@@ -75,28 +73,23 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
             </div>
             <div id={listId} role="listbox" aria-label={T.allTabsLabel} className="min-h-0 flex-1 overflow-y-auto p-1">
               {ordered.length === 0 ? <p role="status" className="px-3 py-4 text-center text-muted-foreground">{T.noMatch}</p> : null}
-              {groups.map(([name, list]) => (list.length === 0 ? null : (
-                <div key={name} role="group" aria-label={name}>
-                  <div className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{name}</div>
-                  {list.map((t) => {
-                    const label = tabLabel(t, NEW_TAB);
-                    return (
-                      <div key={t.id} id={`${listId}-${t.id}`} role="option" aria-selected={t.id === active} data-picker-tab={t.id} data-current={t.active || undefined}
-                        onMouseMove={() => t.id !== active && setActive(t.id)} onMouseDown={(e) => e.preventDefault()} onClick={() => go(t.id)}
-                        className="group flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 aria-selected:bg-tab-active">
-                        <TabIcon tab={t} />
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className={cn('truncate', t.active && 'font-medium')}>{label}</span>
-                          <span className="truncate text-xs text-muted-foreground">{tabDetail(t, projectPath)}</span>
-                        </span>
-                        <IconButton label={BROWSER_LOAD.bar.closeTab(label)} size="xs" variant="quiet" data-picker-close={t.id}
-                          className={cn('shrink-0', t.id !== active && 'invisible group-hover:visible')}
-                          onClick={(e) => { e.stopPropagation(); onClose(t.id); }}><X /></IconButton>
-                      </div>
-                    );
-                  })}
-                </div>
-              )))}
+              {ordered.map((t) => {
+                const label = tabLabel(t, NEW_TAB);
+                return (
+                  <div key={t.id} id={`${listId}-${t.id}`} role="option" aria-selected={t.id === active} data-picker-tab={t.id} data-current={t.active || undefined}
+                    onMouseMove={() => t.id !== active && setActive(t.id)} onMouseDown={(e) => e.preventDefault()} onClick={() => go(t.id)}
+                    className="group flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 aria-selected:bg-tab-active">
+                    <TabIcon tab={t} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className={cn('truncate', t.active && 'font-medium')}>{label}</span>
+                      <span className="truncate text-xs text-muted-foreground">{tabDetail(t, projectPath)}</span>
+                    </span>
+                    <IconButton label={BROWSER_LOAD.bar.closeTab(label)} size="xs" variant="quiet" data-picker-close={t.id}
+                      className={cn('shrink-0', t.id !== active && 'invisible group-hover:visible')}
+                      onClick={(e) => { e.stopPropagation(); onClose(t.id); }}><X /></IconButton>
+                  </div>
+                );
+              })}
             </div>
             <div className="flex flex-wrap items-center gap-1 border-t border-border p-1.5">
               <Button size="xs" variant="ghost" disabled={tabs.length < 2} onClick={() => onCloseMany('others', pivot)}>{T.closeOthers}</Button>

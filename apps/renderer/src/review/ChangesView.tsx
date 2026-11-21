@@ -426,6 +426,7 @@ function Changes({ projectId }: { projectId: string }) {
   const turnLabel = turnIndex === turns.length - 1 || turnIndex < 0 ? C.scopeLatestTurn : `Turn ${turnIndex + 1}`;
   const resolvedCount = review.comments.filter((c) => c.state === 'resolved').length;
   const currentFile = parsed.models[0]?.path ?? null;
+  const actions = useActions();
   const maximized = useIdx((s) => s.panelMaximized);
   const popOut = usePanelPopOut((s) => s.byTab.diff);
   const menu: MenuEntry[] = [

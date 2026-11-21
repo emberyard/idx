@@ -10,6 +10,7 @@ import { makeMessage, makeProject, makeSession, textPart } from '../test/fixture
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { DetailsView } from './DetailsView';
+import { FileView } from './FileView';
 import { detailsMemory } from './detailsMemory';
 
 // The Markdown preview is a lazy chunk; until it lands the text shows as a plain fallback with no heading. Load it first so a cold import never races findBy's timeout (IDX-428).
@@ -69,8 +70,14 @@ describe('ticket 263: a file opens in Details with Preview, Source and Changes',
     expect(await screen.findByText(DETAILS.file.copy.outside)).toBeInTheDocument();
     a.unmount();
     openFile(`${ROOT}/gone.md`);
-    const b = view({});
+    const b = renderWithIdx(<FileView path={`${ROOT}/gone.md`} root={ROOT} timeline={[]} />, {
+      state: state([]),
+      client: createFakeHost({ 'files.read': () => { throw new Error('ENOENT: no such file'); } }),
+    });
     expect(await screen.findByText(DETAILS.file.copy.gone)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: FILE_OPEN.copy.locate })).toBeNull();
+    expect(screen.queryByText('Unavailable')).toBeNull();
+    await waitFor(() => expect(detailsMemory.tabs('s1').some((t) => t.id.endsWith('gone.md'))).toBe(false));
     b.unmount();
     openFile(`${ROOT}/big.txt`);
     const c = view({ 'big.txt': { kind: 'too_large', size: 3 * 1024 * 1024 } });

@@ -1,4 +1,4 @@
-import { ACTION_COPY, ALL_CHATS, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
+import { ACTION_COPY, ALL_CHATS, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, INFO_PAGE, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { openLastTheOtherWay } from '../links/openLink';
@@ -256,7 +256,7 @@ export function CommandPalette() {
       sc('panel.browser', shortcutInfo('panel.browser').label, () => actions.openPanel('browser')),
       sc('panel.diff', shortcutInfo('panel.diff').label, () => actions.openPanel('diff')),
       sc('panel.details', shortcutInfo('panel.details').label, () => actions.openPanel('details')),
-      sc('panel.info', shortcutInfo('panel.info').label, () => actions.openPanel('info')),
+      sc('panel.info', `Show ${INFO_PAGE.label}`, () => actions.openPanel('info')),
       sc('panel.terminal', shortcutInfo('panel.terminal').label, () => actions.openPanel('terminal')),
       // ticket 704: the Sub-agents board in Details (a choice of the user's; nothing opens it by itself).
       cmd('subagents', SUBAGENT_BOARD.copy.command, () => { useSubagentBoard.getState().set(true); actions.openPanel('details'); }),

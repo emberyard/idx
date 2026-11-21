@@ -37,7 +37,7 @@ import { BrowserTabPicker, TabIcon } from './BrowserTabPicker';
 import { BrowserSideTabs } from './BrowserSideTabs';
 import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 import { useBrowserLayout } from './browserLayout';
-import { type CloseMany, fileNameOf, folderOf, tabLabel, tabsToClose } from './browserTabs';
+import { type CloseMany, fileNameOf, tabLabel, tabsToClose } from './browserTabs';
 import { size } from '@idx/tokens';
 
 /** ticket 341: the drag payload of a browser tab (its project and id: a drop from another project's strip does nothing). */
@@ -119,7 +119,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   // A tab that merely came to the front because the one before it closed does not move the panel; this tab shows its own empty state.
   const seen = useRef<{ kind: BrowserMode; key: string; ids: ReadonlySet<string> } | null>(null);
   useEffect(() => {
-    if (onlyTab || !known) return;
+    // The Browser is one strip of pages. Only the Reports list still asks for a report to be in front.
+    if (onlyTab || !known || kind !== 'reports') return;
     const key = active ? `${active.id}|${active.error?.url ?? active.url}` : '';
     const prev = seen.current;
     const first = prev?.kind !== kind;
@@ -128,9 +129,9 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     seen.current = { kind, key, ids: new Set(state.tabs.map((t) => t.id)) };
     if (!active || rep.mode === kind) return;
     if (first) rep.switchTo(kind);
-    else if (fresh) actions.openPanel(rep.mode === 'reports' ? 'reports' : 'browser');
+    else if (fresh) actions.openPanel('browser');
   }, [kind, known, active, rep, onlyTab, actions, state.tabs]);
-  const otherKind = !onlyTab && !!active && rep.mode !== kind;
+  const otherKind = kind === 'reports' && !onlyTab && !!active && rep.mode !== kind;
   const store = useIdxStore();
   const projectPath = useIdx((s) => s.projects[projectId]?.path ?? null);
   // ticket 657: the All tabs list (button and ⌘⇧A) and the tab right-click menu.
@@ -313,8 +314,9 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   // In a group the header carries the tabs, one page or many, so the tab row never folds away.
   const group = useGroup();
   const grouped = !!group?.slot;
-  useCloseGroupWhenEmpty(kind === 'sites' && !onlyTab ? rep.siteTabs.length : 1);
-  const oneRow = kind === 'sites' && !onlyTab && rep.siteTabs.length <= 1 && !sideTabsOn && !grouped;
+  const pageTabs = kind === 'sites' ? state.tabs : rep.siteTabs;
+  useCloseGroupWhenEmpty(kind === 'sites' && !onlyTab ? pageTabs.length : 1);
+  const oneRow = kind === 'sites' && !onlyTab && pageTabs.length <= 1 && !sideTabsOn && !grouped;
   const tag = addressTag(shownUrl, failure?.kind ?? null);
   const fileShown = tag === 'file' && !addressFocused && fileNameOf(shownUrl) !== null;
   // ticket 87: the start page has no address field of its own; a new tab (or an empty panel) puts the caret in the
@@ -362,7 +364,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const stripRef = useRef<HTMLDivElement>(null);
   const strip = useStripRoom(stripRef);
   const sideTabs = sideTabsOn && kind === 'sites' && !onlyTab;
-  const stripTabs = sideTabs ? [] : rep.siteTabs;
+  const stripTabs = sideTabs ? [] : pageTabs;
   const tabStrip = splitTabs(stripTabs, active?.id, strip.room > 0 ? tabsThatFit(stripTabs.length, strip.room, TAB_MIN_PX, strip.gap, LIST_CAPS.tabStrip) : LIST_CAPS.tabStrip);
   // ticket 341: drag a tab to put it before or after another (main keeps the order per project, saved with the project's tabs).
   const [dropAt, setDropAt] = useState<{ id: string; side: 'before' | 'after' } | null>(null);
@@ -473,17 +475,14 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
         {/* ticket 760: the slot shrinks (min-w-0, width auto so it can). Clip it: the input's intrinsic width
             otherwise paints over the next button once the bar is at the panel minimum (Annotate, ships On). */}
         <div className="relative flex min-w-0 flex-1 basis-16 overflow-hidden">
-          <Input ref={addressRef} aria-label={bar.address} className={cn('w-auto min-w-0 flex-1', fileShown && 'pl-8 text-transparent')} value={addressFocused ? address : readable(address)} title={address} onChange={(e) => setAddress(e.target.value)} placeholder={bar.addressPlaceholder}
+          <Input ref={addressRef} aria-label={bar.address} className={cn('w-auto min-w-0 flex-1', fileShown && 'pl-8 text-transparent')} value={addressFocused ? address : (fileNameOf(shownUrl) ?? readable(address))} title={fileNameOf(shownUrl) ?? address} onChange={(e) => setAddress(e.target.value)} placeholder={bar.addressPlaceholder}
             onFocus={() => setAddressFocused(true)} onBlur={() => setAddressFocused(false)}
             onContextMenu={(e) => { if (page) { e.preventDefault(); setAddressMenu(true); } }} />
           {fileShown ? (
             // ticket 657: the file's name always shows; the folder (relative to the project) gives way first. Click = edit the full address.
             <div aria-hidden data-address-display className="pointer-events-none absolute inset-0 flex min-w-0 items-center gap-1.5 pl-2 pr-2 text-sm">
               <span data-address-tag="file" title={TABS.fileHelp} className="flex shrink-0"><FileText className="size-icon-sm text-muted-foreground" /><span className="sr-only">{BROWSER_LOAD.labels.file}</span></span>
-              <span className="flex min-w-0">
-                <span className="min-w-0 truncate text-muted-foreground [direction:rtl]"><bdi>{folderOf(shownUrl, projectPath) ?? ''}</bdi></span>
-                <span className="shrink-0 font-medium text-foreground">{fileNameOf(shownUrl)}</span>
-              </span>
+              <span className="min-w-0 truncate font-medium text-foreground">{fileNameOf(shownUrl)}</span>
             </div>
           ) : null}
         </div>
@@ -524,7 +523,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
       {reportsOnly ? <div data-testid="reports-body" className="flex min-h-0 flex-1">{rep.list(true)}</div> : (
       <div className="flex min-h-0 flex-1">{onlyTab || kind !== 'reports' ? null : rep.list(false)}
       {sideTabs ? (
-        <BrowserSideTabs tabs={rep.siteTabs} onSelect={(id) => api.selectTab(projectId, id)} onClose={closeOne} onNew={() => api.newTab(projectId)}
+        <BrowserSideTabs tabs={pageTabs} onSelect={(id) => api.selectTab(projectId, id)} onClose={closeOne} onNew={() => api.newTab(projectId)}
           onMenu={(e, id) => { tabMenuAnchor.current = e.currentTarget; setTabMenu(id); }} />
       ) : null}
       <div data-testid="browser-body" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', active?.device && 'bg-well')}>

@@ -374,12 +374,13 @@ describe('BrowserView', () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ url: 'file:///Users/me/My%20Reports/q3.html', title: 'Q3' })])));
     const input = screen.getByRole('textbox', { name: 'Address' });
-    expect(input).toHaveValue('/Users/me/My Reports/q3.html');
-    expect(document.querySelector('[data-address-tag]')).toHaveTextContent('Local file');
+    expect(input).toHaveValue('q3.html');
+    expect(document.querySelector('[data-address-display]')).toHaveTextContent('q3.html');
+    expect(document.querySelector('[data-address-display]')).not.toHaveTextContent('/Users/me');
     await userEvent.click(input);
     expect(input).toHaveValue('file:///Users/me/My%20Reports/q3.html');
     await userEvent.tab();
-    expect(input).toHaveValue('/Users/me/My Reports/q3.html');
+    expect(input).toHaveValue('q3.html');
   });
 
   it('IDX-527: the console lists a failed load first and an empty console says since when the page loaded', async () => {
@@ -504,13 +505,13 @@ describe('ticket 76: many browser tabs', () => {
     const file = (id: string, path: string, title = '', active = false) => tab({ id, url: `file://${path}`, title, active });
 
     it('a file tab is named by its title, else its file name; it has a page icon and the full path as hover text', () => {
-      // ticket 658: HTML files are Reports (the list beside the page), so the tab row here shows other local files and sites.
       renderWithIdx(<BrowserView projectId="p1" />);
       act(() => push(state([file('a', '/Users/me/proj/research/swap-test/chart.svg', 'Swap test', true), file('b', '/Users/me/proj/notes/plan.pdf'), file('r', '/Users/me/proj/r/report.html', 'Report'), tab({ id: 's', url: 'http://localhost:5173/', title: '', active: false })])));
       const tabs = [...screen.getByRole('tablist', { name: 'Browser tabs' }).querySelectorAll('[data-browser-tab]')] as HTMLElement[];
-      expect(tabs.map((t) => t.querySelector('[role=tab]')!.textContent)).toEqual(['Swap test', 'plan.pdf', 'localhost:5173']);
+      expect(tabs.map((t) => t.querySelector('[role=tab]')!.textContent)).toEqual(['Swap test', 'plan.pdf', 'Report', 'localhost:5173']);
       expect(tabs[0]!.querySelector('[data-tab-kind=file]')).not.toBeNull();
-      expect(tabs[2]!.querySelector('[data-tab-kind=site]')).not.toBeNull();
+      expect(tabs[2]!.querySelector('[data-tab-kind=file]')).not.toBeNull();
+      expect(tabs[3]!.querySelector('[data-tab-kind=site]')).not.toBeNull();
       expect(tabs[1]!.title).toBe('/Users/me/proj/notes/plan.pdf');
     });
 
@@ -518,7 +519,8 @@ describe('ticket 76: many browser tabs', () => {
       renderWithIdx(<BrowserView projectId="p1" />, { state: { projects: { p1: { id: 'p1', path: '/Users/me/proj' } } } as never });
       act(() => push(state([file('a', '/Users/me/proj/research/swap-test/report.html', 'Swap test', true)])));
       const shown = document.querySelector('[data-address-display]') as HTMLElement;
-      expect(shown).toHaveTextContent('research/swap-test/report.html');
+      expect(shown).toHaveTextContent('report.html');
+      expect(shown).not.toHaveTextContent('research/swap-test');
       expect(shown.querySelector('[data-address-tag=file]')).not.toBeNull();
       expect(document.querySelectorAll('[data-address-tag]')).toHaveLength(1); // no separate "Local file" chip
       await userEvent.click(screen.getByRole('textbox', { name: 'Address' }));
@@ -541,7 +543,7 @@ describe('ticket 76: many browser tabs', () => {
       act(() => push(state([file('a', '/Users/me/proj/r/swap.html', 'Swap test', true), file('b', '/Users/me/proj/r/gpu.html', 'GPU cost ledger'), tab({ id: 's', url: 'http://localhost:5173/', title: 'Dev', active: false })])));
       fireEvent.keyDown(window, { key: 'a', code: 'KeyA', metaKey: true, shiftKey: true });
       const picker = await screen.findByTestId('browser-tab-picker');
-      expect(within(picker).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Reports', 'Sites']);
+      expect(within(picker).queryByRole('group')).toBeNull();
       expect(within(picker).getByRole('option', { name: /GPU cost ledger/ })).toHaveTextContent('r/gpu.html');
       await userEvent.type(within(picker).getByRole('combobox'), 'gpu');
       expect(within(picker).getAllByRole('option')).toHaveLength(1);
@@ -753,7 +755,7 @@ describe('ticket 524: failed, refused and empty loads', () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ url })])));
     expect(document.querySelector('[data-address-tag]')).toHaveTextContent(label);
-    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue(url.startsWith('file:') ? '/Users/me/a.html' : url);
+    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue(url.startsWith('file:') ? 'a.html' : url);
   });
 
   it('a typed absolute path, ~/path or file: address goes to main as typed, never as https://users/...', async () => {

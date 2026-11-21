@@ -1,10 +1,10 @@
 import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
-import { makeMessage, makePermission, makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { makeMessage, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { INFO_PAGE } from '#config';
 import { ChatInfo } from './ChatInfoView';
-import { useAccountMeta } from '../accounts/meta';
 
 beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } });
 
@@ -17,34 +17,15 @@ const base = (kind: 'claude' | 'codex', extra: Record<string, unknown> = {}) => 
 });
 const section = (name: string) => screen.getByRole('region', { name });
 
-const openMore = async (user: ReturnType<typeof renderWithIdx>['user']) => { await user.click(within(section('More')).getByRole('button', { name: /More/ })); };
 const NO_SERVERS = () => createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) as never });
 
-describe('Details column (v5)', () => {
-  it('a CLI that reports no breakdown or tool servers says so in words, never zeros', async () => {
-    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { state: base('codex') });
+describe('Info column', () => {
+  it('an agent that reports no breakdown shows the quiet line, never a zero', () => {
+    renderWithIdx(<ChatInfo sessionId="s1" />, { state: base('codex') });
     expect(within(section('Context')).getByText(/first reading arrives with the first reply/)).toBeInTheDocument();
     expect(within(section('Context')).queryByText(/0%/)).toBeNull();
-    // The breakdown fold under More only exists when there is something in it to open.
-    await openMore(user);
-    expect(screen.queryByRole('region', { name: 'What fills the context' })).toBeNull();
-    expect(within(section('Tool servers')).getByText('Not reported by Codex.')).toBeInTheDocument();
-  });
-
-  const limit = (limitStatus: string, tone: string, title: string) => makeMessage({ id: 'lim', sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'notice', kind: 'limit', title, limitStatus, tone, resetsAt: Date.now() + 3_600_000 }] as never });
-  it('"Limit reached" is said only when the limit IS reached; a limit that is near is a sentence in the Limits block, in amber', () => {
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: [limit('allowed_warning', 'warn', 'Approaching your weekly limit · 77% used')] } }) });
-    expect(within(section('Status')).queryByText('Limit reached')).toBeNull();
-    expect(within(section('Status')).getByText('Ready')).toBeInTheDocument();
-    const near = document.querySelector('[data-limit-near]')!;
-    expect(near).toHaveTextContent('Approaching your weekly limit · 77% used.');
-    expect(near.className).toContain('text-attn-text');
-    expect(within(section('Limits')).getByText(/Approaching your weekly limit/)).toBeInTheDocument();
-  });
-  it('a blocked limit says "Limit reached" in the status and no amber sentence under the account', () => {
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: [limit('rejected', 'error', 'Usage limit reached · 5-hour limit')] } }) });
-    expect(within(section('Status')).getByText('Limit reached')).toBeInTheDocument();
-    expect(document.querySelector('[data-limit-near]')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'More' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Tool servers' })).toBeNull();
   });
 
   const geminiState = (messages: unknown[]) => base('claude', {
@@ -111,23 +92,12 @@ describe('Details column (v5)', () => {
     expect(block.querySelectorAll('p')).toHaveLength(1);
   });
 
-  it('leads with what the chat is doing, then limits, outputs, agents and the context in one line; everything else is under More', () => {
-    const msgs = [makeMessage({ id: 'm', sessionId: 's1', role: 'assistant', parts: [
-      { type: 'tool_use', id: 't1', name: 'Write', input: { file_path: '/r/research/report.html', content: 'x' } },
-      { type: 'tool_result', id: 't1', output: 'ok', isError: false },
-      { type: 'tool_use', id: 't2', name: 'Edit', input: { file_path: '/r/src/a.ts', old_string: 'a', new_string: 'b' } },
-      { type: 'tool_result', id: 't2', output: 'ok', isError: false },
-    ] as never })];
-    const permission = makePermission({ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'ls' } });
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: msgs }, permissions: { s1: [permission] } }) });
-    const regions = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
-    expect(regions).toEqual(['Status', 'Limits', 'Outputs', 'Agents in this chat', 'Context', 'More']);
-    const status = section('Status');
-    expect(within(status).getByText('Needs you')).toBeInTheDocument();
-    expect(within(status).getByText('You: 1 question or approval.')).toBeInTheDocument();
-    const outputs = section('Outputs');
-    expect(within(outputs).getByText('report.html')).toBeInTheDocument();
-    expect(within(outputs).getByText('Changed files')).toBeInTheDocument();
+  it('is Context then Agents when nothing else was loaded, with no toolbar', () => {
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude') });
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Context', 'Agents']);
+    expect(screen.queryByRole('button', { name: 'What the agent loaded' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull();
+    expect(screen.queryByRole('toolbar')).toBeNull();
   });
 
   it('a chat with an agent run names that run by its count, and "Agents in this chat" appears once', () => {
@@ -150,70 +120,47 @@ describe('Details column (v5)', () => {
     expect(within(ctx).getByText('61.2k / 272k')).toBeInTheDocument();
   });
 
-  it('nothing waiting: the status says Ready and that nothing needs you', () => {
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude') });
-    const status = section('Status');
-    expect(within(status).getByText('Ready')).toBeInTheDocument();
-    expect(status).toHaveTextContent('Nothing needs you in this chat.');
-  });
-
-  // ticket 1274 (real-app sweep 17): "Used in this chat > Tool servers 2" sat above "Start the chat to see its tool servers".
-  it('a chat that is not running names the tool servers it used, instead of contradicting the count above', async () => {
-    const msgs = [makeMessage({ id: 'm', sessionId: 's1', role: 'assistant', parts: [
-      { type: 'tool_use', id: 't1', name: 'mcp__github__search_issues', input: {} }, { type: 'tool_result', id: 't1', output: 'ok', isError: false },
-      { type: 'tool_use', id: 't2', name: 'mcp__linear__list_issues', input: {} }, { type: 'tool_result', id: 't2', output: 'ok', isError: false },
-    ] as never })];
-    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: msgs } }) });
-    await openMore(user);
-    const servers = section('Tool servers');
-    expect(await within(servers).findByText('github')).toBeInTheDocument();
-    expect(within(servers).getByText('linear')).toBeInTheDocument();
-    expect(within(servers).getByText(/These 2 were used in this chat/)).toBeInTheDocument();
-    expect(within(servers).queryByText('Start the chat to see its tool servers.')).toBeNull();
-  });
-
-  it('usage rows (under More) use plain words, no "input, cache included" jargon', async () => {
-    const msgs = [makeMessage({ id: 'm', sessionId: 's1', role: 'assistant', parts: [{ type: 'usage', inputTokens: 12_400_000, outputTokens: 9_600, durationMs: 1000, costUsd: 4.64, totalCostUsd: 4.64, totalTokens: 12_409_600 }] as never })];
-    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: msgs } }) });
-    await openMore(user);
-    await user.click(within(section('Usage of this chat')).getByRole('button', { name: /Usage of this chat/ }));
-    const usage = section('Usage of this chat');
-    expect(within(usage).queryByText(/cache included|\(output\)/)).toBeNull();
-    expect(within(usage).getByText('Read')).toBeInTheDocument();
-    expect(within(usage).getByText('Written')).toBeInTheDocument();
-  });
-
-  it('a chat that used servers the host does not list names them, never "No tool servers" under a count', async () => {
-    const msgs = [makeMessage({ id: 'm', sessionId: 's1', role: 'assistant', parts: [
-      { type: 'tool_use', id: 't1', name: 'mcp__github__search_issues', input: {} }, { type: 'tool_result', id: 't1', output: 'ok', isError: false },
-      { type: 'tool_use', id: 't2', name: 'mcp__linear__list_issues', input: {} }, { type: 'tool_result', id: 't2', output: 'ok', isError: false },
-    ] as never })];
-    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: createFakeHost({ 'mcp.status': () => ({ sessionId: 's1', servers: [] }) as never }), state: base('claude', { messages: { s1: msgs } }) });
-    await openMore(user);
-    const servers = section('Tool servers');
-    expect(await within(servers).findByText('github')).toBeInTheDocument();
-    expect(within(servers).queryByText('No tool servers in this chat.')).toBeNull();
-  });
-
-  it('Limits: one row for each account with what is left; amber only under 30% left, a plain reading above it', () => {
-    const now = Date.now();
-    useAccountMeta.setState({ loaded: true, details: {}, usage: {
-      a: { accountId: 'a', updatedAt: now, windows: [{ id: 'seven_day', percent: 74, resetsAt: now + 86_400_000 }] },
-      b: { accountId: 'b', updatedAt: now, windows: [{ id: 'seven_day', percent: 40, resetsAt: now + 86_400_000 }] },
-    } } as never);
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: [
-      makeProfile({ id: 'a', label: 'Personal', provider: 'claude', kind: 'claude-subscription' }),
-      makeProfile({ id: 'b', label: 'Work', provider: 'claude', kind: 'claude-subscription' }),
-    ] }) });
-    const rows = section('Limits').querySelectorAll('[data-limits-account]');
-    expect(rows).toHaveLength(2);
-    const a = section('Limits').querySelector('[data-limits-account="a"]')!;
-    const b = section('Limits').querySelector('[data-limits-account="b"]')!;
-    expect(within(a as HTMLElement).getByText('Claude \u00b7 Personal')).toBeInTheDocument();
-    expect(a.querySelector('[data-limit-value]')).toHaveTextContent('26% left');
-    expect(a.querySelector('[data-limit-value]')).toHaveAttribute('data-low');
-    expect(b.querySelector('[data-limit-value]')).toHaveTextContent('60% left');
-    expect(b.querySelector('[data-limit-value]')).not.toHaveAttribute('data-low');
-    expect(a.querySelector('[data-limit-bar]')).not.toBeNull();
+  it('shows memory handed to the agent, lines added since the last message, what the agent loaded, and the timeline, in that order', async () => {
+    const last = 1_000;
+    const note = (id: string, text: string, sourceSessionId: string, createdAt: number) => ({
+      id, text, scope: 'project' as const, projectId: 'p1', sourceSessionId, sourceMessageId: null, sourceTitle: null, sourceAgent: null,
+      createdAt, updatedAt: createdAt, enabled: true, agents: 'all' as const, origin: 'remember' as const, kind: 'note' as const,
+    });
+    const client = createFakeHost({
+      'memory.given': () => ({ at: 1, channel: 'preface', text: 'Prefer short diffs', itemIds: [], instructions: [], agent: 'claude' }),
+      'memory.page': () => ({
+        items: [note('n1', 'Use the warm palette', 's1', last + 10), note('old', 'Old line', 's1', last - 10), note('other', 'Other chat', 's2', last + 10)],
+        instructions: [], imports: [], error: null,
+      }),
+      'mcp.status': () => ({ sessionId: 's1', servers: [{ name: 'github', status: 'connected', toolCount: 1 }] }),
+      'session.cliLoaded': () => ({
+        sessionId: 's1', cli: 'claude', takenAt: 1,
+        groups: [
+          { kind: 'memory', status: 'listed', items: [{ name: 'AGENTS.md' }] },
+          { kind: 'skills', status: 'listed', items: [{ name: 'review' }] },
+          { kind: 'hooks', status: 'listed', items: [{ name: 'skip-me' }] },
+        ],
+      }),
+      'session.timeline': () => ({ sessionId: 's1', events: [{ ts: 5_000, kind: 'tool_failure', subject: 'Bash' }], truncated: false }),
+    });
+    const userMsg = makeMessage({ id: 'u', sessionId: 's1', role: 'user', ts: last, parts: [{ type: 'text', text: 'hi' }] as never });
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client, state: base('claude', { messages: { s1: [userMsg] } }) });
+    const memory = await screen.findByRole('region', { name: INFO_PAGE.sections.memory });
+    expect(within(memory).getByText('Prefer short diffs')).toBeInTheDocument();
+    expect(within(memory).getByText(INFO_PAGE.linesAdded(1))).toBeInTheDocument();
+    expect(within(memory).getByText('Use the warm palette')).toBeInTheDocument();
+    expect(within(memory).queryByText('Old line')).toBeNull();
+    expect(within(memory).queryByText('Other chat')).toBeNull();
+    const loaded = await screen.findByRole('region', { name: INFO_PAGE.sections.loaded });
+    expect(within(loaded).getByText('AGENTS.md')).toBeInTheDocument();
+    expect(within(loaded).getByText('review')).toBeInTheDocument();
+    expect(within(loaded).getByText('github')).toBeInTheDocument();
+    expect(within(loaded).queryByText('skip-me')).toBeNull();
+    expect(await screen.findByText('Tool failed · Bash')).toBeInTheDocument();
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual([
+      INFO_PAGE.sections.context, INFO_PAGE.sections.agents, INFO_PAGE.sections.memory, INFO_PAGE.sections.loaded, INFO_PAGE.sections.timeline,
+    ]);
+    expect(screen.queryByRole('button', { name: 'What the agent loaded' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull();
   });
 });

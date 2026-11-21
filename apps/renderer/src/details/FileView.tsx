@@ -17,6 +17,8 @@ import { plural } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { UnifiedLines } from '../panel/DiffLines';
 import { useClient } from '../store/context';
+import { useChatSessionId } from '../store/chatScope';
+import { detailsMemory } from './detailsMemory';
 import { AsyncBoundary, Button, DropdownMenu, EmptyState, IconButton, type MenuEntry, SkeletonList, Tabs, Tooltip } from '../ui';
 import { CsvPreview, HtmlPreview, ImagePreview, JsonPreview, MediaPreview, NoPreview, NotebookPreview } from './FilePreviews';
 import { editsOf } from './itemKinds';
@@ -128,7 +130,7 @@ export function FileView({ path, root, timeline = NO_EDITS, showPath = true }: {
       ? <EmptyState compact icon={FileQuestion} title={C.outside} description={C.outsideHint} action={<Button size="sm" variant="secondary" onClick={() => links.openInPanel(fileHref(abs))}><Globe />{C.openBrowser}</Button>} />
       : calm(C.outside, C.outsideHint);
   }
-  else if (text.status === 'error') content = calm(C.gone, C.goneHint, true);
+  else if (text.status === 'error') content = <MissingFile path={abs} />;
   else {
     content = (
       <AsyncBoundary status={text.status} error={text.error} isEmpty={false} onRetry={text.retry} errorTitle={C.gone}
@@ -146,6 +148,18 @@ export function FileView({ path, root, timeline = NO_EDITS, showPath = true }: {
       {content}
     </div>
   );
+}
+
+/** A file that is no longer there: one quiet line, and the preview is dropped so no chip stays behind. */
+function MissingFile({ path }: { path: string }) {
+  const chat = useChatSessionId();
+  useEffect(() => {
+    if (!chat) return;
+    for (const ref of [...detailsMemory.tabs(chat)]) {
+      if (ref.kind === 'file' && ref.id === path) detailsMemory.close(chat, ref);
+    }
+  }, [chat, path]);
+  return <p data-testid="file-gone" className="type-meta text-muted-foreground">{C.gone}</p>;
 }
 
 function TextBody({ kind, mode, text, path, name, line, nonce, wrap }: { kind: FileKind; mode: Mode; text: string; path: string; name: string; line?: number; nonce?: number; wrap: boolean }) {

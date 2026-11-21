@@ -1,6 +1,6 @@
 import { ArrowLeft } from 'lucide-react';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
-import { PANEL_MENU, PANES } from '#config';
+import { INFO_PAGE, PANEL_MENU, PANES } from '#config';
 import { useRegisterPopOut } from './panelPopOut';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -105,9 +105,9 @@ export interface PaneGroup { focused: boolean; maxCols: number; idBase: string }
 /** Details: a fixed column beside the chat (300 px, a hairline at its left), never a tab among the panes. It scrolls on its own. */
 export function DetailsColumn({ views, alone = false }: { views: Partial<Record<PanelTab, ReactNode>>; alone?: boolean }) {
   return (
-    <section aria-label={PANEL_MENU.tabLabel.info} data-details-column data-alone={alone || undefined}
+    <section aria-label={INFO_PAGE.label} data-details-column data-alone={alone || undefined}
       className={cn('flex min-h-0 min-w-0 flex-col border-l border-separator', alone ? 'flex-1' : 'w-details-col shrink-0')}>
-      <div className="flex h-chat-header shrink-0 items-center border-b border-separator px-4.5 type-ui font-medium text-foreground">{PANEL_MENU.tabLabel.info}</div>
+      <div className="flex h-chat-header shrink-0 items-center border-b border-separator px-4.5 type-ui font-medium text-foreground">{INFO_PAGE.label}</div>
       <div className="flex min-h-0 flex-1 flex-col">{views.info ?? null}</div>
     </section>
   );

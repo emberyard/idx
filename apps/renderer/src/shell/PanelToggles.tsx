@@ -1,4 +1,4 @@
-import { AGENT_RUNS, keysFor, PANEL_MENU, TOP_BAR } from '#config';
+import { AGENT_RUNS, INFO_PAGE, keysFor, PANEL_MENU, TOP_BAR } from '#config';
 import { Bot, FileDiff, FolderTree, Globe, ListChecks, type LucideIcon, SquareTerminal } from 'lucide-react';
 import { useMemo } from 'react';
 import { useIdx } from '../store/context';
@@ -14,6 +14,9 @@ import { useAgentsMemory } from '../agentruns/agentsMemory';
 type ToggleTab = (typeof TOP_BAR.panelToggles)[number];
 const ICON: Record<ToggleTab, LucideIcon> = { info: ListChecks, diff: FileDiff, files: FolderTree, browser: Globe, terminal: SquareTerminal };
 const KEY = { info: 'panel.info', diff: 'panel.diff', files: 'panel.files', browser: 'panel.browser', terminal: 'panel.terminal' } as const satisfies Record<ToggleTab, string>;
+
+/** The info control keeps its icon. Its name is Info. */
+const tabName = (t: ToggleTab): string => (t === 'info' ? INFO_PAGE.label : PANEL_MENU.tabLabel[t]);
 
 /**
  * The Agents button: there only while the chat has sub-agent runs, with how many. It opens the Agents group on its list, or puts the group away when it is open.
@@ -40,13 +43,11 @@ function AgentsToggle({ passive, open }: { passive: boolean; open: boolean }) {
 }
 
 /**
- * ticket 1259: what you can open beside the chat, named. ticket 1265: each button opens its pane, or closes that pane when it is open.
- * Design v4: always icons (18 px), anchored at the header's right, with the name and shortcut in the tooltip and the name as the accessible
- * label; text tabs in a header read as a form toolbar at 2560.
+ * What you can open beside the chat. Each button keeps its icon. Info is the name of the first one.
+ * A button opens its pane, or closes that pane when it is open.
  */
 export function PanelToggles() {
   const panes = usePaneCommands();
-  // ticket 1273: in a chat group the buttons light for THAT chat's panes; a group that is not focused shows its panes unless put away.
   const scope = useChatScope();
   const grouped = !!scope && scope.columns > 1;
   const passive = grouped && !scope.focused;
@@ -58,7 +59,7 @@ export function PanelToggles() {
     <div data-testid="panel-toggles" className="app-no-drag flex shrink-0 items-center gap-0.5">
       {TOP_BAR.panelToggles.map((t) => {
         const Icon = ICON[t];
-        const name = PANEL_MENU.tabLabel[t];
+        const name = tabName(t);
         const on = open && hasPane(panes.layout, t);
         return (
           <Tooltip key={t} label={name} keys={keysFor(KEY[t])} side="bottom">
