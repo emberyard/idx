@@ -1,4 +1,4 @@
-import { MODEL_MENU, USAGE_STRIP, TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, OPEN_PLACE, type OpenKind, type OpenTab, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, grokContextWindow, type GrokContextWindow, SHORTCUT_LEARNING, resolveAboutChars, resolveAttachErrors, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveStuckMinutes, resolveRecapMinutes, TUNING, resolveTuning, type StartCliId, type AgentChoice } from '#config';
+import { MODEL_MENU, USAGE_STRIP, TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, OPEN_PLACE, type OpenKind, type OpenTab, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_LIST, CHAT_SECTIONS, CHAT_WIDTH, CHAT_WIDTH_IDS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, grokContextWindow, type GrokContextWindow, SHORTCUT_LEARNING, resolveAboutChars, resolveAttachErrors, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveStuckMinutes, resolveRecapMinutes, TUNING, resolveTuning, type StartCliId, type AgentChoice } from '#config';
 import { create } from 'zustand';
 import type { EffortId, PermissionMode } from '../host/rpc';
 import { pruneMarks, type TurnMark } from '../store/turnMarks';
@@ -189,6 +189,8 @@ export interface Prefs {
   sidebarFolds: Record<string, boolean>;
   /** ticket 617: the order of the movable sections after a move; null = SIDEBAR_LAYOUT.movable. */
   sidebarOrder: string[] | null;
+  /** ticket 1264: the sections the person made in the sidebar chat list, in order (sidebar/sections.ts). */
+  chatSections: ChatSection[];
   observerLimits: Record<string, number>;
   /** ticket 514: per chat, snoozed until (ms) and what the person expects of it. Local only; never reset with a section. */
   observerSnooze: Record<string, number>;
@@ -257,7 +259,7 @@ export const DEFAULT_PREFS: Prefs = {
 defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, openBackgroundReplies: false, showLongAnswersInFull: true, latestModelsFirst: true, modelListSort: 'recent', pinnedModels: [], recentModelIds: [], profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, lastKimiMode: null, lastOpenCodeMode: null, lastDshMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokContextWindow: grokContextWindow(undefined), grokStartByProject: {}, lastProfileId: null, lastProfileByCli: {}, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: false, bypassNoticeDismissed: false, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, showProjectTabs: true, projectTabsChosen: false, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, showRowModel: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, putAwayArchived: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, showProjectTabs: true, projectTabsChosen: false, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, showRowModel: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, sidebarOrder: null, chatSections: [], observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, putAwayArchived: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -399,6 +401,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     sidebarItems: boolMap(r.sidebarItems, SIDEBAR_ITEM_IDS),
     sidebarFolds: boolMap(r.sidebarFolds, Object.keys(SIDEBAR_LAYOUT.folds)),
     sidebarOrder: parseSidebarOrder(r.sidebarOrder),
+    chatSections: parseChatSections(r.chatSections),
     observerLimits: parseObserverLimits(r.observerLimits),
     observerSnooze: pruneSnoozes(r.observerSnooze, Date.now()),
     observerExpect: parseExpectations(r.observerExpect),
@@ -435,6 +438,24 @@ export function sanitizePrefs(raw: unknown): Prefs {
 /** ticket 617: stored layout is untrusted: known ids with boolean values only. */
 const boolMap = (v: unknown, ids: readonly string[]): Record<string, boolean> =>
   (isRecord(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, boolean] => typeof e[1] === 'boolean' && ids.includes(e[0]))) : {});
+/** ticket 1264: one user-made section of the sidebar chat list. */
+export interface ChatSection { id: string; name: string; open: boolean; chatIds: string[] }
+/** ticket 1264: saved sections, cleaned: known shape, names cut to size, a chat in one section only, at most `CHAT_SECTIONS.max`. */
+export function parseChatSections(v: unknown): ChatSection[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  const ids = new Set<string>();
+  const out: ChatSection[] = [];
+  for (const x of v) {
+    if (!isRecord(x) || typeof x.id !== 'string' || !x.id || ids.has(x.id) || typeof x.name !== 'string') continue;
+    ids.add(x.id);
+    const chatIds: string[] = [];
+    for (const c of Array.isArray(x.chatIds) ? x.chatIds : []) if (typeof c === 'string' && !seen.has(c)) { seen.add(c); chatIds.push(c); }
+    out.push({ id: x.id, name: x.name.slice(0, CHAT_SECTIONS.nameMax) || CHAT_SECTIONS.copy.newName, open: x.open !== false, chatIds });
+    if (out.length >= CHAT_SECTIONS.max) break;
+  }
+  return out;
+}
 /** ticket 617: a saved section order, completed with any movable section it lacks and cleaned of unknown or repeated ids; null = the default. */
 export function parseSidebarOrder(v: unknown): string[] | null {
   if (!Array.isArray(v)) return null;

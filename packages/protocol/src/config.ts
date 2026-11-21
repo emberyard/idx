@@ -4123,6 +4123,30 @@ export const ALL_CHATS = {
     foldHint: 'Click to show or hide this group.',
   },
 } as const;
+/**
+ * IDX-1264 (part 2): sections you make in the sidebar's chat list (like folders for chats). A chat sits in at most one; it leaves its project group
+ * while it is there and goes back when it leaves or the section is deleted. Kept per Mac with the other sidebar choices. Nothing is ever deleted.
+ */
+export const CHAT_SECTIONS = {
+  max: 30,
+  nameMax: 40,
+  copy: {
+    newName: 'New section',
+    newSection: 'New section',
+    moveTo: 'Move to section',
+    remove: 'Take out of section',
+    rename: 'Rename section',
+    delete: 'Delete section',
+    deleteHint: 'Its chats go back to their projects. No chat is deleted.',
+    empty: 'Nothing here yet',
+    emptyHint: 'Move a chat here from its menu (Move to section).',
+    menu: (name: string): string => `${name} section`,
+    renameLabel: 'Section name',
+    deleted: (name: string): string => `Deleted the section \u201c${name}\u201d`,
+    undo: 'Undo',
+  },
+} as const;
+
 export type AllChatsFilter = (typeof ALL_CHATS.filters)[number];
 export type AllChatsSort = (typeof ALL_CHATS.sorts)[number];
 

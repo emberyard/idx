@@ -1,6 +1,8 @@
-import { ALL_CHATS, RENDERER } from '#config';
-import { ListFilter, Pin } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo } from 'react';
+import { ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, RENDERER } from '#config';
+import { ShowAllChats } from './ProjectRow';
+import { useChatListLimits } from './ChatListTail';
+import { Ellipsis, Folder, ListFilter, Pencil, Pin, Trash2 } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { hintSwitch } from '../keys/hints';
 import { useNow } from '../lib/useNow';
 import { chatAttention, rollupOf } from '../store/attention';
@@ -9,7 +11,10 @@ import { byActivity, focusedProjectId, isQuickChat, isUnread, projectLabel, sele
 import { useMergedChats } from './autoPark';
 import { useMergedPrs, useSettledIds } from './settled';
 import { pinnedChatIds } from './pinned';
-import { Button, IconButton, Tooltip } from '../ui';
+import { Button, DropdownMenu, IconButton, Tooltip } from '../ui';
+import { InlineEdit } from '../ui/InlineEdit';
+import { usePrefs } from '../theme/prefs';
+import { sectionOps, useSectionIndex, useSectionRename } from './sections';
 import { FoldChevron } from '../ui/Fold';
 import { ICON_SLOT } from './geometry';
 import { useSidebarFold } from './layout';
@@ -49,8 +54,9 @@ export function PinnedSection() {
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const only = useIdx(focusedProjectId);
   const attention = useIdx((s) => s.attention);
-  const wanted = useMemo(() => pinnedChatIds({ sessions, projects, pendingArchive }, waiting, openId, only),
-    [sessions, projects, pendingArchive, waiting, openId, only]);
+  const sectioned = useSectionIndex();
+  const wanted = useMemo(() => pinnedChatIds({ sessions, projects, pendingArchive }, waiting, openId, only).filter((id) => !sectioned.has(id)),
+    [sessions, projects, pendingArchive, waiting, openId, only, sectioned]);
   // Newest activity first, but never moved under the pointer (the new order lands once it leaves the sidebar). Pin / Unpin shows at once.
   const ids = useStableOrder(wanted, '', { newOnTop: true });
   const shown = ids.filter((id) => wanted.includes(id));
@@ -91,17 +97,76 @@ export function SettledSection() {
   const projects = useIdx((s) => s.projects);
   const only = useIdx(focusedProjectId);
   const openId = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
-  const ids = useMemo(() => [...settled].filter((id) => { const x = sessions[id]; const p = x ? projects[x.projectId] : undefined; return !!x && !!p && !p.archived && !isQuickChat(p) && (only === null || x.projectId === only); })
-    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [settled, sessions, projects, only]);
+  const { cap } = useChatListLimits();
+  const [extra, setExtra] = useState(0);
+  const shownCount = cap + extra;
+  const sectioned = useSectionIndex();
+  const ids = useMemo(() => [...settled].filter((id) => { const x = sessions[id]; if (sectioned.has(id)) return false; const p = x ? projects[x.projectId] : undefined; return !!x && !!p && !p.archived && !isQuickChat(p) && (only === null || x.projectId === only); })
+    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [settled, sessions, projects, only, sectioned]);
   if (ids.length === 0) return null;
   return (
     <section aria-label={ALL_CHATS.copy.settledGroup} data-sidebar-section="settled" data-testid="settled-group" data-count={ids.length} className="mt-2 flex flex-col">
       <GroupHead testId="settled" label={ALL_CHATS.copy.settledGroup} count={ids.length} open={fold.open} onToggle={() => fold.set(!fold.open)}
         actions={<Tooltip label={ALL_CHATS.copy.settledHint}><IconButton label={ALL_CHATS.copy.settledGroup} size="xs" variant="quiet" onClick={() => actions.openAllChats(null, 'settled')}><ListFilter /></IconButton></Tooltip>} />
-      {fold.open ? ids.map((id) => {
+      {fold.open ? ids.slice(0, shownCount).map((id) => {
         const x = sessions[id]!;
         return <SessionRow key={id} session={x} now={now} nested active={openId === id} place={projectLabel(projects[x.projectId])} onSelect={() => void actions.openChat(x.projectId, id)} />;
       }) : null}
+      {/* A long Settled group lists a page at a time, like a project group. */}
+      {fold.open && ids.length > shownCount ? <ShowAllChats projectId="settled" total={ids.length - shownCount} nested onExpand={() => setExtra(extra + CHAT_LIST.pageSize)} /> : null}
+    </section>
+  );
+}
+
+/**
+ * ticket 1264 (part 2): the sections the person made (sidebar/sections.ts), under Pinned. Each folds (remembered with the section), its ⋯ renames or
+ * deletes it (its chats go back to their projects), and an empty one says so. A chat in a section is listed there only.
+ */
+export function UserSections() {
+  const sections = usePrefs((p) => p.chatSections);
+  if (sections.length === 0) return null;
+  return <>{sections.map((s) => <UserSection key={s.id} id={s.id} />)}</>;
+}
+
+function UserSection({ id }: { id: string }) {
+  const actions = useActions();
+  const now = useNow(RENDERER.ageTickMs);
+  const section = usePrefs((p) => p.chatSections.find((s) => s.id === id));
+  const sessions = useIdx((s) => s.sessions);
+  const projects = useIdx((s) => s.projects);
+  const pendingArchive = useIdx((s) => s.pendingArchive);
+  const waiting = useWaitingIds();
+  const openId = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
+  const renaming = useSectionRename((r) => r.id === id);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const ids = useMemo(() => (section?.chatIds ?? []).filter((c) => { const x = sessions[c]; return !!x && !x.archived && !pendingArchive[c] && !!projects[x.projectId] && (c === openId || !waiting.has(c)); })
+    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [section, sessions, projects, pendingArchive, waiting, openId]);
+  if (!section) return null;
+  const C = CHAT_SECTIONS.copy;
+  return (
+    <section aria-label={section.name} data-sidebar-section="user-section" data-section-id={id} data-count={ids.length} className="mb-2 flex flex-col">
+      {renaming ? (
+        <div className="flex min-h-row-slim items-center px-1">
+          <InlineEdit value={section.name} label={C.renameLabel} className="w-full" onDone={(next) => { useSectionRename.getState().set(null); if (next) sectionOps.rename(id, next); }} />
+        </div>
+      ) : (
+        <GroupHead testId={`section-${id}`} label={section.name} count={ids.length} open={section.open} onToggle={() => sectionOps.setOpen(id, !section.open)}
+          icon={<Folder aria-hidden className="size-icon-sm" />}
+          actions={<DropdownMenu label={C.menu(section.name)} align="end" open={menuOpen} onOpenChange={setMenuOpen}
+            entries={menuOpen ? [
+              { kind: 'item', id: 'rename', label: C.rename, icon: Pencil, onSelect: () => useSectionRename.getState().set(id) },
+              { kind: 'item', id: 'delete', label: C.delete, description: C.deleteHint, icon: Trash2, destructive: true, onSelect: () => sectionOps.remove(id) },
+            ] : []}
+            trigger={(p) => <IconButton {...p} label={C.menu(section.name)} size="xs" variant="quiet"><Ellipsis /></IconButton>} />} />
+      )}
+      {section.open ? (ids.length === 0 ? (
+        <p data-section-empty className="py-1 pr-2 pl-8 type-meta text-sidebar-subtle-foreground" title={C.emptyHint}>{C.empty}</p>
+      ) : ids.map((c) => {
+        const x = sessions[c]!;
+        const p = projects[x.projectId];
+        return <SessionRow key={c} session={x} now={now} nested active={openId === c} place={p ? (isQuickChat(p) ? ALL_CHATS.copy.noProject : projectLabel(p)) : undefined}
+          onSelect={() => { if (openId !== c) hintSwitch('chat'); void actions.openChat(x.projectId, c); }} />;
+      })) : null}
     </section>
   );
 }

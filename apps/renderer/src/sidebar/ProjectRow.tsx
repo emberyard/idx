@@ -27,6 +27,7 @@ import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
 import { SessionRow } from './SessionRow';
 import { notPinned, useWaitingIds, withoutWaiting } from './waitingOnce';
 import { useSettledIds } from './settled';
+import { useSectionIndex } from './sections';
 import { useSmartTag } from './smartTag';
 import type { MoveTo } from './manualOrder';
 import { moveEntries } from './moveEntries';
@@ -101,9 +102,10 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const permissions = useIdx((s) => s.permissions);
   const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project]);
   const tag = useSmartTag();
+  const sectioned = useSectionIndex();
   const settled = useSettledIds(); // ticket 1264
   const waitingIds = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
-  const chats = useMemo(() => (expanded ? withoutWaiting(projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => notPinned(s) && !settled.has(s.id) && (!tag || s.smart?.tags.includes(tag))), waitingIds, active ? activeSession : null) : []), [expanded, sessions, pending, project.id, tag, waitingIds, active, activeSession, settled]);
+  const chats = useMemo(() => (expanded ? withoutWaiting(projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => notPinned(s) && !settled.has(s.id) && !sectioned.has(s.id) && (!tag || s.smart?.tags.includes(tag))), waitingIds, active ? activeSession : null) : []), [expanded, sessions, pending, project.id, tag, waitingIds, active, activeSession, settled, sectioned]);
   const card = useProjectCard(project.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
