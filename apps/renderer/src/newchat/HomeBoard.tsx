@@ -325,9 +325,9 @@ function useBoard() {
   const waitingIds = useMemo(() => new Set(all.map((e) => e.sessionId)), [all]);
   const queued = useMemo(() => new Set(Object.keys(queuedMap)), [queuedMap]);
   const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds, queued }), [sessions, projects, pendingArchive, waitingIds, queued]);
-  const limited = useMemo(() => Object.entries(resumeAt).flatMap(([id, at]) => {
+  const limited = useMemo(() => Object.entries(resumeAt).flatMap(([id, w]) => {
     const s = sessions[id];
-    return s && s.status !== 'working' && !waitingIds.has(id) && projects[s.projectId] ? [{ id, projectId: s.projectId, at }] : [];
+    return w.state === 'waiting' && s && s.status !== 'working' && !waitingIds.has(id) && projects[s.projectId] ? [{ id, projectId: s.projectId, at: w.at }] : [];
   }), [resumeAt, sessions, projects, waitingIds]);
   const busy = useMemo(() => new Set([...waitingIds, ...working.map((w) => w.session.id)]), [waitingIds, working]);
   const away = useMemo(() => new Set([...Object.keys(snoozes), ...Object.keys(parked)]), [snoozes, parked]);
