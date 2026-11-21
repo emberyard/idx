@@ -135,7 +135,7 @@ function AgentMark({ agent, className }: { agent: AgentChoice; className?: strin
   if (agent === 'acp') {
     return <span aria-hidden className={cn('inline-flex size-4 shrink-0 items-center justify-center text-[10px] font-medium leading-none text-muted-foreground', className)}>Aa</span>;
   }
-  return <BrandIcon id={agent} size="icon" className={className} />;
+  return <BrandIcon id={agent} size="icon" {...(className ? { className } : {})} />;
 }
 
 function AgentRow({ profiles, models, pick, onPick, onRemove, canRemove }: {
