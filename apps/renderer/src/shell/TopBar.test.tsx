@@ -16,7 +16,7 @@ const base = {
   messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('hi')] })] },
 };
 const ui = (
-  <AppShell topBar={<TopBar strip={null} />} sidebar={<nav>side</nav>} panel={null} main={<SessionHeader />} />
+  <AppShell topBar={<TopBar />} sidebar={<nav>side</nav>} panel={null} main={<SessionHeader />} />
 );
 
 it('IDX-1191: one project keeps its name in the bar, beside the chat title, with no tab strip', () => {
@@ -50,13 +50,13 @@ it('IDX-1183 (R2A2, overrules IDX-1160): the chat\'s one ⋯ menu holds CHAT act
 
 it('IDX-1160: Settings and Home have no chat: the bar names the page and keeps its own more menu', async () => {
   mockMatchMedia(() => true);
-  const { user, unmount } = renderWithIdx(<TopBar strip={null} />, { state: { ...base, view: 'settings' } });
+  const { user, unmount } = renderWithIdx(<TopBar />, { state: { ...base, view: 'settings' } });
   expect(screen.getByTestId('topbar-title')).toHaveTextContent('Settings');
   expect(screen.queryByTestId('topbar-project')).toBeNull();
   await user.click(screen.getByTestId('topbar-more'));
   expect(await screen.findByRole('menuitem', { name: /^Search/ })).toBeInTheDocument();
   unmount();
-  renderWithIdx(<TopBar strip={null} />, { state: { ...base, view: 'home' } });
+  renderWithIdx(<TopBar />, { state: { ...base, view: 'home' } });
   expect(screen.queryByTestId('topbar-title')).toBeNull();
 });
 
@@ -68,7 +68,7 @@ it('IDX-1183 R3-27: the header has no search icon (⌘K and the page menu still 
 
 it('IDX-1207: with a project in front and no chat yet, ⋯ offers New chat in terminal (⌥⌘T) and it opens the terminal Start card', async () => {
   mockMatchMedia(() => true);
-  const { user, store } = renderWithIdx(<TopBar strip={null} />, { state: { ...base, activeSessionByProject: { p1: null }, sessions: {}, messages: {}, profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id } } });
+  const { user, store } = renderWithIdx(<TopBar />, { state: { ...base, activeSessionByProject: { p1: null }, sessions: {}, messages: {}, profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id } } });
   await user.click(screen.getByTestId('topbar-more'));
   await user.click(await screen.findByRole('menuitem', { name: new RegExp(`^${TOP_BAR.copy.newTerminalChat}`) }));
   expect(store.getState().draft.surface).toBe('terminal');
@@ -89,9 +89,9 @@ const claude = makeProfile();
 // ticket 1274 (real-app sweep D37): the pane buttons open beside a chat; the empty New chat page has none behind it, so it shows none.
 it('the empty New chat page has no pane buttons; a chat in front has them', () => {
   mockMatchMedia(() => true);
-  const { unmount } = renderWithIdx(<TopBar strip={null} />, { state: { ...base, view: 'chat' as const, activeSessionByProject: { p1: null }, sessions: {}, messages: {} } });
+  const { unmount } = renderWithIdx(<TopBar />, { state: { ...base, view: 'chat' as const, activeSessionByProject: { p1: null }, sessions: {}, messages: {} } });
   expect(screen.queryByTestId('panel-toggles')).toBeNull();
   unmount();
-  renderWithIdx(<TopBar strip={null} />, { state: { ...base, view: 'chat' as const } });
+  renderWithIdx(<TopBar />, { state: { ...base, view: 'chat' as const } });
   expect(screen.getByTestId('panel-toggles')).toBeInTheDocument();
 });

@@ -28,7 +28,10 @@ export function cutText(m: Measure): boolean {
 }
 
 /** The shots build only. The scene server lists the cut strings so `shots.mjs` can fail the picture. */
-export const reportsCutText = (): boolean => process.env.EXPO_PUBLIC_PHONE_SHOTS === '1';
+let cutReporting = true;
+/** The scroll measure turns the per-text check off, so its frame times are those of a normal build (which never measures its text). */
+export function setCutReporting(on: boolean): void { cutReporting = on; }
+export const reportsCutText = (): boolean => process.env.EXPO_PUBLIC_PHONE_SHOTS === '1' && cutReporting;
 
 /** Says the text is cut now (`cut`), or whole again after a later layout (`cut: false` takes it off the list). */
 export function reportCut(source: string, cut = true): void {

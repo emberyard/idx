@@ -60,11 +60,11 @@ try {
   const chip = () => M.eval(`(() => {
     const c = document.querySelector('[data-testid=plan-usage]');
     if (c) return { tone: c.dataset.tone, text: c.innerText.trim(), name: c.getAttribute('aria-label') };
-    const s = document.querySelector('[data-testid=sidebar-usage]'); // IDX-1259 (#1137): the footer usage preview
+    const s = document.querySelector('[data-status-meter]'); // IDX-1259: the status strip meter (the focused chat's account sorts first)
     if (!s) return null;
     const text = s.innerText.replace(/\\s+/g, ' ').trim();
-    const name = s.querySelector('button')?.getAttribute('aria-label') ?? text;
-    const tone = /\\blimit\\b/i.test(text) ? 'reached' : /\\d+%/.test(text) ? 'approaching' : 'ok';
+    const name = s.getAttribute('aria-label') ?? text;
+    const tone = s.dataset.state === 'reached' ? 'reached' : s.dataset.state === 'near' ? 'approaching' : 'ok';
     return { tone, text, name };
   })()`);
   const placeholder = () => M.eval(`document.querySelector('form[aria-label=Composer] textarea')?.placeholder ?? ''`);
@@ -223,29 +223,30 @@ try {
       const c = await homeChip();
       await shot('control-home-genuine');
       check('370: control: a rejection NEWER than the last reply still shows on Home (red chip)', c?.tone === 'reached', c);
-      // IDX-1259 (#1137): the footer preview names the account, "Limit" and the window; the source and event time left the hover (the panel has the reset).
-      check('370: ...and its name says the limit and which window', (/\bLimit\b/.test(c?.name ?? '') && /week/i.test(c?.name ?? '')) || /100%/.test(`${c?.name ?? ''} ${c?.text ?? ''}`), c?.name);
+      // IDX-1259: the status strip meter names the account and "Limit reached" (its aria-label also carries the reset); the window is in the panel.
+      check('370: ...and its name says the limit is reached', /\bLimit reached\b/.test(`${c?.name ?? ''} ${c?.text ?? ''}`) || /100%/.test(`${c?.name ?? ''} ${c?.text ?? ''}`), c?.name);
     });
   }
 
-  // Ticket 1183 took the plan meter off the header (title, CLI, one status pill). The same two windows are the footer usage bar and its panel.
+  // Ticket 1183 took the plan meter off the header (title, CLI, one status pill). The same two windows are the status strip meter and its panel.
   // The 370 sections leave a reported plan window, so the "hidden until reported" check needs an account with no window.
   await reboot({ accountId: 'personal', status: 'allowed', windows: [], updatedAt: Date.now() });
-  await section('798 footer usage', async () => {
+  await section('798 status strip usage', async () => {
     await leaveSettings();
     const a = await chat();
     await openChat(a.id);
-    // IDX-1259 (#1137): the footer previews the open chat's account at its tightest window; the panel leads with that window, the others listed under it.
-    check('798: the footer shows no figure until a plan window is reported', await M.eval(`!document.querySelector('[data-testid=sidebar-usage] [data-testid=usage-figure], [data-testid=usage-preview-meter]')`));
+    // IDX-1259: the status strip shows the open chat's account at its headline (weekly) window as "N% left"; the panel lists every window.
+    check('798: the status strip shows no meter until a plan window is reported', await M.eval(`!document.querySelector('[data-status-meter]')`));
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.42, resetsAt: 3 * 86400 });
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.18, resetsAt: 2 * 3600 });
-    const bar = await until('usage footer', () => M.eval(`(() => { const t = document.querySelector('[data-testid=sidebar-usage]')?.innerText ?? ''; return /42%/.test(t) ? t.replace(/\\s+/g, ' ') : null; })()`), 8000).catch(() => null);
-    check('798: the footer shows the tighter weekly window once it is reported, and not a credit', /42%/.test(bar ?? '') && !/credit/i.test(bar ?? ''), bar);
-    await M.eval(`document.querySelector('[data-testid=sidebar-usage] button[aria-haspopup=dialog]')?.click()`);
-    const panel = await until('usage panel', () => q('[data-testid=usage-detail]'), 8000).catch(() => null);
-    const hero = await M.eval(`document.querySelector('[data-testid=usage-hero]')?.getAttribute('data-usage-window') ?? ''`);
-    const fiveHour = await M.eval(`!!document.querySelector('[data-testid=usage-detail] [data-usage-window=five_hour]')`);
-    check('798: the panel leads with the tighter weekly window, lists the 5-hour 18% under it, and never shows a credit', hero === 'seven_day' && /42%/.test(panel ?? '') && fiveHour && /18%/.test(panel ?? '') && !/credit/i.test(panel ?? ''), { hero, panel });
+    // The weekly window is 42% used, so the meter says "58% left" (the strip shows what is left, not what is used).
+    const bar = await until('usage meter', () => M.eval(`(() => { const t = document.querySelector('[data-status-meter]')?.innerText ?? ''; return /58% left/.test(t) ? t.replace(/\\s+/g, ' ') : null; })()`), 8000).catch(() => null);
+    check('798: the status strip shows the weekly window (42% used = 58% left) once it is reported, and not a credit', /58% left/.test(bar ?? '') && !/credit/i.test(bar ?? ''), bar);
+    await M.eval(`document.querySelector('[data-status-meter]')?.click()`);
+    const panel = await until('usage panel', () => q('[data-testid=usage-strip-panel]'), 8000).catch(() => null);
+    const weekly = await M.eval(`!!document.querySelector('[data-testid=usage-strip-panel] [data-usage-window=seven_day]')`);
+    const fiveHour = await M.eval(`!!document.querySelector('[data-testid=usage-strip-panel] [data-usage-window=five_hour]')`);
+    check('798: the panel lists the weekly 42% used and the 5-hour 18% used, and never shows a credit', weekly && /42% used/.test(panel ?? '') && fiveHour && /18% used/.test(panel ?? '') && !/credit/i.test(panel ?? ''), { panel });
   });
 
 } catch (e) {

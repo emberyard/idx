@@ -74,10 +74,11 @@ function Dock() { useNeedsYouSurfaces(); return null; }
 function Probe() { const n = useNeedsYouCount(); const l = useNeedsYouList(); return <i data-testid="probe" data-count={n} data-ids={l.map((e) => e.sessionId).sort().join(',')} />; }
 const ui = (
   <>
-    <AppShell topBar={<TopBar strip={null} />} sidebar={<Sidebar />} panel={null} main={<div>main</div>} />
+    <AppShell topBar={<TopBar />} sidebar={<Sidebar />} panel={null} main={<div>main</div>} />
     <CommandPalette /><Dock /><Probe />
   </>
 );
+const strip = () => screen.getByTestId('status-strip').querySelector('[data-status-counts]') as HTMLElement;
 const idsIn = (nodes: Element[], attr: string) => nodes.map((n) => n.getAttribute(attr)!).sort();
 
 beforeEach(() => {
@@ -87,7 +88,7 @@ beforeEach(() => {
 });
 
 describe('IDX-1163: one number, one list, everywhere', () => {
-  it('sidebar group, Inbox row, header pill, palette section and Dock badge show the same five chats', () => {
+  it('sidebar group, status strip count, header pill, palette section and Dock badge show the same five chats', () => {
     renderWithIdx(ui, { state: world });
     const want = WAITING;
     // the single store function
@@ -97,10 +98,9 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     const group = screen.getByTestId('needs-you-group');
     expect(group).toHaveAttribute('data-count', '5');
     expect(idsIn([...group.querySelectorAll('[data-needs-row]')], 'data-needs-row')).toEqual(want);
-    // 2. the Inbox nav row
-    expect(screen.getByTestId('nav-inbox')).toHaveTextContent('Inbox');
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toHaveAttribute('data-nav-count', '5');
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-failed-count]')).toBeNull();
+    // 2. the window status strip's count (the Inbox nav row is gone, ticket 1259)
+    expect(screen.queryByTestId('nav-inbox')).toBeNull();
+    expect(strip()).toHaveTextContent('5 need you');
     // 3. the top bar has no pill (one place for the count: the sidebar group and the Inbox)
     expect(screen.queryByTestId('needs-you-count')).toBeNull();
     // 4. palette section: first heading, every waiting chat
@@ -128,11 +128,11 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     }
   });
 
-  it('at 0 the group, the pill, the Inbox count and the palette section are all gone', () => {
+  it('at 0 the group, the pill, the status strip count and the palette section are all gone', () => {
     renderWithIdx(ui, { state: { ...world, attention: [], permissions: {}, sessions: { idle: sessions.idle, working: sessions.working } } });
     expect(screen.queryByTestId('needs-you-group')).toBeNull();
     expect(screen.queryByTestId('needs-you-count')).toBeNull();
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toBeNull();
+    expect(strip()).not.toHaveTextContent(/need(s)? you/);
     expect(screen.queryByRole('group', { name: 'Needs you' })).toBeNull();
     expect(screen.getByTestId('probe')).toHaveAttribute('data-count', '0');
   });
@@ -141,8 +141,7 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     const { store } = renderWithIdx(ui, { state: world });
     act(() => store.setState({ attention: [...attention, makeAttention({ sessionId: 'idle', projectId: 'p2', kind: 'question', since: now })] }));
     expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '6');
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toHaveAttribute('data-nav-count', '6');
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-failed-count]')).toBeNull();
+    expect(strip()).toHaveTextContent('6 need you');
     expect(screen.getAllByTestId('palette-needs-you')).toHaveLength(6);
     act(() => store.setState({ attention }));
     expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '5');
@@ -170,19 +169,18 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(screen.getByRole('button', { name: /Toggle sidebar\. 1 needs you, 1 failed/ })).toBeInTheDocument();
   });
 
-  it('N9-96-06: the Inbox row count takes the error tone only when every waiting item failed', () => {
+  it('N9-96-06: the status strip count follows the waiting list down to one failed chat (the Inbox row and its error tone are gone)', () => {
     const { store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false } });
-    const count = () => screen.getByTestId('nav-inbox').querySelector('[data-nav-count]');
-    expect(count()).toHaveAttribute('data-tone', 'attn');
+    expect(strip()).toHaveTextContent('5 need you');
     act(() => store.setState({ attention: [attention[2]!], permissions: {}, snoozes: {}, sessions: { err: sessions.err, idle: sessions.idle } }));
-    expect(count()).toHaveAttribute('data-tone', 'danger');
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-glyph="error"]')).not.toBeNull();
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-failed-dot]')).toBeNull();
+    expect(strip()).toHaveTextContent('1 needs you');
+    expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '1');
+    expect(screen.queryByTestId('nav-inbox')).toBeNull();
   });
 
-  it('the Inbox row opens the Inbox; a group row opens its chat', async () => {
+  it('the status strip counts button opens the Inbox; a group row opens its chat', async () => {
     const { user, store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false } });
-    await user.click(screen.getByTestId('nav-inbox'));
+    await user.click(strip());
     expect(store.getState().view).toBe('home');
     await user.click(within(screen.getByTestId('needs-you-group')).getByRole('button', { name: /^Deploy preview\./ }));
     expect(store.getState().activeSessionByProject.p2).toBe('err');
@@ -198,7 +196,7 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(document.querySelector('[data-watch-list]')).toBeNull();
   });
 
-  it('the Inbox key is Go > Inbox, shown on the nav row', () => {
+  it('the Inbox key is Go > Inbox (the nav row is gone; the key and palette entry stay)', () => {
     expect(keysFor('inbox.go')).toBeTruthy();
   });
 });

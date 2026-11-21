@@ -210,7 +210,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const chipText = [branch ? branch.branch : '', pr && pr.state === 'OPEN' ? `PR #${pr.number}` : ''].filter(Boolean).join(' \u00b7 ');
   // The short name is line 1 under the wide threshold and when the about line is off. The full first message stays in the hover.
   const fullAsk = session.titleFull && session.titleFull !== fullName ? session.titleFull : '';
-  const hoverText = [fullName, stateWord, limitTip ?? '', modeWord, smartHover, cliName, modelBit ?? '', ...meta, chipText, stoppedHint, fullAsk].filter(Boolean).join(' \u00b7 ');
+  const hoverText = [fullName, place ?? '', stateWord, limitTip ?? '', modeWord, smartHover, cliName, modelBit ?? '', ...meta, chipText, stoppedHint, fullAsk].filter(Boolean).join(' \u00b7 ');
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
@@ -228,8 +228,15 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         meta={
           <span className="inline-flex items-center gap-1.5">
             {showMode && mode ? <ModeBadge info={mode} /> : null}
-            {place ? <span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground @xs:inline group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden" title={place}>{place}</span> : null}
+            {/* Owner (21 Nov): no words on a row at rest; the project of a row listed outside its group shows on hover (and is in the hover text). */}
+            {place ? <span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground" title={place}>{place}</span> : null}
             {/* ticket 1259: the state mark sits at the right edge at rest (title first, like a list of mail); on hover or focus it gives its place to the age and the menu. */}
+            {/* One small trailing glyph at rest for what kind of chat this is when its state says nothing (continuing in a terminal, open in its own window). */}
+            {!markInRail && markKind === 'idle' && !(glyph.hollow === true && !stopped && !interrupted) && (session.handoff || poppedViewId) ? (
+              <span data-row-kind={session.handoff ? 'terminal' : 'window'} className="inline-flex text-sidebar-subtle-foreground group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden">
+                {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" className="size-icon-status shrink-0" /> : <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0" />}
+              </span>
+            ) : null}
             {markInRail || (markKind === 'idle' && !(glyph.hollow === true && !stopped && !interrupted)) ? null : (
               <span data-row-mark className="inline-flex group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden">
                 <ChatMark kind={markKind} label={glyph.label} hollow={!stopped && !interrupted && glyph.hollow === true} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />

@@ -650,7 +650,8 @@ export const methods = {
   /** IDX-460: rebuild a chat's record from its stored rows now (Labs switch permitting); returns the record. */
   'context.refresh': { params: z.object({ chatId: Id }).strict(), result: ContextRecord },
   /** IDX-460 A3: the hand-off pack of a chat (record lines with sources + last turns verbatim + transcript path), capped at `CHAT_FORK.budgetChars`. */
-  'context.pack': { params: z.object({ chatId: Id }).strict(), result: ForkPack },
+  // IDX-1269: `before` = only the turns before that message (the app's "start again from here" for agents that cannot rewind).
+  'context.pack': { params: z.object({ chatId: Id, before: Id.optional() }).strict(), result: ForkPack },
   /** IDX-460 A3: record that `childId` was forked from `parentId` (both records get a link line; `context.forks` lists them). */
   'context.linkFork': { params: z.object({ parentId: Id, childId: Id }).strict(), result: z.object({ ok: z.literal(true) }) },
   'context.forks': { params: z.object({ chatId: Id }).strict(), result: ForkLinks },

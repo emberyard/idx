@@ -14,7 +14,7 @@ beforeEach(() => {
 
 const ui = (
   <AppShell
-    topBar={<TopBar strip={<div>strip</div>} />}
+    topBar={<TopBar />}
     sidebar={<nav aria-label="Sessions">side</nav>}
     main={<div>chat</div>}
     panel={<div>panel</div>}

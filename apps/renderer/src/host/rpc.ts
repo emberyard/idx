@@ -256,7 +256,7 @@ export interface RpcMap {
   'context.remove': { params: { entryId: string }; result: { ok: true } };
   'context.refresh': { params: { chatId: string }; result: ContextRecord };
   /** ticket 460 A3: Fork to another CLI: the hand-off pack, the link once the fork exists, and a chat's fork links. */
-  'context.pack': { params: { chatId: string }; result: ForkPack };
+  'context.pack': { params: { chatId: string; before?: string }; result: ForkPack };
   'context.linkFork': { params: { parentId: string; childId: string }; result: { ok: true } };
   'context.forks': { params: { chatId: string }; result: ForkLinks };
   /** Ticket 757 slice 3: Details ▸ Layers for the open project. */

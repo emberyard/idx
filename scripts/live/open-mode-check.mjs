@@ -76,7 +76,7 @@ const menuPick = (name) => M.eval(`(() => { const r = [...document.querySelector
 // effective rule; the four choices one level down). It left the chat menu.
 const projectSettingsText = async (name) => {
   // IDX-1207 (#1146): with the sidebar shown the header has no project tabs. The project's sidebar line has the same menu: right-click an
-  // Other projects row, or the ⋯ (Project actions) of the This project line; the strip's tab only while the sidebar is hidden.
+  // Other projects row, or the ⋯ (Project actions) of the This project line (IDX-1259: the header has no project tabs at all).
   await M.eval(`(() => {
     const want = ${JSON.stringify(name)};
     const fold = [...document.querySelectorAll('[data-project-row] button')].find((b) => ['Expand ' + want, 'Collapse ' + want].includes(b.getAttribute('aria-label')));
@@ -85,9 +85,7 @@ const projectSettingsText = async (name) => {
     const head = [...document.querySelectorAll('[data-this-project-row]')].find((h) => h.querySelector('[data-kit=truncate]')?.textContent.trim() === want);
     const dots = head && [...head.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Project actions');
     if (dots) { dots.click(); return 'this'; }
-    const t = [...document.querySelectorAll('[role=tab]')].find((e) => e.innerText.includes(want));
-    if (t) t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    return !!t;
+    return false; // IDX-1259: no header project tab to fall back to
   })()`);
   await sleep(400);
   await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Project settings')); if (r) r.click(); return !!r; })()`);

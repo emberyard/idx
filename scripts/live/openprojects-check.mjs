@@ -68,16 +68,16 @@ const open = async () => {
   return { first, C };
 };
 const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()`);
-// IDX-1146: the header project tab strip shows only while the sidebar is hidden; the sidebar lists the same open projects while it is shown.
-// Every read of one of them switches to the right mode first, so the check keeps its assertions on both.
+// IDX-1259: the header draws no project tab strip, so there is no strip mode: the open projects are the sidebar rows (Other projects) plus the one in front,
+// and `stripIds` (kept as a name for the many call sites) is the window's open projects in store order. `mode(C, 'side')` makes sure the sidebar is shown.
 const mode = async (C, want) => {
-  const open = want === 'side';
-  const flipped = (await C.eval(`window.__idxTest.getState().sidebarOpen !== false`)) !== open;
-  if (flipped) await C.eval(`window.__idxTest.setState({ sidebarOpen: ${open} }); true`);
-  await until('mode ' + want, () => C.eval(open ? `!!document.querySelector('[data-sidebar-section=other-projects]') || !!document.querySelector('[data-this-project]')` : `!!document.querySelector('[role=tablist][aria-label=Projects]')`), 6000).catch(() => undefined);
+  if (want !== 'side') return;
+  const flipped = (await C.eval(`window.__idxTest.getState().sidebarOpen !== false`)) !== true;
+  if (flipped) await C.eval(`window.__idxTest.setState({ sidebarOpen: true }); true`);
+  await until('mode side', () => C.eval(`!!document.querySelector('[data-sidebar-section=other-projects]') || !!document.querySelector('[data-this-project]')`), 6000).catch(() => undefined);
   if (flipped) await sleep(700); // the sidebar glides in or out; measure only once it has settled
 };
-const stripIds = async (C) => { await mode(C, 'strip'); return C.eval(`[...document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]')].map((t) => t.dataset.stripTab)`); };
+const stripIds = (C) => C.eval(`window.__idxTest.getState().windowProjectIds`);
 const sideIds = async (C) => { await mode(C, 'side'); return C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`); };
 const frontId = (C) => T(C, `return s.getState().activeProjectId`);
 const winIds = (C) => T(C, `return s.getState().windowProjectIds`);
@@ -145,71 +145,34 @@ try {
   // 1. the sidebar = the tabs
   const strip = await stripIds(C);
   const side = await sideIds(C);
-  check('1 the sidebar lists the open projects except the one in front, in the strip order', JSON.stringify(side) === JSON.stringify(strip.filter((id) => id !== ids.idx)), { strip, side });
+  check('1 the sidebar lists the open projects except the one in front, in the open-project order', JSON.stringify(side) === JSON.stringify(strip.filter((id) => id !== ids.idx)), { strip, side });
   check('1 a project that is not open (docs) is not in the sidebar, though it has chats', !side.includes(ids.docs) && !strip.includes(ids.docs));
   // IDX-955: #739 dropped the Projects count button, so none must be drawn
   check('1 the section is named Other projects, and has no Go to project… / All projects rows or menu copies (ticket 456: Projects row, ⌘P)', await C.eval(`!!document.querySelector('section[aria-label="Other projects"]') && !document.querySelector('[data-open-project]') && !document.querySelector('[data-all-projects]') && ![...document.querySelectorAll('button')].some((b) => /^Projects\\s+\\d/.test(b.innerText.trim()))`));
 
   // 2. closing
-  const closeBtn = (id) => `[data-strip-close="${id}"]`;
-  // Close is in the reserved end slot and hidden at rest. Hover the tab, then measure data-strip-close.
-  await mode(C, 'strip');
-  const cb = await C.eval(`(() => { const item = document.querySelector('[data-strip-item="${ids.website}"]'); const b = item?.querySelector('[data-strip-close="${ids.website}"]'); const t = item?.querySelector('[role=tab]'); if (!item || !b) return null; item.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); const rb = b.getBoundingClientRect(); const rt = item.getBoundingClientRect(); const ic = t?.querySelector('svg')?.getBoundingClientRect(); return { w: rb.width, h: rb.height, end: rt.right - rb.right, fromIcon: ic ? rb.left - ic.right : null }; })()`);
-  // IDX-611: every tab reserves the same end slot; the x sits at the item's far right end (hit target kept at 24 px, far from the icon).
-  check('2 the close button has a 24 px hit target at the tab\'s far right end, far from the icon', !!cb && cb.w >= 24 && cb.h >= 24 && cb.end >= -1 && cb.end <= 6 && cb.fromIcon >= 24, cb);
+  // IDX-1259: closing is the sidebar row's menu (Close project), which calls this action; there is no strip tab with an x any more.
+  const closeProj = (id) => T(C, `s.actions.closeProject(${JSON.stringify(id)}); return 1`);
+  check('2 the header draws no project tab strip (so no tab close button, IDX-1259)', await C.eval(`!document.querySelector('header [data-strip-tab], header [data-strip-close]')`));
   const posBefore = (await winIds(C)).indexOf(ids.website);
-  await clickBtn(C, closeBtn(ids.website), '.');
-  await C.eval(`document.querySelector('${closeBtn(ids.website)}')?.click()`).catch(() => undefined);
-  check('2 closing a tab removes the project from the sidebar and the strip at once', await until('closed', async () => !(await sideIds(C)).includes(ids.website) && !(await stripIds(C)).includes(ids.website), 5000).catch(() => false));
+  await closeProj(ids.website);
+  check('2 closing a project removes it from the sidebar and the open projects at once', await until('closed', async () => !(await sideIds(C)).includes(ids.website) && !(await stripIds(C)).includes(ids.website), 5000).catch(() => false));
   const tt = await until('toast', async () => { const t = await toasts(C); return /Closed .website./.test(t) ? t : null; }, 5000).catch(() => null);
   check('2 a calm notice says Closed “website” with Undo', !!tt && /Undo/.test(tt), tt);
   check('2 nothing was deleted: the project\'s chats are still there', (await T(C, `return Object.values(s.getState().sessions).filter((x) => x.projectId === ${JSON.stringify(ids.website)}).length`)) === 6);
   await clickBtn(C, 'button', '^Undo$');
   check('2 Undo puts the project back in its place', await until('undo', async () => (await winIds(C)).indexOf(ids.website) === posBefore && (await sideIds(C)).includes(ids.website), 5000).catch(() => false), await winIds(C));
 
-  // 2a. IDX-611: a tab never changes width or moves anything when focus changes (menu button and x live in a slot every tab reserves)
-  const geo = () => C.eval(`(() => { const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left * 10) / 10, Math.round(b.width * 10) / 10]; }; const it = [...document.querySelectorAll('[data-strip-item]')].map((e) => [e.dataset.stripItem, ...r(e)]); const plus = document.querySelector('button[aria-label="Open a project"]'); return { it, plus: plus ? r(plus) : null, scroll: document.querySelector('[data-strip-item]')?.parentElement?.scrollLeft ?? 0 }; })()`);
-  const sameGeo = (a, b) => a.it.length === b.it.length && a.it.every((x, i) => x[0] === b.it[i][0] && Math.abs(x[2] - b.it[i][2]) <= 0.5 && Math.abs(x[1] - b.it[i][1]) <= 0.5) && Math.abs((a.plus?.[0] ?? 0) - (b.plus?.[0] ?? 0)) <= 0.5 && a.scroll === b.scroll;
-  for (const w of [1440, 900, 520]) {
-    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:900})`);
-    await C.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: false });
-    await sleep(500);
-    const order0 = await stripIds(C);
-    let ok = true; const seen = [];
-    for (const id of [order0[1], order0[2], order0[0]]) {
-      await T(C, `return s.actions.openProject(${JSON.stringify(id)})`);
-      await sleep(350);
-      const g = await geo();
-      seen.push(g);
-      // the four-tab strip at rest: widths of every item identical whichever tab is in front
-      if (seen.length > 1 && !sameGeo({ ...seen[0], scroll: 0, it: seen[0].it.map((x) => [x[0], 0, x[2]]) }, { ...g, scroll: 0, it: g.it.map((x) => [x[0], 0, x[2]]) })) ok = false;
-    }
-    check(`2a at ${w} px wide every tab keeps its width and the + keeps its place when another tab comes to the front (x positions compared at scroll 0 where the strip fits)`, ok, { w, widths: seen.map((g) => g.it.map((x) => x[2])), plus: seen.map((g) => g.plus?.[0]) });
-  }
-  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
-  await C.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
-  await sleep(400);
-  await T(C, `return s.actions.openProject(${JSON.stringify(ids.idx)})`);
-  await sleep(300);
-  { // left edges at 1440: nothing moves when the front tab changes
-    const a = await geo(); await T(C, `return s.actions.openProject(${JSON.stringify(a.it[1][0])})`);
-    await until('tab geometry settled', async () => sameGeo(a, await geo()) ? true : null, 4000);
-    const b = await geo();
-    check('2a at 1440 no tab and not the + moved sideways when focus changed (x and width, whole strip)', sameGeo(a, b), { a, b });
-    await T(C, `return s.actions.openProject(${JSON.stringify(ids.idx)})`); await sleep(300);
-  }
-
   // 2b. a project with a working chat asks once
   await T(C, `const st = s.getState(); const x = Object.values(st.sessions).find((q) => q.projectId === ${JSON.stringify(ids.notes)}); s.setState({ sessions: { ...st.sessions, [x.id]: { ...x, status: 'working' } } }); return x.id`);
-  await clickBtn(C, closeBtn(ids.notes), '.');
-  await C.eval(`document.querySelector('${closeBtn(ids.notes)}')?.click()`);
+  await closeProj(ids.notes);
   const dlg = await until('dialog', () => C.eval(`(() => { const d = document.querySelector('[data-testid=close-project-confirm]'); return d ? { text: d.innerText, focus: document.activeElement?.innerText } : null; })()`), 5000).catch(() => null);
   check('2b a project with a working chat asks once, lists the chat, and Keep open has focus', !!dlg && /Fix the login|Write the release|Plan the week|Draft the email|What changed|Review the diff/.test(dlg.text) && /Keep open/.test(dlg.focus ?? ''), dlg);
   check('2b nothing closed while the question is open', (await stripIds(C)).includes(ids.notes));
   await C.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await until('close question gone', async () => !(await C.eval(`!!document.querySelector('[data-testid=close-project-confirm]')`)) ? true : null, 4000);
   check('2b Esc keeps the project open (Cancel is the default)', (await stripIds(C)).includes(ids.notes) && !(await C.eval(`!!document.querySelector('[data-testid=close-project-confirm]')`)));
-  await C.eval(`document.querySelector('${closeBtn(ids.notes)}')?.click()`);
+  await closeProj(ids.notes);
   await until('dialog 2', () => C.eval(`!!document.querySelector('[data-testid=close-project-confirm]')`), 5000);
   await clickBtn(C, '[data-testid=close-project-confirm] button', '^Close project$');
   check('2b confirming closes it, with the same Undo notice', await until('closed 2', async () => !(await stripIds(C)).includes(ids.notes), 5000).catch(() => false) && /Undo/.test(await toasts(C)));
@@ -218,15 +181,14 @@ try {
   const waitingChat = (await T(C, `return Object.values(s.getState().sessions).filter((x) => x.projectId === ${JSON.stringify(ids.notes)}).map((x) => x.id)`))[1];
   await T(C, `s.setState({ attention: [{ sessionId: ${JSON.stringify(waitingChat)}, projectId: ${JSON.stringify(ids.notes)}, kind: 'permission', since: Date.now() - 300000, summary: 'Run the tests?' }] }); return 1`);
   const workingChat = (await T(C, `return Object.values(s.getState().sessions).filter((x) => x.projectId === ${JSON.stringify(ids['billing-service'])}).map((x) => x.id)`))[0];
-  await clickBtn(C, closeBtn(ids['billing-service']), '.');
-  await C.eval(`document.querySelector('${closeBtn(ids['billing-service'])}')?.click()`);
+  await closeProj(ids['billing-service']);
   await until('billing closed', async () => !(await stripIds(C)).includes(ids['billing-service']), 5000);
   const markWorking = `const st = s.getState(); const x = st.sessions[${JSON.stringify(workingChat)}]; if (x) s.setState({ sessions: { ...st.sessions, [x.id]: { ...x, status: 'working' } } }); return x ? x.status : 'missing'`;
   await T(C, markWorking);
   const waitTitle = await T(C, `return s.getState().sessions[${JSON.stringify(waitingChat)}]?.title ?? ''`);
   await mode(C, 'side');
   await T(C, `s.actions.setNav({ otherOpen: true }); return 1`);
-  await C.eval(`document.querySelector('[data-testid=nav-inbox]')?.click()`);
+  await C.eval(`document.querySelector('[data-testid=status-strip] [data-status-counts]')?.click()`);
   // Needs you is the one list for a waiting chat, including one whose project is closed (ticket 1183). The Inbox still lists it.
   check('3 a chat that needs you in a closed project is in Needs you and in the Inbox', await until('inbox', () => C.eval(`(() => {
     const title = ${JSON.stringify(String(waitTitle).slice(0, 24))};
@@ -315,7 +277,7 @@ try {
   await watchFlicker(C, rowItems, `(el) => el.dataset.reorderId ?? ''`, sb2);
   await dragDrop(C, m2.last[0], m2.last[1]);
   const landed = await until('landed', async () => { const o = await sideIds(C); return o.at(-1) === sb2[0] ? o : null; }, 5000).catch(() => null);
-  check('4 dropping the first project below the last lands it last (where the gap was); the tab strip follows', !!landed && JSON.stringify((await stripIds(C)).filter((id) => id !== ids.idx)) === JSON.stringify(landed), { sb2, landed, strip: await stripIds(C) });
+  check('4 dropping the first project below the last lands it last (where the gap was); the open-project order follows', !!landed && JSON.stringify((await stripIds(C)).filter((id) => id !== ids.idx)) === JSON.stringify(landed), { sb2, landed, strip: await stripIds(C) });
   const fl = await flicker(C);
   check('4 after the drop no row keeps a transform, the lift or the line', await until('settled', () => C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged], [data-live-line]')].length && ![...document.querySelectorAll('li')].some((e) => e.style.transform)`), 3000).catch(() => false));
   check('4 the drop shows no frame with the OLD order and the drag marks already gone (no snap-then-reorder)', fl && fl.frames > 5 && fl.bad === 0, fl);
@@ -326,53 +288,6 @@ try {
   await C.eval(`window.dispatchEvent(new Event('dragend'))`);
   await until('sidebar drag cancelled', async () => JSON.stringify(await sideIds(C)) === JSON.stringify(sbc) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged], [data-live-line]')].length`) ? true : null, 4000);
   check('4 a cancelled sidebar drag changes nothing: same order, no line, no lift', JSON.stringify(await sideIds(C)) === JSON.stringify(sbc) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged], [data-live-line]')].length`));
-
-  // 4b. the tab strip (horizontal)
-  await mode(C, 'strip');
-  const tabSel = (id) => `[data-strip-item="${id}"] [role=tab]`;
-  const st0 = await stripIds(C);
-  const tw = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(tabSel(st0[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(tabSel(st0.at(-1)))}).getBoundingClientRect(); return b.left - a.left + 6; })()`);
-  const tm = await dragOpen(C, tabSel(st0[0]), '[data-strip-item]', 'x', [[tw / 3, 0], [(tw * 2) / 3, 0], [tw, 0]]);
-  check('4b mid-drag the other tabs glide sideways on the FAST motion token, the dragged tab is marked, and no tab moved or resized at pick-up', tm.n === 4 && tm.moved >= 2 && tm.dragged === 1 && /transform var\(--idx-motion-fast\)|transform 120ms/.test(tm.transition ?? '') && tm.pickShift < 0.5, tm);
-  if (SHOTS) {
-    for (const [w, h, dpr] of [[5120, 2880, 1], [1280, 800, 2]]) {
-      await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
-      await C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
-      await dragDrop(C, tm.last[0], tm.last[1]).catch(() => undefined);
-      await sleep(500);
-      const s2 = await stripIds(C);
-      const w2 = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(tabSel(s2[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(tabSel(s2.at(-1)))}).getBoundingClientRect(); return b.left - a.left + 6; })()`);
-      const m = await dragOpen(C, tabSel(s2[0]), '[data-strip-item]', 'x', [[w2 / 2, 0], [w2, 0]]);
-      for (const theme of ['dark', 'light']) {
-        await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-        await C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
-        await sleep(250);
-        const shot = await C.send('Page.captureScreenshot', { format: 'png' });
-        writeFileSync(join(OUT, `drag-tabs-${w}-${theme}.png`), Buffer.from(shot.data, 'base64'));
-      }
-      await dragDrop(C, m.last[0], m.last[1]);
-      await sleep(400);
-      await C.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
-      await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
-      await sleep(400);
-    }
-    await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
-    await C.eval(`document.documentElement.dataset.theme = 'dark'`);
-  } else {
-    // Esc / a drop outside the strip first: the tabs glide home and the order is unchanged
-    await C.eval(`window.dispatchEvent(new Event('dragend'))`);
-    const midGlide = await C.eval(`[...document.querySelectorAll('[data-strip-item]')].some((e) => e.hasAttribute('data-live-reorder'))`);
-    await until('tabs glided home', async () => JSON.stringify(await stripIds(C)) === JSON.stringify(st0) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged]')].length && ![...document.querySelectorAll('[data-strip-item]')].some((e) => e.style.transform)`) ? true : null, 4000);
-    check('4e a cancelled tab drag glides the tabs back (marks stay for the glide), then nothing is left and the order is unchanged', midGlide && JSON.stringify(await stripIds(C)) === JSON.stringify(st0) && await C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged]')].length && ![...document.querySelectorAll('[data-strip-item]')].some((e) => e.style.transform)`), { midGlide });
-    const tm2 = await dragOpen(C, tabSel(st0[0]), '[data-strip-item]', 'x', [[tw / 3, 0], [(tw * 2) / 3, 0], [tw, 0]]);
-    await watchFlicker(C, '[data-strip-item]', `(e) => e.dataset.stripItem`, st0);
-    await dragDrop(C, tm2.last[0], tm2.last[1]);
-    const fl2 = await flicker(C);
-    check('4b the tab drop shows no frame with the OLD order and the drag marks already gone (no snap-then-reorder)', fl2 && fl2.frames > 5 && fl2.bad === 0, fl2);
-  }
-  await sleep(500);
-  const st1 = await stripIds(C);
-  check('4b a tab dropped past the last tab lands last, and the sidebar follows', st1.length === 4 && JSON.stringify((await sideIds(C))) === JSON.stringify(st1.filter((id) => id !== ids.idx)), { st0, st1 });
 
   // 4c. chats in This project (manual order) and reduced motion
   await mode(C, 'side');
@@ -393,17 +308,12 @@ try {
   check('4d under reduced motion the sidebar drag is the same calm line (nothing animates)', rm.moved === 0 && rm.transitioned === 0, rm);
   await dragDrop(C, rm.last[0], rm.last[1]);
   await sleep(500);
-  const st4 = await stripIds(C);
-  const tw4 = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(tabSel(st4[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(tabSel(st4.at(-1)))}).getBoundingClientRect(); return b.left - a.left + 6; })()`);
-  const rt = await dragOpen(C, tabSel(st4[0]), '[data-strip-item]', 'x', [[tw4 / 2, 0], [tw4, 0]]);
-  check('4d under reduced motion the tabs still move aside but without a glide (0 ms transition)', /transform (0ms|var\(--idx-motion-instant\))/.test(rt.transition ?? '') && (await C.eval(`getComputedStyle(document.documentElement).getPropertyValue('--idx-motion-instant').trim()`)) .replace(/^0(ms|s)$/, '0') === '0', rt);
-  await dragDrop(C, rt.last[0], rt.last[1]);
   await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 
   // 5. empty state and the Go to project… palette
   await T(C, `const st = s.getState(); s.setState({ sessions: Object.fromEntries(Object.entries(st.sessions).map(([k, x]) => [k, { ...x, status: 'idle' }])) }); return 1`);
   for (const id of (await stripIds(C)).filter((x) => x !== ids.idx)) {
-    await C.eval(`document.querySelector('[data-strip-close="${id}"]')?.click()`);
+    await closeProj(id);
     await C.eval(`([...document.querySelectorAll('[data-testid=close-project-confirm] button')].find((b) => /^Close project/.test((b.innerText || '').trim())) || {}).click?.()`);
     await until(`closed ${id}`, async () => !(await stripIds(C)).includes(id), 4000).catch(() => false);
   }

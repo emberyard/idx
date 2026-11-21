@@ -1,0 +1,7 @@
+{
+  "headline": "A calmer header and calmer sidebar rows",
+  "fixed": [
+    "With the sidebar hidden, the header keeps the sidebar button, Back and Forward and the chat title; project tabs no longer squeeze into it (switch projects with ⌘1–9 or the palette).",
+    "Sidebar rows carry no words at rest: one small mark says what the chat is doing, or that it continues in a terminal or its own window; the project name shows on hover."
+  ]
+}

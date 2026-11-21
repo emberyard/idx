@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, Icon, T } from './base';
 import { Press } from './Press';
-import { Loader } from './Surfaces';
+import { Lift, Loader } from './Surfaces';
 
 /**
  * Phone v2 thread parts (spec MOBILE-V2-SPEC 3.2 to 3.4): your message as a bubble, the agent's work as one quiet line that opens, a code well that
@@ -67,14 +67,17 @@ export function CodeWell({ text, onCopy, copyLabel, lines, testID = 'code-well',
   );
 }
 
-/** The raised card a request (or a pinned state) sits in. `stripe` is the 3 pt risk edge on the left. */
-export function StripeCard({ stripe, children, testID, flat, borderless }: { stripe?: string | undefined; children: ReactNode; testID?: string; /** Inside a sheet: no surface of its own. */ flat?: boolean; /** A list card: the raised fill and the stripe carry it, no outline. */ borderless?: boolean }) {
-  const { c } = useTheme();
+/**
+ * The card a request (or a pinned state) sits in: a lifted sheet (fill, one rim, top light, soft drop). `stripe` is the 3 pt risk edge on the left.
+ * `flat` (inside a sheet) is fill-only with no rim or shadow of its own, so a card never sits in a card with a box around it.
+ */
+export function StripeCard({ stripe, children, testID, flat }: { stripe?: string | undefined; children: ReactNode; testID?: string; /** Inside a sheet: no surface of its own. */ flat?: boolean; /** Kept for callers: a list card is the same lifted sheet. */ borderless?: boolean }) {
+  if (flat) return <View style={[st.card, st.flat]} testID={testID}>{children}</View>;
   return (
-    <View style={[st.card, flat ? st.flat : { backgroundColor: c.raised, borderColor: c.hairline }, borderless ? st.borderless : null]} testID={testID}>
-      {stripe && !flat ? <View style={[st.stripe, { backgroundColor: stripe }]} testID="risk-stripe" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}
+    <Lift testID={testID} innerStyle={st.card}>
+      {stripe ? <View style={[st.stripe, { backgroundColor: stripe }]} testID="risk-stripe" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}
       {children}
-    </View>
+    </Lift>
   );
 }
 
@@ -97,8 +100,7 @@ const st = StyleSheet.create({
   well: { borderRadius: RADIUS.well, paddingHorizontal: SPACE.md, paddingVertical: SPACE.md, gap: SPACE.sm },
   wellText: { paddingRight: SPACE.xl },
   copy: { position: 'absolute', top: SPACE.sm, right: SPACE.sm, width: SPACE.xl + SPACE.xs, height: SPACE.xl + SPACE.xs, alignItems: 'center', justifyContent: 'center' },
-  card: { padding: SPACE.lg, paddingLeft: SPACE.lg + SPACE.xs, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
-  borderless: { borderWidth: 0 },
-  flat: { borderWidth: 0, padding: 0, paddingLeft: 0 },
+  card: { padding: SPACE.lg, paddingLeft: SPACE.lg + SPACE.xs, gap: SPACE.md },
+  flat: { padding: 0, paddingLeft: 0 },
   stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: HAIRLINE * 3 },
 });
