@@ -12410,6 +12410,12 @@ export const FOLDS = {
  * IDX-405: the closed work row's counts ("Worked for 1m · 5 steps · 1 failed · 2 retried · 2 files"). A failure that a later identical
  * step then passed is counted as retried, beside (not instead of) the failures nobody fixed.
  */
+/** The floating control that takes the reader back to the newest output. */
+export const JUMP_LATEST = {
+  /** What arrived since the reader scrolled away ("3 new"). */
+  newCount: (n: number): string => `${n} new`,
+} as const;
+
 export const WORK_ROW = {
   /** A row names the run. The clock sits in a fixed slot on the same line. */
   working: 'Working',
