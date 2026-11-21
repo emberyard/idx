@@ -132,6 +132,24 @@ it('ticket 1247: pane tabs are words, never bare icons', () => {
   for (const t of tabs) expect(t.querySelector('svg')).toBeNull();
 });
 
+it('IDX-1259: tabs that cannot all show their words become icons with the name on hover, never a cut word', () => {
+  usePaneStore.setState({ byChat: { 'project:p1': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['diff', 'files', 'browser', 'reports', 'terminal'], active: 'files' }] }] } } });
+  const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>diff view</p>, terminal: <p>terminal view</p>, reports: <p>reports view</p> };
+  const sw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+  const cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+  Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get() { return (this as HTMLElement).getAttribute('role') === 'tablist' ? 520 : 0; } });
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return 300; } });
+  try {
+    renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Changes', 'Files', 'Browser', 'Reports', 'Terminal']);
+    for (const t of tabs) { expect(t.querySelector('svg')).not.toBeNull(); expect(t.textContent).toBe(''); }
+  } finally {
+    if (sw) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', sw); else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
+    if (cw) Object.defineProperty(HTMLElement.prototype, 'clientWidth', cw); else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+  }
+});
+
 it('ticket 1247 r2 / ticket 1265: Opened is a pane only once something is opened from the chat', () => {
   const views = { files: <p>files view</p>, details: <p>opened view</p> };
   const { store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
@@ -207,4 +225,21 @@ it('an empty Opened pane still shows when it is the only pane, or when it was as
   const { store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) }, rightPanel: { open: true, tab: 'info' } } });
   act(() => store.setState({ rightPanel: { open: true, tab: 'details' } }));
   expect(screen.getAllByRole('tabpanel').map((p) => p.textContent)).toContain('opened view');
+});
+
+it('Opened alone and empty, restored from a saved layout, takes no column: the panel closes', () => {
+  resetDetailsMemoryForTests();
+  usePaneStore.setState({ byChat: { 'chat:s1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['details'], active: 'details' }] }] }) } });
+  const views = { info: <p>info view</p>, details: <p>opened view</p> };
+  const { store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) }, rightPanel: { open: true, tab: 'details' } } });
+  expect(store.getState().rightPanel.open).toBe(false);
+});
+
+it('a chat whose saved layout is Opened alone and empty comes back with the panel closed', () => {
+  resetDetailsMemoryForTests();
+  usePaneStore.setState({ byChat: { 'chat:s2': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['details'], active: 'details' }] }] }) } });
+  const views = { info: <p>info view</p>, details: <p>opened view</p> };
+  const { store } = renderWithIdx(<><PanesFollowChat /><RightPanel views={views} /></>, { state: { ...inProject, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }), s2: makeSession({ id: 's2', projectId: 'p1' }) }, rightPanel: { open: true, tab: 'info' as const } } });
+  act(() => store.setState({ activeSessionByProject: { p1: 's2' } }));
+  expect(store.getState().rightPanel.open).toBe(false);
 });

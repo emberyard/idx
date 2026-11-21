@@ -86,21 +86,11 @@ describe('ticket 810: context ring', () => {
     expect(client.calls.some((c) => c.method === 'session.contextMap')).toBe(false);
   });
 
-  it('ticket 1259: with no reading yet the ring is empty and says so plainly; a CLI that never reports says that instead', async () => {
-    const { user } = renderWithIdx(<ContextRing sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) }, messages: { s1: [] } } });
-    const ring = screen.getByTestId('context-ring');
-    expect(ring).toHaveAttribute('data-tone', 'unknown');
-    expect(ring).toHaveAccessibleName(CONTEXT_RING.unknownLabel);
-    await user.click(ring);
-    expect(screen.getByTestId('context-ring-unknown')).toHaveTextContent(CONTEXT_RING.waiting('Claude'));
-    expect(screen.queryByRole('meter')).toBeNull();
-  });
-
-  it('ticket 1259: a CLI that never reports the window says so, never a made-up number', async () => {
-    const { user } = renderWithIdx(<ContextRing sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', kind: 'gemini' as 'claude' }) }, messages: { s1: [] } } });
-    await user.click(screen.getByTestId('context-ring'));
-    expect(screen.getByTestId('context-ring-unknown')).toHaveTextContent(CONTEXT_MAP.cli.gemini.note);
-    expect(screen.getByTestId('context-ring-panel')).not.toHaveTextContent('%');
+  it('IDX-1259: with no reading yet there is no ring (not an empty one), for a CLI that reports and one that never does', () => {
+    renderWithIdx(<ContextRing sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) }, messages: { s1: [] } } });
+    expect(screen.queryByTestId('context-ring')).toBeNull();
+    renderWithIdx(<ContextRing sessionId="s2" />, { state: { sessions: { s2: makeSession({ id: 's2', kind: 'gemini' as 'claude' }) }, messages: { s2: [] } } });
+    expect(screen.queryByTestId('context-ring')).toBeNull();
   });
 
   it('ticket 1259: the popover lists what the chat itself shows: images sent and the last compaction', async () => {

@@ -6,7 +6,7 @@ import { createIdxStore } from '../../store/store';
 import { createActions } from '../../store/actions';
 import { createFakeHost } from '../../test/fakeHost';
 import {
-  agentGroups, carryMode, concreteModelLabel, effortShown, favouriteRows, groupResults, limitState, menuFor, modelInfoOf, moveHighlight, optionsFor, planSwitch,
+  agentGroups, autoResolvedValue, carryMode, concreteChipLabel, concreteModelLabel, isCurrentRow, effortShown, favouriteRows, groupResults, limitState, menuFor, modelInfoOf, moveHighlight, optionsFor, planSwitch,
   rowsOf, searchRows, shortcutOf, switchAccount, tokensText,
 } from './switcherModel';
 import { continueInAgent, splitCarried, withModels } from './carry';
@@ -191,4 +191,23 @@ describe('ticket 1266: a carried message is never drawn as text', () => {
     expect(splitCarried(cut)).toMatchObject({ request: '', parentId: 'p2' });
   });
 });
+});
+
+describe('IDX-1259: a chat on the default names its real model', () => {
+  const menu = menuFor({ provider: 'claude' }, claudeModels);
+  it('the chip never reads Default model: the answered model, else the agent', () => {
+    expect(concreteChipLabel('default', menu, claudeModels, 'opus')).toBe('Opus 5.5');
+    expect(concreteChipLabel('default', menu, [], null)).not.toMatch(/Default model/);
+  });
+  it('the tick moves to the row the default runs; with no such row it stays on Default', () => {
+    expect(autoResolvedValue(menu, claudeModels, 'opus')).toBe('opus');
+    expect(autoResolvedValue(menu, claudeModels, null)).toBeNull();
+    const rows = rowsOf({ id: 'c1', agent: 'claude', cliName: 'Claude', label: 'Personal' } as never, menu);
+    const auto = rows.find((r) => r.auto)!;
+    const opus = rows.find((r) => r.value === 'opus')!;
+    expect(isCurrentRow(opus, 'c1', 'default', menu, 'opus')).toBe(true);
+    expect(isCurrentRow(auto, 'c1', 'default', menu, 'opus')).toBe(false);
+    expect(isCurrentRow(auto, 'c1', 'default', menu, null)).toBe(true);
+    expect(isCurrentRow(opus, 'c1', 'haiku', menu, null)).toBe(false);
+  });
 });

@@ -25,7 +25,7 @@ import { chipModel, isAutoChoice, modelChipLabel, savedCustomModels, splitLatest
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
-import { concreteModelLabel, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
+import { autoResolvedValue, concreteChipLabel, concreteModelLabel, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
 import { continueInAgent, withModels } from './carry';
 import { latestUsage } from '../../chat/usage';
 
@@ -66,7 +66,10 @@ export function SwitchChip({ scope, compact = false }: { scope: string; compact?
   const current = useIdx((s) => chipModel(s, chatId));
   const { models, provider, custom, status } = useChatModels();
   const menu = useMemo(() => menuFor({ provider }, models, custom), [models, provider, custom]);
-  const label = modelChipLabel(current, menu, models);
+  // The chip names the model the chat runs: when the agent's default has no name yet it says the agent, never "Default model".
+  const answered = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? [])?.model ?? null : null));
+  const asLabel = modelChipLabel(current, menu, models);
+  const label = chatId !== null && asLabel === MODELS.autoLabel ? concreteChipLabel(current, menu, models, answered) : asLabel;
   // The chip names the effort only when one is set and this model lists it (the agent's default otherwise, never invented).
   const { cli: featureCli, model: info, options: chatOptions, loaded } = useChatOptionsState();
   const effort = effortShown(optionsFor(featureCli, info, loaded), chatOptions.effort);
@@ -194,6 +197,11 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
   };
   const menus = useMemo(() => new Map(accounts.map((a) => [a.id, menuFor(a, modelsOf(a.id), savedCustomModels(a.profile))] as const)),
     [accounts, lists, storeModels, seen, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const answeredModel = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? [])?.model ?? null : null));
+  const currentMenu = currentId ? menus.get(currentId) : undefined;
+  const resolved = useMemo(() => (chatId !== null && currentMenu && isAutoChoice(current, currentMenu) ? autoResolvedValue(currentMenu, modelsOf(currentId ?? ''), answeredModel) : null),
+    [chatId, currentMenu, current, answeredModel, lists, storeModels, seen, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const isCur = (r: PickRow): boolean => isCurrentRow(r, currentId, current, menus.get(r.accountId), resolved);
   const rowsBy = useMemo(() => new Map(accounts.map((a) => [a.id, rowsOf(a, menus.get(a.id)!)] as const)), [accounts, menus]);
   const allRows = useMemo(() => accounts.flatMap((a) => rowsBy.get(a.id) ?? []), [accounts, rowsBy]);
 
@@ -222,14 +230,14 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
     let left = MODEL_SWITCHER.rowsShown;
     const out: RowSection[] = [];
     for (const s of sections) {
-      if (left <= 0) { const cur = s.rows.filter((r) => isCurrentRow(r, currentId, current, menus.get(r.accountId))); if (cur.length) out.push({ ...s, rows: cur }); continue; }
+      if (left <= 0) { const cur = s.rows.filter((r) => isCur(r)); if (cur.length) out.push({ ...s, rows: cur }); continue; }
       out.push({ ...s, rows: s.rows.slice(0, left) });
       left -= s.rows.length;
     }
     return out;
-  }, [capped, sections, currentId, current, menus]);
+  }, [capped, sections, currentId, current, menus, resolved]); // eslint-disable-line react-hooks/exhaustive-deps
   const visible = useMemo(() => shownSections.flatMap((s) => s.rows), [shownSections]);
-  const currentKey = visible.find((r) => isCurrentRow(r, currentId, current, menus.get(r.accountId)))?.key ?? null;
+  const currentKey = visible.find((r) => isCur(r))?.key ?? null;
   const [active, setActive] = useState<string | null>(null);
   // The highlight starts on the model in use (or the first row) and follows every new list.
   useEffect(() => { setActive((a) => (a && visible.some((r) => r.key === a) ? a : currentKey ?? visible[0]?.key ?? null)); }, [visible, currentKey]);
@@ -332,7 +340,7 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
   const activeInfo = activeRow ? modelInfoOf(activeRow, modelsOf(activeRow.accountId)) : undefined;
   const activeOptions = activeRow && activeAccount ? optionsFor(activeAccount.cli, activeInfo, loadedOf(activeRow.accountId)) : { kind: 'none' as const };
   const savedEffort = useIdx((s) => (chatId ? s.sessions[chatId]?.chatOptions?.effort : s.draft.chatOptions?.effort));
-  const activeIsCurrent = activeRow ? isCurrentRow(activeRow, currentId, current, menus.get(activeRow.accountId)) : false;
+  const activeIsCurrent = activeRow ? isCur(activeRow) : false;
   const shownEffort = activeIsCurrent ? effortShown(activeOptions, savedEffort) : undefined;
   const activePlan = activeAccount ? plan(activeAccount) : null;
   const mode = useIdx((s) => (chatId ? s.sessions[chatId]?.permissionMode : null) ?? s.draft.mode);
@@ -347,7 +355,7 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
     const keys = shortcutOf(i);
     return {
       id: r.key,
-      label: r.label,
+      label: r.accountId === currentId && !r.auto && resolved !== null && r.value === resolved ? `${r.label} ${C.defaultSuffix}` : r.label,
       ...(section?.label ? { group: section.label } : {}),
       ...(across ? { icon: <BrandIcon id={r.agent} size="icon" /> } : {}),
       ...(tagsOf(r).length > 0 ? { tag: tagsOf(r).join(' · ') } : {}),
@@ -355,7 +363,7 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
       ...(multi(r.agent) && across ? { description: r.accountLabel } : r.description ? { description: r.description } : !r.auto && r.label !== r.value ? { description: r.value } : {}),
       trail: (
         <span className="flex shrink-0 items-center gap-1">
-          {isCurrentRow(r, currentId, current, menus.get(r.accountId)) ? <Check aria-label={C.current} className="text-foreground" /> : null}
+          {isCur(r) ? <Check aria-label={C.current} className="text-foreground" /> : null}
           {!r.auto && pinned.includes(r.value) ? <Star aria-hidden className="fill-current text-muted-foreground" /> : null}
         </span>
       ),

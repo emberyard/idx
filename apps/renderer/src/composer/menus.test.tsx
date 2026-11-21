@@ -90,8 +90,10 @@ describe('composer menus', () => {
     expect(within(tray).getByRole('combobox', { name: MODEL_SWITCHER.copy.searchLabel })).toHaveFocus();
     const def = trayRow(tray, /^Default model/);
     expect(def).toHaveTextContent(/Claude Code chooses \(now Fam A 5\.5\)/);
-    expect(within(def).getByLabelText(MODEL_SWITCHER.copy.current)).toBeInTheDocument();
-    expect(trayRows(tray).map((e) => e.querySelector(':scope > span')?.textContent)).toEqual(['Default model', 'Fam A 5.5', 'Fam B 4.6', 'Fam A 5.1']);
+    // IDX-1259: the tick sits on the model the default runs, with "(default)" after its name, not on the Default row.
+    expect(within(def).queryByLabelText(MODEL_SWITCHER.copy.current)).toBeNull();
+    expect(within(trayRow(tray, /^Fam A 5\.5 \(default\)/)).getByLabelText(MODEL_SWITCHER.copy.current)).toBeInTheDocument();
+    expect(trayRows(tray).map((e) => e.querySelector(':scope > span')?.textContent)).toEqual(['Default model', 'Fam A 5.5 (default)', 'Fam B 4.6', 'Fam A 5.1']);
     await user.click(trayRow(tray, 'Fam A 5.1'));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: 'fam-a-5-1' } });
     await user.click(screen.getByRole('button', { name: /Mode: Ask first/ }));

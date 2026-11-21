@@ -31,10 +31,10 @@ describe('IDX-1157: composer agent chip of a started chat', () => {
     expect(chip).toHaveAttribute('data-locked');
     expect(screen.getByTestId('cli-locked-icon')).toBeInTheDocument();
   });
-  it('a model chip that would read a bare "Default" says "Default model"', async () => {
+  it('a started chat whose default is a bare "Default" names the agent, never "Default model"', async () => {
     const list = [{ value: 'default', displayName: 'Default', isDefault: true } as ModelInfo];
     const client = createFakeHost({ 'session.models': () => list, 'account.models': () => ({ models: list, source: 'cli' }) });
     renderWithIdx(<Composer />, { client, state: state(makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal' })) as never });
-    await waitFor(() => expect(document.querySelector('[data-picker=model]')).toHaveTextContent(MODELS.autoLabel));
+    await waitFor(() => expect(document.querySelector('[data-picker=model]')).toHaveTextContent('Claude'));
   });
 });
