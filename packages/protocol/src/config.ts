@@ -2280,7 +2280,8 @@ export const TOP_BAR = {
    */
   panelToggles: ['info', 'diff', 'files', 'browser', 'terminal'] as const,
   panelLabelsFrom: 900,
-  viewTitle: { settings: 'Settings', chats: 'All chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
+  /** IDX-1259: Settings has no entry: it is a dialog over the page behind it, and the bar keeps that page's own title. */
+  viewTitle: { chats: 'All chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
     toggleSidebar: 'Toggle sidebar',

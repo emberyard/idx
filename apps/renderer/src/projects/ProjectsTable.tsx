@@ -3,7 +3,7 @@ import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
 import { FlaskConical, Folder, FolderPlus, GitBranch, MessageSquare, MessageSquarePlus, MessagesSquare, Pin } from 'lucide-react';
 import { type KeyboardEvent, useMemo, useRef } from 'react';
 import { ProjectManageMenu } from '../browse/RowMenus';
-import { shortPath, useListKeys } from '../browse/Browser';
+import { folderIdTail, shortPath, useListKeys } from '../browse/Browser';
 import type { ProjectCard } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
@@ -90,7 +90,9 @@ function StatusCell({ r }: { r: ProjectRow }) {
   );
 }
 
-function Row({ r, now, where, active, selected, card, agents, onHover, onSelect, onAllChats }: {
+function Row({ r, now, where, active, selected, card, agents, clash, onHover, onSelect, onAllChats }: {
+  /** Another row shows the same readable path: add the folder number's last digits. */
+  clash: boolean;
   r: ProjectRow; now: number; where: 'here' | 'elsewhere' | null; active: boolean; selected: boolean; card: ProjectCard | undefined; agents: readonly AgentChoice[]; onHover(): void; onSelect(): void; onAllChats(): void;
 }) {
   const actions = useActions();
@@ -117,7 +119,7 @@ function Row({ r, now, where, active, selected, card, agents, onHover, onSelect,
         </span>
         <span data-project-about={aboutState} title={hover || undefined} className="flex min-w-0 items-center gap-1.5 type-caption text-subtle-foreground">
           {sandbox ? <span data-project-path title={i.project.path} className="shrink-0">{PROJECTS_PAGE.page.sandboxLine}</span>
-            : <span data-project-path title={i.project.path} className="flex min-w-0 shrink"><TruncatePath path={shortPath(i.project.path)} className="type-caption text-subtle-foreground" /></span>}
+            : <span data-project-path title={i.project.path} className="flex min-w-0 shrink"><TruncatePath path={`${shortPath(i.project.path)}${clash && folderIdTail(i.project.path) ? ` ${folderIdTail(i.project.path)}` : ''}`} className="type-caption text-subtle-foreground" /></span>}
           {branch ? <><span aria-hidden>·</span><span className="flex min-w-0 max-w-1/3 shrink-0 items-center gap-1"><GitBranch aria-hidden className="size-icon-status shrink-0" /><span className="truncate">{branch}</span></span></> : null}
           {card?.unsaved ? <><span aria-hidden>·</span><span data-project-unsaved title={unsavedWhy(card).join('; ')} className="shrink-0 text-attn-text">{PROJECT_CARDS.copy.unsaved}</span></> : null}
         </span>
@@ -225,6 +227,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
     void (mode === 'newWindow' ? actions.openProjectWindow(id) : mode === 'bringHere' ? actions.bringProjectHere(id) : actions.openChat(id));
   };
   const keys = useListKeys(items.length, handle, open);
+  const shownPaths = useMemo(() => { const m = new Map<string, number>(); for (const it of items) if (it.kind !== 'none') { const k = shortPath(it.r.info.project.path); m.set(k, (m.get(k) ?? 0) + 1); } return m; }, [items]);
   const firstLoad = load.status !== 'ready' && load.status !== 'error' && Object.keys(sessions).length === 0;
   return (
     <div className="@container flex min-h-0 flex-1 flex-col" data-project-browser data-projects-table>
@@ -260,7 +263,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
             getKey={(it) => (it.kind === 'none' ? 'no-project' : it.r.info.project.id)}
             renderRow={(it, idx) => it.kind === 'none'
               ? <NoProjectRow count={noProject} active={idx === keys.active} onHover={() => keys.setActive(idx)} onOpen={() => onAllChats(null)} />
-              : <Row r={it.r} now={now} card={cards[it.r.info.project.id]} agents={agentsBy.get(it.r.info.project.id) ?? []} active={idx === keys.active} onHover={() => keys.setActive(idx)} onAllChats={() => onAllChats(it.r.info.project.id)}
+              : <Row r={it.r} clash={(shownPaths.get(shortPath(it.r.info.project.path)) ?? 0) > 1} now={now} card={cards[it.r.info.project.id]} agents={agentsBy.get(it.r.info.project.id) ?? []} active={idx === keys.active} onHover={() => keys.setActive(idx)} onAllChats={() => onAllChats(it.r.info.project.id)}
                 selected={selectedId === it.r.info.project.id} onSelect={() => onSelect(it.r.info.project.id)}
                 where={here.includes(it.r.info.project.id) ? 'here' : elsewhere.has(it.r.info.project.id) ? 'elsewhere' : null} />} />
         </div>
