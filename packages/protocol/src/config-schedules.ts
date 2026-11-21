@@ -1,0 +1,257 @@
+/**
+ * Scheduled work: the host starts a chat on a cadence while it is open, and can catch up one missed run.
+ * One new file so parallel work does not collide. Browser-safe: no node built-ins.
+ */
+import { nextCronFire } from './scheduled.js';
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+export const SCHEDULES = {
+  tickMs: 15_000,
+  /** A fire this close to its time still counts as on time. */
+  graceMs: 2 * MIN,
+  /** A chat is still idle for a moment after the first message. Do not call the run finished before this. */
+  settleMs: 8_000,
+  /** How often the page asks again while it is open. */
+  pollMs: 4_000,
+  promptMax: 8_000,
+  titleChars: 60,
+  runsKept: 200,
+  stopAfter: { min: 1, max: 240 },
+  everyHours: { min: 1, max: 168 },
+  tryCount: { min: 2, max: 4 },
+  workerCount: { min: 1, max: 4 },
+  minuteSteps: [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55] as const,
+  /** Same windows the quota gate already uses. A window with no figure never pauses a schedule. */
+  windows: { fiveHour: 'five_hour', sevenDay: 'seven_day' },
+  copy: {
+    title: 'Scheduled',
+    subtitle: 'Runs while this app is open',
+    palette: 'Scheduled',
+    new: 'New schedule',
+    empty: 'No schedules yet.',
+    emptyHint: 'A schedule runs while this app is open. A missed one is caught up once, if you leave that on.',
+    pick: 'Pick a schedule, or make a new one.',
+    loading: 'Loading schedules…',
+    unavailable: 'Scheduled work is not available.',
+    save: 'Save',
+    runNow: 'Run now',
+    pause: 'Pause',
+    resume: 'Resume',
+    delete: 'Delete',
+    cancel: 'Cancel',
+    deleteTitle: 'Delete this schedule?',
+    deleteBody: 'Past runs stay in their chats. This schedule will not run again.',
+    prompt: 'Prompt',
+    promptPlaceholder: 'What should run?',
+    project: 'Project',
+    agent: 'Agent',
+    account: 'Account',
+    mode: 'Mode',
+    when: 'When',
+    where: 'Where results go',
+    newChat: 'New chat each run',
+    sameChat: 'Same chat',
+    limits: 'Limits',
+    skip: 'Skip if the previous run is still running',
+    stopAfter: 'Stop after',
+    minutes: 'minutes',
+    stopHelp: 'Leave empty to let a run finish.',
+    pauseNear: 'Pause when the account is near its limit',
+    catchUp: 'Catch up one missed run',
+    shape: 'How to run',
+    one: 'One chat',
+    try: 'Try it N ways',
+    lead: 'Lead with workers',
+    tryCount: 'Ways',
+    workers: 'Workers',
+    runs: 'Runs',
+    noRuns: 'No runs yet.',
+    hour: 'Hour',
+    minute: 'Minute',
+    every: 'Hours',
+    cadenceDaily: 'Every day at',
+    cadenceWeekdays: 'Weekdays at',
+    cadenceHours: 'Every N hours',
+    cadenceOnce: 'Once at',
+    cadenceCron: 'Cron',
+    oncePlaceholder: 'YYYY-MM-DD HH:MM',
+    cronHelp: 'Five fields, for example 0 9 * * 1-5.',
+    noProjects: 'Add a project first.',
+    noAccount: 'This agent has no account.',
+    warningTitle: 'Run without asking',
+    warningBody: 'This schedule will run without asking. It can edit files and run commands, and so can any workers it starts. Turn this on only if you mean that.',
+    warningCheck: 'Run this schedule without asking',
+    tryPlans: 'Try it N ways compares answers. Each run plans only and does not change the project.',
+    whereForced: 'This starts a new chat each run.',
+    notScheduled: 'Not scheduled',
+    paused: 'Paused',
+    needsYou: 'Needs you',
+    openChat: 'Open chat',
+    openChatN: (n: number) => `Open chat ${n}`,
+    untitled: 'Scheduled run',
+    passed: 'That time has already passed.',
+    badCron: 'That cron line is not one this app can run. Use five fields, for example 0 9 * * 1-5.',
+    badClock: 'Pick an hour and a minute.',
+    badEvery: 'Pick how many hours, from 1 to 168.',
+    badOnce: 'Use a time like 2026-11-21 09:00.',
+    missed: 'Missed while the app was closed. Catch-up is off, so this one was skipped.',
+    skippedRunning: 'The previous run is still going, so this one was skipped.',
+    stillRunning: 'The previous run is still going.',
+    stopped: (n: number) => `Stopped after ${n} minutes.`,
+    chatFailed: 'The chat failed.',
+    chatGone: 'The chat is gone.',
+    sameReplaced: 'The earlier chat was gone, so this run started a new one.',
+    tryOff: 'Try it N ways is not available.',
+    leadOff: 'Lead with workers is not available.',
+    tryKind: (name: string) => `${name} cannot be one of several answers. Pick another agent, or run one chat.`,
+    tryCountRequired: 'Pick 2 to 4 ways.',
+    workerCountRequired: 'Pick 1 to 4 workers.',
+    notHere: 'That schedule is not here any more.',
+    noProject: 'That project is not here any more.',
+    accountMismatch: 'That account is not for this agent.',
+    shellRefused: 'A schedule starts an agent chat.',
+    withoutAskingRequired: 'Confirm Run this schedule without asking, or pick another mode.',
+    runFailed: 'The run did not start.',
+    promptRequired: 'Write what should run.',
+    limit: (label: string, percent: number, window: string) => `${label} is at ${percent}% of its ${window} limit, so this schedule is paused. It starts again when the account is under the limit.`,
+    leadNote: (n: number) => `${n} workers are doing this task. Their results come back as cards. Do not redo their work.`,
+    states: {
+      running: 'Running',
+      done: 'Done',
+      failed: 'Failed',
+      skipped: 'Skipped',
+      stopped: 'Stopped',
+      needs_you: 'Needs you',
+    },
+  },
+} as const;
+
+export type ScheduleCadence =
+  | { kind: 'daily'; hour: number; minute: number }
+  | { kind: 'weekdays'; hour: number; minute: number }
+  | { kind: 'hours'; every: number; anchor?: number | undefined }
+  | { kind: 'once'; at: number }
+  | { kind: 'cron'; expr: string };
+
+export type FireDecision =
+  | { action: 'wait' }
+  | { action: 'run'; nextAt: number | null }
+  | { action: 'skip'; nextAt: number | null; reason: string };
+
+const pad = (n: number): string => String(n).padStart(2, '0');
+
+export function clock(hour: number, minute: number): string {
+  return `${pad(hour)}:${pad(minute)}`;
+}
+
+function clockOk(hour: number, minute: number): boolean {
+  return Number.isInteger(hour) && Number.isInteger(minute) && hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
+}
+
+/** The next local time at this hour and minute, strictly after `after`. Weekdays skip Saturday and Sunday. */
+function nextClock(hour: number, minute: number, after: number, weekdays: boolean): number | null {
+  if (!clockOk(hour, minute)) return null;
+  const candidate = new Date(after);
+  candidate.setSeconds(0, 0);
+  candidate.setMilliseconds(0);
+  candidate.setHours(hour, minute, 0, 0);
+  if (candidate.getTime() <= after) {
+    candidate.setDate(candidate.getDate() + 1);
+    candidate.setHours(hour, minute, 0, 0);
+  }
+  for (let i = 0; i < 14; i++) {
+    const day = candidate.getDay();
+    if ((!weekdays || (day >= 1 && day <= 5)) && candidate.getTime() > after) return candidate.getTime();
+    candidate.setDate(candidate.getDate() + 1);
+    candidate.setHours(hour, minute, 0, 0);
+  }
+  return null;
+}
+
+/** Next fire strictly after `after`. Null when a one-time run is already due or the line cannot fire. */
+export function nextFire(cadence: ScheduleCadence, after: number): number | null {
+  if (cadence.kind === 'daily') return nextClock(cadence.hour, cadence.minute, after, false);
+  if (cadence.kind === 'weekdays') return nextClock(cadence.hour, cadence.minute, after, true);
+  if (cadence.kind === 'hours') {
+    const every = cadence.every * HOUR;
+    if (!Number.isInteger(cadence.every) || cadence.every < SCHEDULES.everyHours.min || cadence.every > SCHEDULES.everyHours.max) return null;
+    const anchor = cadence.anchor ?? after;
+    if (anchor > after) return anchor;
+    const steps = Math.floor((after - anchor) / every) + 1;
+    return anchor + steps * every;
+  }
+  if (cadence.kind === 'once') return cadence.at > after ? cadence.at : null;
+  if (cadence.kind === 'cron') return nextCronFire(cadence.expr, after);
+  return null;
+}
+
+/** Why a cadence cannot be saved, or null when it can. `now` rejects a one-time run that is already past. */
+export function cadenceError(cadence: ScheduleCadence, now: number): string | null {
+  if (cadence.kind === 'daily' || cadence.kind === 'weekdays') return clockOk(cadence.hour, cadence.minute) ? null : SCHEDULES.copy.badClock;
+  if (cadence.kind === 'hours') {
+    return Number.isInteger(cadence.every) && cadence.every >= SCHEDULES.everyHours.min && cadence.every <= SCHEDULES.everyHours.max ? null : SCHEDULES.copy.badEvery;
+  }
+  if (cadence.kind === 'once') {
+    if (!Number.isFinite(cadence.at)) return SCHEDULES.copy.badOnce;
+    return cadence.at > now ? null : SCHEDULES.copy.passed;
+  }
+  if (cadence.kind === 'cron') return nextCronFire(cadence.expr, now) ? null : SCHEDULES.copy.badCron;
+  return SCHEDULES.copy.badClock;
+}
+
+export function describeCadence(cadence: ScheduleCadence): string {
+  if (cadence.kind === 'daily') return `${SCHEDULES.copy.cadenceDaily} ${clock(cadence.hour, cadence.minute)}`;
+  if (cadence.kind === 'weekdays') return `${SCHEDULES.copy.cadenceWeekdays} ${clock(cadence.hour, cadence.minute)}`;
+  if (cadence.kind === 'hours') return cadence.every === 1 ? 'Every hour' : `Every ${cadence.every} hours`;
+  if (cadence.kind === 'once') return SCHEDULES.copy.cadenceOnce;
+  return cadence.expr;
+}
+
+/**
+ * On time (including the grace) runs and aims at the next slot.
+ * Late with catch-up runs once, then jumps to the next future slot (not every missed one).
+ * Late without catch-up records one skip and jumps the same way.
+ */
+export function fireDecision(input: { nextAt: number | null; now: number; catchUp: boolean; cadence: ScheduleCadence }): FireDecision {
+  const { nextAt, now, catchUp, cadence } = input;
+  if (nextAt === null || now < nextAt) return { action: 'wait' };
+  const next = nextFire(cadence, now);
+  if (now - nextAt <= SCHEDULES.graceMs) return { action: 'run', nextAt: next };
+  if (catchUp) return { action: 'run', nextAt: next };
+  return { action: 'skip', nextAt: next, reason: SCHEDULES.copy.missed };
+}
+
+export function windowWord(id: string): string {
+  if (id === SCHEDULES.windows.fiveHour) return '5-hour';
+  if (id === SCHEDULES.windows.sevenDay) return '7-day';
+  return 'usage';
+}
+
+export function scheduleTitle(prompt: string): string {
+  const line = (prompt.trim().split('\n')[0] ?? '').trim();
+  if (line.length === 0) return SCHEDULES.copy.untitled;
+  if (line.length <= SCHEDULES.titleChars) return line;
+  return `${line.slice(0, SCHEDULES.titleChars - 1)}…`;
+}
+
+/** Local `YYYY-MM-DD HH:MM`, or null when the text is not that. */
+export function parseOnce(text: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(text.trim());
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const hour = Number(m[4]);
+  const minute = Number(m[5]);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
+  const d = new Date(year, month - 1, day, hour, minute, 0, 0);
+  if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return null;
+  return d.getTime();
+}
+
+export function formatOnce(at: number): string {
+  const d = new Date(at);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
