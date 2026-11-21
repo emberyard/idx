@@ -58,7 +58,8 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'branch.badges', 'worktree.setupGet', 'worktree.setupSet', 'worktree.preview', 'worktree.remove', 'worktree.undo' /* IDX-625 */,
   'worktree.conflicts', 'worktree.copies', 'worktree.reclaim' /* IDX-804 */,
   'worktree.includeGet', 'worktree.includeSet', 'worktree.choiceGet', 'worktree.choiceSet', 'worktree.keepSet',
-  'schedules.list', 'schedules.save', 'schedules.remove', 'schedules.setPaused', 'schedules.runNow' /* IDX-738 */];
+  'schedules.list', 'schedules.save', 'schedules.remove', 'schedules.setPaused', 'schedules.runNow' /* IDX-738 */,
+  'toolbox.status', 'toolbox.scan', 'toolbox.import', 'toolbox.add', 'toolbox.set', 'toolbox.remove', 'toolbox.probe', 'toolbox.preview', 'toolbox.apply', 'toolbox.bridge'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
