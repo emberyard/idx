@@ -47,6 +47,8 @@ export const OrchRow = z.object({
   /** Why the account differs from the one asked for (quota gate), in words. */
   note: z.string().optional(),
   result: OrchResult.optional(),
+  /** What the worker is doing now, in plain words. Absent when it is not working. */
+  doing: z.string().optional(),
 }).strict();
 export type OrchRow = z.infer<typeof OrchRow>;
 
@@ -56,6 +58,14 @@ export const OrchBoard = z.object({
   rows: z.array(OrchRow),
   /** Sum of the tokens the children reported; null when none reported any. */
   tokens: z.number().int().nonnegative().nullable(),
+  /** The per-chat switch. Absent on an old board means on. */
+  leadOn: z.boolean().optional(),
+  /** tools: this agent can start workers itself. hand: only the Hand button can. */
+  via: z.enum(['tools', 'hand']).optional(),
+  /** Why this agent cannot start workers itself, when via is hand. */
+  cannot: z.string().nullable().optional(),
+  /** This chat is itself a worker, so it cannot lead. */
+  child: z.boolean().optional(),
 }).strict();
 export type OrchBoard = z.infer<typeof OrchBoard>;
 

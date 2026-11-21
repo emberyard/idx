@@ -22,6 +22,7 @@ import { RunDot } from './RunDot';
 import { RunView } from './RunView';
 import { type AgentRun, filterRuns, RUN_FILTERS, type RunFilter } from './runs';
 import { useChatRuns } from './useRuns';
+import { WorkerRows } from '../orchestration/LeadStrip';
 
 type Sub = 'run' | 'loaded' | 'memory' | 'timeline';
 
@@ -115,6 +116,7 @@ export function AgentsPane({ projectId }: { projectId: string }) {
           <ProjectRootContext.Provider value={project?.path ?? ''}>
             <ChatLinksProvider projectId={projectId} root={project?.path ?? ''}>
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                {front === 'all' || runs.length === 0 ? <WorkerRows sessionId={chat} /> : null}
                 {runs.length === 0 ? <EmptyState variant="page" icon={Bot} title={AGENT_RUNS.pane.emptyTitle} description={AGENT_RUNS.pane.emptyBody} />
                   : front === 'all' ? <AllList runs={runs} counts={filterCounts} filter={view.filter} sessionId={chat} />
                   : !frontRun ? <EmptyState variant="page" icon={Bot} title={AGENT_RUNS.pane.gone} />
