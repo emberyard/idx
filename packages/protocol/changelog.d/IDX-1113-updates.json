@@ -1,0 +1,12 @@
+{
+  "headline": "One Update button for IDX and your agents",
+  "new": [
+    "A round button at the bottom of the sidebar appears when IDX or one of your agents has a newer version. It opens a short summary, then one dialog that lists what will update.",
+    "Press Update and IDX updates each agent with its own update command while your chats keep working. IDX restarts last, and only when no chat is working.",
+    "The sidebar shows how far the update is, for example Updating Gemini CLI · 0 of 2 updated. If one fails it says what failed and offers Try again.",
+    "An agent that needs your password, or that IDX does not know how to update, is listed with the command to run yourself and a Copy button."
+  ],
+  "behind": [
+    "Host: agentUpdates.get and agentUpdates.run, one history table (agent_updates), versions read from each vendor's own page or from grok update --check. Never run with sudo; stdin is closed so nothing can prompt. The app side reuses the existing update status, so Nightly plugs in unchanged."
+  ]
+}

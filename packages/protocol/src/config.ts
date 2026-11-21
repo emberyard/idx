@@ -3590,6 +3590,100 @@ export const UPDATE_UI = {
 } as const;
 
 /**
+ * IDX-1113: the update centre. One button in the sidebar footer, one popover ("Update ready"), one dialog that lists the app and every agent
+ * with a newer version, and a progress line in the footer. Agents are updated by their OWN update command (never with elevated rights, never
+ * interactively); the app restarts last and only when no chat is working.
+ */
+export const AGENT_UPDATES = {
+  /** Agents whose newer version IDX can find out without installing anything, in the order they are listed. Cursor, Antigravity and Kimi update themselves or have no check, so they are not listed. */
+  ids: ['claude', 'codex', 'gemini', 'opencode', 'grok'] as const,
+  names: { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', opencode: 'OpenCode', grok: 'Grok' } as const,
+  /** How long an answer from a vendor's version page is kept, and how long the whole check may take. */
+  latestTtlMs: 30 * 60_000,
+  fetchTimeoutMs: 8_000,
+  versionTimeoutMs: 8_000,
+  /** Most output kept from one command, history rows read, and the longest plain reason shown. */
+  maxBufferBytes: 4 * 1024 * 1024,
+  historyRows: 50,
+  /** How long "2 agents updated" stays in the footer. */
+  doneShownMs: 8_000,
+  reasonChars: 120,
+  /** One agent's update may run this long before it is stopped. */
+  runTimeoutMs: 10 * 60_000,
+  /** The first check after the host starts, and the gap between checks. */
+  firstCheckMs: 20_000,
+  recheckMs: 6 * 60 * 60_000,
+  /** The newest version each vendor publishes (read only, nothing is installed). */
+  sources: {
+    claude: { latest: 'https://downloads.claude.ai/claude-code-releases/latest', stable: 'https://downloads.claude.ai/claude-code-releases/stable', docs: 'https://code.claude.com/docs/en/setup#update-manually' },
+    codex: { npm: 'https://registry.npmjs.org/@openai/codex/latest', docs: 'https://learn.chatgpt.com/docs/codex/cli' },
+    gemini: { npm: 'https://registry.npmjs.org/@google/gemini-cli/latest', docs: 'https://github.com/google-gemini/gemini-cli' },
+    opencode: { npm: 'https://registry.npmjs.org/opencode-ai/latest', docs: 'https://opencode.ai/docs/' },
+    grok: { docs: 'https://docs.x.ai/build/overview' },
+  },
+  /** Commands IDX runs (a vendor's own, from its docs) and commands it only shows. */
+  commands: {
+    claude: 'claude update',
+    codexNpm: 'npm install -g @openai/codex@latest',
+    codexOwn: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+    geminiNpm: 'npm install -g @google/gemini-cli@latest',
+    geminiBrew: 'brew upgrade gemini-cli',
+    opencode: 'opencode upgrade',
+    opencodeMajor: 'opencode upgrade --major',
+    grok: 'grok update',
+  },
+  /** Why an update is shown but not run. */
+  why: {
+    needsPassword: `It needs your password, so ${PRODUCT_NAME} leaves it to you.`,
+    bigJump: 'It is a new major version that replaces the old one.',
+    unknownInstall: `It was installed in a way ${PRODUCT_NAME} does not update.`,
+    chatWorking: 'A chat is using it. Update when that chat finishes.',
+  },
+  failed: {
+    timedOut: 'it took too long and was stopped',
+    notStarted: 'it could not be started',
+    sameVersion: 'it finished but the version did not change',
+    generic: 'it stopped with an error',
+  },
+} as const;
+export type UpdatableAgentId = (typeof AGENT_UPDATES.ids)[number];
+
+export const UPDATE_CENTRE = {
+  button: 'Update ready',
+  /** How long ago a build came out: minutes under an hour, hours under two days, then days. */
+  age: { minuteMs: 60_000, minutesPerHour: 60, hoursPerDay: 24, hoursAsDaysFrom: 48 },
+  popover: { title: 'Update ready', update: 'Update', notes: 'Release notes', agentsLead: (n: number): string => (n === 1 ? '1 agent has a newer version' : `${n} agents have a newer version`), more: (n: number): string => (n === 1 ? 'Plus 1 more fix.' : `Plus ${n} more fixes.`), versionLine: (version: string, age: string | undefined): string => (age ? `${version} · ${age}` : version) },
+  dialog: {
+    title: 'Update this Mac?',
+    lead: (app: boolean, agents: number): string => [app ? PRODUCT_NAME : '', agents === 0 ? '' : agents === 1 ? '1 agent' : `${agents} agents`].filter(Boolean).join(' and '),
+    columns: { item: 'What', now: 'Now', next: 'Update to' },
+    appName: PRODUCT_NAME,
+    appNote: 'Restarts last',
+    appNoteBusy: 'Restarts when no chat is working',
+    yourself: (command: string): string => `Update it yourself: ${command}`,
+    copy: 'Copy command',
+    copyWhat: 'Command',
+    cancel: 'Cancel',
+    update: 'Update',
+    chatsKeepWorking: 'Chats keep working while agents update.',
+  },
+  progress: {
+    updating: (name: string, done: number, total: number): string => `Updating ${name} · ${done} of ${total} updated`,
+    waitingIdle: 'Restart when idle',
+    restartNow: 'Restart now',
+    restarting: 'Restarting…',
+    updated: (n: number): string => (n === 1 ? '1 agent updated' : `${n} agents updated`),
+    failed: (name: string, why: string): string => `Couldn't update ${name}: ${why}.`,
+    blocked: (name: string, why: string): string => `${name} is waiting. ${why}`,
+    startFailed: "Couldn't start the update. Try again.",
+    retry: 'Try again',
+    downloading: (version: string, percent: number | undefined): string => (percent === undefined || !Number.isFinite(percent) ? `Downloading ${version}` : `Downloading ${version} · ${Math.round(percent)}%`),
+  },
+  /** The agents' update log line (Settings ▸ Diagnostics history). */
+  log: { updated: (name: string, from: string, to: string): string => `${name} updated from ${from} to ${to}`, failed: (name: string, why: string): string => `${name} could not be updated: ${why}` },
+} as const;
+
+/**
  * IDX-182 / IDX-379 / IDX-424: optional per-project colours (tokens `project-1`…, `PROJECT_ACCENT_HUES`). IDX-424: a project has NO
  * colour of its own unless the person picks one in its menu; every folder icon is otherwise the one calm `project-icon` token.
  */
@@ -3970,6 +4064,8 @@ export const PROJECTS_PAGE = {
     resultsMax: 6,
     /** A chat that stopped at a plan limit and continues by itself at the reset. */
     limitWait: (when: string): string => `Waits for the limit · continues ${when}`,
+    /** The same, short enough for the row's right side in a narrow column (the glyph's label keeps the full sentence). */
+    limitShort: (when: string): string => `Limit · back ${when}`,
     openActivity: 'Open Activity',
     openInbox: 'Open Inbox',
     summary: (needs: number, working: number, done: number): string =>
@@ -7665,7 +7761,7 @@ export const CLI_READINESS = {
   signInSteps: { grok: 'Run `grok` once in a terminal and sign in there.', cursor: 'Run `cursor-agent login` in a terminal.', opencode: 'Run `opencode auth` in a terminal to add a provider, or pick one of its free models.' } as Readonly<Record<'grok' | 'cursor' | 'opencode', string>>,
   oldBuildStep: 'Update it yourself in a terminal:',
   installStep: 'Run this in a terminal, then try again:',
-  neverAuto: `${PRODUCT_NAME} never installs, updates or signs in for you.`,
+  neverAuto: `${PRODUCT_NAME} never installs or signs in for you. It updates an agent only when you press Update.`,
   copyInstall: 'Copy install command',
   copyUpdate: 'Copy update command',
   checkAgain: 'Check again',
