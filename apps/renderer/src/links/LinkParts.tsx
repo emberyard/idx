@@ -1,7 +1,8 @@
 import { OPEN_LINKS, CHAT_LINKS, keysFor } from '#config';
+import { layout, size } from '@idx/tokens';
 import { Copy, ExternalLink, PanelRight } from 'lucide-react';
 import type { KeyboardEvent, MouseEvent } from 'react';
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { matchShortcut } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
 import { usePrefs } from '../theme/prefs';
@@ -64,24 +65,85 @@ export function useLinkMenuEntries(url: string, openInPanel: OpenInPanel, extra:
   }, [url, openInPanel, hasPanel, site, remembered, extra]);
 }
 
-/** Hover affordances after a link: open it the other way, copy it. */
+const tokenPx = (value: string) => Number.parseFloat(value) || 0;
+
+/**
+ * How far the open and copy bar reaches above a chip: the button, its padding and hairline, then the gap that keeps
+ * the button's own ring off the chip. A path tip adds the usual float offset on top of this.
+ */
+export function linkActionsClearance(): number {
+  return tokenPx(size['control-xs']) + tokenPx(size.spacing) + tokenPx(size.hairline) * 2
+    + tokenPx(size['focus-ring']) + tokenPx(size['focus-offset']) + tokenPx(size.spacing);
+}
+
+/** Gap a path tip uses so it sits above the action bar instead of on it. */
+export const LINK_TIP_GAP = linkActionsClearance() + layout.floatOffset;
+
+/**
+ * Which inline edge the action bar should hug so it stays inside the reading column.
+ * A bar wider than the space after the chip (the chip sits at the line end) hugs the end and grows back over the chip.
+ * A wrapped link is one box as wide as the column, so it keeps the start. A zero-size measure (no layout yet) stays at the start.
+ */
+export function linkActionsAlign(
+  chip: { left: number; right: number },
+  barWidth: number,
+  frame: { left: number; right: number },
+): 'start' | 'end' {
+  if (!(barWidth > 0) || !(frame.right > frame.left)) return 'start';
+  const pastEnd = chip.left + barWidth > frame.right;
+  const pastStart = chip.right - barWidth < frame.left;
+  if (pastEnd && !pastStart) return 'end';
+  return 'start';
+}
+
+function contentEdges(el: Element): { left: number; right: number } {
+  const box = el.getBoundingClientRect();
+  const style = getComputedStyle(el);
+  const pad = (value: string) => Number.parseFloat(value) || 0;
+  return {
+    left: box.left + pad(style.paddingLeft) + pad(style.borderLeftWidth),
+    right: box.right - pad(style.paddingRight) - pad(style.borderRightWidth),
+  };
+}
+
+/** Open and copy sit above the link, still in the tab order after it. They used to hang off its right edge and paint on the words that follow. */
 export function LinkHoverButtons({ url, openInPanel }: { url: string; openInPanel: OpenInPanel }) {
   const other = useOtherWay(url);
   const hasPanel = openInPanel !== undefined || canOpenInPanel();
   const label = other === 'browser' ? OPEN_LINKS.copy.otherWayBrowser : OPEN_LINKS.copy.otherWayPanel;
   const Icon = other === 'browser' ? ExternalLink : PanelRight;
+  const bar = useRef<HTMLSpanElement>(null);
+  const [align, setAlign] = useState<'start' | 'end'>('start');
+  useLayoutEffect(() => {
+    const el = bar.current;
+    const group = el?.parentElement;
+    if (!el || !group) return;
+    const place = () => {
+      const frame = group.closest('[data-transcript-scroller]') ?? group.parentElement;
+      const next = frame ? linkActionsAlign(group.getBoundingClientRect(), el.getBoundingClientRect().width, contentEdges(frame)) : 'start';
+      setAlign((prev) => (prev === next ? prev : next));
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(el);
+    observer.observe(group);
+    const scroller = group.closest('[data-transcript-scroller]');
+    if (scroller) observer.observe(scroller);
+    window.addEventListener('resize', place);
+    return () => { observer.disconnect(); window.removeEventListener('resize', place); };
+  }, []);
   return (
-    <span className="absolute left-full top-1/2 flex -translate-y-1/2 items-center opacity-0 transition-quick focus-within:opacity-100 group-hover/link:opacity-100">
+    <span ref={bar} data-link-actions data-align={align} className="pointer-events-none flex w-max items-center gap-0.5 rounded-md border border-popover-border bg-popover p-0.5 opacity-0 shadow-menu transition-quick group-hover/link:pointer-events-auto group-hover/link:opacity-100 group-focus-within/link:pointer-events-auto group-focus-within/link:opacity-100">
       {other === 'panel' && !hasPanel ? null : (
         <Tooltip label={label} keys={keysFor('link.otherWay')}>
-          <IconButton label={`${label}: ${redactUrl(url)}`} size="xs" variant="quiet" data-other-way={other} className="ml-0.5"
+          <IconButton label={`${label}: ${redactUrl(url)}`} size="xs" variant="quiet" data-other-way={other}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); openLink(url, { how: other, openInPanel }); }}>
             <Icon aria-hidden />
           </IconButton>
         </Tooltip>
       )}
       <Tooltip label={CHAT_LINKS.copyLink}>
-        <IconButton label={`${CHAT_LINKS.copyLink}: ${url}`} size="xs" variant="quiet" data-copy-link className="ml-0.5"
+        <IconButton label={`${CHAT_LINKS.copyLink}: ${url}`} size="xs" variant="quiet" data-copy-link
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); void copyText(url, 'Link'); }}>
           <Copy aria-hidden />
         </IconButton>

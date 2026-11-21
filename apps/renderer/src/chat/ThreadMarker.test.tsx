@@ -7,7 +7,7 @@ import { ThreadMarker, threadMarkerText } from './ThreadMarker';
 describe('ThreadMarker', () => {
   it('is one separator named by its words, its two sides and its detail', () => {
     renderWithIdx(<ThreadMarker kind="handoff" label="Continued in" from={{ agent: 'claude', label: 'Opus' }} to={{ agent: 'codex', label: 'Codex' }} />);
-    const line = screen.getByRole('separator', { name: 'Continued in Opus → Codex' });
+    const line = screen.getByRole('separator', { name: 'Continued in Opus to Codex' });
     expect(line.closest('[data-thread-marker]')).toHaveAttribute('data-thread-marker', 'handoff');
     // v5: a hairline each side and the names in words: no marks, no icons.
     expect(line.querySelectorAll('[data-cli-mark], svg')).toHaveLength(0);
@@ -39,6 +39,6 @@ describe('ThreadMarker', () => {
   });
 
   it('plain words for a one-sided change', () => {
-    expect(threadMarkerText({ label: 'Model changed', to: { label: 'Opus' } })).toBe('Model changed Opus');
+    expect(threadMarkerText({ kind: 'model', label: 'Model changed', to: { label: 'Opus' } })).toBe('Model changed Opus');
   });
 });

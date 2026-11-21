@@ -8,6 +8,8 @@ import { formatShortcut } from '../lib/format';
 import { foldersOf, readDrop } from '../lib/dropModel';
 import { ArrowUp, Compass, Play, Square, SquareTerminal, Zap } from 'lucide-react';
 import { CORRECT_COURSE, composeBrief, correctionPlan } from '@idx/protocol/config-correct-course';
+import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
+import { openCompare } from '../compare/CompareDialog';
 import { useLab } from '../store/labs';
 import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
 import { type FormEvent, type KeyboardEvent, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -74,6 +76,7 @@ import { applyVimKey, freshVim } from './vim';
 import { useVimSettings } from './vimSettings';
 import { useSimpler } from '../store/labs';
 import { BypassNotice } from './BypassConfirm';
+import { CopyChoice } from './CopyChoice';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
@@ -249,6 +252,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const [text, setText] = useState(() => blankless(decodeBox(initial.current?.text ?? '').text));
   const textRef = useRef(text);
   textRef.current = text;
+  const tryWays = useCallback(() => { if (projectId) openCompare(projectId, textRef.current); }, [projectId]);
   const shellRef = useRef(shell);
   shellRef.current = shell;
   const searchHits = useMemo(() => (search ? searchPrompts(prompts, text) : []), [search, prompts, text]);
@@ -1050,12 +1054,14 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           className={cn('field-sizing-content min-h-[calc(var(--idx-size-spacing)*19.5)] w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'text-read ps-6 pe-3.5 pt-5')}
         />
         {/* v5: left, "+" (attach and chat options) and the mode; right, the context ring, the model chip, the mic and Send. The chips give way by shrinking, the model's name last of all and never to nothing. */}
+        {!sessionId && projectId && !shell ? <CopyChoice projectId={projectId} /> : null}
         <div ref={hintRow} role="group" aria-label="Message options" data-status-row data-composer-row data-compact={compact || undefined} className="relative mt-auto flex flex-nowrap items-center gap-1.5 px-3.5 pb-3">
           <div data-lead className="flex shrink-0 items-center gap-1">
             {/* With the chat header hidden, the running tray and the width button live here, before the plus. */}
             {statusHere ? <ChatWidthButtonMemo /> : null}
             {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChipMemo sessionId={sessionId} /><RunningTrayMemo sessionId={sessionId} /><ContextMeterMemo sessionId={sessionId} /></span> : null}
-            <ComposerPlusMemo disabled={blocked} onAttach={() => fileInput.current?.click()} />
+            <ComposerPlusMemo disabled={blocked} onAttach={() => fileInput.current?.click()} onTry={projectId && !shell ? tryWays : undefined} />
+            {projectId && !shell && !compact && text.trim() ? <Button size="sm" variant="quiet" data-try-ways onClick={tryWays}>{TRY_N_WAYS.copy.box}</Button> : null}
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
             <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-0 items-center"><ModePickerMemo /></div>
           </div>
