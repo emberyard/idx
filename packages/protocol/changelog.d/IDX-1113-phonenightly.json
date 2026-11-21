@@ -1,0 +1,12 @@
+{
+  "headline": "IDX Nightly for iPhone",
+  "new": [
+    "IDX Nightly for iPhone sits next to the stable app with its own name, icon and pairing, and pairs with the IDX Nightly app on your Mac.",
+    "IDX Nightly for iPhone gets new versions straight from your Mac: it checks when it opens and from Check for updates in Settings, and starts the new version the next time you open it.",
+    "Settings in IDX Nightly shows which build you run and what the last update changed."
+  ],
+  "behind": [
+    "The Nightly Mac serves the phone update only to paired phones, signed with a key that never leaves the Mac, and only when both speak the same protocol version.",
+    "An update that fails to start is set aside and the last working version opens again."
+  ]
+}

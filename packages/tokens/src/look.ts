@@ -44,7 +44,7 @@ const hairLight = n(0.27, 0.02, HAIRLINE_PCT.light / 100);
 
 const lightV2: Record<ColorRole, string> = applyAliases({
   ...colors.light,
-  border: hairLight, 'sidebar-border': hairLight,
+  border: hairLight, 'sidebar-border': hairLight, 'popover-border': hairLight,
 });
 
 const darkV2: Record<ColorRole, string> = applyAliases({

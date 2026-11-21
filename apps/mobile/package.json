@@ -26,6 +26,7 @@
     "expo-speech-recognition": "58.0.1",
     "expo-status-bar": "~58.0.4",
     "expo-symbols": "~58.0.0",
+    "expo-updates": "~58.0.22",
     "@react-navigation/native": "^7.1.14",
     "@react-navigation/native-stack": "^7.3.21",
     "@react-native-menu/menu": "^1.2.2",

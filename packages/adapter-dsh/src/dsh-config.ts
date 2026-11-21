@@ -63,7 +63,8 @@ export const DSH_HARNESS: AcpHarnessConfig = {
     // U: the exact wording of a missing-key error is not captured. These words cover the usual ones.
     if (/api[ _-]?key|unauthori[sz]ed|\b401\b|credential/i.test(message)) return { text: DSH_CLI.signInHint(bin), cause: 'not_signed_in' }
     if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|network|fetch failed/i.test(message)) return { text: message, cause: 'network' }
-    if (/\b429\b|rate.?limit/i.test(message)) return { text: message, cause: 'rate_limit' }
+    // IDX-1269: DeepSeek's documented API errors (api-docs.deepseek.com/quick_start/error_codes, read 21 Nov 2026): "429 - Rate Limit Reached", "402 - Insufficient Balance".
+    if (/\b429\b|rate.?limit|\b402\b|insufficient balance/i.test(message)) return { text: message, cause: 'rate_limit' }
     return { text: message, cause: undefined }
   },
 }
