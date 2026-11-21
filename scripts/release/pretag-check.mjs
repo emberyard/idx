@@ -8,7 +8,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildRecord, defaultResultPath, writeRecord } from './pretag-reuse.mjs';
+import { SUITE_NAME, buildRecord, defaultResultPath, writeRecord } from './pretag-reuse.mjs';
 
 export const PRETAG = {
   feedRepo: 'emberyard/idx-releases',
@@ -65,7 +65,20 @@ export function pretagEnv(env) {
 
 /** Pure: the red suites named in the selector's output. */
 export function redSuites(output) {
-  return [...new Set([...String(output).matchAll(/FAIL live:([A-Za-z0-9]+)/g)].map((m) => m[1]))];
+  return [...new Set([...String(output).matchAll(new RegExp(`FAIL live:(${SUITE_NAME})`, 'g'))].map((m) => m[1]))];
+}
+
+/**
+ * The full-tier selector command. `--run` is before `--except`, and an empty gate list omits `--except`,
+ * so `--except` cannot swallow `--run` and report success without running a suite.
+ */
+export function regressionFullCommand(tier, gateList) {
+  const args = ['node', 'scripts/live/select-suites.mjs', '--full', '--run'];
+  if (tier === 'both') {
+    const list = String(gateList ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (list.length) args.push('--except', list.join(','));
+  }
+  return args.join(' ');
 }
 
 export async function main(argv) {

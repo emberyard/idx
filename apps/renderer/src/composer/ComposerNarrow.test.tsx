@@ -50,8 +50,8 @@ describe('Composer toolbar structure', () => {
       expect(c).toHaveClass(cls);
       expect(c).toHaveClass('min-w-(--picker-min)');
     }
-    // IDX-1162: this chat is started and its CLI is fixed, so the CLI chip is not drawn (the header names the CLI).
-    expect(toolbar.querySelector('[data-picker="profile"]')).toBeNull();
+    // ticket 1266: the agent half of the one model choice stays in a started chat (picking another agent continues the chat there).
+    expect(toolbar.querySelector('[data-picker="profile"]')).toHaveClass('shrink-1000000!');
   });
   it('a running turn keeps Stop in the send slot and does not put the mid-turn hint in the row', () => {
     renderWithIdx(<Composer />, { state });
@@ -112,7 +112,7 @@ describe('Composer toolbar at a narrow width (IDX-484)', () => {
     renderWithIdx(<Composer />, { state });
     const group = screen.getByRole('group', { name: 'Chat settings' });
     const order = Array.from(group.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker);
-    expect(order).toEqual(['model', 'mode', 'settings']);
+    expect(order).toEqual(['profile', 'model', 'mode', 'settings']);
     // Every chip may shrink to its minimum and no further; none is ever removed or hidden by width.
     for (const c of group.querySelectorAll<HTMLElement>('[data-picker]')) expect(c).toHaveClass('min-w-(--picker-min)');
     expect(group).toHaveClass('min-w-(--pickers-min)');

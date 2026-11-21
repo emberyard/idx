@@ -1,4 +1,4 @@
-import { CHAT_LIST, LISTS, NEEDS_YOU, SIDEBAR_NAV } from '#config';
+import { ALL_CHATS, CHAT_LIST, LISTS, NEEDS_YOU, SIDEBAR_NAV } from '#config';
 import { ChevronRight, Pin } from 'lucide-react';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
@@ -25,7 +25,9 @@ import { PROJECT_MIME } from '../shell/drag';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
 import { SessionRow } from './SessionRow';
-import { useWaitingIds, withoutWaiting } from './waitingOnce';
+import { notPinned, useWaitingIds, withoutWaiting } from './waitingOnce';
+import { useSettledIds } from './settled';
+import { useSectionIndex } from './sections';
 import { useSmartTag } from './smartTag';
 import type { MoveTo } from './manualOrder';
 import { moveEntries } from './moveEntries';
@@ -34,7 +36,7 @@ import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { useRowFlip } from './rowFlip';
 
 import { rollupFor, useAttentionByProject } from '../store/attention';
-import { RollupDot } from './RollupMark';
+import { SectionRollup } from './RollupMark';
 import { hoverText, useProjectCard } from '../projects/cards';
 
 /**
@@ -100,8 +102,10 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const permissions = useIdx((s) => s.permissions);
   const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project]);
   const tag = useSmartTag();
+  const sectioned = useSectionIndex();
+  const settled = useSettledIds(); // ticket 1264
   const waitingIds = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
-  const chats = useMemo(() => (expanded ? withoutWaiting(projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => !tag || s.smart?.tags.includes(tag)), waitingIds, active ? activeSession : null) : []), [expanded, sessions, pending, project.id, tag, waitingIds, active, activeSession]);
+  const chats = useMemo(() => (expanded ? withoutWaiting(projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => notPinned(s) && !settled.has(s.id) && !sectioned.has(s.id) && (!tag || s.smart?.tags.includes(tag))), waitingIds, active ? activeSession : null) : []), [expanded, sessions, pending, project.id, tag, waitingIds, active, activeSession, settled, sectioned]);
   const card = useProjectCard(project.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -128,7 +132,8 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   // ticket 382: the project's state at the right, by shape: a spinner while a chat works, a diamond + count while chats wait on you; idle says nothing.
   // ticket 652: folded, a reply you have not read in one of its chats shows the chat row's ink dot here (needs you still wins; it clears with the row's dot).
   const byProject = useAttentionByProject();
-  const fresh = !expanded && summary.status !== 'waiting' ? rollupFor(byProject, [project.id]) : null;
+  // ticket 1264: folded, the three-dot roll-up (waiting, failed, new reply) so the whole sidebar can stay folded.
+  const fresh = !expanded ? rollupFor(byProject, [project.id]) : null;
   // ticket 1183 (R2A2): amber means "needs you" and shows one way: the chat's own row in the Needs you group (and the Inbox count). A project row never wears the amber triangle for the same chat.
   const dot = summary.status === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : null; // ticket 617 / 630: a still ring in lists, one spinner only (chat header)
   if (renaming) {
@@ -157,12 +162,12 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
           meta={
             <span className="flex items-center gap-1.5">
               {/* The unread ink dot is the folded row's state. It stays on screen. Age and the other marks stay hover-only. */}
-              {fresh?.state === 'new_reply' ? <RollupDot rollup={fresh} /> : null}
+              <SectionRollup rollup={fresh} />
             <span className="hidden group-hover:grid group-focus-within:grid group-data-[menu-open]:grid">
               {/* ticket 1183 (R2-06, 1.9, 1.15): one mark for a project's state (a glyph, never a count: the Inbox row counts); its age shows only on hover. */}
               <span data-row-trail className="col-start-1 row-start-1 flex shrink-0 items-center justify-end gap-1.5 text-xs transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
                 <ProjectMarks project={project} />
-                {fresh?.state === 'new_reply' ? null : dot ? <StatusGlyph kind={dot.kind} label={summary.waiting > 0 ? NEEDS_YOU.count(summary.waiting) : dot.label} /> : null}
+                {fresh ? null : dot ? <StatusGlyph kind={dot.kind} label={summary.waiting > 0 ? NEEDS_YOU.count(summary.waiting) : dot.label} /> : null}
               </span>
               <span data-row-age className="col-start-1 row-start-1 justify-self-end text-xs opacity-0 transition-quick group-hover:mr-14 group-hover:opacity-100 group-focus-within:mr-14 group-focus-within:opacity-100 group-data-[menu-open]:opacity-0"><Age at={summary.activity} now={now} /></span>
             </span>
@@ -170,6 +175,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
           }
           trailing={
             <RowActions inRow label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
+              {...(expanded ? { find: { label: ALL_CHATS.copy.findInProject(projectLabel(project)), run: () => actions.openAllChats(project.id) }, newChat: { label: newChat.label, run: newChat.run } } : {})}
               entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
           }
           controlProps={{
@@ -225,9 +231,10 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
 }
 
 /** ticket 76: opens the chat browser for this project (or for quick chats when `projectId` is null). */
+/** ticket 1264: the quiet "Show more" row at the end of a long group: the next page of its chats, in place. (Every chat: View all chats, at the end of the list.) */
 export function ShowAllChats({ projectId, total, nested = false, onExpand }: { projectId: string | null; total: number; nested?: boolean; onExpand: () => void }) {
   return (
-    <Row variant="list" size="sm" title={CHAT_LIST.copy.viewAll(total)} leading={<span aria-hidden />}
+    <Row variant="list" size="sm" title={ALL_CHATS.copy.showMore} leading={<span aria-hidden />} rootProps={{ 'data-hidden-count': total } as never}
       onClick={onExpand} controlProps={{ ...(nested ? { className: ROW_NESTED } : {}), 'data-show-all-chats': projectId ?? 'quick' }} />
   );
 }

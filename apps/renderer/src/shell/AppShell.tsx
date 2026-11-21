@@ -1,5 +1,6 @@
 import { selectPanelOpen } from '../store/selectors';
-import { DETAILS, LAYOUT, RENDERER } from '#config';
+import { DETAILS, LAYOUT, PANES, RENDERER } from '#config';
+import { idealWorkspaceWidth, paneKey, usePaneStore } from '../panes/paneStore';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useWindowSize } from '../lib/useWindowSize';
@@ -11,7 +12,6 @@ import { cn } from '../lib/cn';
 import { writeBootLayout } from './BootSkeleton';
 import { SidebarBand } from './TopBar';
 import { SidebarRail } from '../sidebar/SidebarRail';
-import { ChangesAutoOpen } from './ChangesAutoOpen';
 import { useReadingFrame } from '../lib/readingFrame';
 import { clamp, DEFAULT_SIZES, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor } from './layout';
 
@@ -65,7 +65,10 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const details = useIdx((s) => s.rightPanel.tab === 'details');
   const rawBounds = panelBounds(windowWidth, docked);
   const pb = details ? { min: Math.max(rawBounds.min, DETAILS.panelMinWidth), max: Math.max(rawBounds.max, DETAILS.panelMinWidth) } : rawBounds;
-  const panelDefault = defaultPanelWidth(windowWidth, docked);
+  // ticket 1265: an undragged workspace is as wide as its panes want (Details alone is a narrow strip; three columns take the room a 2560 window has).
+  const paneLayout = useIdx(paneKey);
+  const paneIdeal = usePaneStore((s) => idealWorkspaceWidth(s.get(paneLayout), rawBounds.max, PANES.colMin, PANES.colIdeal, PANES.infoIdeal, PANES.maxCols));
+  const panelDefault = paneIdeal === null ? defaultPanelWidth(windowWidth, docked) : clamp(paneIdeal, pb);
   const placement = panelPlacement(windowWidth, docked);
   const panelWidth = clamp(sizes.panel ?? panelDefault, pb);
   // ticket 1181 (1b-5..7): the width snaps once; whatever moved because of it (the chat column and its box, the header's left group) slides from
@@ -115,7 +118,6 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             ) : null}
             {/* Maximized panel, or a window too narrow for both: the chat stays mounted (scroll position, draft) but hidden; the panel's back control brings it back. */}
             <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{main}</main>
-            <ChangesAutoOpen />
             {asideFullHeight ? null : aside}
           </div>
         </div>

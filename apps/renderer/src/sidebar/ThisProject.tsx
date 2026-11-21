@@ -1,5 +1,5 @@
 import { hintSwitch } from '../keys/hints';
-import { RENDERER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
+import { ALL_CHATS, RENDERER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
 import { FoldChevron } from '../ui/Fold';
 import { useSidebarFold } from './layout';
 import { Plus } from 'lucide-react';
@@ -18,7 +18,9 @@ import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { StartedElsewhereRow } from './StartedElsewhereRow';
 import { ICON_SLOT, ROW_PAD, ROW_NESTED } from './geometry';
 import { SessionRow } from './SessionRow';
-import { useWaitingIds, withoutWaiting } from './waitingOnce';
+import { notPinned, useWaitingIds, withoutWaiting } from './waitingOnce';
+import { useSettledIds } from './settled';
+import { useSectionIndex } from './sections';
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { SectionRollup } from './RollupMark';
 import type { RowReorder } from './reorder';
@@ -48,8 +50,10 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const byProject = useAttentionByProject();
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
+  const sectioned = useSectionIndex(); // ticket 1264: a chat in a section the person made is listed there
+  const settled = useSettledIds(); // ticket 1264: finished, quiet chats are in the Settled group
   const waiting = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
-  const chats = useMemo(() => withoutWaiting(projectChats({ sessions, pendingArchive: pending }, projectId), waiting, activeSession), [sessions, pending, projectId, waiting, activeSession]);
+  const chats = useMemo(() => withoutWaiting(projectChats({ sessions, pendingArchive: pending }, projectId).filter((x) => notPinned(x) && !settled.has(x.id) && !sectioned.has(x.id)), waiting, activeSession), [sessions, pending, projectId, waiting, activeSession, settled, sectioned]);
   const list = useProjectChatList(projectId, chats, activeSession, now);
   const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
@@ -81,7 +85,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
             </div>
           ) : (
             <div className="group relative mt-1" data-menu-open={menuOpen || undefined} data-this-project-row>
-              <h2 data-section-head className={cn('group-label flex h-control-sm items-center gap-2 rounded-md pr-2 transition-quick group-hover:pr-20 group-focus-within:pr-20 group-data-[menu-open]:pr-20')}>
+              <h2 data-section-head className={cn('group-label flex h-control-sm items-center gap-2 rounded-md pr-2 transition-quick group-hover:pr-24 group-focus-within:pr-24 group-data-[menu-open]:pr-24')}>
                 <Tooltip label={SIDEBAR_LAYOUT.copy.foldHint} className="flex min-w-0 flex-1">
                   <Button variant="quiet" size="xs" aria-expanded={fold.open} onClick={() => fold.set(!fold.open)}
                     className="min-w-0 flex-1 justify-start gap-2 text-sidebar-subtle-foreground hover:text-sidebar-foreground">
@@ -93,6 +97,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
                 </Tooltip>
               </h2>
               <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-0.5"
+                {...(fold.open ? { find: { label: ALL_CHATS.copy.findInProject(name), run: () => actions.openAllChats(projectId) }, newChat: { label: ALL_CHATS.copy.newChatIn(name), run: () => void actions.newChatInProject(projectId) } } : {})}
                 entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), projectId), close: () => actions.closeProject(projectId) })} />
             </div>
           )}

@@ -43,7 +43,7 @@ export { DEV_MARKER, NIGHTLY_MARKER, appIdentity, devBadgeLabel, devMainAge, dev
 export { SIDEBAR_ITEMS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type SidebarItemId, type SidebarSectionId } from '@idx/protocol/config';
 export { CHAT_HISTORY } from '@idx/protocol/config';
 export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_WARM, TAB_MODE_MARK, STRIP_SLOTS, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME, revealInFolderLabel, showInFolderLabel, showHereLabel, otherClickHint } from '@idx/protocol/config';
-export { FOLDER_DROP, ACTION_COPY, PANEL_MENU, PANEL_EMPTY, CHAT_ACTIONS, CHAT_MENU, MENU_DANGER, CHAT_ACTION_SURFACES, menuBarLabel } from '@idx/protocol/config';
+export { FOLDER_DROP, ACTION_COPY, PANEL_MENU, CHAT_INFO, PANES, PANEL_EMPTY, CHAT_ACTIONS, CHAT_MENU, MENU_DANGER, CHAT_ACTION_SURFACES, menuBarLabel } from '@idx/protocol/config';
 export type { ChatActionId, ChatActionSurface, ChatMenuCommand } from '@idx/protocol/config';
 export { CLI_MARK, PROVENANCE, SNOOZE, OUTSIDE_CHATS, LESSONS } from '@idx/protocol/config';
 export type { SnoozePresetId } from '@idx/protocol/config';
@@ -72,6 +72,8 @@ export { TURN } from '@idx/protocol/config';
 export type { TurnId, TurnCause, TurnSignal, ObserverRuleId } from '@idx/protocol/config';
 export { OBSERVER, observerRuleOn, resolveObserverLimit } from '@idx/protocol/config';
 export { CHAT_IDENTITY, CHAT_LIST, resolveAboutChars, resolveChatListPerProject } from '@idx/protocol/config';
+export { ALL_CHATS, CHAT_SECTIONS } from '@idx/protocol/config';
+export type { AllChatsFilter, AllChatsSort } from '@idx/protocol/config';
 export { END_OF_TURN, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveEndOfTurnLimits } from '@idx/protocol/config';
 export { STUCK_JOBS, resolveStuckMinutes } from '@idx/protocol/config';
 export type { EndOfTurnLimits } from '@idx/protocol/config';
@@ -90,7 +92,7 @@ export { CHAT_LABELS, chatDidLine, splitLabelFilters, labelsMatch, SMART_TITLES,
 export { MODEL_MENU, MODE_RISK, unavailableModes, GEMINI_MODE_COPY, GEMINI_UNAVAILABLE_MODES } from '@idx/protocol/config';
 // ticket 737 (Labs ▸ Simpler layout)
 export { CLOSE_MANY, PUT_AWAY, SIMPLER, SIMPLER_LAB_ID, SETTINGS_NAV, type SettingsNavId } from '@idx/protocol/config';
-export { CHAT_MEMORY, CHAT_FORK, CONTEXT_INTEL } from '@idx/protocol/config';
+export { CHAT_MEMORY, CHAT_FORK, CONTEXT_INTEL, MODEL_SWITCHER } from '@idx/protocol/config';
 // ticket 521 (Labs ▸ Health panel and chat timeline)
 export { HEALTH } from '@idx/protocol/config';
 export { REAL_SMOKE } from '@idx/protocol/config';

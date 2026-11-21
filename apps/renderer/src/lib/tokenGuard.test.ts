@@ -155,6 +155,12 @@ describe('meaning-map guard: deprecated status classes only where a lane still h
 describe('meaning-map guard: amber means Needs you, red means stop and read', () => {
   /** Files whose job is "this waits on you" (or a meter that reaches its warn line). `attn*` classes may appear only here. Add a file, with a reason in the PR, if it does too. */
   const ATTN_FILES = [
+    // ticket 1265: the Details column's tool-server dot is amber only for a server that needs the person to sign in (it waits on them).
+    /^info\/ChatInfoView\.tsx$/,
+    // Ticket 1264: a folded sidebar group's roll-up dots; the amber one says a chat inside waits on you.
+    /^sidebar\/RollupMark\.tsx$/,
+    // Ticket 1264: All chats colours the line of a chat that waits on you (what it asks) amber.
+    /^browse\/AllChatsPage\.tsx$/,
     /^ui\/(StatusGlyph|attentionVisual|Badge|Toast|Tabs)\.tsx?$/,
     // Ticket 1164 (wave 3 kit): the generic parts that draw the Needs-you meaning when they are told to: a Card's `alert` rail, a Chip's `attn` tone (the status and risk chips),
     // a Meter at its near-limit line, a Notice that waits on the person.
@@ -165,6 +171,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     // and the CLI mark's own surface inside an amber card.
     /^(?:claude\/ClaudeSetupNotice|cursor\/CursorSetupNotice|gemini\/GeminiPreflight|gemini\/GeminiSetupNotice|grok\/GrokSetupNotice|startfailure\/StartFailureView)\.tsx$/,
     /^(?:browse\/Browser|orchestration\/ChildrenBoard|shell\/ProjectStrip|chat\/CommandSteps|ui\/CliMark)\.tsx$/,
+    /^composer\/switcher\/ModelSwitcher\.tsx$/, // ticket 1266: an account's limit dot at the warn line, always beside its "Near limit" words (colour spec 3.1: Limits)
     /^projects\/ProjectsTable\.tsx$/, // ticket 1259 (pages): the Status cell's "2 need you" (with its dot) is the Needs you count of that project
     /^styles\.css$/, // the terminal in front pulses its edge once when its chat starts needing you
   ];
@@ -176,6 +183,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
   const DANGER_EXCEPTIONS: Record<string, string> = {
     'accounts/ExistingFolder.tsx': 'each check line starts with its own mark character (check, !, cross) and the check text names the problem',
     'chat/WorkRow.tsx': 'the red run is the words "N failed" (WORK_ROW.failed)',
+    'composer/switcher/ModelSwitcher.tsx': 'the red dot of a limited account always sits beside its words "Limited until <time>"',
     'ui/CliMark.tsx': 'the error surface is a CLI mark inside an error card; the card carries the glyph and the word',
     'ui/attentionVisual.ts': 'maps the error reason to the X glyph of StatusGlyph and red text beside it',
     // Ticket 1164 (wave 3 kit): generic parts. Each paints red only when told to (a variant, a state or an error prop) and its caller supplies the word or glyph.

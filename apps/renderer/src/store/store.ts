@@ -1,3 +1,4 @@
+import type { AllChatsFilter } from '#config';
 import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, View as PoppedView, OutsideCli } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
@@ -10,6 +11,12 @@ import type { OutgoingMap } from './outgoing';
 import { EMPTY_CHAT_HISTORY, type ChatHistory } from './chatHistory';
 
 /** Paged transcript history (bottom-first): whether older pages exist and whether one is loading. */
+/**
+ * ticket 1266: a conversation carried from another agent's chat (the hand-off pack). It rides hidden on the next message of the chat that
+ * took over, before what the person typed; the chat shows one hand-over line instead. Nothing is sent until the person sends.
+ */
+export interface CarriedChat { text: string; chars: number; turns: number; omitted: number; title: string; cli: string; model: string | null }
+
 export interface History { hasMore: boolean; loadingOlder: boolean }
 export const NO_HISTORY: History = Object.freeze({ hasMore: false, loadingOlder: false });
 
@@ -183,6 +190,8 @@ export interface IdxState {
   composerPut: { key: string; text: string; nonce: number } | null;
   /** ticket 460 A3: the next chat created from the draft in `projectId` is a fork of `parentId` (linked both ways once it exists). */
   forkPending: { projectId: string; parentId: string } | null;
+  /** ticket 1266: a chat that went on in another agent: the earlier conversation, sent hidden with its next message (by chat id). */
+  carryBySession: Record<string, CarriedChat>;
   /** ticket 726: the next chat created from the draft in `projectId` is tagged with this Jira ticket key (set when New chat loaded the ticket into the box). */
   ticketPending: { projectId: string; key: string } | null;
   /** ticket 199: messages sent mid-turn that the agent has since read (the CLI replayed them): the transcript says "Seen". By message id; this window only. */
@@ -232,8 +241,12 @@ export interface IdxState {
   windowLocks: Record<string, boolean>;
   /** ticket 165: a move or Bring Here targeted this locked window: the project to ask about ("Unlock this window to add it?"). */
   unlockFor: string | null;
-  /** ticket 112: whose chats the All chats page lists (a project id, or null = quick chats) while `view` is 'chats'. */
+  /** ticket 112 / ticket 1264: the All chats page's starting project filter (a project id, or null = every project) while `view` is 'chats'. */
   chatsFor: string | null;
+  /** ticket 1264: bumped each time the All chats page is opened, so a new door starts with its own filter. */
+  chatsOpened: number;
+  /** ticket 1264: the filter the page starts on (a door can open straight on Settled, Pinned…); null = All. */
+  chatsStartFilter: AllChatsFilter | null;
   /** ticket 63 / ticket 113: the project whose terminal chats the Import dialog lists (any place's menu opens it). */
   importFor: string | null;
   /** ticket 716: the chat started elsewhere to show expanded when the dialog opens (a ⌘K hit), else null. */
@@ -315,6 +328,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     composerInsert: null,
     composerPut: null,
     forkPending: null,
+    carryBySession: {},
     ticketPending: null,
     seenMidTurn: {},
     phone: {},
@@ -337,6 +351,8 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     windowLocks: {},
     unlockFor: null,
     chatsFor: null,
+    chatsOpened: 0,
+    chatsStartFilter: null,
     importFor: null,
     importFocus: null,
     outsideRev: 0,
