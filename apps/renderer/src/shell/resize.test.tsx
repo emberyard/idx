@@ -58,12 +58,12 @@ describe('resizable shell', () => {
     mockMatchMedia(() => true);
     const { store } = renderWithIdx(shell(), { state: { ...ready, rightPanel: { open: true, tab: 'files' } } });
     const h = screen.getByRole('separator', { name: 'Resize panel' });
-    drag(h, 'x', 1000, 800);
+    drag(h, 'x', 1000, 900);
     const start = defaultPanelWidth(1600, LAYOUT.sidebar.default); // undragged: 35% of the window
-    expect(store.getState().sizes.panel).toBe(start + 200);
-    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${start + 200}px` });
+    expect(store.getState().sizes.panel).toBe(start + 100);
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${start + 100}px` });
     drag(h, 'x', 800, 0);
-    // IDX-1259: 60% of the window, or less when the chat would drop under mainMin (520).
+    // IDX-1259: 60% of the window, or less when the chat would drop under mainMin (ticket 1274: 560).
     const cap = Math.min(1600 * LAYOUT.rightPanel.maxFraction, 1600 - LAYOUT.sidebar.default - LAYOUT.mainMin);
     expect(store.getState().sizes.panel).toBe(cap);
     expect(h).toHaveAttribute('aria-valuemax', String(cap));
