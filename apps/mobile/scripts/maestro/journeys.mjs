@@ -65,7 +65,7 @@ try {
   const port = await freePort();
   server = spawn(process.execPath, [join(here, 'scene-server.mjs'), 'inbox'], { env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
   await sleep(500);
-  udid = run('xcrun', ['simctl', 'create', `IDX journeys ${Date.now()}`, 'com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro', runtime.identifier]);
+  udid = run('xcrun', ['simctl', 'create', `IDX journeys ${Date.now()}`, 'com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max', runtime.identifier]);
   run('xcrun', ['simctl', 'boot', udid]);
   run('xcrun', ['simctl', 'bootstatus', udid, '-b']);
   await sleep(Number(process.env.IDX_SHOTS_SETTLE_MS ?? 25_000));
@@ -98,15 +98,28 @@ try {
     run('xcrun', ['simctl', 'launch', udid, bundleId, '-IDX_SHOT_PORT', String(port)]);
     await sleep(1500);
   }
+  // Scroll measure: a 300-turn chat, swiped up and down; frames counted by the app itself each second.
+  {
+    const set = await ask(port, '/set?id=chat-long');
+    await waitAck(port, `${set.id}:${set.n}`, 60_000);
+    await sleep(1500);
+    await ask(port, '/perf-read');
+    const r = spawnSync(maestro, ['--udid', udid, 'test', join(here, 'scroll-long.yaml')], { encoding: 'utf8', env: { ...process.env, MAESTRO_CLI_NO_ANALYTICS: '1' } });
+    const samples = await ask(port, '/perf-read');
+    const frames = samples.reduce((a, x) => a + x.frames, 0);
+    const ms = samples.reduce((a, x) => a + x.ms, 0);
+    timings.scroll = { ok: r.status === 0, seconds: Math.round(ms / 100) / 10, fps: ms ? Math.round((frames * 10000) / ms) / 10 : null, longGaps: samples.reduce((a, x) => a + x.long, 0), maxGapMs: samples.reduce((a, x) => Math.max(a, x.max), 0) };
+  }
 } finally {
   server?.kill();
   if (udid) { spawnSync('xcrun', ['simctl', 'shutdown', udid]); spawnSync('xcrun', ['simctl', 'delete', udid]); }
 }
 const lines = [
-  '# Phone journeys (Maestro, fixture build, iPhone 17 Pro simulator, dark)', '',
+  '# Phone journeys (Maestro, fixture build, iPhone 17 Pro Max simulator, dark)', '',
   '| Journey | Result | Notes |', '|---|---|---|',
   ...results.map((r) => `| ${r.what} | ${r.ok ? 'PASS' : 'FAIL'} | ${r.why.replaceAll('|', '/')} |`), '',
   `Cold start to first drawn Inbox: ${timings.coldStartMs ?? 'not measured'} ms (simulator, Release build, shared busy Mac).`,
+  `Long chat scroll (300 turns, 12 swipes): ${timings.scroll ? `${timings.scroll.fps} JS frames/s over ${timings.scroll.seconds} s, ${timings.scroll.longGaps} gaps over 25 ms, longest ${timings.scroll.maxGapMs} ms${timings.scroll.ok ? '' : ' (swipe flow failed)'}` : 'not measured'}.`,
   `Chat drawn after it was asked for (median of 5, includes the fixture's poll interval): ${timings.chatOpenMs ?? 'not measured'} ms.`, '',
 ];
 writeFileSync(join(outDir, 'RESULTS.md'), lines.join('\n'));
