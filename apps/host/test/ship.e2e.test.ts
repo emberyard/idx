@@ -48,7 +48,7 @@ describe('ship through a real host', { timeout: 60_000 }, () => {
     const events: Array<{ sessionId: string; pr: { number: number } | null }> = [];
     app.on('pr', (p) => { events.push(p); });
     const project = await app.call('project.create', { path: fx.repo });
-    const chat = await app.call('session.create', { projectId: project.id, kind: 'claude' });
+    const chat = await app.call('session.create', { projectId: project.id, kind: 'claude', ownCopy: true });
     // A chat works in its own copy of the project (branch idx/<12>): that is the folder the ship methods act on.
     const status = await app.call('git.status', { sessionId: chat.id });
     // The fixture's unsaved .env and notes.txt come into the copy. They are not committed below.
