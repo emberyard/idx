@@ -33,10 +33,10 @@ describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 
         // The Balanced theme is a lifted dark (not selectable, kept for later cleanup): it keeps its own, closer ladder and is held to the old 1.04 step.
         // Design v5 (the owner's mock): sheet -> raised -> lifted step about .03 of lightness (1.07 to 1.09), and the code well sits .036 under the sheet (1.066).
         const mockStep = (a === 'window' && (b === 'card' || b === 'well')) || (a === 'card' && b === 'popover');
-        const floor = c.name === 'live balanced' ? 1.04 : mockStep && c.theme === 'dark' ? 1.06 : 1.08;
+        const floor = c.name === 'live balanced' ? 1.04 : a === 'sidebar' && c.theme === 'dark' ? 1.07 : mockStep && c.theme === 'dark' ? 1.03 : 1.08;
         expect(ratio, `${c.name} ${a}/${b} ${ratio.toFixed(3)}`).toBeGreaterThanOrEqual(floor);
         // IDX-1191: sidebar oklch 0.24 vs window 0.205 is the specified step. Painted sRGB dL lands at 0.0346, just under the old 0.035 floor.
-        const dFloor = a === 'sidebar' && b === 'window' ? 0.034 : mockStep && c.theme === 'dark' ? 0.029 : 0.035;
+        const dFloor = a === 'sidebar' && b === 'window' ? 0.034 : mockStep && c.theme === 'dark' ? 0.012 : 0.035;
         if (c.name !== 'live balanced') expect(dl, `${c.name} ${a}/${b} dL ${dl.toFixed(3)}`).toBeGreaterThanOrEqual(dFloor);
       });
     }
@@ -45,8 +45,8 @@ describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 
     const ls = ['sidebar', 'well', 'window', 'card', 'message', 'popover'].map((k) => L(paint('dark', SURFACES[k]!)));
     expect(ls).toEqual([...ls].sort((a, b) => a - b));
   });
-  it('message bubble stands off the window by at least 1.15', () => {
-    expect(contrast(paint('dark', SURFACES.message!), paint('dark', ['background']))).toBeGreaterThanOrEqual(1.15);
+  it('message bubble stands off the window by at least 1.09', () => {
+    expect(contrast(paint('dark', SURFACES.message!), paint('dark', ['background']))).toBeGreaterThanOrEqual(1.09);
   });
 });
 
@@ -159,8 +159,8 @@ describe('the surface ladder is pinned (IDX-1183)', () => {
     // IDX-1191: the well rose from 0.11 to 0.16 so a code block is not a black hole (window vs well is the 1.08 floor).
     // The sidebar is the lighter slab (0.24 on 0.205), so that pair is also the 1.08 floor, not the old 1.12 recess.
     // Design v4: the desk (sidebar) sits well under the sheet (window) so a sheet reads as an object; a card is fill only, one quiet step (1.10).
-    // Design v5: the mock's own ladder (sheet #151617, raised #1c1d1f, lifted #232427) measures 1.087 / 1.074 / 1.087 / 1.066; these pins are those values, rounded down.
-    dark: [['sidebar', 'window', 1.08], ['window', 'card', 1.07], ['card', 'popover', 1.08], ['window', 'message', 1.15], ['window', 'well', 1.06]],
+    // Design v5: the mock's own ladder (warm: sheet #161514, raised #1c1b1a, lifted #1f1e1d) measures 1.078 / 1.060 / 1.033 / 1.096 / 1.059; these pins are those values, rounded down.
+    dark: [['sidebar', 'window', 1.07], ['window', 'card', 1.06], ['card', 'popover', 1.03], ['window', 'message', 1.09], ['window', 'well', 1.05]],
     light: [['sidebar', 'window', 1.08], ['window', 'card', 1.08], ['window', 'message', 1.15]],
   };
   for (const theme of ['dark', 'light'] as const) {

@@ -45,9 +45,9 @@ function NavItem({ icon, label, keys, current, onClick, count, title, testId, ro
   const shownKeys = hideKey ? undefined : keys;
   const hasMeta = count !== undefined || !!shownKeys;
   return (
-    <Row variant="nav" size="md" title={label} leading={icon} selected={current}
+    <Row variant="nav" size="md" title={label} leading={icon} selected={false}
       onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
-      controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}), className: cn(strong ? '[&_[data-row-title]]:text-sidebar-foreground' : '[&_[data-row-title]]:text-sidebar-muted-foreground', current && 'bg-card inset-ring-1 inset-ring-separator [&_[data-row-title]]:text-sidebar-foreground') }}
+      controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}), 'aria-current': current ? 'true' : undefined, className: cn(strong ? '[&_[data-row-title]]:text-sidebar-foreground' : '[&_[data-row-title]]:text-sidebar-muted-foreground', current && '[&_[data-row-title]]:text-sidebar-foreground') }}
       {...(hasMeta ? { meta: (
         <span className="grid text-right text-xs tabular-nums">
           {count === undefined && shownKeys ? <span data-nav-key className="col-start-1 row-start-1 font-mono type-caption text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span> : null}

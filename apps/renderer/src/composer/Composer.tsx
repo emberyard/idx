@@ -950,6 +950,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       {queuedCount === 0 && !shell ? <ContextStripMemo sessionId={sessionId} /> : null}
       <div
         data-queue-lid={queuedCount > 0 ? '' : undefined}
+        data-in-chat={sessionId ? '' : undefined}
         className={cn(
           'composer-surface relative flex flex-col transition-quick',
           dragging && 'ring-2 ring-ring/40',
@@ -1046,10 +1047,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           onKeyDown={onKeyDown}
           placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : composerPlaceholder(emptySandbox)}
           style={sizing.style}
-          className={cn('field-sizing-content min-h-[calc(var(--idx-size-spacing)*19)] w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'pt-4 text-read')}
+          className={cn('field-sizing-content min-h-[calc(var(--idx-size-spacing)*19.5)] w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'text-read ps-6 pe-3.5 pt-5')}
         />
         {/* v5: left, "+" (attach and chat options) and the mode; right, the context ring, the model chip, the mic and Send. The chips give way by shrinking, the model's name last of all and never to nothing. */}
-        <div ref={hintRow} role="group" aria-label="Message options" data-status-row data-composer-row data-compact={compact || undefined} className="relative mt-auto flex flex-nowrap items-center gap-1 px-3 pb-2.5">
+        <div ref={hintRow} role="group" aria-label="Message options" data-status-row data-composer-row data-compact={compact || undefined} className="relative mt-auto flex flex-nowrap items-center gap-1.5 px-3.5 pb-3">
           <div data-lead className="flex shrink-0 items-center gap-1">
             {/* With the chat header hidden, the running tray and the width button live here, before the plus. */}
             {statusHere ? <ChatWidthButtonMemo /> : null}
@@ -1061,7 +1062,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           {/* The right cluster: the ring, the model chip, the mic (its recorder takes the free space) and the send family. Typing mid-turn only changes the right end, so nothing else moves. */}
-          <div data-trail className="ml-auto flex min-w-0 shrink items-center gap-1">
+          <div data-trail className="ml-auto flex min-w-0 shrink items-center gap-1.5">
+            {!shell && !compact && !sessionId && text === '' && !working ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{COMPOSER.hint}</span> : null}
             {!ringYields ? <ContextRingMemo sessionId={sessionId} /> : null}
             {shell ? null : <SwitchChipMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} />}
             {shell ? null : <DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); }); }} />}

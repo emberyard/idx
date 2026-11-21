@@ -11,7 +11,7 @@ import { Button, DropdownMenu, Truncate } from '../ui';
 import type { MenuEntry } from '../ui/DropdownMenu';
 
 /** One item of the strip: a quiet button (it opens its chooser), the icon and the words. */
-const item = 'h-7 min-w-0 max-w-full gap-2 rounded-md px-1.5 font-normal text-muted-foreground transition-quick hover:text-foreground aria-expanded:text-foreground focus-ring';
+const item = 'h-7 min-w-0 max-w-full gap-2 px-1.5 font-normal text-muted-foreground transition-quick hover:text-foreground aria-expanded:text-foreground focus-ring';
 
 /**
  * v5: the strip attached above the message box, narrower than the box by 14 px each side: the project, where the chat runs, and the branch (a git
@@ -22,10 +22,11 @@ export function ContextStrip({ sessionId }: { sessionId: string | null }) {
   return sessionId ? <StartedStrip sessionId={sessionId} /> : <DraftStrip />;
 }
 
-function Shell({ children }: { children: ReactNode }) {
+function Shell({ children, chat = false }: { children: ReactNode; chat?: boolean }) {
+  // A tab joined to the box: raised surface, top corners rounded, the faint hairline inside, narrower than the box (22 px in on New chat, 20 in a chat).
   return (
     <div role="group" aria-label={COMPOSER.strip.label} data-composer-strip
-      className="-mb-2 mx-3.5 flex h-9.5 items-center gap-5 rounded-t-[calc(var(--idx-size-spacing)*3.5)] bg-card px-4.5 type-meta ring-1 ring-inset ring-separator">
+      className={`-mb-2 flex items-center gap-5.5 rounded-t-[calc(var(--idx-size-spacing)*4)] bg-card type-meta ring-1 ring-inset ring-separator ${chat ? 'mx-5 h-9 px-4.5' : 'mx-5.5 h-9.5 px-5'}`}>
       {children}
     </div>
   );
@@ -68,13 +69,15 @@ function StartedStrip({ sessionId }: { sessionId: string }) {
     return id ? s.projects[id] : undefined;
   });
   const badge = useBranchBadge(sessionId);
+  const cardBranch = useIdx((st) => { const c = project ? st.projectCards[project.id] : undefined; return c?.git && c.branch ? c.branch : null; });
   if (!project) return null;
   const place = isQuickChat(project) ? PROJECTS_PAGE.noProject : projectLabel(project);
-  const shown = badge ? shortBranch(badge.branch) : null;
+  const branchName = badge?.branch ?? cardBranch;
+  const shown = branchName ? shortBranch(branchName) : null;
   const fixed: MenuEntry[] = [{ kind: 'label', id: 'head', label: COMPOSER.whereFixed }];
-  const copy: MenuEntry[] = badge ? [{ kind: 'item', id: 'copy-branch', label: COMPOSER.copyBranch, icon: GitBranch, description: badge.branch, onSelect: () => void copyText(badge.branch, 'Branch') }] : [];
+  const copy: MenuEntry[] = branchName ? [{ kind: 'item', id: 'copy-branch', label: COMPOSER.copyBranch, icon: GitBranch, description: branchName, onSelect: () => void copyText(branchName, 'Branch') }] : [];
   return (
-    <Shell>
+    <Shell chat>
       <DropdownMenu label={COMPOSER.whereMenu} side="bottom" entries={fixed} trigger={(p) => (
         <Button variant="ghost" {...p} data-strip="project" aria-label={`${COMPOSER.whereMenu}: ${place}`} className={`${item} !font-medium text-foreground`}>
           <PlaceIcon project={isQuickChat(project) ? undefined : project} className="size-icon-sm shrink-0" /><Truncate text={place} />
@@ -85,9 +88,9 @@ function StartedStrip({ sessionId }: { sessionId: string }) {
           <Laptop aria-hidden className="size-icon-sm shrink-0" />{badge?.copy ? COMPOSER.ownCopy : COMPOSER.strip.thisMac}
         </Button>
       )} />
-      {badge && shown ? (
+      {branchName && shown ? (
         <DropdownMenu label={COMPOSER.strip.branch} side="bottom" entries={[...fixed, ...copy]} trigger={(p) => (
-          <Button variant="ghost" {...p} data-strip="branch" aria-label={`${COMPOSER.whereMenu}: ${COMPOSER.branchOnly(badge.branch)}`} className={item}>
+          <Button variant="ghost" {...p} data-strip="branch" aria-label={`${COMPOSER.whereMenu}: ${COMPOSER.branchOnly(branchName)}`} className={item}>
             <GitBranch aria-hidden className="size-icon-sm shrink-0" /><Truncate text={shown} />
           </Button>
         )} />

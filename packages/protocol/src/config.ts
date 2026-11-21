@@ -4988,8 +4988,10 @@ export const COMPOSER = {
   /** IDX-1183 (UX-37): after Esc Esc clears the draft, this line says how to get it back, for this long. */
   draftCleared: { text: 'Draft cleared · ↑ to restore', ms: 4000 },
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
-  placeholder: 'Ask anything. @ for files, / for commands',
-  placeholderNew: 'Ask anything. @ for files, / for commands',
+  placeholder: 'Ask anything',
+  placeholderNew: 'Ask anything',
+  /** The hint at the right of the bottom row, before the ring (hidden once text is typed or the row is narrow). */
+  hint: '@ files \u00b7 / commands',
   /** IDX-1259: the left of the status row under a started chat's box: the project and the branch it runs on. */
   where: (project: string, branch: string): string => `${project}, branch ${branch}`,
   /** IDX-1207 (lead ruling): on a started chat the row names only the branch; the header crumb is the one place for the project. */
