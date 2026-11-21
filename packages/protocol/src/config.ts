@@ -3707,7 +3707,7 @@ export const PROJECTS_PAGE = {
     results: 'Recent results',
     recentChats: 'Recent chats',
     limits: 'Limits',
-    calm: { needs: 'Nothing is waiting on you.', working: 'No agent is working right now.', results: 'Nothing has finished today yet.' },
+    calm: { needs: 'Nothing is waiting on you.', working: 'No agent is working right now.', results: 'Nothing has finished today yet.', all: 'Nothing is waiting on you and no agent is working. Pick up where you left off:' },
     allow: 'Allow',
     deny: 'Deny',
     review: 'Review',

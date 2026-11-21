@@ -13,7 +13,7 @@ import { Row } from '../ui';
  * ticket 1259 (design v3, New chat): under the box, up to five recent chats (title, then project and age on the right), so the page is
  * useful and not an empty field. It steps aside while the person types: the matching-chat suggestions take that place.
  */
-export function RecentChats({ bare = false, columns = false }: { bare?: boolean; columns?: boolean }) {
+export function RecentChats({ bare = false, columns = false, heading = true }: { bare?: boolean; columns?: boolean; /** False where the area around it already names the list. */ heading?: boolean }) {
   const actions = useActions();
   const width = useReadingWidth();
   const typing = useNewChatText((t) => t.text.trim() !== '');
@@ -27,7 +27,7 @@ export function RecentChats({ bare = false, columns = false }: { bare?: boolean;
   const now = Date.now();
   return (
     <section aria-label={PROJECTS_PAGE.recentHeading} data-recent-chats className={cn('flex min-w-0 flex-col gap-1', !bare && cn('mx-auto w-full px-gutter pt-6', width))}>
-      <h3 className="group-label px-2">{PROJECTS_PAGE.recentHeading}</h3>
+      {heading ? <h3 className="group-label px-2">{PROJECTS_PAGE.recentHeading}</h3> : null}
       {/* ticket 1259 (large display): alone under a wide box, the rows run in two columns (newest first, down the left column then the right). */}
       <ul className={cn('flex flex-col', columns && '@3xl:grid @3xl:grid-flow-col @3xl:grid-cols-2 @3xl:gap-x-10')}
         style={columns ? { gridTemplateRows: `repeat(${Math.ceil(recent.length / 2)}, auto)` } : undefined}>

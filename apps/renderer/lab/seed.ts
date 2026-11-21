@@ -456,6 +456,7 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
       { sessionId: 's-done2', projectId: 'p1', replyId: 's-done2-a', summaryId: null, spokenSummary: 'The time stays on the row.', finishedAt: now - 25 * CAPTURE_FIXTURE.minuteMs, outcome: 'done' as const, files: { count: 1, add: 6, del: 1, list: [], diff: false }, workedMs: 40_000, steps: 2 },
     ] : [],
     'profile.list': () => world.profiles,
+    'limitResume.list': () => Object.entries(world.resumeAt ?? {}).map(([sessionId, at]) => ({ sessionId, at })),
     'attention.list': () => world.attention,
     'project.cards': () => ({ cards: world.cards, refreshing: 0 }),
     'window.list': () => [windowRecord(world) as never],
