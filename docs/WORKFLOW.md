@@ -36,7 +36,7 @@ The rules are `scripts/ci/classify-changes.mjs`. Tests: `packages/protocol/test/
 | Window title | unchanged | prefixed `Nightly ·` |
 | Sidebar | none | none. The first chat in a project names the nightly, stable and dev folders. Settings, About, shows the nightly folder. |
 
-Identity lives in `appIdentity('nightly')` (`packages/protocol/src/config.ts`). Packaging: `pnpm --filter @idx/desktop package:nightly` (`--publish never` on that script). The Dock glyph is the existing non-prod icon. A second painted icon was rejected because it would commit about 4 MB to say what the name already says.
+Identity lives in `appIdentity('nightly')` (`packages/protocol/src/config.ts`). Packaging: `pnpm --filter @idx/desktop package:nightly` (`--publish never` on that script). Nightly has its own icon (`APP_ICON.nightly`, IDX-1259): the stable bubble on a midnight-blue field with a crescent moon behind it, so stable, Nightly and Dev differ in shape as well as colour. The same 1024 artwork is the iPhone Nightly icon.
 
 If `IDX_DATA_DIR` points the nightly app at the stable folder or the dev folder, or at a folder inside either, the app throws before it opens the database. A publish also refuses a channel file whose version is not the packaged nightly version.
 
@@ -88,4 +88,3 @@ Promotion pull requests still need `gate`, and `gate` is green on a promotion on
 - Publishing the nightly onto the `latest` feed, or reusing the stable app id. Either one can replace `/Applications/IDX.app` or open the real database.
 - Running the nightly migration against the stable database and "just not writing". A newer schema on that file locks the stable app out. Separate folders are the fix.
 - Making the light lane the default for `main`. Official releases need the full gate on the commit they tag.
-- Copying a second 4 MB icon bundle into git for the nightly badge. The product name, the title prefix and the sidebar badge are the visible mark.
