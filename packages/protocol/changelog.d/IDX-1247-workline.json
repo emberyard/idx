@@ -1,0 +1,6 @@
+{
+  "headline": "A finished turn says what it did in one line.",
+  "new": [
+    "The line under each finished turn now reads like \"Read 3 files · ran 2 commands · edited 2 files · +18 −4 · 1m 4s\": what the agent did, the lines its edits changed, anything that failed, then the time."
+  ]
+}
