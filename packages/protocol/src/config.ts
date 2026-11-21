@@ -14338,6 +14338,7 @@ export const CHAT_FORK = {
       cut: '[cut to fit]',
       me: 'Me',
       reply: 'Reply',
+      pictures: (n: number) => n === 1 ? '[a picture was attached; it is not copied into this text]' : `[${n} pictures were attached; they are not copied into this text]`,
       next: 'Next:',
     },
   },
@@ -14434,7 +14435,7 @@ export const MODEL_SWITCHER = {
     openLeg: 'Open',
     nowLeg: 'Now',
     marker: {
-      label: 'Handed over',
+      label: 'Handed over from',
       continued: (cli: string, model: string) => `Continued in ${cli} · ${model}`,
       from: (title: string, cli: string) => `from \u201C${title}\u201D in ${cli}`,
       show: 'Show what was carried',
