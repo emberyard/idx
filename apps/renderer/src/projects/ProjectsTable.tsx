@@ -12,7 +12,7 @@ import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { useActions, useIdx } from '../store/context';
 import { needsYouByProject, useNeedsYouList } from '../store/attention';
 import type { OpenMode } from '../store/actions';
-import { type BrowserSort, chatsByProject, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
+import { type BrowserSort, chatsByProject, isSandbox, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
 import type { AgentChoice } from '#config';
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { EmptyShowcase } from '../shell/EmptyShowcase';
@@ -96,7 +96,9 @@ function Row({ r, now, where, active, selected, card, agents, onHover, onSelect,
   const actions = useActions();
   const i = r.info;
   const name = projectLabel(i.project);
-  const branch = card && card.computedAt !== null && card.git ? card.branch : null;
+  // A sandbox is the app's own folder: its path is an id and its branch says nothing, so the line names it a sandbox instead.
+  const sandbox = isSandbox(i.project);
+  const branch = !sandbox && card && card.computedAt !== null && card.git ? card.branch : null;
   const hover = [hoverText(card, now), where === 'elsewhere' ? PROJECTS_PAGE.window.elsewhere : ''].filter(Boolean).join('\n');
   // The card's reading state on the quiet line: still reading, read with nothing to say, or read. A host that is done never leaves "reading" behind.
   const load = useIdx((s) => s.projectCardsLoad);
@@ -115,7 +117,8 @@ function Row({ r, now, where, active, selected, card, agents, onHover, onSelect,
           {agents.length > 1 ? <span className="flex shrink-0 items-center gap-1" data-testid="projects-col-clis">{agents.slice(0, 3).map((a) => <CliMark key={a} agent={a} always surface="panel" />)}</span> : null}
         </span>
         <span data-project-about={aboutState} title={hover || undefined} className="flex min-w-0 items-center gap-1.5 type-caption text-subtle-foreground">
-          <span data-project-path title={i.project.path} className="flex min-w-0 shrink"><TruncatePath path={shortPath(i.project.path)} className="type-caption text-subtle-foreground" /></span>
+          {sandbox ? <span data-project-path title={i.project.path} className="shrink-0">{PROJECTS_PAGE.page.sandboxLine}</span>
+            : <span data-project-path title={i.project.path} className="flex min-w-0 shrink"><TruncatePath path={shortPath(i.project.path)} className="type-caption text-subtle-foreground" /></span>}
           {branch ? <><span aria-hidden>·</span><span className="flex min-w-0 max-w-1/3 shrink-0 items-center gap-1"><GitBranch aria-hidden className="size-icon-status shrink-0" /><span className="truncate">{branch}</span></span></> : null}
           {card?.unsaved ? <><span aria-hidden>·</span><span data-project-unsaved title={unsavedWhy(card).join('; ')} className="shrink-0 text-attn-text">{PROJECT_CARDS.copy.unsaved}</span></> : null}
         </span>
@@ -135,8 +138,8 @@ function Row({ r, now, where, active, selected, card, agents, onHover, onSelect,
             </IconButton>
           </Tooltip>
         </span>
-        {/* The menu is there at rest: it is how a row is found to have actions at all. */}
-        <span className="text-muted-foreground"><ProjectManageMenu project={i.project} onAllChats={onAllChats} /></span>
+        {/* ticket 1259 round 2 (owner sweep): every row action, the menu too, shows on hover, focus or the keyboard row; the list at rest is names only. */}
+        <span className="text-muted-foreground opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100 group-data-[selected]:opacity-100 has-[[aria-expanded=true]]:opacity-100"><ProjectManageMenu project={i.project} onAllChats={onAllChats} /></span>
       </div>
     </div>
   );
