@@ -1,3 +1,4 @@
+import { PROJECTS_PAGE } from '#config';
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -58,7 +59,7 @@ describe('a first message follows the place chip', () => {
     const quick = renderWithIdx(<ChatView />, {
       state: { projects, windowProjectIds: ['p2', 'p1'], activeProjectId: null, homeIn: null, profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id }, sessions: {}, messages: {} },
     });
-    expect(screen.getByTestId('in-chip')).toHaveTextContent(/^No project$/);
+    expect(screen.getByRole('button', { name: new RegExp(PROJECTS_PAGE.inAria) })).toHaveTextContent(/^No project$/);
     (quick.client.handlers as Record<string, (p: unknown) => unknown>)['session.quickStart'] = () => ({ project: makeProject({ id: 'q1', kind: 'sandbox', quick: true }), session: makeSession({ id: 's9', projectId: 'q1' }) });
     await quick.user.type(screen.getByRole('textbox', { name: 'Message' }), 'hello there{Enter}');
     await waitFor(() => expect(quick.client.calls.some((c) => c.method === 'session.quickStart')).toBe(true));
@@ -68,7 +69,7 @@ describe('a first message follows the place chip', () => {
     const inProject = renderWithIdx(<ChatView />, {
       state: { projects, windowProjectIds: ['p1', 'p2'], activeProjectId: 'p1', homeIn: 'p1', activeSessionByProject: { p1: null }, profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id }, sessions: {}, messages: {} },
     });
-    expect(screen.getByTestId('in-chip')).toHaveTextContent(/^idx$/);
+    expect(screen.getByRole('button', { name: new RegExp(PROJECTS_PAGE.inAria) })).toHaveTextContent(/^idx$/);
     (inProject.client.handlers as Record<string, (p: unknown) => unknown>)['session.create'] = () => makeSession({ id: 's1', projectId: 'p1' });
     await inProject.user.type(screen.getAllByRole('textbox', { name: 'Message' })[0]!, 'in the project{Enter}');
     await waitFor(() => expect(inProject.client.calls.some((c) => c.method === 'session.create')).toBe(true));

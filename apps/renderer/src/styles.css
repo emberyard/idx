@@ -300,8 +300,8 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   box-shadow: var(--idx-shadow-composer);
   /* ticket 1259: a hairline you can see at rest (the input edge, not the faint divider), and it firms to the field ink on focus.
      Neutral like Claude's composer (the textarea has no outline of its own): no glow, no accent ring on a box that is focused most of the time. */
-  outline: var(--idx-size-hairline) solid var(--idx-border);
-  &:focus-within { outline-color: var(--idx-field-border); }
+  /* The rim is the drawing's 10% hairline at rest and while focused: no brighter outline, no ring around the whole box (the controls inside keep their own keyboard focus). */
+  outline: var(--idx-size-hairline) solid var(--idx-popover-border);
   /* ticket 357: shell mode (a `!` command runs on this Mac): a firmer ring, so the mode is never missed. */
   &[data-mode='shell'], &[data-mode='shell']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-ring); }
   /* ticket 1190: Bypass is the mode chip only. Focus stays the neutral input edge, never a red ring. */
@@ -738,7 +738,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 .composer-surface {
   /* ticket 1259 (design v3 + foundations r2): the message box is the one raised thing at the foot of the chat: radius xl (16), its own
      `composer` fill (raised in dark, white in light), one hairline (on the utility) and the one in-page shadow (`shadow-composer`). */
-  border-radius: var(--idx-radius-xl);
+  /* v5: radius 18 (the drawing), a little rounder than the cards. */
+  border-radius: calc(var(--idx-size-spacing) * 4.5);
   background-color: var(--idx-composer);
   backdrop-filter: none;
   box-shadow: var(--idx-shadow-composer);
@@ -887,22 +888,15 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-new-chat-page][data-placement='center']::before { content: ""; order: -2; flex: 0 0 max(calc(var(--idx-size-spacing) * 6), 16%); }
 [data-new-chat-page][data-placement='center'] > .relative { flex: 0 0 auto; }
 [data-new-chat-page][data-placement='center'] [data-transcript-scroller] { flex: 0 0 auto; padding-top: 0; }
-[data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 4); }
+[data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 5); }
 /* ticket 1259 round 2: with the board under it (what needs you, what runs, what finished) the greeting and box sit higher, at about a fifth of
    the height, so the board starts inside the first screen; the page scrolls when the board is taller than the window. */
 [data-new-chat-page][data-placement='center'] { overflow-y: auto; scrollbar-gutter: stable; }
 /* design v4 (home): the greeting is left-aligned with the box. */
-[data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; }
-/* design v4 (home): on a wide window the box, the greeting, the starters and the board share one measure of about 1180 px, so the three
-   areas under the box sit exactly across its width. */
-/* The board's frame: the page column on a laptop (two columns, then one), the box's own measure on a wide window (three columns under the box). */
-[data-new-chat-deck] { --home-board-max: calc(var(--idx-size-spacing) * 460); --home-board-gutter: var(--idx-size-page-gutter); }
-@container (min-width: 94rem) {
-  [data-new-chat-page][data-placement='center'] [data-new-chat-deck] { --home-board-max: min(100%, calc(var(--chat-measure) + 2 * var(--idx-size-gutter))); --home-board-gutter: var(--idx-size-gutter); }
-  [data-new-chat-page][data-placement='center'] > *,
-  [data-new-chat-page][data-placement='center'] [data-home-starts],
-  [data-new-chat-page][data-placement='center'] [data-home-board] { --chat-measure: calc(var(--idx-size-spacing) * 295); }
-}
+[data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; padding-inline-start: calc(var(--idx-size-gutter) + var(--idx-size-spacing)); }
+/* v5 (home): the greeting, the box and the Recent list share one measure of 860 px on every window that has the room (the box, its strip and the list line up). */
+[data-new-chat-page][data-placement='center'] > *,
+[data-new-chat-page][data-placement='center'] [data-home-board] { --chat-measure: min(calc(var(--idx-size-spacing) * 215), 100cqw - 2 * var(--idx-size-gutter)); }
 /* ticket 1162: the "In:" row sits directly above the box; the gap from the top belongs to it. */
 /* ticket 1183: the heading and the In row now sit inside `[data-new-chat-intro]` (ticket 1177), so it is the intro block that goes first, in DOM order with the box
    and the one-time offer under it: heading, In row, box, offer. (The old rule matched the children, which are no longer flex items, and left the box above its heading.) */

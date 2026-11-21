@@ -113,9 +113,9 @@ describe('transcript folds (ticket 246)', () => {
     const live = turn('s1').slice(0, 3); // the failed step has no result yet
     const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state('s1', live, 'working') });
     const working = screen.getByRole('button', { name: /\d+ steps?/ });
-    expect(working).toHaveAttribute('aria-expanded', 'true'); // follow mode opens the running block
-    await user.click(working); // close
+    expect(working).toHaveAttribute('aria-expanded', 'false'); // a running block starts folded
     await user.click(working); // open by hand, so the fold is remembered when the turn ends
+    expect(working).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: /(Ran|Running)[\s\S]*pnpm test/ })).toHaveAttribute('aria-expanded', 'false');
     act(() => store.setState((s) => ({ messages: { s1: [...s.messages.s1!, ...turn('s1').slice(3)] }, sessions: { s1: { ...s.sessions.s1!, status: 'idle' } } })));
     expect(workLine()).toHaveAttribute('aria-expanded', 'true'); // same fold, now finished

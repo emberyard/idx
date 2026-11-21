@@ -37,7 +37,9 @@ describe('never-hide rules (ticket 248)', () => {
     const first = [user, asst([use('t1', 'Bash', { command: 'ls' }), use('t2', 'Bash', { command: 'pnpm test' })]), res('t1', 'a')];
     const { user: u, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(first, 'working') });
     const row = () => screen.getByRole('button', { name: /\d+ steps?/ });
-    expect(row()).toHaveAttribute('aria-expanded', 'true'); // follow mode opens the running block
+    expect(row()).toHaveAttribute('aria-expanded', 'false'); // a running turn starts folded: its one sign is the running line
+    await u.click(row()); // open by hand
+    expect(row()).toHaveAttribute('aria-expanded', 'true');
     await u.click(row()); // close by hand
     expect(row()).toHaveAttribute('aria-expanded', 'false');
     act(() => store.setState((s) => ({ messages: { s1: [...s.messages.s1!, res('t2', 'Exit code 1\nboom', true)] } })));

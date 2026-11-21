@@ -2,7 +2,7 @@ import { CLI_READINESS, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LAB
 import { BYPASS_ASKS_CHOOSE, BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { ChevronDown, Lock, Plus, TriangleAlert, UserRound } from 'lucide-react';
+import { ChevronDown, Lock, Plus, Shield, ShieldAlert, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
 import type { AgentChoice } from '#config';
@@ -331,9 +331,9 @@ export function ModePicker() {
         trigger={(p) => (
           <Tooltip label={title} className="min-w-0 max-w-full shrink">
           <Button {...p} aria-label={`Mode: ${info.label}`} aria-description={title} variant="ghost" data-picker="mode" data-mode-caution={mode === 'bypass' || undefined} className={chipFor('mode')}>
-            {/* Run without asking keeps a caution glyph on the chip itself: the state is visible where it is changed (the sentence is the tooltip). */}
-            {mode === 'bypass' ? <TriangleAlert aria-hidden data-mode-caution-glyph /> : null}
-            <ChipLabel>{info.label}</ChipLabel><ChevronDown />
+            {/* v5: a shield for every mode; Run without asking wears the alert shield (ink, never amber or red: the colour rule), and its sentence is the tooltip. */}
+            {mode === 'bypass' ? <ShieldAlert aria-hidden data-mode-caution-glyph /> : <Shield aria-hidden data-mode-glyph />}
+            <ChipLabel>{info.label}</ChipLabel>
           </Button>
           </Tooltip>
         )} />

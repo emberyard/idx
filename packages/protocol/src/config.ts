@@ -4044,6 +4044,9 @@ export const PROJECTS_PAGE = {
   detailRules: 'Rules & memory',
   detailScheduled: 'Scheduled',
   recentHeading: 'Recent',
+  /** v5 New chat: the link at the right of the section label, and the line of a chat that works when its step is not read yet. */
+  recentAll: 'All chats',
+  recentWorking: 'Working',
   recentMax: 5,
   /** IDX-1259 (large display): with nothing waiting, a wide New chat page lists this many recent chats in two columns. */
   recentMaxWide: 6,
@@ -4974,6 +4977,16 @@ export const COMPOSER = {
   steerPlaceholder: 'Reply, or steer while it works…',
   dropToAttach: 'Drop to attach',
   attachFiles: 'Attach files',
+  /** v5: the "+" at the left of the box opens a menu (attach, chat options). */
+  plusMenu: 'Add to this message',
+  /** v5: the strip attached above the message box. */
+  strip: {
+    label: 'Where this chat runs',
+    thisMac: 'This Mac',
+    runsHere: 'Runs on this Mac',
+    project: 'Project',
+    branch: 'Branch',
+  },
   /** The composer control that ends the running turn. The square is the mark; this word shows on hover and focus. */
   stop: 'Stop',
   /**
@@ -14178,8 +14191,20 @@ export const MODEL_SWITCHER = {
   railUnits: 54,
   optionsUnits: 58,
   heightUnits: 92,
+  /** v5: the picker is one floating panel, 620 px wide (4 px units) with a 232 px column of agents; its lists scroll past `listMaxUnits`. */
+  popoverUnits: 155,
+  agentsUnits: 58,
+  listMaxUnits: 84,
+  /** v5: an agent's limit in the short form is amber when less than this much is left. */
+  amberUnderLeft: 30,
   copy: {
     label: 'Choose agent and model',
+    /** v5: the short limit at the right of an agent's row, and the row that opens the whole list of that agent. */
+    short: { left: (pct: number): string => `${pct}% left`, pay: 'pay per use', limited: 'limit hit' },
+    allModels: (agent: string): string => `All ${agent} models`,
+    fewerModels: 'Fewer models',
+    effortDefaultNow: 'Agent default',
+    effortAgain: 'Press the level again for the agent\'s default',
     chipAria: (cli: string, model: string, effort: string | null) => `Model: ${model}${effort ? ` ${effort}` : ''} on ${cli}`,
     agentAria: (cli: string) => `Agent: ${cli}`,
     favourites: 'Favourites',

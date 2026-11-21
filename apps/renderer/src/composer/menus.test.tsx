@@ -46,9 +46,9 @@ describe('composer menus', () => {
     expect(modelForProject('p1')).toBe('fam-b-4-6');
     expect(screen.getByRole('button', { name: 'Model: Fam B 4.6' })).toBeInTheDocument();
   });
-  it('model picker says "Model: Default model" when no list was ever cached (never "Model: default", never the mode name Auto)', async () => {
+  it('model chip names the agent when no list was ever cached (never "Default model", never "Model: default", never the mode name Auto)', async () => {
     renderWithIdx(<Composer />, { client: createFakeHost(), state: state(false) });
-    expect(await screen.findByRole('button', { name: 'Model: Default model' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Model: Claude' })).toBeInTheDocument();
   });
   it('@ opens a file listbox; Enter inserts the path', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });
@@ -99,23 +99,19 @@ describe('composer menus', () => {
     await user.click(screen.getByRole('button', { name: /Mode: Ask first/ }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Plan only/ }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'plan' } });
-    const profile = screen.getByRole('button', { name: /^Agent: Claude/ });
-    // IDX-94 / IDX-288: once the session exists the chip keeps the account name; with other accounts of the same CLI it opens a
-    // "Switch this chat to" menu (with a warning before anything moves), without any it is fixed.
-    // ticket 793: a started chat still shows the CLI name. A compact slab is what drops it.
-    // ticket 1266: the mark (and the account name, with two accounts) opens the same picker; the agent stays fixed for this chat.
-    expect(profile).toHaveTextContent('Personal');
-    expect(profile).toHaveAccessibleName(/Personal/);
-    expect(profile).toHaveAttribute('data-locked', 'true');
-    expect(profile).toBeEnabled();
-    expect(profile).not.toHaveAttribute('title');
+    // v5: the agent is the mark on the one model chip; once the session exists it is marked fixed (another agent continues the chat from the panel).
+    const chip = screen.getByRole('button', { name: /^Model: / });
+    expect(chip).toHaveAttribute('data-cli', 'claude');
+    expect(chip).toHaveAttribute('data-locked', 'true');
+    expect(chip).toBeEnabled();
+    expect(chip).not.toHaveAttribute('title');
   });
-  it('before the first send the profile chip shows its name and can change', async () => {
+  it('before the first send the model chip is not fixed: the agent can change from the panel', async () => {
     renderWithIdx(<Composer />, { client: host(), state: { ...state(), activeSessionByProject: {} } });
-    const profile = await screen.findByRole('button', { name: /^Agent: Claude/ });
-    expect(profile).toBeEnabled();
-    expect(profile).toHaveTextContent('Personal');
-    expect(profile).not.toHaveAttribute('data-locked');
+    const chip = await screen.findByRole('button', { name: /^Model: / });
+    expect(chip).toBeEnabled();
+    expect(chip).toHaveAttribute('data-cli', 'claude');
+    expect(chip).not.toHaveAttribute('data-locked');
   });
 });
 

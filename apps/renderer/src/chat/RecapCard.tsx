@@ -24,6 +24,8 @@ import { changedDetail, costHint, handoffMessage, recapLines, recapView, shouldS
  * names. No model is called. It goes away on Continue, on Done with this, or as soon as anything new happens in the chat.
  */
 
+/** The one filled action of a card: a quiet lifted fill, primary ink, weight 500 (never the accent). */
+const MAIN_ACTION = 'bg-overlay-hover text-foreground-strong font-medium hover:bg-overlay-pressed';
 const C = RECAP.copy;
 const textsParams = (projectId: string | undefined): { projectId?: string } => (projectId ? { projectId } : {});
 
@@ -110,7 +112,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   const view = useMemo(() => (facts ? recapView(facts) : null), [facts]);
   if (turnSummary && !(show && facts && view && session)) {
     return (
-      <section aria-label={END_OF_TURN.copy.title} data-recap-card={sessionId} data-recap-summary-only className="transcript-card bg-card">
+      <section aria-label={END_OF_TURN.copy.title} data-recap-card={sessionId} data-recap-summary-only className="transcript-card border-0 bg-card ring-1 ring-inset ring-separator">
         <div className="flex flex-col gap-2 px-3 py-2.5">
           <div className="flex items-center gap-2">
             <h3 className="flex-1 group-label text-foreground">{END_OF_TURN.copy.title}</h3>
@@ -132,15 +134,15 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   });
   if (rows.length === 0) rows.push({ id: 'last-reply', label: C.lastReply, text: C.noReply });
   const fresh = (
-    <Tooltip label={C.freshHelp}><Button key="fresh" size="sm" variant={freshFirst ? 'primary' : 'secondary'} data-recap-action="fresh" 
+    <Tooltip label={C.freshHelp}><Button key="fresh" size="sm" variant="quiet" className={freshFirst ? MAIN_ACTION : undefined} data-recap-action="fresh" 
  onClick={() => { setDismissed(true); void client.call('defaults.texts', textsParams(store.getState().sessions[sessionId]?.projectId)).catch(() => ({})).then((texts) => startHandoff(actions, store, sessionId, facts, texts)); }}>{C.fresh}</Button></Tooltip>
   );
   const cont = (
-    <Tooltip label={C.continueHelp}><Button key="continue" size="sm" variant={freshFirst ? 'secondary' : 'primary'} data-recap-action="continue" 
+    <Tooltip label={C.continueHelp}><Button key="continue" size="sm" variant="quiet" className={freshFirst ? undefined : MAIN_ACTION} data-recap-action="continue" 
  onClick={() => { setDismissed(true); actions.focusComposer(); }}>{C.continue}</Button></Tooltip>
   );
   return (
-    <section aria-label={C.title} data-recap-card={sessionId} data-recap-fresh-primary={freshFirst || undefined} className="transcript-card bg-card">
+    <section aria-label={C.title} data-recap-card={sessionId} data-recap-fresh-primary={freshFirst || undefined} className="transcript-card border-0 bg-card ring-1 ring-inset ring-separator">
       <div className="flex flex-col gap-2 px-3 py-2.5">
         <h3 className="group-label text-foreground">{C.title}</h3>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
