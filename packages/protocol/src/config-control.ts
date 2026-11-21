@@ -136,6 +136,18 @@ export const CONTROL_LIMITS = {
   dayMs: 24 * 60 * 60 * 1000,
 } as const;
 
+/**
+ * Phase 2: the idx read tool an agent's approval request is about, whatever naming the agent uses, or null. Seen 21 Nov: Claude and Kimi
+ * `mcp__idx__x`, Cursor `idx-x:` (its title is `idx-x: x`); Gemini `mcp_idx_x` and Grok `idx__x` per their docs.
+ */
+export function idxReadToolOf(tool: string, server: string, readTools: readonly string[]): string | null {
+  const t = tool.trim().replace(/:$/, '');
+  for (const pre of [`mcp__${server}__`, `mcp_${server}_`, `${server}__`, `${server}-`]) {
+    if (t.startsWith(pre)) { const name = t.slice(pre.length); return readTools.includes(name) ? name : null; }
+  }
+  return null;
+}
+
 /** IDX-1271: permission modes from strictest to most permissive. A mode an agent asks for is clamped to the strictest of its limits. */
 export const MODE_STRICTNESS = ['plan', 'ask', 'accept-edits', 'auto', 'dont-ask', 'bypass'] as const;
 export type ModeId = (typeof MODE_STRICTNESS)[number];
@@ -148,6 +160,11 @@ export function stricterMode(a: string, b: string): ModeId {
 /** IDX-1271: words for the orchestration tools, the audit list and memory proposals. */
 export const ORCH_MCP = {
   startTool: 'idx_worker_start',
+  /**
+   * Phase 2: agents handed the app's own server when a chat starts (Claude through its SDK, the rest in ACP `session/new`). Not Codex
+   * (MCP servers make the app refuse its write modes), not Grok (owned by the harness-parity work), not Antigravity (terminal by default).
+   */
+  serverAgents: ['claude', 'gemini', 'cursor', 'kimi', 'opencode', 'dsh'] as readonly string[],
   /** Phase 2: a worker only on an agent whose approvals the app controls (config-approval-control.ts). */
   uncontrolledCaution: 'This agent may run commands without asking.',
   notControlled: (agent: string, state: string) => state === 'not_controlled'

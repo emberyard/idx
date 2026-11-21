@@ -607,14 +607,15 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     cli: (id) => { try { return sessionsRef?.get(id).kind ?? null; } catch { return null; } },
   });
   let copies: WorktreeService | undefined;
-  // IDX-1271: every agent program the app starts learns which chat it is (id + token); Claude chats also get the app's own server.
+  // IDX-1271: every agent program the app starts learns which chat it is (id + token); the agents in ORCH_MCP.serverAgents also get the app's own server.
   const callerIdentity = new CallerIdentity(db);
   const readToolNames = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
   const chatLaunch = (session: { id: string; kind: string }) => {
     if (!labs.allows(CLI_BRIDGE.labId)) return null;
     const token = callerIdentity.token(session.id);
     const env = { [ENV_CONTROL_CALLER]: session.id, [ENV_CONTROL_TOKEN]: token };
-    return { env, ...(session.kind === 'claude' ? { idxServer: { ...idxServerSpec({ dataDir: paths.root, chatId: session.id, token }), readTools: readToolNames } } : {}) };
+    // The session service decides which agents take the server (ORCH_MCP.serverAgents).
+    return { env, idxServer: { ...idxServerSpec({ dataDir: paths.root, chatId: session.id, token }), readTools: readToolNames } };
   };
   const sessions = new SessionService({
     chatLaunch,
