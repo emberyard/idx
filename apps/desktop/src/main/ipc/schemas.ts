@@ -164,6 +164,25 @@ export const IPC_ARGS = {
   [IPC.obsBundleSave]: z.tuple([BundleNote]),
   [IPC.obsRevealLogs]: z.tuple([]),
   [IPC.obsReport]: z.tuple([ObsReportSchema]),
+  [IPC.hostsList]: z.tuple([]),
+  [IPC.hostsCurrent]: z.tuple([]),
+  [IPC.hostsAddAddress]: z.tuple([z.strictObject({
+    name: z.string().min(1).max(80),
+    address: z.string().min(1).max(200),
+    port: z.number().int().min(1).max(65535),
+    token: z.string().min(16).max(128),
+  })]),
+  [IPC.hostsAddSsh]: z.tuple([z.strictObject({
+    name: z.string().min(1).max(80),
+    target: z.string().min(1).max(200),
+    sshPort: z.number().int().min(1).max(65535).optional(),
+    identity: z.string().min(1).max(500).optional(),
+    dataDir: z.string().min(1).max(500),
+    remotePort: z.number().int().min(1).max(65535),
+  })]),
+  [IPC.hostsRemove]: z.tuple([z.string().min(1).max(80)]),
+  [IPC.hostsUse]: z.tuple([z.string().min(1).max(80).nullable()]),
+  [IPC.hostsPreview]: z.tuple([z.number().int().min(1).max(65535)]),
 } as const;
 
 export type IpcChannel = keyof typeof IPC_ARGS;

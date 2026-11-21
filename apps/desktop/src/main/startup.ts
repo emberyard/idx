@@ -1,4 +1,5 @@
 import { QUIT_GUARD } from '@idx/protocol/config-desktop';
+import type { HostInfo } from '../shared/bridge';
 import { IPC } from '../shared/ipc';
 import type { AttentionNotifier } from './attention/notifier';
 import { toHostInfo } from './host/endpoint';
@@ -34,6 +35,11 @@ export interface StartupDeps {
    */
   fatal?: { next(): Promise<unknown>; handle(): Promise<'retry' | 'quit'> };
   log: Log;
+  /**
+   * A local host restart must not move a window that is on another machine.
+   * When omitted, every window still receives the local endpoint.
+   */
+  deliverHost?(info: HostInfo): void;
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
@@ -87,7 +93,9 @@ export async function startApp(d: StartupDeps): Promise<boolean> {
   d.host.connect(endpoint);
   d.supervisor.onReady((ep) => {
     d.host.connect(ep);
-    d.windows.broadcast(IPC.hostChanged, toHostInfo(ep));
+    const info = toHostInfo(ep);
+    if (d.deliverHost) d.deliverHost(info);
+    else d.windows.broadcast(IPC.hostChanged, info);
   });
   d.host.onEvent('attention.changed', () => { void d.attention.refresh(); });
   const r = await d.windows.restore();
@@ -110,6 +118,8 @@ export interface ShutdownDeps {
   supervisor: Pick<HostSupervisor, 'stop'>;
   host: Pick<HostApi, 'close'> & Partial<Pick<HostApi, 'snapshotRunState'>>;
   log?: (msg: string) => void;
+  /** Drops local port forwards. Does not stop a host on another machine. */
+  releaseRemotes?: () => Promise<void>;
 }
 
 export function createShutdown(d: ShutdownDeps): { run(): Promise<void>; readonly done: boolean } {
@@ -125,6 +135,7 @@ export function createShutdown(d: ShutdownDeps): { run(): Promise<void>; readonl
         await withTimeout(Promise.resolve().then(() => d.host.snapshotRunState?.()).catch((err: unknown) => { d.log?.(`run-state snapshot failed: ${String(err)}`); }), QUIT_GUARD.snapshotTimeoutMs);
         await d.supervisor.stop();
         d.host.close();
+        await d.releaseRemotes?.().catch((err: unknown) => { d.log?.(`remote release failed: ${String(err)}`); });
         done = true;
       })();
       return running;
