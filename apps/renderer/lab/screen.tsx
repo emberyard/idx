@@ -91,6 +91,7 @@ export type LabScene =
   | 'panes-tabs'
   | 'panes-opened-empty'
   | 'agy-new'
+  | 'limit-wait'
   | DictationScene
   | PageScene;
 
@@ -291,6 +292,10 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const fresh = scene === 'new-chat' || scene === 'claude-missing' || scene === 'agy-new' || scene === 'model-new' || scene === 'dictation-new';
   const sw = isSwitchScene(scene);
   const carried = scene === 'carried' || scene === 'carry-draft';
+  // ticket 897: a chat stopped at the 5-hour limit, with another Claude account and another agent to continue on, and the host's wait for the reset.
+  const limitWait = scene === 'limit-wait';
+  const limitProfiles = [profile, makeProfile({ id: 'work', label: 'Work', provider: 'claude', kind: 'claude-subscription' }), makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-google' })];
+  const limitAt = now + 3 * CAPTURE_FIXTURE.hourMs;
   const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running';
   const thread = scene === 'thread' || scene === 'thread-running' || panes;
   const sidebar = scene === 'sidebar';
@@ -348,11 +353,12 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   ]) : null);
   const labFiles = scene === 'changes' || scene === 'changes-one' ? LAB_FILES[scene] : null;
   if (labFiles) assistant.parts.push({ type: 'files_changed', files: labFiles.map((f) => ({ path: f.path, add: f.add, del: f.del })), diff: true } as never);
+  const limitNote = makeMessage({ id: 'lim1', sessionId: 's1', role: 'system', ts: now - CAPTURE_FIXTURE.minuteMs, parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached · 5-hour limit', limitStatus: 'rejected', tone: 'error', resetsAt: limitAt }] });
   const carriedMessages = carried ? [
     makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(`${carriedPack('s0')}\nAdd a test for the 30 second cap.`)], ts: now - CAPTURE_FIXTURE.twoMinMs }),
     makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Added a test that drives five failed tries and checks the waits: 1, 2, 4, 8 and then 16 seconds, never above 30.')], ts: now - CAPTURE_FIXTURE.minuteMs }),
   ] : null;
-  const messages = scene === 'carry-draft' ? [] : carriedMessages ?? (fresh ? [] : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : [])] : [user, assistant]);
+  const messages = scene === 'carry-draft' ? [] : carriedMessages ?? (fresh ? [] : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : [])] : limitWait ? [user, assistant, limitNote] : [user, assistant]);
   if (panes) seedPanes(scene, now);
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
   const command = approval ? COMMAND[approval] : null;
@@ -391,8 +397,9 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   }
   const host = createFakeHost({
     'project.list': () => (sidebar ? [project, project2] : [project]),
-    'profile.list': () => (sw ? switchProfiles() : [profile]),
+    'profile.list': () => (sw ? switchProfiles() : limitWait ? limitProfiles : [profile]),
     ...(sw ? { 'context.pack': () => ({ chatId: 's1', text: carriedPack('s1'), chars: 9_200, budget: 64_000, entries: 0, turns: 7, omittedTurns: 3, transcriptPath: null }) } : {}),
+    'limitResume.list': () => (limitWait ? [{ sessionId: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', at: limitAt, state: 'waiting' as const, source: 'auto' as const, tries: 0, since: now }] : []),
     // ticket 1268: the mic's tooltip names the engine the Mac would use.
     'voice.status': () => ({ ready: true, engine: 'local' as const, reason: null, maxSeconds: 300, maxBytes: 10_485_760, chunkBytes: 524_288 }),
     ...(scene === 'claude-missing' ? { 'claude.check': () => ({ found: false, signedIn: null, tried: Array.from({ length: 20 }, (_, i) => `/opt/tools/place-${i + 1}/bin/claude`), error: 'Claude Code not found' }) } : {}),
@@ -421,7 +428,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     'session.changes': () => ({ source: labFiles ? 'turn' as const : 'git' as const, files: labFiles ? labFiles.map((f) => ({ ...f, hunkHashes: [...f.hunkHashes] })) : [], base: { label: '', at: null, sha: null }, chatFiles: labFiles ? labFiles.map((f) => f.path) : [], truncated: false }),
     'git.status': () => ({ repo: true, branch: 'main', copy: false, protected: false, defaultBranch: 'main', upstream: 'origin/main', ahead: 1, behind: 0, dirty: labFiles?.length ?? 0, lastCommit: null }),
     'labs.get': () => ({
-      features: [{
+      features: [...(limitWait ? [{ id: 'chats.limit-card', name: 'Limit card', what: 'w', writes: 'w', since: '0.1.60', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] : []), {
         id: 'test.fixture', name: 'Sample lab', what: 'A feature you can try in the projects you pick.', writes: 'Nothing.', since: '0.1.56', ships: 'off' as const,
         limited: { kind: 'projects' as const }, state: 'off' as const, projects: [], cap: null,
       }],
@@ -431,7 +438,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const store = createIdxStore('w1', {
     connection: 'open',
     projects,
-    profiles: sw ? switchProfiles() : [profile],
+    profiles: sw ? switchProfiles() : limitWait ? limitProfiles : [profile],
     windowProjectIds: sidebar ? ['p1', 'p2'] : ['p1'],
     activeProjectId: 'p1',
     ...(scene === 'claude-missing' ? { claudeNotice: { key: 'p1', cli: 'claude' as const } } : {}),

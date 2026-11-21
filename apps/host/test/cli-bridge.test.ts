@@ -554,16 +554,20 @@ describe('IDX-1271 orchestration over the agent server', () => {
   });
 
   it('workers: off until "Let a lead agent start workers"; then through the orchestration queue as the verified lead; own workers only; no grandchildren', async () => {
-    expect(await err(as('s3', 'idx_worker_start', { cli: 'gemini', task: 'Write ok' }), 'switch_off')).toContain(CONTROL_GROUPS.orchestrate.label);
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok' }), 'switch_off')).toContain(CONTROL_GROUPS.orchestrate.label);
     on(r, 'orchestrate');
-    const w = await ok(as('s3', 'idx_worker_start', { cli: 'gemini', task: 'Write ok', accountId: 'g1' }));
-    expect(w).toMatchObject({ status: 'started', workerId: 'w1', chatId: 's2', cli: 'gemini' });
-    expect(delegated).toEqual([{ mainId: 's3', task: 'Write ok', cli: 'gemini', profileId: 'g1' }]);
+    const w = await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok', accountId: 'personal' }));
+    expect(w).toMatchObject({ status: 'started', workerId: 'w1', chatId: 's2', cli: 'claude' });
+    expect(delegated).toEqual([{ mainId: 's3', task: 'Write ok', cli: 'claude', profileId: 'personal' }]);
     expect((await ok(as('s3', 'idx_workers'))).workers).toHaveLength(1);
     expect(await err(as('s1', 'idx_worker_stop', { workerId: 'w1' }), 'not_allowed')).toBe(ORCH_MCP.notYourWorker);
     expect(await err(as('s2', 'idx_worker_start', { cli: 'claude', task: 'more' }), 'not_allowed')).toBe(ORCH_MCP.workerCannotLead);
     expect(await ok(as('s3', 'idx_worker_stop', { workerId: 'w1' }))).toMatchObject({ stopped: true });
-    expect(await ok(as('s3', 'idx_worker_start', { cli: 'grok', task: 'Write ok' }))).toMatchObject({ caution: ORCH_MCP.uncontrolledCaution });
+    // Phase 2: only agents whose approvals the app controls (Grok since IDX-1272); others are refused, nothing starts.
+    expect(await ok(as('s3', 'idx_worker_start', { cli: 'grok', task: 'Write ok' }))).toMatchObject({ status: 'started' });
+    const before = delegated.length;
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'cursor', task: 'Write ok' }), 'not_allowed')).toBe(ORCH_MCP.notControlled('Cursor', 'unverified'));
+    expect(delegated.length).toBe(before);
   });
 
   it('a lead never answers its own worker\'s request, even with "Act for me"', async () => {
