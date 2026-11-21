@@ -55,6 +55,12 @@ describe('IDX-780: cloud credit stays off the headline', () => {
     expect(headerMeterWindows(row!).map((w) => w.short)).toEqual(['Weekly']);
     const withHour = stripAccounts(profiles, { personal: usage('personal', 40, 6, { windows: [...u.windows, { id: 'five_hour', percent: 40, resetsAt: NOW + 2 * HOUR }] }) }, {}, NOW)[0]!;
     expect(headerMeterWindows(withHour).map((w) => w.short)).toEqual(['Weekly', '5-hour']);
+    // IDX-1267: a model's own weekly window is listed with the model's name and never takes the headline from the account-wide week.
+    const model = stripAccounts(profiles, { personal: usage('personal', 40, 6, { windows: [{ id: 'seven_day_model_fable', percent: 90, resetsAt: NOW + 2 * HOUR }, ...u.windows] }) }, {}, NOW)[0]!;
+    expect(model.windows.find((w) => w.id === 'seven_day_model_fable')).toMatchObject({ role: 'weekly', short: 'Fable' });
+    expect(model.windows.find((w) => w.id === 'seven_day_model_fable')!.label).toMatch(/Fable/);
+    expect(headlineWindow(model)!.id).toBe('seven_day');
+    expect(headerMeterWindows(model).map((w) => w.id)).toEqual(['seven_day']);
     expect(headerMeterWindows(withHour).some((w) => w.role === 'cloud' || w.role === 'usage')).toBe(false);
     expect(headroomOf(row!)).toMatchObject({ free: 94, window: { role: 'weekly', percent: 6 } });
   });

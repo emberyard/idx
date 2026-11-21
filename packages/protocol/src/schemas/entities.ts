@@ -1357,6 +1357,8 @@ export const HostSettings = z.object({
   readAgyUsage: z.boolean().optional(),
   /** Ticket 795: Grok plan usage from the saved sign-in. Absent = on. */
   readGrokUsage: z.boolean().optional(),
+  /** IDX-1267: read Kimi plan usage (or the API key balance) from what kimi saved. Absent = on. */
+  readKimiUsage: z.boolean().optional(),
   /** Ticket 795: Cursor plan usage from the saved sign-in. Absent = on. */
   readCursorUsage: z.boolean().optional(),
   /** IDX-63: phone access for new chats; absent = follow-claude. */

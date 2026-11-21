@@ -65,6 +65,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   readAgyUsage: set('profiles', 'Antigravity', 'Read plan usage', 'Shows plan limits on Activity. Usage unknown until a check succeeds.'),
   readGrokUsage: set('profiles', 'Grok', 'Read plan usage', 'Reads Grok plan usage from your saved sign-in.'),
   readCursorUsage: set('profiles', 'Cursor', 'Read plan usage', 'Reads Cursor plan usage from your saved sign-in.'),
+  readKimiUsage: set('profiles', 'Kimi', 'Read plan usage', 'Reads Kimi plan usage, or the API key balance, from what kimi saved.'),
   phoneAccessDefault: set('phone', 'New chats', 'Phone access for new chats', 'Off by default. Turn it on for one chat from its header.'),
   chatIdleStopMinutes: set('general', 'This Mac', 'Stop idle chats after', 'Frees memory. Automatic follows how much is free.'),
   approvalTimeoutSec: set('permissions', 'When I’m away', 'Allow safe requests after', 'Never by default. Serious requests always wait for you.'),

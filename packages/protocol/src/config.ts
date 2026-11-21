@@ -6052,7 +6052,23 @@ export const USAGE_READERS = {
     command: 'codex',
     reason: 'Codex is not installed, so IDX cannot read a plan window.',
   },
-  /** No plan-usage reader yet (Kimi, OpenCode). */
+  /** IDX-1267: Kimi Code (`~/.kimi-code`): the subscription's `/usages`, or a Moonshot API key's balance. */
+  kimi: {
+    source: 'kimi usages',
+    balanceSource: 'kimi balance',
+    weeklyName: 'Weekly limit',
+    sessionName: '5-hour window',
+    balanceName: (currency: string) => `API key balance (${currency})`,
+    signedOut: 'Kimi Code is not signed in. Run kimi login in a terminal.',
+    expired: 'Kimi sign-in has expired. Run kimi once in a terminal, then check again.',
+    unauthorized: 'Kimi refused the saved API key.',
+    otherProvider: 'Kimi uses a provider whose usage IDX cannot read.',
+    failed: 'Kimi usage could not be checked.',
+    badShape: 'Kimi usage was not the expected shape.',
+    http: (status: number) => `Kimi usage failed (HTTP ${status}).`,
+    reason: 'Kimi usage could not be checked.',
+  },
+  /** No plan-usage reader yet (OpenCode). */
   notRead: 'IDX does not read plan usage for this agent yet.',
   /** A timestamp above this is already in milliseconds; below it, seconds. */
   msThreshold: 1e12,
@@ -6117,6 +6133,18 @@ function modelGroupName(slug: string): string {
   }).join(' ');
 }
 
+/**
+ * IDX-1267: Claude's usage answer names a weekly window per model (`rate_limits.model_scoped[]`, e.g. display name "Fable") besides the fixed
+ * `seven_day_opus` / `seven_day_sonnet` ids. The host stores one as `seven_day_model_<slug>`. This is the model it binds (a lowercase
+ * substring of the chat's model id), or undefined for a window that binds every model.
+ */
+export const MODEL_WINDOW_PREFIX = 'seven_day_model_';
+export function modelScopeOf(id: string): string | undefined {
+  const fixed = ACCOUNTS.usage.modelScoped[id];
+  if (fixed !== undefined) return fixed;
+  return id.startsWith(MODEL_WINDOW_PREFIX) && id.length > MODEL_WINDOW_PREFIX.length ? id.slice(MODEL_WINDOW_PREFIX.length).replace(/_/g, ' ') : undefined;
+}
+
 /** Plain label for one window id. `resetsAt` (epoch ms) marks a dated credit bucket. The raw id stays for the tooltip. */
 export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLimitRole; label: string; short: string; tooltip: string; applies?: string } {
   const raw = id.replace(/_/g, ' ');
@@ -6134,6 +6162,11 @@ export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLim
     // Antigravity reports one 5-hour bucket per model group (`gemini_models_5h`, `claude_and_gpt_models_5h`). The group is the only way two rows stay distinct.
     const name = modelGroupName(id.slice(0, -'_5h'.length));
     return { role: 'session', label: `${name} · 5-hour`, short: name, tooltip: raw };
+  }
+  if (id.startsWith(MODEL_WINDOW_PREFIX)) {
+    // IDX-1267: a model's own weekly window ("Weekly · Fable"); the account-wide weekly window stays the headline.
+    const name = modelGroupName(id.slice(MODEL_WINDOW_PREFIX.length));
+    return { role: 'weekly', label: `${USAGE_LIMIT_LABELS.weekly} · ${name}`, short: name, tooltip: raw };
   }
   if (id.endsWith('_weekly') && id !== 'seven_day') {
     const name = id.slice(0, -'_weekly'.length).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -10345,7 +10378,8 @@ export const ACCOUNT_CAPABILITIES = {
   // Antigravity opens in a terminal and shows its models there; no usage is reported to IDX (Google pages, design section 5.2).
   // ticket 472: not flat: the plan's own pool (Grok, Composer) is included, every other model bills per token, so billing 'varies' and the per-model confirm (BILLED_MODEL_CONFIRM) guards the billed ones.
   'cursor-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
-  'kimi-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
+  // IDX-1267: plan usage from the saved Kimi Code sign-in, or the Moonshot API key balance (usage-readers/kimi.ts).
+  'kimi-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
   'codex-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
   'opencode-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
   // IDX-971: a DeepSeek API key, billed per token by DeepSeek; the harness reports context only over ACP.

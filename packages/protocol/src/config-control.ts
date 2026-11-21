@@ -152,6 +152,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   readAgyUsage: { access: 'change', default: true, help: 'Read Antigravity plan usage.' },
   readGrokUsage: { access: 'change', default: true, help: 'Read Grok plan usage from its saved sign-in.' },
   readCursorUsage: { access: 'change', default: true, help: 'Read Cursor plan usage from its saved sign-in.' },
+  readKimiUsage: { access: 'change', default: true, help: 'Read Kimi plan usage, or the API key balance, from what kimi saved.' },
   phoneAccessDefault: { access: 'change', default: PHONE_ACCESS.defaultChoice, help: 'Whether new chats can be reached from the phone.' },
   chatIdleStopMinutes: { access: 'change', default: CHAT_PROCESSES.idleStopAutomatic, help: 'A chat\'s agent stops after this many idle minutes. 0 = never, -1 = automatic.' },
   approvalTimeoutSec: { access: 'dangerous', default: null, help: 'Seconds before a safe request is allowed for you (0 = never).' },
