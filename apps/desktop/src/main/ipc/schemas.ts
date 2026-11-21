@@ -146,6 +146,8 @@ export const IPC_ARGS = {
   [IPC.updateInstall]: z.tuple([]),
   [IPC.updateSkip]: z.tuple([]),
   [IPC.updateGetStatus]: z.tuple([]),
+  [IPC.nightlyInfo]: z.tuple([]),
+  [IPC.nightlyRun]: z.tuple([z.enum(['update', 'apply', 'rollback', 'reseed'])]),
   [IPC.rollbackInfo]: z.tuple([]),
   [IPC.rollbackInstall]: z.tuple([z.string().regex(/^\d+\.\d+\.\d+$/)]),
   [IPC.rollbackOpenDmg]: z.tuple([z.string().regex(/^\d+\.\d+\.\d+$/)]),

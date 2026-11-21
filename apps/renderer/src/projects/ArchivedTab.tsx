@@ -4,7 +4,7 @@ import { Archive as ArchiveIcon, ArrowDown, ArrowUp, Ellipsis, MessageSquare, Se
 import { type CSSProperties, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { compactTime } from '../lib/format';
+import { compactTime, plainWhen } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdxStore } from '../store/context';
@@ -22,7 +22,7 @@ const TABLE_RESPONSIVE = '[grid-template-columns:auto_minmax(0,1fr)_auto] @2xl:[
 const HIDE_BELOW: Record<ArchiveSortKey | 'actions', string> = { name: '', kind: 'hidden @4xl:block', project: 'hidden @2xl:block', archived: 'hidden @2xl:block', by: 'hidden @4xl:block', actions: '' };
 const rowClass = 'col-span-full grid min-h-row-slim grid-cols-subgrid items-center gap-x-4 border-b border-border px-4 py-1 last:border-b-0';
 const COLUMNS: readonly ArchiveSortKey[] = ['name', 'kind', 'project', 'archived', 'by'];
-const dateOf = (e: ArchiveEntry) => new Date(e.archivedAt ?? e.lastAt).toLocaleString();
+const dateOf = (e: ArchiveEntry) => plainWhen(e.archivedAt ?? e.lastAt);
 const entryText = (e: ArchiveEntry) => `${e.title} ${e.where}`;
 
 /**

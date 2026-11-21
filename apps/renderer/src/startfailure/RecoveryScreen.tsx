@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { DB_RECOVERY, type BackupInfo, type RecoveryAction, type RecoveryReport } from '@idx/protocol/config-db-safety';
 import { copyText } from '../lib/clipboard';
-import { formatBytes } from '../lib/format';
+import { formatBytes, plainWhen } from '../lib/format';
 import { preload } from '../host/preload';
 import { Button, Card, Fold, Row, Tooltip } from '../ui';
 
@@ -28,7 +28,7 @@ export function exitsFor(r: RecoveryReport): RecoveryAction[] {
   }
 }
 
-const when = (ms: number): string => new Date(ms).toLocaleString();
+const when = (ms: number): string => plainWhen(ms);
 
 /** Copies this build can open come first. The rest stay listed, under Leave these. */
 export function orderedBackups(r: RecoveryReport): BackupInfo[] {
