@@ -3,7 +3,7 @@ import { accessSync, constants, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { VOICE_NOTES, type VoiceMime } from '@idx/protocol/config-voice';
-import type { Transcriber } from './voice-service.js';
+import { primaryLangs, type Transcriber } from './voice-service.js';
 
 const L = VOICE_NOTES.local;
 
@@ -60,9 +60,12 @@ const EXT: Record<VoiceMime, string> = {
 /** macOS's afconvert reads these; WebM and Ogg (Chrome, Firefox) need ffmpeg. */
 const AFCONVERT_OK = new Set<VoiceMime>(['audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac', 'audio/mpeg', 'audio/wav', 'audio/x-wav']);
 
-/** `en-US` → `en`; a `.en` model only speaks English; else whisper detects the language. */
-export const whisperLang = (model: string, lang: string | undefined): string =>
-  /\.en[.-]/.test(model) ? 'en' : (lang?.split('-')[0]?.toLowerCase() ?? 'auto');
+/** `en-US` → `en`; a `.en` model only speaks English; two or more languages → whisper detects per the audio (never forced to one); else the one language. */
+export const whisperLang = (model: string, lang: string | undefined, langs?: readonly string[] | undefined): string => {
+  if (/\.en[.-]/.test(model)) return 'en';
+  const wanted = primaryLangs(lang, langs);
+  return wanted.length === 1 ? wanted[0]! : 'auto';
+};
 
 /**
  * whisper.cpp on this Mac. The note goes into a private temporary folder (0700), is converted to 16 kHz mono WAV (afconvert, or
@@ -70,7 +73,7 @@ export const whisperLang = (model: string, lang: string | undefined): string =>
  */
 export function localTranscriber(w: LocalWhisper, run: Run = defaultRun): Transcriber {
   return {
-    async run({ bytes, mime, lang }) {
+    async run({ bytes, mime, lang, langs }) {
       const dir = mkdtempSync(join(tmpdir(), 'idx-voice-'));
       try {
         const input = join(dir, `note.${EXT[mime]}`);
@@ -81,7 +84,7 @@ export function localTranscriber(w: LocalWhisper, run: Run = defaultRun): Transc
         else if (AFCONVERT_OK.has(mime)) await run(L.afconvert, ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', input, wav], L.timeoutMs);
         else throw new Error('no converter');
         const out = join(dir, 'note');
-        await run(w.binary, ['-m', w.model, '-f', wav, '-l', whisperLang(w.model, lang), '-nt', '-np', '-otxt', '-of', out], L.timeoutMs);
+        await run(w.binary, ['-m', w.model, '-f', wav, '-l', whisperLang(w.model, lang, langs), '-nt', '-np', '-otxt', '-of', out], L.timeoutMs);
         return readFileSync(`${out}.txt`, 'utf8');
       } finally {
         try { rmSync(dir, { recursive: true, force: true }); } catch { /* the OS clears tmp later */ }

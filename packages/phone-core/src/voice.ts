@@ -11,7 +11,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 const E = VOICE_NOTES.copy.errors;
 
 export type VoiceCall = (method: 'voice.transcribe', params: {
-  noteId: string; part: number; parts: number; mime: VoiceMime; data: string; durationMs?: number; lang?: string;
+  noteId: string; part: number; parts: number; mime: VoiceMime; data: string; durationMs?: number; lang?: string; langs?: string[];
 }, opts?: { timeoutMs?: number }) => Promise<{ text: string | null; engine: 'assemblyai' | 'local' | null }>;
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -41,7 +41,7 @@ export class VoiceLocalError extends Error {
 }
 
 /** Sends one recorded note and returns its text. Throws (RpcError from the Mac, or VoiceLocalError) on anything else. */
-export async function sendVoiceNote(call: VoiceCall, note: { bytes: Uint8Array; mime: string; durationMs: number; lang?: string | undefined }, noteId: string = newNoteId()): Promise<{ text: string; engine: 'assemblyai' | 'local' }> {
+export async function sendVoiceNote(call: VoiceCall, note: { bytes: Uint8Array; mime: string; durationMs: number; lang?: string | undefined; langs?: readonly string[] | undefined }, noteId: string = newNoteId()): Promise<{ text: string; engine: 'assemblyai' | 'local' }> {
   const mime = voiceMime(note.mime);
   if (!mime) throw new VoiceLocalError('badType');
   if (note.bytes.length === 0) throw new VoiceLocalError('empty');
@@ -52,7 +52,7 @@ export async function sendVoiceNote(call: VoiceCall, note: { bytes: Uint8Array; 
     const slice = note.bytes.subarray(part * VOICE_NOTES.chunkBytes, Math.min(note.bytes.length, (part + 1) * VOICE_NOTES.chunkBytes));
     const last = part === parts - 1;
     const r = await call('voice.transcribe', {
-      noteId, part, parts, mime, data: toBase64(slice), durationMs, ...(note.lang ? { lang: note.lang } : {}),
+      noteId, part, parts, mime, data: toBase64(slice), durationMs, ...(note.lang ? { lang: note.lang } : {}), ...(note.langs && note.langs.length > 0 ? { langs: note.langs.slice(0, 4) } : {}),
     }, last ? { timeoutMs: VOICE_NOTES.transcribeTimeoutMs } : undefined);
     if (last) {
       if (!r.text || !r.engine) throw new VoiceLocalError('empty');

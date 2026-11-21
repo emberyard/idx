@@ -32,6 +32,8 @@ export const VoiceTranscribeParams = z.object({
   durationMs: z.number().int().min(0).max(VOICE_NOTES.maxDurationMs + VOICE_NOTES.durationSlackMs).optional(),
   /** BCP-47 hint from the phone (e.g. en-US); the engine detects the language when absent. */
   lang: z.string().regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).optional(),
+  /** The phone's languages in order of preference (`lang` stays the first); lets a mixed English and Hindi note stay as spoken. */
+  langs: z.array(z.string().regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/)).max(4).optional(),
 });
 export type VoiceTranscribeParams = z.infer<typeof VoiceTranscribeParams>;
 export const VoiceTranscribeResult = z.object({ text: z.string().nullable(), engine: VoiceRanWire.nullable() });

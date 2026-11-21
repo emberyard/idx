@@ -13,7 +13,7 @@ const S = VOICE_NOTES.copy.settings;
 
 /** One note turned into text. Throws a `VoiceFailure` for anything the person should read. */
 export interface Transcriber {
-  run(audio: { bytes: Buffer; mime: VoiceMime; lang?: string | undefined }): Promise<string>;
+  run(audio: { bytes: Buffer; mime: VoiceMime; lang?: string | undefined; langs?: readonly string[] | undefined }): Promise<string>;
 }
 
 export type VoiceReason = 'off' | 'noEngine' | 'locked' | 'noSpeech' | 'keyRefused' | 'tooBig' | 'tooMany' | 'failed' | 'expired';
@@ -39,7 +39,7 @@ const rpcOf = (f: VoiceFailure): RpcError =>
   new RpcError(f.reason === 'tooBig' ? RpcErrorCode.InvalidParams : RpcErrorCode.Conflict, f.message, { reason: f.reason });
 
 interface Stored { engine: VoiceEngine; ref: string | null; modelPath: string | null }
-interface OpenNote { parts: Buffer[]; total: number; mime: VoiceMime; bytes: number; at: number; lang?: string | undefined }
+interface OpenNote { parts: Buffer[]; total: number; mime: VoiceMime; bytes: number; at: number; lang?: string | undefined; langs?: readonly string[] | undefined }
 
 type Resolved =
   | { ok: true; engine: 'assemblyai'; key: () => Promise<string> }
@@ -148,7 +148,7 @@ export class VoiceService {
       if (this.recent(now) >= VOICE_NOTES.perHour) throw new VoiceFailure('tooMany');
       if (note) this.open.delete(p.noteId);
       while (this.open.size >= VOICE_NOTES.maxOpenNotes) this.open.delete(this.open.keys().next().value!);
-      note = { parts: [], total: p.parts, mime: p.mime, bytes: 0, at: now, lang: p.lang };
+      note = { parts: [], total: p.parts, mime: p.mime, bytes: 0, at: now, lang: p.lang, langs: p.langs };
       this.open.set(p.noteId, note);
     }
     if (!note) throw new VoiceFailure('expired');
@@ -177,7 +177,7 @@ export class VoiceService {
     const started = this.deps.now();
     let raw: string;
     try {
-      raw = await engine.run({ bytes: audio, mime: note.mime, lang: note.lang });
+      raw = await engine.run({ bytes: audio, mime: note.mime, lang: note.lang, langs: note.langs });
     } catch (e) {
       if (e instanceof VoiceFailure) throw e;
       // Never the error text: an engine's message could carry a URL or a header. Only that it failed, which engine and how long.
@@ -251,4 +251,14 @@ export class VoiceService {
   private write(s: Stored): void {
     this.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(VOICE_NOTES.settingsKey, JSON.stringify(s));
   }
+}
+
+/** The distinct primary language subtags of the phone's list (`en-US`, `hi-IN` → `en`, `hi`), in order; `lang` alone when there is no list. */
+export function primaryLangs(lang: string | undefined, langs: readonly string[] | undefined): string[] {
+  const out: string[] = [];
+  for (const l of langs && langs.length > 0 ? langs : lang ? [lang] : []) {
+    const p = l.split('-')[0]?.toLowerCase();
+    if (p && !out.includes(p)) out.push(p);
+  }
+  return out;
 }

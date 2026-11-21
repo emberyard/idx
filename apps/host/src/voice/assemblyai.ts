@@ -1,5 +1,5 @@
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
-import { VoiceFailure, type Transcriber } from './voice-service.js';
+import { VoiceFailure, primaryLangs, type Transcriber } from './voice-service.js';
 
 const A = VOICE_NOTES.assemblyai;
 
@@ -16,7 +16,7 @@ export function assemblyaiTranscriber(key: () => Promise<string>, opts: { fetch?
   const sleep: Sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const deadline = opts.deadlineMs ?? VOICE_NOTES.transcribeTimeoutMs - A.deadlineMarginMs;
   return {
-    async run({ bytes, lang }) {
+    async run({ bytes, lang, langs }) {
       const k = await key();
       const headers = (extra: Record<string, string> = {}): Record<string, string> => ({ authorization: k, ...extra });
       const call = async (path: string, method: string, body?: Uint8Array | string, type?: string): Promise<{ status: number; body: Record<string, unknown> }> => {
@@ -28,12 +28,14 @@ export function assemblyaiTranscriber(key: () => Promise<string>, opts: { fetch?
       const up = await call(A.uploadPath, 'POST', new Uint8Array(bytes), 'application/octet-stream');
       const audioUrl = up.body.upload_url;
       if (up.status !== A.http.ok || typeof audioUrl !== 'string') throw new Error(`upload ${up.status}`);
-      const language = lang?.split('-')[0]?.toLowerCase();
-      const ask = await call(A.transcriptPath, 'POST', JSON.stringify({
-        audio_url: audioUrl, speech_models: A.speechModels,
-        ...(language ? { language_code: language } : { language_detection: true }),
-        punctuate: true, format_text: true,
-      }), 'application/json');
+      // One language: pin it. Two or more: let the engine switch between the first two (a mixed English and Hindi note stays as
+      // spoken, never translated). None: detect. `language_codes` cannot be combined with `language_code` or `language_detection`.
+      const wanted = primaryLangs(lang, langs);
+      const base = { audio_url: audioUrl, speech_models: A.speechModels, punctuate: true, format_text: true };
+      const submit = (extra: Record<string, unknown>) => call(A.transcriptPath, 'POST', JSON.stringify({ ...base, ...extra }), 'application/json');
+      let ask = await submit(wanted.length >= 2 ? { language_codes: wanted.slice(0, 2) } : wanted.length === 1 ? { language_code: wanted[0] } : { language_detection: true });
+      // The engine refused the language list: once more with detection that allows switching, and no other language field.
+      if (wanted.length >= 2 && ask.status === 400) ask = await submit({ language_detection: true, language_detection_options: { code_switching: true } });
       const id = ask.body.id;
       if (ask.status !== A.http.ok || typeof id !== 'string' || !/^[A-Za-z0-9-]{1,80}$/.test(id)) throw new Error(`submit ${ask.status}`);
       const started = Date.now();
