@@ -126,8 +126,9 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_worker_stop', 'orchestrate', 'change', true, 'Stop a worker', 'Stop one of this chat\'s workers (a waiting one never starts). Its chat and work stay.', {
     workerId: z.string().min(1).max(128).describe('A workerId from idx_workers or idx_worker_start.'),
   }),
-  t('idx_worker_bring_in', 'orchestrate', 'change', true, 'Bring a worker\'s changes in', 'Merge a finished worker\'s branch into this chat\'s folder and branch, then remove the worker\'s copy (the branch stays). Nothing is pushed and no pull request is opened. A conflict or unsaved changes in the way stop it with nothing changed, and the files are named. Returns the merged files.', {
+  t('idx_worker_bring_in', 'orchestrate', 'change', true, 'Bring a worker\'s changes in', 'Merge a finished worker\'s branch into this chat\'s folder and branch, then remove the worker\'s copy (the branch stays). Nothing is pushed and no pull request is opened. A conflict or unsaved changes in the way stop it with nothing changed, and the files are named. On a protected branch nothing is committed: pass asUncommitted to apply the changes as unsaved work. Returns the files.', {
     workerId: z.string().min(1).max(128).describe('A workerId from idx_workers.'),
+    asUncommitted: z.boolean().optional().describe('When this chat is on a protected branch, apply the worker\'s changes as unsaved work. Nothing is committed on that branch.'),
   }),
   // Settings
   t('idx_settings_set', 'settings', 'undoable', true, 'Change a setting', 'Change one setting. The value is checked against the setting\'s allowed values. Returns old and new value and a change id for idx_undo. Setting the value it already has changes nothing.', {

@@ -42,7 +42,9 @@ export const WORKTREE_TASK = {
     mergeMessage: (branch: string) => `Bring in changes from ${branch}`,
     noCopy: 'That worker has no copy to bring in.',
     working: 'The worker is still working or waiting on you. Bring its changes in when it is done.',
-    protectedTarget: (branch: string) => `${branch} is a protected branch. Start from a new branch, then bring the changes in.`,
+    protectedTarget: (branch: string) => `${branch} is a protected branch, so nothing was committed there. Apply the changes as unsaved work, or start from a new branch.`,
+    applyUnsaved: 'Apply as unsaved changes',
+    appliedUnsaved: (n: number, branch: string) => (n === 0 ? `Nothing new in ${branch}. Nothing was committed.` : n === 1 ? `Applied 1 file from ${branch} as unsaved work. Nothing was committed.` : `Applied ${n} files from ${branch} as unsaved work. Nothing was committed.`),
     detached: 'This folder is not on a branch. Switch to a branch first.',
     busy: 'A merge is already in progress in this folder. Finish or abort it first.',
     dirty: (files: string[]) => `Unsaved changes in ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''} would be overwritten. Save or set them aside first. Nothing was changed.`,
@@ -96,6 +98,56 @@ export const WORKTREE_TASK = {
     reclaimBusy: 'This copy was used recently, so it stays.',
     reclaimMismatch: 'The folders changed. Look again before removing anything.',
   },
+  /** What a new copy brings over from the folder it was made from, besides the last commit. */
+  seed: {
+    includeFile: '.idx/copy-include',
+    /** Used when the project has no include file. `.env.*` does not match `.environment`. */
+    defaults: ['.env', '.env.*'] as readonly string[],
+    /** Extra bytes (untracked and ignored files, then tracked edits) before a file is left out. */
+    maxBytes: 64 * 1024 * 1024,
+    maxFiles: 4000,
+    /** Files counted when measuring a copy for the list. The size then says it is partial. */
+    measureFiles: 8000,
+    walkDepth: 8,
+    maxPatterns: 40,
+    patternChars: 160,
+    noteTitle: 'Copy',
+    overCap: (n: number, cap: string, names: readonly string[]) => (n === 1
+      ? `${names[0] ?? 'One file'} is over the ${cap} copy limit, so it was left out.`
+      : `${n} files are over the ${cap} copy limit, so they were left out${names.length > 0 ? `: ${names.slice(0, 3).join(', ')}` : ''}${n > 3 ? ` and ${n - 3} more` : ''}.`),
+    tooMany: 'Some files were left out. A copy brings in a few thousand files at a time.',
+    badPattern: 'One pattern per line. No blank names, no .., and no full paths.',
+    includeTitle: 'Files a copy brings in',
+    includeHelp: 'Ignored files that match a line are copied too. .env is included until you change this. Installs and build output stay out unless a line names them.',
+    includeSave: 'Save',
+    includeEdit: 'Edit',
+    includePlaceholder: '.env\n.env.*',
+  },
+  /** Where a new chat works. Unset stays the Labs default (an own copy when that switch is on). */
+  choice: {
+    label: 'Where this chat works',
+    copy: 'Own working copy',
+    folder: 'Work in the project folder',
+    copyHint: 'A separate folder with this chat\'s files.',
+    folderHint: 'Edits land in the project folder.',
+  },
+  /** Finished and idle copies leave after this many days. 0 keeps them. */
+  keep: {
+    defaultDays: 14,
+    minDays: 0,
+    maxDays: 365,
+    everyMs: 6 * 60 * 60 * 1000,
+    label: 'Remove finished copies after',
+    help: 'Finished copies, and copies whose chat is idle, go away after this many days. 0 keeps them. A chat that is working stays.',
+    days: 'days',
+    never: 'Never',
+    ageUnused: 'Not used yet',
+    remove: 'Remove',
+    removeTitle: 'Remove this copy',
+    removeHelp: 'Unsaved work is saved onto the branch first. The branch stays.',
+    removeConfirm: 'Remove',
+    sizePartial: 'or more',
+  },
 } as const;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -128,6 +180,120 @@ export function branchBadgeText(b: { branch: string; dirty: boolean; ahead: numb
   if (b.ahead) bits.push(WORKTREE_TASK.copy.ahead(b.ahead));
   if (b.behind) bits.push(WORKTREE_TASK.copy.behind(b.behind));
   return bits.join(' · ');
+}
+
+/**
+ * Whether this chat should get a copy. A worker always does (the lab switch is checked separately).
+ * Unset matches today: a copy when the lab allows it. `false` stays in the project folder.
+ */
+export function copyWanted(p: { ownCopy?: boolean | undefined; remembered?: boolean | undefined; worker: boolean }): boolean {
+  if (p.worker) return true;
+  const own = p.ownCopy ?? p.remembered;
+  return own !== false;
+}
+
+/** One pattern per line. `#` comments and blank lines are skipped. `..`, absolute paths and `.git` are refused. */
+export function parseIncludeText(raw: string): { ok: true; patterns: string[] } | { ok: false; reason: string } {
+  const patterns: string[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const t = line.trim();
+    if (t === '' || t.startsWith('#')) continue;
+    if (t.length > WORKTREE_TASK.seed.patternChars || /[\0\\]/.test(t) || t.startsWith('/') || t.startsWith('~') || /^[a-zA-Z]:/.test(t)) {
+      return { ok: false, reason: WORKTREE_TASK.seed.badPattern };
+    }
+    const parts = t.split('/');
+    if (parts.some((p) => p === '' || p === '.' || p === '..' || p === '.git')) return { ok: false, reason: WORKTREE_TASK.seed.badPattern };
+    patterns.push(t);
+    if (patterns.length > WORKTREE_TASK.seed.maxPatterns) return { ok: false, reason: WORKTREE_TASK.seed.badPattern };
+  }
+  return { ok: true, patterns };
+}
+
+/** The saved list, or the defaults when the project has no file. A file that does not parse also uses the defaults. */
+export function effectivePatterns(text: string | null): readonly string[] {
+  if (text === null) return WORKTREE_TASK.seed.defaults;
+  const parsed = parseIncludeText(text);
+  return parsed.ok ? parsed.patterns : WORKTREE_TASK.seed.defaults;
+}
+
+/** A relative path with no `..` and no `.git`. A trailing slash is dropped. Null when it must not be copied. */
+export function safeCopyRel(rel: string): string | null {
+  const n = rel.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  if (!n || n.startsWith('/') || n.includes('\0')) return null;
+  const parts = n.split('/');
+  if (parts.some((p) => p === '' || p === '..' || p === '.git')) return null;
+  return parts.join('/');
+}
+
+function segmentMatch(text: string, part: string): boolean {
+  let re = '^';
+  for (const c of part) {
+    if (c === '*') re += '[^/]*';
+    else if (c === '?') re += '[^/]';
+    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`${re}$`).test(text);
+}
+
+function globMatch(path: string, pattern: string): boolean {
+  const pp = pattern.split('/');
+  const ss = path.split('/');
+  const rec = (pi: number, si: number): boolean => {
+    if (pi === pp.length) return si === ss.length;
+    const part = pp[pi]!;
+    if (part === '**') {
+      if (pi === pp.length - 1) return true;
+      for (let k = si; k <= ss.length; k++) if (rec(pi + 1, k)) return true;
+      return false;
+    }
+    if (si >= ss.length) return false;
+    if (!segmentMatch(ss[si]!, part)) return false;
+    return rec(pi + 1, si + 1);
+  };
+  return rec(0, 0);
+}
+
+/** No slash: the file name. A slash: the path from the project root. `*` stays in one segment; `**` crosses segments. */
+export function pathMatches(rel: string, pattern: string): boolean {
+  const path = rel.replace(/^\.\//, '').replace(/\/+$/, '');
+  const p = pattern.replace(/^\.\//, '').replace(/\/+$/, '');
+  if (!p.includes('/')) return segmentMatch(path.split('/').pop() ?? path, p);
+  return globMatch(path, p);
+}
+
+/** True when `pattern` asks to enter this skip directory (an install or build folder). */
+export function patternNamesDir(pattern: string, dir: string): boolean {
+  const p = pattern.replace(/^\.\//, '').replace(/\/+$/, '');
+  if (!p.includes('/')) return false;
+  if (p === dir || p.startsWith(`${dir}/`)) return true;
+  const segs = p.split('/');
+  const name = dir.split('/').pop() ?? dir;
+  const idx = segs.indexOf(name);
+  if (idx <= 0) return false;
+  const prefix = segs.slice(0, idx);
+  if (prefix.every((s) => s === '**')) return true;
+  const parent = dir.split('/').slice(0, -1).join('/');
+  return prefix.join('/') === parent;
+}
+
+const SKIP_NAMES = new Set<string>(WORKTREE_TASK.reclaimNames);
+
+/** An install or build directory, unless a pattern names that directory. */
+export function skipDirectory(name: string, relDir: string, patterns: readonly string[]): boolean {
+  if (!SKIP_NAMES.has(name)) return false;
+  const dir = relDir ? `${relDir}/${name}` : name;
+  return !patterns.some((p) => patternNamesDir(p, dir));
+}
+
+/** True when any parent directory is an install or build folder the patterns do not name. */
+export function skippedPath(rel: string, patterns: readonly string[]): boolean {
+  const parts = rel.split('/').filter(Boolean);
+  let acc = '';
+  for (const name of parts) {
+    if (skipDirectory(name, acc, patterns)) return true;
+    acc = acc ? `${acc}/${name}` : name;
+  }
+  return false;
 }
 
 /** Empty, or one line inside the limit. A newline is refused. */
