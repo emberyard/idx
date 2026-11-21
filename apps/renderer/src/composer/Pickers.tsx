@@ -1,4 +1,4 @@
-import { CLI_READINESS, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { CLI_READINESS, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes , AGENT_FEATURES, APPROVAL_CONTROL, CLI_FEATURES } from '#config';
 import { BYPASS_ASKS_CHOOSE, BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -247,6 +247,23 @@ export function useAllowedModes(): readonly string[] {
   return useMemo(() => (dsh ? DSH_CLI.modes : codex ? codexPermissionModes(agentModes ?? undefined) : antigravity ? agyPermissionModes() : kimi ? kimiPermissionModes() : opencode ? opencodePermissionModes() : grok ? grokPermissionModes() : cursor ? cursorPermissionModes(agentModes ?? undefined) : gemini ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, grok, cursor, codex, kimi, opencode, dsh, antigravity, agentModes]);
 }
 
+/** Modes in which the app's approval card is meant to see every risky command. */
+const ASKING_MODES: readonly string[] = ['ask', 'accept-edits', 'plan', 'bypass'];
+
+/**
+ * The mode menu's plain line where a mode that asks does not cover every command: a Claude chat whose own allow rules still run without
+ * a card, or an agent not yet proven to ask (APPROVAL_CONTROL). Empty where the app's card sees every risky command.
+ */
+export function askGapRows(agent: string, mode: string, claudeAllowRules: number): MenuEntry[] {
+  if (!ASKING_MODES.includes(mode)) return [];
+  const row = (label: string): MenuEntry[] => [{ kind: 'separator', id: 'ask-gap-sep' }, { kind: 'label', id: 'ask-gap', label }];
+  if (agent === 'claude') return claudeAllowRules > 0 ? row(AGENT_FEATURES.copy.claudeAllowRules(claudeAllowRules)) : [];
+  const c = (APPROVAL_CONTROL as Readonly<Record<string, { state: string }>>)[agent];
+  if (!c || c.state === 'controlled') return [];
+  const name = (CLI_FEATURES.names as Readonly<Record<string, string>>)[agent] ?? agent;
+  return row(c.state === 'unverified' ? AGENT_FEATURES.copy.askUnchecked(name) : AGENT_FEATURES.copy.askNot(name));
+}
+
 /** Order, labels and one-line descriptions come from config (sourced from the SDK's PermissionMode docs). */
 export function ModePicker() {
   const actions = useActions();
@@ -256,6 +273,7 @@ export function ModePicker() {
   const hasChat = chatId !== null;
   // ticket 63: a chat not started yet begins in Claude Code's own default mode (like the terminal); say where it came from.
   const claudeMode = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
+  const claudeAllowRules = useClaudeDefaults((d) => d.defaults?.allowRuleCount ?? 0);
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
   const { agent: memoryAgent, antigravity, codex } = useChatAgent();
   // ticket 734: Antigravity has its own mode wording and list, and no mode memory (a new Antigravity chat starts at Ask first). ticket 1167: Codex dims what its gate does not allow, with the reason.
@@ -305,6 +323,8 @@ export function ModePicker() {
           ...unavailableModes(chatAgent, allowed, agentModes ?? undefined).filter((u) => u.id !== mode).map((u): MenuEntry => ({
             kind: 'item', id: u.id, label: permissionModeInfo(u.id).label, description: u.reason, disabled: true, onSelect: () => undefined,
           })),
+          // Where the app's mode does not cover every command, the menu says so plainly (never a silent gap).
+          ...askGapRows(chatAgent, mode, claudeAllowRules),
           // ticket 734: agy reads its mode flag at launch, so a running terminal keeps its mode until the next start or resume.
           ...(antigravity && hasChat ? [{ kind: 'separator', id: 'applies-sep' } as MenuEntry, { kind: 'label', id: 'applies-next', label: AGY_MODES.appliesNext } as MenuEntry] : []),
         ]}

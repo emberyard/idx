@@ -1,4 +1,4 @@
-import { CLI_FEATURES } from '#config';
+import { CLI_FEATURES, EFFORT_CLIS } from '#config';
 import type { MenuEntry } from '../ui';
 
 /**
@@ -15,9 +15,6 @@ export function chatCli(kind: string | undefined, antigravity: boolean): ChatCli
 }
 
 export type FeatureState = { supported: true } | { supported: false; reason: string };
-
-/** The CLIs the app can set a thinking effort on (each lists its own levels). */
-const EFFORT_CLIS: readonly ChatCli[] = ['claude', 'grok', 'antigravity', 'codex', 'opencode', 'dsh'];
 
 const isClaudeOnly = (c: FeatureControl): c is (typeof CLI_FEATURES.claudeOnly)[number] => (CLI_FEATURES.claudeOnly as readonly string[]).includes(c);
 

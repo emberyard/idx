@@ -44,6 +44,7 @@
     "./config-settings-search": { "@idx/source": "./src/config-settings-search.ts", "types": "./dist/config-settings-search.d.ts", "default": "./dist/config-settings-search.js" },
     "./config-frecency": { "@idx/source": "./src/config-frecency.ts", "types": "./dist/config-frecency.d.ts", "default": "./dist/config-frecency.js" },
     "./config-try-n-ways": { "@idx/source": "./src/config-try-n-ways.ts", "types": "./dist/config-try-n-ways.d.ts", "default": "./dist/config-try-n-ways.js" },
+    "./config-capabilities": { "@idx/source": "./src/config-capabilities.ts", "types": "./dist/config-capabilities.d.ts", "default": "./dist/config-capabilities.js" },
     "./config-worktree": { "@idx/source": "./src/config-worktree.ts", "types": "./dist/config-worktree.d.ts", "default": "./dist/config-worktree.js" },
     "./config-supervisor": { "@idx/source": "./src/config-supervisor.ts", "types": "./dist/config-supervisor.d.ts", "default": "./dist/config-supervisor.js" },
     "./supervisor": { "@idx/source": "./src/supervisor.ts", "types": "./dist/supervisor.d.ts", "default": "./dist/supervisor.js" },
