@@ -8,7 +8,8 @@
 //      when the package changed only as a reader of another one (the phone apps after a protocol change; there are no files of its own).
 // Everything else runs after the merge, on the new dev head (ci.yml on push to dev, the full lane). Same tool as `pnpm check:pr`.
 //   node scripts/ci/related-tests.mjs --files <name-status file> --packages <a,b> [--only @idx/renderer | --skip @idx/renderer] [--shard 1/4] [--dry-run]
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -125,9 +126,35 @@ export function readTests(root) {
   return out;
 }
 
+/** Runs the groups with at most `limit` at once; each group's output is buffered and printed when it ends. Resolves in plan order. */
+export async function runAll(items, limit, dry, root, spawnImpl = spawn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const one = (it) => new Promise((resolve) => {
+    const t0 = Date.now();
+    if (dry) { console.log(it.title); resolve({ dir: it.p.dir, ok: true, ms: 0 }); return; }
+    const chunks = [];
+    const child = spawnImpl(it.cmd, it.args, { cwd: join(root, it.p.dir), env: process.env });
+    let done = false;
+    const finish = (code) => {
+      if (done) return;
+      done = true;
+      console.log(`\n${it.title}\n${chunks.join('')}`);
+      resolve({ dir: it.p.dir, ok: code === 0, ms: Date.now() - t0 });
+    };
+    child.stdout?.on('data', (d) => chunks.push(String(d)));
+    child.stderr?.on('data', (d) => chunks.push(String(d)));
+    child.on('error', (e) => { chunks.push(`${e.message}\n`); finish(1); });
+    child.on('close', (code) => finish(code ?? 1));
+  });
+  const worker = async () => { while (next < items.length) { const i = next++; out[i] = await one(items[i]); } };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 function arg(argv, name) { const i = argv.indexOf(name); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : ''; }
 
-function main(argv) {
+async function main(argv) {
   const root = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
   const nsFile = arg(argv, '--files');
   if (!nsFile) { console.error('usage: related-tests.mjs --files <name-status file> --packages <a,b> [--only X | --skip X] [--shard i/n] [--dry-run]'); return 2; }
@@ -138,16 +165,21 @@ function main(argv) {
   const plans = planRelated({ files, packages, tests: readTests(root), runner: (d) => runnerOf(root, d), guardTests, only: arg(argv, '--only'), skip: arg(argv, '--skip') });
   const shard = arg(argv, '--shard');
   if (!plans.length) { console.log('related-tests: nothing to run for these files'); return 0; }
-  let failed = 0;
-  for (const p of plans) {
+  // IDX-1207: the package groups run at the same time (a protocol change ran protocol, phone, phone-core and mobile one after another:
+  // 225 s on one runner). Output is kept per group and printed whole when it ends. RELATED_JOBS overrides the limit.
+  const limit = Math.max(1, Number(process.env.RELATED_JOBS) || Math.min(4, Math.max(2, availableParallelism())));
+  const dry = argv.includes('--dry-run');
+  // Biggest groups start first (a whole suite, then the most test targets), so the longest one is not left to run last.
+  const order = [...plans].sort((a, b) => (b.mode === 'all') - (a.mode === 'all') || (b.changed.length + b.always.length) - (a.changed.length + a.always.length));
+  const results = await runAll(order.map((p) => {
     const kind = runnerOf(root, p.dir);
     const [cmd, args] = commandFor(p, kind, kind === 'vitest' ? shard : '');
-    console.log(`\n== ${p.dir} (${p.mode}): ${p.why.join('; ')}\n   ${cmd} ${args.join(' ')}`);
-    if (argv.includes('--dry-run')) continue;
-    const r = spawnSync(cmd, args, { cwd: join(root, p.dir), stdio: 'inherit', env: process.env });
-    if (r.status !== 0) { failed++; console.log(`FAIL ${p.dir}`); } else console.log(`ok   ${p.dir}`);
-  }
+    return { p, cmd, args, title: `== ${p.dir} (${p.mode}): ${p.why.join('; ')}\n   ${cmd} ${args.join(' ')}` };
+  }), limit, dry, root);
+  const failed = results.filter((r) => !r.ok).length;
+  console.log(`\nrelated-tests: ${results.length} group(s), at most ${limit} at once`);
+  for (const r of results) console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${(r.ms / 1000).toFixed(1).padStart(6)}s  ${r.dir}`);
   return failed ? 1 : 0;
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) process.exit(main(process.argv.slice(2)));
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) process.exit(await main(process.argv.slice(2)));

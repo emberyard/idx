@@ -44,4 +44,16 @@ describe('IDX-1259 header panel buttons', () => {
     renderWithIdx(<PanelToggles />);
     expect(screen.getByRole('button', { name: 'Terminal' })).toHaveTextContent('Terminal');
   });
+  it('a wide window with panes beside the chat: the narrow chat header gets icons, so the title keeps its room', () => {
+    setWidth(2560);
+    const proto = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      return { width: this.tagName === 'HEADER' ? TOP_BAR.panelLabelsFrom - 40 : 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    };
+    try {
+      renderWithIdx(<header><PanelToggles /></header>);
+      expect(screen.getByTestId('panel-toggles')).not.toHaveAttribute('data-labelled');
+      expect(screen.getByRole('button', { name: 'Details' }).textContent).toBe('');
+    } finally { HTMLElement.prototype.getBoundingClientRect = proto; }
+  });
 });
