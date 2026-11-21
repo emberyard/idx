@@ -1,9 +1,8 @@
 import { AGENT_CHOICE_LABEL, CLI_MARK, MODEL_SWITCHER, type AgentChoice } from '#config';
-import { ArrowLeftRight, ArrowRight, X } from 'lucide-react';
-import { useId, useState } from 'react';
+import { X } from 'lucide-react';
+import { ThreadMarker } from '../../chat/ThreadMarker';
 import { useActions, useIdx, useIdxStore } from '../../store/context';
-import { BrandIcon } from '../../ui/BrandIcon';
-import { Button, IconButton, TextLink, Tooltip } from '../../ui';
+import { IconButton, TextLink, Tooltip } from '../../ui';
 import { modelLabel } from '../models';
 import type { ModelInfo } from '../../host/rpc';
 import { splitCarried, type CarriedParts } from './carry';
@@ -21,32 +20,16 @@ const nameOfKind = (kind: string): string => CLI_MARK.names[kind as keyof typeof
  * where it came from, opens the earlier chat, and shows exactly what the new agent was given. The carried text itself never shows as a
  * message: the conversation above this line is the earlier chat's own messages, drawn as they were.
  */
-function HandOverLine({ from, fromAgent, to, toAgent, parts, trailing }: { from: string; fromAgent: AgentChoice | null; to: string; toAgent: AgentChoice | null; parts: CarriedParts | null; trailing?: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const panel = useId();
+function HandOverLine({ id, from, fromAgent, to, toAgent, parts, trailing }: { id: string; from: string; fromAgent: AgentChoice | null; to: string; toAgent: AgentChoice | null; parts: CarriedParts | null; trailing?: React.ReactNode }) {
   const actions = useActions();
   const parentProject = useIdx((s) => (parts ? s.sessions[parts.parentId]?.projectId ?? null : null));
-  const label = `${C.marker.label}: ${from} → ${to}`;
   return (
-    <div data-carried-marker className="flex flex-col items-center gap-2">
-      <div className="flex w-full min-w-0 items-center gap-3">
-        <span aria-hidden className="h-px min-w-6 flex-1 bg-border" />
-        <Button size="sm" variant="quiet" data-continued aria-expanded={parts ? open : undefined} aria-controls={open ? panel : undefined} aria-label={label}
-          onClick={() => { if (parts) setOpen(!open); }} className="min-w-0 max-w-full">
-          <ArrowLeftRight aria-hidden />
-          <span className="shrink-0">{C.marker.label}</span>
-          {fromAgent ? <BrandIcon id={fromAgent} size="icon" /> : null}
-          <span data-from className="min-w-0 truncate text-foreground">{from}</span>
-          <ArrowRight aria-hidden />
-          {toAgent ? <BrandIcon id={toAgent} size="icon" /> : null}
-          <span data-to className="min-w-0 truncate text-foreground">{to}</span>
-          {parts ? <span className="shrink-0">{`· ${C.marker.sizes(parts.exchanges, parts.listed)}`}</span> : null}
-        </Button>
-        <span aria-hidden className="h-px min-w-6 flex-1 bg-border" />
-        {trailing}
-      </div>
-      {open && parts ? (
-        <div id={panel} className="flex w-full flex-col gap-2 type-meta text-muted-foreground">
+    <ThreadMarker kind="handoff" label={C.marker.label} foldId={`${id}:handoff`}
+      from={{ agent: fromAgent ?? undefined, label: from }} to={{ agent: toAgent ?? undefined, label: to }}
+      detail={parts ? C.marker.sizes(parts.exchanges, parts.listed) : undefined} action={trailing}
+      data={{ 'data-carried-marker': '', 'data-continued': `${C.marker.label}: ${from} → ${to}` }}>
+      {parts ? (
+        <div className="flex w-full flex-col gap-2">
           <div className="flex flex-wrap items-center justify-center gap-x-3">
             <span>{C.marker.from(parts.title, parts.cli)}</span>
             {parentProject ? <TextLink onClick={() => void actions.openChat(parentProject, parts.parentId)}>{C.marker.open}</TextLink> : null}
@@ -55,7 +38,7 @@ function HandOverLine({ from, fromAgent, to, toAgent, parts, trailing }: { from:
             className="max-h-[calc(var(--idx-size-spacing)*100)] w-full overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-lg border border-border p-3 type-code text-muted-foreground">{parts.pack}</pre>
         </div>
       ) : null}
-    </div>
+    </ThreadMarker>
   );
 }
 
@@ -75,7 +58,7 @@ export function CarriedMarker({ sessionId, parts }: { sessionId: string; parts: 
   });
   const to = answered ? modelLabel(answered, models) : parts.toModel ?? (model ? modelLabel(model, models) : nameOfKind(kind));
   const toAgent = (kind || (parts.toCli ? agentOfName(parts.toCli) : null) || null) as AgentChoice | null;
-  return <HandOverLine from={parts.model ?? parts.cli} fromAgent={agentOfName(parts.cli)} to={to} toAgent={toAgent} parts={parts} />;
+  return <HandOverLine id={sessionId} from={parts.model ?? parts.cli} fromAgent={agentOfName(parts.cli)} to={to} toAgent={toAgent} parts={parts} />;
 }
 
 /** Above the box of a chat that just went on in another agent, until its next message: the same line, with a way to drop the carried part. */
@@ -92,7 +75,7 @@ export function CarryChip({ sessionId }: { sessionId: string }) {
   );
   return (
     <div data-carry-chip className="mb-3 min-w-0">
-      <HandOverLine from={parts?.model ?? parts?.cli ?? ''} fromAgent={parts ? agentOfName(parts.cli) : null} to={carry.model ?? carry.cli} toAgent={(kind ?? null) as AgentChoice | null} parts={parts} trailing={drop} />
+      <HandOverLine id={sessionId} from={parts?.model ?? parts?.cli ?? ''} fromAgent={parts ? agentOfName(parts.cli) : null} to={carry.model ?? carry.cli} toAgent={(kind ?? null) as AgentChoice | null} parts={parts} trailing={drop} />
     </div>
   );
 }
