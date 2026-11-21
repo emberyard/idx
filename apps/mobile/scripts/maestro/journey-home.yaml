@@ -15,5 +15,7 @@ appId: dev.emberyard.idx.phone
     timeout: 8000
 - tapOn:
     id: drawer-usage
+- assertNotVisible:
+    id: drawer
 - assertVisible:
-    id: screen-usage
+    id: drawer-open

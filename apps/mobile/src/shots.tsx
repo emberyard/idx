@@ -26,6 +26,7 @@ import { putPr, usePrs } from './ship';
 import { setChat, useApp, type AppState } from './store';
 import { DrawerHost } from './Drawer';
 import { pickers } from './chat/attach';
+import { deviceAuth } from './chat/deviceAuth';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
@@ -278,6 +279,8 @@ const DIFF = [
 let pendingFor: Record<string, Permission[]> = {};
 let attachSeq = 0;
 // The fixture build attaches a bundled picture instead of opening the system picker.
+// The fixture build confirms Run without asking without a face.
+deviceAuth.current = { level: async () => 'device', confirm: async () => true };
 pickers.current = { library: async () => [{ uri: SHOT_PICTURE_URI, width: SHOT_PICTURE.width, height: SHOT_PICTURE.height }], camera: async () => ({ uri: SHOT_PICTURE_URI, width: SHOT_PICTURE.width, height: SHOT_PICTURE.height }) };
 let waitingSeed: Record<string, Permission> = {};
 const conn = {
@@ -415,7 +418,7 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-voice-error': { data: base, screen: () => { previewVoice({ phase: 'error', error: VOICE_NOTES.copy.errors.unreachable, canRetry: true }); return chat('d1')(); } },
   new: { data: base, screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   /** IDX-1113: the app's home (New chat with the menu button), and the chat list drawer open over it. */
-  home: { data: base, screen: () => <NewChatScreen conn={conn} autoFocus={false} home /> },
+  home: { data: base, screen: () => <DrawerHost conn={conn as never}><NewChatScreen conn={conn} autoFocus={false} home /></DrawerHost> },
   drawer: { data: base, drawer: true, screen: () => <DrawerHost conn={conn as never}><NewChatScreen conn={conn} autoFocus={false} home /></DrawerHost> },
   projects: { data: base, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
   project: { data: base, tab: 'projects', screen: () => tabbed(<ProjectDetail id="p" conn={conn} />) },

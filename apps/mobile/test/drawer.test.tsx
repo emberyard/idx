@@ -39,7 +39,7 @@ describe('the chat list drawer', () => {
     expect(screen.getByTestId('drawer')).toBeTruthy();
     expect(screen.getByTestId('new-chat')).toBeTruthy();
     expect(screen.getByTestId('drawer-settings')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('drawer-scrim', { includeHiddenElements: true }));
+    await fireEvent.press(screen.getByTestId('drawer-scrim'));
     expect(useApp.getState().drawerOpen).toBe(false);
   });
   it('choosing a row closes it and goes there', async () => {

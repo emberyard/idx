@@ -37,6 +37,7 @@ const JOURNEYS = [
   { id: 'voice', scene: 'chat-voice-recording', flow: 'journey-voice.yaml', what: 'Voice note: the recording row shows time and Done; Cancel returns to the message box' },
   { id: 'nochat', scene: 'new', flow: 'owner-start-no-project.yaml', what: 'IDX-1113: start a chat with no project, no error' },
   { id: 'mode', scene: 'chat', flow: 'owner-mode.yaml', what: 'IDX-1113: change a chat\'s mode to Plan only and back; Run without asking is listed' },
+  { id: 'bypass', scene: 'chat', flow: 'owner-bypass.yaml', what: 'IDX-1113: Run without asking from the phone: warning, confirmation on the phone, then on; back to Ask first needs none' },
   { id: 'sheets-chat', scene: 'chat', flow: 'owner-sheets-chat.yaml', what: 'IDX-1113: chat details, model and mode sheets keep their controls in reach' },
   { id: 'sheets-new', scene: 'new', flow: 'owner-sheets-new.yaml', what: 'IDX-1113: every New chat picker opens and closes' },
   { id: 'attach', scene: 'chat', flow: 'owner-attach.yaml', what: 'IDX-1113: attach a picture from the library, see its thumbnail, send it, see it in the thread' },

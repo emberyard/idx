@@ -63,7 +63,7 @@ export function DrawerHost({ conn, children }: { conn: Connection; children: Rea
           <Animated.View style={[st.fill, st.scrim, { backgroundColor: c.scrim, opacity: progress }]} pointerEvents={open ? 'auto' : 'none'}>
             <Press style={st.fill} onPress={closeDrawer} label="Close menu" hitSlop={0} testID="drawer-scrim"><View style={st.fill} /></Press>
           </Animated.View>
-          <Animated.View {...sweep.panHandlers} testID="drawer" accessibilityViewIsModal style={[st.panel, shadowFor(name, 'lift'), { width: panelW, backgroundColor: c.background, borderRightColor: c.hairline, transform: [{ translateX: slide }] }]}>
+          <Animated.View {...sweep.panHandlers} testID="drawer" style={[st.panel, shadowFor(name, 'lift'), { width: panelW, backgroundColor: c.background, borderRightColor: c.hairline, transform: [{ translateX: slide }] }]}>
             <InboxV2 conn={conn} />
           </Animated.View>
         </>

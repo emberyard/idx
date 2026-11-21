@@ -16,6 +16,7 @@ const KEYS = [
   'NSSpeechRecognitionUsageDescription',
   'NSCameraUsageDescription',
   'NSLocalNetworkUsageDescription',
+  'NSFaceIDUsageDescription',
 ];
 
 function infoPlist(variant: 'stable' | 'nightly'): Record<string, unknown> {
@@ -33,6 +34,8 @@ describe('iOS purpose strings in the resolved Expo config', () => {
       expect(String(plist.NSCameraUsageDescription)).toMatch(/photo/i);
       expect(String(plist.NSCameraUsageDescription)).toMatch(/pairing code/i);
       expect(String(plist.NSPhotoLibraryUsageDescription)).toMatch(/picture/i);
+      // Run without asking is confirmed with Face ID on the phone: the string says so.
+      expect(String(plist.NSFaceIDUsageDescription)).toMatch(/Run without asking/);
     });
   }
 });
