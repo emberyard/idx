@@ -1,0 +1,7 @@
+{
+  "headline": "Pages say what they are",
+  "fixed": [
+    "Projects shows the readable folder name instead of a long number.",
+    "With Settings open, the top bar keeps the title of the page behind it."
+  ]
+}

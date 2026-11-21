@@ -874,19 +874,17 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-new-chat-page][data-placement='center'] [data-testid='composer-slot'] { order: -1; }
 /* ticket 1190 round 2: heading and box are one group, a little above the true middle, at every window height.
    The transcript column must not grow on this page (it used to pin the heading to the top and park the box two thirds down). */
-/* ticket 1259 (design v3): the box's centre sits at about 42% of the column's height at any window height. A spacer above the
-   greeting takes 42% less the greeting and half the box (--new-chat-lead); whatever follows the box (Recent) hangs below it and
-   never pushes the pair up. */
-[data-new-chat-page][data-placement='center'] { --new-chat-lead: calc(var(--idx-size-spacing) * 26); justify-content: flex-start; padding-bottom: 0; }
-[data-new-chat-page][data-placement='center']::before { content: ""; order: -2; flex: 0 0 max(calc(var(--idx-size-spacing) * 4), calc(42% - var(--new-chat-lead))); }
+/* A spacer above the greeting sets where the pair starts; whatever follows the box (Recent) hangs below it and never pushes the pair up. */
+[data-new-chat-page][data-placement='center'] { justify-content: flex-start; padding-bottom: 0; }
+/* IDX-1259 (real-app sweep D12): the greeting starts at about 16% of the height whatever follows the box (it sat at 19.5% on a 2560 window). */
+[data-new-chat-page][data-placement='center']::before { content: ""; order: -2; flex: 0 0 max(calc(var(--idx-size-spacing) * 6), 16%); }
 [data-new-chat-page][data-placement='center'] > .relative { flex: 0 0 auto; }
 [data-new-chat-page][data-placement='center'] [data-transcript-scroller] { flex: 0 0 auto; padding-top: 0; }
 [data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 4); }
 /* ticket 1259 round 2: with the board under it (what needs you, what runs, what finished) the greeting and box sit higher, at about a fifth of
    the height, so the board starts inside the first screen; the page scrolls when the board is taller than the window. */
 [data-new-chat-page][data-placement='center'] { overflow-y: auto; scrollbar-gutter: stable; }
-/* design v4 (home): the block starts at about 16% of the height whatever follows it; the greeting is left-aligned with the box. */
-[data-new-chat-page][data-placement='center']:has([data-home-board], [data-home-teach])::before { flex-basis: max(calc(var(--idx-size-spacing) * 6), 16%); }
+/* design v4 (home): the greeting is left-aligned with the box. */
 [data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; }
 /* design v4 (home): on a wide window the box, the greeting, the starters and the board share one measure of about 1180 px, so the three
    areas under the box sit exactly across its width. */

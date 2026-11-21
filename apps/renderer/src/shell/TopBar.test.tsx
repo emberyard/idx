@@ -48,10 +48,10 @@ it('IDX-1183 (R2A2, overrules IDX-1160): the chat\'s one ⋯ menu holds CHAT act
   for (const global of [/^Search/, /Open a project as a tab/, /New window/, /tiles|Tiles|board/i, /Keeping this Mac awake/]) expect(screen.queryByRole('menuitem', { name: global })).toBeNull();
 });
 
-it('IDX-1160: Settings and Home have no chat: the bar names the page and keeps its own more menu', async () => {
+it('IDX-1160: Settings and Home have no chat: the bar names no page of its own and keeps its own more menu', async () => {
   mockMatchMedia(() => true);
   const { user, unmount } = renderWithIdx(<TopBar />, { state: { ...base, view: 'settings' } });
-  expect(screen.getByTestId('topbar-title')).toHaveTextContent('Settings');
+  expect(screen.queryByTestId('topbar-title')).toBeNull(); // the title belongs in the dialog, not over the page behind it
   expect(screen.queryByTestId('topbar-project')).toBeNull();
   await user.click(screen.getByTestId('topbar-more'));
   expect(await screen.findByRole('menuitem', { name: /^Search/ })).toBeInTheDocument();

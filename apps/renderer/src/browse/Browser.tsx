@@ -27,9 +27,18 @@ const STATUS_FILTERS: ReadonlyArray<{ id: StatusFilter; label: string }> = [{ id
 const SORTS: ReadonlyArray<{ id: BrowserSort; label: string }> = [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }, { id: 'status', label: 'Status' }];
 
 /** The last two folders of a path ("…/code/site"); the full path is the tooltip. */
+/** A folder the app made for a chat ends in a long number ("google-sheets-workings-1781463663283"): shown without it, kept in the tooltip's real path. */
+const FOLDER_ID = /-(\d{9,})$/;
+export const readableFolder = (name: string): string => name.replace(FOLDER_ID, '');
+/** The last digits of that number: what tells two folders with the same readable name apart. */
+export const folderIdTail = (path: string): string | null => { const m = FOLDER_ID.exec(path.split('/').filter(Boolean).pop() ?? ''); return m ? `…${m[1]!.slice(-4)}` : null; };
+
 export function shortPath(path: string): string {
   const parts = path.split('/').filter(Boolean);
-  return parts.length <= 2 ? path : `…/${parts.slice(-2).join('/')}`;
+  if (parts.length === 0) return path;
+  const last = readableFolder(parts[parts.length - 1]!);
+  if (parts.length <= 2) return parts.length === 2 || path.startsWith('/') ? path.slice(0, path.lastIndexOf('/') + 1) + last : last;
+  return `…/${parts[parts.length - 2]}/${last}`;
 }
 
 export function statusText(i: Pick<ProjectInfo, 'status' | 'waiting'>): string {
