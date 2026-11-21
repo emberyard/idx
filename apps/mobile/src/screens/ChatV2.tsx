@@ -120,7 +120,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     return () => { live = false; };
   }, [conn, online, session?.profileId]);
 
-  const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
+  // Replayed rows shown once, as in the window. Memoised on the store's message list: a new array on every render rebuilt the cards, the thread items
+  // and the list data on every re-render (a scroll that flips the jump button included), which stalled scrolling on long chats.
+  const rawMessages = chat?.messages;
+  const messages = useMemo(() => repairReplays(rawMessages ?? []).messages, [rawMessages]);
   const cards = useMemo(() => toolCardsOf(messages), [messages]);
   const cardList = useMemo(() => [...cards.values()], [cards]);
   // Stable between renders unless a stream really changed, so the rows below are not rebuilt on every unrelated state change.
@@ -281,7 +284,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['ink-2']} />}
             ListFooterComponent={<View style={st.footer} onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.meta, { color: c['ink-3'] }]}>Queued</T><Bubble testID="queued-bubble-text"><Prose text={q} color={c['foreground-strong']} /></Bubble></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}{first ? null : <ShipCard id={id} conn={conn} working={!!working} result={result} noHead={lastChanged} />}{first ? <View style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : null}{first ? <ShipCard id={id} conn={conn} working={!!working} result={result} compact /> : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.xl }]} keyboardDismissMode="interactive" testID="chat-thread"
-            initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
+            // Small batches often (a long answer is costly to mount), and a wider window rendered ahead while idle, so scrolling meets rows already built.
+            initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
             onScrollBeginDrag={() => { dragged.current = true; }}
             onScroll={(e) => {
               const top = (e.nativeEvent.contentOffset?.y ?? 0) > 0;
@@ -327,6 +331,11 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
 /** Same row, same look: React skips it unless the item itself changed. The item objects are cached by the thread builder, so identity is enough; a stream is compared by its text. */
 const sameRow = (a: { item: ThreadItem }, b: { item: ThreadItem }): boolean =>
   a.item === b.item || (a.item.kind === 'stream' && b.item.kind === 'stream' && a.item.key === b.item.key && a.item.text === b.item.text);
+
+/** Rows mounted per batch while scrolling, the gap between batches (ms), and the list window in screens. */
+const LIST_BATCH = 3;
+const LIST_BATCH_MS = 32;
+const LIST_WINDOW = 11;
 
 const ThreadRow = memo(function ThreadRow({ item }: { item: ThreadItem }) {
   if (PERF_ON) perfCount.rows += 1;
