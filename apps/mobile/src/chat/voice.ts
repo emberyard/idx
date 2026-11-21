@@ -41,7 +41,7 @@ let sendNow = false;
 const subs = new Set<() => void>();
 export async function loadVoicePrefs(): Promise<void> {
   try { sendNow = (await SecureStore.getItemAsync(SEND_KEY)) === '1'; for (const fn of subs) fn(); } catch { /* stays off */ }
-  try { const e = await SecureStore.getItemAsync(ENGINE_KEY); if (e === 'phone' || e === 'mac') { engine = e; for (const fn of engineSubs) fn(); } } catch { /* unset */ }
+  // IDX-1285: the engine choice is no longer offered; voice goes through the Mac's speech key, so a stored 'phone' choice is ignored.
 }
 export const sendStraightAway = (): boolean => sendNow;
 export function setSendStraightAway(on: boolean): void {
@@ -64,6 +64,19 @@ export const __resetEngine = (): void => { engine = null; };
 export function useVoiceEngine(): VoiceEngine | null {
   const [v, setV] = useState(engine);
   useEffect(() => { const fn = () => setV(engine); engineSubs.add(fn); return () => { engineSubs.delete(fn); }; }, []);
+  return v;
+}
+
+/** Is the Mac able to write notes down (it has a speech key)? Null until it answers; the mic is hidden only on a clear "no key". */
+export function useMacVoice(status: () => Promise<{ ready: boolean; reason?: string | null | undefined }>): boolean | null {
+  const [v, setV] = useState<boolean | null>(null);
+  const ask = useRef(status);
+  ask.current = status;
+  useEffect(() => {
+    let alive = true;
+    ask.current().then((r) => { if (alive) setV(r.ready || r.reason !== 'noEngine'); }, () => undefined);
+    return () => { alive = false; };
+  }, []);
   return v;
 }
 
@@ -104,8 +117,10 @@ export interface VoiceState {
   where: 'phone' | 'mac' | null;
   /** IDX-1113: who wrote the last note down (one muted line under the box, then it fades). */
   wrote: 'phone' | 'mac' | null;
+  /** Why the Mac could not write the note down when this iPhone did instead (plain words), else null. */
+  why: string | null;
 }
-const IDLE: VoiceState = { phase: 'idle', ms: 0, levels: [], holding: false, cancelArmed: false, error: null, canRetry: false, where: null, wrote: null };
+const IDLE: VoiceState = { phase: 'idle', ms: 0, levels: [], holding: false, cancelArmed: false, error: null, canRetry: false, where: null, wrote: null, why: null };
 /** Simulator fixture shots only (src/shots.tsx): the state the next message box starts in. Microphone input cannot be simulated. */
 let preview: VoiceState | null = null;
 export function previewVoice(s: Partial<VoiceState> | null): void { preview = s ? { ...IDLE, ...s } : null; }
@@ -156,8 +171,8 @@ export function useVoiceNote(o: {
   const wroteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (wroteTimer.current) clearTimeout(wroteTimer.current); }, []);
   /** The note's text is ready: it goes into the box, and one muted line says who wrote it down (it fades after a few seconds). */
-  const wrote = (text: string, who: 'phone' | 'mac') => {
-    setSt({ ...IDLE, wrote: who });
+  const wrote = (text: string, who: 'phone' | 'mac', why: string | null = null) => {
+    setSt({ ...IDLE, wrote: who, why });
     if (wroteTimer.current) clearTimeout(wroteTimer.current);
     wroteTimer.current = setTimeout(() => setSt((s) => (s.wrote ? { ...s, wrote: null } : s)), WROTE_MS);
     cb.current.onText(text);
@@ -202,7 +217,8 @@ export function useVoiceNote(o: {
     if (bytes && pref !== 'phone') {
       setSt((s) => ({ ...s, phase: 'working', where: 'mac', holding: false, cancelArmed: false, error: null }));
       let ready = false;
-      try { ready = (await cb.current.macReady()).ready; } catch { ready = false; }
+      let notReady: string | null = null;
+      try { const r = await cb.current.macReady(); ready = r.ready; notReady = r.message ?? null; } catch { ready = false; }
       if (cancelled.current) return;
       if (ready) {
         last.current = { bytes, durationMs };
@@ -213,11 +229,11 @@ export function useVoiceNote(o: {
           wrote(text, 'mac');
         } catch (e) {
           if (cancelled.current) return;
-          if (said) { last.current = null; wrote(said, 'phone'); } else fail(e);
+          if (said) { last.current = null; wrote(said, 'phone', voiceErrorWords(e).text); } else fail(e);
         }
         return;
       }
-      if (said) { wrote(said, 'phone'); return; }
+      if (said) { wrote(said, 'phone', notReady); return; }
     }
     if (said) { wrote(said, 'phone'); return; }
     if (!long) { setSt(IDLE); return; }

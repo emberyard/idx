@@ -18,7 +18,7 @@ import type { SharedCliRow, SharedPreview, SharedScopeView, ChatMeasured, DbBack
 import type { TimingName } from '#config';
 import type { BgAgentsResult, BgPeekResult, CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
-import type { ChatTicket, JiraIssue, JiraStatus, VoiceConfig, VoiceStatus, VoiceTranscribeParams, VoiceTranscribeResult, PrInfo } from '@idx/protocol/schemas';
+import type { ChatTicket, JiraIssue, JiraStatus, VoiceConfig, VoiceStatus, VoiceTestResult, VoiceTranscribeParams, VoiceTranscribeResult, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 // ticket 1166 (wave 5): review and ship from the chat. The shapes are the protocol's own (`schemas/review.ts`); the words are `REVIEW` in `@idx/protocol/config-review`.
 import type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult } from '@idx/protocol/schemas';
@@ -334,6 +334,7 @@ export interface RpcMap {
   'voice.config': { params: Empty; result: VoiceConfig };
   'voice.save': { params: { engine?: VoiceEngine; key?: string; modelPath?: string | null }; result: VoiceConfig };
   'voice.clearKey': { params: Empty; result: VoiceConfig };
+  'voice.test': { params: Empty; result: VoiceTestResult };
   /** ticket 1268: dictation in the message box uses the same Mac service as phone voice notes. */
   'voice.status': { params: Empty; result: VoiceStatus };
   'voice.transcribe': { params: VoiceTranscribeParams; result: VoiceTranscribeResult };

@@ -475,6 +475,7 @@ export function registerCoreHandlers(
   server.handle('voice.config', () => voice().config());
   server.handle('voice.save', (p) => voice().save(p));
   server.handle('voice.clearKey', () => voice().clearKey());
+  server.handle('voice.test', () => voice().test());
   server.handle('pr.status', (p) => s.links?.prStatus(p.sessionId) ?? null);
   // IDX-1166 (wave 5 lane C): commit, push, open a pull request and send failed checks back. Every git and gh command is checked by the allow-list first.
   const gitSvc = (): GitService => { if (!s.git) throw new RpcError(RpcErrorCode.Conflict, 'Git is not available'); return s.git; };

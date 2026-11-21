@@ -14,7 +14,7 @@ import { DrawerButton } from '../Drawer';
 import { BypassConfirmBody } from '../chat/BypassConfirm';
 import { Sheet } from '../chat/Sheet';
 import { VoiceMic, VoiceRow } from '../chat/VoiceNote';
-import { loadSpeech, useVoiceNote } from '../chat/voice';
+import { loadSpeech, useMacVoice, useVoiceNote } from '../chat/voice';
 import { voiceStatusWords } from '@idx/phone-core';
 import { joinVoiceText } from '@idx/protocol/config-voice';
 import { modeChoices } from '../chat/modes';
@@ -48,6 +48,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home
   const pid = projectId;
   // The same voice note as the chat's message box: Apple's speech on this iPhone first, the Mac when the iPhone cannot; the words land in the box.
   const speech = useMemo(() => loadSpeech(), []);
+  const macVoice = useMacVoice(() => conn.call('voice.status', {}));
   const voice = useVoiceNote({
     speech, call: (m, p, opts) => conn.call(m, p, opts),
     macReady: async () => { const r = await conn.call('voice.status', {}); return r.ready ? { ready: true } : { ready: false, message: voiceStatusWords(r.reason) }; },
@@ -152,7 +153,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home
         </View>
         <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm), backgroundColor: c.background }}>
           <Composer key={focused ? 'focused' : 'idle'} value={text} onChangeText={setText} placeholder={A.firstMessagePlaceholder} onSend={() => void start()} sendEnabled={canStart} sendLabel={busy ? A.starting : A.start}
-            working={false} onStop={noop} optionsLabel={GLOSSARY.newChat} onOptions={noop} chips={boxChips} autoFocus={focused} micSlot={<VoiceMic v={voice} />} voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
+            working={false} onStop={noop} optionsLabel={GLOSSARY.newChat} onOptions={noop} chips={boxChips} autoFocus={focused} micSlot={macVoice === false ? undefined : <VoiceMic v={voice} />} voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
             notice={why ? <T style={[TYPE.meta, st.why, { color: c['ink-2'] }]} testID="start-why">{why}</T> : undefined} />
         </View>
       </KeyboardAvoidingView>
