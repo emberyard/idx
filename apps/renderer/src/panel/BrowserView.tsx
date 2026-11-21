@@ -37,7 +37,7 @@ import { BrowserTabPicker, TabIcon } from './BrowserTabPicker';
 import { BrowserSideTabs } from './BrowserSideTabs';
 import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 import { useBrowserLayout } from './browserLayout';
-import { type CloseMany, fileNameOf, tabLabel, tabsToClose } from './browserTabs';
+import { type CloseMany, fileNameOf, folderOf, tabLabel, tabsToClose } from './browserTabs';
 import { size } from '@idx/tokens';
 
 /** ticket 341: the drag payload of a browser tab (its project and id: a drop from another project's strip does nothing). */
@@ -475,14 +475,17 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
         {/* ticket 760: the slot shrinks (min-w-0, width auto so it can). Clip it: the input's intrinsic width
             otherwise paints over the next button once the bar is at the panel minimum (Annotate, ships On). */}
         <div className="relative flex min-w-0 flex-1 basis-16 overflow-hidden">
-          <Input ref={addressRef} aria-label={bar.address} className={cn('w-auto min-w-0 flex-1', fileShown && 'pl-8 text-transparent')} value={addressFocused ? address : (fileNameOf(shownUrl) ?? readable(address))} title={fileNameOf(shownUrl) ?? address} onChange={(e) => setAddress(e.target.value)} placeholder={bar.addressPlaceholder}
+          <Input ref={addressRef} aria-label={bar.address} className={cn('w-auto min-w-0 flex-1', fileShown && 'pl-8 text-transparent')} value={addressFocused ? address : readable(address)} title={address} onChange={(e) => setAddress(e.target.value)} placeholder={bar.addressPlaceholder}
             onFocus={() => setAddressFocused(true)} onBlur={() => setAddressFocused(false)}
             onContextMenu={(e) => { if (page) { e.preventDefault(); setAddressMenu(true); } }} />
           {fileShown ? (
             // ticket 657: the file's name always shows; the folder (relative to the project) gives way first. Click = edit the full address.
             <div aria-hidden data-address-display className="pointer-events-none absolute inset-0 flex min-w-0 items-center gap-1.5 pl-2 pr-2 text-sm">
               <span data-address-tag="file" title={TABS.fileHelp} className="flex shrink-0"><FileText className="size-icon-sm text-muted-foreground" /><span className="sr-only">{BROWSER_LOAD.labels.file}</span></span>
-              <span className="min-w-0 truncate font-medium text-foreground">{fileNameOf(shownUrl)}</span>
+              <span className="flex min-w-0">
+                <span className="min-w-0 truncate text-muted-foreground [direction:rtl]"><bdi>{folderOf(shownUrl, projectPath) ?? ''}</bdi></span>
+                <span className="shrink-0 font-medium text-foreground">{fileNameOf(shownUrl)}</span>
+              </span>
             </div>
           ) : null}
         </div>
