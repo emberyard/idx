@@ -263,7 +263,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const session = makeSession({
     id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : 'Composer',
     kind: agy || carried ? 'gemini' : 'claude',
-    ...(carried ? { profileId: 'gemini', model: 'gemini-argon', title: 'Fix the flaky upload test (continued)' } : {}),
+    ...(carried ? { profileId: 'gemini', model: 'gemini-argon', title: 'Fix the flaky upload test (continued)' } : sw ? { profileId: 'work', model: 'sonnet', chatOptions: { effort: 'high' as never }, title: 'Fix the flaky upload test' } : {}),
     permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
     status: running ? 'working' : 'idle',
     createdAt: now - CAPTURE_FIXTURE.hourMs,
@@ -407,9 +407,8 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
-      : { model: sw ? 'sonnet' : 'claude-opus', mode: 'ask', profileId: 'personal' },
+      : { model: sw ? 'sonnet' : 'claude-opus', mode: 'ask', profileId: sw ? 'work' : 'personal' },
   });
-  if (sw && !fresh && !carried) store.setState((st) => ({ sessions: { ...st.sessions, s1: { ...st.sessions.s1!, model: 'sonnet', chatOptions: { effort: 'high' as never } } } }));
   return { host, store };
 }
 

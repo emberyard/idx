@@ -120,7 +120,8 @@ export function searchRows(all: readonly PickRow[], query: string): PickRow[] {
   const words = q.split(/\s+/);
   const scored: Array<{ r: PickRow; rank: number; i: number }> = [];
   all.forEach((r, i) => {
-    const hay = norm(`${r.label} ${r.value} ${r.cliName} ${r.accountLabel} ${r.description ?? ''}`);
+    // An agent's Default row is found by its own name or the agent's, never by words in its explanation ("picks Pro or Flash").
+    const hay = norm(r.auto ? `${r.label} ${r.cliName} ${r.accountLabel}` : `${r.label} ${r.value} ${r.cliName} ${r.accountLabel} ${r.description ?? ''}`);
     if (!words.every((w) => hay.includes(w))) return;
     const name = norm(r.label);
     const rank = name.startsWith(q) || norm(r.value).startsWith(q) ? 0 : name.split(/[\s\-/.]+/).some((w) => w.startsWith(words[0]!)) ? 1 : 2;

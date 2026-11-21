@@ -26,7 +26,7 @@ const effort = { supportsEffort: true, effortLevels: ['low', 'medium', 'high', '
 export function switchModels(id: string): ModelInfo[] {
   if (id === 'personal' || id === 'work') {
     return [
-      m('default', 'Default', { isDefault: true, description: 'The agent picks', ...effort }),
+      m('default', 'Default', { isDefault: true, resolvedModel: 'sonnet', ...effort } as Partial<ModelInfo>),
       m('opus', 'Opus 5.5', { description: 'Most capable', ...effort }),
       m('sonnet', 'Sonnet 5.5', { description: 'Everyday work', ...effort }),
       m('fable', 'Fable 5.2', { description: 'Long tasks', ...effort }),

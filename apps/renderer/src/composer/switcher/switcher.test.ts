@@ -55,7 +55,7 @@ describe('rows, search, favourites, shortcuts', () => {
   });
 
   it('search looks across every agent; a name that starts with the words ranks first; every word must match', () => {
-    expect(searchRows(all, 'flash').filter((r) => !r.auto).map((r) => r.value)).toEqual(['gemini-2.5-flash']);
+    expect(searchRows(all, 'flash').map((r) => r.value)).toEqual(['gemini-2.5-flash']);
     expect(searchRows(all, 'gemini pro').filter((r) => !r.auto).map((r) => r.value)).toEqual(['gemini-2.5-pro']);
     expect(searchRows(all, 'claude').every((r) => r.agent === 'claude')).toBe(true);
     expect(searchRows(all, 'nothing-like-this')).toEqual([]);

@@ -371,7 +371,7 @@ function TrayBody({ scope, typed, takeText, focusComposer }: { scope: string; ty
               const p = plan(a);
               const blocked = p.kind === 'blocked' ? p.reason : null;
               return (
-                <Tooltip key={a.id} label={[g.accounts.length > 1 ? `${g.name} · ${a.label}` : g.name, a.limit.text, blocked].filter(Boolean).join('. ')}>
+                <Tooltip key={a.id} className="w-full" label={[g.accounts.length > 1 ? `${g.name} · ${a.label}` : g.name, a.limit.text, blocked].filter(Boolean).join('. ')}>
                   <Row variant="selectable" size="lg" title={g.accounts.length > 1 ? a.label : g.name}
                     description={g.ready ? a.limit.text : C.notReady}
                     leading={g.accounts.length > 1 ? <span aria-hidden className={cn('size-2 rounded-full', toneClass[a.limit.tone])} /> : <BrandIcon id={g.agent} size="icon" />}
