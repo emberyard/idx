@@ -2,7 +2,7 @@
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { memo, useEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
-import { formatAge } from '../lib/format';
+import { formatAge, plainWhen } from '../lib/format';
 import { useActions, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
 import { Button, Row, StatusGlyph } from '../ui';
@@ -43,7 +43,7 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: DoneMo
           <span className="flex items-center gap-2">
             <CliMark session={session} surface="panel" />
             {row.unread ? <span data-testid="row-unread" role="img" aria-label={C.unread} title={C.unread} className="size-1.5 shrink-0 rounded-full bg-ok" /> : null}
-            <time className="type-caption tabular-nums text-muted-foreground" dateTime={new Date(result.finishedAt).toISOString()} title={new Date(result.finishedAt).toLocaleString()}>{formatAge(Math.max(0, now - result.finishedAt))}</time>
+            <time className="type-caption tabular-nums text-muted-foreground" dateTime={new Date(result.finishedAt).toISOString()} title={plainWhen(result.finishedAt, now)}>{formatAge(Math.max(0, now - result.finishedAt))}</time>
           </span>
         }>
       <div className="flex min-w-0 items-center gap-2 pr-2 pb-1 pl-8 type-meta text-muted-foreground">

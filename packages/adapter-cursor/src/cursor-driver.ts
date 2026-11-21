@@ -10,6 +10,7 @@ import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
+import { acpMcpServers } from '@idx/protocol/driver'
 import {
   AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn,
   type AcpContentBlock, type AcpInitializeResult, type AcpPermissionOutcome, type AcpPromptResult, type AcpRequestPermission,
@@ -340,7 +341,7 @@ export class CursorAcpDriver implements SessionDriver {
     this.#version = init.agentInfo?.version ?? ''
     // IDX never sends `authenticate`: with no stored login it would open a browser sign-in. A signed-in CLI (stored login,
     // CURSOR_API_KEY or CURSOR_AUTH_TOKEN) is already authenticated at start-up; otherwise session/new says so (not_signed_in).
-    const setup = await conn.request<{ sessionId?: string } & Parameters<typeof classifySetup>[0]>('session/new', { cwd: opts.cwd, mcpServers: [] }, ms)
+    const setup = await conn.request<{ sessionId?: string } & Parameters<typeof classifySetup>[0]>('session/new', { cwd: opts.cwd, mcpServers: acpMcpServers(opts.idxServer) }, ms)
     if (typeof setup.sessionId !== 'string') throw new Error(`${basename(file)} acp returned no session id`)
     this.#acpSessionId = setup.sessionId
     // The chat id that `--resume` takes is the store id: the first session's id, then the id passed to --resume.

@@ -85,3 +85,13 @@ it('IDX-1207: a started Claude chat\'s ⋯ menu offers Show terminal with its ow
 });
 
 const claude = makeProfile();
+
+// ticket 1274 (real-app sweep D37): the pane buttons open beside a chat; the empty New chat page has none behind it, so it shows none.
+it('the empty New chat page has no pane buttons; a chat in front has them', () => {
+  mockMatchMedia(() => true);
+  const { unmount } = renderWithIdx(<TopBar strip={null} />, { state: { ...base, view: 'chat' as const, activeSessionByProject: { p1: null }, sessions: {}, messages: {} } });
+  expect(screen.queryByTestId('panel-toggles')).toBeNull();
+  unmount();
+  renderWithIdx(<TopBar strip={null} />, { state: { ...base, view: 'chat' as const } });
+  expect(screen.getByTestId('panel-toggles')).toBeInTheDocument();
+});

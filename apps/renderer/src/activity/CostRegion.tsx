@@ -1,4 +1,4 @@
-import { USAGE_ACTIVITY } from '#config';
+import { CHART_AXIS, USAGE_ACTIVITY } from '#config';
 import type { ActivityGroupBy, ActivityQuery, ActivityResult, ActivityRow } from '@idx/protocol/observability';
 import { useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -29,10 +29,18 @@ function CliMark({ cli }: { cli: string }) {
   return id ? <BrandIcon id={id} size="icon-sm" /> : <span aria-hidden className="size-icon-sm shrink-0" />;
 }
 
+/** The round figure at or above `v` that a scale ends on (1, 2, 2.5 or 5 × a power of ten). */
+export function niceCeil(v: number): number {
+  if (!(v > 0)) return 0;
+  const m = CHART_AXIS.base ** Math.floor(Math.log10(v));
+  const step = CHART_AXIS.niceSteps.find((s) => s * m >= v) ?? CHART_AXIS.niceSteps[CHART_AXIS.niceSteps.length - 1]!;
+  return step * m;
+}
+
 /** One bar per day, stacked by CLI in ink tiers. Hover or focus shows that day's cost and turns per CLI. A day with turns but no reported cost is a dash. */
 function Daily({ bars }: { bars: DayBar[] }) {
   const clis = cliOrder(bars);
-  const max = Math.max(0, ...bars.map((b) => b.cost ?? 0));
+  const max = niceCeil(Math.max(0, ...bars.map((b) => b.cost ?? 0)));
   // ticket 1183: when no turn in the range reported a cost, the bars show turns (the host's own count) and the title says so; a chart of dashes told nothing.
   const byTurns = max === 0 && bars.some((b) => b.turns > 0);
   const maxTurns = Math.max(1, ...bars.map((b) => b.turns));

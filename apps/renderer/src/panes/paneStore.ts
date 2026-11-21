@@ -1,4 +1,4 @@
-import { PANES } from '#config';
+import { GROUPS, PANES } from '#config';
 import { create } from 'zustand';
 import { EMPTY_LAYOUT, type PaneLayout, parseLayout } from './paneLayout';
 
@@ -17,6 +17,16 @@ function read(): Record<string, PaneLayout> {
   }
 }
 
+function readHidden(): Record<string, true> {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(GROUPS.hiddenKey) ?? '{}');
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+    return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([, v]) => v === true)) as Record<string, true>;
+  } catch {
+    return {};
+  }
+}
+
 interface PaneStore {
   byChat: Record<string, PaneLayout>;
   /** The pane the person last pressed in (a new pane with no room joins its stack). */
@@ -24,6 +34,12 @@ interface PaneStore {
   get(key: string | null): PaneLayout;
   set(key: string, layout: PaneLayout): void;
   setFocused(kind: string | null): void;
+  /** ticket 1273: chats whose panes the person put away (⌘J, the last button), so they stay away while another chat is focused. */
+  hidden: Record<string, true>;
+  setHidden(key: string, on: boolean): void;
+  /** ticket 1273: the chat area is a row of two or more chat groups; each group draws its own panes and the window panel steps aside. */
+  groupsOn: boolean;
+  setGroupsOn(on: boolean): void;
 }
 
 export const usePaneStore = create<PaneStore>((set, get) => ({
@@ -39,7 +55,21 @@ export const usePaneStore = create<PaneStore>((set, get) => ({
     try { localStorage.setItem(PANES.storageKey, JSON.stringify(byChat)); } catch { /* not remembered */ }
   },
   setFocused: (focused) => set({ focused }),
+  hidden: readHidden(),
+  setHidden: (key, on) => {
+    const h = get().hidden;
+    if (!!h[key] === on) return;
+    const next = { ...h };
+    if (on) next[key] = true; else delete next[key];
+    set({ hidden: next });
+    try { localStorage.setItem(GROUPS.hiddenKey, JSON.stringify(next)); } catch { /* not remembered */ }
+  },
+  groupsOn: false,
+  setGroupsOn: (groupsOn) => { if (get().groupsOn !== groupsOn) set({ groupsOn }); },
 }));
+
+/** ticket 1273: the pane key of one chat group: its chat, or its project for a draft. */
+export const groupKey = (chat: string | null, projectId: string | null): string | null => (chat ? `chat:${chat}` : projectId ? `project:${projectId}` : null);
 
 /** The width an undragged workspace wants: each column it can show at `maxWidth` at its ideal (Details narrower), or null with no panes. */
 export function idealWorkspaceWidth(layout: PaneLayout, maxWidth: number, colMin: number, colIdeal: number, infoIdeal: number, maxCols: number): number | null {

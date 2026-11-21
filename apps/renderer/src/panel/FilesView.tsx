@@ -1,4 +1,6 @@
-import { ACTION_COPY, FILES_PANEL, FOLDS, LAYOUT } from '#config';
+import { ACTION_COPY, FILES_PANEL, FOLDS, LAYOUT, PANES } from '#config';
+import { useChatScope } from '../store/chatScope';
+import { withTimeout } from '../lib/withTimeout';
 import { ChevronRight, File, FileText, FolderTree, Search } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import { poppedElsewhere } from '../store/selectors';
@@ -30,7 +32,10 @@ export function FilesView({ projectId }: { projectId: string }) {
   const client = useClient();
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
   // The Files tab is where a click opens a file now. The chat's writes still belong on that file (the Changes tab).
-  const sessionId = useIdx((s) => s.activeSessionByProject[projectId] ?? null);
+  // ticket 1273: inside a chat group, that group's chat (its changed files are marked); else the chat in front.
+  const scope = useChatScope();
+  const frontChat = useIdx((s) => s.activeSessionByProject[projectId] ?? null);
+  const sessionId = scope && scope.columns > 1 ? scope.sessionId : frontChat;
   const timeline = useChatTimeline(sessionId);
   // ticket 1247 r2: the files this chat changed, marked in the tree (from the chat's own "files changed" cards; nothing is asked of the host).
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
@@ -48,7 +53,7 @@ export function FilesView({ projectId }: { projectId: string }) {
   const selectedRef = useRef<string | null>(null);
   selectedRef.current = selected;
   const [scanGen, setScanGen] = useState(0);
-  const tree = useAsync(() => (root ? client.call('files.tree', { root }) : Promise.resolve([])), [root, version]);
+  const tree = useAsync(() => (root ? withTimeout(client.call('files.tree', { root }), PANES.loadTimeoutMs, PANES.copy.tooSlow) : Promise.resolve([])), [root, version]);
   const listed = useRef<FileList | null>(null);
   listed.current = overlay ?? tree.data;
   const listing = useRef(false);

@@ -162,3 +162,44 @@ describe('IDX-532 Grok / Cursor model lists: preload, cache, refresh', () => {
     expect(calls).toBe(1);
   });
 });
+
+/** IDX-1270: an agent's list is only ever its own; Antigravity shows what its chat view last reported on that account. */
+describe('IDX-1270 DeepSeek Harness and Antigravity lists', () => {
+  let t: TestEnv;
+  afterEach(() => { t?.cleanup(); });
+  const setup = (o: Partial<Deps> = {}) => {
+    t = makeTestEnv();
+    const profiles = new ProfileService(t.deps, unlockedSecrets(t.deps));
+    const meta = new AccountMetaStore(t.root);
+    const accounts = new AccountService({
+      profiles, now: () => 10_000, meta, claudePath: async () => '/fake/claude', geminiPath: async () => '/fake/gemini',
+      env: { PATH: '/bin' }, readText: async () => { throw new Error('absent'); }, ...o,
+    });
+    return { accounts, meta, profiles };
+  };
+
+  it('DeepSeek Harness never runs the Claude probe and ignores a Claude list left on its account', async () => {
+    let claudeCalls = 0;
+    const { accounts, meta } = setup({ probe: async () => { claudeCalls++; return { models: [{ value: 'opus', displayName: 'Opus', description: '', supportsAutoMode: false }] }; } });
+    const DSH = ACCOUNTS.defaultIds.dsh;
+    meta.patch(DSH, { models: { list: [row('opus'), row('sonnet')], source: 'cli', at: 10_000, v: ACCOUNTS.usage.modelsSchema } });
+    const r = await accounts.models(DSH);
+    expect(r.models).toEqual([]);
+    expect(r.source).toBe('none');
+    expect(r.detail).toMatch(/DeepSeek Harness/);
+    expect(claudeCalls).toBe(0);
+    accounts.recordModels(DSH, [row('deepseek-v4-pro')], 'acp');
+    expect((await accounts.models(DSH)).models.map((m) => m.value)).toEqual(['deepseek-v4-pro']);
+  });
+
+  it('Antigravity: nothing is started; the list its last chat-view chat reported on this account is shown', async () => {
+    const { accounts } = setup();
+    const AGY = ACCOUNTS.antigravityDefaultId;
+    const before = await accounts.models(AGY);
+    expect(before).toMatchObject({ models: [], source: 'none' });
+    accounts.recordModels(AGY, [row('gemini-3.8-flash-high'), row('claude-sonnet-4-6')], 'acp', ['default', 'plan']);
+    const after = await accounts.models(AGY);
+    expect(after.models.map((m) => m.value)).toEqual(['gemini-3.8-flash-high', 'claude-sonnet-4-6']);
+    expect(after).toMatchObject({ source: 'acp', modes: ['default', 'plan'] });
+  });
+});

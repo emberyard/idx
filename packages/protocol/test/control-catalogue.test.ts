@@ -81,3 +81,9 @@ describe('IDX-932 control catalogue (contract)', () => {
     await expect(JSON.stringify(published, null, 2)).toMatchFileSnapshot('./__snapshots__/control-tools.json');
   });
 });
+
+describe('IDX-1271 phase 2: tool schemas every agent can take', () => {
+  it('no tool input schema refers to itself ($ref/$defs): Gemini refuses a chat whose tool schema has a ref loop', () => {
+    for (const t of CONTROL_TOOLS) expect(JSON.stringify(z.toJSONSchema(t.input, { io: 'input', unrepresentable: 'any' })), t.name).not.toMatch(/\$ref|\$defs/);
+  });
+});
