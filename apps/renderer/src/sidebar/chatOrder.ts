@@ -4,6 +4,7 @@ import type { IdxState } from '../store/store';
 import { chatSections, focusedProjectId, projectChats, selectActiveSessionId } from '../store/selectors';
 import { pinnedChatIds } from './pinned';
 import { settledNow } from './settled';
+import { sectionIndex } from './sections';
 import { applyManualOrder } from './manualOrder';
 import { usePrefs } from '../theme/prefs';
 import { sortByTurn, turnRanks } from './turnSort';
@@ -23,7 +24,8 @@ export function visibleChatIds(st: IdxState, projectId: string, now: number): st
   const waiting = new Set(waitingChats(st).map((w) => w.sessionId));
   // ticket 1264: pinned chats are in the Pinned group, walked before the project's rows.
   const settled = settledNow(st); // ticket 1264: settled chats are in their own folded group
-  const chats = projectChats(st, projectId).filter((c) => !waiting.has(c.id) && !c.pinned && !settled.has(c.id));
+  const sectioned = sectionIndex(usePrefs.getState().chatSections);
+  const chats = projectChats(st, projectId).filter((c) => !waiting.has(c.id) && !c.pinned && !settled.has(c.id) && !sectioned.has(c.id));
   const current = st.activeProjectId === projectId ? selectActiveSessionId(st) : null;
   const { cap } = chatListLimits();
   void now;

@@ -6,6 +6,7 @@ import { TerminalDraftStart } from '../app/TerminalDraftStart';
 import type { ModelInfo } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { openModelTray, pickAgent, trayRow } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { isMetered } from '../store/profiles';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
@@ -44,9 +45,9 @@ describe('ticket 472: agent chip first, named by the agent', () => {
     renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
     await waitFor(() => expect(document.querySelector('[data-picker=mode]')).not.toBeNull());
     const visible = Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).filter((e) => !e.closest('[data-composer-palette]')).map((e) => e.dataset.picker);
-    await waitFor(() => expect(document.querySelector('[data-pickers] [data-picker=effort]')).not.toBeNull());
+    // ticket 1266: effort is part of the one model choice (named on the model chip, set in its tray), not a chip of its own.
     const shown = Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).filter((e) => !e.closest('[data-composer-palette]')).map((e) => e.dataset.picker);
-    expect(shown).toEqual(['profile', 'model', 'effort', 'mode', 'settings']);
+    expect(shown).toEqual(['profile', 'model', 'mode', 'settings']);
     expect(visible.slice(0, 2)).toEqual(['profile', 'model']);
     expect(document.querySelector('[data-composer-palette] [data-picker=profile]')).toBeNull();
     expect(document.querySelector('[data-composer-palette] [data-picker=effort]')).toBeNull();
@@ -86,8 +87,7 @@ describe('ticket 472: agent chip first, named by the agent', () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
     const box = await screen.findByRole('textbox', { name: 'Message' });
     await user.type(box, 'keep this');
-    await user.click(screen.getByRole('button', { name: /^Agent: / }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Grok/ }));
+    await pickAgent(user, /^Grok/);
     expect(store.getState().draft.profileId).toBe('grok');
     expect(box).toHaveValue('keep this');
   });
@@ -150,8 +150,8 @@ describe('ticket 472 / ticket 476: the Start card only offers agents that can st
 
 describe('ticket 472: a Cursor model that bills per token asks once per project', () => {
   const pickBilled = async (user: ReturnType<typeof renderWithIdx>['user'], name = 'gpt-5.3-codex-high') => {
-    await user.click(await screen.findByRole('button', { name: /^Model: / }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: new RegExp(`^${name}`) }));
+    const tray = await openModelTray(user);
+    await user.click(trayRow(tray, name));
   };
   it('first time asks (what it costs per token class; included stays free), Cancel changes nothing, yes applies and is remembered for the project', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(CURSOR), state: draftState('cur') as never });
@@ -182,8 +182,7 @@ describe('ticket 472: a Cursor model that bills per token asks once per project'
     await pickBilled(user, 'composer-2.5');
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(store.getState().draft.model).toBe('composer-2.5'));
-    await user.click(screen.getByRole('button', { name: /^Model: / }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: new RegExp(`^${MODELS.autoLabel}`) }));
+    await user.click(trayRow(await openModelTray(user), new RegExp(`^${MODELS.autoLabel}`)));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('a billed model that comes back from memory in a project that never said yes is not used silently: back to Auto', async () => {
