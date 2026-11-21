@@ -179,15 +179,15 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
       const description = said.unsourced
         ? [idBit, said.description].filter(Boolean).join(MODELS.gemini.separator)
         : [said.description, idBit].filter(Boolean).join(MODELS.gemini.separator);
-      return { value: m.value, label: displayNameOf(m), ...fam(m), billing, description, ...(said.unsourced ? { unsourced: true } : {}) };
+      return { value: m.value, label: effortParenToDot(m.displayName), ...fam(m), billing, description, ...(said.unsourced ? { unsourced: true } : {}) };
     }
     const said = cliDescription(provider, m.description);
     if (provider === 'opencode') {
       const idBit = `\`${m.value}\``;
       const description = said.unsourced ? idBit : [said.description, idBit].filter(Boolean).join(MODELS.gemini.separator);
-      return { value: m.value, label: displayNameOf(m), ...fam(m), description, ...(said.unsourced ? { unsourced: true } : {}) };
+      return { value: m.value, label: effortParenToDot(m.displayName), ...fam(m), description, ...(said.unsourced ? { unsourced: true } : {}) };
     }
-    return { value: m.value, label: displayNameOf(m), ...fam(m), description: said.description, ...(said.unsourced ? { unsourced: true } : {}) };
+    return { value: m.value, label: effortParenToDot(m.displayName), ...fam(m), description: said.description, ...(said.unsourced ? { unsourced: true } : {}) };
   });
   // ticket 97: ids the user typed for this account that the CLI does not list (yet), after the listed ones.
   const listed = new Set(models.map((m) => m.value));

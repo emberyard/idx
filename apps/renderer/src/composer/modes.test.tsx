@@ -1,4 +1,5 @@
-import { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, CURSOR_CLI, DANGER_DIALOGS, GEMINI_UNAVAILABLE_MODES, GROK_CLI, MODE_JUDGE, MODE_MENU, MODE_RISK, PERMISSION_MODES, TRUST } from '#config';
+import { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, CURSOR_CLI, GEMINI_UNAVAILABLE_MODES, GROK_CLI, MODE_JUDGE, MODE_MENU, MODE_RISK, PERMISSION_MODES, TRUST } from '#config';
+import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createActions } from '../store/actions';
@@ -51,21 +52,22 @@ describe('permission mode picker (IDX-12)', () => {
     expect(usePrefs.getState().modeByProject).toEqual({ p1: 'accept-edits' });
   });
 
-  it('Run without asking asks once per project: cancel does nothing, confirm switches; the next time it switches straight away', async () => {
+  it('Run without asking confirms once on this install, inside the menu; after that it switches straight away', async () => {
     const { user, client, store } = renderWithIdx(<ModePicker />, { state: state() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Run without asking/ }));
-    const dialog = screen.getByRole('dialog', { name: DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject) });
-    expect(dialog).toHaveTextContent(DANGER_DIALOGS.bypass.body);
-    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('menuitem', { name: CHAT_SURFACE.bypass.confirm })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: CHAT_SURFACE.bypass.cancel }));
     expect(client.calls.some((c) => c.method === 'session.setMode')).toBe(false);
+    expect(usePrefs.getState().runWithoutAskingSeen).toBe(false);
     expect(usePrefs.getState().bypassConfirmed).toEqual({});
 
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Run without asking/ }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: DANGER_DIALOGS.bypass.confirm }));
-    expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'bypass' } });
+    await user.click(screen.getByRole('menuitem', { name: CHAT_SURFACE.bypass.turnOn }));
+    expect(client.calls.filter((c) => c.method === 'session.setMode').at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'bypass' } });
+    expect(usePrefs.getState().runWithoutAskingSeen).toBe(true);
     expect(usePrefs.getState().bypassConfirmed).toEqual({ p1: true });
 
     // The host echoes the new mode; the chip stays the same ink as every other mode (the bypass colour rule).

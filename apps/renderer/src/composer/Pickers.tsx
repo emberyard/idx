@@ -302,7 +302,7 @@ export function ModePicker() {
   // The first time this install turns the mode on, the confirm stays inside this menu. After that it applies at once.
   const choose = (next: PermissionMode) => {
     if (next !== 'bypass') setArm(false);
-    if (next === 'bypass' && next !== mode && !usePrefs.getState().runWithoutAskingSeen) { setArm(true); return; }
+    if (next === 'bypass' && next !== mode && !usePrefs.getState().runWithoutAskingSeen && !usePrefs.getState().alwaysBypass) { setArm(true); return; }
     void actions.setMode(next);
   };
   const turnOn = () => {
@@ -314,7 +314,7 @@ export function ModePicker() {
   const modeRow = (m: (typeof PERMISSION_MODES)[number]): MenuEntry => ({
     kind: 'item', id: m.id, label: m.label, icon: modeIcon(m.icon),
     tooltip: m.id === fromSettings ? `${describe(m.id)} · ${FROM_CLAUDE_SETTINGS}` : describe(m.id),
-    ...(m.id === 'bypass' && !seen && m.id !== mode ? { keepOpen: true } : {}),
+    ...(m.id === 'bypass' && !seen && !alwaysBypass && m.id !== mode ? { keepOpen: true } : {}),
     ...(m.id === 'bypass' ? { description: describe(m.id) } : {}),
     ...(m.id === 'bypass' && held.length === 0 ? { extra: <TextLink data-testid="bypass-choose-hold" onClick={(e) => { e.stopPropagation(); actions.openSettings('permissions', { reveal: { key: 'approvalBypassHeld' } }); }}>{BYPASS_ASKS_CHOOSE}</TextLink> } : {}),
     ...(MODE_RISK.caution.includes(m.id) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
