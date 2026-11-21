@@ -95,7 +95,7 @@ function build(scene: Scene) {
     sessions: Object.fromEntries(sessions.map((s) => [s.id, s])), activeSessionByProject: { p1: scene === 'home' ? null : 's1' },
     nav: { ...DEFAULT_NAV, expanded: ['p1'] },
     messages: { s1: s1Messages }, messagesLoad: { s1: { status: 'ready', error: null } },
-    permissions, attention, projectCards: { p1: { git: true, branch: 'main' } } as never, sidebarOpen: true, view: 'chat', rightPanel: { open: false, tab: 'info' },
+    permissions, attention, projectCards: { p1: { projectId: 'p1', description: null, descriptionSource: null, stack: [], monorepo: false, git: true, remote: null, branch: 'main', dirty: 0, unpushed: 0, chats: 5, lastActivityAt: now, lastActivitySource: 'chat', state: 'active', unsaved: false, unsavedReasons: [], suggestArchive: false, folderMissing: false, sampled: false, computedAt: now } } as never, sidebarOpen: true, view: 'chat', rightPanel: { open: false, tab: 'info' },
     draft: { model: null, mode: 'ask', profileId: 'personal', chatOptions: { effort: 'medium' } } as never,
   });
   return { host, store };
