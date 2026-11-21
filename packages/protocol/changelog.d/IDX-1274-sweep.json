@@ -1,10 +1,14 @@
 {
-  "headline": "Panes keep the chat in view, and Details stops contradicting itself",
+  "headline": "Panes keep the chat readable, and Details stops contradicting itself",
   "fixed": [
-    "An empty Opened pane no longer takes a column beside other panes and squeezes the chat; it comes back in its place when you open something in it.",
+    "A header pane button now brings its pane forward as a tab instead of adding a column, so clicking through the panes no longer squeezes the chat; drag a pane's header to place it side by side.",
+    "The chat keeps at least 560 px beside the panes; the panes fold into tabs when there is less room.",
+    "An empty Opened pane no longer takes a column beside other panes, also when it comes back from a saved layout; it returns in its place when you open something in it.",
     "On a window too narrow for the chat and a pane side by side, a pane left open from a wider window no longer covers the chat; it comes back when the window is wide again.",
-    "Details lists the tool servers a chat used even when the chat is not running, instead of saying to start it.",
-    "Details uses plain words for what the chat read and wrote, and the account link says Every account.",
+    "The empty New chat page no longer shows the pane buttons.",
+    "Files and Changes stop showing loading bars after 20 seconds without an answer and offer Try again.",
+    "Long lines in Changes wrap at the measured character width, so text is no longer cut at the pane edge.",
+    "Details lists the tool servers a chat used even when the chat is not running, uses plain words for what the chat read and wrote, and the account link says Every account.",
     "Only the pane in front looks pressed in the header; other open panes are marked by a coloured icon.",
     "Close marks on pane tabs line up with the tab names."
   ]

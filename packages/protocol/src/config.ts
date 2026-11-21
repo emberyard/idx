@@ -2396,6 +2396,8 @@ export const PANES = {
   keyStep: 0.04,
   /** The dragged pane's name follows the pointer this far below and right of it (CSS px). */
   ghostOffsetPx: 12,
+  /** IDX-1274 (real-app sweep D40): a pane still loading after this long stops showing bars and says so, with Try again. */
+  loadTimeoutMs: 20_000,
   copy: {
     workspace: 'Panel',
     menu: (pane: string): string => `${pane} menu`,
@@ -2407,6 +2409,7 @@ export const PANES = {
     resizeColumns: 'Resize panes side by side',
     resizeRows: 'Resize panes above and below',
     morePanes: 'More panes',
+    tooSlow: 'This took too long to answer. The folder may be very large, or the project is busy.',
   },
 } as const;
 
@@ -2879,8 +2882,11 @@ export const LAYOUT = {
      */
     splitMinWindow: 1200,
   },
-  /** IDX-1259: the chat area beside a docked panel keeps at least this much (a 760 column less a little); the panel stops growing there. */
-  mainMin: 520,
+  /**
+   * IDX-1259: the chat area beside a docked panel keeps at least this much; the panel stops growing there and its panes fold into tabs.
+   * IDX-1274 (real-app sweep D33): 560, the least a reply reads at without its lines and banners wrapping into ribbons.
+   */
+  mainMin: 560,
   /**
    * ticket 211: a wide window (width in CSS px, after Display size zoom) does not stretch the reading column: a line
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the

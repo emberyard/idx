@@ -14,15 +14,21 @@ import { AppShell } from '../shell/AppShell';
 beforeEach(() => { usePaneStore.setState({ byChat: {} }); });
 const inProject = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } };
 
-// ticket 1265: panes, not one tab row. Asking for a pane adds it to the workspace; its header X takes it out; the last one closes the panel.
-it('opens panes side by side, switches tabs in a stack, closes panes', async () => {
-  const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>diff view</p>, terminal: <p>terminal view</p>, details: <p>details view</p> };
+// ticket 1265: panes, not one tab row. ticket 1274 (real-app sweep D33): asking for a pane (header button, key, a click in the chat) brings it
+// forward as a tab of the pane in front; it never adds a column (four clicks left the chat 270 px wide). Side by side is a drag.
+it('asking for panes adds tabs to the pane in front, never a column; closing takes them out; the last one closes the panel', async () => {
+  const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>diff view</p>, terminal: <p>terminal view</p>, details: <p>details view</p>, info: <p>info view</p> };
   const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
   expect(screen.getByRole('tabpanel')).toHaveTextContent('files view');
+  for (const t of ['diff', 'browser', 'terminal', 'info'] as const) act(() => store.setState({ rightPanel: { open: true, tab: t } }));
+  const saved = usePaneStore.getState().get('project:p1');
+  expect(saved.columns).toHaveLength(1);
+  expect(saved.columns[0]!.stacks).toHaveLength(1);
+  expect(saved.columns[0]!.stacks[0]!.tabs).toEqual(['files', 'diff', 'browser', 'terminal', 'info']);
+  expect(screen.getAllByRole('tabpanel').map((p) => p.textContent)).toEqual(['info view']);
   act(() => store.setState({ rightPanel: { open: true, tab: 'diff' } }));
-  expect(screen.getAllByRole('tabpanel').map((p) => p.textContent)).toEqual(['files view', 'diff view']);
-  await user.click(screen.getByRole('button', { name: 'Close Files' }));
   expect(screen.getAllByRole('tabpanel').map((p) => p.textContent)).toEqual(['diff view']);
+  for (const n of ['Files', 'Browser', 'Terminal', 'Details']) await user.click(screen.getByRole('button', { name: `Close ${n}` }));
   expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'diff' });
   await user.click(screen.getByRole('button', { name: 'Close Changes' }));
   expect(store.getState().rightPanel.open).toBe(false);

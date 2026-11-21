@@ -78,6 +78,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const tilesOn = view === 'tiles';
   const projectCount = useIdx((s) => s.windowProjectIds.length);
   const chatView = useIdx((s) => s.activeProjectId !== null && s.view === 'chat');
+  const hasChat = useIdx((s) => !!(s.activeProjectId && s.activeSessionByProject[s.activeProjectId]));
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the labelled New chat button drops its label first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);
@@ -144,7 +145,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* ticket 1259 (header): the right zone is the four panel buttons (the one in front selected), then ⋯. They open beside a chat,
           so a page (Inbox, Projects, Activity, Settings) has none. The generic panel toggle left the bar: each button toggles its own tab,
           and ⌘J and View ▸ Toggle Right Panel still toggle the panel. */}
-      {chatView ? <PanelToggles /> : null}
+      {/* ticket 1274 (real-app sweep D37): no pane buttons on the empty New chat page; they open beside a chat, and there is none yet. */}
+      {chatView && hasChat ? <PanelToggles /> : null}
       {/* The chat's ⋯ menu draws here (SessionHeader portals into this slot), so ⋯ is always the last control. */}
       <span ref={useHeaderSlot.getState().setMoreEl} data-testid="topbar-more-slot" className="flex shrink-0 items-center empty:hidden" />
       {claimed ? null : (

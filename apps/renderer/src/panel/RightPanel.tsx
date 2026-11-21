@@ -25,6 +25,8 @@ import { useSubagentBoard } from '../subagents/boardStore';
  * pane comes to the front of its stack (or takes a place of its own).
  */
 const MAX: Limits = { cols: PANES.maxCols, rows: PANES.maxRows };
+/** What asking for a pane may do to the layout: no new column, no new row (only the first pane makes its own place). */
+const ASK_INTO_TABS: Limits = { cols: 1, rows: 1 };
 const label = (t: PanelTab): string => PANEL_MENU.tabLabel[t];
 
 /** The project's saved layout and the commands that change it (shared by the panes and the header buttons). */
@@ -124,7 +126,9 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
     if (asks) setOpenedAsked(true); else if (tab !== 'details') setOpenedAsked(false);
     if (!open || !paneOwner || (was && was.key !== paneOwner)) return;
     const l = usePaneStore.getState().get(paneOwner);
-    const next = openPane(l, tab, MAX);
+    // ticket 1274 (real-app sweep D33): a header button, a key or a click in the chat brings ITS pane forward. A pane not open yet joins the
+    // pane in front as a tab; it never adds a column (four clicks left the chat 270 px wide). Side by side is a drag of the pane's header.
+    const next = openPane(l, tab, ASK_INTO_TABS, was?.tab);
     if (next !== l) usePaneStore.getState().set(paneOwner, next);
   }, [open, tab, paneOwner]);
 
