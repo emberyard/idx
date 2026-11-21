@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ContextMap } from '../host/rpc';
-import { barSegments, contextView, projectRelative, usedInChat } from './infoModel';
+import { barSegments, contextBuckets, contextView, estimatedContext, projectRelative, usedInChat } from './infoModel';
 
 const map = (over: Partial<ContextMap> = {}): ContextMap => ({
   sessionId: 's1', cli: 'claude', level: 'breakdown', takenAt: 1, usedTokens: 186_100, maxTokens: 1_000_000,
@@ -53,8 +53,13 @@ describe('contextView', () => {
     expect(barSegments(v)).toEqual([]);
   });
 
-  it('a CLI that reports nothing stays empty even when a stray total exists', () => {
-    expect(contextView(null, { usedTokens: 1, maxTokens: 2 }, 'none')).toMatchObject({ level: 'none', rows: [] });
+  it('a CLI that reports no breakdown still shows the total the ring shows', () => {
+    const v = contextView(null, { usedTokens: 50_000, maxTokens: 1_000_000 }, 'none');
+    expect(v).toMatchObject({ level: 'total', used: 50_000, max: 1_000_000, usedShare: '5.0%', rows: [] });
+  });
+
+  it('nothing known at all stays none', () => {
+    expect(contextView(null, null, 'none')).toMatchObject({ level: 'none', rows: [] });
   });
 
   it('a breakdown CLI that is not running waits, keeping the last total it reported', () => {
@@ -99,5 +104,48 @@ describe('projectRelative', () => {
   it('cuts the project folder, keeps outside paths whole', () => {
     expect(projectRelative('/p/src/a.ts', '/p')).toBe('src/a.ts');
     expect(projectRelative('/other/a.ts', '/p')).toBe('/other/a.ts');
+  });
+});
+
+describe('estimatedContext', () => {
+  const text = (role: 'user' | 'assistant', t: string) => ({ role, parts: [{ type: 'text' as const, text: t }] });
+  const total = (used: number) => contextView(null, { usedTokens: used, maxTokens: 1_000_000 }, 'none');
+  const sum = (v: ReturnType<typeof contextView>) => (v.estimate ?? []).reduce((n, e) => n + e.tokens, 0);
+
+  it('total only: no messages known means no parts', () => {
+    expect(estimatedContext(total(50_000), [])).toBeNull();
+    expect(estimatedContext(contextView(null, null, 'none'), [text('user', 'hi')])).toBeNull();
+  });
+
+  it('the estimated parts sum to the total, with the rest as everything else', () => {
+    const msgs = [text('user', 'x'.repeat(4000)), text('assistant', 'y'.repeat(8000)), { role: 'assistant' as const, parts: [
+      { type: 'tool_use' as const, id: 'a', name: 'read_file', input: { path: '/p/GEMINI.md' } },
+      { type: 'tool_result' as const, id: 'a', output: 'z'.repeat(2000), isError: false },
+      { type: 'tool_use' as const, id: 'b', name: 'run', input: {} },
+      { type: 'tool_result' as const, id: 'b', output: 'w'.repeat(400), isError: false },
+    ] }];
+    const v = estimatedContext(total(50_000), msgs)!;
+    expect(v.level).toBe('estimate');
+    expect(sum(v)).toBe(50_000);
+    const by = Object.fromEntries(v.estimate!.map((e) => [e.id, e.tokens]));
+    expect(by.yours).toBe(1000);
+    expect(by.replies).toBe(2000);
+    expect(by.memory).toBe(500);
+    expect(by.other).toBeGreaterThan(40_000);
+    const b = contextBuckets(v);
+    expect(b.at(-1)).toMatchObject({ id: 'free', tokens: 950_000 });
+    expect(b.filter((x) => x.id !== 'free').reduce((n, x) => n + x.tokens, 0)).toBe(50_000);
+  });
+
+  it('parts larger than the total are scaled down to fit, never past it', () => {
+    const v = estimatedContext(total(1_000), [text('user', 'x'.repeat(40_000)), text('assistant', 'y'.repeat(40_000))])!;
+    expect(sum(v)).toBe(1_000);
+    expect(v.estimate!.some((e) => e.id === 'other')).toBe(false);
+  });
+
+  it('a reported breakdown is untouched', () => {
+    const reported = contextView(map(), null, 'breakdown');
+    expect(estimatedContext(reported, [text('user', 'hello')])).toBeNull();
+    expect(reported.level).toBe('breakdown');
   });
 });
