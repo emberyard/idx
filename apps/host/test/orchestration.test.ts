@@ -4,7 +4,7 @@ import type { Message, Session, SessionKind, SessionStatus } from '@idx/protocol
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { migrations } from '../src/db/database.js';
-import { OrchestrationService } from '../src/orchestration/orchestration-service.js';
+import { OrchestrationService, type OrchestrationDeps } from '../src/orchestration/orchestration-service.js';
 
 /** IDX-729: Orchestration, the host service on a real database with the rest of the host replaced by a few fakes (no CLI, no spend). */
 describe('migration v42 (IDX-729)', () => {
@@ -21,7 +21,7 @@ describe('migration v42 (IDX-729)', () => {
 
 const MIN = 60_000;
 
-function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; failCreate?: boolean } = {}) {
+function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; failCreate?: boolean; work?: OrchestrationDeps['work'] } = {}) {
   const db = new Database(':memory:');
   for (const m of migrations) db.exec(m);
   let t = 1_000_000;
@@ -55,6 +55,7 @@ function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; fai
     accounts: () => accounts,
     post: (_m, message) => { posted.push(message); },
     changed: (m) => { changed.push(m); },
+    work: opts.work,
   });
   const finish = (id: string, text: string, status: SessionStatus = 'done', files: string[] = []) => {
     rows.set(id, [
@@ -219,5 +220,73 @@ describe('OrchestrationService', () => {
       expect((await h.svc.delegate(task({ allowMetered: true }))).status).toBe('started');
       expect(h.created[0]!.meteredConsent).toBe(true);
     });
+  });
+});
+
+describe('account choice for a worker', () => {
+  it('skips an account that cannot run workers: gemini starts on the Gemini agent\'s own account, not the Antigravity one listed first', async () => {
+    const accounts: GateAccount[] = [
+      { id: 'anti', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default', metered: false, windows: [] },
+      { id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-default', metered: false, windows: [] },
+    ];
+    const h = setup({ accounts });
+    await h.svc.delegate(task({ cli: 'gemini' }));
+    expect(h.created.map((c) => c.profileId)).toEqual(['gem']);
+  });
+  it('a named account is used as given', async () => {
+    const accounts: GateAccount[] = [
+      { id: 'anti', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default', metered: false, windows: [] },
+      { id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-default', metered: false, windows: [] },
+    ];
+    const h = setup({ accounts });
+    await h.svc.delegate(task({ cli: 'gemini', profileId: 'anti' }));
+    expect(h.created.map((c) => c.profileId)).toEqual(['anti']);
+  });
+});
+
+describe('work comes back (IDX-1286)', () => {
+  const info = (files: string[]) => ({ branch: 'idx/w1', folder: '/data/chat-copies/child1', base: 'abc', files: files.map((path) => ({ path, status: 'added' as const })) });
+  const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+  it('the card counts the files from the worker branch (a new untracked file counts, though the chat has no files-changed row), names them and the branch', async () => {
+    const sealed: string[] = [];
+    const h = setup({ work: { leadFolder: () => '/lead', seal: async (id, lead) => { sealed.push(`${id}@${lead}`); return info(['hello-1.txt']); }, bringIn: async () => ({ ok: true, branch: 'idx/w1', files: [], alreadyIn: false, copyRemoved: true, message: '' }) } });
+    await h.svc.delegate(task());
+    h.finish('child1', 'Wrote hello-1.txt.');
+    await flush();
+    expect(sealed).toEqual(['child1@/lead']);
+    expect(h.posted).toHaveLength(1);
+    expect(h.posted[0]!.parts[0]).toMatchObject({ childResult: { filesChanged: 1, files: ['hello-1.txt'], branch: 'idx/w1' } });
+    expect(h.svc.collect(h.svc.board('main').rows[0]!.childId).result).toMatchObject({ filesChanged: 1, branch: 'idx/w1', folder: '/data/chat-copies/child1', files: [{ path: 'hello-1.txt', status: 'added' }] });
+    // A repeated status posts no second card.
+    h.svc.statusChanged('child1', 'done');
+    await flush();
+    expect(h.posted).toHaveLength(1);
+  });
+
+  it('bring in merges through the host, keeps the outcome on the result and tells the window; a conflict keeps nothing', async () => {
+    let outcome: Awaited<ReturnType<NonNullable<OrchestrationDeps['work']>['bringIn']>> = { ok: false, reason: 'conflict', files: ['a.txt'], message: 'These files conflict: a.txt. Nothing was changed.' };
+    const calls: string[] = [];
+    const h = setup({ work: { leadFolder: () => '/lead', seal: async () => info(['a.txt', 'b.txt']), bringIn: async (id, lead) => { calls.push(`${id}@${lead}`); return outcome; } } });
+    await h.svc.delegate(task());
+    h.finish('child1', 'done');
+    await flush();
+    const childId = h.svc.board('main').rows[0]!.childId;
+    expect(await h.svc.bringIn(childId)).toMatchObject({ ok: false, reason: 'conflict', files: ['a.txt'] });
+    expect(h.svc.collect(childId).result?.broughtIn).toBeUndefined();
+    outcome = { ok: true, branch: 'idx/w1', files: ['a.txt', 'b.txt'], alreadyIn: false, copyRemoved: true, message: 'Brought in 2 files from idx/w1.' };
+    expect(await h.svc.bringIn(childId)).toMatchObject({ ok: true, copyRemoved: true });
+    expect(h.svc.collect(childId).result?.broughtIn).toMatchObject({ files: ['a.txt', 'b.txt'], copyRemoved: true });
+    expect(calls).toEqual(['child1@/lead', 'child1@/lead']);
+  });
+
+  it('bring in before the worker finished, or for a worker with no copy, says so', async () => {
+    const h = setup({ work: { leadFolder: () => '/lead', seal: async () => null, bringIn: async () => ({ ok: true, branch: '', files: [], alreadyIn: false, copyRemoved: false, message: '' }) } });
+    await h.svc.delegate(task());
+    const childId = h.svc.board('main').rows[0]!.childId;
+    await expect(h.svc.bringIn(childId)).rejects.toThrow(ORCHESTRATION.errors.noResult);
+    h.finish('child1', 'done');
+    await flush();
+    await expect(h.svc.bringIn(childId)).rejects.toThrow(ORCHESTRATION.errors.noBranch);
   });
 });

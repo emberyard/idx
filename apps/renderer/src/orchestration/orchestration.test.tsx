@@ -126,3 +126,46 @@ describe('summary card', () => {
     expect(el.textContent).not.toContain('**');
   });
 });
+
+describe('summary card: where the work is and Bring changes in (IDX-1286)', () => {
+  const result = (extra: object = {}) => ({ childId: U(1), outcome: 'done' as const, cli: 'claude', model: null, filesChanged: 2, branch: 'idx/6258635679a7', files: ['hello-1.txt', 'src/a.ts'], ...extra });
+  const part = (childResult: ReturnType<typeof result>) => ({ type: 'notice' as const, kind: 'info' as const, title: C.cardTitle('Done', 'Write the files'), detail: 'Wrote both.', linkSessionId: U(9), linkLabel: C.cardOpen, childResult });
+
+  it('names the files, the branch and two quiet actions; Bring changes in asks the host, then says what came in and goes away', async () => {
+    const client = createFakeHost({
+      'orchestration.collect': () => row(1, { state: 'done' }),
+      'orchestration.bringIn': () => ({ ok: true as const, branch: 'idx/6258635679a7', files: ['hello-1.txt', 'src/a.ts'], alreadyIn: false, copyRemoved: true, message: 'Brought in 2 files.' }),
+    });
+    const { user } = renderWithIdx(<ChildResultRow part={part(result())} sessionId={U(0)} />, { client, state: state as never });
+    const el = document.querySelector('[data-child-result]')!;
+    expect(el.querySelector('[data-child-files]')).toHaveTextContent(`${C.cardFiles(2)}: hello-1.txt, src/a.ts`);
+    expect(el.querySelector('[data-child-files]')).toHaveTextContent(C.cardBranch('idx/6258635679a7'));
+    expect(screen.getByRole('button', { name: C.cardOpen })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: C.cardBring }));
+    expect(client.calls.find((c) => c.method === 'orchestration.bringIn')?.params).toEqual({ childId: U(1) });
+    await waitFor(() => expect(el.querySelector('[data-child-files]')).toHaveTextContent(C.cardBrought(2)));
+    expect(screen.queryByRole('button', { name: C.cardBring })).toBeNull();
+  });
+
+  it('a conflict leaves the button, names the files in plain words and shows nothing as brought in', async () => {
+    const client = createFakeHost({
+      'orchestration.collect': () => row(1, { state: 'done' }),
+      'orchestration.bringIn': () => ({ ok: false as const, reason: 'conflict' as const, files: ['a.txt'], message: 'These files conflict: a.txt. Nothing was changed.' }),
+    });
+    const { user } = renderWithIdx(<ChildResultRow part={part(result())} sessionId={U(0)} />, { client, state: state as never });
+    await user.click(screen.getByRole('button', { name: C.cardBring }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('These files conflict: a.txt.');
+    expect(screen.getByRole('button', { name: C.cardBring })).toBeEnabled();
+  });
+
+  it('already brought in (the host says so on open): no button; a worker with no changes: "No files changed" and no button', async () => {
+    const done = row(1, { state: 'done', result: { outcome: 'done', text: '', filesChanged: 2, finishedAt: 1, branch: 'idx/x', broughtIn: { at: 2, files: ['a'], copyRemoved: true } } });
+    renderWithIdx(<ChildResultRow part={part(result())} sessionId={U(0)} />, { client: createFakeHost({ 'orchestration.collect': () => done }), state: state as never });
+    await waitFor(() => expect(screen.queryByRole('button', { name: C.cardBring })).toBeNull());
+    expect(document.querySelector('[data-child-files]')).toHaveTextContent(C.cardBrought(1));
+    document.body.innerHTML = '';
+    renderWithIdx(<ChildResultRow part={part(result({ filesChanged: 0, files: [], branch: undefined }))} sessionId={U(0)} />, { client: createFakeHost(), state: state as never });
+    expect(document.querySelector('[data-child-files]')).toHaveTextContent(C.cardFilesNone);
+    expect(screen.queryByRole('button', { name: C.cardBring })).toBeNull();
+  });
+});

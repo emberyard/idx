@@ -5,6 +5,10 @@ import { Id, SessionKind } from './entities.js';
 export const OrchChildState = z.enum(['queued', 'working', 'needs_you', 'done', 'failed', 'stuck', 'stopped']);
 export type OrchChildState = z.infer<typeof OrchChildState>;
 
+/** One file a worker changed, against the commit its copy started from. */
+export const OrchWorkFile = z.object({ path: z.string(), status: z.enum(['added', 'modified', 'deleted', 'renamed']) }).strict();
+export type OrchWorkFile = z.infer<typeof OrchWorkFile>;
+
 /** The result a finished child leaves (and the main chat's summary card shows). Quoted from the child's own rows, never written by a model. */
 export const OrchResult = z.object({
   outcome: z.enum(['done', 'failed', 'stopped']),
@@ -12,6 +16,13 @@ export const OrchResult = z.object({
   filesChanged: z.number().int().nonnegative(),
   error: z.string().optional(),
   finishedAt: z.number().int(),
+  /** Where the work is: the worker's branch and folder, the commit its copy started from, and the files it changed against that commit. */
+  branch: z.string().optional(),
+  folder: z.string().optional(),
+  base: z.string().optional(),
+  files: z.array(OrchWorkFile).max(500).optional(),
+  /** Set once the branch was merged into the lead's folder. */
+  broughtIn: z.object({ at: z.number().int(), files: z.array(z.string()).max(500), copyRemoved: z.boolean() }).strict().optional(),
 }).strict();
 export type OrchResult = z.infer<typeof OrchResult>;
 
@@ -75,3 +86,10 @@ export const OrchDelegateResult = z.discriminatedUnion('status', [
   }).strict(),
 ]);
 export type OrchDelegateResult = z.infer<typeof OrchDelegateResult>;
+
+/** Bringing a worker's branch into the lead's folder: merged files, or why nothing changed (conflicts name their files). Nothing is pushed. */
+export const OrchBringIn = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), branch: z.string(), files: z.array(z.string()), alreadyIn: z.boolean(), copyRemoved: z.boolean(), message: z.string() }).strict(),
+  z.object({ ok: z.literal(false), reason: z.enum(['conflict', 'dirty', 'protected', 'working', 'nowork', 'busy', 'failed']), files: z.array(z.string()), message: z.string() }).strict(),
+]);
+export type OrchBringIn = z.infer<typeof OrchBringIn>;

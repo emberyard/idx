@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { pickWorkerAccount } from '@idx/protocol/config-approval-control';
 import { boardCounts, childState, ORCHESTRATION, quotaGate, type GateAccount } from '@idx/protocol/config-orchestration';
-import type { Message, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchResult, OrchRow, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
+import type { Message, OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchResult, OrchRow, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
+import type { WorkInfo } from '../worktree/worktree-service.js';
 
 interface Row {
   child_id: string; main_id: string; session_id: string | null; task: string; cli: string; profile_id: string; model: string | null; note: string | null;
@@ -28,6 +30,13 @@ export interface OrchestrationDeps {
   /** Add a row to the main chat (the summary card). */
   post: (mainId: string, message: Message) => void;
   changed: (mainId: string) => void;
+  /** Where a worker's work is and how it comes back (the worker's own copy and the lead's folder). Absent in tests that need no git. */
+  work?: {
+    /** The folder the lead chat works in. */
+    leadFolder: (mainId: string) => string;
+    seal: (sessionId: string, leadFolder: string) => Promise<WorkInfo | null>;
+    bringIn: (sessionId: string, leadFolder: string) => Promise<OrchBringIn>;
+  } | undefined;
 }
 
 const clip = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, Math.max(0, n - 1)).trimEnd()}…`);
@@ -81,7 +90,8 @@ export class OrchestrationService {
     if (task.length > ORCHESTRATION.taskMax) throw new RpcError(RpcErrorCode.InvalidParams, ORCHESTRATION.errors.tooLong(ORCHESTRATION.taskMax));
     // Quota gate: the asked-for account, else the CLI's first account of the main chat's. Asks only when a window is above its threshold.
     const accounts = this.d.accounts().filter((a) => a.provider === p.cli || a.id === p.profileId);
-    const wanted = p.profileId ?? accounts[0]?.id ?? main.profileId;
+    // Without a named account: the first of the agent's accounts that can run a worker (an Antigravity account is skipped for Gemini).
+    const wanted = p.profileId ?? pickWorkerAccount(p.cli, accounts).account?.id ?? main.profileId;
     const gate = quotaGate(accounts, wanted, { allowMetered: p.allowMetered === true, confirmed: p.confirmQuota === true });
     const label = (id: string): string => accounts.find((a) => a.id === id)?.label ?? id;
     if (!gate.ok) {
@@ -174,10 +184,52 @@ export class OrchestrationService {
         this.d.db.prepare('UPDATE orch_children SET finished_at = NULL, result_json = NULL WHERE child_id = ?').run(r.child_id);
         this.d.changed(r.main_id);
       } else if ((status === 'done' || status === 'error') && r.finished_at === null) {
-        this.finishRow(r, this.resultFor(r, status === 'done' ? 'done' : 'failed'));
-        void this.pump();
+        const outcome = status === 'done' ? 'done' : 'failed';
+        if (this.d.work && r.session_id) void this.finishWithWork(r, outcome);
+        else { this.finishRow(r, this.resultFor(r, outcome)); void this.pump(); }
       } else this.d.changed(r.main_id);
     } catch (e) { this.d.log(`orchestration: status ${sessionId}: ${(e as Error).message}`); }
+  }
+
+  private readonly sealing = new Set<string>();
+
+  /** Put the worker's unsaved work on its branch first, so the card names the real files and the branch holds everything. */
+  private async finishWithWork(r: Row, outcome: 'done' | 'failed'): Promise<void> {
+    if (this.sealing.has(r.child_id)) return;
+    this.sealing.add(r.child_id);
+    try {
+      let result = this.resultFor(r, outcome);
+      try {
+        const info = await this.d.work!.seal(r.session_id!, this.d.work!.leadFolder(r.main_id));
+        if (info) result = { ...result, filesChanged: info.files.length, branch: info.branch, folder: info.folder, base: info.base, files: info.files.slice(0, 500) };
+      } catch (e) { this.d.log(`orchestration: could not save ${r.child_id}'s work: ${(e as Error).message}`); }
+      const fresh = this.byId(r.child_id);
+      // Stopped, or reopened by a new message, while the work was being saved: the old result no longer applies.
+      if (!fresh || fresh.finished_at !== null || fresh.stopped === 1 || this.d.session(r.session_id!)?.status === 'working') return;
+      this.finishRow(fresh, result);
+    } catch (e) { this.d.log(`orchestration: finish ${r.child_id}: ${(e as Error).message}`); } finally {
+      this.sealing.delete(r.child_id);
+      void this.pump();
+    }
+  }
+
+  /**
+   * Merge a finished worker's branch into the lead's folder (never a push), then remove the worker's copy. A conflict or unsaved work in the
+   * way stops it with nothing changed. The outcome is kept on the result so the card and `idx_workers` say it was done.
+   */
+  async bringIn(childId: string): Promise<OrchBringIn> {
+    const r = this.byId(childId);
+    if (!r) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.gone);
+    const result = r.result_json ? (JSON.parse(r.result_json) as OrchResult) : undefined;
+    if (!result || !r.session_id || !this.d.work) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.noResult);
+    if (!result.branch) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.noBranch);
+    const out = await this.d.work.bringIn(r.session_id, this.d.work.leadFolder(r.main_id));
+    if (out.ok) {
+      const next: OrchResult = { ...result, broughtIn: { at: this.d.now(), files: out.files.slice(0, 500), copyRemoved: out.copyRemoved } };
+      this.d.db.prepare('UPDATE orch_children SET result_json = ? WHERE child_id = ?').run(JSON.stringify(next), childId);
+      this.d.changed(r.main_id);
+    }
+    return out;
   }
 
   /** The result is the child's own last answer, quoted, plus what it changed. No model summary. */
@@ -208,9 +260,13 @@ export class OrchestrationService {
         id: `child-result:${randomUUID()}`, sessionId: r.main_id, role: 'system', ts: this.d.now(),
         parts: [{
           type: 'notice', kind: 'info', title: c.cardTitle(c.state[result.outcome] ?? result.outcome, task), tone: result.outcome === 'failed' ? 'warning' : 'info',
-          detail: [result.text || result.error || c.cardNoText, result.filesChanged > 0 ? c.cardFiles(result.filesChanged) : c.cardFilesNone].join('\n\n'),
+          detail: result.text || result.error || c.cardNoText,
           ...(r.session_id ? { linkSessionId: r.session_id, linkLabel: c.cardOpen } : {}),
-          childResult: { childId: r.child_id, outcome: result.outcome, cli: r.cli, model: r.model, filesChanged: result.filesChanged },
+          childResult: {
+            childId: r.child_id, outcome: result.outcome, cli: r.cli, model: r.model, filesChanged: result.filesChanged,
+            ...(result.branch ? { branch: result.branch } : {}),
+            ...(result.files ? { files: result.files.slice(0, c.cardFilesKept).map((f) => f.path) } : {}),
+          },
         }],
       });
     } catch (e) { this.d.log(`orchestration: card failed: ${(e as Error).message}`); }
