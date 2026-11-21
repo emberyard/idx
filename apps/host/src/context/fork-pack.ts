@@ -46,11 +46,11 @@ export function askOf(text: string): string {
 const LEGACY_LEAD = /^Hand-off from an? .+? chat \u201C/;
 
 /** The newest turns: each is the person's message and the replies with text after it, main thread only. */
-export function turnsOf(messages: readonly Message[]): Array<{ ask: string; replies: string[] }> {
+export function turnsOf(messages: readonly Message[], handledPictures?: ReadonlySet<string>): Array<{ ask: string; replies: string[] }> {
   const out: Array<{ ask: string; replies: string[] }> = [];
   for (const m of messages) {
     if (m.parentToolUseId !== undefined) continue;
-    const images = m.parts.filter((p) => p.type === 'image').length;
+    const images = m.parts.filter((p) => p.type === 'image' && !handledPictures?.has(p.path)).length;
     const pictured = images > 0 ? `${PICS(images)}` : '';
     const t = m.role === 'user' ? [askOf(textOf(m)), pictured].filter(Boolean).join(' ') : textOf(m);
     if (m.role === 'user' && t !== '') out.push({ ask: t, replies: [] });
@@ -69,6 +69,11 @@ export interface PackInput {
   files?: readonly string[];
   /** IDX-1266: the model the chat ran on, named in the pack so the new chat's marker can say from what to what. */
   model?: string | null;
+  /** A sentence above the quotes: the earlier session was resumed, or a fresh one was started instead. */
+  preface?: string;
+  /** Picture and file lines, placed before the quoted turns. Paths of pictures that travel are not also called "not copied". */
+  beforeNext?: readonly string[];
+  handledPictures?: ReadonlySet<string>;
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
@@ -81,7 +86,8 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 export function buildForkPack(p: PackInput): ForkPack {
   const budget = p.budget ?? CHAT_FORK.budgetChars;
   const P = CHAT_FORK.copy.pack;
-  const head: string[] = [P.heading(p.cli, p.title, p.chatId), ...(p.model ? [P.modelThere(p.model)] : []), p.transcriptPath ? P.transcript(p.transcriptPath) : P.noTranscript, ''];
+  const notes = p.beforeNext ?? [];
+  const head: string[] = [P.heading(p.cli, p.title, p.chatId), ...(p.preface ? [p.preface] : []), ...(p.model ? [P.modelThere(p.model)] : []), p.transcriptPath ? P.transcript(p.transcriptPath) : P.noTranscript, '', ...notes, ...(notes.length > 0 ? [''] : [])];
   const lines: string[] = [];
   let entries = 0;
   for (const kind of CHAT_MEMORY.kinds) {
@@ -97,7 +103,7 @@ export function buildForkPack(p: PackInput): ForkPack {
   const fileLine = files.length > 0 ? [P.files(files.slice(0, CHAT_FORK.filesMax), Math.max(0, files.length - CHAT_FORK.filesMax)), ''] : [];
   let text = [...head, ...(lines.length ? [`## ${P.recorded}`, ...lines, ''] : []), ...fileLine].join('\n');
   if (len(text) > budget) text = cut(text, budget);
-  const all = turnsOf(p.messages);
+  const all = turnsOf(p.messages, p.handledPictures);
   // Room kept for the turns heading, the left-out count and "and N more" lines and the closing line, so the tail always fits once turns
   // are picked. The listed left-out exchanges then take whatever room is left (newest first).
   // A tenth of the budget at most is kept for that list, so a small budget still carries turns word for word.

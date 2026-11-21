@@ -51,7 +51,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'outside.list', 'outside.preview', 'outside.open', 'outside.hide' /* IDX-716 */, 'recall.search', 'recall.read', 'recall.status', 'recall.rebuild' /* IDX-920 */, 'recall.recent' /* IDX-1165 */,
 
   'context.read', 'context.append', 'context.update', 'context.remove', 'context.refresh' /* IDX-460 */,
-  'context.pack', 'context.linkFork', 'context.forks' /* IDX-460 A3 */,
+  'context.pack', 'context.linkFork', 'context.forks' /* IDX-460 A3 */, 'session.handover',
   'session.contextReview' /* IDX-757 slice 2 */,
   'context.layers' /* IDX-757 slice 3 */,
   'lesson.search', 'lesson.add', 'lesson.update', 'lesson.setStatus', 'lesson.check', 'lesson.context' /* IDX-522 */,

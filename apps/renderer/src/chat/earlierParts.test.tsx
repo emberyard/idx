@@ -5,6 +5,7 @@ import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { HANDOVER } from '@idx/protocol/config-handover';
 import { withModels } from '../composer/switcher/carry';
 import { ancestorsOf, earlierLegs } from './EarlierParts';
 import { Transcript } from './Transcript';
@@ -49,7 +50,10 @@ describe('one conversation across hand-overs', () => {
     await user.click(screen.getByRole('button', { name: CHAT_SURFACE.switched('Grok 4.7') }));
     expect(await screen.findByText(MODEL_SWITCHER.copy.marker.open)).toBeInTheDocument();
     const pack = document.querySelector('[data-carried-pack]')?.textContent ?? '';
-    expect(pack.length).toBeGreaterThan(0);
+    expect(pack).toContain(HANDOVER.copy.given.asked('hello there'));
+    expect(pack).toContain(HANDOVER.copy.given.replied('Hello! How can I help?'));
+    expect(pack).toContain(HANDOVER.copy.given.exchanges(1));
+    expect(pack).not.toMatch(/Context only|Next:/);
     for (const phrase of [['Handed over', 'from'].join(' '), ['exchange', 'carried'].join(' '), ['exchanges', 'carried'].join(' ')]) {
       expect(pack).not.toContain(phrase);
     }

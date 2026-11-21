@@ -9,7 +9,8 @@ import {
   agentGroups, autoResolvedValue, carryMode, chipNameOf, compactRows, concreteChipLabel, limitShort, concreteModelLabel, isCurrentRow, effortShown, favouriteRows, groupResults, limitState, menuFor, modelInfoOf, moveHighlight, optionsFor, planSwitch,
   rowsOf, searchRows, shortcutOf, switchAccount, tokensText,
 } from './switcherModel';
-import { continueInAgent, splitCarried, withModels } from './carry';
+import { HANDOVER } from '@idx/protocol/config-handover';
+import { continueInAgent, givenLines, splitCarried, withModels } from './carry';
 
 /** ticket 1266: the one model picker's rules (pure) and the carried-chat flow. */
 
@@ -159,32 +160,89 @@ describe('carried chat', () => {
       activeProjectId: P, windowProjectIds: [P], projects: { [P]: makeProject({ id: P, kind: 'repo' }) }, sessions: { s1: parent }, profiles: [claude, gemini],
       activeSessionByProject: { [P]: 's1' }, draft: { model: null, mode: 'ask', profileId: 'c1' }, boot: { status: 'ready', error: null },
     });
+    const hostPack = `${CHAT_FORK.copy.pack.heading('Claude', 'Fix the build', 's1')}\n${HANDOVER.copy.resumed}\n${CHAT_FORK.copy.pack.noTranscript}\n\n${HANDOVER.copy.pictureSent('dot.png')}\n\n## ${CHAT_FORK.copy.pack.turns}\nMe: second\nReply: done\n\n${CHAT_FORK.copy.pack.next}`;
+    const named = withModels(hostPack, 'Fam S', { cli: 'Gemini', model: 'Gemini 2.5 Pro' });
     const host = createFakeHost({
-      'session.create': (p) => makeSession({ id: 'g-chat', projectId: p.projectId, kind: p.kind, profileId: p.profileId, permissionMode: p.permissionMode, model: p.model }),
+      'session.handover': (p) => ({
+        session: makeSession({ id: 'g-chat', projectId: parent.projectId, kind: p.kind, profileId: p.profileId, permissionMode: p.permissionMode, model: p.model }),
+        pack: { chatId: 's1', text: hostPack, chars: hostPack.length, budget: 64_000, entries: 0, turns: 1, omittedTurns: 0, transcriptPath: null },
+        images: ['/tmp/dot.png'], resumed: true, fallback: null,
+      }),
       'session.archive': () => null as never,
     });
     const actions = createActions(host, store);
-    const ok = await continueInAgent({ actions, store }, { parentId: 's1', target: gemini, model: 'gemini-2.5-pro', effort: null, mode: 'ask' as never, typed: 'keep going', pack: { text: pack, chars: pack.length, turns: 1, omittedTurns: 1, title: 'Fix the build', cli: 'Gemini', model: 'Gemini 2.5 Pro' } });
+    const ok = await continueInAgent({ actions, store }, {
+      parentId: 's1', target: gemini, model: 'gemini-2.5-pro', effort: null, mode: 'ask' as never, typed: 'keep going',
+      fromLabel: 'Fam S', to: { cli: 'Gemini', model: 'Gemini 2.5 Pro' },
+    });
     expect(ok).toBe(true);
-    const created = host.calls.find((c) => c.method === 'session.create')!.params as { kind: string; profileId: string; permissionMode: string; model: string };
-    // The new agent's own mode, never the earlier chat's Run without asking.
-    expect(created).toMatchObject({ kind: 'gemini', profileId: 'g1', permissionMode: 'ask', model: 'gemini-2.5-pro' });
+    const created = host.calls.find((c) => c.method === 'session.handover')!.params as { kind: string; profileId: string; permissionMode: string; model: string; fromChatId: string };
+    // The new agent's own mode, never the earlier chat's Run without asking. The switch is not a fresh session.create.
+    expect(created).toMatchObject({ fromChatId: 's1', kind: 'gemini', profileId: 'g1', permissionMode: 'ask', model: 'gemini-2.5-pro' });
+    expect(host.calls.some((c) => c.method === 'session.create')).toBe(false);
     let st = store.getState();
     expect(st.activeSessionByProject[P]).toBe('g-chat');
     expect(st.composerPut).toMatchObject({ key: 'g-chat', text: 'keep going' });
-    expect(st.carryBySession['g-chat']?.text).toBe(pack);
+    expect(st.carryBySession['g-chat']?.text).toBe(named);
+    expect(st.carryBySession['g-chat']?.images).toEqual(['/tmp/dot.png']);
     expect(host.calls).toContainEqual({ method: 'context.linkFork', params: { parentId: 's1', childId: 'g-chat' } });
     await vi.waitFor(() => expect(host.calls.some((c) => c.method === 'session.archive' && (c.params as { sessionId: string }).sessionId === 's1')).toBe(true));
     expect(host.calls.some((c) => c.method === 'session.send')).toBe(false);
-    // The next message carries the earlier conversation once, before the typed words; the one after does not.
+    // The next message carries the earlier conversation once, before the typed words, and the picture; the one after does not.
     await actions.send({ text: 'keep going', attachments: [], mode: 'queue' as never });
-    const sends = () => host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { text: string }).text);
+    const sends = () => host.calls.filter((c) => c.method === 'session.send');
     await vi.waitFor(() => expect(sends()).toHaveLength(1));
-    expect(sends()[0]).toBe(`${pack}\nkeep going`);
+    expect((sends()[0]!.params as { text: string }).text).toBe(`${named}\nkeep going`);
+    expect((sends()[0]!.params as { attachments: { kind: string; path: string }[] }).attachments).toEqual([{ kind: 'image', path: '/tmp/dot.png' }]);
     st = store.getState();
     expect(st.carryBySession['g-chat']).toBeUndefined();
-    expect(splitCarried(sends()[0]!)).toMatchObject({ request: 'keep going', parentId: 'chat-1' });
+    expect(splitCarried((sends()[0]!.params as { text: string }).text)).toMatchObject({ request: 'keep going', parentId: 's1' });
   });
+
+  it('a failed resume is said in plain words on the new chat, before anything is sent', async () => {
+    const P = '11111111-1111-4111-8111-111111111111';
+    const parent = makeSession({ id: 's1', projectId: P, kind: 'claude', profileId: 'c1', title: 'Fix the build' } as never);
+    const store = createIdxStore('w1', {
+      activeProjectId: P, windowProjectIds: [P], projects: { [P]: makeProject({ id: P, kind: 'repo' }) }, sessions: { s1: parent }, profiles: [claude, gemini],
+      activeSessionByProject: { [P]: 's1' }, draft: { model: null, mode: 'ask', profileId: 'c1' }, boot: { status: 'ready', error: null },
+    });
+    const host = createFakeHost({
+      'session.handover': (p) => ({
+        session: makeSession({ id: 'g-chat', projectId: parent.projectId, kind: p.kind, profileId: p.profileId }),
+        pack: { chatId: 's1', text: `${CHAT_FORK.copy.pack.heading('Claude', 'Fix the build', 's1')}\n${HANDOVER.copy.fresh}\n${CHAT_FORK.copy.pack.next}`, chars: 10, budget: 64_000, entries: 0, turns: 0, omittedTurns: 0, transcriptPath: null },
+        images: [], resumed: false, fallback: HANDOVER.copy.fresh,
+      }),
+    });
+    const actions = createActions(host, store);
+    const ok = await continueInAgent({ actions, store }, { parentId: 's1', target: gemini, model: null, effort: null, mode: 'ask' as never, typed: '', fromLabel: null, to: null });
+    expect(ok).toBe(true);
+    const note = store.getState().messages['g-chat']?.find((m) => m.id === 'handover-g-chat');
+    expect(note?.parts).toEqual([{ type: 'notice', kind: 'info', title: HANDOVER.copy.fresh }]);
+  });
+
+describe('what the divider says was sent', () => {
+  const head = CHAT_FORK.copy.pack.heading('Claude', 'Fix the build', 's1');
+  const pack = `${head}\n${HANDOVER.copy.pictureSent('dot.png')}\n${HANDOVER.copy.fileSent('keep.txt')}\n@/tmp/keep.txt\n\n## ${CHAT_FORK.copy.pack.turns}\nMe: second\nReply: done\n\n${CHAT_FORK.copy.pack.next}`;
+
+  it('names a picture as sent only when that picture is on the message', () => {
+    expect(givenLines(pack, []).join('\n')).toContain(HANDOVER.copy.given.pictureNot('dot.png'));
+    expect(givenLines(pack, []).join('\n')).not.toContain(HANDOVER.copy.given.pictureSent('dot.png'));
+    expect(givenLines(pack, ['/tmp/dot.png']).join('\n')).toContain(HANDOVER.copy.given.pictureSent('dot.png'));
+    expect(givenLines(pack, ['/tmp/other.png']).join('\n')).toContain(HANDOVER.copy.given.pictureNot('dot.png'));
+    const named = `${head}\n${CHAT_FORK.copy.pack.pictures(2)}\n\n${CHAT_FORK.copy.pack.next}`;
+    const words = givenLines(named, ['/tmp/dot.png']).join('\n');
+    expect(words).toContain(HANDOVER.copy.given.pictureNamed);
+    expect(words).not.toContain(HANDOVER.copy.given.pictureSent('dot.png'));
+    expect(words).not.toMatch(/Context only|Next:/);
+  });
+
+  it('names a file as sent only when the message carries its path', () => {
+    expect(givenLines(pack, []).join('\n')).toContain(HANDOVER.copy.given.fileSent('keep.txt'));
+    const dropped = pack.replace('@/tmp/keep.txt', '');
+    expect(givenLines(dropped, []).join('\n')).toContain(HANDOVER.copy.given.fileNot('keep.txt'));
+    expect(givenLines(dropped, []).join('\n')).not.toContain(HANDOVER.copy.given.fileSent('keep.txt'));
+  });
+});
 
 describe('ticket 1266: models by name in the hand-over', () => {
   it('the pack carries both models by display name; the line reads them back after a restart', () => {

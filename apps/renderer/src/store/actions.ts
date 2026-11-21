@@ -7,7 +7,8 @@ import { useSettingReveal } from '../settings/reveal';
 import { openPageForChat } from '../openNow/helpers';
 import { finishedChats } from '../openNow/model';
 import { askPutAwayFinished, useOpenNow } from '../openNow/state';
-import type { ChatOptions, EffortId, Permission, Profile, Project, RewindMode, RewindResult, Session } from '../host/rpc';
+import type { ChatOptions, EffortId, Message, Permission, Profile, Project, RewindMode, RewindResult, Session } from '../host/rpc';
+import { withModels } from '../composer/switcher/carry';
 import type { AttachmentRef, HostClient, OutsideChat, OutsideCli, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
 import { claudeNotFoundDetail, cliNotFound } from '../host/client';
@@ -138,11 +139,11 @@ export interface Actions {
   /** session.fork, then opens the fork. */
   forkSession(sessionId: string): Promise<Session | null>;
   /**
-   * ticket 1266: this chat goes on in another agent, in place. The new agent's chat is made at once (same project, title and place in
-   * the list; the earlier one is archived, restorable, and linked both ways), the box keeps what was typed, and the carried conversation
-   * rides hidden on the next message sent. Nothing is sent by this call.
+   * This chat goes on in another agent, in place. The new agent's chat is made at once (same project, title and place in
+   * the list; the earlier one is archived, restorable, and linked both ways). When that agent already took part and its
+   * session can be resumed, only the turns it missed are carried. The box keeps what was typed. Nothing is sent by this call.
    */
-  continueChatIn(parentId: string, p: { profileId: string; model: string | null; effort: string | null; mode: PermissionMode; carry: CarriedChat; typed: string }): Promise<Session | null>;
+  continueChatIn(parentId: string, p: { profileId: string; model: string | null; effort: string | null; mode: PermissionMode; typed: string; fromLabel: string | null; to: { cli: string; model: string } | null }): Promise<Session | null>;
   /**
    * ticket 227: Rewind to a prompt. A conversation rewind opens the new chat with the prompt back in its message box;
    * a code-only rewind stays in the chat. Says what happened (files restored) or why it could not. Null on failure.
@@ -985,12 +986,19 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
       sessionId = created.id;
     }
-    // ticket 1266: a chat that went on in another agent carries the earlier conversation, hidden, on its next message. Kept until that
-    // message is really sent (a Retry still carries it). The bubble shows only what was typed; the chat shows one hand-over line.
-    const carry = get().carryBySession[sessionId]?.text;
-    const sent = await sendTo(sessionId, carry ? `${carry}\n${out.text}` : out.text, out.attachments, out.mode);
+    // A chat that went on in another agent carries the earlier conversation, hidden, on its next message, and any pictures
+    // that travel with it. Kept until that message is really sent (a Retry still carries it).
+    const carried = get().carryBySession[sessionId];
+    const images = carried?.images ?? [];
+    let attachments = out.attachments;
+    if (images.length > 0) {
+      const have = new Set(attachments.filter((a) => a.kind === 'image').map((a) => a.path));
+      const extra = images.filter((p) => !have.has(p)).map((p) => ({ kind: 'image' as const, path: p }));
+      if (extra.length > 0) attachments = [...extra, ...attachments];
+    }
+    const sent = await sendTo(sessionId, carried?.text ? `${carried.text}\n${out.text}` : out.text, attachments, out.mode);
     if (!sent.sent) return failed(sessionId);
-    if (carry) set((s) => { const { [sessionId!]: _gone, ...rest } = s.carryBySession; return { carryBySession: rest }; });
+    if (carried) set((s) => { const { [sessionId!]: _gone, ...rest } = s.carryBySession; return { carryBySession: rest }; });
     set((s) => ({ outgoing: removeOutgoing(s.outgoing, sessionId, out.id) }));
     return sent;
   };
@@ -1824,20 +1832,35 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const target = st.profiles.find((x) => x.id === p.profileId);
       if (!parent || !target) return null;
       const options: ChatOptions | undefined = p.effort ? { effort: p.effort as never } : undefined;
-      let session: Session;
+      let result: { session: Session; pack: { text: string; turns: number; omittedTurns: number }; images: string[]; fallback: string | null };
       try {
-        session = await client.call('session.create', {
-          projectId: parent.projectId, profileId: target.id, kind: target.provider, permissionMode: p.mode, asPicked: true, continueFrom: parentId,
+        result = await client.call('session.handover', {
+          fromChatId: parentId, profileId: target.id, kind: target.provider, permissionMode: p.mode, asPicked: true,
           ...(p.model ? { model: p.model } : {}), ...sendableOptions(options, target.provider),
         });
       } catch (e) {
         fail("Couldn't continue the chat there")(e);
         return null;
       }
-      set((s) => ({
-        sessions: { ...s.sessions, [session.id]: session }, messagesLoad: { ...s.messagesLoad, [session.id]: { status: 'ready', error: null } },
-        carryBySession: { ...s.carryBySession, [session.id]: p.carry },
-      }));
+      const session = result.session;
+      const text = withModels(result.pack.text, p.fromLabel, p.to);
+      const carry: CarriedChat = {
+        text, chars: text.length, turns: result.pack.turns, omitted: result.pack.omittedTurns, title: parent.title,
+        cli: p.to?.cli ?? target.label, model: p.to?.model ?? p.model, images: result.images,
+      };
+      const notice: Message | null = result.fallback ? {
+        id: `handover-${session.id}`, sessionId: session.id, role: 'system', ts: session.createdAt,
+        parts: [{ type: 'notice', kind: 'info', title: result.fallback }],
+      } : null;
+      set((s) => {
+        const existing = s.messages[session.id] ?? [];
+        const have = notice !== null && existing.some((m) => m.id === notice.id);
+        return {
+          sessions: { ...s.sessions, [session.id]: session }, messagesLoad: { ...s.messagesLoad, [session.id]: { status: 'ready', error: null } },
+          carryBySession: { ...s.carryBySession, [session.id]: carry },
+          ...(notice && !have ? { messages: { ...s.messages, [session.id]: [...existing, notice] } } : {}),
+        };
+      });
       // The same place in the list: the new chat takes the title; the earlier one is archived (restorable) and linked both ways.
       if (parent.title) void api.renameSession(session.id, parent.title).catch(() => undefined);
       void client.call('context.linkFork', { parentId, childId: session.id }).catch(() => undefined);

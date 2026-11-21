@@ -15,7 +15,7 @@ import { EMPTY_CHAT_HISTORY, type ChatHistory } from './chatHistory';
  * ticket 1266: a conversation carried from another agent's chat (the hand-off pack). It rides hidden on the next message of the chat that
  * took over, before what the person typed; the chat shows one hand-over line instead. Nothing is sent until the person sends.
  */
-export interface CarriedChat { text: string; chars: number; turns: number; omitted: number; title: string; cli: string; model: string | null }
+export interface CarriedChat { text: string; chars: number; turns: number; omitted: number; title: string; cli: string; model: string | null; images?: string[] }
 
 export interface History { hasMore: boolean; loadingOlder: boolean }
 export const NO_HISTORY: History = Object.freeze({ hasMore: false, loadingOlder: false });

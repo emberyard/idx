@@ -1,24 +1,19 @@
 import { CHAT_FORK } from '#config';
+import { HANDOVER } from '@idx/protocol/config-handover';
 import type { PermissionMode, Profile } from '../../host/rpc';
 import type { Actions } from '../../store/actions';
-import type { CarriedChat, IdxStore } from '../../store/store';
+import type { IdxStore } from '../../store/store';
 
 /*
- * ticket 1266: continue a chat on another agent, in place: same project, title and place in the list, in that agent's own mode (never the
+ * Continue a chat on another agent, in place: same project, title and place in the list, in that agent's own mode (never the
  * old chat's), with what was typed still in the box. The carried conversation travels hidden with the next message; nothing is sent here.
  */
 
-export interface PackShape { text: string; chars: number; turns: number; omittedTurns: number; title: string; cli: string; model: string | null }
-
-export function carriedFrom(pack: PackShape): CarriedChat {
-  return { text: pack.text, chars: pack.chars, turns: pack.turns, omitted: pack.omittedTurns, title: pack.title, cli: pack.cli, model: pack.model };
-}
-
 export async function continueInAgent(
   d: { actions: Actions; store: IdxStore; client?: unknown },
-  p: { parentId: string; target: Profile; model: string | null; effort: string | null; mode: PermissionMode; typed: string; pack: PackShape },
+  p: { parentId: string; target: Profile; model: string | null; effort: string | null; mode: PermissionMode; typed: string; fromLabel: string | null; to: { cli: string; model: string } | null },
 ): Promise<boolean> {
-  const s = await d.actions.continueChatIn(p.parentId, { profileId: p.target.id, model: p.model, effort: p.effort, mode: p.mode, carry: carriedFrom(p.pack), typed: p.typed });
+  const s = await d.actions.continueChatIn(p.parentId, { profileId: p.target.id, model: p.model, effort: p.effort, mode: p.mode, typed: p.typed, fromLabel: p.fromLabel, to: p.to });
   return s !== null;
 }
 
@@ -106,4 +101,53 @@ export function splitCarried(raw: string): CarriedParts | null {
     model: lineOf(THERE_LEAD), toCli: here?.split(' \u00B7 ')[0] ?? null, toModel: here?.split(' \u00B7 ').slice(1).join(' \u00B7 ') || null, turns: carriedTurns(pack),
     pack, request, cli, title, parentId, exchanges, listed,
   };
+}
+
+const baseName = (path: string): string => path.split(/[/\\]/).pop() || path;
+
+const between = (line: string, sample: (name: string) => string): string | null => {
+  const [before, after] = sample('\u0000').split('\u0000');
+  if (!before || after === undefined || !line.startsWith(before) || !line.endsWith(after)) return null;
+  const name = line.slice(before.length, line.length - after.length);
+  return name === '' ? null : name;
+};
+
+/**
+ * Plain lines for the divider fold: only what the sent pack actually contains, and a picture counts as sent
+ * only when this message also carries that picture.
+ */
+export function givenLines(pack: string, imagePaths: readonly string[]): string[] {
+  const lines: string[] = [];
+  if (pack.includes(HANDOVER.copy.resumed)) lines.push(HANDOVER.copy.given.resumed);
+  else if (pack.includes(HANDOVER.copy.fresh)) lines.push(HANDOVER.copy.given.fresh);
+  const parts = splitCarried(pack);
+  if (parts && parts.exchanges > 0) lines.push(HANDOVER.copy.given.exchanges(parts.exchanges));
+  for (const turn of parts?.turns ?? []) {
+    if (turn.ask !== '') lines.push(HANDOVER.copy.given.asked(turn.ask));
+    for (const reply of turn.replies) if (reply !== '') lines.push(HANDOVER.copy.given.replied(reply));
+  }
+  if (parts && parts.listed > 0) lines.push(HANDOVER.copy.given.listed(parts.listed));
+  const sent = new Set(imagePaths.map(baseName));
+  const mentioned = new Set<string>();
+  for (const match of pack.matchAll(/@(\/[^\s]+)/g)) {
+    const name = baseName(match[1]!.replace(/%40/g, '@'));
+    if (name !== '') mentioned.add(name);
+  }
+  let named = false;
+  for (const line of pack.split('\n')) {
+    const picture = between(line, HANDOVER.copy.pictureSent);
+    if (picture) {
+      lines.push(sent.has(picture) ? HANDOVER.copy.given.pictureSent(picture) : HANDOVER.copy.given.pictureNot(picture));
+      continue;
+    }
+    const gone = between(line, HANDOVER.copy.pictureGone);
+    if (gone) { lines.push(line); continue; }
+    const file = between(line, HANDOVER.copy.fileSent);
+    if (file) lines.push(mentioned.has(file) ? HANDOVER.copy.given.fileSent(file) : HANDOVER.copy.given.fileNot(file));
+    if (!named && (line.includes(CHAT_FORK.copy.pack.pictures(1)) || /\d+ pictures were attached; they are not copied into this text/.test(line))) {
+      named = true;
+      lines.push(HANDOVER.copy.given.pictureNamed);
+    }
+  }
+  return lines;
 }
