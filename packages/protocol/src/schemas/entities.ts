@@ -1351,7 +1351,7 @@ export const HostSettings = z.object({
   /** IDX-932: the "Run chats" and "Act for me" switches (CONTROL_GROUPS, config-control.ts). Absent = off. */
   mcpControlChats: z.boolean().optional(),
   mcpDangerous: z.boolean().optional(),
-  /** Kept so an old value still parses. The per-chat switch replaced it; it no longer gates workers. */
+  /** Kept so an old value still parses. The per-chat switch replaced it; a missing row there means on. */
   mcpOrchestrate: z.boolean().optional(),
   /** How many workers one chat runs at once. Absent = the default. */
   workersAtOnce: z.number().int().min(LEAD.capMin).max(LEAD.capMax).optional(),
@@ -1374,11 +1374,11 @@ export const HostSettings = z.object({
   codexEnabled: z.boolean().optional(),
   /** IDX-969: an explicit `kimi` path. Empty or absent = find it automatically. */
   kimiPath: z.string().max(KIMI_CLI.pathMaxLength).optional(),
-  /** IDX-969: Kimi Code is offered in the CLI picker only when this is on. Absent = off. */
+  /** Kimi is listed unless this is stored false. A missing value means listed. */
   kimiEnabled: z.boolean().optional(),
   /** IDX-970: an explicit `opencode` path. Empty or absent = find it automatically. */
   opencodePath: z.string().max(OPENCODE_CLI.pathMaxLength).optional(),
-  /** IDX-970: OpenCode is offered in the CLI picker only when this is on. Absent = off. */
+  /** OpenCode is listed unless this is stored false. A missing value means listed. */
   opencodeEnabled: z.boolean().optional(),
   /** IDX-971: an explicit `dsh` path. Empty or absent = find it automatically. */
   dshPath: z.string().max(DSH_CLI.pathMaxLength).optional(),
@@ -1427,7 +1427,7 @@ export const HostSettings = z.object({
   emailChatFailed: z.boolean().optional(),
   emailUsageLimit: z.boolean().optional(),
   emailRelease: z.boolean().optional(),
-  /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
+  /** Archive chats that never got a message after they sat idle. A missing value means on (the host default). A stored false stays off. */
   tidyEmptyChats: z.boolean().optional(),
   /** IDX-709: once a day, send one tiny prompt to each installed CLI and record whether it answers (Settings > Diagnostics). Absent = off. */
   dailyRealCliCheck: z.boolean().optional(),
@@ -1450,7 +1450,7 @@ export const HostSettings = z.object({
   notifyAttention: z.boolean().optional(),
   /** IDX-416: the notification plays a sound (macOS Do Not Disturb silences it). Absent = off. */
   notifySound: z.boolean().optional(),
-  /** IDX-636: also notify when a reply finishes in a chat he is not looking at. Absent = off (only Needs you notifies). */
+  /** Also notify when a reply finishes in a chat you are not looking at. A missing value means on. A stored false stays off. */
   notifyFinished: z.boolean().optional(),
   /** IDX-699: keep the Mac awake while chats work. Absent = KEEP_AWAKE.defaultMode (On power adapter only). */
   keepAwake: z.enum(KEEP_AWAKE.modes).optional(),

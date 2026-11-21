@@ -421,7 +421,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     selfProvide: options.secretsSelfProvide,
   });
   let accountsRef: AccountService | null = null;
-  const profiles = new ProfileService(deps, secrets, { prepareFolder: async (a) => { await accountsRef?.prepareFolder(a); }, codexOffered: () => labs.state(CODEX_CLI.labId) !== 'off' }); // IDX-1167: Codex is listed only while its Labs switch is not Off
+  let settingsRef: SettingsService | null = null;
+  const offered = (read: (() => boolean | undefined) | undefined): boolean => read == null || read() !== false;
+  const profiles = new ProfileService(deps, secrets, {
+    prepareFolder: async (a) => { await accountsRef?.prepareFolder(a); },
+    codexOffered: () => labs.state(CODEX_CLI.labId) !== 'off',
+    kimiEnabled: () => offered(() => settingsRef?.get().kimiEnabled),
+    opencodeEnabled: () => offered(() => settingsRef?.get().opencodeEnabled),
+  });
   profilesRef = profiles;
   secrets.onUnlock(() => {
     const moved = profiles.encryptPlaintext();
@@ -441,6 +448,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); usage.recordEvent('switch', 'project.switch'); });
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
+  settingsRef = settings;
   profiles.syncKimi(true);
   profiles.syncOpenCode(true);
   // IDX-698: snoozed chats (kept in idx.db; a time that passed while closed wakes at start()).

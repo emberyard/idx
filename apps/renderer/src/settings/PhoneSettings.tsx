@@ -9,6 +9,7 @@ import { formatAge } from '../lib/format';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Input, Switch, toast, Tooltip } from '../ui';
+import { PlacedLabs } from './LabsSettings';
 import { PhoneAccessDefault } from './PhoneAccessDefault';
 import { VoiceNotesCard } from './VoiceNotesCard';
 import { Row } from './parts';
@@ -338,6 +339,7 @@ export function PhoneSettings() {
 
       {/* ticket 1247: voice notes from the phone (engine, AssemblyAI key, whisper.cpp model). */}
       <VoiceNotesCard />
+      <PlacedLabs home="phone" name="From the phone" />
 
       {s.enabled ? (
         <AdvancedFold count={2}>

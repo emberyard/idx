@@ -541,7 +541,7 @@ export class CliBridge {
       phones.push({ deviceId: dev.id, name: dev.name, enabled: st?.enabled ?? null, kinds: st ? { ...st.kinds } : null, subscribed: st?.subscribed ?? null });
     }
     return {
-      mac: { notifyAttention: s.notifyAttention ?? true, notifySound: s.notifySound ?? false, notifyFinished: s.notifyFinished ?? false },
+      mac: { notifyAttention: s.notifyAttention ?? true, notifySound: s.notifySound ?? false, notifyFinished: s.notifyFinished !== false },
       phones,
     };
   }

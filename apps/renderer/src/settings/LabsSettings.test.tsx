@@ -63,7 +63,7 @@ describe('Settings ▸ Labs (IDX-708)', () => {
   it('IDX-785 S4: a Labs path opens the page that exists (Trust, and Diagnostics under About)', async () => {
     // No registered lab names a Settings path today, so the row says so itself.
     const base = fromFeature(LABS.features.find((f) => !f.retired && f.id !== CLI_BRIDGE.labId)!);
-    const client = labsHost([{ ...base, what: 'Moved to Settings > Trust > Answer for me. A note stays in Settings > Diagnostics.' }]);
+    const client = labsHost([{ ...base, id: 'test.links', what: 'Moved to Settings > Trust > Answer for me. A note stays in Settings > Diagnostics.' }]);
     stop = startLabsFeed(client);
     const { user, store } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs' } });
     for (const more of await screen.findAllByRole('button', { name: 'More' })) await user.click(more); // the words with the links sit behind More
@@ -188,7 +188,7 @@ describe('Settings ▸ About ▸ Install previous version (IDX-708)', () => {
     const client = labsHost([row({ id: AUTO_PARK.labId, name: 'Auto-park old chats' })]);
     stop = startLabsFeed(client);
     const old = Date.now() - (AUTO_PARK.idleDays + 1) * DAY_MS;
-    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs', sessions: {
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'data', sessions: {
       a: makeSession({ id: 'a', title: 'Old chat', lastEventAt: old, lastActivityAt: old }),
       b: makeSession({ id: 'b', title: 'Fresh chat', lastEventAt: Date.now(), lastActivityAt: Date.now() }),
     } } });

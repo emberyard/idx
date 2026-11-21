@@ -18,9 +18,9 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 
 ### Labs switches
 
-- Auto-archive old chats (`chats.auto-park`) ships off
+- Auto-archive old chats (`chats.auto-park`) ships on
 - Codex as an agent (`agents.codex`) ships off
-- Gemini runs commands through IDX (`chats.gemini-terminal`) ships off
+- Gemini runs commands through IDX (`chats.gemini-terminal`) ships on
 - Answer for me when away (`approvals.away-answer`) ships off, retired
 - Chats started elsewhere (`chats.started-elsewhere`) ships on
 - Context changes (`chats.context-changes`) ships on
@@ -29,13 +29,14 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Reply snapshots (`files.turn-snapshots`) ships on
 - Guide (`help.guide`) ships on
 - A copy per chat (`chats.worktree-per-task`) ships on
-- Project memory vectors (`chats.memory-vectors`) ships off
-- Let agents talk to IDX (`settings.cli-bridge`) ships off
+- Project memory vectors (`chats.memory-vectors`) ships on
+- Let agents talk to IDX (`settings.cli-bridge`) ships on
 - Browser chat (`desktop.browser`) ships off
 - Voice notes from the phone (`phone.voice-notes`) ships on
 
 ### Settings, full list
 
+- What IDX can do (`capabilities`)
 - General (`general`)
 - Notifications (`notifications`)
 - Appearance (`appearance`)

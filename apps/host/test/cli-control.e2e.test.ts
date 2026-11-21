@@ -51,14 +51,14 @@ async function rig(callerChat?: string) {
 const switches = (on: Array<keyof typeof CONTROL_GROUPS>) => Object.fromEntries(on.map((g) => [CONTROL_GROUPS[g].setting, true]));
 
 describe('IDX-932 CLI control surface on a real host', { timeout: 30_000 }, () => {
-  it('off until the person turns it on; read works by default; every other group stays refused', async () => {
+  it('on when unset; an explicit off refuses everything; run chats stays refused', async () => {
     const r = await rig();
-    expect(await r.code('idx_status')).toBe('off');
-    await r.app.call('labs.set', { id: CLI_BRIDGE.labId, state: 'on' });
     expect(await r.data('idx_status')).toMatchObject({ projects: 0, chats: 0 });
-    expect(await r.code('idx_settings_set', { key: 'composerVim', value: true })).toBe('switch_off');
+    await r.data('idx_settings_set', { key: 'composerVim', value: true });
+    expect((await r.app.call('settings.get', {})).composerVim).toBe(true);
     expect(await r.code('idx_chat_create', { projectId: '11111111-1111-4111-8111-111111111111', cli: 'claude' })).toBe('switch_off');
-    expect((await r.app.call('settings.get', {})).composerVim).toBeUndefined();
+    await r.app.call('labs.set', { id: CLI_BRIDGE.labId, state: 'off' });
+    expect(await r.code('idx_status')).toBe('off');
   });
 
   it('starts a chat, sends, waits, reads status; answers an approval only with "Act for me"; archive and Undo; show on the Mac', async () => {

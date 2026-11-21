@@ -129,6 +129,7 @@ import { Button, EmptyState, Fold, ToastViewport } from '../ui';
 import { Truncate } from '../ui/Truncate';
 import { readLastKnownChats, useLastKnownChatsSnapshot } from './lastKnownChats';
 import { BootSkeleton, BootVeil } from '../shell/BootSkeleton';
+import { CapabilitiesNotice } from '../shell/CapabilitiesNotice';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
 import { StartedElsewhere } from '../shell/StartedElsewhere';
@@ -339,6 +340,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <ToastViewport />
       <WorktreeDialogs />
       <WhatsNewCard />
+      <CapabilitiesNotice />
       <LinkBridge />
       <LinkChooser />
       <TerminalLinkMenu />

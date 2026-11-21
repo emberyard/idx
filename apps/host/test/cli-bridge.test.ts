@@ -150,13 +150,14 @@ describe('IDX-932 CLI control surface (host side)', () => {
   describe('reads', () => {
     it('idx_about: version, the switches with their words, only Labs features that are on, every tool name, the limits', async () => {
       const d = await ok(r.bridge.call('idx_about', {}));
-      expect(d).toMatchObject({ version: '9.9.9', hostStatus: 'running', features: ['Alpha'], cliAccess: { readTools: true, writeSettings: false, chatTitles: false } });
+      expect(d).toMatchObject({ version: '9.9.9', hostStatus: 'running', features: ['Alpha'], cliAccess: { readTools: true, writeSettings: true, chatTitles: true } });
       expect(d.tools).toEqual(CONTROL_TOOLS.map((t) => t.name));
       expect(Object.keys(d.switches as object)).toEqual(Object.keys(CONTROL_GROUPS));
       expect((d.switches as Record<string, { on: boolean }>).dangerous?.on).toBe(false);
     });
 
     it('idx_status: counts, the chats that need you, spend; titles only with "Chat titles and text"', async () => {
+      r.settings.set({ mcpReadChats: false });
       const d = await ok(r.bridge.call('idx_status', {}));
       expect(d).toMatchObject({ projects: 2, chats: 3, working: 1, needYou: 1, usage: { todayUsd: 1.5, monthUsd: 20 } });
       expect(d.needYouList).toEqual([{ kind: 'permission', project: 'Alpha project', since: 5, chatId: 's1' }]);
@@ -192,6 +193,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
         expect.objectContaining({ id: P1, name: 'Alpha project', chats: 2, working: 1, needYou: 1, pinned: true }),
         expect.objectContaining({ id: P2, chats: 1, working: 0, needYou: 0 }),
       ]);
+      r.settings.set({ mcpReadChats: false });
       const c = await ok(r.bridge.call('idx_chats_list', {}));
       expect((c.chats as Array<Record<string, unknown>>).map((x) => [x.id, x.state, x.needs])).toEqual([['s1', 'needs_you', 'approve'], ['s2', 'working', undefined], ['s3', 'idle', undefined]]);
       expect((c.chats as Array<Record<string, unknown>>).every((x) => x.title === undefined)).toBe(true);
@@ -229,6 +231,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
     });
 
     it('idx_approvals_list: what is waiting; what it asks only with "Chat titles and text", and secrets in it are masked', async () => {
+      r.settings.set({ mcpReadChats: false });
       const bare = await ok(r.bridge.call('idx_approvals_list', {}));
       expect(bare.approvals).toEqual([{ chatId: 's1', approvalId: 'perm1', kind: 'approval', tool: 'Bash', since: 4, risk: 'caution' }]);
       on(r, 'chatText');
@@ -240,18 +243,19 @@ describe('IDX-932 CLI control surface (host side)', () => {
 
   describe('settings', () => {
     it('set: needs "Change settings"; returns old/new and a change id; same value changes nothing; Undo puts it back', async () => {
-      expect(await err(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: true }), 'switch_off')).toContain(CONTROL_GROUPS.settings.label);
-      expect(r.settings.get().tidyEmptyChats).toBe(false);
-      on(r, 'settings');
-      const d = await ok(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: true }));
-      expect(d).toMatchObject({ key: 'tidyEmptyChats', old: false, new: true, changed: true });
+      r.settings.set({ mcpWriteSettings: false });
+      expect(await err(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: false }), 'switch_off')).toContain(CONTROL_GROUPS.settings.label);
       expect(r.settings.get().tidyEmptyChats).toBe(true);
-      expect(await ok(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: true }))).toMatchObject({ changed: false });
+      on(r, 'settings');
+      const d = await ok(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: false }));
+      expect(d).toMatchObject({ key: 'tidyEmptyChats', old: true, new: false, changed: true });
+      expect(r.settings.get().tidyEmptyChats).toBe(false);
+      expect(await ok(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: false }))).toMatchObject({ changed: false });
       const log = r.bridge.state().changes;
       expect(log).toHaveLength(1);
-      expect(log[0]).toMatchObject({ key: 'tidyEmptyChats', from: false, to: true, id: d.changeId, group: 'settings' });
+      expect(log[0]).toMatchObject({ key: 'tidyEmptyChats', from: true, to: false, id: d.changeId, group: 'settings' });
       expect(await ok(r.bridge.call('idx_undo', { changeId: String(d.changeId) }))).toMatchObject({ undone: true });
-      expect(r.settings.get().tidyEmptyChats).toBe(false);
+      expect(r.settings.get().tidyEmptyChats).toBe(true);
       expect(await err(r.bridge.call('idx_undo', { changeId: String(d.changeId) }), 'conflict')).toBeTruthy();
     });
 
@@ -396,7 +400,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(await err(r.bridge.call('nope', {}), 'not_found')).toContain('Unknown tool');
     });
 
-    it('each group\'s switch gates its tools (defaults: only Read on), and the refusal names the switch', async () => {
+    it('each group that ships off stays gated, and the refusal names the switch', async () => {
       for (const t of CONTROL_TOOLS.filter((x) => x.group !== 'read' && !CONTROL_GROUPS[x.group].default && x.name !== 'idx_undo' && !isLeadGate(x.name))) {
         expect(await err(r.bridge.call(t.name, args(t.name)), 'switch_off'), t.name).toContain(CONTROL_GROUPS[t.group].label);
       }
@@ -444,6 +448,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
     });
 
     it('a refusal is not remembered under its key: a retry after fixing the switch really runs', async () => {
+      r.settings.set({ mcpWriteSettings: false });
       const first = await r.bridge.call('idx_settings_set', { key: 'composerVim', value: true, idempotencyKey: 'k-2' });
       expect(first.ok).toBe(false);
       on(r, 'settings');
@@ -508,7 +513,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
 
   it('Settings state: every group with its switch and default; the command registers the server once, for the user, pinned to this data folder', () => {
     const st = r.bridge.state();
-    expect(st.groups?.map((g) => [g.id, g.on, g.isDefault])).toEqual([['read', true, true], ['chatText', false, true], ['settings', false, true], ['chats', false, true], ['dangerous', false, true], ['memory', true, true], ['orchestrate', false, true]]);
+    expect(st.groups?.map((g) => [g.id, g.on, g.isDefault])).toEqual([['read', true, true], ['chatText', true, true], ['settings', true, true], ['chats', false, true], ['dangerous', false, true], ['memory', true, true], ['orchestrate', true, true]]);
     expect(st.tools.map((t) => t.name)).toEqual(CONTROL_TOOLS.map((t) => t.name));
     expect(st.command).toBe("claude mcp add idx --scope user -e ELECTRON_RUN_AS_NODE=1 -- '/App/IDX' '/App/mcp/bin.js' --data-dir '/data'");
     expect(cliBridgeCommand({ dataDir: "/d'x", execPath: '/usr/bin/node', binPath: '/b.js', embedded: false })).toBe("claude mcp add idx --scope user -- '/usr/bin/node' '/b.js' --data-dir '/d'\\''x'");
@@ -657,6 +662,7 @@ describe('IDX-1271 orchestration over the agent server', () => {
     const now = env.deps.now();
     r.app.msgs.s2 = [{ id: 'm1', sessionId: 's2', role: 'assistant', ts: now, parts: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }] }];
     r.app.msgs.s3 = [{ id: 'm2', sessionId: 's3', role: 'system', ts: now, parts: [{ type: 'notice', kind: 'info', title: 'Limit', limitStatus: 'rejected', resetsAt: now + 60_000 }] }];
+    r.settings.set({ mcpReadChats: false });
     on(r, 'orchestrate');
     await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x' }));
     const d = await ok(as('s3', 'idx_swarm'));
