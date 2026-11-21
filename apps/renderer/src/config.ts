@@ -92,7 +92,7 @@ export { CHAT_LABELS, chatDidLine, splitLabelFilters, labelsMatch, SMART_TITLES,
 export { MODEL_MENU, MODE_RISK, unavailableModes, GEMINI_MODE_COPY, GEMINI_UNAVAILABLE_MODES } from '@idx/protocol/config';
 // ticket 737 (Labs ▸ Simpler layout)
 export { CLOSE_MANY, PUT_AWAY, SIMPLER, SIMPLER_LAB_ID, SETTINGS_NAV, type SettingsNavId } from '@idx/protocol/config';
-export { CHAT_MEMORY, CHAT_FORK, CONTEXT_INTEL } from '@idx/protocol/config';
+export { CHAT_MEMORY, CHAT_FORK, CONTEXT_INTEL, MODEL_SWITCHER } from '@idx/protocol/config';
 // ticket 521 (Labs ▸ Health panel and chat timeline)
 export { HEALTH } from '@idx/protocol/config';
 export { REAL_SMOKE } from '@idx/protocol/config';

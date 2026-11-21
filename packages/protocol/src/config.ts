@@ -338,9 +338,10 @@ export function runtimeFlavor(o: { isPackaged: boolean; bundleId: string | undef
 export const APP_ICON = {
   prod: { bundle: 'build/icon.icon', icns: 'build/icon.icns' },
   dev: { bundle: 'build/icon-dev.icon', icns: 'build/icon-dev.icns', dockPng: 'build/icon-dev.png' },
-  // Nightly reuses the non-prod glyph (a second Icon Composer bundle is about 4 MB and says the same thing).
-  // The Dock name and the NIGHTLY title prefix are what a person sees. A painted nightly band is a later ticket.
-  nightly: { bundle: 'build/icon-dev.icon', icns: 'build/icon-dev.icns', dockPng: 'build/icon-dev.png' },
+  // IDX-1259 (21 Nov): Nightly has its own icon, the same bubble on a midnight-blue field with a crescent moon tucked
+  // behind it, so the silhouette (not only the colour) tells it from stable and from the DEV band. The layer image is a
+  // full-bleed 1024 square without transparency; it is also the iPhone Nightly app icon (`iosIcon`).
+  nightly: { bundle: 'build/icon-nightly.icon', icns: 'build/icon-nightly.icns', dockPng: 'build/icon-nightly.png', iosIcon: 'build/icon-nightly.icon/Assets/nightly.png' },
 } as const;
 
 /**
@@ -2211,10 +2212,11 @@ export const HEADER_TITLE = { tailChars: 8, minChars: 12 } as const;
 export const TOP_BAR = {
   /**
    * IDX-1259: the right side of the header names the four panels it can open (in this order) as buttons with their shortcut on hover;
-   * the button of the panel in front is selected. From a window at least `panelLabelsFrom` CSS px wide each shows its name beside the icon.
+   * the button of the panel in front is selected. IDX-1265: from a chat header at least `panelLabelsFrom` CSS px wide each shows its name
+   * beside the icon; a narrower header (panes beside the chat) keeps the room for the title and shows icons, lit when open, named on hover.
    */
   panelToggles: ['info', 'diff', 'files', 'browser', 'terminal'] as const,
-  panelLabelsFrom: 1600,
+  panelLabelsFrom: 900,
   viewTitle: { settings: 'Settings', chats: 'All chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
@@ -2424,6 +2426,7 @@ export const CHAT_INFO = {
   },
   context: {
     used: (pct: string): string => `${pct} used`,
+    summary: (pct: string, used: string, max: string): string => `${pct} used · ${used} of ${max}`,
     ofWindow: (used: string, max: string): string => `${used} / ${max}`,
     /** A row's share of the whole window: one decimal under 10%, whole numbers above. */
     share: (tokens: number, max: number): string => {
@@ -3035,7 +3038,7 @@ export const MODELS = {
    */
   switched: {
     idPrefix: 'notice:switch:',
-    title: (model: string, account: string) => `Switched to ${model} · ${account}`,
+    title: (model: string, account: string) => `Model changed to ${model} · ${account}`,
   },
   /** A CLI description longer than this is cut with an ellipsis. */
   descriptionMaxChars: 56,
@@ -6696,6 +6699,14 @@ export const GROK_CLI = {
   planModeId: 'plan',
   /** Extension notification (the agent sends its own as `_x.ai/...` on the wire; the client form is unverified, see docs/adapters/grok.md). */
   modeChangedMethod: '_x.ai/yolo_mode_changed',
+  /**
+   * IDX-1272: Grok's session list (`upserted[{sessionId, yolo, ...}]`). Its `yolo` is the read-back of always-approve for our session.
+   * Seen on grok 1.0.77 (21 Nov 2026): with `[ui] permission_mode = "always-approve"` in the person's own ~/.grok/config.toml and `_meta {}`
+   * on session/new, it reported `yolo: true` and ran `rm -f` with no session/request_permission.
+   */
+  sessionsChangedMethod: '_x.ai/sessions/changed',
+  /** IDX-1272: said when Grok reports it runs without asking while the chat's mode says otherwise; the turn is stopped. */
+  unsafeModeText: "Grok reported that it runs commands without asking, but this chat is set to ask you first. The app stopped the reply so nothing runs unseen. Check permission_mode in your Grok settings (~/.grok/config.toml), then send again.",
   /** IDX-505: Grok's own prompt queue (real capture 24 Oct 2026, 1.0.67): `entries[{id,version,kind,text,position}]`, `runningPromptId`, `runningText`. */
   queueChangedMethod: '_x.ai/queue/changed',
   /** ACP auth method ids (xai-grok-shell auth_method.rs). */
@@ -9818,9 +9829,10 @@ export const LIMIT_REACHED = {
 export const LIMIT_CARD = {
   labId: 'chats.limit-card',
   /** Failure codes that mean "a limit was reached", per chat kind (the host writes a `limit` notice for them). */
-  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'], codex: ['rate_limit'] } as Readonly<Record<string, readonly string[]>>,
+  // IDX-1269: every agent of the chat view. Claude writes its own notice from `rate_limit_event`; Antigravity's chat view is a Gemini-kind chat.
+  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'], codex: ['rate_limit'], kimi: ['rate_limit'], opencode: ['rate_limit'], dsh: ['rate_limit'] } as Readonly<Record<string, readonly string[]>>,
   /** Where no limit signal is read: said in the PR, never guessed. */
-  notDetected: ['antigravity', 'terminal chats (any agent)', 'shell'] as const,
+  notDetected: ['Antigravity in the terminal', 'terminal chats (any agent)', 'shell'] as const,
   /** The notice row's title; the card names the window from it (`Usage` when the CLI names none). */
   noticeTitle: 'Usage limit reached',
   /** The CLI's own words are kept this long in the notice's detail. */
@@ -9833,7 +9845,7 @@ export const LIMIT_CARD = {
   copy: {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Switch agent',
-    continueTip: 'Opens a new chat in another agent with a hand-off of this one in the message box. Nothing is sent until you press Enter.',
+    continueTip: 'Pick another agent or account. This chat goes on there; the conversation so far travels with your next message.',
     resumeTick: 'Continue this chat when the limit resets',
     resumeArmed: (when: string) => `Will continue at ${when}`,
     resumeUndo: 'Undo',
@@ -13602,11 +13614,24 @@ export type ChatMemoryKind = (typeof CHAT_MEMORY.kinds)[number];
  * Claude to Claude keeps the native Fork (the whole history). Parent and fork are linked both ways. Same Labs switch as the record.
  */
 export const CHAT_FORK = {
-  /** The whole pack, in characters (about 16k tokens at ~4 characters a token: T3's default cap). */
+  /** IDX-1266: the pack's size in tokens, estimated at `charsPerToken` characters a token (T3's portable hand-off default is 16k). */
+  budgetTokens: 16_000,
+  charsPerToken: 4,
+  /** The whole pack, in characters (`budgetTokens` × `charsPerToken`). */
   budgetChars: 64_000,
-  /** Newest turns quoted verbatim (a turn = the person's message and the replies after it), each cut at `turnChars`. */
-  turns: 6,
+  /**
+   * Newest turns quoted verbatim, newest first until the budget is used (a turn = the person's message and the replies after it). Older
+   * asks and replies are cut at `turnChars`; the newest ask is never cut. IDX-1266 raised the cap from 6: the budget decides, not a count.
+   */
+  turns: 40,
   turnChars: 4_000,
+  /** IDX-1266: turns left out to fit are listed by number and their first words, so the new agent can ask for or read them. */
+  omittedListMax: 12,
+  omittedAskChars: 80,
+  /** At most this share of the budget is kept for that list, so a small budget still carries exchanges word for word. */
+  omittedListShare: 0.1,
+  /** Files the chat changed (from its recap) when the record has none of its own. */
+  filesMax: 20,
   /** Record lines per kind in the pack (newest first). */
   perKind: 12,
   /** A source time in the pack: ISO date and minute, UTC ("2026-10-31 09:40"). */
@@ -13637,6 +13662,12 @@ export const CHAT_FORK = {
       recorded: `What ${PRODUCT_NAME} recorded (quoted, each with its source)`,
       turns: 'Last replies, word for word',
       omitted: (n: number) => `${n} earlier ${n === 1 ? 'reply' : 'replies'} left out to fit; they are in the transcript.`,
+      /** IDX-1266: the model the earlier chat ran on (the marker in the new chat names it: old agent and model → new). */
+      modelThere: (model: string) => `Model there: ${model}.`,
+      /** IDX-1266: one listed left-out exchange: its number in the chat and the first words of what I asked. */
+      omittedItem: (n: number, ask: string) => `- Exchange ${n}: \u201C${ask}\u201D`,
+      omittedMore: (n: number) => `- and ${n} more`,
+      files: (paths: readonly string[], more: number) => `Files this chat changed: ${paths.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
       cut: '[cut to fit]',
       me: 'Me',
       reply: 'Reply',
@@ -13644,6 +13675,86 @@ export const CHAT_FORK = {
     },
   },
 } as const;
+/**
+ * IDX-1266: the ONE model picker. One chip in the composer's status row (agent mark · model · effort) opens a tray above the message box
+ * with three columns: agents and their accounts (with each account's limit state), the models (search across every agent, favourites,
+ * ⌘1–⌘9), and the options the highlighted model really supports. Same agent: the model changes in place. Another agent: the chat
+ * continues there after one confirm, carrying this conversation as a budgeted hand-off (CHAT_FORK); the old chat is kept.
+ */
+export const MODEL_SWITCHER = {
+  /** Number shortcuts on the first visible model rows. */
+  shortcutsMax: 9,
+  /** Rows drawn per agent before "Show all" (search always looks through every row). */
+  rowsShown: 12,
+  /** The tray's column widths and height, in 4 px grid units (rail, options; the list takes the rest). */
+  railUnits: 54,
+  optionsUnits: 58,
+  heightUnits: 92,
+  copy: {
+    label: 'Choose agent and model',
+    chipAria: (cli: string, model: string, effort: string | null) => `Model: ${model}${effort ? ` ${effort}` : ''} on ${cli}`,
+    agentAria: (cli: string) => `Agent: ${cli}`,
+    favourites: 'Favourites',
+    agents: 'Agents',
+    notReady: 'Not set up',
+    searchPlaceholder: 'Search every model…',
+    searchLabel: 'Search models',
+    noMatch: 'No matching model',
+    noFavourites: 'Star a model to keep it here.',
+    loading: 'Reading models…',
+    showAll: (n: number) => `Show all ${n}`,
+    star: 'Add to favourites',
+    unstar: 'Remove from favourites',
+    current: 'In use',
+    options: 'Options',
+    effort: 'Effort',
+    effortDefault: 'Default',
+    effortDefaultHelp: 'The agent decides',
+    noOptions: 'Nothing to set for this model.',
+    optionsLater: 'Options show once this agent lists the model.',
+    otherAgent: (cli: string) => `Pick a model to continue this chat in ${cli}.`,
+    footerMode: 'Mode',
+    footerKeys: '↑↓ move · ←→ column · Enter choose · Esc back',
+    limit: {
+      ok: 'Has room',
+      near: (left: number) => `Near limit · ${left}% left`,
+      limited: (when: string) => `Limited until ${when}`,
+      limitedNoTime: 'Limited',
+      payPerToken: 'Pay per token',
+      none: 'Limits not reported',
+    },
+    cannot: {
+      terminalOnly: (cli: string) => `${cli} runs in a terminal here, so it cannot take this chat over`,
+      notReady: (cli: string) => `${cli} is not set up on this Mac`,
+      nothingYet: 'Nothing said in this chat yet',
+      running: 'Wait for the current reply',
+    },
+    confirm: {
+      title: (cli: string, model: string) => `Continue in ${cli} · ${model}?`,
+      what: (cli: string) => `This chat goes on in ${cli}, in the same place. The conversation so far travels with your next message, out of sight; the chat shows one line where it switched.`,
+      carried: (exchanges: number, tokens: string) => `Carried: the last ${exchanges === 1 ? 'exchange' : `${exchanges} exchanges`} word for word, about ${tokens} tokens.`,
+      leftOut: (n: number) => `${n} earlier ${n === 1 ? 'exchange is' : 'exchanges are'} listed by name, not copied; ${n === 1 ? 'it stays' : 'they stay'} in this chat.`,
+      typed: 'What you typed stays in the box. Nothing is sent until you send it.',
+      mode: (mode: string, cli: string) => `Starts in ${mode}, the mode ${cli} uses here. Change it after if you want.`,
+      kept: 'The earlier part stays readable here, and the chat it ran in is kept in the Archive.',
+      account: (account: string) => `Account: ${account}.`,
+      go: 'Continue there',
+      cancel: 'Cancel',
+      building: 'Packing the conversation…',
+      failed: 'Could not carry this chat over.',
+    },
+    marker: {
+      label: 'Handed over',
+      continued: (cli: string, model: string) => `Continued in ${cli} · ${model}`,
+      from: (title: string, cli: string) => `from \u201C${title}\u201D in ${cli}`,
+      show: 'Show what was carried',
+      hide: 'Hide what was carried',
+      open: 'Open the earlier chat',
+      sizes: (exchanges: number, left: number) => `${exchanges === 1 ? '1 exchange' : `${exchanges} exchanges`} carried${left > 0 ? ` · ${left} listed` : ''}`,
+    },
+  },
+} as const;
+
 export type ChatMemoryOrigin = (typeof CHAT_MEMORY.origins)[number];
 export type ChatMemorySourceKind = (typeof CHAT_MEMORY.sourceKinds)[number];
 

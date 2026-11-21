@@ -49,7 +49,7 @@ const chip = (kind) => M.eval(`document.querySelector('[data-picker=${kind}]')?.
 const pick = async (kind, re) => {
   await M.eval(`window.__idxMoreOpened = false; document.querySelector('[data-picker=${kind}]')?.click()`);
   const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => {
-    const rows = () => [...document.querySelectorAll('[role^=menuitem]')];
+    const rows = () => [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')];
     const hit = rows().find((e) => new RegExp(${JSON.stringify(re)}).test((e.innerText || '').trim()));
     if (hit) { hit.click(); return true; }
     if (!window.__idxMoreOpened) {
@@ -64,7 +64,7 @@ const pick = async (kind, re) => {
 const pickIn = async (label) => {
   await M.eval(`document.querySelector('[data-testid=in-chip]')?.click()`);
   const ok = await until(`In row ${label}`, () => M.eval(`(() => {
-    const hit = [...document.querySelectorAll('[role^=menuitem]')].find((e) => (e.innerText || '').trim().split('\\n')[0] === ${JSON.stringify(label)});
+    const hit = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].find((e) => (e.innerText || '').trim().split('\\n')[0] === ${JSON.stringify(label)});
     if (hit) { hit.click(); return true; }
     return false;
   })()`), 6000).catch(() => false);

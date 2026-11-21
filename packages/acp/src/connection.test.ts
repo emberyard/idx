@@ -105,4 +105,35 @@ describe('AcpConnection (shared ACP client)', () => {
     const c = new AcpConnection(f.proc, { request: async () => null, notification: () => undefined, exit: () => undefined }, 'y acp')
     await expect(c.request('initialize', {}, 30)).rejects.toThrow('y acp did not answer initialize within 30 ms')
   })
+
+  it('stderr and stdout errors do not escape', () => {
+    const f = fakeProc()
+    const stderr = new PassThrough()
+    const proc: AcpProcess = { ...f.proc, stderr }
+    new AcpConnection(proc, { request: async () => null, notification: () => undefined, exit: () => undefined })
+    expect(() => stderr.emit('error', new Error('EIO'))).not.toThrow()
+    expect(() => f.proc.stdout.emit('error', new Error('EIO'))).not.toThrow()
+  })
+
+  it('a throwing exit handler still rejects pending requests and settles exited', async () => {
+    const f = fakeProc()
+    const c = new AcpConnection(f.proc, { request: async () => null, notification: () => undefined, exit: () => { throw new Error('host blew up') } }, 'x acp')
+    const p = c.request('session/prompt', {})
+    await tick()
+    expect(() => f.exit(1)).not.toThrow()
+    await expect(p).rejects.toBeInstanceOf(AcpClosedError)
+    await expect(c.exited).resolves.toBeUndefined()
+  })
+
+  it('a stdin write that throws fails the request at once and is not a timeout', async () => {
+    const f = fakeProc()
+    f.proc.stdin.write = (() => { throw new Error('EPIPE') }) as typeof f.proc.stdin.write
+    const c = new AcpConnection(f.proc, { request: async () => null, notification: () => undefined, exit: () => undefined }, 'x acp')
+    const started = Date.now()
+    const err = await c.request('initialize', {}, 5_000).then(() => null, (e: unknown) => e)
+    expect(err).toBeInstanceOf(AcpClosedError)
+    expect((err as AcpClosedError).timedOut).toBe(false)
+    expect((err as Error).message).toContain('could not send initialize')
+    expect(Date.now() - started).toBeLessThan(1_000)
+  })
 })
