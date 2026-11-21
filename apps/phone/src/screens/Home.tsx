@@ -10,7 +10,7 @@ import { MacCard, clock } from '../parts/MacCard';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { filesLine } from '../parts/ResultCard';
 import { pressPendingAllowAll, riskFor } from '../parts/Approve';
-import { NeedsCard, byUrgency } from '../parts/NeedsCard';
+import { NeedsCard } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
 import { PrChip } from '../parts/PrChip';
 import { useAttentionLoad, useNeedsFacts } from '../attention';
@@ -153,9 +153,9 @@ export function Home() {
   const [allRunning, setAllRunning] = useState(false);
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '');
   const running = allRunning ? inbox.running : inbox.running.slice(0, PHONE_WEB.runningMax);
-  // IDX-1180: every waiting request, most urgent first (serious, medium, question, low), each with its own buttons.
+  // Every waiting request, newest by project, each with its own buttons. The order is decided once in needsYou.
   const waiting = usePhone((s) => s.waiting);
-  const needs = useMemo(() => byUrgency(inbox.needsYou, waiting), [inbox.needsYou, waiting]);
+  const needs = inbox.needsYou;
   // IDX-1256: an answered card fades out instead of vanishing.
   const leavingNeeds = useLeaving(needs, (r) => r.session.id, LEAVE_MS);
   const lowBatch = useMemo(() => needs.flatMap((row) => {

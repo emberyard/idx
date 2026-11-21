@@ -115,6 +115,21 @@ describe('OrchestrationService', () => {
     expect(h.svc.board('main').rows.map((r) => r.state)).toEqual(['done', 'working', 'queued']);
   });
 
+  it('waiting lists a queued worker and a worker that needs you, newest first, and leaves a working child out', async () => {
+    const h = setup({ cap: 1 });
+    const a = await h.svc.delegate(task({ task: 'first' }));
+    h.advance(5);
+    const b = await h.svc.delegate(task({ task: 'second' }));
+    expect(a.status).toBe('started');
+    expect(b.status).toBe('queued');
+    expect(h.svc.waiting().rows.map((r) => r.task)).toEqual(['second']);
+    expect(h.svc.waiting().rows[0]).toMatchObject({ state: 'queued', projectId: 'p1', ahead: 0 });
+    const working = h.svc.board('main').rows.find((r) => r.state === 'working');
+    h.mk(working!.sessionId!, { ...h.sessions.get(working!.sessionId!)!, status: 'needs_you' });
+    const rows = h.svc.waiting().rows;
+    expect(rows.map((r) => [r.task, r.state])).toEqual([['second', 'queued'], ['first', 'needs_you']]);
+  });
+
   it('holds the machine-wide cap across main chats', async () => {
     const h = setup({ cap: 8 });
     for (let i = 0; i < ORCHESTRATION.machineMax; i++) h.mk(`m${i}`);

@@ -1,3 +1,4 @@
+import { orderByProjectNewest } from '@idx/protocol/attention-inbox';
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
 import { naturalCompare } from '@idx/protocol/chat-facts';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -90,7 +91,8 @@ const liveSession = (s: Pick<CoreState, 'sessions'>, id: string): Session | unde
 };
 
 /**
- * What waits on the person, one row per live chat, oldest first.
+ * What waits on the person, one row per live chat.
+ * The scan walks oldest first, so the row keeps the oldest urgent mark. The rows then stand newest-by-project, the same order as the Mac inbox.
  * An approval, a question, or an error. Also failing checks on a finished chat, and a send that did not reach the Mac.
  * An unread reply is not Needs you: its row says New reply. Needs you still wins over a snooze when something more urgent is open.
  */
@@ -122,7 +124,9 @@ export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects
   // A failing check upgrades a chat the host already marked done (above). It does not pull a calm chat out of Done:
   // the pull-request chip on that row is the signal, and the Done list keeps its place.
   extra(facts?.failedSends, 'send', PHONE_WEB.copy.needs.sendFailed);
-  return rows;
+  return orderByProjectNewest(rows.map((row) => ({
+    row, id: row.session.id, projectId: row.item.projectId || row.session.projectId, at: row.item.since,
+  }))).map((x) => x.row);
 }
 
 /**
@@ -167,7 +171,7 @@ export function badgeCount(s: Pick<CoreState, 'attention' | 'sessions' | 'projec
 const listable = (x: Session): boolean => !x.archived && x.kind !== 'shell';
 
 export interface Inbox {
-  /** The only loud part: approve, answer, error. Oldest first (the one waiting longest is on top). */
+  /** The only loud part: approve, answer, error. Newest by project (the same order as the Mac inbox). */
   needsYou: NeedsYouRow[];
   /** Every other live chat, newest activity first (unread replies are marked, not moved: rows never jump). */
   recent: Array<{ session: Session; project: Project | undefined; unread: boolean }>;
