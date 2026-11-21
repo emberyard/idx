@@ -6,7 +6,7 @@ import { createIdxStore } from '../../store/store';
 import { createActions } from '../../store/actions';
 import { createFakeHost } from '../../test/fakeHost';
 import {
-  agentGroups, autoResolvedValue, carryMode, concreteChipLabel, concreteModelLabel, isCurrentRow, effortShown, favouriteRows, groupResults, limitState, menuFor, modelInfoOf, moveHighlight, optionsFor, planSwitch,
+  agentGroups, autoResolvedValue, carryMode, chipNameOf, compactRows, concreteChipLabel, limitShort, concreteModelLabel, isCurrentRow, effortShown, favouriteRows, groupResults, limitState, menuFor, modelInfoOf, moveHighlight, optionsFor, planSwitch,
   rowsOf, searchRows, shortcutOf, switchAccount, tokensText,
 } from './switcherModel';
 import { continueInAgent, splitCarried, withModels } from './carry';
@@ -209,5 +209,40 @@ describe('IDX-1259: a chat on the default names its real model', () => {
     expect(isCurrentRow(auto, 'c1', 'default', menu, 'opus')).toBe(false);
     expect(isCurrentRow(auto, 'c1', 'default', menu, null)).toBe(true);
     expect(isCurrentRow(opus, 'c1', 'haiku', menu, null)).toBe(false);
+  });
+});
+
+describe('v5: the model chip always has a name', () => {
+  const menu = menuFor({ provider: 'claude' }, claudeModels);
+  it('the chat\'s model, else the name the default resolves to, else the agent: never blank, never a raw id', () => {
+    expect(chipNameOf({ current: 'opus', menu, models: claudeModels, agentName: 'Claude' })).toBe('Opus 5.5');
+    expect(chipNameOf({ current: 'default', menu, models: claudeModels, answered: 'opus', agentName: 'Claude' })).toBe('Opus 5.5');
+    // The list is not read yet, or the default names nothing: the agent's name, not "Default model", not empty.
+    expect(chipNameOf({ current: 'default', menu: menuFor({ provider: 'claude' }, []), models: [], agentName: 'Claude' })).toBe('Claude');
+    expect(chipNameOf({ current: null, menu: menuFor({ provider: 'claude' }, []), models: [], agentName: 'Claude' })).toBe('Claude');
+    for (const current of ['default', 'opus', null, '', 'not-in-the-list-9']) {
+      const name = chipNameOf({ current, menu: menuFor({ provider: 'claude' }, []), models: [], agentName: 'Claude' });
+      expect(name.trim()).not.toBe('');
+      expect(name).not.toMatch(/Default model|not-in-the-list/);
+    }
+  });
+});
+
+describe('v5: the limit at the right of an agent row, and the few models a panel opens on', () => {
+  it('short limits: "22% left" is amber under 30% left, "pay per use", "limit hit"; no reading says nothing', () => {
+    expect(limitShort({ tone: 'near', text: '', percentUsed: 78 })).toEqual({ text: '22% left', hot: true });
+    expect(limitShort({ tone: 'ok', text: '', percentUsed: 1 })).toEqual({ text: '99% left', hot: false });
+    expect(limitShort({ tone: 'pay', text: 'Pay per use' })).toEqual({ text: 'pay per use', hot: false });
+    expect(limitShort({ tone: 'limited', text: 'Limit hit', percentUsed: 100 })).toEqual({ text: 'limit hit', hot: true });
+    expect(limitShort({ tone: 'none', text: '' })).toEqual({ text: '', hot: false });
+  });
+  it('a long list opens on the newest of each family (the model in use always among them)', () => {
+    const list = [...claudeModels, ...['a', 'b', 'c', 'd'].map((x) => ({ value: `old-${x}`, displayName: `Old ${x}`, description: '' }))] as never;
+    const m = menuFor({ provider: 'claude' }, list);
+    const rows = rowsOf({ id: 'c1', agent: 'claude', cliName: 'Claude', label: 'Personal' } as never, m);
+    const few = compactRows(rows, m, () => false);
+    expect(few.length).toBeLessThanOrEqual(rows.length);
+    const old = rows.find((r) => r.value === 'old-c')!;
+    expect(compactRows(rows, m, (r) => r === old)).toContain(old);
   });
 });

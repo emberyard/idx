@@ -13,6 +13,7 @@ import { chatOptionsForProject } from './chatOptionsPrefs';
 import { preferredModel, rememberModel } from './modelPrefs';
 import { usePrefs } from '../theme/prefs';
 import { setProjectGrokPin, grokEffortChoices } from '../store/grokStart';
+import { openChatOptions } from '../test/composerMenus';
 
 const MODELS_LIST = [
   { value: MODELS.defaultAlias, displayName: 'Default', description: 'Recommended', isDefault: true, supportsEffort: true, effortLevels: ['low', 'medium', 'high', 'max'], supportsFastMode: true },
@@ -34,7 +35,7 @@ afterEach(() => { try { localStorage.clear(); } catch { /* none */ } });
 
 describe('ticket 202: effort lives in Chat settings, not the composer toolbar', () => {
   const openEffort = async (user: { click: (el: Element) => Promise<void> }) => {
-    await user.click(await screen.findByTestId('chat-settings-chip'));
+    await openChatOptions(user);
     return within(screen.getByTestId('chat-settings-popover')).getByTestId('chat-setting-effort');
   };
   it('appears only when the CLI says the model supports effort, with only the levels it lists', async () => {
@@ -49,7 +50,7 @@ describe('ticket 202: effort lives in Chat settings, not the composer toolbar', 
 
   it('hides Effort when the model has none, and stays dimmed with the reason for a Gemini chat (IDX-793, ticket 473)', async () => {
     const a = renderWithIdx(<Composer />, { client: host(), state: base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: 'plain-model' }) } }) });
-    await a.user.click(await screen.findByTestId('chat-settings-chip'));
+    await openChatOptions(a.user);
     expect(within(screen.getByTestId('chat-settings-popover')).queryByTestId('chat-setting-effort')).toBeNull();
     a.unmount();
     const b = renderWithIdx(<Composer />, { client: host(), state: base({ sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'g', model: MODELS.autoAlias }) }, profiles: [makeProfile({ id: 'g', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })], draft: { model: null, mode: 'ask', profileId: 'g' } }) });
@@ -82,7 +83,7 @@ describe('ticket 202: effort lives in Chat settings, not the composer toolbar', 
 describe('ticket 202: fast mode and output style (Chat settings chip; not in the chat menu since ticket 632)', () => {
   const chipRows = async (client: ReturnType<typeof host>, state = base()) => {
     const r = renderWithIdx(<Composer />, { client, state });
-    await r.user.click(await screen.findByTestId('chat-settings-chip'));
+    await openChatOptions(r.user);
     return { ...r, row: (id: string) => within(screen.getByTestId('chat-settings-popover')).getByTestId(`chat-setting-${id}`) };
   };
   it('the chat menu (⋯, also under Copy ▸ and More ▸) has no Fast mode row and no Output style row, whatever the CLI offers', async () => {
@@ -143,7 +144,7 @@ describe('ticket 499: Grok effort chip (levels come from what Grok advertised)',
   const grokHost = (list: unknown[] = GROK_LIST, extra: Record<string, unknown> = {}) => host({ 'account.models': () => ({ models: list, source: 'acp' }), 'session.models': () => list, ...extra });
 
   const openEffort = async (user: { click: (el: Element) => Promise<void> }) => {
-    await user.click(await screen.findByTestId('chat-settings-chip'));
+    await openChatOptions(user);
     return within(screen.getByTestId('chat-settings-popover')).getByTestId('chat-setting-effort');
   };
   it('Auto runs the model Grok started on: its levels are offered (Extra high included), Default is checked', async () => {
@@ -175,7 +176,7 @@ describe('ticket 499: Grok effort chip (levels come from what Grok advertised)',
 
   it('hides Effort when the model lists no levels, and stays dimmed until Grok has listed its models', async () => {
     const a = renderWithIdx(<Composer />, { client: grokHost(), state: grokState('g-plain') });
-    await a.user.click(await screen.findByTestId('chat-settings-chip'));
+    await openChatOptions(a.user);
     expect(within(screen.getByTestId('chat-settings-popover')).queryByTestId('chat-setting-effort')).toBeNull();
     a.unmount();
     const b = renderWithIdx(<Composer />, { client: grokHost([]), state: grokState(null) });

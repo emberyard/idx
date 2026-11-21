@@ -6,7 +6,7 @@ import { SpendBanner } from '../accounts/SpendBanner';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
 import { foldersOf, readDrop } from '../lib/dropModel';
-import { ArrowUp, Compass, Paperclip, Play, Square, SquareTerminal, Zap } from 'lucide-react';
+import { ArrowUp, Compass, Play, Square, SquareTerminal, Zap } from 'lucide-react';
 import { CORRECT_COURSE, composeBrief, correctionPlan } from '@idx/protocol/config-correct-course';
 import { useLab } from '../store/labs';
 import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
@@ -36,7 +36,8 @@ import { classifyPaste, spliceText } from './paste';
 import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
-import { ChatSettingsChip } from './ChatSettings';
+import { ComposerPlus } from './ComposerPlus';
+import { ContextStrip } from './ContextStrip';
 
 import { ModePicker } from './Pickers';
 import { SwitchChip, SwitchTray, switcherScope, useSwitcher } from './switcher/ModelSwitcher';
@@ -59,8 +60,6 @@ import { useSessionActions } from '../store/sessionActions';
 import { queuedCount as countQueued } from './stopState';
 import { useRequestStop, useStopNow } from './useRequestStop';
 import { useHintFits } from './toolbarFit';
-import { InRow } from '../newchat/InRow';
-import { WhereChip } from './WhereChip';
 import { caretRows } from './caretRows';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
 import type { SlashCommand } from '../host/rpc';
@@ -134,9 +133,8 @@ const ModePickerMemo = memo(ModePicker);
 const SwitchChipMemo = memo(SwitchChip);
 const SwitchTrayMemo = memo(SwitchTray);
 const CarryChipMemo = memo(CarryChip);
-const ChatSettingsChipMemo = memo(ChatSettingsChip);
-const WhereChipMemo = memo(WhereChip);
-const InRowMemo = memo(InRow);
+const ContextStripMemo = memo(ContextStrip);
+const ComposerPlusMemo = memo(ComposerPlus);
 const ChecklistChipMemo = memo(ChecklistChip);
 const RunningTrayMemo = memo(RunningTray);
 const ContextMeterMemo = memo(ContextMeter);
@@ -301,6 +299,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // v5: the message options are the one row inside the box.
   const toolbar = hintRow;
   const hintFits = useHintFits(hintRow);
+  const modelChip = useRef<HTMLButtonElement>(null);
   const compact = useNarrowerThan(hintRow, LAYOUT.composerCompactMaxWidth);
   const readingWidth = useReadingWidth();
   // Only a NEW nudge (or this composer mounting after one) takes the caret: a column becoming the focused one because a menu
@@ -937,8 +936,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         }}
         className="flex flex-col gap-2"
       >
-      {/* ticket 1266: the model tray opens here, above the box, in the box's own column: what was typed and the chat's last lines stay in view. */}
-      <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} typed={text} takeText={() => { setText(''); textRef.current = ''; }} focusComposer={() => box.current?.focus()} />
+      {/* v5: the model panel floats, anchored to the model chip (it is never part of the page flow: opening or closing it moves nothing). */}
+      <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={text} takeText={() => { setText(''); textRef.current = ''; }} focusComposer={() => box.current?.focus()} />
       {sessionId ? <CarryChipMemo sessionId={sessionId} /> : null}
       {/* The Run without asking sentence, once, attached to the top of the box (never a permanent line under it). */}
       {showBypassNotice ? (
@@ -947,10 +946,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           onChangeMode={() => { settleBypassNotice(key); setBypassTick((n) => n + 1); toolbar.current?.querySelector<HTMLElement>('[data-picker="mode"]')?.click(); }}
           onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} />
       ) : null}
+      {/* v5: the strip (project, where it runs, branch) is attached above the box. */}
+      {queuedCount === 0 && !shell ? <ContextStripMemo sessionId={sessionId} /> : null}
       <div
         data-queue-lid={queuedCount > 0 ? '' : undefined}
         className={cn(
-          'composer-surface relative flex flex-col rounded-xl transition-quick',
+          'composer-surface relative flex flex-col transition-quick',
           dragging && 'ring-2 ring-ring/40',
         )}
       >
@@ -1045,36 +1046,27 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           onKeyDown={onKeyDown}
           placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : composerPlaceholder(emptySandbox)}
           style={sizing.style}
-          className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'pt-3 text-read')}
+          className={cn('field-sizing-content min-h-[calc(var(--idx-size-spacing)*19)] w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'pt-4 text-read')}
         />
-        {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
-        <div ref={hintRow} role="group" aria-label="Message options" data-status-row data-composer-row data-compact={compact || undefined} className="relative mt-auto flex flex-nowrap items-center gap-1 px-3 pb-3">
-          {/* ticket 1177 (1b-23): Attach and the ring join the chips on the left; typing mid-turn only changes the right cluster, so neither ever moves. */}
+        {/* v5: left, "+" (attach and chat options) and the mode; right, the context ring, the model chip, the mic and Send. The chips give way by shrinking, the model's name last of all and never to nothing. */}
+        <div ref={hintRow} role="group" aria-label="Message options" data-status-row data-composer-row data-compact={compact || undefined} className="relative mt-auto flex flex-nowrap items-center gap-1 px-3 pb-2.5">
           <div data-lead className="flex shrink-0 items-center gap-1">
-            {/* ticket 62: with the chat header hidden, the running tray lives here. Context is the ring beside Attach. */}
-            {/* ticket 231: the width button lives in the header; with the header hidden it sits here, before Attach. */}
+            {/* With the chat header hidden, the running tray and the width button live here, before the plus. */}
             {statusHere ? <ChatWidthButtonMemo /> : null}
             {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChipMemo sessionId={sessionId} /><RunningTrayMemo sessionId={sessionId} /><ContextMeterMemo sessionId={sessionId} /></span> : null}
-            {/* ticket 626: the header no longer carries a meter chip (ticket 1183). The countdown stays on the message box, header shown or not. */}
-            <Tooltip label={COMPOSER.attachFiles}>
-              <IconButton label={COMPOSER.attachFiles} shape="round" size="md" variant="quiet" data-attach disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
-            </Tooltip>
+            <ComposerPlusMemo disabled={blocked} onAttach={() => fileInput.current?.click()} />
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
-            {/* The header meter (or this toolbar, when the header is hidden) owns the warn state. The ring is the calm readout below that. A view with no header keeps the ring. */}
-            {!ringYields ? <ContextRingMemo sessionId={sessionId} /> : null}
+            <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-0 items-center"><ModePickerMemo /></div>
           </div>
-          {/* v5: what the chat runs on, in one row with the buttons: the agent's mark and model, the mode in words, then where it runs in quiet ink. Room runs out in toolbarFit.ts order. */}
-          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) items-center">
-            <SwitchChipMemo scope={switcherScope(sessionId, projectId)} compact={compact} /><ModePickerMemo />
-          </div>
-          <div data-where className="flex min-w-0 shrink items-center">{!sessionId ? <InRowMemo /> : <WhereChipMemo sessionId={sessionId} />}</div>
-          <ChatSettingsChipMemo compact />
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
-          {/* ticket 1268: the mic sits just left of the send family and takes the free space (its recorder shrinks, the buttons never do), so the box never changes size. */}
-          {shell ? null : <DictationButton box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); }); }} />}
+          {/* The right cluster: the ring, the model chip, the mic (its recorder takes the free space) and the send family. Typing mid-turn only changes the right end, so nothing else moves. */}
+          <div data-trail className="ml-auto flex min-w-0 shrink items-center gap-1">
+            {!ringYields ? <ContextRingMemo sessionId={sessionId} /> : null}
+            {shell ? null : <SwitchChipMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} />}
+            {shell ? null : <DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); }); }} />}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
-          <div data-actions className={cn('flex shrink-0 items-center gap-1', shell && 'ml-auto')}>
+          <div data-actions className="flex shrink-0 items-center gap-1">
             {canCorrect && correctPlan.ok ? (
               <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>
                 <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="md" variant="secondary" data-testid="correct-course" disabled={blocked || startingChat} className={FAMILY_IN}
@@ -1119,6 +1111,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
                 </IconButton>
               </Tooltip>
             )}
+          </div>
           </div>
         </div>
       </div>

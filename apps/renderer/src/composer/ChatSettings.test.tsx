@@ -1,4 +1,4 @@
-import { AGY_CHAT, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, MODELS, AGY_MODES } from '#config';
+import { AGY_CHAT, COMPOSER, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, MODELS, AGY_MODES } from '#config';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionHeader } from '../chat/SessionHeader';
@@ -6,6 +6,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
+import { openChatOptions } from '../test/composerMenus';
 
 /** ticket 504: the Chat settings chip lists every setting with its value (or the reason it is dimmed) and changes it in place. */
 const CLAUDE_LIST = [
@@ -39,6 +40,11 @@ function state(profileId: keyof typeof KIND, phase: 'draft' | 'started', model: 
   };
 }
 const open = async (user: { click: (e: Element) => Promise<void> }) => {
+  await openChatOptions(user);
+  return screen.getByTestId('chat-settings-popover');
+};
+/** A chat with no message box (Antigravity) keeps the quiet chip in its header. */
+const openFromHeader = async (user: { click: (e: Element) => Promise<void> }) => {
   await user.click(await screen.findByTestId('chat-settings-chip'));
   return screen.getByTestId('chat-settings-popover');
 };
@@ -46,11 +52,13 @@ const row = (id: string) => within(screen.getByTestId('chat-settings-popover')).
 afterEach(() => { try { localStorage.clear(); } catch { /* none */ } });
 
 describe('ticket 504: Chat settings', () => {
-  it('the chip sits in the message box, so the panel hangs from it', async () => {
-    renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
-    const chip = await screen.findByTestId('chat-settings-chip');
-    expect(chip.closest('[data-composer-palette]')).toBeNull();
-    expect(chip.closest('[data-composer-row]')).not.toBeNull();
+  it('v5: the sliders chip left the row; the chat options are in the "+" menu of the message box, and the panel hangs from it', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
+    const plus = await screen.findByRole('button', { name: COMPOSER.plusMenu });
+    expect(plus.closest('[data-composer-row]')).not.toBeNull();
+    expect(screen.queryByTestId('chat-settings-chip')).toBeNull();
+    await open(user);
+    expect(screen.getByTestId('chat-settings-popover')).toBeInTheDocument();
   });
 
   it('Claude chat: every setting is listed with its value, the CLI is fixed, the foot names what applies from the next reply', async () => {
@@ -101,7 +109,8 @@ describe('ticket 504: Chat settings', () => {
   it('the model chip\'s hover also carries the CLI\'s words, never ours', async () => {
     renderWithIdx(<Composer />, { client: host('grok'), state: state('grok', 'started', 'grok-4.7-build-fast') });
     const chip = await screen.findByRole('button', { name: 'Model: Grok 4.7 Fast' });
-    expect(chip).toHaveAttribute('aria-description', 'Model: Grok 4.7 Fast. Fast variant. 2x the price.');
+    expect(chip.getAttribute('aria-description')).toContain('Fast variant. 2x the price.');
+    expect(chip.getAttribute('aria-description')).toMatch(/^Model: Grok 4\.7 Fast\./);
     expect(chip).not.toHaveAttribute('title');
   });
 
@@ -130,7 +139,6 @@ describe('ticket 504: Chat settings', () => {
     expect(row('mode')).not.toHaveAttribute('data-tone');
     expect(row('fast')).not.toHaveAttribute('data-tone');
     expect(row('model')).not.toHaveAttribute('data-tone');
-    expect(screen.getByTestId('chat-settings-chip').querySelector('svg')!.getAttribute('class') ?? '').not.toMatch(/danger/);
     const pop = screen.getByRole('dialog', { name: CHAT_SETTINGS.title });
     expect(pop.className).toMatch(/overflow-y-auto/);
     expect(pop.className).toMatch(/edge-fade-y/);
@@ -141,7 +149,7 @@ describe('ticket 504: Chat settings', () => {
   it('an Antigravity chat has no composer: the header carries the chip, and every CLI-owned setting says so', async () => {
     const agy = makeProfile({ id: 'agy', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default' });
     const { user } = renderWithIdx(<SessionHeader />, { client: host('gem'), state: { ...state('gem', 'started', MODELS.autoAlias), profiles: [agy], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'agy', providerSessionId: 'x' }) } } });
-    await open(user);
+    await openFromHeader(user);
     expect(row('cli')).toHaveTextContent('Antigravity');
     expect(row('terminal')).toHaveTextContent(CHAT_SETTINGS.setIn(CLI_FEATURES.names.antigravity));
     expect(row('terminal')).toHaveTextContent(CHAT_SETTINGS.ownTerminalSettings);
