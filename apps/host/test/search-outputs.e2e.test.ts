@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -77,5 +77,36 @@ describe('search and outputs on an isolated host', { timeout: 90_000 }, () => {
     expect(preview.text).toContain('heliofolio');
     const found = await client.call('session.search', { query: 'heliofolio', limit: 5 });
     expect(found.some((h) => h.outputId === file.id)).toBe(true);
+  });
+
+  it('a past chat whose time has a fraction of a millisecond is still found', async () => {
+    const home = join(dataDir, 'home');
+    const dir = join(home, '.claude', 'projects', '-tmp-fraction');
+    mkdirSync(dir, { recursive: true });
+    const row = {
+      type: 'user', sessionId: 'c-fraction', cwd: '/tmp/fraction', isSidechain: false,
+      timestamp: 1_700_000_000_000.81,
+      message: { role: 'user', content: 'remember the word fractionalneedle' },
+    };
+    writeFileSync(join(dir, 'c-fraction.jsonl'), `${JSON.stringify(row)}\n`);
+    const host = await startHost({
+      dataDir, eagerResume: 0, insecureSecrets: true, log: () => undefined,
+      recallHomes: () => recallHomes(home, {}),
+      drivers: { claude: (id) => new FakeDriver(id, { autoReply: true }) },
+    });
+    hosts.push(host);
+    const client = createRpcClient(new WebSocket(host.url));
+    clients.push(client);
+    await client.ready;
+    await client.call('recall.rebuild', {});
+    const deadline = Date.now() + 20_000;
+    let status = await client.call('recall.status', {});
+    while ((status.state !== 'ready' || status.messages < 1) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 50));
+      status = await client.call('recall.status', {});
+    }
+    const hits = await client.call('session.search', { query: 'fractionalneedle', limit: 5 });
+    expect(hits.some((h) => h.snippet.includes('fractionalneedle'))).toBe(true);
+    expect(hits.every((h) => Number.isInteger(h.ts))).toBe(true);
   });
 });

@@ -245,6 +245,11 @@ export class LibrarySearch {
   }
 }
 
+/** A transcript or a file time can carry a fraction of a millisecond. A search hit is a whole millisecond. */
+function wholeMs(ts: number): number {
+  return Number.isFinite(ts) ? Math.round(ts) : 0;
+}
+
 function lineHit(line: RecallLine & { held?: { sessionId: string; projectId: string; messageId?: string }; projectId?: string }): SessionSearchHit {
   const held = line.held;
   const cli = HIT_CLIS.has(line.cli) ? line.cli : 'claude';
@@ -252,7 +257,7 @@ function lineHit(line: RecallLine & { held?: { sessionId: string; projectId: str
     sessionId: held?.sessionId ?? `past:${line.chatId}`,
     projectId: held?.projectId ?? line.projectId ?? LIBRARY.noProject,
     messageId: held?.messageId ?? `past:${line.chatId}:${line.seq}`,
-    role: line.role, ts: line.ts, snippet: line.snippet, matchStart: line.matchStart, matchLength: line.matchLength, matches: line.matches,
+    role: line.role, ts: wholeMs(line.ts), snippet: line.snippet, matchStart: line.matchStart, matchLength: line.matchLength, matches: line.matches,
     cli: cli as SessionSearchHit['cli'], title: line.title,
     ...(line.before ? { before: line.before } : {}), ...(line.after ? { after: line.after } : {}),
     ...(held ? {} : { past: { id: line.chatId, seq: line.seq } }),
