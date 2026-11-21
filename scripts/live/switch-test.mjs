@@ -216,7 +216,7 @@ try {
     const focusComposer = (c) => c.eval(`(() => { const t = document.querySelector('[data-testid=composer-slot] textarea, [data-testid=composer-slot] [contenteditable]'); t?.focus(); return !!t; })()`);
     const transcriptHas = (c, t) => c.eval(`document.body.innerText.includes(${JSON.stringify(t)})`);
     const composerFocused = (c) => c.eval(`!!document.activeElement?.closest('[data-testid=composer-slot]')`);
-    const panelTab = (c, name) => c.eval(`(() => { const b = document.getElementById('panel-tab-${name}'); b?.click(); b?.focus(); return !!b; })()`);
+    const panelTab = (c, name) => c.eval(`(() => { const b = document.querySelector('button[data-panel-toggle="${name}"]'); b?.click(); b?.focus(); return !!b; })()`);
     const dialogText = (c) => c.eval(`document.querySelector('[role=dialog]')?.innerText ?? null`);
 
     await openChat('alpha', s1.id);

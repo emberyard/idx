@@ -9,7 +9,7 @@
 //     branch untouched; each chat works in its own worktree (cwdFor);
 //   - research mode: no worktree, plan-mode chats;
 //   - keep one: the others are archived; discard a copy: unsaved work is committed to its branch first, the worktree goes, the branch stays;
-//   - the dialog opens from ⌘K "Try it N ways…" (only while the switch is on) and shows one column per run with "Not reported" for what the fake driver does not report.
+//   - the dialog opens from ⌘K "Try several ways" and, after Start, the try page has one column per run and never says "Not reported".
 // Not run in CI (needs a Mac with Electron). Pictures go to outDir.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
@@ -72,21 +72,20 @@ try {
   await skipIntro(C);
   await C.eval(`window.__idxTest.actions.openProject?.(${JSON.stringify(project.id)})`).catch(() => undefined);
   await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
-  const inPalette = await until('Try it N ways is listed', () => C.eval(`document.body.innerText.includes('Try it N ways') ? true : null`), 4000).catch(() => false);
-  check('⌘K lists "Try it N ways…" while the switch is on and a project is in front', inPalette === true, null);
+  const inPalette = await until('Try several ways is listed', () => C.eval(`document.body.innerText.includes('Try several ways') ? true : null`), 4000).catch(() => false);
+  check('⌘K lists "Try several ways" while a project is in front', inPalette === true, null);
   await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}))`);
   if (inPalette) {
     await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
-    await C.send('Input.insertText', { text: 'Try it N ways' });
-    await until('filter applied', () => C.eval(`document.body.innerText.includes('Try it N ways') ? true : null`), 4000);
+    await C.send('Input.insertText', { text: 'Try several ways' });
+    await until('filter applied', () => C.eval(`document.body.innerText.includes('Try several ways') ? true : null`), 4000);
     await C.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-    await until('dialog', () => C.eval(`!!document.querySelector('[data-compare-start]')`), 10000)
+    await until('dialog', () => C.eval(`!!document.querySelector('[data-compare-task]')`), 10000)
       .then(async () => {
-        await until('earlier runs', () => C.eval(`document.querySelector('[data-compare-list]') ? true : null`), 8000).catch(() => undefined);
-        check('the dialog opens with the start form and the earlier runs', await C.eval(`!!document.querySelector('[data-compare-list]') && document.querySelector('[data-compare-estimate]').innerText.includes('3 runs')`), null);
-        await C.eval(`document.querySelector('[data-compare-run]').click()`);
-        await until('columns', () => C.eval(`document.querySelectorAll('[data-compare-lane]').length >= 2`), 10000);
-        check('the compare view has one column per run and says Not reported for a missing cost', await C.eval(`[...document.querySelectorAll('[data-lane-cost]')].every((e) => e.innerText === 'Not reported')`), null);
+        check('the dialog opens with the task and the usage line', await C.eval(`!!document.querySelector('[data-compare-task]') && /Uses about \\d+×/.test(document.body.innerText)`), null);
+        await C.eval(`[...document.querySelectorAll('button[type=submit]')].find((b) => /^Start \\d+ runs$/.test((b.innerText || '').trim()))?.click()`);
+        await until('columns', () => C.eval(`document.querySelectorAll('[data-try-lane]').length >= 2`), 10000);
+        check('the try page has one column per run and never says Not reported', await C.eval(`document.querySelectorAll('[data-try-lane]').length >= 2 && !document.body.innerText.includes('Not reported')`), null);
         const shot = await C.send('Page.captureScreenshot', { format: 'png' });
         writeFileSync(join(OUT, 'compare-view.png'), Buffer.from(shot.data, 'base64'));
       })

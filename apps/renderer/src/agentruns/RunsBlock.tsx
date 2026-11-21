@@ -9,10 +9,13 @@ import { useChatRuns } from './useRuns';
 /** Details: the chat's agent runs, each with its state and the word for it, and Open all. Nothing when the chat has none. */
 export function RunsBlock({ sessionId, Block }: { sessionId: string; Block: ComponentType<{ id: string; title: string; action?: ReactNode; children: ReactNode }> }) {
   const actions = useActions();
-  const { runs } = useChatRuns(sessionId);
+  const { runs, counts } = useChatRuns(sessionId);
   if (runs.length === 0) return null;
+  // The account list below already says "Agents in this chat". This block says how many, and in what state.
+  const head = AGENT_RUNS.header(counts);
+  const title = head.rest ? `${head.lead} · ${head.rest}` : head.lead;
   return (
-    <Block id="agent-runs" title={AGENT_RUNS.details.title}
+    <Block id="agent-runs" title={title}
       action={<Button size="sm" variant="quiet" data-agent-runs-open-all onClick={() => showAllAgents(actions, sessionId)}>{AGENT_RUNS.details.openAll}</Button>}>
       <ul className="flex flex-col">
         {runs.map((r) => (

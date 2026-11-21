@@ -70,9 +70,8 @@ try {
   const pressKey = (key, code, vk) => M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk }));
   // IDX-1259: the window status strip (shell/StatusStrip.tsx) shows one meter per account with plan limits ("N% left" of the headline window:
   // the weekly one, else the 5-hour one) and opens the shared usage panel. The sidebar footer preview is gone. The old thin usage bar is not mounted.
-  const STRIP = '[data-testid=status-strip]';
-  const FOOTER = '[data-status-meter]';
-  const PANEL = '[data-testid=usage-strip-panel]';
+  const FOOTER = '[data-testid=sidebar-usage]';
+  const PANEL = '[data-testid=usage-detail]';
   const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
 
   /** Each section stands alone (own chat, back at the chat list first) and a failure in one never hides the next. */
@@ -93,9 +92,9 @@ try {
   await send(a, '!usage warn');
   await calm(a);
   check('198: the composer still has no usage chip once the CLI reported (the number lives on the strip)', (await q('form[aria-label=Composer] [data-testid=plan-usage]')) === null);
-  // IDX-1259: the status strip meter shows the headline window the CLI reported (the weekly one, 40% used = "60% left"); the 5-hour 86% is in the panel.
+  // The sidebar footer shows the tightest window already used (5-hour 86% beats weekly 40%). There is no status strip.
   const strip754 = await until('usage meter', () => q(FOOTER), 8000).catch(() => null);
-  check('198: the status strip meter shows the headline window the CLI reported (weekly 40% used = 60% left)', /60% left/.test(strip754 ?? '') && (await q('[data-testid=usage-strip]:not([data-place=topbar])')) === null, strip754);
+  check('198: the sidebar footer shows the tightest window the agent reported (5-hour 86% used)', /86%/.test(strip754 ?? '') && (await q('[data-testid=usage-strip]:not([data-place=topbar])')) === null, strip754);
   check('198: a chat that opens already over the warning line does not repeat it above the composer', (await q('[data-testid=usage-warning]')) === null);
   await send(a, '!usage:reached');
   await calm(a);
@@ -142,21 +141,21 @@ try {
   await send(a, '!usage warn');
   await calm(a);
   const strip = await until('usage meter', () => q(FOOTER), 8000).catch(() => null);
-  check('626: the status strip meter names the account and the headline window\'s percent left (weekly 40% used = 60% left)', /Personal/.test(strip ?? '') && /60% left/.test(strip ?? ''), strip);
-  check('626: the status strip is inside the window (along the bottom of the main column)', await M.eval(`(() => { const s = document.querySelector('[data-testid=status-strip]')?.getBoundingClientRect(); const side = document.querySelector('[aria-label=Sidebar]')?.getBoundingClientRect(); return !!s && s.height > 0 && s.width > 20 && s.left >= -1 && s.right <= innerWidth + 1 && s.bottom <= innerHeight + 1 && !!side && s.left >= side.right - 1; })()`));
-  const openPanel = () => M.eval(`document.querySelector('[data-status-meter]')?.click(); true`);
+  check('626: the sidebar footer names the account and the tightest window used (5-hour 86%)', /Personal/.test(strip ?? '') && /86%/.test(strip ?? ''), strip);
+  check('626: the usage readout sits in the sidebar', await M.eval(`(() => { const s = document.querySelector('[data-testid=sidebar-usage]')?.getBoundingClientRect(); const side = document.querySelector('[aria-label=Sidebar]')?.getBoundingClientRect(); return !!s && s.height > 0 && s.width > 20 && !!side && s.left >= side.left - 1 && s.right <= side.right + 1; })()`));
+  const openPanel = () => M.eval(`document.querySelector('[data-testid=sidebar-usage] button')?.click(); true`);
   await openPanel();
   const panel = await until('usage panel', () => q(PANEL), 4000).catch(() => null);
-  check('626: the panel shows when the windows reset', await M.eval(`!![...document.querySelectorAll('[data-testid=usage-strip-panel] [data-usage-window]')].some((li) => /Resets/.test(li.innerText))`), panel);
+  check('626: the panel shows when the windows reset', await M.eval(`!![...document.querySelectorAll('[data-testid=usage-detail] [data-usage-window]')].some((li) => /Resets/.test(li.innerText))`), panel);
   const both = (panel ?? '').replace(/\s+/g, ' ');
-  check('626: the panel lists the 5-hour 86% and the weekly 40% used, and says when it was reported', await M.eval(`!!document.querySelector('[data-testid=usage-strip-panel] [data-usage-window=five_hour]') && !!document.querySelector('[data-testid=usage-strip-panel] [data-usage-window=seven_day]')`) && /86% used/.test(both) && /40% used/.test(both) && /As last reported|Not reported/i.test(both), { both });
-  check('626: the panel is inside the window', await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-strip-panel]'); const d = p?.closest('[role=dialog]') ?? p; const r = d?.getBoundingClientRect(); return !!p && !!r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })()`));
+  check('626: the panel lists the 5-hour 86% and the weekly 40% used, and says when it was reported', await M.eval(`!!document.querySelector('[data-testid=usage-detail] [data-usage-window=five_hour]') && !!document.querySelector('[data-testid=usage-detail] [data-usage-window=seven_day]')`) && /86%/.test(both) && /40%/.test(both) && /Reported|Not reported|Not checked/i.test(both), { both });
+  check('626: the panel is inside the window', await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-detail]'); const d = p?.closest('[role=dialog]') ?? p; const r = d?.getBoundingClientRect(); return !!p && !!r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })()`));
   // The panel has no Refresh control any more (the figures are what the agent last reported); reopening it must keep them, never show 0.
   await pressKey('Escape', 'Escape', 27);
   await until('closed', async () => (await q(PANEL)) === null, 3000).catch(() => false);
   await openPanel();
   const after = (await until('usage panel', () => q(PANEL), 4000).catch(() => null)) ?? '';
-  check('747: reopening the panel with no reader keeps the last figures (86% and 40% used, never 0)', /86% used/.test(after) && /40% used/.test(after) && !/\b0% used/.test(after) && /60% left/.test((await q(FOOTER)) ?? ''), after);
+  check('747: reopening the panel with no reader keeps the last figures (86% and 40% used, never 0)', /86%/.test(after) && /40%/.test(after) && !/\b0% used/.test(after) && /86%/.test((await q(FOOTER)) ?? ''), after);
   await pressKey('Escape', 'Escape', 27);
   check('626: Escape closes the panel', await until('closed', async () => (await q(PANEL)) === null, 3000).catch(() => false));
   // Where the old strip lived is still a stored choice: the status strip always stays; only "off" hides its meters (never the counts), and no value draws a strip in the sidebar.
@@ -168,14 +167,12 @@ try {
   };
   for (const where of ['topbar', 'off', 'sidebar']) {
     await setWhere(where);
-    const meters = where === 'off'
-      ? await until('meters hidden', () => M.eval(`!document.querySelector('[data-status-meters]') && !!document.querySelector('[data-status-counts]')`), 8000).catch(() => false)
-      : (await until('meter back', () => q(FOOTER), 8000).catch(() => null)) !== null;
-    check(`626: usage place "${where}" keeps the status strip${where === 'off' ? ' with its counts and no meters' : ' and its meters'}, and draws no usage strip in the sidebar`, (await q(STRIP)) !== null && !!meters && await M.eval(`!document.querySelector('[aria-label=Sidebar] [data-testid=usage-strip]')`));
+    const back = (await until('sidebar usage', () => q(FOOTER), 8000).catch(() => null)) !== null;
+    check(`626: a stored usage place "${where}" still reads usage in the sidebar footer`, back && await M.eval(`!!document.querySelector('[aria-label=Sidebar] [data-testid=sidebar-usage]') && !document.querySelector('[aria-label=Sidebar] [data-testid=usage-strip]')`));
   }
   await host.call('labs.set', { id: 'usage.bar', state: 'off' });
   // The loop above ends on "sidebar", so the meters are on again here.
-  check('747: with the old Labs usage bar off the status strip meter stays and no sidebar usage strip appears', (await until('meter back', () => q(FOOTER), 8000).catch(() => null)) !== null && await M.eval(`!document.querySelector('[aria-label=Sidebar] [data-testid=usage-strip]')`));
+  check('747: with the old Labs usage bar off the sidebar footer stays and no usage strip appears there', (await until('meter back', () => q(FOOTER), 8000).catch(() => null)) !== null && await M.eval(`!document.querySelector('[aria-label=Sidebar] [data-testid=usage-strip]')`));
   // IDX-521: Log health and the chat timeline (Labs ▸ Health panel and chat timeline). Host RPC only: both are read-only over the log files and stored rows.
   await host.call('labs.set', { id: 'diagnostics.health', state: 'on' });
   const hs = await host.call('health.summary', { window: 'hour' });

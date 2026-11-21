@@ -192,10 +192,10 @@ try {
 
   step('layout');
   // IDX-1247: Reports and the Browser are separate panel tabs (no Reports | Sites switch inside the browser any more).
-  const radio = (name) => M.eval(`(() => { const b = document.querySelector(${JSON.stringify(name === 'Sites' ? '[data-testid=panel-tab-browser]' : '[data-testid=panel-tab-reports]')}); if (b) b.click(); return !!b; })()`);
+  const showBrowser = () => M.eval(`(() => { const b = document.querySelector('button[data-panel-toggle="browser"]'); if (b) b.click(); return !!b; })()`);
   await open(`${SITE}e`); await open(`${SITE}f`);
   await until('two sites', async () => (await tabs()).filter((t) => t.url.startsWith(SITE)).length >= 2, WAIT);
-  await radio('Sites');
+  await showBrowser();
   await until('sites for layout', async () => !/^file:/.test((await activeTab())?.url ?? 'file:'), 5000);
   await M.eval(`document.querySelector('[data-side-tabs-toggle]').click()`);
   await until('side tabs', () => M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`), 5000);
