@@ -1,0 +1,11 @@
+appId: dev.emberyard.idx.phone
+# Journey: open the app. The Inbox is the root, Needs you comes first, New chat sits in the thumb zone. Fixture scene: inbox.
+---
+- extendedWaitUntil:
+    visible:
+      id: screen-inbox
+    timeout: 15000
+- assertVisible:
+    id: new-chat
+- assertNotVisible:
+    id: tab-bar

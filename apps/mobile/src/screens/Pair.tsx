@@ -9,8 +9,8 @@ import { addHost, type PairedHost } from '../hosts';
 import { pair } from '../net';
 import { useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Group, Screen, s } from '../ui';
-import { Button, Input, Loader, Press, T } from '../kit';
+import { Screen, s } from '../ui';
+import { Button, Grouped, Input, Loader, Press, StripeCard, T } from '../kit';
 import { openInSafari } from './UpdateNeeded';
 
 const N = PHONE_REMOTE.native.copy;
@@ -87,48 +87,62 @@ export function PairScreen() {
     void run(t);
   };
 
-  const field = [st.field, TYPE.body, { color: c.foreground, backgroundColor: c.background, borderColor: c['field-border'] }];
-  const label = [TYPE.footnote, { color: c['muted-foreground'] }];
+  const field = [st.field, TYPE.rowTitle, { color: c.foreground, backgroundColor: c.background, borderColor: c['field-border'] }];
+  const label = [TYPE.meta, { color: c['ink-2'] }];
+  const marks = (
+    <View style={st.reticle} pointerEvents="none" testID="pair-reticle">
+      <View style={[st.corner, st.cornerTL, { borderColor: c['foreground-strong'] }]} />
+      <View style={[st.corner, st.cornerTR, { borderColor: c['foreground-strong'] }]} />
+      <View style={[st.corner, st.cornerBL, { borderColor: c['foreground-strong'] }]} />
+      <View style={[st.corner, st.cornerBR, { borderColor: c['foreground-strong'] }]} />
+    </View>
+  );
+  const quiet = typing || scanning || denied;
   return (
     <Screen testID="screen-pair">
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={[st.page, typing ? st.pageTyping : null]} keyboardShouldPersistTaps="handled">
-          <View style={st.hero}>
-            <T style={[TYPE.largeTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={MAX_SCALE}>{N.pairTitle}</T>
-            <T style={[TYPE.body, { color: c['muted-foreground'] }]}>{N.pairWhy}</T>
-          </View>
+        <ScrollView style={s.fill} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
+          <T style={[TYPE.largeTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={MAX_SCALE}>{N.pairTitle}</T>
+          {quiet ? null : (
+            <View style={st.steps} testID="pair-steps">
+              {N.pairSteps.map((step, n) => (
+                <View key={step} style={st.step} accessible accessibilityLabel={`${n + 1}. ${step}`}>
+                  <View style={[st.num, { backgroundColor: c.fill }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    <T style={[TYPE.metaStrong, TYPE.num, { color: c['ink-2'] }]}>{n + 1}</T>
+                  </View>
+                  <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]}>{step}</T>
+                </View>
+              ))}
+              <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{N.pairWhy}</T>
+            </View>
+          )}
 
           {denied ? (
-            <View style={[st.problem, { backgroundColor: c.card }]} accessibilityRole="alert" testID="pair-camera-denied">
-              <View style={s.grow}>
-                <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{N.pairErrorTitle.camera}</T>
-                <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{N.cameraDenied}</T>
+            <StripeCard stripe={c.attn} testID="pair-camera-denied">
+              <View accessibilityRole="alert" style={st.gap}>
+                <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]}>{N.pairErrorTitle.camera}</T>
+                <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{N.cameraDenied}</T>
                 <View style={st.updateActions}>
                   <Button variant="ghost" label={N.openSettings} onPress={() => void Linking.openSettings()} testID="pair-open-settings" />
                   <Button variant="ghost" label={N.typeInstead} onPress={() => { setDenied(false); setTyping(true); }} testID="pair-type" />
                 </View>
               </View>
-            </View>
+            </StripeCard>
           ) : scanning ? (
-            <View style={st.block}>
-              <View style={[st.camera, { borderColor: c.separator }]}>
+            <View style={st.gap}>
+              <View style={[st.camera, { borderColor: c.hairline }]}>
                 <CameraView style={s.fill} facing="back" enableTorch={torch} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={(r) => onScan(r.data)} testID="pair-camera" />
-                <View style={st.reticle} pointerEvents="none" testID="pair-reticle">
-                  <View style={[st.corner, st.cornerTL, { borderColor: c['foreground-strong'] }]} />
-                  <View style={[st.corner, st.cornerTR, { borderColor: c['foreground-strong'] }]} />
-                  <View style={[st.corner, st.cornerBL, { borderColor: c['foreground-strong'] }]} />
-                  <View style={[st.corner, st.cornerBR, { borderColor: c['foreground-strong'] }]} />
-                </View>
+                {marks}
               </View>
-              <T style={[TYPE.subhead, s.center, { color: c['muted-foreground'] }]} testID="pair-looking">{N.lookingForCode}</T>
+              <T style={[TYPE.secondary, s.center, { color: c['ink-2'] }]} testID="pair-looking">{N.lookingForCode}</T>
               <Press state={{ selected: torch }} hitSlop={SPACE.sm} onPress={() => setTorch((v) => !v)} testID="pair-torch" style={st.torch}>
-                <T style={[TYPE.subhead, SEMIBOLD, { color: c.link }]}>{torch ? N.torchOn : N.torch}</T>
+                <T style={[TYPE.secondary, SEMIBOLD, { color: c.link }]}>{torch ? N.torchOn : N.torch}</T>
               </Press>
             </View>
           ) : null}
 
           {typing && !scanning ? (
-            <Group>
+            <Grouped>
               <View style={st.form}>
                 <T style={label}>{N.addressLabel}</T>
                 <Input ref={addressField} style={field} value={address} onChangeText={(v) => {
@@ -144,23 +158,23 @@ export function PairScreen() {
                   returnKeyType="go" onSubmitEditing={() => { if (!busy && pairTargetFromTyped(address, code)) submitTyped(); }} />
                 </>
                 )}
-                <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{NS.pasteLink}</T>
+                <T style={[TYPE.meta, { color: c['ink-3'] }]}>{NS.pasteLink}</T>
               </View>
-            </Group>
+            </Grouped>
           ) : null}
 
           {busy && !typing ? (
             <View style={st.busy} testID="pair-busy">
               <Loader />
-              <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{N.pairing}</T>
+              <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{N.pairing}</T>
             </View>
           ) : null}
 
           {error ? (
-            <View style={[st.problem, { backgroundColor: error.update ? c['danger-surface'] : c['attn-surface'] }]} accessibilityRole="alert" testID="pair-error">
-              <View style={s.grow}>
-                <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{error.title}</T>
-                <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{error.text}</T>
+            <StripeCard stripe={error.update ? c.danger : c.attn} testID="pair-error">
+              <View accessibilityRole="alert" style={st.gap}>
+                <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]}>{error.title}</T>
+                <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{error.text}</T>
                 {error.update ? (
                   <View style={st.updateActions}>
                     <Button variant="ghost" label={PHONE_COMPAT.copy.tryAgain} onPress={() => void run(error.update!)} disabled={busy} testID="pair-retry" />
@@ -168,56 +182,47 @@ export function PairScreen() {
                   </View>
                 ) : null}
               </View>
-            </View>
+            </StripeCard>
           ) : null}
 
-          {typing || scanning || denied ? null : (
-            // One job: three short steps on one raised card. The button that does step 3 sits under the thumb.
-            <View style={[st.steps, { backgroundColor: c.raised, borderColor: c.separator }]} testID="pair-steps" accessibilityRole="list">
-              {N.pairSteps.map((step, i) => (
-                <View key={step} style={[st.step, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null]} accessible accessibilityLabel={`${i + 1}. ${step}`}>
-                  <View style={[st.num, { backgroundColor: c.muted }]}>
-                    <T style={[TYPE.subhead, SEMIBOLD, TYPE.num, { color: c['foreground-strong'] }]} maxFontSizeMultiplier={MAX_SCALE}>{String(i + 1)}</T>
-                  </View>
-                  <T style={[TYPE.body, s.grow, { color: c['foreground-strong'] }]}>{step}</T>
-                </View>
-              ))}
+          {quiet ? null : (
+            <View style={[st.finder, { borderColor: c.hairline, backgroundColor: c.raised }]} accessibilityLabel={NS.pairHow}>
+              {marks}
             </View>
           )}
         </ScrollView>
         <View style={[st.actions, { borderTopColor: c.separator, backgroundColor: c.background }]} testID="pair-actions">
-            {scanning || denied ? <Button size="big" label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
-              : typing ? (
-                <>
-                  <Button size="big" variant="primary" label={busy ? N.pairing : N.pair} onPress={submitTyped} disabled={busy || !pairTargetFromTyped(address, code)} testID="pair-submit" />
-                  <Button size="big" variant="quiet" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
-                </>
-              ) : (
-                <>
-                  <Button size="big" variant="primary" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
-                  <Button size="big" variant="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
-                </>
-              )}
+          {scanning || denied ? <Button size="big" label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
+            : typing ? (
+              <>
+                <Button size="big" variant="primary" label={busy ? N.pairing : N.pair} onPress={submitTyped} disabled={busy || !pairTargetFromTyped(address, code)} testID="pair-submit" />
+                <Button size="big" variant="quiet" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
+              </>
+            ) : (
+              <>
+                <Button size="big" variant="primary" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
+                <Button size="big" variant="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
+              </>
+            )}
         </View>
       </KeyboardAvoidingView>
     </Screen>
   );
 }
 
-const STROKE = HAIRLINE * 2;
+const STROKE = HAIRLINE * 3;
 const st = StyleSheet.create({
-  page: { flexGrow: 1, padding: SPACE.lg, gap: SPACE.lg },
-  pageTyping: { justifyContent: 'flex-start' },
-  /** Title and why, left-aligned like an iOS large title, with room above. */
-  hero: { gap: SPACE.sm, paddingTop: SPACE.xxl, paddingBottom: SPACE.sm },
-  steps: { borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
-  step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT + SPACE.md, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
-  num: { width: SPACE.xl + SPACE.xs, height: SPACE.xl + SPACE.xs, borderRadius: (SPACE.xl + SPACE.xs) / 2, alignItems: 'center', justifyContent: 'center' },
-
-  block: { gap: SPACE.sm },
-  camera: { aspectRatio: 1, borderRadius: RADIUS.card, overflow: 'hidden', borderWidth: HAIRLINE },
+  page: { flexGrow: 1, paddingHorizontal: SPACE.lg, paddingTop: SPACE.xl, paddingBottom: SPACE.lg, gap: SPACE.lg },
+  grow: { flex: 1 },
+  gap: { gap: SPACE.sm },
+  steps: { gap: SPACE.md },
+  step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
+  num: { width: SPACE.xl, height: SPACE.xl, borderRadius: SPACE.xl / 2, alignItems: 'center', justifyContent: 'center' },
+  /** The viewfinder: square, rounded 20, with corner marks. It is the same frame while idle and while the camera runs. */
+  finder: { aspectRatio: 1, borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, overflow: 'hidden' },
+  camera: { aspectRatio: 1, borderRadius: RADIUS.bubble, overflow: 'hidden', borderWidth: HAIRLINE },
   reticle: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  corner: { position: 'absolute', width: SPACE.xl, height: SPACE.xl, borderWidth: STROKE },
+  corner: { position: 'absolute', width: SPACE.xl, height: SPACE.xl, borderWidth: STROKE, borderRadius: SPACE.xs },
   cornerTL: { top: SPACE.lg, left: SPACE.lg, borderRightWidth: 0, borderBottomWidth: 0 },
   cornerTR: { top: SPACE.lg, right: SPACE.lg, borderLeftWidth: 0, borderBottomWidth: 0 },
   cornerBL: { bottom: SPACE.lg, left: SPACE.lg, borderRightWidth: 0, borderTopWidth: 0 },
@@ -227,9 +232,7 @@ const st = StyleSheet.create({
   gapTop: { marginTop: SPACE.sm },
   field: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md },
   busy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.sm },
-  problem: { flexDirection: 'row', gap: SPACE.md, padding: SPACE.lg, borderRadius: RADIUS.card },
-
-  /** Pinned under the content, above the home indicator: the next action is always in thumb reach. */
-  actions: { gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, paddingBottom: SPACE.sm, borderTopWidth: HAIRLINE },
+  /** The primary action sits pinned at the bottom, in the thumb zone, whatever the content above does. */
+  actions: { gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm, paddingTop: SPACE.md, borderTopWidth: HAIRLINE },
   updateActions: { flexDirection: 'row', gap: SPACE.md, marginTop: SPACE.xs },
 });

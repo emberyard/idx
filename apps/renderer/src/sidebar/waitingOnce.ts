@@ -18,3 +18,6 @@ export function withoutWaiting<T extends { id: string }>(chats: readonly T[], wa
   if (waiting.size === 0 || !chats.some((c) => waiting.has(c.id) && c.id !== openId)) return chats;
   return chats.filter((c) => c.id === openId || !waiting.has(c.id));
 }
+
+/** ticket 1264: a pinned chat is listed in the Pinned group, not in its project group (one row per chat). */
+export const notPinned = (x: { pinned: boolean }): boolean => !x.pinned;

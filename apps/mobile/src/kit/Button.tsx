@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import { BIG, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
+import { BIG, HIT, RADIUS, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { Icon, T, type IconName } from './base';
 
 /**
@@ -18,9 +18,9 @@ export function buttonColors(variant: ButtonVariant, c: Palette): { bg: string; 
   switch (variant) {
     case 'primary': return { bg: c.accent, fg: c['on-accent'] };
     case 'ghost': return { bg: 'transparent', fg: c['foreground-strong'] };
-    case 'quiet': return { bg: 'transparent', fg: c['muted-foreground'] };
+    case 'quiet': return { bg: 'transparent', fg: c['ink-2'] };
     case 'danger': return { bg: c['danger-solid'], fg: c['on-danger'] };
-    default: return { bg: c.muted, fg: c['foreground-strong'] };
+    default: return { bg: c.fill, fg: c['foreground-strong'] };
   }
 }
 
@@ -31,14 +31,14 @@ export function Button({ label, onPress, onLongPress, variant = 'secondary', siz
 }) {
   const { c } = useTheme();
   // A primary that cannot be pressed goes neutral (as on the Mac): a faded accent still reads as the one action.
-  const { bg, fg } = disabled && variant === 'primary' ? { bg: c.muted, fg: c['subtle-foreground'] } : buttonColors(variant, c);
+  const { bg, fg } = disabled && variant === 'primary' ? { bg: c.fill, fg: c['ink-3'] } : buttonColors(variant, c);
   const big = size === 'big';
   const bare = variant === 'ghost' || variant === 'quiet';
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} {...(accessibilityHint ? { accessibilityHint } : {})} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} testID={testID}
-      style={({ pressed }) => [st.btn, big ? st.big : null, bare ? st.bare : null, { backgroundColor: bg, opacity: disabled ? (variant === 'primary' ? 1 : 0.38) : pressed ? 0.72 : 1 }, style]}>
+      style={({ pressed }) => [st.btn, big ? st.big : null, bare ? st.bare : null, { backgroundColor: bg, opacity: disabled ? (variant === 'primary' ? 1 : 0.38) : pressed ? 0.7 : 1, transform: [{ scale: pressed && !disabled && !bare ? 0.98 : 1 }] }, style]}>
       {icon}
-      <T style={[big ? TYPE.headline : [TYPE.body, SEMIBOLD], st.label, { color: fg }, labelStyle]}>{label}</T>
+      <T style={[TYPE.button, st.label, { color: fg }, labelStyle]}>{label}</T>
     </Pressable>
   );
 }
@@ -50,8 +50,8 @@ export const ICON_BUTTON_SIZES = { regular: HIT } as const;
 /** A round 44 pt icon button (Settings, New chat). The label is for VoiceOver. `subtle` is the muted disc the header uses. */
 export function IconButton({ name, label, onPress, testID, variant = 'subtle', disabled }: { name: IconName; label: string; onPress: () => void; testID: string; variant?: IconButtonVariant; disabled?: boolean }) {
   const { c } = useTheme();
-  const bg = variant === 'subtle' ? c.muted : variant === 'danger' ? c['danger-solid'] : 'transparent';
-  const fg = variant === 'danger' ? c['on-danger'] : variant === 'quiet' ? c['muted-foreground'] : c.foreground;
+  const bg = variant === 'subtle' ? c.fill : variant === 'danger' ? c['danger-solid'] : 'transparent';
+  const fg = variant === 'danger' ? c['on-danger'] : variant === 'quiet' ? c['ink-2'] : c['foreground-strong'];
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} testID={testID} hitSlop={SPACE.xs}
       style={({ pressed }) => [st.icon, { backgroundColor: bg, opacity: disabled ? 0.38 : pressed ? 0.6 : 1 }]}>
@@ -64,10 +64,9 @@ export function IconButton({ name, label, onPress, testID, variant = 'subtle', d
 export function StopButton({ label, onPress }: { label: string; onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID="stop"
-      style={({ pressed }) => [st.stop, { backgroundColor: c.accent, opacity: pressed ? 0.72 : 1 }]}>
-      <View accessibilityElementsHidden style={[st.square, { backgroundColor: c['on-accent'] }]} />
-      <T style={[TYPE.subhead, SEMIBOLD, { color: c['on-accent'] }]}>{label}</T>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID="stop" hitSlop={SPACE.xs + SPACE.xs / 2}
+      style={({ pressed }) => [st.stop, { backgroundColor: c['foreground-strong'], opacity: pressed ? 0.7 : 1 }]}>
+      <View accessibilityElementsHidden style={[st.square, { backgroundColor: c.background }]} />
     </Pressable>
   );
 }
@@ -78,6 +77,7 @@ const st = StyleSheet.create({
   big: { minHeight: BUTTON_SIZES.big, borderRadius: RADIUS.button },
   bare: { paddingHorizontal: SPACE.sm },
   icon: { width: ICON_BUTTON_SIZES.regular, height: ICON_BUTTON_SIZES.regular, borderRadius: ICON_BUTTON_SIZES.regular / 2, alignItems: 'center', justifyContent: 'center' },
-  stop: { minHeight: BUTTON_SIZES.regular, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.sm },
-  square: { width: SPACE.lg, height: SPACE.lg, borderRadius: SPACE.xs / 2 },
+  /** Phone v2: Stop is a 32 pt round button with a square, in the send button's place (44 pt target via the composer row). */
+  stop: { width: SPACE.xl + SPACE.sm, height: SPACE.xl + SPACE.sm, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
+  square: { width: SPACE.md, height: SPACE.md, borderRadius: SPACE.xs / 2 },
 });
