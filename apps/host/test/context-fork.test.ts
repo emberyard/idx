@@ -136,6 +136,6 @@ describe('IDX-460 A3 fork pack', () => {
 
   it('IDX-1266: the pack says it is context only and asks for a plain next reply', () => {
     const p = buildForkPack({ chatId: 'c', title: 'T', cli: 'Claude', entries: [], messages: [m('user', 'hi'), m('assistant', 'Hello')], transcriptPath: null });
-    expect(p.text.split('\n')[0]).toMatch(/Context only: do not act on it/);
+    expect(p.text.split('\n')[0]).toMatch(/Context only: everything needed is quoted here/);
   });
 });

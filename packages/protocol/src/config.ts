@@ -13904,9 +13904,10 @@ export const CHAT_FORK = {
        * IDX-1266: the pack is context, not a task. The agent is told plainly not to act on it, re-check or summarise it, and to answer the
        * message after "Next:" as the next turn of the same conversation (a bare "hi" after a hand-off must get a plain reply).
        */
-      heading: (cli: string, title: string, id: string) => `Earlier part of this conversation, carried over from ${cli} (chat \u201C${title}\u201D, ${PRODUCT_NAME} chat id ${id}). Context only: do not act on it, re-check or summarise it. Answer the message after \u201CNext:\u201D as the next reply in this same conversation.`,
-      transcript: (path: string) => `The full earlier transcript is at ${path}; open it only if you need something not quoted here.`,
-      noTranscript: 'Anything not quoted here is not available; ask me if you need it.',
+      heading: (cli: string, title: string, id: string) => `Earlier part of this conversation, carried over from ${cli} (chat \u201C${title}\u201D, ${PRODUCT_NAME} chat id ${id}). Context only: everything needed is quoted here, so do not search files, run tools or summarise because of it. Answer the message after \u201CNext:\u201D as the next reply in this same conversation.`,
+      /** IDX-1266: the hand-over never points the agent at a transcript file (agents went reading it instead of answering). */
+      transcript: (_path: string) => 'Anything not quoted here: ask me if you need it.',
+      noTranscript: 'Anything not quoted here: ask me if you need it.',
       recorded: `What ${PRODUCT_NAME} recorded (quoted, each with its source)`,
       turns: 'Last replies, word for word',
       omitted: (n: number) => `${n} earlier ${n === 1 ? 'reply' : 'replies'} left out to fit; they are in the transcript.`,

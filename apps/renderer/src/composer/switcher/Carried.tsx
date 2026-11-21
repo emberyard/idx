@@ -64,7 +64,16 @@ export function CarriedMarker({ sessionId, parts }: { sessionId: string; parts: 
   const kind = useIdx((s) => s.sessions[sessionId]?.kind ?? '');
   const model = useIdx((s) => s.sessions[sessionId]?.model ?? null);
   const models = useIdx((s) => (s.modelsAccount === s.sessions[sessionId]?.profileId ? s.models : NO_MODELS));
-  const to = parts.toModel ?? (model ? modelLabel(model, models) : nameOfKind(kind));
+  // What really answered first in this chat names the line once it has answered (a "Default" pick resolves to its real model).
+  const answered = useIdx((s) => {
+    for (const m of s.messages[sessionId] ?? []) {
+      if (m.role !== 'assistant') continue;
+      const u = m.parts.find((p) => p.type === 'usage') as { model?: string } | undefined;
+      if (u?.model) return u.model;
+    }
+    return null;
+  });
+  const to = answered ? modelLabel(answered, models) : parts.toModel ?? (model ? modelLabel(model, models) : nameOfKind(kind));
   const toAgent = (kind || (parts.toCli ? agentOfName(parts.toCli) : null) || null) as AgentChoice | null;
   return <HandOverLine from={parts.model ?? parts.cli} fromAgent={agentOfName(parts.cli)} to={to} toAgent={toAgent} parts={parts} />;
 }
