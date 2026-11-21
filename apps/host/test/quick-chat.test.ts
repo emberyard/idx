@@ -110,16 +110,16 @@ describe('SettingsService', () => {
   it('defaults, merges partial updates, persists, and ignores bad rows', () => {
     env = makeTestEnv();
     const settings = new SettingsService(env.deps);
-    expect(settings.get()).toEqual({ sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS, claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: false, agentProgressSummaries: true });
-    expect(settings.set({ sandboxCleanupDays: 30 })).toEqual({ sandboxCleanupDays: 30, claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: false, agentProgressSummaries: true });
-    expect(new SettingsService(env.deps).get()).toEqual({ sandboxCleanupDays: 30, claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: false, agentProgressSummaries: true });
+    expect(settings.get()).toEqual({ sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS, claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: true, agentProgressSummaries: true });
+    expect(settings.set({ sandboxCleanupDays: 30 })).toEqual({ sandboxCleanupDays: 30, claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: true, agentProgressSummaries: true });
+    expect(new SettingsService(env.deps).get()).toEqual({ sandboxCleanupDays: 30, claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: true, agentProgressSummaries: true });
     expect(() => settings.set({ sandboxCleanupDays: -2 })).toThrow();
     env.deps.db.prepare("UPDATE settings SET value = '\"x\"' WHERE key = 'sandboxCleanupDays'").run();
-    expect(settings.get()).toEqual({ sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS, claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: false, agentProgressSummaries: true });
+    expect(settings.get()).toEqual({ sandboxCleanupDays: SANDBOX_CLEANUP_DEFAULT_DAYS, claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: true, agentProgressSummaries: true });
     // IDX-47: the Claude Code path round-trips and clears back to automatic.
     expect(settings.set({ claudePath: '/opt/homebrew/bin/claude' }).claudePath).toBe('/opt/homebrew/bin/claude');
     expect(new SettingsService(env.deps).get().claudePath).toBe('/opt/homebrew/bin/claude');
-    expect(settings.set({ claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: false, agentProgressSummaries: true }).claudePath).toBe('');
+    expect(settings.set({ claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: true, agentProgressSummaries: true }).claudePath).toBe('');
   });
 
   it('IDX-192: firstTime is true once per name, then false across restarts', () => {
@@ -127,7 +127,7 @@ describe('SettingsService', () => {
     expect(new SettingsService(env.deps).firstTime('x')).toBe(true);
     expect(new SettingsService(env.deps).firstTime('x')).toBe(false);
     expect(new SettingsService(env.deps).firstTime('y')).toBe(true);
-    expect(new SettingsService(env.deps).get().tidyEmptyChats).toBe(false); // markers are not settings
+    expect(new SettingsService(env.deps).get().tidyEmptyChats).toBe(true); // markers are not settings
   });
 
   it('startup cleanup applies the setting', async () => {

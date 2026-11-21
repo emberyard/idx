@@ -31,7 +31,7 @@ describe('IDX-1165: defaults that must not change', () => {
   });
   it('host defaults: the CLI server switches, memory and phone', () => {
     const d = (k: string) => CONTROL_SETTINGS[k]!.default;
-    expect([d('mcpReadTools'), d('mcpReadChats'), d('mcpWriteSettings'), d('mcpControlChats'), d('mcpDangerous')]).toEqual([true, false, false, false, false]);
+    expect([d('mcpReadTools'), d('mcpReadChats'), d('mcpWriteSettings'), d('mcpControlChats'), d('mcpDangerous')]).toEqual([true, true, true, false, false]);
     expect([d('projectMemory'), d('recallTools')]).toEqual([true, true]);
     expect(d('phoneAccessDefault')).toBe('off');
   });

@@ -14,7 +14,7 @@
 /** The 10 entries, then the 3 of the Advanced group. Internal ids are the surviving ones (`shortcuts` is labelled Keyboard). */
 export type SettingsEntryId =
   | 'general' | 'notifications' | 'appearance' | 'shortcuts' | 'profiles' | 'connections' | 'phone' | 'rules' | 'permissions' | 'data'
-  | 'labs' | 'diagnostics' | 'about';
+  | 'labs' | 'diagnostics' | 'about' | 'capabilities';
 
 export type HomePlace = 'activity' | 'projects' | 'project-menu' | 'footer-menu' | 'chat-menu';
 
@@ -62,8 +62,8 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   recallIndex: set('data', 'Search', 'Search all past chats on this Mac', 'Reads other agents’ saved chats so they can be found.'),
   smartTitles: set('general', 'Chats', 'Chat titles and summaries', 'Who writes a chat’s short title and summary.'),
   grokUseClaudeSetup: set('profiles', 'Grok', 'Use my Claude Code setup in Grok chats', 'Grok also loads your Claude servers, skills and hooks.'),
-  kimiEnabled: set('profiles', 'More agents', 'Offer Kimi in the agent picker', 'Off until you turn it on.'),
-  opencodeEnabled: set('profiles', 'More agents', 'Offer OpenCode in the agent picker', 'Off until you turn it on.'),
+  kimiEnabled: set('profiles', 'More agents', 'Offer Kimi in the agent picker', 'Kimi is listed. Turn this off to hide it.'),
+  opencodeEnabled: set('profiles', 'More agents', 'Offer OpenCode in the agent picker', 'OpenCode is listed. Turn this off to hide it.'),
   dshEnabled: retired('No control: DeepSeek Harness leaves in wave 6. The stored value is honoured.'),
   readAgyUsage: set('profiles', 'Antigravity', 'Read plan usage', 'Shows plan limits on Activity. Usage unknown until a check succeeds.'),
   readGrokUsage: set('profiles', 'Grok', 'Read plan usage', 'Reads Grok plan usage from your saved sign-in.'),
@@ -106,7 +106,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   supervisorOff: set('diagnostics', 'Supervisor', 'Supervisor rules', 'Four rules watch for stuck, failing, looping and costly chats.'),
   supervisorLimits: set('diagnostics', 'Supervisor', 'Supervisor thresholds', 'When each rule speaks up.'),
   notifyAttention: set('notifications', 'On this Mac', 'Notify when a chat needs me', 'A banner and a Dock bounce while you are elsewhere.'),
-  notifyFinished: set('notifications', 'On this Mac', 'Notify when a chat finishes', 'Off by default; only Needs you notifies.'),
+  notifyFinished: set('notifications', 'On this Mac', 'Notify when a chat finishes', 'A notification when a reply finishes in a chat you are not looking at.'),
   notifySound: set('notifications', 'On this Mac', 'Play a sound with notifications', 'Do Not Disturb silences it.'),
   keepAwake: set('general', 'This Mac', 'Keep the Mac awake while chats work', 'A closed lid or a manual sleep still sleeps the Mac.'),
   agentsControlMacApps: set('permissions', 'Agents on this Mac', 'Let agents control other Mac apps (AppleScript)', 'Off by default.'),

@@ -303,7 +303,7 @@ export class HostConnection implements HostApi {
   }
   async notifyPrefs(): Promise<{ enabled: boolean; sound: boolean; finished: boolean }> {
     const r = await this.call('settings.get', {});
-    return { enabled: !isObj(r) || r['notifyAttention'] !== false, sound: isObj(r) && r['notifySound'] === true, finished: isObj(r) && r['notifyFinished'] === true };
+    return { enabled: !isObj(r) || r['notifyAttention'] !== false, sound: isObj(r) && r['notifySound'] === true, finished: !isObj(r) || r['notifyFinished'] !== false };
   }
   async projectList(): Promise<ProjectSummary[]> {
     return listFrom(await this.call('project.list', {}), 'projects').map(toProject).filter(notNull);

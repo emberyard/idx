@@ -1,0 +1,82 @@
+import { screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { LABS, type LabFeature } from '#config';
+import type { LabRow } from '@idx/protocol/schemas';
+import { startLabsFeed, useLabsStore } from '../../store/labs';
+import { createFakeHost } from '../../test/fakeHost';
+import { renderWithIdx } from '../../test/render';
+import { HostSettingsProvider } from '../row';
+import { Capabilities, CapabilityCatalogue } from './capabilities';
+
+const fromFeature = (f: LabFeature, state: LabRow['state']): LabRow => ({
+  id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: f.ships,
+  limited: f.limited.kind === 'projects' ? { kind: 'projects' } : { kind: 'cap', unit: f.limited.unit, default: f.limited.default, min: f.limited.min, max: f.limited.max },
+  state, projects: [], cap: null, ...(f.retired ? { retired: true } : {}),
+});
+
+let stop: (() => void) | undefined;
+afterEach(() => { stop?.(); stop = undefined; useLabsStore.setState({ snapshot: null, load: 'loading' }); });
+
+function host(settings: Record<string, unknown> = {}) {
+  const features = LABS.features.map((f) => fromFeature(f, f.id === 'settings.cli-bridge' && settings.bridgeOff === true ? 'off' : f.ships));
+  const client = createFakeHost({
+    'settings.get': () => settings as never,
+    'settings.set': ((p: Record<string, unknown>) => ({ ...settings, ...p })) as never,
+    'labs.get': () => ({ features }),
+    'labs.set': ((p: { id: string; state: LabRow['state'] }) => ({ features: features.map((f) => (f.id === p.id ? { ...f, state: p.state } : f)) })) as never,
+    'phone.status': () => ({ enabled: false, lan: false, awayAddress: null, tailscale: { installed: false, running: false, serving: false, dnsName: '', serveCommand: '' }, devices: [] }) as never,
+  });
+  stop = startLabsFeed(client);
+  return client;
+}
+
+const row = (id: string) => document.querySelector(`[data-capability="${id}"]`) as HTMLElement;
+
+describe('What IDX can do', () => {
+  it('a fresh read shows working features on and the exceptions off', async () => {
+    const client = host();
+    renderWithIdx(<HostSettingsProvider><Capabilities /></HostSettingsProvider>, { client, state: { view: 'settings', settingsSection: 'capabilities' } });
+    await waitFor(() => expect(row('agents-talk')).toHaveAttribute('data-capability-state', 'on'));
+    expect(row('workers')).toHaveAttribute('data-capability-state', 'always');
+    expect(row('past-chats')).toHaveAttribute('data-capability-state', 'on');
+    expect(row('copy')).toHaveAttribute('data-capability-state', 'on');
+    expect(row('try')).toHaveAttribute('data-capability-state', 'always');
+    expect(row('toolbox')).toHaveAttribute('data-capability-state', 'on');
+    expect(row('subagents')).toHaveAttribute('data-capability-state', 'always');
+    expect(row('phone')).toHaveAttribute('data-capability-state', 'off');
+    expect(row('lan')).toHaveAttribute('data-capability-state', 'off');
+    expect(row('away-address')).toHaveAttribute('data-capability-state', 'off');
+    expect(row('run-chats')).toHaveAttribute('data-capability-state', 'off');
+    expect(row('act')).toHaveAttribute('data-capability-state', 'off');
+    expect(row('codex')).toHaveAttribute('data-capability-state', 'off');
+    expect(row('deepseek')).toHaveAttribute('data-capability-state', 'needs');
+    expect(row('browser-chat')).toHaveAttribute('data-capability-state', 'off');
+  });
+
+  it('a stored off stays off, and turning a switch off writes that off', async () => {
+    const client = host({ recallTools: false, bridgeOff: true });
+    const { user } = renderWithIdx(<HostSettingsProvider><Capabilities /></HostSettingsProvider>, { client, state: { view: 'settings', settingsSection: 'capabilities' } });
+    await waitFor(() => expect(row('past-chats')).toHaveAttribute('data-capability-state', 'off'));
+    await waitFor(() => expect(row('agents-talk')).toHaveAttribute('data-capability-state', 'off'));
+    expect(row('workers')).toHaveAttribute('data-capability-state', 'always');
+    await user.click(screen.getByRole('switch', { name: 'Toolbox' }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ mcpReadTools: false }));
+  });
+
+  it('Show me opens the place the feature is used', async () => {
+    const client = host();
+    const { user, store } = renderWithIdx(<HostSettingsProvider><Capabilities /></HostSettingsProvider>, { client, state: { view: 'settings', settingsSection: 'capabilities', activeProjectId: null } });
+    await screen.findByRole('switch', { name: 'Let agents talk to IDX' });
+    await user.click(screen.getByRole('button', { name: 'Show me: Scheduling' }));
+    expect(store.getState().view).toBe('activity');
+  });
+
+  it('the first-run list reads nothing and still shows the defaults', () => {
+    const client = host();
+    renderWithIdx(<CapabilityCatalogue />, { client });
+    expect(row('agents-talk')).toHaveAttribute('data-capability-state', 'on');
+    expect(row('phone')).toHaveAttribute('data-capability-state', 'off');
+    expect(row('codex')).toHaveAttribute('data-capability-state', 'off');
+    expect(client.calls.map((c) => c.method).filter((m) => m !== 'labs.get')).toEqual([]);
+  });
+});
