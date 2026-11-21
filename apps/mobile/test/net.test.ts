@@ -3,7 +3,8 @@ import { parsePairingUrl, retryDelay } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { APP_VERSION } from '../src/appInfo';
-import { loadHome, pair } from '../src/net';
+import { connect, loadHome, pair } from '../src/net';
+import { originsOf, type PairedHost } from '../src/hosts';
 
 const origFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = origFetch; });
@@ -62,6 +63,62 @@ describe('pairing from the app', () => {
     const noNative = await run(info({ pairing: { native: false } }));
     expect(noNative.r).toEqual({ ok: false, error: 'outdated' });
     expect(noNative.urls).toEqual(['https://x.ts.net/api/info']);
+  });
+});
+
+describe('away from home (IDX-1113)', () => {
+  it('refuses to send a code to a plain http address that is not home or Tailscale, before any request is made', async () => {
+    const seen: string[] = [];
+    globalThis.fetch = jest.fn(async (url: unknown) => { seen.push(String(url)); throw new Error('no network'); }) as typeof fetch;
+    expect(await pair({ origin: 'http://mac.example.com', code: 'ABCD2345' }, 'iPhone')).toEqual({ ok: false, error: 'plain' });
+    expect(await pair({ origin: 'http://8.8.8.8:47624', code: 'ABCD2345' }, 'iPhone')).toEqual({ ok: false, error: 'plain' });
+    expect(seen).toEqual([]);
+    // Home and Tailscale http are still allowed (they are asked).
+    await pair({ origin: 'http://192.168.1.4:47624', code: 'ABCD2345' }, 'iPhone');
+    expect(seen).toEqual(['http://192.168.1.4:47624/api/info']);
+  });
+
+  it('keeps the other addresses the Mac sent at pairing, and drops any that are plain http to the internet', async () => {
+    const token = 'c'.repeat(64);
+    globalThis.fetch = jest.fn(async (url: unknown) => String(url).endsWith('/api/info')
+      ? ({ status: 401, json: async () => ({}) } as Response)
+      : ({ status: 200, json: async () => ({ ok: true, token, deviceId: 'd', addresses: ['http://192.168.1.4:47624', 'http://evil.example.com', 'https://mac.example.com', 'junk', 5] }) } as Response)) as typeof fetch;
+    const r = await pair({ origin: 'https://studio.tail1.ts.net', code: 'ABCD2345' }, 'iPhone');
+    expect(r.ok && r.host.addresses).toEqual(['http://192.168.1.4:47624', 'https://mac.example.com']);
+  });
+
+  it('tries home first, then Tailscale, then away, whichever address it was paired on', () => {
+    const h = (origin: string, addresses: string[]): PairedHost => ({ origin, deviceId: 'd', token: 'a'.repeat(64), label: 'x', pairedAt: 1, addresses });
+    expect(originsOf(h('https://mac.example.com', ['http://192.168.1.4:47624', 'https://studio.tail1.ts.net'])))
+      .toEqual(['http://192.168.1.4:47624', 'https://studio.tail1.ts.net', 'https://mac.example.com']);
+    // A damaged stored entry can never make the phone talk plain http to the internet.
+    expect(originsOf(h('https://mac.example.com', ['http://evil.example.com']))).toEqual(['https://mac.example.com']);
+  });
+
+  it('connects to the first address and moves to the next when it does not answer', async () => {
+    const opened: string[] = [];
+    const real = globalThis.WebSocket;
+    class FakeWs {
+      readyState = 0;
+      private l: Record<string, Array<(e: unknown) => void>> = {};
+      constructor(url: string) {
+        opened.push(url);
+        setTimeout(() => { if (url.startsWith('wss://')) { this.readyState = 1; for (const f of this.l.open ?? []) f({}); } else { this.readyState = 3; for (const f of this.l.close ?? []) f({}); } }, 0);
+      }
+      send(): void { /* none */ }
+      close(): void { this.readyState = 3; for (const f of this.l.close ?? []) f({}); }
+      addEventListener(t: string, f: (e: unknown) => void): void { (this.l[t] ??= []).push(f); }
+    }
+    globalThis.WebSocket = FakeWs as unknown as typeof WebSocket;
+    globalThis.fetch = jest.fn(async () => { throw new Error('no network'); }) as typeof fetch;
+    try {
+      const c = connect({ origin: 'https://mac.example.com', deviceId: 'd', token: 'a'.repeat(64), label: 'x', pairedAt: 1, addresses: ['http://192.168.1.4:47624'] });
+      c.start();
+      await new Promise<void>((r) => setTimeout(() => r(), 40));
+      expect(opened.slice(0, 2)).toEqual(['ws://192.168.1.4:47624/ws', 'wss://mac.example.com/ws']);
+      expect(c.activeIndex).toBe(1);
+      c.stop();
+    } finally { globalThis.WebSocket = real; }
   });
 });
 
