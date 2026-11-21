@@ -18,7 +18,9 @@ const section = (name: string) => screen.getByRole('region', { name });
 
 describe('Details column (ticket 1265)', () => {
   it('a CLI that reports no breakdown or tool servers says so in words, never zeros', async () => {
-    renderWithIdx(<ChatInfo sessionId="s1" />, { state: base('codex') });
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { state: base('codex') });
+    // Context starts folded to one line; open it to read the note.
+    await user.click(within(section('Context')).getByRole('button', { name: /Context/ }));
     expect(within(section('Context')).getByText(/first reading arrives with the first reply/)).toBeInTheDocument();
     expect(within(section('Tool servers')).getByText('Not reported by Codex.')).toBeInTheDocument();
     expect(within(section('Context')).queryByText(/0%/)).toBeNull();
@@ -39,6 +41,14 @@ describe('Details column (ticket 1265)', () => {
     const outputs = section('Outputs');
     expect(within(outputs).getByText('report.html')).toBeInTheDocument();
     expect(within(outputs).getByText('Changed files')).toBeInTheDocument();
+  });
+
+  it('Context starts folded to one line with the share and the window', async () => {
+    const msgs = [makeMessage({ id: 'c', sessionId: 's1', role: 'assistant', parts: [{ type: 'context', usedTokens: 61_200, maxTokens: 272_000, percentage: 22.5 }] as never })];
+    renderWithIdx(<ChatInfo sessionId="s1" />, { state: base('codex', { messages: { s1: msgs } }) });
+    const ctx = section('Context');
+    expect(within(ctx).getByText('23% used · 61.2k of 272k')).toBeInTheDocument();
+    expect(within(ctx).queryByText(/reports how full the window is/)).toBeNull();
   });
 
   it('nothing waiting: no Waiting for section at all', () => {
