@@ -1,14 +1,20 @@
 /**
- * IDX-597: "Try it N ways". The same task goes to N agents (2 to 4; any CLI, model and account mix) and the answers are compared side
- * by side. Code mode gives each run its own git worktree on one fixed base commit (the person's folder is never touched); research mode
- * gives each run no worktree and compares the answers only. Keep one / discard the others is always the person's click: discard removes
- * a worktree after saving what is in it to its branch, the branch stays. Behind the Labs switch `chats.try-n-ways` (ships Off).
- * One new file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
+ * IDX-597 / IDX-1286: "Try N ways". One task goes to N agents (2 to 6; each lane picks an agent, account and model).
+ * Code mode gives each lane its own git worktree on one fixed base commit (branch `idx/try-<run>-<n>`, under the data folder).
+ * The person's folder is not touched until they pick a winner, which uses the same bring-in as a worker (merge, then remove that copy).
+ * The other lanes are discarded and their copies removed. A try can be kept or archived.
+ * At most `caps.lanesAtOnce` lanes work at once; the rest wait. The newest `cleanup.keepRuns` tries are kept;
+ * older copies and branches are removed, and Clean up does that on demand.
+ * One file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
  */
 
 export const TRY_N_WAYS = {
   labId: 'chats.try-n-ways',
-  runs: { min: 2, max: 4, default: 3 },
+  runs: { min: 2, max: 6, default: 3 },
+  /** How many lanes may work at once, and how many may wait behind them, across every try. */
+  caps: { lanesAtOnce: 4, queueMax: 8 },
+  /** Automatic removal: the newest this many tries stay. Older ones lose their copies and branches. */
+  cleanup: { keepRuns: 12 },
   /** The open compare view asks the host again this often (ms). */
   refreshMs: 4_000,
   /** How many of a lane chat's newest messages are looked at for its last answer. */
@@ -39,8 +45,9 @@ export const TRY_N_WAYS = {
     secretNames: ['.env', '.npmrc', '.pypirc', 'id_rsa', 'credentials'] as readonly string[],
   },
   copy: {
-    action: 'Try it N ways…',
-    title: 'Try it N ways',
+    action: 'Try N ways',
+    box: 'Try N ways',
+    title: 'Try N ways',
     intro: 'Send one task to several agents and keep the answer you like best. Nothing is chosen for you.',
     taskLabel: 'Task',
     taskPlaceholder: 'What should every agent do?',
@@ -64,6 +71,34 @@ export const TRY_N_WAYS = {
     base: (sha: string) => `Starting commit ${sha}`,
     keep: 'Keep this one',
     kept: 'Kept',
+    pick: 'Pick this one',
+    pickNote: 'These changes are in your folder. The other copies were removed.',
+    steer: 'Steer',
+    steerPlaceholder: 'Tell this one what to change',
+    stopLane: 'Stop',
+    noteLabel: 'Note to every run',
+    notePlaceholder: 'Say this to all of them',
+    noteSend: 'Send to all',
+    noteEmpty: 'Write the note first.',
+    queued: 'Queued',
+    capFull: (live: number, waiting: number) => `Too many are already going (${live} at once, ${waiting} waiting). Stop one, or wait.`,
+    archiveRun: 'Archive this try',
+    keepRun: 'Keep this try',
+    archived: 'Archived',
+    cleanUp: 'Clean up',
+    cleaned: (copies: number, branches: number) => `Removed ${copies} ${copies === 1 ? 'copy' : 'copies'} and ${branches} ${branches === 1 ? 'branch' : 'branches'}.`,
+    nothingToClean: 'Nothing to remove.',
+    preview: 'Preview',
+    previewHint: (cmd: string, port: number) => `${cmd} on port ${port}`,
+    diffSize: (add: number, del: number) => `+${add} −${del}`,
+    summary: 'Summary',
+    stopFirst: 'Stop the runs that are still working, then try again.',
+    cannotSteer: 'This run has finished or was removed.',
+    bringUnavailable: 'Bringing the changes in is not available.',
+    winnerGone: 'This run has no copy to bring in.',
+    ageNote: (n: number) => `The newest ${n} tries are kept. Older copies and branches are removed.`,
+    modelLabel: 'Model',
+    modelDefault: 'Account default',
     discard: 'Discard copy',
     discarded: 'Copy removed, branch kept',
     discardOthers: 'Discard the others',
