@@ -200,6 +200,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     expect(document.querySelector('[data-cli-mark="cursor"]')!.className).toContain('size-4');
     expect(document.querySelector('[data-cli-mark="gemini"]')!.className).toContain('size-4');
     expect(screen.getByRole('img', { name: 'Runs on Cursor CLI' })).toBeInTheDocument();
+    expect(document.querySelector('[data-cli-mark="gemini"]')!.textContent).toBe('Gemini'); // the words never say CLI
   });
 
   it('chat header: names the agent of every chat (the default one too), right after the title; a narrow header drops it', () => {

@@ -25,6 +25,8 @@ import { Gallery } from './screens/Gallery';
 import { putPr, usePrs } from './ship';
 import { useApp, type AppState } from './store';
 import { useTheme } from './theme';
+import { perfCount } from './perfCount';
+import { setCutReporting } from './truncation';
 
 /**
  * Layout inventory only. Compiled in when EXPO_PUBLIC_PHONE_SHOTS=1; a normal build never enters this. Data is made up.
@@ -101,8 +103,8 @@ const base = (): Data => {
     ses('n1', 'p', 'claude', 'Run the mobile tests after the tab bar fix', 'needs_you', 2 * min),
     ses('n2', 'p2', 'cursor', 'Resize the hero images for the new landing page', 'needs_you', 4 * min),
     ses('n3', 'p', 'claude', 'Clean the release branch', 'needs_you', 1 * min),
-    ses('r1', 'p2', 'cursor', 'Rewrite the footer', 'working', 30_000),
-    ses('r2', 'p3', 'gemini', 'Summarise yesterday’s interviews into themes', 'working', 3 * min),
+    ses('r1', 'p2', 'cursor', 'Rewrite the footer', 'working', 30_000, { activity: { step: 'Running pnpm test', since: now - 72_000 } }),
+    ses('r2', 'p3', 'gemini', 'Summarise yesterday’s interviews into themes', 'working', 3 * min, { activity: { step: 'Reading interviews-q3.md', since: now - 41_000 } }),
     ses('d1', 'p', 'claude', 'Hero image crop', 'idle', 9 * min),
     ses('lg', 'p', 'claude', 'Long chat for the scroll measure', 'idle', 30 * min),
     ses('sh1', 'p', 'claude', 'Add an is_sorted helper', 'idle', 10 * min),
@@ -314,6 +316,8 @@ const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
  */
 function PerfProbe() {
   useEffect(() => {
+    // Measure what a normal build does: no per-text cut check while the scroll runs (turned back on when the scene goes).
+    setCutReporting(false);
     let raf = 0;
     let last = 0;
     let start = 0;
@@ -329,13 +333,14 @@ function PerfProbe() {
       } else start = t;
       last = t;
       if (t - start >= 1000) {
-        void fetch(`${sceneUrl()}/perf?frames=${frames}&ms=${Math.round(t - start)}&long=${longGaps}&max=${Math.round(maxGap)}`).catch(() => undefined);
+        void fetch(`${sceneUrl()}/perf?frames=${frames}&ms=${Math.round(t - start)}&long=${longGaps}&max=${Math.round(maxGap)}&screen=${perfCount.screen}&rows=${perfCount.rows}&prose=${perfCount.prose}`).catch(() => undefined);
+        perfCount.screen = 0; perfCount.rows = 0; perfCount.prose = 0;
         start = t; frames = 0; longGaps = 0; maxGap = 0;
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); setCutReporting(true); };
   }, []);
   return null;
 }

@@ -655,13 +655,15 @@ export class AccountService {
    * time-to-live or came from another CLI version, with a refresh started in the background and `refreshing` set); with nothing
    * remembered this waits for the promptless probe (the menu shows "Loading models…"), and says why when it fails.
    */
-  async #agentModels(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode' | 'codex'): Promise<AccountModels> {
-    const probe = this.#probeOf(agent);
-    const name = agent === 'grok' ? 'Grok' : agent === 'codex' ? 'Codex' : agent === 'kimi' ? 'Kimi' : agent === 'opencode' ? 'OpenCode' : 'Cursor';
-    const read = () => this.d.meta?.get(id).models;
+  async #agentModels(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode' | 'codex' | 'dsh'): Promise<AccountModels> {
+    const probed = agent === 'dsh' ? undefined : agent;
+    const probe = probed === undefined ? undefined : this.#probeOf(probed);
+    const name = agent === 'grok' ? 'Grok' : agent === 'codex' ? 'Codex' : agent === 'kimi' ? 'Kimi' : agent === 'opencode' ? 'OpenCode' : agent === 'dsh' ? 'DeepSeek Harness' : 'Cursor';
+    // IDX-1270: only a list this agent reported counts; a Claude list ('cli') recorded on this account by the old fall-through is ignored.
+    const read = () => { const m = this.d.meta?.get(id).models; return m?.source === 'acp' ? m : undefined; };
     const answer = (c: NonNullable<ReturnType<typeof read>>): AccountModels => {
       const fresh = c.v === ACCOUNTS.usage.modelsSchema && this.d.now() - c.at < ACCOUNTS.usage.modelsTtlMs && !this.#versionStale.has(id);
-      if (!fresh && probe && !this.#probing.has(id) && this.#probeDue(id)) void this.#probeAgent(id, agent);
+      if (!fresh && probe && probed && !this.#probing.has(id) && this.#probeDue(id)) void this.#probeAgent(id, probed);
       const refreshing = this.#probing.has(id);
       const error = this.#lastProbe.get(id)?.error;
       return {
@@ -672,8 +674,8 @@ export class AccountService {
     };
     const cached = read();
     if (cached) return answer(cached);
-    if (!probe) return { models: [], source: 'none', detail: agent === 'grok' ? `${name} lists its models when a chat starts` : `${name} lists its models once a chat is open` };
-    await this.#probeAgent(id, agent).catch(() => undefined);
+    if (!probe || !probed) return { models: [], source: 'none', detail: agent === 'grok' ? `${name} lists its models when a chat starts` : `${name} lists its models once a chat is open` };
+    await this.#probeAgent(id, probed).catch(() => undefined);
     const after = read();
     if (after) return answer(after);
     const last = this.#lastProbe.get(id);
@@ -743,7 +745,15 @@ export class AccountService {
    */
   async models(id: string): Promise<AccountModels> {
     const kind = this.d.profiles.kind(id);
-    if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') return { models: [], source: 'none', detail: 'Antigravity shows its models inside the terminal' };
+    if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') {
+      // IDX-1270: agy is never started just to list models (it talks to Google). The list its last chat-view chat reported on this
+      // account is shown (each Google sign-in has its own plan, so its own list); with none yet, the terminal shows them.
+      const last = this.d.meta?.get(id).models;
+      if (last && last.source === 'acp' && last.list.length > 0) return { models: last.list, source: 'acp', at: last.at, ...(last.modes ? { modes: last.modes } : {}) };
+      return { models: [], source: 'none', detail: 'Antigravity shows its models inside the terminal' };
+    }
+    // IDX-1270: DeepSeek Harness has no promptless probe; it was falling through to the Claude probe and showing Claude's models.
+    if (ACCOUNT_KIND_INFO[kind].agent === 'dsh') return this.#agentModels(id, 'dsh');
     // Ticket 499 / IDX-459 / IDX-532: Grok and Cursor lists are remembered per account (a running chat or the promptless probe wrote them).
     if (ACCOUNT_KIND_INFO[kind].agent === 'grok') return this.#agentModels(id, 'grok');
     if (ACCOUNT_KIND_INFO[kind].agent === 'cursor') return this.#agentModels(id, 'cursor');

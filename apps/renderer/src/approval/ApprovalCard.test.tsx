@@ -196,8 +196,8 @@ describe('Low risk: Allow waits 5 s and Undo really cancels', () => {
   });
   it('a stopped chat is not held back: its Allow says Resume and allow and goes at once, no countdown', () => {
     renderWithIdx(<ApprovalCard permission={LOW} variant="full" active />, { state: { sessions: { s1: makeSession({ id: 's1', status: 'idle' }) }, permissions: { s1: [LOW] }, live: {}, liveKnown: true } });
-    expect(tid('approval-allow')).toHaveTextContent('Allow');
-    expect(screen.getByTestId('approval-deny')).toHaveTextContent('Deny');
+    expect(tid('approval-allow')).toHaveTextContent('Resume and allow');
+    expect(screen.getByTestId('approval-deny')).toHaveTextContent('Resume and deny');
     expect(document.querySelector('[data-stopped-note]')?.textContent).toContain('Chat stopped · Your answer is kept.');
     expect(document.querySelector('[data-stopped-note]')?.textContent).not.toContain('Session stopped · Session stopped');
     expect(document.querySelector('details')).toBeNull();

@@ -48,15 +48,11 @@ describe('IDX-1259 header panel buttons', () => {
     expect(details.className).toContain('aria-pressed:bg-transparent');
     expect(changes.className).not.toContain('aria-pressed:bg-transparent');
   });
-  it(`shows the names beside the icons from ${TOP_BAR.panelLabelsFrom} px, icons only below`, () => {
-    setWidth(TOP_BAR.panelLabelsFrom - 1);
-    const { unmount } = renderWithIdx(<PanelToggles />);
+  it('design v4: icons at every width, the name is the accessible label (and the tooltip)', () => {
+    setWidth(2560);
+    renderWithIdx(<PanelToggles />);
     expect(screen.getByTestId('panel-toggles')).not.toHaveAttribute('data-labelled');
     expect(screen.getByRole('button', { name: 'Terminal' }).textContent).toBe('');
-    unmount();
-    setWidth(TOP_BAR.panelLabelsFrom);
-    renderWithIdx(<PanelToggles />);
-    expect(screen.getByRole('button', { name: 'Terminal' })).toHaveTextContent('Terminal');
   });
   it('a wide window with panes beside the chat: the narrow chat header gets icons, so the title keeps its room', () => {
     setWidth(2560);

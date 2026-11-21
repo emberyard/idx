@@ -30,6 +30,33 @@ export function kimiFailureText(message: string, bin: string): { text: string; c
 }
 
 /**
+ * IDX-1269: seen live on kimi 0.20.1 (21 Nov 2026): the turn's `usage.record` line reaches the session log a moment AFTER the ACP prompt
+ * answer, so a read at turn end found nothing and the context meter stayed empty. Read again a few times before giving up.
+ */
+export async function readKimiTurnUsageSoon<T>(read: () => Promise<T | undefined>, waitsMs: readonly number[] = [0, 300, 1000, 2500]): Promise<T | undefined> {
+  for (const ms of waitsMs) {
+    if (ms > 0) await new Promise((r) => setTimeout(r, ms))
+    const u = await read().catch(() => undefined)
+    if (u !== undefined) return u
+  }
+  return undefined
+}
+
+/**
+ * IDX-1269: Kimi 0.20.1 sends a shell request with no input, only the text "Requesting approval to Running: <command>"
+ * (fixtures/kimi-0.20.1-prompt-and-permission.jsonl). The command is read from there so the card shows it and the risk judge sees it.
+ */
+export function kimiPermissionCommand(toolCall: { title?: string | undefined; content?: unknown }): string | undefined {
+  if (!Array.isArray(toolCall.content)) return undefined
+  for (const c of toolCall.content as Array<{ content?: { type?: string; text?: unknown } }>) {
+    const text = c?.content?.type === 'text' && typeof c.content.text === 'string' ? c.content.text : ''
+    const m = /Running:\s*([\s\S]+?)\s*$/.exec(text)
+    if (m && m[1]) return m[1]
+  }
+  return undefined
+}
+
+/**
  * IDX-969: Kimi Code on the shared ACP harness base. Every flag below is what kimi 0.20.1 was seen to do (docs/adapters/kimi.md):
  * - models and the Thinking switch are `configOptions` selects (`model`, `thinking`), set with `session/set_config_option`;
  * - modes are a `mode` select (default, plan, auto, yolo); Bypass keeps Kimi in `default` so IDX's Bypass policy (notices, held list) still applies;
@@ -56,7 +83,7 @@ export const KIMI_HARNESS: AcpHarnessConfig = {
   },
   // ACP carries no usage on 0.20.1; the session's own log does (kimi-usage.ts). No cost: Kimi reports none and IDX keeps no price table for it.
   usage: {
-    afterTurn: (c) => readKimiTurnUsage({ sessionId: c.providerSessionId, startedAt: c.startedAt, model: c.model, contextWindow: (m) => kimiContextWindow(m) }).catch(() => undefined),
+    afterTurn: (c) => readKimiTurnUsageSoon(() => readKimiTurnUsage({ sessionId: c.providerSessionId, startedAt: c.startedAt, model: c.model, contextWindow: (m) => kimiContextWindow(m) })),
   },
   copy: {
     quietHint: KIMI_CLI.quietHint,
@@ -65,4 +92,5 @@ export const KIMI_HARNESS: AcpHarnessConfig = {
     emptyTurn: KIMI_CLI.emptyTurn,
   },
   classifyError: (message, bin) => kimiFailureText(message, bin),
+  permissionCommand: (toolCall) => kimiPermissionCommand(toolCall),
 }

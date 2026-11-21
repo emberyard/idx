@@ -31,11 +31,11 @@ const ANSWER = [
   '- A picture that cannot load shows a quiet placeholder with its name instead of a broken icon.',
   '- Clicking a thumbnail opens the picture larger in Details.',
   '',
-  '| Case | Before | After |',
-  '| --- | --- | --- |',
-  '| Picture loads late | rows jump 180 px | no movement |',
-  '| Picture missing | broken icon over the text | placeholder, see [issue 271](https://example.com/issues/271) |',
-  '| Very wide screenshot | ran past the column | bounded to 240 px |',
+  '| Case | Before | After | Why it matters |',
+  '| --- | --- | --- | --- |',
+  '| Picture loads late | rows jump 180 px | no movement | You lose your place while reading the step list, and a click can land on the wrong row because it moved under the pointer. |',
+  '| Picture missing | broken icon over the text | placeholder, see acme/viewer#271 | A broken icon on top of text hides the words of the next step. |',
+  '| Very wide screenshot | ran past the column | bounded to 240 px | The column stays the same width, so nothing else reflows. |',
   '',
   '## The fix',
   '',
@@ -52,6 +52,8 @@ const ANSWER = [
   'Run the check yourself with `pnpm --dir apps/renderer exec vitest run src/details/images.test.tsx`.',
   '',
   `The grid rule I followed is here: ${LONG_URL}`,
+  '',
+  'Tracked in https://acme.atlassian.net/browse/VIEW-88; the pull request is https://github.com/acme/viewer/pull/312.',
   '',
   'I ran the renderer tests and they pass. Want me to also check the phone view?',
 ].join('\n');
@@ -136,6 +138,8 @@ export function threadMessages(now: number, running: boolean): Message[] {
     sys('task-done:t-ag1:', [{ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: AGENT_REPLY, taskId: 't-ag1', tone: 'info' }], t(26)),
     a('a9', [textPart('The link audit is back: nothing is broken, and the two table links that wrapped badly now break at the slash.')], t(25.9)),
     sys('turn:r3', [{ type: 'worked', durationMs: 4_000, toolCount: 0 }, usage(4_000)], t(25.8)),
+    sys('task-done:t-bg1:', [{ type: 'notice', kind: 'task_done', title: 'Background job ended: pnpm --dir apps/renderer dev', detail: 'Its exit code is not known: it ran in the background, so only its end can be seen.', taskId: 't-bg1', tone: 'info' }], t(14)),
+    sys('compact:c1', [{ type: 'notice', kind: 'compact', title: 'Conversation compacted automatically', preTokens: 148_000, postTokens: 21_000 }], t(12)),
   ];
 
   const turn3: Message[] = running ? [

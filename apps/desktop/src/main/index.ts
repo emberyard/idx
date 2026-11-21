@@ -1,11 +1,11 @@
 import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, webContents } from 'electron';
 import { createPermissions } from './permissions';
-import { closeSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { NIGHTLY_CHANNEL, ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
 import { writeZip } from '@idx/protocol/zip';
@@ -62,6 +62,8 @@ import { wireSleepWake } from './power/sleep-wake';
 import { PresenceReporter } from './power/presence';
 import { KeepAwakeController } from './power/keep-awake';
 import { createShutdown, startApp } from './startup';
+import { nightlyBuildFile, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
+import { CopyStableError, seedFromStable } from './nightly/copy-stable';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController, type UpdateNotice } from './updater/updater';
 import { ReleaseEventTap } from './updater/release-events';
@@ -108,6 +110,29 @@ if (FLAVOR === 'nightly') {
   }
 }
 
+/** IDX-1113: a Nightly built by scripts/nightly/update.mjs updates through that script, never through the GitHub feed. */
+const NIGHTLY_LOCAL = FLAVOR === 'nightly' && app.isPackaged && nightlyBuildFile({ resourcesPath: process.resourcesPath, appPath: app.getAppPath() }) !== null;
+
+/** IDX-1113: copy from the stable app on the first start, or when asked. Returns a line for the log, or null. */
+function seedNightlyIfAsked(userData: string): string | null {
+  const request = join(userData, NIGHTLY_CHANNEL.seedRequest);
+  // The update script's smoke start runs on a scratch folder and must not copy anything.
+  if (process.env.IDX_NIGHTLY_NO_SEED === '1') return null;
+  const asked = existsSync(request);
+  if (!asked && (existsSync(join(userData, 'idx.db')) || existsSync(join(userData, NIGHTLY_CHANNEL.seedRecord)))) return null;
+  const stable = resolveDataDir({ appData: app.getPath('appData'), flavor: 'prod', env: {} });
+  if (!existsSync(stable)) return 'no stable data folder: Nightly starts empty';
+  try {
+    const r = seedFromStable(stable, userData, { now: Date.now(), alive: (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } }, settingsFiles: NIGHTLY_CHANNEL.seedFiles });
+    writeFileSync(join(userData, NIGHTLY_CHANNEL.seedRecord), JSON.stringify({ at: r.at, source: r.source, name: r.name, files: r.files }));
+    return `copied from the stable app: ${r.name} (${r.source}); set aside: ${r.setAside ?? 'nothing'}`;
+  } catch (err) {
+    return `copy from the stable app failed: ${err instanceof CopyStableError ? err.message : String(err)}`;
+  } finally {
+    if (asked) { try { renameSync(request, `${request}.done`); } catch { /* next start would copy again; harmless */ } }
+  }
+}
+
 registerFileSchemePrivileged(); // before ready
 
 // IDX-67: crash reports stay on this Mac (never uploaded), in the data folder; started before any renderer exists.
@@ -148,6 +173,9 @@ async function main(): Promise<void> {
   if (IDENTITY.dockIcon !== undefined) app.dock?.setIcon(join(app.getAppPath(), IDENTITY.dockIcon));
   const userData = app.getPath('userData');
   mkdirSync(join(userData, 'logs'), { recursive: true });
+  // IDX-1113 (21 Nov): Nightly's first start (or "Bring my data over again") copies the stable app's projects, chats and
+  // settings in, before the host opens the database. One way: the stable folder is only read. After that, never automatic.
+  const nightlySeedNote = FLAVOR === 'nightly' ? seedNightlyIfAsked(userData) : null;
   const clipboardImageDir = join(userData, C.CLIPBOARD_IMAGE_DIR);
   mkdirSync(clipboardImageDir, { recursive: true });
   // IDX-67: one rotated, redacted JSON-lines log (logs/main.jsonl), shared error records, crash dumps, host restarts.
@@ -168,6 +196,7 @@ async function main(): Promise<void> {
     l(level, msg);
   });
   const log = createLogger('main');
+  if (nightlySeedNote) log('info', `nightly: ${nightlySeedNote}`);
   if (SCRUBBED_ENV.length > 0) log('info', `removed inherited Claude Code session env: ${SCRUBBED_ENV.join(', ')}`);
   // A main-process bug is recorded and noticed; the app keeps running (Electron's default is a blocking dialog).
   process.on('uncaughtException', (err) => { log('error', `uncaught exception: ${err instanceof Error ? err.message : String(err)}`); obs.fault('uncaught', err); });
@@ -199,7 +228,9 @@ async function main(): Promise<void> {
       command: () => {
         const cmd = resolveHostCommand({ execPath: process.execPath, appPath: app.getAppPath(), dataDir: userData, env: process.env, ...(app.isPackaged ? { phoneDir: join(process.resourcesPath, 'phone') } : {}) });
         // IDX-34: a fresh one-time provider token per spawned host, on its stdin (never env: `ps eww` shows env).
-        return { ...cmd, env: { ...cmd.env, [ENV_SECRETS_PROVIDER_STDIN]: '1' }, stdin: `${issueProviderToken(providerTokenFile)}\n` };
+        // IDX-1113 phone half: only a Nightly host serves /nightly/phone/* (the phone bundle built from the same dev sha) and defaults its phone port to 47625.
+        const nightlyPhone = FLAVOR === 'nightly' ? { IDX_NIGHTLY_PHONE_DIR: join(homedir(), NIGHTLY_CHANNEL.dir) } : {};
+        return { ...cmd, env: { ...cmd.env, ...nightlyPhone, [ENV_SECRETS_PROVIDER_STDIN]: '1' }, stdin: `${issueProviderToken(providerTokenFile)}\n` };
       },
       spawn: (cmd) => hostSpawner.spawn(cmd),
       readLock: () => readHostLock(lockPath),
@@ -265,7 +296,7 @@ async function main(): Promise<void> {
     background: () => (nativeTheme.shouldUseDarkColors ? windowBackground.dark : windowBackground.light),
     title: IDENTITY.windowTitle,
     // IDX-7 scratch instances (dev builds only, opt-in): never on screen; CDP drives and captures them.
-    hidden: FLAVOR === 'dev' && process.env[C.ENV_HIDE_WINDOWS] === '1',
+    hidden: (FLAVOR === 'dev' || FLAVOR === 'nightly') && process.env[C.ENV_HIDE_WINDOWS] === '1',
   });
   const rosterFile = join(userData, C.WINDOW_ROSTER_FILE);
   const windows = new WindowManager({
@@ -283,6 +314,22 @@ async function main(): Promise<void> {
     log: createLogger('keep-awake'),
   });
   host.onKeepAwake((w) => keepAwake.update(w));
+  if (FLAVOR === 'nightly') {
+    // IDX-1113: the update script reads this so it never swaps the app under a running chat or while a window is in front.
+    let lastFocusedAt = Date.now();
+    const beat = (): void => {
+      const focused = BrowserWindow.getFocusedWindow() !== null;
+      if (focused) lastFocusedAt = Date.now();
+      const s = keepAwake.snapshot();
+      writeActivity(homedir(), { pid: process.pid, at: Date.now(), focused, lastFocusedAt, chats: s.chats, jobs: s.jobs });
+    };
+    const t = setInterval(beat, NIGHTLY_CHANNEL.activityEveryMs);
+    t.unref();
+    app.on('browser-window-blur', beat);
+    app.on('browser-window-focus', beat);
+    app.on('will-quit', () => { clearInterval(t); });
+    beat();
+  }
   host.onDisconnected(() => keepAwake.hostGone());
   host.onConnected(() => { void host.keepAwakeNow().then((w) => { if (w) keepAwake.update(w); }, () => { /* the event follows */ }); });
   // IDX-732: idle time, screen lock, sleep and app focus for the time ledger (only what main can read; no app names, no titles).
@@ -730,7 +777,7 @@ async function main(): Promise<void> {
     notify: notifyUpdate,
     updater: updaterImpl,
     // A dev build must never auto-update: the feed is prod's, and installing it would swap IDX Dev for IDX.
-    isDev: FLAVOR === 'dev',
+    isDev: FLAVOR === 'dev' || NIGHTLY_LOCAL,
     currentVersion: app.getVersion(),
     skipStore: { get: () => readSkippedVersion(updatePrefsFile), set: (v) => writeSkippedVersion(updatePrefsFile, v) },
     chatsWorking: async () => (await host.activeChatLabels()).length > 0,
@@ -745,11 +792,36 @@ async function main(): Promise<void> {
     retryBackoffMs: C.UPDATE_RETRY_BACKOFF_MS,
     checkRetryMs: C.UPDATE_CHECK_RETRY_MS,
   });
+  // IDX-1113: a script-built Nightly shows its staged build in the same quiet "Update ready" pill; one click runs the update script's
+  // --apply (it asks before stopping a running chat, quits and reopens Nightly). "Check for updates" runs the script.
+  let nightlyStaged: string | null = null;
+  const stagedNow = (): { sha: string; prs: string[] } | null => {
+    if (!NIGHTLY_LOCAL) return null;
+    const i = readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData });
+    return i.staged ? { sha: i.staged.sha.slice(0, 9), prs: [] } : null;
+  };
+  const nightlyAwareUpdater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'> = !NIGHTLY_LOCAL ? updater : {
+    getStatus: () => { const st = stagedNow(); return st ? { phase: 'ready', version: `Nightly ${st.sha}` } : { phase: 'current', version: app.getVersion(), checkedAt: Date.now() }; },
+    check: () => { startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'update', execPath: process.execPath, home: homedir() }); },
+    install: async () => {
+      if (!(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) return;
+      startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'apply', execPath: process.execPath, home: homedir() });
+    },
+    skip: () => undefined,
+  };
+  if (NIGHTLY_LOCAL) {
+    const t = setInterval(() => {
+      const st = stagedNow()?.sha ?? null;
+      if (st !== nightlyStaged) { nightlyStaged = st; windows.broadcast(IPC.updateStatus, nightlyAwareUpdater.getStatus()); }
+    }, NIGHTLY_CHANNEL.activityEveryMs);
+    t.unref();
+    app.on('will-quit', () => { clearInterval(t); });
+  }
   // IDX-708: Settings ▸ About ▸ Install previous version. A dev build never installs a release; with the test feed
   // (live checks only) it reads a local fake feed and stops at the DMG path.
   const rollbackFeedOverride = FLAVOR === 'dev' ? process.env[C.ROLLBACK.testFeedEnv] : undefined;
   const rollbackLog = createLogger('rollback');
-  const rollback = FLAVOR === 'dev' && !rollbackFeedOverride ? devRollback() : new RollbackController({
+  const rollback = (FLAVOR === 'dev' && !rollbackFeedOverride) || NIGHTLY_LOCAL ? devRollback() : new RollbackController({
     currentVersion: app.getVersion(),
     updaterAllowed: FLAVOR !== 'dev' && app.isPackaged,
     feed: rollbackFeedOverride ? { ...defaultFeed(), base: rollbackFeedOverride } : defaultFeed(),
@@ -838,7 +910,7 @@ async function main(): Promise<void> {
     updater,
     log,
     registerIpc: () => registerIpc(ipcMain, {
-      windows, drag, browser, updater, showProjectMenu, views,
+      windows, drag, browser, updater: nightlyAwareUpdater, showProjectMenu, views,
       openExternal: (url) => shell.openExternal(url),
       reminders,
       attention: { report: (windowId, ids) => attention.report(windowId, ids) },
@@ -881,6 +953,22 @@ async function main(): Promise<void> {
         return { host: windowsReady && ep ? toHostInfo(ep) : null, appVersion: app.getVersion(), productName: PRODUCT_NAME, recovery: recovery.current, devCommit: devCommit(), devMarker: devTitleMarker(FLAVOR === 'dev', process.env[ENV_DEV_MARKER]) };
       },
       rollback,
+      nightly: FLAVOR !== 'nightly' ? undefined : {
+        info: () => readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }),
+        run: async (action) => {
+          if (action === 'reseed') {
+            const { response } = await dialog.showMessageBox({ type: 'warning', message: NIGHTLY_CHANNEL.words.bringData, detail: `${NIGHTLY_CHANNEL.words.bringDataWarn} ${NIGHTLY_CHANNEL.words.flow}`, buttons: [NIGHTLY_CHANNEL.words.bringDataConfirm, C.QUIT_GUARD.cancelButton], defaultId: 1, cancelId: 1 });
+            if (response !== 0 || !(await confirmStopChats(NIGHTLY_CHANNEL.words.bringDataConfirm))) return { ok: false, cancelled: true, message: '' };
+            writeFileSync(join(userData, NIGHTLY_CHANNEL.seedRequest), String(Date.now()));
+            void shutdown.run().finally(() => { app.relaunch(); app.quit(); });
+            return { ok: true };
+          }
+          if (action !== 'update' && !(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) return { ok: false, cancelled: true, message: '' };
+          const info = readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build;
+          return startNightlyScript({ info, action, execPath: process.execPath, home: homedir() }) ? { ok: true } : { ok: false, message: NIGHTLY_CHANNEL.words.noScript };
+        },
+        seedNote: () => nightlySeedNote,
+      },
       recovery: {
         run: (action, name) => recovery.run(action, name),
         // IDX-549 Settings > Restore…: ask first when chats are working, write the request, then restart; the new host applies it before it opens idx.db.

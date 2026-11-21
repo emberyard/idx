@@ -9,6 +9,9 @@ import { costText, latestUsage, usageLine } from './usage';
 import { buildTimeline } from './timeline';
 import { WorkRow } from './WorkRow';
 import { SessionHeader } from './SessionHeader';
+
+/** The turn's one work line (its header button): it reads as verbs ("Ran 2 commands · 1m 34s"), so it is found by place, not by a word. */
+const workLine = (): HTMLElement => { const b = document.querySelector<HTMLElement>('[data-work-head] button'); if (!b) throw new Error('no work line'); return b; };
 beforeEach(() => usePrefs.getState().update({ showTurnUsage: true }));
 afterEach(() => usePrefs.getState().update({ showTurnUsage: false }));
 
@@ -37,12 +40,12 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
     expect(usageLine(usage() as Extract<Part, { type: 'usage' }>, { metered: true })).toBe('7k in · 300 out · 43s · ≈ $0.05');
     expect(usageLine(usage() as Extract<Part, { type: 'usage' }>)).toBe('7k in · 300 out · 43s');
     const { unmount } = renderWithIdx(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} metered />);
-    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('aria-description', '7k in · 300 out · 43s · ≈ $0.05');
-    expect(screen.getByRole('button', { name: /Worked/ })).not.toHaveAttribute('title');
+    expect(workLine()).toHaveAttribute('aria-description', '7k in · 300 out · 43s · ≈ $0.05');
+    expect(workLine()).not.toHaveAttribute('title');
     unmount();
     renderWithIdx(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} />);
-    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('aria-description', '7k in · 300 out · 43s');
-    expect(screen.getByRole('button', { name: /Worked/ })).not.toHaveAttribute('title');
+    expect(workLine()).toHaveAttribute('aria-description', '7k in · 300 out · 43s');
+    expect(workLine()).not.toHaveAttribute('title');
   });
   it('metered account: the header shows the running cost; the summed tokens are labelled "processed", not context', () => {
     const messages = [...turn(1, usage()), ...turn(2, usage({ costUsd: 0.03, totalCostUsd: 0.08, totalTokens: 15_700 }))];

@@ -323,11 +323,12 @@ describe('IDX-1183: Activity when no cost is reported', () => {
     expect(USAGE_ACTIVITY.page.copy.limits.failed('Could not check. The last figures stay as they were.')).toBe('Could not check. The last figures stay as they were.');
     expect(USAGE_ACTIVITY.page.copy.limits.failed('timed out')).toBe('Could not read: timed out');
   });
-  it('Activity is one centred column of the configured width, and its regions are cards', async () => {
+  it('Activity is one centred column of the configured width, and its regions sit on the page (ticket 1259 round 2: no box around a region)', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     const column = await screen.findByTestId('activity-column');
     expect(column.style.maxWidth).toBe(`${LAYOUT.pageColumnBase}px`);
-    expect(screen.getByTestId('activity-time').className).toContain('bg-card');
+    expect(screen.getByTestId('activity-time').className).not.toContain('bg-card');
+    expect(screen.getByTestId('activity-time').querySelector('[data-kit="card"]')).toBeNull();
   });
 });
 

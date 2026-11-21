@@ -36,7 +36,8 @@ Kimi Code (Moonshot, `kimi`) is the first CLI on the shared ACP harness base (`p
 | Always on a card | Kept by IDX for the chat; Kimi is answered `approve_once`. |
 | Stop | `session/cancel`. |
 | Model | The four ids Kimi lists, as `provider/model`; picking sends `set_config_option`. |
-| Thinking | Kimi's own on/off select (no effort levels). Not in the composer yet. |
+| Thinking | Kimi's own on/off select (no effort levels). Kept on: tried again on 0.20.1 (21 Nov 2026, IDX-1269), `thinking=off` then "Reply with the single word ok." ended `end_turn` with no chunk at all, while `thinking=on` streamed thought chunks and "ok". The composer shows the effort chip dimmed with that reason. |
+| Context meter | On (IDX-1269): the total from the `usage.record` lines of the session's `wire.jsonl` after each turn (`kimi-usage.ts`), window from `config.toml` `max_context_size`. |
 | Fork, rewind, fast mode, output style | Dimmed with the reason (Claude only). |
 | Terminal chat | Not offered (`TERMINAL_START_CLIS.kimi = false`). |
 

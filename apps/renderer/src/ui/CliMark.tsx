@@ -69,7 +69,7 @@ export function CliMark({ session, agent: given, className, always = false, size
   always?: boolean;
   size?: CliMarkSize;
   surface?: CliMarkSurface;
-  /** ticket 793: the chat header says the CLI's name. Lists keep the two-letter mark. */
+  /** ticket 793: the chat header says the agent's name ("Gemini", never "Gemini CLI"). Lists keep the two-letter mark. */
   words?: boolean;
   /** ticket 1178 (polish P3): just the 14 px brand glyph, no box (⌘K rows). */
   bare?: boolean;
@@ -86,7 +86,7 @@ export function CliMark({ session, agent: given, className, always = false, size
   return (
     <span data-cli-mark={agent} data-cli-tone={coloured ? 'colour' : 'mono'} role="img" aria-label={label} title={label}
       className={cn('inline-flex size-4 shrink-0 select-none items-center justify-center font-medium tracking-normal', words && 'w-auto gap-1', bare ? 'text-muted-foreground' : cn(SIZE[size], !coloured && MONO[surface], ink && INK_TINT[agent]), className)}>
-      {(() => { const icon = <BrandIcon id={agent} size="icon" tone={coloured ? 'auto' : 'mono'} />; return words ? <>{icon}{CLI_MARK.products[agent]}</> : icon; })()}
+      {(() => { const icon = <BrandIcon id={agent} size="icon" tone={coloured ? 'auto' : 'mono'} />; return words ? <>{icon}{CLI_MARK.products[agent].replace(/ CLI$/, '')}</> : icon; })()}
     </span>
   );
 }

@@ -15,6 +15,7 @@ import { useNow } from '../lib/useNow';
 import { NoticeRow } from './AgentActivity';
 import { AwayChoiceRow } from './AwayChoiceRow';
 import { ApprovalRow } from './ApprovalRow';
+import { ThreadMarker } from './ThreadMarker';
 import { TurnAuthor } from './TurnAuthor';
 import { ChildResultRow } from './ChildResultRow';
 import { BypassOfferRow } from './BypassOfferRow';
@@ -275,24 +276,23 @@ function SyncedDivider({ item, sessionId }: { item: Extract<TimelineItem, { kind
     ? prefix
     : `${prefix} · ${plural(count, 'new message', 'new messages')}`;
   return (
-    <div className="flex flex-col gap-1.5">
-      <div role="separator" aria-label={label} data-synced data-synced-self={item.self ? "" : undefined} className="flex items-center gap-3 text-xs text-muted-foreground">
-        <span aria-hidden className="h-hairline flex-1 bg-border" />
-        <span>{label}</span>
-        <span aria-hidden className="h-hairline flex-1 bg-border" />
-      </div>
-      {item.note ? <p data-synced-note className="text-center text-xs text-muted-foreground">{item.note}</p> : null}
-      {item.fork ? (
-        <div data-synced-fork className="flex flex-wrap items-center justify-center gap-2 text-center text-xs text-muted-foreground">
-          <span><span className="font-medium text-foreground">{CHAT_SYNC.forkTitle}.</span> {CHAT_SYNC.forkDetail}</span>
-          {item.branchable ? (
-            <Button size="sm" variant="quiet" disabled={busy} onClick={() => { setBusy(true); void actions.keepChatBranch(sessionId, item.id).finally(() => setBusy(false)); }}>
-              {CHAT_SYNC.forkKeepChat}
-            </Button>
+    <ThreadMarker kind={item.self ? 'self' : 'synced'} label={label} foldId={`${item.id}:marker`} defaultOpen data={{ 'data-synced': '', 'data-synced-self': item.self ? '' : undefined }}>
+      {item.note || item.fork ? (
+        <div className="flex flex-col items-center gap-2 text-center">
+          {item.note ? <p data-synced-note>{item.note}</p> : null}
+          {item.fork ? (
+            <div data-synced-fork className="flex flex-wrap items-center justify-center gap-2">
+              <span><span className="font-medium text-foreground">{CHAT_SYNC.forkTitle}.</span> {CHAT_SYNC.forkDetail}</span>
+              {item.branchable ? (
+                <Button size="sm" variant="quiet" disabled={busy} onClick={() => { setBusy(true); void actions.keepChatBranch(sessionId, item.id).finally(() => setBusy(false)); }}>
+                  {CHAT_SYNC.forkKeepChat}
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}
-    </div>
+    </ThreadMarker>
   );
 }
 
@@ -305,15 +305,11 @@ function RepairedDivider({ item, sessionId }: { item: Extract<TimelineItem, { ki
   const c = TRANSCRIPT_REPAIR.copy;
   const label = item.raw ? c.showingRaw : c.hidden(item.hidden);
   return (
-    <div className="flex flex-col gap-1.5" data-repaired={item.raw ? 'raw' : 'hidden'}>
-      <div role="separator" aria-label={label} className="flex items-center gap-3 text-xs text-muted-foreground">
-        <span aria-hidden className="h-hairline flex-1 bg-border" />
-        <span>{label}</span>
-        <Button size="sm" variant="quiet" onClick={() => toggle(sessionId)}>{item.raw ? c.hideRepeats : c.showRaw}</Button>
-        <span aria-hidden className="h-hairline flex-1 bg-border" />
-      </div>
-      {item.raw ? null : <p data-repaired-note className="text-center text-xs text-muted-foreground">{c.detail}</p>}
-    </div>
+    <ThreadMarker kind="repaired" label={label} data={{ 'data-repaired': item.raw ? 'raw' : 'hidden' }}
+      action={<Button size="sm" variant="quiet" onClick={() => toggle(sessionId)}>{item.raw ? c.hideRepeats : c.showRaw}</Button>}
+      foldId={item.raw ? undefined : `${item.id}:why`} defaultOpen>
+      {item.raw ? null : <p data-repaired-note className="text-center">{c.detail}</p>}
+    </ThreadMarker>
   );
 }
 
