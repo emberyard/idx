@@ -23,7 +23,7 @@ function useSelectedCli(): Foldable | undefined {
   return useIdx((s) => {
     const p = s.profiles.find((x) => x.id === s.draft.profileId);
     const agent = p ? ACCOUNT_KIND_INFO[accountKind(p)].agent : 'claude';
-    return agent === 'antigravity' ? 'gemini' : agent === 'kimi' ? 'claude' : agent === 'dsh' || agent === 'codex' ? undefined : agent; // Kimi has no pre-flight card here; Codex's comes with lane C1
+    return agent === 'antigravity' ? 'gemini' : agent === 'kimi' ? 'claude' : agent === 'dsh' || agent === 'codex' || agent === 'acp' ? undefined : agent; // Kimi has no pre-flight card here; Codex's comes with its own lane; an added agent has none
   });
 }
 

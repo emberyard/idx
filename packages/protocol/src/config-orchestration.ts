@@ -108,7 +108,7 @@ export type ChildState = (typeof ORCHESTRATION.states)[number];
 
 /** One account's last reported usage, as the quota gate reads it (percent 0 to 100 or undefined when the CLI did not report it). */
 export interface GateWindow { readonly id: string; readonly percent?: number | undefined }
-export interface GateAccount { readonly id: string; readonly label: string; readonly provider: string; readonly kind?: string | undefined; readonly metered: boolean; readonly windows: readonly GateWindow[] }
+export interface GateAccount { readonly id: string; readonly label: string; readonly provider: string; readonly kind?: string | undefined; readonly metered: boolean; readonly windows: readonly GateWindow[]; readonly config?: { readonly acpAgentId?: string | undefined } | undefined }
 export type GateResult =
   | { readonly ok: true; readonly profileId: string; readonly switchedFrom?: string }
   | { readonly ok: false; readonly reason: 'metered' | 'quota'; readonly profileId: string; readonly window?: string; readonly percent?: number; readonly alternatives: readonly string[] };

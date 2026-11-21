@@ -8,6 +8,7 @@ import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
 import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, itemsOf, pluginSeed, relink as relinkItem, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
 import { ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
+import { ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
 import type { ModelOption } from '@idx/protocol/driver';
 import { diagnoseFindings, type DiagnoseFacts, type DiagnoseLinkFact } from '@idx/protocol/account-diagnose';
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo, UsageCheck } from '@idx/protocol/schemas';
@@ -134,6 +135,13 @@ export class AccountService {
    */
   async prepareFolder(a: { id: string; kind: AccountKindId; folder: string; sharing?: { mode: ShareMode; selected: string[] } | undefined }): Promise<void> {
     await mkdir(a.folder, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+    if ((ACP_OWN_FOLDER_KINDS as readonly string[]).includes(a.kind)) {
+      if (a.kind === 'acp-home') {
+        await mkdir(join(a.folder, '.config'), { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+        await mkdir(join(a.folder, '.local', 'share'), { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+      }
+      return;
+    }
     if (a.kind === 'antigravity-google') { await this.prepareAntigravityHome(a); return; }
     const authType = geminiAuthTypeFor(a.kind);
     // Gemini settings: with Share my setup they are rebuilt from the user's own (IDX-286); otherwise only the sign-in choice is written.
@@ -176,6 +184,11 @@ export class AccountService {
     const meta = ACCOUNT_KIND_INFO[kind];
     const agent = meta.agent === 'antigravity' ? 'antigravity' : meta.provider;
     let version: string | undefined;
+    if (agent === 'acp') {
+      const models = this.d.meta?.get(id).models;
+      const note = this.d.profiles.note(id);
+      return { id, agent, usedBy: this.d.profiles.usedBy(id), ...(models && models.list.length > 0 ? { models: { count: models.list.length, listedAt: models.at } } : {}), ...(note ? { note } : {}) };
+    }
     const cached = this.#versions.get(agent);
     if (cached && this.d.now() - cached.at < ACCOUNTS.info.versionTtlMs) version = cached.version;
     else {
@@ -517,7 +530,7 @@ export class AccountService {
         const o = this.d.meta?.get(other.id).details;
         if (o?.email?.trim().toLowerCase() !== email) continue;
         if (mine?.organization && o.organization && mine.organization !== o.organization) continue;
-        const isDefault = other.id === ACCOUNTS.defaultIds[other.provider];
+        const isDefault = other.provider !== 'acp' && other.id === ACCOUNTS.defaultIds[other.provider];
         warnings.push({ kind: isDefault ? 'same-as-default' : 'same-identity', text: isDefault ? ACCOUNTS.folder.copy.sameAsDefault(other.label) : ACCOUNTS.folder.copy.sameIdentity(other.label) });
       }
     }

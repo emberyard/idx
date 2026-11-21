@@ -6,7 +6,7 @@ import { usePrefs } from '../theme/prefs';
 
 /** CLIs that keep their own model and option keys. Claude uses the plain keys. */
 const AGENT_PROVIDER: Record<ModeAgent, string | undefined> = {
-  claude: undefined, gemini: 'gemini', grok: 'grok', cursor: 'cursor', kimi: 'kimi', opencode: 'opencode', dsh: 'dsh',
+  claude: undefined, gemini: 'gemini', grok: 'grok', cursor: 'cursor', kimi: 'kimi', opencode: 'opencode', dsh: 'dsh', acp: 'acp',
 };
 
 /** Ticket 1126: one control per CLI. Clears remembered model, mode, effort and account. Trust and Settings pins stay. */

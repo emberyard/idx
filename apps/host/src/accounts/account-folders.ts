@@ -30,13 +30,14 @@ export function relation(a: string, b: string): Place {
  * Whether a CLI may be using the folder now: one of its lock markers exists and was touched recently. The Gemini CLI has no
  * known marker, so it is never reported (unknown is not "free", but no marker means we cannot say).
  */
-export async function folderInUse(provider: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', folder: string, now: number = Date.now()): Promise<boolean> {
+export async function folderInUse(provider: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp', folder: string, now: number = Date.now()): Promise<boolean> {
   if (provider === 'grok') return false; // IDX-458: Grok has no IDX-made folders and no known marker
   if (provider === 'codex') return false; // IDX-1167: a Codex account has no IDX-made folder
   if (provider === 'kimi') return false; // IDX-969: a Kimi account has no IDX-made folder
   if (provider === 'opencode') return false; // IDX-970: an OpenCode account has no IDX-made folder
   if (provider === 'cursor') return false; // IDX-459: a Cursor account has no IDX-made folder
   if (provider === 'dsh') return false; // IDX-971: nor has DeepSeek Harness
+  if (provider === 'acp') return false; // an added agent has no known lock marker
   for (const name of ACCOUNTS.folder.inUseMarkers[provider]) {
     const st = await stat(join(folder, name)).catch(() => undefined);
     if (st && now - st.mtimeMs <= ACCOUNTS.folder.inUseMaxAgeMs) return true;

@@ -273,7 +273,12 @@ export function shortModel(model: string | undefined): string | null {
 export function CliMark({ session }: { session: Pick<Session, 'kind' | 'profileId'> }) {
   const profiles = usePhone((s) => s.profiles);
   const agent = agentOf(session, profiles);
-  if (!agent) return <span>{session.kind}</span>;
+  // An added agent has no company mark. The row shows its letters.
+  if (session.kind === 'acp') {
+    const label = CLI_MARK.copy.label(CLI_MARK.products.acp);
+    return <span className="cli-mark" data-cli-mark="acp" role="img" aria-label={label} title={label}>{CLI_MARK.marks.acp}</span>;
+  }
+  if (!agent || agent === 'acp') return <span>{session.kind}</span>;
   const label = CLI_MARK.copy.label(CLI_MARK.products[agent]);
   return <span className="cli-mark" data-cli-mark={agent} role="img" aria-label={label} title={label}><BrandIcon id={agent} /></span>;
 }
@@ -282,5 +287,6 @@ export function CliMark({ session }: { session: Pick<Session, 'kind' | 'profileI
 export function useCliName(session: Pick<Session, 'kind' | 'profileId'> | undefined): string {
   const profiles = usePhone((s) => s.profiles);
   const agent = session ? agentOf(session, profiles) : null;
+  if (session?.kind === 'acp') return CLI_MARK.products.acp;
   return agent ? CLI_MARK.products[agent] : session?.kind ?? '';
 }
