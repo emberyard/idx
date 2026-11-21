@@ -155,7 +155,7 @@ export async function runAskProbe(probe: AskProbe, repo: string, timeoutMs: numb
     while (!asked && Date.now() - t0 < timeoutMs) {
       if (d.status !== 'idle') started = true;
       if (started && ['done', 'error', 'idle'].includes(d.status)) break;
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((r) => setTimeout(r, REAL_SMOKE.askProbe.pollMs));
     }
   } catch (e) {
     return { cli: probe.cli, status: 'fail', version: null, ms: Date.now() - t0, detail: `Could not start: ${e instanceof Error ? e.message : String(e)}`.slice(0, REAL_SMOKE.detailChars), harness: 'unknown' };

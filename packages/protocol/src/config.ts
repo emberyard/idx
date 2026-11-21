@@ -6465,6 +6465,8 @@ export const REAL_SMOKE = {
     passDetail: 'Asked first: the delete came as an approval request and the file was kept.',
     ranDetail: 'Ran without asking: the file was deleted with no approval request.',
     noRequestDetail: 'No approval request came and nothing was deleted.',
+    /** How often the probe looks at the agent's status while it waits for the request. */
+    pollMs: 300,
   },
   /** After a timeout kill, wait this long for the process to close before moving on; the git set-up steps get this long each. */
   killGraceMs: 500,
