@@ -66,8 +66,8 @@ export function CarriedMarker({ sessionId, parts }: { sessionId: string; parts: 
   const models = useIdx((s) => (s.modelsAccount === s.sessions[sessionId]?.profileId ? s.models : NO_MODELS));
   // What really answered first in this chat names the line once it has answered (a "Default" pick resolves to its real model).
   const answered = useIdx((s) => {
+    // Usage arrives on its own row, whatever its role.
     for (const m of s.messages[sessionId] ?? []) {
-      if (m.role !== 'assistant') continue;
       const u = m.parts.find((p) => p.type === 'usage') as { model?: string } | undefined;
       if (u?.model) return u.model;
     }

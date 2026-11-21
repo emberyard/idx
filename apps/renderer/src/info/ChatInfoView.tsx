@@ -1,6 +1,8 @@
 import { AGENT_CHOICE_LABEL, CHAT_INFO, CLI_MARK, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
 import { BrandIcon } from '../ui/BrandIcon';
 import { earlierLegs, type EarlierLeg } from '../chat/EarlierParts';
+import { latestUsage } from '../chat/usage';
+import { modelLabel } from '../composer/models';
 import { CircleAlert, FileText, FolderOpen, Gauge, Image as ImageIcon, ShieldAlert, GitBranch, Laptop, RefreshCw, Smartphone } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { ContextMap, McpServer } from '../host/rpc';
@@ -136,6 +138,9 @@ function EnvironmentSection({ sessionId }: { sessionId: string }) {
   // ticket 1266: a chat that went on in other agents lists each leg (its own chat, kept and openable), then the agent it runs on now.
   const legsKey = useIdx((s) => JSON.stringify(earlierLegs(s, sessionId)));
   const legs = useMemo(() => JSON.parse(legsKey) as EarlierLeg[], [legsKey]);
+  const models = useIdx((s) => s.models);
+  // The model that answers here now: the latest reply's own model, else the chat's pick.
+  const nowModel = useIdx((s) => latestUsage(s.messages[sessionId] ?? [])?.model ?? s.sessions[sessionId]?.model ?? null);
   if (!session) return null;
   const account = profiles.find((p) => p.id === session.profileId);
   const d = account ? details[account.id] : undefined;
@@ -160,7 +165,7 @@ function EnvironmentSection({ sessionId }: { sessionId: string }) {
             </Row>
           ))}
           <Row icon={agent ? <CliMark session={session} agent={agent} always bare size="sm" /> : <Laptop />} end={<span className="text-muted-foreground">{MODEL_SWITCHER.copy.nowLeg}</span>}>
-            <span>{cliName}</span>
+            <Truncate text={[cliName, nowModel ? modelLabel(nowModel, models) : null].filter(Boolean).join(' · ')} />
           </Row>
         </div>
       ) : null}
