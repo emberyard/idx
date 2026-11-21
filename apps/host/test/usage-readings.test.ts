@@ -55,6 +55,32 @@ describe('parseUsageReport (SDK get_usage answer)', () => {
     expect(merged.windows.map((w) => w.id)[0]).toBe('five_hour');
     expect(merged.windows.find((w) => w.id === 'iguana_necktie')).toMatchObject({ percent: 94, left: 15, cap: 250 });
   });
+  it('IDX-1267: reads each model\'s weekly window and extra usage from inside rate_limits (the shape Claude answers today)', () => {
+    // Shape of the answer read on this Mac on 21 Nov 2026 (figures changed): `seven_day_opus` null, the model window under `model_scoped`,
+    // extra usage inside `rate_limits`, plus arrays and summary objects that are not windows.
+    const at = iso(T0 + 2 * 86_400_000);
+    const r = parseUsageReport(report({ rate_limits: {
+      five_hour: null, seven_day: { utilization: 46, resets_at: at, limit_dollars: null }, seven_day_opus: null, seven_day_sonnet: null,
+      extra_usage: { is_enabled: true, monthly_limit: 50, used_credits: 20, utilization: 40, currency: 'USD' },
+      limits: [{ kind: 'weekly', percent: 46, resets_at: at }],
+      model_scoped: [{ display_name: 'Fable', utilization: 20, resets_at: at }, { display_name: 'Opus', utilization: 5, resets_at: at }, { display_name: 'Broken' }],
+      seven_day_breakdown: { rows: [] }, weekly_scoped_shares: [{ limit_index: 1 }],
+    } }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.info.unifiedWindows).toEqual({
+      seven_day: { utilization: 0.46, resetsAt: (T0 + 2 * 86_400_000) / 1000 },
+      seven_day_model_fable: { utilization: 0.2, resetsAt: (T0 + 2 * 86_400_000) / 1000 },
+      seven_day_opus: { utilization: 0.05, resetsAt: (T0 + 2 * 86_400_000) / 1000 },
+      usage_credits: { left: 30, cap: 50 },
+    });
+    const merged = mergeRateLimit(undefined, 'a', r.info, T0)!;
+    expect(merged.windows.find((w) => w.id === 'seven_day_model_fable')).toMatchObject({ percent: 20 });
+  });
+  it('IDX-1267: extra usage turned off is no row (not 0, not clutter)', () => {
+    const r = parseUsageReport(report({ rate_limits: { seven_day: { utilization: 46 }, extra_usage: { is_enabled: false, monthly_limit: null, used_credits: null } } }));
+    expect(r.ok && r.info.unifiedWindows.usage_credits).toBeFalsy();
+  });
 });
 
 function rig(opts: { enabled?: boolean } = {}) {

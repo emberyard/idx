@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DriverMessage, DriverPermission, StartOptions } from '@idx/protocol/driver'
+import { GROK_CLI } from '@idx/protocol/config'
 import { GrokDriver } from './grok-driver.js'
 
 const FAKE = resolve(__dirname, '../../../scripts/live/fake-grok.mjs')
@@ -161,7 +162,7 @@ describe('GrokDriver over the fake CLI', () => {
       t.d.answerPermission(p.id, { decision: 'allow' } as never)
       await done
       expect(t.log().some((l) => l.event === 'refused_non_interactive')).toBe(false)
-      expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual(mode === 'auto' ? { autoMode: true } : {}) // IDX-739: Bypass = Grok's ask + IDX answers
+      expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual(mode === 'auto' ? { autoMode: true, yoloMode: false } : { yoloMode: false, autoMode: false }) // IDX-739: Bypass = Grok's ask + IDX answers
     }
   })
 
@@ -393,17 +394,39 @@ describe('GrokDriver over the fake CLI', () => {
   it('modes: auto goes in session _meta (IDX-739: bypass sends none); live switches use the ext notification; plan uses set_mode', async () => {
     const t = make()
     await t.d.start(t.opts({ mode: 'bypass' }))
-    expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual({}) // IDX-739: no always-approve; IDX answers every ask
+    // IDX-739: no always-approve; IDX answers every ask. IDX-1272: both flags always sent, never left to the person's own Grok settings.
+    expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual({ yoloMode: false, autoMode: false })
     await t.d.setMode('auto')
     await t.d.setMode('plan')
     await t.d.setMode('ask')
     await new Promise((r) => setTimeout(r, 100))
     const log = t.log()
-    expect(log.filter((l) => l.event === 'mode_changed').map((l) => (l.params as { permission_mode: string }).permission_mode)).toEqual(['auto', 'ask'])
+    // IDX-1272: the live switch goes out at start and on every change (plan is Grok's ask plus set_mode).
+    expect(log.filter((l) => l.event === 'mode_changed').map((l) => (l.params as { permission_mode: string }).permission_mode)).toEqual(['ask', 'auto', 'ask', 'ask'])
     expect(log.filter((l) => l.event === 'set_mode').map((l) => l.modeId)).toEqual(['plan', 'default'])
     const a = make()
     await a.d.start(a.opts({ mode: 'auto' }))
-    expect(a.log().find((l) => l.event === 'session')).toMatchObject({ meta: { autoMode: true } })
+    expect(a.log().find((l) => l.event === 'session')).toMatchObject({ meta: { autoMode: true, yoloMode: false } })
+  })
+
+  it('IDX-1272: Ask first wins over the person\'s own always-approve setting: a command still asks', async () => {
+    const t = make({ FAKE_GROK_CONFIG_ALWAYS_APPROVE: '1' })
+    await t.d.start(t.opts({ mode: 'ask' }))
+    const asked = new Promise<void>((ok) => t.d.events.once('permission', () => ok()))
+    void t.d.send({ text: '!permission rm -f probe-target.txt' })
+    await asked
+    expect(t.log().some((l) => l.event === 'yolo_auto')).toBe(false)
+    expect(t.failures).toEqual([])
+  })
+
+  it('IDX-1272: if Grok still reports always-approve, the reply is stopped and the chat says why (fail closed)', async () => {
+    const t = make({ FAKE_GROK_CONFIG_ALWAYS_APPROVE: '1', FAKE_GROK_IGNORE_MODE: '1' })
+    await t.d.start(t.opts({ mode: 'ask' }))
+    const err = t.settle('error')
+    void t.d.send({ text: '!permission rm -f probe-target.txt' }).catch(() => undefined)
+    await err
+    expect(t.failures.at(-1)).toMatchObject({ code: 'unsafe_config', message: GROK_CLI.unsafeModeText })
+    await vi.waitFor(() => expect(t.log().some((l) => l.event === 'cancel')).toBe(true))
   })
 
   it('models: a listed model is applied, an unlisted one is refused out loud', async () => {
@@ -553,7 +576,7 @@ describe('GrokDriver over the fake CLI', () => {
   it('IDX-557: a 500k chat sends _meta.contextWindow and the meter uses 500k even though the model still advertises 256k', async () => {
     const t = make()
     await t.d.start(t.opts({ chatOptions: { contextWindow: 500_000 } }))
-    expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual({ contextWindow: 500_000 })
+    expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual({ yoloMode: false, autoMode: false, contextWindow: 500_000 })
     const done = t.settle('done')
     await t.d.send({ text: 'hello' })
     await done

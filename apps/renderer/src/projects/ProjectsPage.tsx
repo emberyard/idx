@@ -14,6 +14,7 @@ import { ArchivedTabView } from './ArchivedTab';
 import { useProjectCardsSync } from './cards';
 import { PastChatsTab } from './PastChatsTab';
 import { ProjectsTable } from './ProjectsTable';
+import { ProjectPage } from './ProjectPage';
 import { workingByProject } from './table';
 import { useNeedsYouList } from '../store/attention';
 
@@ -63,41 +64,18 @@ export function ProjectsPage() {
   // ticket 1259 (large display): on a big window the Projects tab is list + detail: the table at the left, one project's chats beside it (the most
   // recently opened project until "All chats…" on a row picks another), instead of the chats replacing the table.
   const recentId = useMemo(() => Object.values(projects).filter(isListedProject).sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0]?.id, [projects]);
+  // ticket 1259 round 2: picking a project shows its page: beside the list on a big window (the most recently opened one until another is picked),
+  // instead of the list on a smaller one (with Back). "All chats" of a project still opens its full chat list here.
+  const [picked, setPicked] = useState<string | null>(null);
   const sideBySide = split !== null && shown === 'projects' && total > 0;
-  const detailId = drill !== undefined ? drill : recentId ?? null;
-  const detailProject = typeof detailId === 'string' ? projects[detailId] : undefined;
+  const pageId = picked && projects[picked] ? picked : sideBySide ? recentId ?? null : null;
   const drillProject = typeof drill === 'string' ? projects[drill] : undefined;
+  const list = <ProjectsTable onAllChats={setDrill} onAdd={() => setAdding(true)} selectedId={pageId} onSelect={setPicked} />;
   const panel = (
     <>
         {shown === 'archived' ? <ChatsFilter shown={shown} archivedCount={archivedCount} choose={choose}><ArchivedTabView data={archive} /></ChatsFilter>
           : shown === 'idx' ? <ChatsFilter shown={shown} archivedCount={archivedCount} choose={choose}><ChatBrowserList projectId={null} everywhere /></ChatsFilter>
           : shown === 'past' ? <ChatsFilter shown={shown} archivedCount={archivedCount} choose={choose}><PastChatsTab /></ChatsFilter>
-            : sideBySide ? (
-              <div data-projects-split className="grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-x-8">
-                <div className="min-h-0 min-w-0 overflow-y-auto"><ProjectsTable onAllChats={setDrill} onAdd={() => setAdding(true)} /></div>
-                <aside aria-label={PROJECTS_PAGE.detailLabel} data-testid="projects-detail" data-drill={detailId ?? 'none'} className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-border">
-                  <h2 className="flex min-w-0 items-center gap-2 px-4 pt-3 card-title text-foreground">
-                    {detailProject ? <PlaceIcon project={detailProject} className="size-icon shrink-0 text-muted-foreground" /> : null}
-                    <Truncate text={detailProject ? projectLabel(detailProject) : PROJECTS_PAGE.noProject} />
-                    <SandboxBadge project={detailProject} />
-                  </h2>
-                  {/* The project page starts work at once: one button opens a new chat in this project (the real message box, focused). */}
-                  {detailProject ? (
-                    <div className="flex flex-col gap-2 px-4 pb-3 pt-3">
-                      <Button variant="secondary" data-testid="projects-detail-new-chat" onClick={() => void actions.newChatInProject(detailProject.id)} className="w-full justify-start">
-                        <MessageSquarePlus aria-hidden />{PROJECTS_PAGE.detailNewChat(projectLabel(detailProject))}
-                      </Button>
-                      <div className="flex flex-wrap items-center gap-1">
-                        <Button size="sm" variant="quiet" onClick={() => actions.openSettings('rules')}>{PROJECTS_PAGE.detailRules}</Button>
-                        <Button size="sm" variant="quiet" onClick={() => actions.openActivity()}>{PROJECTS_PAGE.detailScheduled}</Button>
-                      </div>
-                    </div>
-                  ) : null}
-                  <div className="border-t border-border" />
-                  <ChatBrowserList key={detailId ?? 'quick'} projectId={detailId} onDone={() => undefined} autoFocus={drill !== undefined} />
-                </aside>
-              </div>
-            )
             : drill !== undefined ? (
               <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-chats-drill" data-drill={drill ?? 'none'}>
                 <div className="flex items-center gap-2 border-b border-border px-3 py-2">
@@ -113,7 +91,17 @@ export function ProjectsPage() {
                 </div>
                 <ChatBrowserList key={drill ?? 'quick'} projectId={drill} onDone={() => undefined} autoFocus />
               </div>
-            ) : <ProjectsTable onAllChats={setDrill} onAdd={() => setAdding(true)} />}
+            )
+            : sideBySide ? (
+              <div data-projects-split className="grid min-h-0 flex-1 grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                <div className="flex min-h-0 min-w-0 flex-col pr-10">{list}</div>
+                <div data-testid="projects-detail" data-drill={pageId ?? 'none'} className="min-h-0 min-w-0 overflow-y-auto border-l border-border pl-10">
+                  {pageId ? <ProjectPage projectId={pageId} onAllChats={() => setDrill(pageId)} /> : <p className="type-meta text-muted-foreground">{PROJECTS_PAGE.page.pick}</p>}
+                </div>
+              </div>
+            )
+            : pageId ? <ProjectPage projectId={pageId} onBack={() => setPicked(null)} onAllChats={() => setDrill(pageId)} />
+            : list}
     </>
   );
   return (
@@ -124,10 +112,10 @@ export function ProjectsPage() {
           {total > 0 ? <p data-testid="projects-summary" className="type-meta text-muted-foreground">{PROJECTS_PAGE.summary(total, needsTotal, workingTotal)}</p> : null}
         </div>
         <Tooltip label={ACTION_COPY.newSandboxHint(PRODUCT_NAME)} keys={keysFor('sandbox.new')}>
-          <Button size="sm" variant="secondary" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{PROJECTS_PAGE.newSandboxLabel}</Button>
+          <Button size="sm" variant="quiet" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{PROJECTS_PAGE.newSandboxLabel}</Button>
         </Tooltip>
         <Tooltip label={PROJECTS_PAGE.addProjectHint} keys={keysFor('project.open')}>
-          <Button size="sm" variant="secondary" data-testid="projects-add" onClick={() => setAdding(true)}><FolderPlus aria-hidden />{PROJECTS_PAGE.addProject}</Button>
+          <Button size="sm" variant="quiet" data-testid="projects-add" onClick={() => setAdding(true)}><FolderPlus aria-hidden />{PROJECTS_PAGE.addProject}</Button>
         </Tooltip>
       </header>
       <Tabs label={PROJECTS_PAGE.tablist} variant="underline" idBase="projects" value={pageTab} onValueChange={(t: PageTab) => choose(t === 'chats' ? (shown === 'archived' || shown === 'past' ? shown : 'idx') : 'projects')}

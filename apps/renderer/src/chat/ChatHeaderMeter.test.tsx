@@ -1,4 +1,4 @@
-import { CACHE_WARM, CHAT_HEADER_METER } from '#config';
+import { CACHE_WARM, CHAT_HEADER_METER, PRICE_TABLE } from '#config';
 import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useAccountMeta } from '../accounts/meta';
@@ -106,7 +106,7 @@ describe('IDX-941: tokens and cost in the header', () => {
     expect(screen.getByTestId('chat-header-cost')).toHaveTextContent('$0.05');
     const title = screen.getByTestId('chat-header-meter').getAttribute('aria-description') ?? '';
     expect(title).toContain('Tokens: 80k in, 2k out');
-    expect(title).toContain('estimate from Gemini 3.8 Flash list prices, checked 2026-11-04');
+    expect(title).toContain(`estimate from Gemini 3.8 Flash list prices, checked ${PRICE_TABLE.checked}`);
   });
   it('a CLI-reported cost is used as is; an unknown model gets no invented price', () => {
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="personal" />, { state: { profiles, messages: { s1: [usage({ costUsd: 0.5, model: 'x' })] }, sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) } } });

@@ -9,7 +9,7 @@ import { foldMemory } from './foldMemory';
 import { detailsMemory } from '../details/detailsMemory';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { preload } from '../host/preload';
-import type { HostClient, Message, Project, SessionEvent, Snooze } from '../host/rpc';
+import type { HostClient, Message, Project, SessionEvent, Snooze, LimitResume } from '../host/rpc';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { agentOf, modeForProject } from './modes';
 import { preferredModel } from '../composer/modelPrefs';
@@ -284,6 +284,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     }),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
+    client.on('limitResume.changed', ({ items }) => set({ resumeAt: Object.fromEntries(items.map((x) => [x.sessionId, x])) })),
     // Ticket 521: a warning that kept repeating (the host sends it only while Labs ▸ Health panel is on): one notice, in the window the person is using.
     client.on('health.notice', (n) => showHealthNotice(n, () => set({ view: 'settings', settingsSection: 'diagnostics' }))),
     client.on('project.changed', ({ project }) => {
@@ -367,7 +368,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       // ticket 698: a host from before snoozes answers with an error: nothing is snoozed then.
       client.call('snooze.list', {}).catch(() => [] as Snooze[]),
       // Ticket 800: a host from before this answers with an error: nothing is set to continue.
-      client.call('limitResume.list', {}).catch(() => [] as { sessionId: string; at: number }[]),
+      client.call('limitResume.list', {}).catch(() => [] as LimitResume[]),
     ]);
     await safety.ready;
     const profiles = sortProfiles(rawProfiles);
@@ -384,7 +385,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       projects: Object.fromEntries(projects.map((p) => [p.id, p])),
       attention,
       snoozes: snoozeMap(snoozes),
-      resumeAt: Object.fromEntries(resumeAt.map((x) => [x.sessionId, x.at])),
+      resumeAt: Object.fromEntries(resumeAt.map((x) => [x.sessionId, x])),
       profiles,
       windowProjectIds,
       activeProjectId,
@@ -455,9 +456,9 @@ export async function refresh(client: HostClient, store: IdxStore): Promise<void
       client.call('attention.list', {}),
       client.call('profile.list', {}),
       client.call('snooze.list', {}).catch(() => [] as Snooze[]),
-      client.call('limitResume.list', {}).catch(() => [] as { sessionId: string; at: number }[]),
+      client.call('limitResume.list', {}).catch(() => [] as LimitResume[]),
     ]);
-    set({ projects: Object.fromEntries(projects.map((p) => [p.id, p])), attention, snoozes: snoozeMap(snoozes), resumeAt: Object.fromEntries(resumeAt.map((x) => [x.sessionId, x.at])), profiles: sortProfiles(profiles) });
+    set({ projects: Object.fromEntries(projects.map((p) => [p.id, p])), attention, snoozes: snoozeMap(snoozes), resumeAt: Object.fromEntries(resumeAt.map((x) => [x.sessionId, x])), profiles: sortProfiles(profiles) });
     await loadViews(client, store);
     await loadLive(client, store);
     await Promise.all(get().windowProjectIds.map((id) => loadSessions(client, store, id)));

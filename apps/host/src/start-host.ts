@@ -2,14 +2,15 @@ import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { EMAIL } from '@idx/protocol/config-email';
 import { execFileSync } from 'node:child_process';
-import { homedir, hostname } from 'node:os';
+import { cpus, homedir, hostname, loadavg } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
   CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
-import { PROJECT_MEMORY } from '@idx/protocol/config-control';
+import { ENV_CONTROL_CALLER, ENV_CONTROL_TOKEN, PROJECT_MEMORY } from '@idx/protocol/config-control';
+import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { ProjectMemory } from './search/project-memory.js';
 import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
@@ -28,6 +29,7 @@ import { AccountMetaStore } from './accounts/account-meta.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
 import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
 import { read as readGrokUsage } from './usage-readers/grok.js';
+import { read as readKimiUsage } from './usage-readers/kimi.js';
 import { retitleUntitledChats, shortenAutoTitles } from './projects/chat-titles.js';
 import { ProjectService } from './projects/project-service.js';
 import { loadInsecureKey } from './secrets/insecure-key.js';
@@ -103,14 +105,15 @@ import { ChatRecapReader } from './recap/chat-recap.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
 import { CliBridge } from './cli-bridge/cli-bridge-service.js';
-import { cliBridgeCommand } from './cli-bridge/command.js';
+import { cliBridgeCommand, idxServerSpec } from './cli-bridge/command.js';
+import { CallerIdentity, McpAudit, MemoryItems } from './cli-bridge/orchestrate.js';
 import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
 import { ContextLedger } from './context/context-ledger.js';
 import { ContextChanges } from './context/context-changes.js';
 import { answerContextReview } from './context/context-review.js';
 import { ContextIntelService } from './sync/context-intel-service.js';
 import { SnoozeService } from './snooze/snooze-service.js';
-import { createResumeAtReset } from './sessions/resume-at-reset.js';
+import { LimitResumeService } from './sessions/resume-at-reset.js';
 import { HealthService } from './health/health-service.js';
 import { chatTimeline } from './health/chat-timeline.js';
 import type { RepeatNotice } from '@idx/protocol/log-dedupe';
@@ -429,6 +432,18 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, session: (id) => snoozeStore.getSession(id), markNewReply: (s) => { attention.raise(s, 'done'); },
     changed: (items) => deps.broadcast('snooze.changed', { items }),
   });
+  // IDX-897: continue at the limit reset, kept in idx.db; re-armed at start() (a reset that passed while closed continues then).
+  let sendForResume: ((sessionId: string, text: string) => Promise<unknown>) | null = null;
+  let resetForResume: ((profileId: string) => number | undefined) | null = null;
+  const limitResume = new LimitResumeService({
+    db, now, log: (m) => log(m),
+    session: (id) => snoozeStore.getSession(id),
+    pendingApprovals: (id) => snoozeStore.pendingPermissions(id).length,
+    send: (sessionId, text) => (sendForResume ? sendForResume(sessionId, text) : Promise.reject(new Error('chats are not ready'))),
+    autoOn: () => settings.get().limitAutoContinue !== false,
+    resetFor: (profileId) => resetForResume?.(profileId),
+    changed: (items) => deps.broadcast('limitResume.changed', { items }),
+  });
   const rules = new RulesService({ db: deps.db, now: deps.now, settings });
   const intel = new IntelService({ paths: deps.paths, now: deps.now, log: deps.log, settings, projects });
   const usage = new UsageLedger({
@@ -605,7 +620,18 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     cli: (id) => { try { return sessionsRef?.get(id).kind ?? null; } catch { return null; } },
   });
   let copies: WorktreeService | undefined;
+  // IDX-1271: every agent program the app starts learns which chat it is (id + token); the agents in ORCH_MCP.serverAgents also get the app's own server.
+  const callerIdentity = new CallerIdentity(db);
+  const readToolNames = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
+  const chatLaunch = (session: { id: string; kind: string }) => {
+    if (!labs.allows(CLI_BRIDGE.labId)) return null;
+    const token = callerIdentity.token(session.id);
+    const env = { [ENV_CONTROL_CALLER]: session.id, [ENV_CONTROL_TOKEN]: token };
+    // The session service decides which agents take the server (ORCH_MCP.serverAgents).
+    return { env, idxServer: { ...idxServerSpec({ dataDir: paths.root, chatId: session.id, token }), readTools: readToolNames } };
+  };
   const sessions = new SessionService({
+    chatLaunch,
     ship: shipStore,
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
@@ -621,7 +647,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, limitResume, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -724,6 +750,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       if (agent === 'antigravity') return s.readAgyUsage !== false;
       if (agent === 'grok') return s.readGrokUsage !== false;
       if (agent === 'cursor') return s.readCursorUsage !== false;
+      if (agent === 'kimi') return s.readKimiUsage !== false;
       if (agent === 'codex') return labs.state(CODEX_CLI.labId) !== 'off';
       return false;
     }).map((p) => p.id),
@@ -739,6 +766,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
           if (!key) continue;
           if (w.usedPct !== undefined) unifiedWindows[key] = { utilization: w.usedPct / 100, ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt / UNITS.secondMs } : {}) };
           else if (w.used !== undefined && w.limit !== undefined) unifiedWindows[key] = { left: Math.max(0, w.limit - w.used), cap: w.limit, ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt / UNITS.secondMs } : {}) };
+          else if (w.left !== undefined) unifiedWindows[key] = { left: w.left };
         }
         return Object.keys(unifiedWindows).length ? { info: { unifiedWindows } } : { error: 'No usage windows were reported.' };
       };
@@ -761,6 +789,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
           return cat.usage ? { info: cat.usage } : { error: CODEX_CLI.copy.noUsage };
         } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
       }
+      // IDX-1267: the saved Kimi Code sign-in (never refreshed here) or the Moonshot API key's balance, whichever kimi's default model uses.
+      if (agent === 'kimi') return s.readKimiUsage === false ? { error: USAGE_READERS.kimi.reason } : toInfo(await readKimiUsage());
       if (agent === 'gemini') return { error: USAGE_READERS.gemini.reason };
       return { error: USAGE_READERS.notRead };
     },
@@ -859,7 +889,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try { lines = memory.read({ chatId: p.chatId }).entries.map((e) => ({ kind: e.kind, text: e.text, at: e.writtenAt })); } catch { lines = []; }
     }
     return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
-  }, keepAwake, snooze, resumeAt: createResumeAtReset({ now, log: (m) => log(m), send: (sessionId, text) => sessions.send(sessionId, { text }) }), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv }, {
+  }, keepAwake, snooze, resumeAt: limitResume, annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind, name: macDisplayName() },
   });
@@ -1000,8 +1030,19 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     memory: projectMemory,
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,
+    // IDX-1271: verified callers, the audit, app-owned memory and the orchestration queue for lead agents.
+    identity: callerIdentity, audit: new McpAudit(db, now), memoryItems: new MemoryItems(db, now),
+    orchestration: {
+      on: () => labs.allows(ORCHESTRATION.labId, { count: 0 }),
+      delegate: (p) => orchestration.delegate(p), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id),
+      stop: (id) => orchestration.stop(id), mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
+    },
+    machine: () => ({ load1: loadavg()[0] ?? 0, cores: cpus().length }),
   });
-  server.handle('mcp.call', (p) => cliBridge.call(p.tool, p.args, p.caller));
+  server.handle('mcp.call', (p) => cliBridge.call(p.tool, p.args, p.caller, p.callerToken));
+  server.handle('mcp.memory.decide', (p) => {
+    try { return cliBridge.memoryDecide(p.id, p.decision); } catch (err) { throw new RpcError(RpcErrorCode.NotFound, err instanceof Error ? err.message : String(err)); }
+  });
   server.handle('mcp.state', () => cliBridge.state());
   server.handle('mcp.undo', async (p) => {
     try { return await cliBridge.undo(p.id); } catch (err) { throw new RpcError(RpcErrorCode.Conflict, err instanceof Error ? err.message : String(err)); }
@@ -1080,6 +1121,15 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phase('working watchdog', () => { sessions.startWorkingWatchdog(); }, undefined); // IDX-561
   phase('orchestration', () => { orchestration.start_(); }, undefined); // IDX-729: starts queued children that fit, notices Stuck
   phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
+  // IDX-897: the reset time from the account's own usage report when a CLI's limit failure gave none (a rejected window, latest reset).
+  resetForResume = (profileId) => {
+    const t = now();
+    const ends = (accounts.usage().find((u) => u.accountId === profileId)?.windows ?? [])
+      .filter((w) => w.status === 'rejected' && w.covered !== true && w.id !== 'overage' && w.resetsAt !== undefined && w.resetsAt > t).map((w) => w.resetsAt!);
+    return ends.length > 0 ? Math.max(...ends) : undefined;
+  };
+  sendForResume = (sessionId, text) => sessions.send(sessionId, { text });
+  phase('limit resume', () => { limitResume.start(); }, undefined);
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
   void accounts.warm().catch((err: unknown) => { log('account model warm-up failed', err); });
@@ -1129,6 +1179,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
         await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
         snooze.stop();
+        limitResume.stop();
         orchestration.stop_();
         outside.stop();
         recall.stop();

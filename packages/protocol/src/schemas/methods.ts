@@ -25,9 +25,10 @@ import { CompareListResult, CompareRun, CompareStartParams } from './compare.js'
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { CommitPlan, GitCommitParams, GitStatus, PrChecksResult, PrCreateParams, PrPlan, ReviewCommentParams, ReviewComment, ReviewGetResult, SessionChangesParams, SessionChangesResult } from './review.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
-import { CliBridgeCallParams, CliBridgeCallResult, CliBridgeState, CliBridgeUndoParams } from './cli-bridge.js';
+import { CliBridgeCallParams, CliBridgeCallResult, CliBridgeState, CliBridgeUndoParams, MemoryDecideParams } from './cli-bridge.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
+import { LimitResume, LimitResumeArmParams } from './limit-resume.js';
 import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
 import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
 import { Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
@@ -896,11 +897,12 @@ export const methods = {
   'lesson.check': { params: LessonCheckParams, result: z.array(LessonConflict) },
   'lesson.context': { params: LessonContextParams, result: LessonContextResult },
   /**
-   * Ticket 800: one Continue when this chat's limit resets. Not saved. `arm` replaces any earlier tick for the same chat.
-   * `at` is the reset time in ms. A time in the past or too far ahead is refused.
+   * Ticket 800, IDX-897: one Continue when this chat's limit resets, kept in the host database (a restart re-arms it). `arm` is the
+   * person's tick (it replaces any earlier one for the same chat); `clear` cancels it. `at` is the reset time in ms; a time in the past or
+   * too far ahead is refused. `limitResume.changed` follows every change.
    */
-  'limitResume.list': { params: Empty, result: z.array(z.object({ sessionId: Id, at: z.number() })) },
-  'limitResume.arm': { params: z.object({ sessionId: Id, at: z.number() }), result: z.object({ sessionId: Id, at: z.number() }) },
+  'limitResume.list': { params: Empty, result: z.array(LimitResume) },
+  'limitResume.arm': { params: LimitResumeArmParams, result: LimitResume },
   'limitResume.clear': { params: z.object({ sessionId: Id }), result: Ok },
   'snooze.list': { params: Empty, result: z.array(Snooze) },
   'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
@@ -1069,6 +1071,7 @@ export const methods = {
   'mcp.call': { params: CliBridgeCallParams, result: CliBridgeCallResult },
   'mcp.state': { params: Empty, result: CliBridgeState },
   'mcp.undo': { params: CliBridgeUndoParams, result: CliBridgeState },
+  'mcp.memory.decide': { params: MemoryDecideParams, result: CliBridgeState },
   /** IDX-708 rollback kit: what restoring a backup taken at `since` would lose (read only). */
   'rollback.losses': { params: RollbackLossesParams, result: RollbackLosses },
   'safety.get': { params: Empty, result: SafetyPrefsSnapshot },

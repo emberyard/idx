@@ -67,9 +67,10 @@ describe('Projects page cards (IDX-706)', () => {
     const client = createFakeHost({ 'project.cards': () => ({ cards, refreshing: 0 }) });
     renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects, sessions: { s: makeSession({ id: 's', projectId: 'p1' }) } } });
     const row = (id: string) => document.querySelector(`[data-projects-row="${id}"]`) as HTMLElement;
-    await waitFor(() => expect(row('p1')).toHaveTextContent('Idx: a cockpit for coding CLIs'));
-    expect(row('p1')).toHaveTextContent('emberyard/idx · main');
-    expect(row('p1').querySelector('[data-project-state]')).not.toHaveTextContent('Active'); // IDX-1183 r2: only another state is written
+    // ticket 1259 round 2: what a project is is the row's hover text (and leads its page); the row's quiet line is path · branch.
+    await waitFor(() => expect(row('p1').querySelector('[data-project-about]')?.getAttribute('title')).toContain('Idx: a cockpit for coding CLIs'));
+    expect(row('p1')).toHaveTextContent('main');
+    expect(row('p1').querySelector('[data-project-state]')).toBeNull(); // IDX-1183 r2: only another state is written
     expect(row('p2').querySelector('[data-project-state]')).toHaveTextContent('Dormant');
     expect(within(row('p2')).getByRole('button', { name: 'Suggest archive: old-site' })).toBeInTheDocument();
     expect(within(row('p3')).queryByRole('button', { name: /Suggest archive/ })).toBeNull();
@@ -80,7 +81,6 @@ describe('Projects page cards (IDX-706)', () => {
     await waitFor(() => expect(row('p4').querySelector('[data-project-about="empty"]')).not.toBeNull());
     expect(row('p4').querySelector('[data-project-about="loading"]')).toBeNull();
     expect(row('p4').querySelector('[data-project-state]')).toBeNull(); // no state claim before the folder was read
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(expect.arrayContaining([PROJECT_CARDS.copy.column, PROJECT_CARDS.copy.stateColumn]));
   });
 
   it('Suggest archive is a plain click that archives in IDX only (project.archive, nothing else is asked of the host)', async () => {
@@ -96,7 +96,7 @@ describe('Projects page cards (IDX-706)', () => {
     const client = createFakeHost({ 'project.cards': () => { n++; return n === 1 ? { cards: [card({ computedAt: null, description: null })], refreshing: 1 } : { cards: [card()], refreshing: 0 }; } });
     renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects: { p1: projects.p1 }, sessions: {} } });
     await waitFor(() => expect(document.querySelector('[data-projects-row="p1"] [data-project-about="loading"]')).not.toBeNull());
-    await waitFor(() => expect(document.querySelector('[data-projects-row="p1"]')).toHaveTextContent('Idx: a cockpit'), { timeout: PROJECT_CARDS.renderer.pollMs + 3000 });
+    await waitFor(() => expect(document.querySelector('[data-projects-row="p1"] [data-project-about]')?.getAttribute('title')).toContain('Idx: a cockpit'), { timeout: PROJECT_CARDS.renderer.pollMs + 3000 });
     await new Promise((r) => setTimeout(r, 50));
     expect(n).toBe(2);
   });

@@ -123,7 +123,7 @@ export interface HostServices {
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
   snooze?: SnoozeService | undefined;
-  /** Ticket 800: one Continue at a limit reset. In memory only. */
+  /** Ticket 800, IDX-897: one Continue at a limit reset, kept in the host database. */
   resumeAt?: ResumeAtReset | undefined;
   /** IDX-516: comments on Browser pages. */
   annotations?: AnnotationService | undefined;

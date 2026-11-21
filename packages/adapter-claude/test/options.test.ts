@@ -20,6 +20,14 @@ describe('buildQueryOptions', () => {
     expect(buildQueryOptions(base).mcpServers).toBeUndefined();
     expect(buildQueryOptions(base).allowedTools).toBeUndefined();
   });
+  it('IDX-1271: the app\'s own server rides beside past chats as a stdio program with the chat\'s id and token; only its reads are pre-allowed', () => {
+    const idxServer = { name: 'idx', command: '/App/IDX', args: ['/b.js', '--data-dir', '/d'], env: { ELECTRON_RUN_AS_NODE: '1', IDX_CHAT_ID: 'c1', IDX_CHAT_TOKEN: 'ab' }, readTools: ['idx_swarm'] };
+    const o = buildQueryOptions({ ...base, idxServer, pastChats: { search: async () => ({ text: '' }), read: async () => ({ text: '' }) } });
+    expect(Object.keys(o.mcpServers ?? {})).toEqual(['past-chats', 'idx']);
+    expect((o.mcpServers as Record<string, unknown>).idx).toEqual({ type: 'stdio', command: '/App/IDX', args: ['/b.js', '--data-dir', '/d'], env: idxServer.env });
+    expect(o.allowedTools).toEqual(['mcp__past-chats__search_chats', 'mcp__past-chats__read_chat', 'mcp__idx__idx_swarm']);
+    expect(buildQueryOptions({ ...base, idxServer }).allowedTools).toEqual(['mcp__idx__idx_swarm']);
+  });
   it('IDX-342: agentProgressSummaries is the SDK option, set only when asked (either way)', () => {
     expect('agentProgressSummaries' in buildQueryOptions(base)).toBe(false);
     expect(buildQueryOptions({ ...base, agentProgressSummaries: true }).agentProgressSummaries).toBe(true);

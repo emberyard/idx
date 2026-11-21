@@ -5,8 +5,12 @@ appId: dev.emberyard.idx.phone
     visible:
       id: chat-thread
     timeout: 15000
-- assertVisible:
-    id: msg-user
+# The chat opens at the newest message; your first message is above it.
+- scrollUntilVisible:
+    element:
+      id: msg-user
+    direction: UP
+    timeout: 10000
 - scrollUntilVisible:
     element:
       id: tool-fold-toggle

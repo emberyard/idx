@@ -1,6 +1,7 @@
 {
   "about": "IDX-730. Known, explained gaps between a fake CLI and its newest real capture. Each id is `<cli>|<check>|<message kind>|<path or enum=value>` as printed by `pnpm drift:fakes` (`*` matches any run). An entry that matches nothing fails the check (stale), so fixing a fake means deleting its line. Do not add a line to silence a NEW drift: fix the fake or refresh the capture.",
   "entries": [
+    { "id": "grok|fake-invents|_x.ai/sessions/changed|", "reason": "IDX-1272: real grok 1.0.77 and 1.0.92 send it with this session's yolo flag (seen 21 Nov 2026, docs/adapters/grok.md, Mode always sent); the stored 1.0.67 capture was scrubbed of it. The fake sends it so the driver's read-back is tested." },
     { "id": "grok|fake-invents|_x.ai/mcp/init_progress|", "reason": "The Grok capture was scrubbed of MCP, hook and settings notifications (fixture header note); the fake sends one MCP progress line on purpose." },
     { "id": "grok|field-missing|_x.ai/session/prompt_complete|cancellationCategory", "reason": "Only the cancelled turn in the capture carries it; this check does not cancel a turn (live:grok does)." },
     { "id": "grok|enum-missing|*=cancelled", "reason": "The capture's cancelled turn is not replayed by this check; live:grok covers Stop." },

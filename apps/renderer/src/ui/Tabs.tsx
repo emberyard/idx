@@ -132,7 +132,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
             {t.title && !iconsOnly ? <Tooltip label={t.title} className="min-w-0">{button}</Tooltip> : button}
             {onClose ? (
               <button type="button" tabIndex={-1} aria-label={closeLabel?.(t) ?? `Close ${t.label}`} onClick={() => closeTab(t.value)}
-                className="grid size-control-xs shrink-0 place-items-center rounded-md text-muted-foreground transition-quick focus-ring-inset hover:bg-overlay-hover hover:text-foreground">
+                className="grid size-control-xs shrink-0 place-items-center self-center rounded-md text-muted-foreground transition-quick focus-ring-inset hover:bg-overlay-hover hover:text-foreground">
                 <X aria-hidden className="size-icon-sm" />
               </button>
             ) : null}
