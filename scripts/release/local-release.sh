@@ -94,7 +94,7 @@ mark "typecheck-and-build"
 CHECKS_LOG="$CACHE/checks.log"; CHECKS_PID=""; : > "$CHECKS_LOG"
 if [ $CHECKS = 1 ]; then
   say "starting pre-stable checks in the background (unit suites$([ $LIVE = 1 ] && echo ' + live suites')); log $CHECKS_LOG"
-  ( heavy pnpm --dir "$WORK" -r --workspace-concurrency=1 --if-present test -- --maxWorkers=3 && { [ $LIVE = 0 ] || heavy pnpm --dir "$WORK" live:affected --full; } ) > "$CHECKS_LOG" 2>&1 &
+  ( heavy pnpm --dir "$WORK" -r --no-bail --workspace-concurrency=1 --if-present test -- --maxWorkers=3 && { [ $LIVE = 0 ] || heavy pnpm --dir "$WORK" live:affected --full; } ) > "$CHECKS_LOG" 2>&1 &
   CHECKS_PID=$!
 fi
 
@@ -111,7 +111,8 @@ mark "package-and-sign"
 # ---- 7. notarize + staple the DMG, refresh blockmap and latest-mac.yml ----
 begin "7 DMG: notarize, staple, refresh blockmap and feed"
 if [ "$NOTARY" != none ]; then
-  ( cd "$WORK/apps/desktop" && env "${NOTARY_ENV[@]}" node scripts/finalize-dmg.ts release ) > "$CACHE/finalize.log" 2>&1 || { tail -20 "$CACHE/finalize.log"; die "DMG notarization failed (log $CACHE/finalize.log)" 1; }
+  # The finalize script is this repo's copy (it knows the API key), not the built commit's, so an older commit can still be released.
+( cd "$WORK/apps/desktop" && env "${NOTARY_ENV[@]}" node "$REPO/apps/desktop/scripts/finalize-dmg.ts" release ) > "$CACHE/finalize.log" 2>&1 || { tail -20 "$CACHE/finalize.log"; die "DMG notarization failed (log $CACHE/finalize.log)" 1; }
   grep -E "notarization|staple|validate|blockmap" "$CACHE/finalize.log" | sed 's/^/  /'
 else say "DMG left signed but not notarized or stapled"; fi
 # release notes into the feed (the update button shows them) and a body file for the release page
