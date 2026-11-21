@@ -7,7 +7,7 @@ import { ChevronRight, CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquareP
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { focusedProjectId, isQuickChat, projectLabel, selectActiveSessionId } from '../store/selectors';
+import { focusedProjectId, isQuickChat, projectLabel, selectActiveSessionId, selectPanelOpen } from '../store/selectors';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
@@ -77,8 +77,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const view = useIdx((s) => s.view);
   const tilesOn = view === 'tiles';
   const projectCount = useIdx((s) => s.windowProjectIds.length);
-  const chatView = useIdx((s) => s.activeProjectId !== null && s.view === 'chat');
-  const hasChat = useIdx((s) => !!(s.activeProjectId && s.activeSessionByProject[s.activeProjectId]));
+  // The panel buttons belong to a chat: a new chat (no chat yet) shows none, unless a panel is already open there (so it can be closed the same way).
+  const chatView = useIdx((s) => s.activeProjectId !== null && s.view === 'chat' && (selectActiveSessionId(s) !== null || selectPanelOpen(s)));
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the labelled New chat button drops its label first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);
@@ -145,8 +145,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* ticket 1259 (header): the right zone is the four panel buttons (the one in front selected), then ⋯. They open beside a chat,
           so a page (Inbox, Projects, Activity, Settings) has none. The generic panel toggle left the bar: each button toggles its own tab,
           and ⌘J and View ▸ Toggle Right Panel still toggle the panel. */}
-      {/* ticket 1274 (real-app sweep D37): no pane buttons on the empty New chat page; they open beside a chat, and there is none yet. */}
-      {chatView && hasChat ? <PanelToggles /> : null}
+      {chatView ? <PanelToggles /> : null}
       {/* The chat's ⋯ menu draws here (SessionHeader portals into this slot), so ⋯ is always the last control. */}
       <span ref={useHeaderSlot.getState().setMoreEl} data-testid="topbar-more-slot" className="flex shrink-0 items-center empty:hidden" />
       {claimed ? null : (

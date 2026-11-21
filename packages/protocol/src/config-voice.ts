@@ -171,3 +171,147 @@ export function joinVoiceText(current: string, said: string): string {
 
 /** Recorder states shared by the iPhone app and the phone web app (the composer's mic lane). */
 export type VoicePhase = 'idle' | 'recording' | 'working' | 'error';
+
+/**
+ * IDX-1268: dictation in the desktop message box. The same Mac service as phone voice notes (`voice.status` / `voice.transcribe`,
+ * the same engines, limits and Labs switch); only the recorder and the words differ. The renderer records with the browser's
+ * recorder, turns it into 16 kHz mono WAV itself (afconvert reads WAV on every Mac, so no extra tool is needed) and sends it in
+ * `VOICE_NOTES.chunkBytes` pieces. The text lands at the caret (replacing a selection), never sent on its own.
+ */
+export const DICTATION = {
+  /** The shortcut id in SHORTCUTS (config.ts). */
+  shortcutId: 'composer.dictate',
+  /** WAV the renderer writes: whisper.cpp's own input, so the Mac converts nothing. 5 min = 9.6 MB, under `VOICE_NOTES.maxBytes`. */
+  sampleRate: 16_000,
+  mime: 'audio/wav' as VoiceMime,
+  /** The clock shows how much is left from here on. */
+  warnAtMs: 270_000,
+  /** How often the level meter and the clock update. */
+  tickMs: 100,
+  /** Bars in the level meter. */
+  bars: 5,
+  /** The "added" note stays this long, then the mic goes back to idle. */
+  doneMs: 2_500,
+  /** Samples the level meter reads per look (an AnalyserNode size: a power of two). */
+  meterWindow: 1024,
+  /** The recorder hands over a piece of audio this often (so a stop loses at most this much). */
+  sliceMs: 1000,
+  /** A silent bar still shows as a short stub. */
+  meterFloor: 0.15,
+  /** The meter reads the square root of loudness times this, so normal speech fills most of a bar. */
+  meterGain: 1.6,
+  /** The engine the mic's tooltip names is read again after this long. */
+  statusFreshMs: 30_000,
+  /** Random bytes in a dictation's note id (hex: twice as many characters). */
+  noteIdBytes: 12,
+  /** Bytes turned into one base64 string at a time (keeps the argument list of String.fromCharCode small). */
+  base64Slice: 0x8000,
+  copy: {
+    label: 'Dictate',
+    /** Tooltip: what it does, then where the speech is turned into text. */
+    tooltip: (keys: string, where: string): string => `Dictate (${keys}) · ${where}`,
+    whereLocal: 'Turned into text on this Mac',
+    whereCloud: 'Sent to AssemblyAI to turn into text',
+    whereUnknown: 'Turned into text by your Mac',
+    notReady: 'Not set up yet',
+    recording: 'Recording',
+    stop: 'Stop and add the text',
+    stopHint: (keys: string): string => `Stop and add the text (↵ or ${keys})`,
+    cancel: 'Cancel dictation',
+    cancelHint: 'Cancel dictation (Esc)',
+    left: (clock: string): string => `${clock} left`,
+    level: 'Microphone level',
+    working: 'Turning your voice into text…',
+    cancelWorking: 'Stop turning it into text',
+    added: 'Added. Check it, then send.',
+    stoppedAtLimit: 'Stopped at 5 minutes, the longest one dictation can be. Added what was said.',
+    announceStart: 'Recording. Press Enter to stop, Escape to cancel.',
+    announceCancel: 'Dictation cancelled.',
+    openSettings: 'Open Settings',
+    openPrivacy: 'Open Privacy',
+    tryAgain: 'Try again',
+    dismiss: 'Dismiss',
+    errors: {
+      micDenied: (app: string): string => `The microphone is off for ${app}. Turn it on in System Settings ▸ Privacy & Security ▸ Microphone, then reopen ${app}.`,
+      micMissing: 'No microphone found. Connect one, then try again.',
+      micBusy: 'The microphone is in use by another app. Close it, then try again.',
+      off: 'Dictation is off. Turn on Settings ▸ Labs ▸ Voice notes from the phone.',
+      noEngine: 'This Mac cannot turn speech into text yet. Set it up in Settings ▸ General ▸ Dictation.',
+      locked: 'Your saved keys are locked. Try again in a moment.',
+      keyRefused: 'AssemblyAI refused the saved key. Check it in Settings ▸ General ▸ Dictation.',
+      noSpeech: 'No speech heard. Try again a little closer to the microphone.',
+      tooMany: 'Too many dictations this hour. Try again later.',
+      unreachable: 'Lost the connection to the background service. Try again.',
+      failed: 'Could not turn that into text. Try again.',
+    },
+    /** The same errors in the few words that fit beside the mic (the full sentence is in the tooltip and is read aloud). */
+    brief: {
+      micDenied: (app: string): string => `Microphone is off. Allow it, then reopen ${app}.`,
+      micMissing: 'No microphone found.',
+      micBusy: 'Another app is using the microphone.',
+      off: 'Dictation is off in Labs.',
+      noEngine: 'Speech to text is not set up yet.',
+      locked: 'Saved keys are locked. Try again soon.',
+      keyRefused: 'AssemblyAI refused the saved key.',
+      noSpeech: 'No speech heard.',
+      tooMany: 'Too many dictations this hour.',
+      unreachable: 'Lost the connection. Try again.',
+      failed: 'Could not turn that into text.',
+    },
+    /** Settings ▸ General: the same card as Settings ▸ Phone ▸ Voice notes (one engine for both). */
+    settings: {
+      name: 'Dictation',
+      title: 'Dictation and voice notes',
+      intro: 'Speak into the message box on this Mac, or record a voice note on the phone. Both use the engine chosen here. The audio is deleted as soon as the text is ready.',
+    },
+    /** Settings search words for the voice card (never shown). */
+    searchWords: 'dictation dictate voice microphone mic speech to text transcribe whisper assemblyai',
+  },
+} as const;
+
+export type DictationReason = keyof typeof DICTATION.copy.errors;
+
+/**
+ * Puts dictated text into a box at the selection: a selection is replaced, a caret inserts. A space is added between the text
+ * and a word on either side, never doubled. Returns the new text and where the caret goes (just after the inserted text).
+ */
+export function insertDictation(current: string, start: number, end: number, said: string): { text: string; caret: number } {
+  const t = said.trim();
+  const a = Math.max(0, Math.min(start, current.length));
+  const b = Math.max(a, Math.min(end, current.length));
+  if (!t) return { text: current, caret: b };
+  const before = current.slice(0, a);
+  const after = current.slice(b);
+  const lead = before === '' || /\s$/.test(before) ? '' : ' ';
+  const trail = after === '' || /^[\s.,;:!?)\]}]/.test(after) ? '' : ' ';
+  const piece = `${lead}${t}${trail}`;
+  return { text: `${before}${piece}${after}`, caret: before.length + lead.length + t.length };
+}
+
+/** WAV layout: a 44-byte header, then 16-bit samples. */
+const WAV = { header: 44, riffRest: 36, fmtSize: 16, pcm: 1, bits: 16, bytesPerSample: 2, max: 0x7fff, min: 0x8000 } as const;
+
+/** PCM samples (−1…1) as a 16-bit mono WAV file (what whisper.cpp reads, and what the dictation recorder sends). */
+export function encodeWav(samples: Float32Array, rate: number): Uint8Array {
+  const n = samples.length * WAV.bytesPerSample;
+  const out = new Uint8Array(WAV.header + n);
+  const v = new DataView(out.buffer);
+  let at = 0;
+  const ascii = (s: string) => { for (let i = 0; i < s.length; i += 1) v.setUint8(at + i, s.charCodeAt(i)); at += s.length; };
+  const u32 = (x: number) => { v.setUint32(at, x, true); at += 4; };
+  const u16 = (x: number) => { v.setUint16(at, x, true); at += 2; };
+  ascii('RIFF'); u32(WAV.riffRest + n); ascii('WAVE');
+  ascii('fmt '); u32(WAV.fmtSize); u16(WAV.pcm); u16(1); u32(rate); u32(rate * WAV.bytesPerSample); u16(WAV.bytesPerSample); u16(WAV.bits);
+  ascii('data'); u32(n);
+  for (let i = 0; i < samples.length; i += 1) {
+    const x = Math.max(-1, Math.min(1, samples[i]!));
+    v.setInt16(at, x < 0 ? x * WAV.min : x * WAV.max, true);
+    at += 2;
+  }
+  return out;
+}
+
+/** A dictation's note id (not a secret: it only ties the pieces of one recording together). */
+export function dictationNoteId(random: (n: number) => Uint8Array): string {
+  return `d${Array.from(random(DICTATION.noteIdBytes), (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}

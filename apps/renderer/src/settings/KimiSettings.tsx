@@ -26,5 +26,5 @@ export const KIMI_SPEC: CliSpec<CursorCheck> = {
 
 /** The "Offer in the CLI picker" switch. It writes `kimiEnabled` and nothing else. */
 export function KimiSettingsRows() {
-  return <SwitchRow k="kimiEnabled" />;
+  return <><SwitchRow k="kimiEnabled" /><SwitchRow k="readKimiUsage" /></>;
 }

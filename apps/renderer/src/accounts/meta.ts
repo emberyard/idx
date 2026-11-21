@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGE_LABELS, DAY_MS, UNITS, usageLimitLabel, usagePercent } from '#config';
+import { ACCOUNTS, AGE_LABELS, DAY_MS, UNITS, usageLimitLabel, usagePercent , modelScopeOf } from '#config';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { AccountDetails, AccountStatus, AccountUsage, HostClient, Profile } from '../host/rpc';
@@ -175,7 +175,7 @@ export interface UsageGlance {
 }
 /** ticket 364: does a window bind this chat's model? Opus / Sonnet windows only bind their own family; an unknown model is not bound by them. */
 export function windowApplies(id: string, model?: string | null): boolean {
-  const scope = ACCOUNTS.usage.modelScoped[id];
+  const scope = modelScopeOf(id);
   return scope === undefined ? true : !!model && model.toLowerCase().includes(scope);
 }
 /**

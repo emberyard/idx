@@ -11,8 +11,9 @@ const S = VOICE_NOTES.copy.settings;
 /**
  * ticket 1247: Settings ▸ Phone ▸ Voice notes. Which engine turns a phone's voice note into text, the AssemblyAI key (sealed in the
  * host's secret store; only a masked hint ever comes back) and the whisper.cpp model. Words: `VOICE_NOTES.copy.settings`.
+ * ticket 1268: the same card sits on Settings ▸ General as "Dictation" (desktop dictation uses the same engine).
  */
-export function VoiceNotesCard() {
+export function VoiceNotesCard({ name = 'Voice notes', title = S.title, intro = S.intro }: { name?: string; title?: string; intro?: string } = {}) {
   const client = useClient();
   const lab = useLab(VOICE_NOTES.labId);
   const [cfg, setCfg] = useState<VoiceConfig | null>(null);
@@ -37,7 +38,7 @@ export function VoiceNotesCard() {
   const status = lab.state === 'off' ? S.labOff : cfg.status.ready && cfg.status.engine ? S.ready(S.engines[cfg.status.engine]) : S.notReady;
   const localLine = cfg.local.model ? S.modelUsing(cfg.local.model.split('/').pop() ?? cfg.local.model) : S.modelHint;
   return (
-    <Section name="Voice notes" title={S.title} more={S.intro}>
+    <Section name={name} title={title} more={intro}>
       <SettingRow label={status} />
       <SettingRow label={S.engine} help={S.engineHint}>
         <Segmented<VoiceEngine> label={S.engine} value={cfg.engine} onValueChange={(v) => { void run(() => client.call('voice.save', { engine: v })); }}

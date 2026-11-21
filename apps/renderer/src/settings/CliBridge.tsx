@@ -1,4 +1,5 @@
 import { CLI_BRIDGE, SETTING_HOMES } from '#config';
+import { ORCH_MCP } from '@idx/protocol/config-control';
 import { TriangleAlert } from 'lucide-react';
 import type { CliBridgeChange, CliBridgeState, HostSettings } from '@idx/protocol/schemas';
 import { useId, useState } from 'react';
@@ -34,6 +35,10 @@ export function CliBridge() {
   const data = useAsync(() => client.call('mcp.state', {}), [client, on, nonce]);
   const st = data.data;
   const refresh = () => setNonce((n) => n + 1);
+  const decide = async (id: string, decision: 'keep' | 'dismiss') => {
+    await client.call('mcp.memory.decide', { id, decision }).then(() => toast({ title: decision === 'keep' ? ORCH_MCP.memoryKept : ORCH_MCP.memoryDismissed }), () => toast({ title: C.saveFailed, tone: 'error' }));
+    refresh();
+  };
   const flip = async (g: Group, value: boolean) => {
     await client.call('settings.set', { [g.setting]: value }).catch(() => toast({ title: C.saveFailed, tone: 'error' }));
     refresh();
@@ -106,6 +111,27 @@ export function CliBridge() {
               {c.undoneAt !== undefined ? <span className="type-meta text-muted-foreground">{C.undone}</span>
                 : undoable(c) ? <Button size="sm" variant="secondary" onClick={() => undo(c.id)}>{C.undo}</Button> : null}
             </SettingRow>
+          ))}
+        </Section>
+      ) : null}
+      {on && st?.memoryPending ? (
+        <Section name={ORCH_MCP.memoryTitle} title={ORCH_MCP.memoryTitle}>
+          {st.memoryPending.length === 0 ? <SettingRow label={ORCH_MCP.memoryNone} /> : st.memoryPending.map((m) => (
+            <SettingRow key={m.id} label={m.text} legacyHelp={[ORCH_MCP.scope[m.scope], m.project, m.why, relativeAge(Date.now() - m.createdAt)].filter(Boolean).join(' · ')}>
+              <div className="flex gap-2">
+                <Button size="sm" variant="secondary" onClick={() => decide(m.id, 'dismiss')}>{ORCH_MCP.memoryDismiss}</Button>
+                <Button size="sm" variant="secondary" onClick={() => decide(m.id, 'keep')}>{ORCH_MCP.memoryKeep}</Button>
+              </div>
+            </SettingRow>
+          ))}
+        </Section>
+      ) : null}
+      {on && st?.audit ? (
+        <Section name={ORCH_MCP.auditTitle} title={ORCH_MCP.auditTitle}>
+          <SettingRow label={ORCH_MCP.auditHelp} />
+          {st.audit.length === 0 ? <SettingRow label={ORCH_MCP.auditNone} /> : st.audit.map((a) => (
+            <SettingRow key={a.id} label={a.count > 1 ? `${a.tool} ×${a.count}` : a.tool}
+              legacyHelp={[relativeAge(Date.now() - a.at), a.verified ? a.caller : ORCH_MCP.auditUnverified, a.outcome === 'ok' ? null : a.outcome, a.target].filter(Boolean).join(' · ')} />
           ))}
         </Section>
       ) : null}
