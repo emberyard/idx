@@ -51,6 +51,9 @@ describe('ticket 314: the limit state from what the agent reported', () => {
   it('names the window in plain words and reads a limit message; the reset time reads "Sun 3:30 PM" away from today', () => {
     expect([nameFromText('Usage limit reached · 5-hour limit'), nameFromText('weekly Opus limit'), nameFromText('x')]).toEqual(['5-hour', 'Weekly Opus', 'Usage']);
     expect(isLimitText("You've hit your limit · resets 3pm")).toBe(true);
+    expect(isLimitText("You've hit your usage limit. Try again in 4 days 2 hours 46 minutes.")).toBe(true);
+    expect(isLimitText("You've used 85% of your session limit · resets 3:45pm")).toBe(false);
+    expect(isLimitText('429 Too Many Requests')).toBe(false);
     expect(isLimitText('Exit code 1')).toBe(false);
     const now = new Date(2026, 9, 18, 10, 0).getTime();
     expect(whenText(new Date(2026, 9, 18, 15, 30).getTime(), now)).toMatch(/3:30/);
@@ -73,7 +76,7 @@ describe('ticket 314: the strip above the composer', () => {
     expect(screen.queryByTestId('limit-banner')).toBeNull(); // nothing reached
     setUsage(weekly(at));
     const banner = screen.getByTestId('limit-banner');
-    expect(screen.getByTestId('limit-title')).toHaveTextContent(`Weekly limit reached · resets ${whenText(at)}`);
+    expect(screen.getByTestId('limit-title')).toHaveTextContent(`Claude Personal hit its limit, resets at ${whenText(at)}.`);
     // R2-15 / RM-65: a plain banner (no tinted fill, no left bar); the title is the limit and its reset time, never red.
     expect(screen.getByTestId('limit-next')).toHaveTextContent(C.next(whenText(at)));
     expect(banner.innerHTML).not.toMatch(/border-l-2|bg-attn-surface|border-attn-border/);

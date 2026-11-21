@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, CHAT_PROCESSES, LIMIT_CARD, RESTART_RESUME, KEEP_AWAKE, MODEL_MENU, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, OPEN_MODE, RECAP, SUGGEST, TERMINAL, TERMINAL_COPY_ON_SELECT, UNITS, type KeepAwakeMode, type OpenModeId } from '#config';
+import { AGENT_ACTIVITY, CHAT_PROCESSES, LIMIT_CONTINUE, RESTART_RESUME, KEEP_AWAKE, MODEL_MENU, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, OPEN_MODE, RECAP, SUGGEST, TERMINAL, TERMINAL_COPY_ON_SELECT, UNITS, type KeepAwakeMode, type OpenModeId } from '#config';
 import { DICTATION } from '@idx/protocol/config-voice';
 import { BrowserRows } from '../BrowserSettings';
 import { TurnSummaryRows } from '../EndOfTurnSettings';
@@ -21,6 +21,8 @@ const AWAKE: readonly Choice<KeepAwakeMode>[] = KEEP_AWAKE.modes.map((m) => ({ v
 const RECAP_MINUTES = nullableNumber(RECAP.idleMinutes);
 const RESUME = { read: (raw: unknown): 'resume' | 'ask' => (raw === false ? 'ask' : 'resume'), write: (v: 'resume' | 'ask') => v === 'resume', default: 'resume' as const };
 const RESUME_CHOICES: readonly Choice<'resume' | 'ask'>[] = [{ value: 'resume', label: 'Resume' }, { value: 'ask', label: 'Ask' }];
+const LIMIT_MODE = { read: (raw: unknown): 'ask' | 'auto' => (raw === 'auto' ? 'auto' : 'ask'), write: (v: 'ask' | 'auto') => v, default: 'ask' as const };
+const LIMIT_CHOICES: readonly Choice<'ask' | 'auto'>[] = [{ value: 'ask', label: LIMIT_CONTINUE.ask }, { value: 'auto', label: LIMIT_CONTINUE.auto }];
 
 const idleLabel = (m: number): string => (m === CHAT_PROCESSES.idleStopAutomatic ? 'Automatic' : m === 0 ? 'Never' : m < UNITS.minutesPerHour ? `${m} min` : `${m / UNITS.minutesPerHour} h`);
 
@@ -79,7 +81,7 @@ export function General() {
         <Section name="Browser"><BrowserRows /></Section>
         <Section name="Reply summary"><TurnSummaryRows /></Section>
         <Section name="Fine tuning"><TuningRows /></Section>
-        <Section name="Usage limits"><SwitchRow k="limitAutoContinue" more={LIMIT_CARD.copy.setting.more} /></Section>
+        <Section name="Usage limits"><SegmentedRow<'ask' | 'auto'> k="limitContinueMode" enc={LIMIT_MODE} options={LIMIT_CHOICES} more={LIMIT_CONTINUE.terms} /></Section>
         <Section name="Sub-agent progress lines"><SwitchRow k="agentProgressSummaries" more={AGENT_ACTIVITY.progressSummaries.description} /></Section>
       </AdvancedFold>
     </Sections>

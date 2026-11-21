@@ -1463,9 +1463,19 @@ export const HostSettings = z.object({
   shellModeExplained: z.boolean().optional(),
   /** IDX-422: after a restart, chats that were working carry on by themselves. Absent = off. */
   autoContinueInterrupted: z.boolean().optional(),
-  /** IDX-897: a chat that hits a usage limit continues once at the reset by itself (LIMIT_CARD.resume). Absent = on. */
+  /** IDX-897: a chat that hits a usage limit continues once at the reset by itself (LIMIT_CARD.resume). Absent = on. Kept so an old value still parses. The continue mode below decides; this switch no longer arms a wait. */
   limitAutoContinue: z.boolean().optional(),
-  /** IDX-422: per-project override of the above (true = on, false = off); a project not listed follows the setting. */
+  /** When a usage limit hits: ask, or follow the project's fallback order. Absent = ask. */
+  limitContinueMode: z.enum(['ask', 'auto']).optional(),
+  /** Per project, ask or automatic. A project not listed follows limitContinueMode. */
+  limitOnHitByProject: z.record(z.string().max(64), z.enum(['ask', 'auto'])).optional(),
+  /** Per project, the ordered fallback (wait, another account, another agent). At most eight steps. Empty = wait on this account when automatic. */
+  limitFallbackByProject: z.record(z.string().max(64), z.array(z.union([
+    z.object({ kind: z.literal('wait') }),
+    z.object({ kind: z.literal('account'), profileId: z.string().min(1).max(64) }),
+    z.object({ kind: z.literal('agent'), agent: z.string().min(1).max(32), profileId: z.string().min(1).max(64).optional() }),
+  ])).max(8)).optional(),
+  /** IDX-422: per-project override of autoContinueInterrupted (true = on, false = off); a project not listed follows the setting. */
   autoContinueByProject: z.record(z.string().max(64), z.boolean()).optional(),
   /** IDX-547: master switch for the Working rules pack. Absent or true = on; false sends nothing. */
   workingRulesEnabled: z.boolean().optional(),

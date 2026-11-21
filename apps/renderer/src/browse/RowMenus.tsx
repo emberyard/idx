@@ -1,4 +1,5 @@
-import { ACTION_COPY, DANGER_DIALOGS, PROJECTS_PAGE } from '#config';
+import { ACTION_COPY, DANGER_DIALOGS, LIMIT_CONTINUE, PROJECTS_PAGE } from '#config';
+import { LimitOrderDialog } from './LimitOrder';
 import { folderShown } from '@idx/protocol/config';
 import { Ellipsis, FolderOpen, MessageSquare, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -60,6 +61,7 @@ function findEntry(entries: readonly MenuEntry[], id: string): MenuEntry | undef
 }
 
 type RestartChoice = 'follow' | 'on' | 'off';
+type HitChoice = 'follow' | 'ask' | 'auto';
 
 /**
  * ticket 1165 (wave 4): the ⋯ menu of a row in the Projects table. Open in new window, All chats…, Rename, Colour, Pin, Trust…, After a restart
@@ -73,6 +75,8 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
   const openIn = useOpenInEntries();
   const [open, setOpen] = useState(false);
   const [restart, setRestart] = useState<RestartChoice>('follow');
+  const [hit, setHit] = useState<HitChoice>('follow');
+  const [orderOpen, setOrderOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const name = projectLabel(project);
@@ -83,7 +87,11 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
     let live = true;
     void client.call('settings.get', {}).then((r) => {
       const v = r.autoContinueByProject?.[project.id];
-      if (live) setRestart(v === undefined ? 'follow' : v ? 'on' : 'off');
+      const mode = r.limitOnHitByProject?.[project.id];
+      if (live) {
+        setRestart(v === undefined ? 'follow' : v ? 'on' : 'off');
+        setHit(mode === 'ask' || mode === 'auto' ? mode : 'follow');
+      }
     }, () => undefined);
     return () => { live = false; };
   }, [open, client, project.id]);
@@ -93,6 +101,14 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
       const next = { ...(r.autoContinueByProject ?? {}) };
       if (v === 'follow') delete next[project.id]; else next[project.id] = v === 'on';
       return client.call('settings.set', { autoContinueByProject: next });
+    }).catch((err: unknown) => toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' }));
+  };
+  const chooseHit = (v: HitChoice) => {
+    setHit(v);
+    void client.call('settings.get', {}).then((r) => {
+      const next = { ...(r.limitOnHitByProject ?? {}) };
+      if (v === 'follow') delete next[project.id]; else next[project.id] = v;
+      return client.call('settings.set', { limitOnHitByProject: next });
     }).catch((err: unknown) => toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' }));
   };
   const place = open ? placeMenu(project, actions, { openIn: () => [], places: placeTargets(store.getState(), project.id) }) : [];
@@ -107,6 +123,13 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
     ...pick('trust'),
     { kind: 'item', id: 'after-restart', label: PROJECTS_PAGE.afterRestart, onSelect: () => undefined,
       submenu: PROJECTS_PAGE.afterRestartChoices.map((c): MenuEntry => ({ kind: 'item', id: `restart-${c.id}`, label: c.label, checked: restart === c.id, onSelect: () => chooseRestart(c.id) })) },
+    { kind: 'item', id: 'on-hit', label: LIMIT_CONTINUE.projectMode, onSelect: () => undefined,
+      submenu: [
+        { kind: 'item', id: 'hit-follow', label: LIMIT_CONTINUE.follow, checked: hit === 'follow', onSelect: () => chooseHit('follow') },
+        { kind: 'item', id: 'hit-ask', label: LIMIT_CONTINUE.ask, checked: hit === 'ask', onSelect: () => chooseHit('ask') },
+        { kind: 'item', id: 'hit-auto', label: LIMIT_CONTINUE.auto, checked: hit === 'auto', onSelect: () => chooseHit('auto') },
+      ] },
+    { kind: 'item', id: 'fallback-order', label: LIMIT_CONTINUE.projectOrder, onSelect: () => setOrderOpen(true) },
     { kind: 'item', id: 'reveal', label: PROJECTS_PAGE.reveal, icon: FolderOpen, onSelect: () => void preload().revealInFinder(project.path) },
     { kind: 'separator', id: 'sep-end' },
     ...pick('archive'), ...pick('discard'),
@@ -120,6 +143,7 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
         trigger={(p) => <IconButton {...p} label={`Project actions: ${name}`} size="xs" variant="quiet" data-row-menu><Ellipsis /></IconButton>} />
       {renaming ? <RenameDialog project={project} onClose={() => setRenaming(false)} /> : null}
       {removing ? <RemoveDialog project={project} onClose={() => setRemoving(false)} /> : null}
+      {orderOpen ? <LimitOrderDialog projectId={project.id} onClose={() => setOrderOpen(false)} /> : null}
     </>
   );
 }

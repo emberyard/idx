@@ -114,6 +114,7 @@ import { ContextChanges } from './context/context-changes.js';
 import { answerContextReview } from './context/context-review.js';
 import { ContextIntelService } from './sync/context-intel-service.js';
 import { SnoozeService } from './snooze/snooze-service.js';
+import { LimitContinueService } from './sessions/limit-continue.js';
 import { LimitResumeService } from './sessions/resume-at-reset.js';
 import { AgentUpdatesService } from './agent-updates/agent-updates-service.js';
 import { HealthService } from './health/health-service.js';
@@ -437,12 +438,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-897: continue at the limit reset, kept in idx.db; re-armed at start() (a reset that passed while closed continues then).
   let sendForResume: ((sessionId: string, text: string) => Promise<unknown>) | null = null;
   let resetForResume: ((profileId: string) => number | undefined) | null = null;
+  // A wait is armed only when the continue policy chooses to wait. The old switch no longer arms one by itself.
+  const arming = { current: false };
   const limitResume = new LimitResumeService({
     db, now, log: (m) => log(m),
     session: (id) => snoozeStore.getSession(id),
     pendingApprovals: (id) => snoozeStore.pendingPermissions(id).length,
     send: (sessionId, text) => (sendForResume ? sendForResume(sessionId, text) : Promise.reject(new Error('chats are not ready'))),
-    autoOn: () => settings.get().limitAutoContinue !== false,
+    autoOn: () => arming.current,
     resetFor: (profileId) => resetForResume?.(profileId),
     changed: (items) => deps.broadcast('limitResume.changed', { items }),
   });
@@ -643,7 +646,21 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // The session service decides which agents take the server (ORCH_MCP.serverAgents).
     return { env, idxServer: { ...idxServerSpec({ dataDir: paths.root, chatId: session.id, token }), readTools: readToolNames } };
   };
-  const sessions = new SessionService({
+  let sessions!: SessionService;
+  const limitContinue = new LimitContinueService({
+    db, now, log: (m) => log(m),
+    settings: () => settings.get(),
+    session: (id) => snoozeStore.getSession(id),
+    messages: (id) => snoozeStore.listMessages(id, { limit: 80 }),
+    profiles: () => profiles.list(),
+    setAccount: (id, profileId) => sessions.setAccount(id, profileId),
+    send: (id, text) => sessions.send(id, { text }),
+    create: (input) => sessions.create(input),
+    addRow: (id, message) => sessions.addRow(id, message),
+    limitHit: (id, hit) => { arming.current = true; try { limitResume.limitHit(id, hit); } finally { arming.current = false; } },
+    parentOf: (id) => { const row = orchestrationRef?.mainOf(id); return row ? { mainId: row.mainId, task: row.task } : undefined; },
+  });
+  sessions = new SessionService({
     chatLaunch,
     ship: shipStore,
     jobHistory: history,
@@ -660,7 +677,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, limitResume, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),

@@ -1,3 +1,5 @@
+import { LIMIT_CONTINUE } from './config-limit-continue.js';
+
 /**
  * IDX-1165 (wave 4, lane L0): every stored setting has exactly ONE home. The Settings search index, the reachability test (keyHomes.test.tsx),
  * the row primitives (`useHomeValue`) and the section reset all read this one record, so a key cannot sit in two places or in none.
@@ -114,7 +116,10 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   composerVim: set('shortcuts', 'Message box', 'Vim keys in the message box', 'Off until turned on, because it changes what typing does.'),
   shellModeExplained: state('Set once when the first-use explanation of ! shell mode is accepted.'),
   autoContinueInterrupted: set('general', 'After a restart', 'Auto-continue interrupted work after restart', 'Only chats that were working carry on.'),
-  limitAutoContinue: adv('general', 'Usage limits', 'Continue chats when a usage limit resets', 'Sends Continue once at the reset, even after a restart.'),
+  limitAutoContinue: retired('The Usage limits row is now When a limit hits. This stored switch is kept and no longer starts a wait by itself.'),
+  limitContinueMode: adv('general', 'Usage limits', LIMIT_CONTINUE.label, LIMIT_CONTINUE.help, { more: LIMIT_CONTINUE.terms }),
+  limitOnHitByProject: place('project-menu', 'Project ⋯ "When a limit hits"'),
+  limitFallbackByProject: place('project-menu', 'Project ⋯ "Fallback order"'),
   autoContinueByProject: place('project-menu', 'Project ⋯ "After a restart: Follow / Continue / Don’t"'),
   workingRulesEnabled: set('rules', 'Working rules', 'Send working rules to chats', 'One pack of short rules sent with every chat.'),
   workingRules: set('rules', 'Working rules', 'Each working rule', 'Turn a rule on or off, or edit its text.'),

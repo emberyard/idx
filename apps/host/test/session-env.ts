@@ -1,12 +1,15 @@
 import { LastUsedStore } from '../src/sessions/last-used.js';
 import { join } from 'node:path';
 import type { DriverRegistry } from '@idx/protocol/driver';
+import type { LimitStep } from '@idx/protocol/config-limit-continue';
 import type { HostSettings } from '@idx/protocol/schemas';
 import { AttentionService } from '../src/attention/attention-service.js';
 import { ProfileService } from '../src/profiles/profile-service.js';
 import { ProjectService } from '../src/projects/project-service.js';
 import { RulesService } from '../src/rules/rules-service.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
+import { LimitContinueService } from '../src/sessions/limit-continue.js';
+import { LimitResumeService } from '../src/sessions/resume-at-reset.js';
 import { SessionService, type SessionServiceDeps } from '../src/sessions/session-service.js';
 import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
 import type { SecretStore } from '../src/secrets/secret-store.js';
@@ -20,6 +23,8 @@ export interface SessionEnv extends TestEnv {
   attention: AttentionService;
   sessions: SessionService;
   projectId: string;
+  limitContinue?: LimitContinueService;
+  limitResume?: LimitResumeService;
   lastDriver(): FakeDriver;
 }
 
@@ -67,6 +72,14 @@ export function makeSessionEnv(opts: {
   lastUsed?: boolean; accountModels?: SessionServiceDeps['accountModels'];
   /** IDX-1166 lane C: the ship state the review reads (fix count, ship hold). */
   ship?: SessionServiceDeps['ship'];
+  /** Wire usage-limit continue (wait, another account, or another agent) over this env. */
+  wireLimit?: boolean;
+  limitSettings?: () => {
+    limitContinueMode?: 'ask' | 'auto' | undefined;
+    limitOnHitByProject?: Record<string, 'ask' | 'auto'> | undefined;
+    limitFallbackByProject?: Record<string, LimitStep[]> | undefined;
+  };
+  parentOf?: (id: string) => { mainId: string; task?: string | undefined } | undefined;
 } = {}): SessionEnv {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
@@ -96,7 +109,30 @@ export function makeSessionEnv(opts: {
     } } : {}),
   };
   const rules = opts.rulesSettings ? new RulesService({ db: env.deps.db, now: env.deps.now, settings: { get: () => opts.rulesSettings! } }) : undefined;
-  const sessions = new SessionService({
+  const arming = { current: false };
+  let sessions!: SessionService;
+  const limitResume = opts.wireLimit ? new LimitResumeService({
+    db: env.deps.db, now: env.deps.now, log: () => undefined,
+    session: (id) => { try { return sessions.get(id); } catch { return undefined; } },
+    pendingApprovals: () => 0,
+    send: (id, text) => sessions.send(id, { text }),
+    autoOn: () => arming.current,
+    changed: () => undefined,
+  }) : undefined;
+  const limitContinue = opts.wireLimit ? new LimitContinueService({
+    db: env.deps.db, now: env.deps.now, log: () => undefined,
+    settings: () => ({ ...(opts.settings?.get() ?? {}), ...(opts.limitSettings?.() ?? {}) }),
+    session: (id) => { try { return sessions.get(id); } catch { return undefined; } },
+    messages: (id) => sessions.messages(id, { limit: 80 }).messages,
+    profiles: () => profiles.list(),
+    setAccount: (id, profileId) => sessions.setAccount(id, profileId),
+    send: (id, text) => sessions.send(id, { text }),
+    create: (input) => sessions.create(input),
+    addRow: (id, message) => sessions.addRow(id, message),
+    limitHit: (id, hit) => { arming.current = true; try { limitResume?.limitHit(id, hit); } finally { arming.current = false; } },
+    parentOf: (id) => opts.parentOf?.(id),
+  }) : undefined;
+  sessions = new SessionService({
     ...env.deps, drivers, ...(rules ? { rules } : {}), projects, profiles, attention, ...(opts.claudeCli ? { claudeCli: opts.claudeCli } : {}),
     ...(opts.claudeDefaults ? { claudeDefaults: opts.claudeDefaults } : {}), ...(opts.settings ? { settings: opts.settings } : {}), ...(opts.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(opts.claudeSessions ? { claudeSessions: opts.claudeSessions } : {}),
@@ -115,10 +151,13 @@ export function makeSessionEnv(opts: {
     ...(opts.lastUsed ? { lastUsed: new LastUsedStore(env.deps.db) } : {}),
     ...(opts.accountModels ? { accountModels: opts.accountModels } : {}),
     ...(opts.ship ? { ship: opts.ship } : {}),
+    ...(limitResume ? { limitResume } : {}),
+    ...(limitContinue ? { limitContinue } : {}),
   });
   const project = projects.create({ path: env.root });
   return {
     ...env, ...(rules ? { rules } : {}), made, profiles, secrets, projects, attention, sessions, projectId: project.id,
+    ...(limitContinue ? { limitContinue } : {}), ...(limitResume ? { limitResume } : {}),
     lastDriver: () => {
       const d = made.at(-1);
       if (!d) throw new Error('no driver created');
