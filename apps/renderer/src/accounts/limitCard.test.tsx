@@ -6,7 +6,7 @@ import type { Message } from '../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { useForkTo } from '../chat/ForkToCli';
+import { useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { useLabsStore } from '../store/labs';
 import { LimitReached } from './LimitReached';
 import { chatReach } from './limit';
@@ -28,7 +28,7 @@ const setLab = (st: 'on' | 'off'): void => {
   const row = { id: LIMIT_CARD.labId, name: 'Limit card', what: 'w', writes: 'w', since: '0.1.60', ships: 'on', limited: { kind: 'projects' }, state: st, projects: [], cap: null } as LabRow;
   act(() => useLabsStore.setState({ snapshot: { features: [row] } as unknown as LabsSnapshot, load: 'ready' }));
 };
-beforeEach(() => { act(() => { useAccountMeta.setState({ usage: {}, details: {}, loaded: true }); useForkTo.setState({ sessionId: null }); }); setLab('on'); });
+beforeEach(() => { act(() => { useAccountMeta.setState({ usage: {}, details: {}, loaded: true }); useSwitcher.getState().close(); }); setLab('on'); });
 afterEach(() => act(() => useLabsStore.setState({ snapshot: null, load: 'loading' })));
 
 describe('limit card for a non-Claude CLI (IDX-728)', () => {
@@ -70,12 +70,13 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     expect(store.getState().resumeAt.s1).toBeUndefined();
   });
 
-  it('Continue in another CLI only opens the hand-off dialog; it sends and creates nothing', async () => {
+  it('Switch agent only opens the model picker on its agents (ticket 1266); it sends and creates nothing', async () => {
     const client = createFakeHost();
     const { user } = renderWithIdx(<LimitReached sessionId="s1" />, { client, state: state('grok') });
-    expect(useForkTo.getState().sessionId).toBeNull();
+    expect(useSwitcher.getState().scope).toBeNull();
     await user.click(screen.getByTestId('limit-handoff'));
-    expect(useForkTo.getState().sessionId).toBe('s1');
+    expect(useSwitcher.getState()).toMatchObject({ scope: 's1', start: 'rail' });
+    useSwitcher.getState().close();
     expect(client.calls.filter((c) => /^session\.(create|send)$/.test(c.method))).toEqual([]);
   });
 

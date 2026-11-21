@@ -50,7 +50,7 @@ const procs = (name) => execFileSync('ps', ['-axo', 'pid=,command='], { encoding
 
 async function pick(M, kind, re) {
   return until(`${kind} menu row ${re}`, () => M.eval(`(() => {
-    const row = [...document.querySelectorAll('[role^=menuitem]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText));
+    const row = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText));
     if (row) { row.click(); return true; }
     const t = document.querySelector('[data-picker=${kind}]');
     if (t && !t.disabled && t.getAttribute('aria-expanded') !== 'true') t.click();

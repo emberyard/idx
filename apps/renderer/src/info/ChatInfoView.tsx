@@ -67,10 +67,10 @@ export function ChatInfo({ sessionId }: { sessionId: string }) {
  * A section: its title on one line with the number that matters at the right (folded or not), then its rows. A press on the title folds
  * the section to that one line. A hairline between sections, none around. Folds are remembered on this Mac.
  */
-function Section({ id, title, summary, action, children }: { id: string; title: string; summary?: ReactNode; action?: ReactNode; children: ReactNode }) {
+function Section({ id, title, summary, action, children, defaultOpen = true }: { id: string; title: string; summary?: ReactNode; action?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
   return (
     <section aria-label={title} data-info-section={id} className="border-b border-border px-4 py-2 last:border-b-0">
-      <Fold id={`info.${id}`} defaultOpen headerClassName="font-medium" panelClassName="flex flex-col gap-1 pb-1 pl-5" className="group/sec"
+      <Fold id={`info.${id}`} defaultOpen={defaultOpen} headerClassName="font-medium" panelClassName="flex flex-col gap-1 pb-1 pl-5" className="group/sec"
         label={<span className="flex min-w-0 flex-1 items-center gap-2"><span className="shrink-0 text-foreground">{title}</span>{summary !== undefined ? <span data-info-summary className="ml-auto min-w-0 truncate tabular-nums text-muted-foreground group-data-open/sec:hidden">{summary}</span> : null}</span>}
         actions={action}>
         {children}
@@ -201,8 +201,9 @@ function ContextSection({ sessionId }: { sessionId: string }) {
     <Tooltip label={CHAT_INFO.context.refresh}><IconButton label={CHAT_INFO.context.refresh} size="xs" variant="quiet" disabled={reading} onClick={reload}>{reading ? <Loader /> : <RefreshCw />}</IconButton></Tooltip>
   ) : undefined;
   return (
-    <Section id="context" title={CHAT_INFO.sections.context} action={action}
-      summary={view.usedShare ? CHAT_INFO.context.used(view.usedShare) : level === 'none' ? CHAT_INFO.summary.notReported : reading ? CHAT_INFO.context.reading : undefined}>
+    // Owner, 21 Nov: managed by exception, so the breakdown waits behind its one-line summary (share, used of window).
+    <Section id="context" title={CHAT_INFO.sections.context} action={action} defaultOpen={false}
+      summary={view.usedShare && view.used !== undefined && view.max !== undefined ? CHAT_INFO.context.summary(view.usedShare, formatTokens(view.used), formatTokens(view.max)) : level === 'none' ? CHAT_INFO.summary.notReported : reading ? CHAT_INFO.context.reading : undefined}>
       <ContextBody view={view} cliName={name} error={error} />
     </Section>
   );

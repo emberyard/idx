@@ -84,7 +84,7 @@ describe('IDX-155 model and account per turn', () => {
     expect(notices(env, s.id)).toEqual([]); // nothing yet
     const label = env.profiles.get(s.profileId).label;
     await env.sessions.send(s.id, { text: 'third' });
-    expect(notices(env, s.id)).toEqual([{ type: 'notice', kind: 'info', title: `Switched to Beta · ${label}` }]);
+    expect(notices(env, s.id)).toEqual([{ type: 'notice', kind: 'info', title: `Model changed to Beta · ${label}` }]);
     await env.sessions.send(s.id, { text: 'queued while it works' }); // still one line
     expect(notices(env, s.id)).toHaveLength(1);
   });

@@ -12,6 +12,9 @@
     { "file": "apps/desktop/electron-builder.ts", "text": "owner: 'emberyard'", "why": "The auto-update feed owner (publisher)." },
     { "file": "apps/desktop/scripts/dmg-background.ts", "text": "<span>emberyard</span>", "why": "Publisher name in the installer picture's footer." },
     { "file": "apps/mobile/app.json", "text": "dev.emberyard.idx.phone", "why": "The iOS bundle id (publisher reverse-DNS)." },
-    { "file": "apps/mobile/scripts/testflight.sh", "text": "dev.emberyard.idx.phone", "why": "The iOS bundle id (publisher reverse-DNS)." }
+    { "file": "apps/mobile/scripts/testflight.sh", "text": "dev.emberyard.idx.phone", "why": "The iOS bundle id (publisher reverse-DNS)." },
+    { "file": "apps/mobile/app.config.js", "text": "dev.emberyard.idx.phone.nightly", "why": "IDX-1113: the IDX Nightly iOS bundle id (publisher reverse-DNS)." },
+    { "file": "apps/mobile/scripts/nightly-build.mjs", "text": "dev.emberyard.idx.phone.nightly", "why": "IDX-1113: the IDX Nightly iOS bundle id (publisher reverse-DNS)." },
+    { "file": "packages/protocol/src/config-phone-updates.ts", "text": "dev.emberyard.idx.phone.nightly", "why": "IDX-1113: the IDX Nightly iOS bundle id (publisher reverse-DNS)." }
   ]
 }

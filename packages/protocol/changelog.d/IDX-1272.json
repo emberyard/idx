@@ -1,0 +1,6 @@
+{
+  "headline": "Grok chats ask first when they say Ask first",
+  "fixed": [
+    "A Grok chat in Ask first, Accept edits, Plan or Bypass could run commands (even rm) with no approval card when your own Grok settings say always-approve. The app now always tells Grok its mode, and stops the reply and says why if Grok still reports it runs without asking."
+  ]
+}
