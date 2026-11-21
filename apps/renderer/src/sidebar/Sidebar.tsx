@@ -40,9 +40,9 @@ import { usePutAwayArchiveMigration } from '../store/putAway';
 import { sectionOrder, sidebarItem, useItemShown } from './layout';
 import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
-import { UpdateButton } from '../shell/UpdateButton';
+import { FooterUpdateSlot } from '../shell/FooterUpdateSlot';
 import { UpdateCentreEngine } from '../shell/UpdateCentre';
-import { UpdateProgress } from '../shell/UpdateProgress';
+import { StatusUpdateSlot } from '../shell/StatusUpdateSlot';
 
 function NavItem({ icon, label, keys, current, onClick, count, title, testId, roving, failedDot, countTone = 'attn' }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; title?: string | undefined; testId?: string; roving?: boolean; failedDot?: boolean; countTone?: 'attn' | 'danger' }) {
   // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The count and the key hint share the right edge; the hint takes the count's place on hover (no shift).
@@ -185,7 +185,9 @@ export function Sidebar() {
         <ArchiveCounts />
         {/* ticket 1113: the update centre. The progress line sits above the footer; the round button is in the footer row, only when something is ready. */}
         <UpdateCentreEngine />
-        <UpdateProgress />
+        <StatusUpdateSlot />
+        {/* Until the footer icon row lands, the slot sits here (the old update pill's place); that row renders <FooterUpdateSlot /> itself and this line goes. */}
+        <div className="flex shrink-0 justify-end px-2 empty:hidden"><FooterUpdateSlot /></div>
         {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}
         <div ref={useHintSlotStore.getState().set} data-hint-slot className="shrink-0 px-2 empty:hidden" />
         {/* ticket 1176 (W3): one 44 px footer row: the account's usage left, the gear (and the time ledger) right. The strip under the main area is gone. */}
@@ -193,7 +195,6 @@ export function Sidebar() {
           <SidebarUsage />
           {/* ticket 1165: Activity moved into the nav list above (ticket 1183). The pair is pushed right with ml-auto. */}
           <span className="ml-auto flex shrink-0 items-center gap-1">
-          <UpdateButton />
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="quiet" data-testid="settings-button" onClick={() => actions.openSettings()}>
               <Settings />
