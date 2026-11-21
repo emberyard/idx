@@ -2,6 +2,7 @@ import { ACCOUNTS, CHAT_IDENTITY, CURSOR_CLI, MODELS, MODEL_MENU, OPENCODE_CLI, 
 import { geminiModelName, isAutoModel, type GeminiName } from '@idx/protocol/model-names';
 import type { ModelInfo, Profile } from '../host/rpc';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { create } from 'zustand';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx, useIdxOr, useIdxStore } from '../store/context';
 import { useChatSessionId } from '../store/chatScope';
@@ -470,5 +471,11 @@ export function useChatModels(): {
   }, [freshness, retry]);
   const account = useIdx((s) => (accountId ? s.profiles.find((p) => p.id === accountId) : undefined));
   const custom = useMemo(() => savedCustomModels(account), [account]);
-  return { models, provider: agent, status: load.status === 'error' ? 'error' : load.status === 'ready' ? 'ready' : 'loading', freshness, account, custom };
+  const status = load.status === 'error' ? 'error' : load.status === 'ready' ? 'ready' : 'loading';
+  // ticket 1266: the model tray reads this account's list state from here instead of loading it a second time.
+  useEffect(() => { if (accountId) useModelsSeen.setState({ [accountId]: { status, freshness } }); }, [accountId, status, freshness]);
+  return { models, provider: agent, status, freshness, account, custom };
 }
+
+/** ticket 1266: the last list state the composer saw per account (loading, ready, error; refreshing or old), shared with the model tray. */
+export const useModelsSeen = create<Record<string, { status: 'loading' | 'ready' | 'error'; freshness: ModelsFreshness }>>(() => ({}));

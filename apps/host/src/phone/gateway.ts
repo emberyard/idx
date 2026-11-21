@@ -16,6 +16,7 @@ import { notBuiltPage, pairPage } from './pair-page.js';
 import { type PairingCodes, TokenBucket } from './pairing.js';
 import type { PhoneStore, StoredDevice } from './phone-store.js';
 import { HOST_VERSION } from '../version.js';
+import { handleNightlyUpdate, type NightlyUpdateDeps } from './nightly-updates.js';
 import { phoneKnowsCodex, shapeWireForPhone } from './old-phone-wire.js';
 
 export type Via = 'tailscale' | 'lan';
@@ -55,6 +56,8 @@ export interface GatewayDeps {
   onSessionCall?: ((sessionId: string) => void) | undefined;
   /** IDX-997: Labs Browser chat. Off unless this returns true. */
   desktopEnabled?: (() => boolean) | undefined;
+  /** IDX-1113: the Nightly host only: serve the IDX Nightly iPhone app's updates to paired phones. Absent = no such routes. */
+  nightly?: NightlyUpdateDeps | undefined;
 }
 
 export interface Gateway {
@@ -360,6 +363,8 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     }
     // The Home Screen icon and manifest hold no data, and browsers fetch them without cookies (iOS when adding to the Home Screen).
     if (PUBLIC_FILES.has(pathname)) return serveStatic(req, res, pathname);
+    // IDX-1113: Nightly phone updates carry their own proof (the device's update key), after the Host and Funnel checks above.
+    if (deps.nightly && handleNightlyUpdate(req, res, pathname, `${isHttps(req) ? 'https' : 'http'}://${header(req, 'host') ?? ''}`, deps.nightly)) return;
     const device = deviceOf(req);
     if (pathname === DESKTOP_BROWSER.pagePath || pathname === `${DESKTOP_BROWSER.pagePath}/`) {
       if (!deps.desktopEnabled?.()) {
