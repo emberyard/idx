@@ -104,6 +104,22 @@ describe('OpenCode driver against the fake opencode', () => {
     await expect(d.setModel('opencode/nope')).rejects.toThrow()
   })
 
+  it('IDX-1269: a thinking effort is sent as set_config_option effort, on a running chat and at the start of the next one', async () => {
+    const s = setup()
+    const { d } = s.make()
+    await start(d)
+    await new Promise((r) => setTimeout(r, 400))
+    await d.setChatOptions({ effort: 'high' })
+    expect(s.log().filter((l) => l.event === 'set_config_option' && l.configId === 'effort').map((l) => l.value)).toEqual(['high'])
+    // Default (null) leaves OpenCode's own level and sends nothing.
+    await d.setChatOptions({ effort: null })
+    expect(s.log().filter((l) => l.event === 'set_config_option' && l.configId === 'effort')).toHaveLength(1)
+    const b = s.make()
+    await b.d.start({ cwd: tmpdir(), mode: 'ask', profileEnv: {}, chatOptions: { effort: 'low' } })
+    await until('effort at start', () => s.log().some((l) => l.event === 'set_config_option' && l.configId === 'effort' && l.value === 'low'))
+    expect(OPENCODE_HARNESS.effort?.levels).toEqual(OPENCODE_CLI.effortLevels)
+  }, 20_000)
+
   it('maps modes: Plan sets the plan agent, Bypass keeps build and the session layer answers', async () => {
     const s = setup()
     const { d, ev } = s.make()
@@ -234,6 +250,8 @@ describe('opencode-config', () => {
   it('classifies errors', () => {
     expect(classifyOpenCodeError('No API key found for provider anthropic')).toBe('not_signed_in')
     expect(classifyOpenCodeError('429 too many requests')).toBe('rate_limit')
+    // IDX-1269: the real no-balance error of a paid provider (captured 21 Nov 2026) reaches the limit card.
+    expect(classifyOpenCodeError('Internal error: Payment Required: Insufficient USD or Diem balance to complete request.')).toBe('rate_limit')
     expect(classifyOpenCodeError('getaddrinfo ENOTFOUND opencode.ai')).toBe('network')
     expect(classifyOpenCodeError('boom')).toBeUndefined()
     expect(openCodeFailureText('boom', 'opencode')).toEqual({ text: 'boom', cause: undefined })

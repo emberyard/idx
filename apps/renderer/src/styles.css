@@ -640,17 +640,15 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
      inside its own box. Room = column width minus the prose's left offset minus a margin; pure CSS, no measuring. */
   /* ticket 801: a wide table or code block scrolls inside this box. width max-content (and a cap wider than the prose) made the prose's
      scroll width the table's, so the answer pushed the column at 1440. The box is the prose's width; the table scrolls inside it. */
-  /* ticket 1259: a code block, table or diff that needs more room than the column grows the same amount each side of the column's centre, up to
-     the chat width's block cap (`--chat-block`: 1100 Standard, 1400 Wide, the chat area in Full) or the chat column less its gutters. The shift
-     is measured (`useWideBlockCentre` sets `--wide-shift`); a block that fits keeps the prose's left edge. Past the cap it scrolls in its box.
-     `cqw` is the chat column (`@container` in ChatView), which already excludes a docked right panel. */
   & > [data-wide-block] {
-    --wide-w: max(100%, min(var(--chat-block, var(--idx-size-chat-wide-block)), 100cqw - 2 * var(--idx-size-gutter)));
+    /* Real-app sweep 21 Nov: a centred breakout pushed tables LEFT of the reading edge and past the message box. A wide block now keeps the
+       prose's left edge and may grow right only to the message box's right edge (the reading column, `--chat-measure`); past that it
+       scrolls inside its own box, with the edge fade. */
+    --wide-w: max(100%, min(var(--chat-measure), 100cqw - 2 * var(--idx-size-gutter)));
     /* max-content, not fit-content: fit-content stops at the column, so a table wrapped its cells while the breakout room sat empty. */
     width: max-content;
     min-width: 100%;
     max-width: var(--wide-w);
-    margin-left: calc(-1 * var(--wide-shift, 0));
   }
   /* A table is only as wide as its content (it may be narrower than the column). */
   & > [data-table] { width: max-content; }
@@ -678,7 +676,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   /* ticket 926: a numbered list nested in a numbered list counts a, b, c, then i, ii, iii, so its depth reads at a glance. */
   & ol ol { list-style: lower-alpha; }
   & ol ol ol { list-style: lower-roman; }
-  & li + li { margin-top: var(--idx-size-spacing); }
+  /* Measured 21 Nov: list items sat loose against the reference; half a step between items, a full step between nested levels. */
+  & li + li { margin-top: calc(var(--idx-size-spacing) / 2); }
   & li > ul, & li > ol { margin-top: var(--idx-size-spacing); }
   & .contains-task-list { list-style: none; padding-left: 0.15em; }
   & .task-list-item { list-style: none; }
@@ -693,6 +692,10 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & tbody tr:last-child > td { border-bottom: 0; }
   & td.num, & th.num { text-align: end; font-variant-numeric: tabular-nums; }
   & th:first-child, & td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--idx-background); }
+  /* Real-app sweep D42: a narrow chat squeezed a column to one word per line. Every column keeps a readable width and a long cell wraps at a
+     readable measure; anything wider scrolls sideways inside the table's own box. */
+  & th, & td { min-width: 7em; }
+  & td { max-width: 32em; }
   & th:first-child { z-index: 2; }
   /* ticket 944: the first column names the row (a model id, a file, a name): one line, never broken at its hyphens ("gemini-/x-pro-0"). */
   & td:first-child { white-space: nowrap; }
@@ -878,14 +881,20 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-new-chat-page][data-placement='center'] [data-transcript-scroller] { flex: 0 0 auto; padding-top: 0; }
 [data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 4); }
 /* ticket 1259 round 2: with the board under it (what needs you, what runs, what finished) the greeting and box sit higher, at about a fifth of
-   the height, so the board starts inside the first screen; the page scrolls when the board is taller than the window. Typing needs no more than
-   about 800 px, so on a wide window the box, the greeting and the starters keep that measure (the board takes the width). */
+   the height, so the board starts inside the first screen; the page scrolls when the board is taller than the window. */
 [data-new-chat-page][data-placement='center'] { overflow-y: auto; scrollbar-gutter: stable; }
-[data-new-chat-page][data-placement='center']:has([data-home-board], [data-home-teach])::before { flex-basis: max(calc(var(--idx-size-spacing) * 6), calc(24% - var(--new-chat-lead))); }
-[data-new-chat-page][data-placement='center'] > * { flex-shrink: 0; }
+/* design v4 (home): the block starts at about 16% of the height whatever follows it; the greeting is left-aligned with the box. */
+[data-new-chat-page][data-placement='center']:has([data-home-board], [data-home-teach])::before { flex-basis: max(calc(var(--idx-size-spacing) * 6), 16%); }
+[data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; }
+/* design v4 (home): on a wide window the box, the greeting, the starters and the board share one measure of about 1180 px, so the three
+   areas under the box sit exactly across its width. */
+/* The board's frame: the page column on a laptop (two columns, then one), the box's own measure on a wide window (three columns under the box). */
+[data-new-chat-deck] { --home-board-max: calc(var(--idx-size-spacing) * 460); --home-board-gutter: var(--idx-size-page-gutter); }
 @container (min-width: 94rem) {
-  [data-new-chat-page][data-placement='center'] > :not([data-new-chat-deck]),
-  [data-new-chat-page][data-placement='center'] [data-home-starts] { --chat-measure: calc(var(--idx-size-spacing) * 200); }
+  [data-new-chat-page][data-placement='center'] [data-new-chat-deck] { --home-board-max: min(100%, calc(var(--chat-measure) + 2 * var(--idx-size-gutter))); --home-board-gutter: var(--idx-size-gutter); }
+  [data-new-chat-page][data-placement='center'] > *,
+  [data-new-chat-page][data-placement='center'] [data-home-starts],
+  [data-new-chat-page][data-placement='center'] [data-home-board] { --chat-measure: calc(var(--idx-size-spacing) * 295); }
 }
 /* ticket 1162: the "In:" row sits directly above the box; the gap from the top belongs to it. */
 /* ticket 1183: the heading and the In row now sit inside `[data-new-chat-intro]` (ticket 1177), so it is the intro block that goes first, in DOM order with the box
@@ -915,6 +924,9 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-placement='dock'] > [data-testid='composer-slot'] { margin-top: auto; margin-bottom: 0; }
 /* Tool work is a dim row. The answer stays the loud thing (chat-claude-dark-thread). */
 [data-theme='dark'] .dialog-backdrop { backdrop-filter: none; background-color: var(--idx-backdrop); }
+/* ticket 1259 round 2 (owner sweep): Settings is a big dialog on a big window; the page behind it is set well back (mostly the page colour), so
+   nothing behind reads through it as if it were part of Settings. */
+:root .dialog-backdrop[data-size='settings'] { background-color: color-mix(in oklab, var(--idx-background) 88%, transparent); }
 [data-tool-step] { color: var(--idx-muted-foreground); }
 [data-tool-step][data-status='error'] { color: var(--idx-error-foreground); }
 [data-tool-step] [data-tool-summary] { font-weight: 400; }
@@ -933,3 +945,71 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* Change 18: a checked model row is a tick, not a highlight bar. */
 [data-menu-shape="model"] [role="menuitemcheckbox"][aria-checked="true"] { background-color: transparent; }
 
+
+/*
+ * Design v4 "Layered" (design-v4/DESIGN-V4.md, 21 Nov 2026): the desk recedes, the work comes forward.
+ * The window is the desk (`sidebar`); the chat column and each pane are sheets (`background`) lifted by `shadow-sheet`, separated by a
+ * gutter of desk, never by a line. With several chat groups each group is its own sheet; the focused one is lifted and ringed in steel,
+ * the others sit back toward the desk (content keeps full contrast). The panel filling the column, a maximized pane and detached windows
+ * keep the plain page.
+ */
+:root { --sheet-gap: calc(var(--idx-size-spacing) * 2); }
+[data-desk] [data-sidebar-edge] { border-right-color: transparent; }
+[data-desk] [data-sheet] {
+  margin-block: var(--sheet-gap); margin-right: var(--sheet-gap); border-radius: var(--idx-radius-sheet);
+  background: var(--idx-background); box-shadow: var(--idx-shadow-sheet-focus); overflow: hidden;
+}
+[data-desk] > [data-sheet]:first-child { margin-left: var(--sheet-gap); }
+[data-desk] [data-sheet] header[role="banner"] { border-bottom-color: transparent; }
+[data-desk] aside[aria-label="Panel"][data-placement="dock"] { border-left-color: transparent; background: var(--idx-sidebar); }
+[data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-pane-column] { gap: var(--sheet-gap); padding: var(--sheet-gap) var(--sheet-gap) var(--sheet-gap) 0; }
+[data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-stack-id] {
+  border-radius: var(--idx-radius-sheet); overflow: hidden; box-shadow: var(--idx-shadow-sheet);
+  background: color-mix(in oklab, var(--idx-background) 82%, var(--idx-sidebar));
+}
+[data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-stack-id][data-focused] { box-shadow: var(--idx-shadow-sheet-focus); background: var(--idx-background); }
+[data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-pane-header] { border-bottom-color: transparent; }
+/* Several chat groups: the shell column is desk, each column a sheet. */
+[data-desk] [data-sheet]:has([data-chat-column]:not([data-columns="1"])) { background: transparent; box-shadow: none; border-radius: 0; margin: 0; overflow: visible; }
+[data-desk] [data-sheet]:has([data-chat-column]:not([data-columns="1"])) header[role="banner"] { background: transparent; }
+[data-desk] [data-chat-columns]:has([data-chat-column]:not([data-columns="1"])) { gap: var(--sheet-gap); padding: 0 var(--sheet-gap) var(--sheet-gap) 0; }
+[data-desk] [data-chat-column]:not([data-columns="1"]) {
+  border-left-width: 0; border-radius: var(--idx-radius-sheet); overflow: hidden; box-shadow: var(--idx-shadow-sheet);
+  background: color-mix(in oklab, var(--idx-background) 50%, var(--idx-sidebar));
+}
+[data-desk] [data-chat-column][data-focused]:not([data-columns="1"]) {
+  background: var(--idx-background);
+  box-shadow: 0 0 0 calc(var(--idx-size-hairline) * 1.5) color-mix(in oklab, var(--idx-focus) 70%, transparent), var(--idx-shadow-sheet-focus);
+}
+
+/* Secondary ink on a selected or highlighted row is lifted, so .74 secondary keeps 4.5:1 on the selection wash (contrast pair "menu description highlighted"). */
+:is([data-selected="true"], [data-highlighted], [aria-selected="true"]) {
+  --idx-muted-foreground: var(--idx-muted-selected); --idx-subtle-foreground: var(--idx-muted-selected);
+  --idx-sidebar-muted-foreground: var(--idx-muted-selected); --idx-sidebar-subtle-foreground: var(--idx-muted-selected);
+}
+
+/* Answer tables: no outer box; rows on the quiet separator; headers in secondary ink. */
+.prose-idx [data-table] :is(tr, th, td) { border-color: var(--idx-separator); }
+.prose-idx [data-table] th { color: var(--idx-muted-foreground); font-weight: 500; }
+
+/* State rail: a chat row's state, readable from across the desk. Needs you amber, failed red, working steel (breathing). Glyph and word stay. */
+[data-chat-row] > button { position: relative; }
+[data-chat-row]:has([data-kit="status-glyph"]:is([data-variant="attn"], [data-variant="danger"], [aria-label="Working"])) > button::before {
+  content: ''; position: absolute; left: var(--idx-size-hairline); top: calc(var(--idx-size-spacing) * 1.75); bottom: calc(var(--idx-size-spacing) * 1.75);
+  width: calc(var(--idx-size-hairline) * 3); border-radius: var(--idx-radius-full); background: var(--idx-attn); pointer-events: none;
+}
+[data-chat-row]:has([data-kit="status-glyph"][data-variant="danger"]) > button::before { background: var(--idx-danger); }
+[data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { background: var(--idx-focus); }
+@media (prefers-reduced-motion: no-preference) {
+  [data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { animation: rail-breathe var(--idx-motion-pulse-period) var(--ease-standard) infinite; }
+}
+@keyframes rail-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+[data-row-mark] [data-kit="status-glyph"] svg { width: var(--idx-size-icon-sm); height: var(--idx-size-icon-sm); }
+[data-chat-row]:has([data-kit="status-glyph"][data-variant="attn"]) [data-row-title] { font-weight: 600; }
+
+/* Figures in mono, tabular: ages, limits, counts in rows and in Details. */
+:is([data-age], [data-row-age] time, [data-testid="chat-info"] dd) {
+  font-family: var(--idx-font-mono); font-size: 0.92em; font-variant-numeric: tabular-nums; letter-spacing: -0.01em;
+}
+/* Process lines are lines, not bars. */
+[data-testid="background-work"] { background: transparent; border-color: transparent; }

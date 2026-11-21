@@ -1,3 +1,5 @@
+import { DEFAULT_PROFILE_ID } from '#config';
+import { usePrefs } from '../theme/prefs';
 import { USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, type AgentChoice } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { ArrowUpRight, RefreshCw } from 'lucide-react';
@@ -45,12 +47,17 @@ export function previewFigure(a: StripAccount | undefined): string {
  * then the first account with a figure. Never a guess at a number: an account with nothing read says so.
  */
 export function useFocusAccountId(): string | null {
-  const activeId = useIdx(selectActiveSessionId);
+  // ticket 1264 (sweep S1): only a chat ON SCREEN decides. On a page (All chats, Inbox, Projects, Activity) the footer speaks for the default
+  // account, never the account of the chat that happened to be opened last.
+  const onChat = useIdx((s) => s.view === 'chat');
+  const activeId = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
   const chatProfile = useIdx((s) => (activeId ? s.sessions[activeId]?.profileId ?? null : null));
   const projectId = useIdx((s) => s.activeProjectId);
   const profiles = useIdx((s) => s.profiles);
+  const fallback = usePrefs((p) => p.defaultProfileId);
   if (chatProfile && profiles.some((p) => p.id === chatProfile)) return chatProfile;
-  return profileForProject(profiles, projectId);
+  if (onChat) return profileForProject(profiles, projectId);
+  return [fallback, DEFAULT_PROFILE_ID].find((id) => id && profiles.some((p) => p.id === id)) ?? profiles[0]?.id ?? null;
 }
 
 /**

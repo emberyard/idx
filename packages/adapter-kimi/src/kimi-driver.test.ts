@@ -236,3 +236,15 @@ describe('kimi-config', () => {
     expect(kimiFailureText('boom', 'kimi')).toEqual({ text: 'boom', cause: undefined })
   })
 })
+
+describe('the command on a Kimi card', () => {
+  it('is read from the request text when the tool call carries no input (real 0.20.1 request)', async () => {
+    const { readFileSync } = await import('node:fs')
+    const line = readFileSync(new URL('./fixtures/kimi-0.20.1-prompt-and-permission.jsonl', import.meta.url), 'utf8').split('\n').find((l) => l.includes('session/request_permission'))!
+    const req = JSON.parse(line.slice(2)) as { params: { toolCall: { title: string; content: unknown } } }
+    const { kimiPermissionCommand, KIMI_HARNESS } = await import('./kimi-config.js')
+    expect(kimiPermissionCommand(req.params.toolCall)).toBe('pwd')
+    expect(KIMI_HARNESS.permissionCommand?.(req.params.toolCall)).toBe('pwd')
+    expect(kimiPermissionCommand({ title: 'Bash', content: [] })).toBeUndefined()
+  })
+})

@@ -17,14 +17,15 @@ export function WhereChip({ sessionId }: { sessionId: string }) {
   });
   const badge = useBranchBadge(sessionId);
   if (!project || !badge) return null;
+  const shown = COMPOSER.ownCopyPattern.test(badge.branch) ? COMPOSER.ownCopy : badge.branch;
   return (
     <DropdownMenu label={COMPOSER.whereMenu} side="top" entries={[
       { kind: 'label', id: 'head', label: COMPOSER.whereFixed },
       { kind: 'item' as const, id: 'copy-branch', label: COMPOSER.copyBranch, icon: GitBranch, description: badge.branch, onSelect: () => void copyText(badge.branch, 'Branch') },
     ]} trigger={(p) => (
-      <Button {...p} variant="quiet" size="sm" data-testid="where-chip" aria-label={`${COMPOSER.whereMenu}: ${COMPOSER.branchOnly(badge.branch)}`} className="min-w-0 max-w-full gap-1.5 font-normal">
+      <Button {...p} variant="quiet" size="sm" data-testid="where-chip" aria-label={`${COMPOSER.whereMenu}: ${shown === badge.branch ? COMPOSER.branchOnly(badge.branch) : `${shown}, ${COMPOSER.branchOnly(badge.branch)}`}`} className="min-w-0 max-w-full gap-1.5 font-normal">
         <GitBranch aria-hidden className="size-icon-sm shrink-0" />
-        <Truncate text={badge.branch} />
+        <Truncate text={shown} />
       </Button>
     )} />
   );

@@ -98,7 +98,7 @@ export function CarryChip({ sessionId }: { sessionId: string }) {
           <ArrowRight aria-hidden className="size-icon-sm shrink-0" />
           {draftAgent ? <BrandIcon id={draftAgent as AgentChoice} size="icon" /> : null}
           <span className="truncate text-foreground">{carry.model ?? carry.cli}</span>
-          <span className="shrink-0">· {C.marker.sizes(carry.turns, carry.omitted)} · {tokensText(carry.chars)}</span>
+          <span className="shrink-0">· {C.marker.sizes(carry.turns, carry.omitted)} · {C.marker.tokens(tokensText(carry.chars))}</span>
         </span>
         <span aria-hidden className="h-px flex-1 bg-border" />
         <Tooltip label={C.confirm.cancel}>

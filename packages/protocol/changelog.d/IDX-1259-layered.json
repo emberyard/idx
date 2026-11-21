@@ -1,0 +1,16 @@
+{
+  "headline": "A calmer, layered look: each chat and pane sits on its own sheet",
+  "new": [
+    "Each chat and each pane now sits on its own lifted sheet over a darker background, so on a large display you can tell at a glance where one ends and which chat you are working in.",
+    "With two or more chats side by side, the chat you are typing in is outlined; the others sit back.",
+    "Chat rows show their state from across the room: an amber bar when an agent needs you, red when it failed, a slow blue bar while it works."
+  ],
+  "fixed": [
+    "Tables, code and worker cards in an answer no longer draw boxes around boxes.",
+    "The pane buttons in the chat header are icons with their names on hover, so long chat titles keep their room.",
+    "Second lines and details are quieter than titles, and stay readable on a selected row."
+  ],
+  "behind": [
+    "New design tokens for the sheet, its shadow, a quiet separator line and the ink of a selected row's second line."
+  ]
+}

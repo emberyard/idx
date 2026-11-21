@@ -1,11 +1,12 @@
-import { DAY_MS, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
-import { Ellipsis } from 'lucide-react';
+import { ACTIVITY_TEACH, DAY_MS, keysFor, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { CalendarClock, Clock, DollarSign, Ellipsis, Gauge, MessageSquarePlus } from 'lucide-react';
+import { EmptyShowcase } from '../shell/EmptyShowcase';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPACT_TIME } from '#config';
 import { useAsync } from '../lib/useAsync';
 import { usePageColumn } from '../shell/pageFrame';
 import { useActions, useClient, useIdx } from '../store/context';
-import { DateRange, Dialog, DropdownMenu, IconButton, Segmented, toast, type MenuEntry } from '../ui';
+import { Button, DateRange, Dialog, DropdownMenu, IconButton, Kbd, Segmented, toast, type MenuEntry } from '../ui';
 import { activityDay, activityDayRange } from './dates';
 import { buildQuery, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, periodOf, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
 import { useRecheck } from '../usage/UsageBar';
@@ -64,7 +65,10 @@ export function ActivityPage() {
 
   const query = useMemo(() => buildQuery(filters, anchor), [filters, anchor]);
   const time = useMemo(() => timeRangeOf(filters, anchor, TIME_LEDGER.rangeMaxDays), [filters, anchor]);
-  const status = useAsync(() => client.call('usage.status', {}).then((s) => s.enabled).catch(() => null), [client, nonce]);
+  const ledger = useAsync(() => client.call('usage.status', {}).catch(() => null), [client, nonce]);
+  const status = { data: ledger.data === undefined ? undefined : ledger.data?.enabled ?? null };
+  // Nothing ever recorded (a new install): the page first says what it will show; the regions (live limits, schedules) follow as usual.
+  const nothing = ledger.data !== undefined && ledger.data !== null && ledger.data.rows === 0 && ledger.data.since === null;
   const custom = effectiveRange(filters) === 'custom';
   const stepBack = (): void => {
     if (custom) { const n = customDays(filters); set({ from: dayString(parseDay(filters.from) - n * DAY_MS), to: dayString(parseDay(filters.to) - n * DAY_MS) }); } else set({ offset: filters.offset + 1 });
@@ -114,14 +118,15 @@ export function ActivityPage() {
         <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><Ellipsis /></IconButton>} />
        </div>
       </div>
-      <div ref={columnRef} data-page-column data-testid="activity-column" style={{ maxWidth: column }} className="mx-auto flex w-full flex-col gap-6 px-page-gutter pt-6 pb-12">
+      <div ref={columnRef} data-page-column data-testid="activity-column" style={{ maxWidth: column }} className="mx-auto flex w-full flex-col gap-10 px-page-gutter pt-6 pb-12">
         <StatTiles query={query} nonce={nonce} />
+        {nothing ? <ActivityTeach /> : null}
         {split !== null ? (
           <div data-activity-split className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-x-8">
-            <div className="flex min-w-0 flex-col gap-6">
+            <div className="flex min-w-0 flex-col gap-10">
               <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
             </div>
-            <div className="flex min-w-0 flex-col gap-6">
+            <div className="flex min-w-0 flex-col gap-10">
               <LimitsRegion nonce={nonce} />
               <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
               <ScheduledRegion nonce={nonce} />
@@ -140,6 +145,31 @@ export function ActivityPage() {
       <Dialog open={reads} onOpenChange={setReads} title={H.readsTitle} description={USAGE_PAGE.copy.readersNote}>
         <p className="type-meta text-muted-foreground">{H.readsSettings}</p>
       </Dialog>
+    </div>
+  );
+}
+
+const TEACH_ICONS = [DollarSign, Gauge, Clock, CalendarClock] as const;
+
+/** Activity before anything was recorded: one headline, what the page will show, one step, and beside it a small invented week (inert). */
+function ActivityTeach() {
+  const actions = useActions();
+  const T = ACTIVITY_TEACH;
+  return (
+    <div data-testid="activity-teach">
+      <EmptyShowcase icon={Gauge} title={T.title} meaning={T.meaning} benefits={T.benefits.map((text, i) => ({ icon: TEACH_ICONS[i] ?? Gauge, text }))}
+        action={<Button data-testid="activity-start-chat" onClick={() => void actions.newChat()}><MessageSquarePlus aria-hidden />{T.action}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>}
+        example={(
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-0.5"><span className="type-stat tabular-nums text-foreground">{T.example.cost}</span><span className="type-meta text-muted-foreground">{T.example.costLabel}</span></div>
+            <ul className="flex flex-col border-t border-border">
+              {T.example.rows.map((r) => <li key={r.name} className="flex items-center justify-between border-b border-border py-2 type-ui"><span>{r.name}</span><span className="tabular-nums text-muted-foreground">{r.value}</span></li>)}
+            </ul>
+            <div className="flex items-center gap-3 type-meta text-muted-foreground"><span className="text-foreground">{T.example.limit}</span>
+              <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-overlay-hover"><span className="block h-full rounded-full bg-foreground/70" style={{ width: `${T.example.limitPct}%` }} /></span>
+              <span className="tabular-nums">{T.example.limitPct}%</span></div>
+          </div>
+        )} />
     </div>
   );
 }

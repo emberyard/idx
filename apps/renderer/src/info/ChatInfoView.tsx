@@ -16,7 +16,7 @@ import { kindInfo } from '../store/profiles';
 import { errorMessage } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
-import { selectActiveSessionId } from '../store/selectors';
+import { useChatSessionId } from '../store/chatScope';
 import { EMPTY_MESSAGES } from '../store/store';
 import { stripAccounts } from '../usage/stripModel';
 import { setUsagePanelOpen } from '../usage/usagePanel';
@@ -31,7 +31,8 @@ import { barSegments, contextView, projectRelative, type ContextView, type Slice
  * CLI or the host; a CLI that reports less says so.
  */
 export function ChatInfoView() {
-  const sessionId = useIdx(selectActiveSessionId);
+  // ticket 1273: inside a chat group, that group's chat; else the chat in front.
+  const sessionId = useChatSessionId();
   const exists = useIdx((s) => (sessionId ? s.sessions[sessionId] !== undefined : false));
   if (!sessionId || !exists) return <p className="p-4 text-sm text-muted-foreground">{CHAT_INFO.noChat}</p>;
   return <ChatInfo key={sessionId} sessionId={sessionId} />;
@@ -69,7 +70,7 @@ export function ChatInfo({ sessionId }: { sessionId: string }) {
  */
 function Section({ id, title, summary, action, children, defaultOpen = true }: { id: string; title: string; summary?: ReactNode; action?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
   return (
-    <section aria-label={title} data-info-section={id} className="border-b border-border px-4 py-2 last:border-b-0">
+    <section aria-label={title} data-info-section={id} className="px-4 py-3">
       <Fold id={`info.${id}`} defaultOpen={defaultOpen} headerClassName="font-medium" panelClassName="flex flex-col gap-1 pb-1 pl-5" className="group/sec"
         label={<span className="flex min-w-0 flex-1 items-center gap-2"><span className="shrink-0 text-foreground">{title}</span>{summary !== undefined ? <span data-info-summary className="ml-auto min-w-0 truncate tabular-nums text-muted-foreground group-data-open/sec:hidden">{summary}</span> : null}</span>}
         actions={action}>
@@ -416,7 +417,7 @@ function useMcpServers(sessionId: string, wanted: boolean): { servers: McpServer
   return { ...state, reload: () => setN((x) => x + 1) };
 }
 
-const STATUS_DOT: Readonly<Record<string, string>> = { connected: 'bg-ok', failed: 'bg-danger', 'needs-auth': 'bg-attn', pending: 'bg-muted-foreground', disabled: 'bg-transparent ring-1 ring-inset ring-border' };
+const STATUS_DOT: Readonly<Record<string, string>> = { connected: 'bg-transparent', failed: 'bg-danger', 'needs-auth': 'bg-attn', pending: 'bg-muted-foreground', disabled: 'bg-transparent ring-1 ring-inset ring-border' };
 
 function ConnectorsSection({ sessionId }: { sessionId: string }) {
   const { key, name } = useChatCli(sessionId);

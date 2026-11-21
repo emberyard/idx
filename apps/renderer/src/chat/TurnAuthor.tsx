@@ -25,13 +25,12 @@ export function TurnAuthor({ sessionId, lead }: { sessionId: string; lead: Lead 
   // The session header already names this CLI and its model. The line earns its place when the turn used another model, or went on by itself.
   if (!lead.self && (model === undefined || model === chatModel)) return null;
   // ticket 1259 polish: a turn the agent began by itself (a background helper finished) stays in the main thread under one quiet label:
-  // a small mark and "Continued on its own" in tertiary ink (the header already names the agent), plus the model only if it changed.
+  // a small mark and "Continued on its own" in tertiary ink. Real-app sweep: the model suffix read as internal words ("Opus → Claude Opus 5.5"); it lives in the work line's hover.
   if (lead.self) {
     return (
       <div data-turn-author data-self className="type-meta flex min-w-0 items-center gap-1.5 text-subtle-foreground">
         <CornerDownRight aria-hidden className="size-icon-sm shrink-0" />
         <span data-turn-self className="shrink-0">{C.onItsOwn}</span>
-        {model && model !== chatModel ? <span data-turn-model className="min-w-0 truncate">{`\u00b7 ${model}`}</span> : null}
       </div>
     );
   }

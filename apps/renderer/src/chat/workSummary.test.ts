@@ -44,3 +44,26 @@ describe('Thinking label: never bare', () => {
     expect(thinkingLabel('one\n\ntwo')).toBe('Thinking · 2 notes');
   });
 });
+
+describe('the work line in verbs', () => {
+  const t = (id: string, name: string, input: Record<string, unknown> = {}) => ({ kind: 'tool' as const, call: { id, name, input, output: 'ok', isError: false } });
+  it('counts distinct files read and edited, commands, searches, pages and agents, in a fixed order', async () => {
+    const { workVerbs, workVerbLine } = await import('./workSummary');
+    const v = workVerbs([
+      t('1', 'Read', { file_path: '/r/a.ts' }), t('2', 'Read', { file_path: '/r/a.ts' }), t('3', 'Read', { file_path: '/r/b.ts' }),
+      t('4', 'Bash', { command: 'ls' }), t('5', 'Edit', { file_path: '/r/a.ts', old_string: 'a', new_string: 'b' }), t('6', 'Grep', { pattern: 'x' }),
+      t('7', 'WebFetch', { url: 'https://example.com' }), t('8', 'Agent', { description: 'audit' }), t('9', 'mcp__x__y'),
+    ]);
+    expect(v).toMatchObject({ read: 2, ran: 1, edited: 1, searched: 1, web: 1, agents: 1, other: 1 });
+    expect(workVerbLine(v)).toBe('Read 2 files · ran 1 command · edited 1 file · searched 1 time · looked up 1 page · started 1 agent · 1 other step');
+  });
+  it('a turn of only unknown tools says steps; the CLI count of changed files wins when larger', async () => {
+    const { workVerbs, workVerbLine } = await import('./workSummary');
+    expect(workVerbLine(workVerbs([t('1', 'mcp__x__y'), t('2', 'mcp__x__z')]))).toBe('2 steps');
+    expect(workVerbLine({ ...workVerbs([t('1', 'Bash')]), changed: 3 })).toBe('Ran 1 command · changed 3 files');
+  });
+  it('adds up the lines the edits changed', async () => {
+    const { editedLines } = await import('./workSummary');
+    expect(editedLines([t('1', 'Edit', { file_path: '/r/a.ts', old_string: 'a\nb', new_string: 'a\nc\nd' }), t('2', 'Write', { file_path: '/r/n.ts', content: 'x\ny' })])).toEqual({ add: 4, del: 1 });
+  });
+});

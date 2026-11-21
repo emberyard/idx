@@ -1,0 +1,309 @@
+#!/usr/bin/env node
+/**
+ * IDX-1113 (21 Nov): update IDX Nightly on this Mac to the newest dev. Safe to run any time.
+ *
+ *   node scripts/nightly/update.mjs            build if origin/dev moved, then install (or stage, if Nightly is in use)
+ *   node scripts/nightly/update.mjs --now      same, and install even while Nightly is in use (it asks before stopping chats)
+ *   node scripts/nightly/update.mjs --auto     the schedule: also waits 30 min between builds and skips during a hold
+ *   node scripts/nightly/update.mjs --apply    install the staged build now
+ *   node scripts/nightly/update.mjs --rollback swap back to the previous Nightly
+ *   node scripts/nightly/update.mjs --here     build this worktree's HEAD as it is (no fetch, no checkout)
+ *   node scripts/nightly/update.mjs --status   print what is installed, staged and kept
+ *
+ * Builds in the worktree this script lives in (detached at origin/dev), through the heavy-job gate when one is set
+ * (IDX_NIGHTLY_GATE). Smoke-starts the built app hidden on a scratch data folder before it is used. Installs to
+ * ~/Applications/IDX Nightly.app by rename (atomic), keeps the build before it for one-step rollback, and writes one line per
+ * run to ~/Library/Caches/idx-nightly/nightly.log. Never touches /Applications/IDX.app or the stable app's data folder.
+ */
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HOME = homedir();
+const REPO = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const CH = join(HOME, 'Library/Caches/idx-nightly');
+const APP_NAME = 'IDX Nightly';
+const BUNDLE_ID = 'dev.emberyard.idx.nightly';
+const INSTALLED = join(HOME, 'Applications', `${APP_NAME}.app`);
+const STAGED = join(CH, 'staged', `${APP_NAME}.app`);
+const PREVIOUS = join(CH, 'previous', `${APP_NAME}.app`);
+const MANIFEST = join(CH, 'manifest.json');
+const ACTIVITY = join(CH, 'activity.json');
+const LOG = join(CH, 'nightly.log');
+const LOCK = join(CH, 'update.lock');
+const BUILT = join(REPO, 'apps/desktop/release/mac-arm64', `${APP_NAME}.app`);
+/** Inside the bundle; written into apps/desktop/out before packaging, so the signature covers it and nothing changes after signing. */
+const INFO_IN_APP = 'Contents/Resources/app/out/nightly-build.json';
+const MIN_GAP_MS = 30 * 60_000;
+const IDLE_MS = 5 * 60_000;
+const ACTIVITY_FRESH_MS = 90_000;
+
+const args = new Set(process.argv.slice(2));
+const known = ['--now', '--auto', '--apply', '--rollback', '--here', '--status', '--from-app', '--force'];
+for (const a of args) if (!known.includes(a)) { console.error(`Unknown argument: ${a}. Known: ${known.join(' ')}`); process.exit(1); }
+const NOW = args.has('--now');
+const AUTO = args.has('--auto');
+
+// A launchd job or the app starts this with a bare PATH: find git, node and pnpm.
+const nvm = join(HOME, '.nvm/versions/node');
+let nodeBin = [];
+try { nodeBin = readdirSync(nvm).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).reverse().map((v) => join(nvm, v, 'bin')).filter((d) => existsSync(join(d, 'pnpm'))).slice(0, 1); } catch { /* no nvm */ }
+process.env.PATH = [...nodeBin, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin', process.env.PATH ?? ''].join(':');
+delete process.env.ELECTRON_RUN_AS_NODE; // never leak into the build or the smoke start
+
+mkdirSync(CH, { recursive: true });
+const runLog = process.env.IDX_NIGHTLY_RUN_LOG;
+function say(msg) { const line = `${new Date().toISOString()} ${msg}`; console.log(line); if (runLog) { try { appendFileSync(runLog, `${line}\n`); } catch { /* */ } } }
+function logLine(action, fields) {
+  const parts = Object.entries(fields).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `${k}=${v}`);
+  appendFileSync(LOG, `${new Date().toISOString()} ${action} ${parts.join(' ')}\n`);
+  say(`${action} ${parts.join(' ')}`);
+}
+function readJson(file) { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } }
+function writeJson(file, value) { writeFileSync(`${file}.tmp`, `${JSON.stringify(value, null, 2)}\n`); renameSync(`${file}.tmp`, file); }
+function git(...a) { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); }
+function run(cmd, a, env = {}) {
+  say(`run: ${cmd} ${a.join(' ')}`);
+  const r = spawnSync(cmd, a, { stdio: runLog ? ['ignore', 'pipe', 'pipe'] : 'inherit', env: { ...process.env, ...env }, maxBuffer: 256 * 1024 * 1024 });
+  if (runLog && r.stdout) appendFileSync(runLog, r.stdout.toString().split('\n').slice(-40).join('\n'));
+  if (r.status !== 0) { if (runLog && r.stderr) appendFileSync(runLog, r.stderr.toString().split('\n').slice(-80).join('\n')); throw new Error(`${cmd} ${a[0] ?? ''} failed (exit ${r.status})`); }
+}
+/** Heavy commands go through the gate (a script that runs its arguments when a slot is free), when one is set. */
+function heavy(cmd, a, env) {
+  const gate = process.env.IDX_NIGHTLY_GATE;
+  if (gate && existsSync(gate)) run(gate, [cmd, ...a], env); else run(cmd, a, env);
+}
+function holdFiles() { return [join(CH, 'HOLD'), ...(process.env.IDX_NIGHTLY_HOLD_FILES ?? '').split(':').filter(Boolean)]; }
+function moveAway(path) {
+  if (!existsSync(path)) return;
+  const trash = join(CH, 'trash');
+  mkdirSync(trash, { recursive: true });
+  const to = join(trash, `${Date.now()}-${path.split('/').pop()}`);
+  renameSync(path, to);
+  rmSync(to, { recursive: true, force: true });
+}
+
+// ---- Is Nightly in use? (its own activity file, written every 30 s by the app) ----
+function nightlyPids() {
+  const r = spawnSync('pgrep', ['-f', `${APP_NAME}.app/Contents/MacOS/${APP_NAME}`], { encoding: 'utf8' });
+  return (r.stdout || '').split('\n').map((s) => Number(s.trim())).filter((n) => n > 0);
+}
+function usage() {
+  const pids = nightlyPids();
+  if (pids.length === 0) return { running: false, busy: false, why: 'Nightly is not open' };
+  const a = readJson(ACTIVITY);
+  if (!a || Date.now() - a.at > ACTIVITY_FRESH_MS) return { running: true, busy: true, why: 'Nightly is open and its activity is unknown (older build or not answering)' };
+  if (a.chats > 0 || a.jobs > 0) return { running: true, busy: true, why: `Nightly is running ${a.chats} chat(s) and ${a.jobs} job(s)` };
+  if (a.focused) return { running: true, busy: true, why: 'a Nightly window is in front' };
+  const idle = Date.now() - a.lastFocusedAt;
+  if (idle < IDLE_MS) return { running: true, busy: true, why: `Nightly was in front ${Math.round(idle / 1000)} s ago` };
+  return { running: true, busy: false, why: `Nightly is open but idle for ${Math.round(idle / 60_000)} min with nothing running` };
+}
+async function quitNightly() {
+  const before = nightlyPids();
+  if (before.length === 0) return true;
+  spawnSync('osascript', ['-e', `tell application id "${BUNDLE_ID}" to quit`], { stdio: 'ignore', timeout: 20_000 });
+  for (let i = 0; i < 60; i++) {
+    if (nightlyPids().length === 0) return true;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return false; // it asked about running chats, or is stuck: never force it
+}
+function openNightly() { spawn('open', [INSTALLED], { detached: true, stdio: 'ignore' }).unref(); }
+
+// ---- Lock (one run at a time) ----
+function takeLock() {
+  try { mkdirSync(LOCK); } catch {
+    const pid = Number(readFileSync(join(LOCK, 'pid'), 'utf8').trim() || 0);
+    let alive = false; try { if (pid) { process.kill(pid, 0); alive = true; } } catch { /* gone */ }
+    if (alive) { say(`another update is running (pid ${pid}); nothing to do`); process.exit(0); }
+    rmSync(LOCK, { recursive: true, force: true }); mkdirSync(LOCK);
+  }
+  writeFileSync(join(LOCK, 'pid'), String(process.pid));
+  process.on('exit', () => { try { rmSync(LOCK, { recursive: true, force: true }); } catch { /* */ } });
+}
+
+// ---- Swap ----
+async function install(build, how) {
+  const u = usage();
+  if (u.running && !(await quitNightly())) { logLine('apply-refused', { sha: build.short, why: 'Nightly did not quit (a chat is running or it asked)' }); return false; }
+  mkdirSync(dirname(PREVIOUS), { recursive: true });
+  mkdirSync(dirname(INSTALLED), { recursive: true });
+  const m = readJson(MANIFEST) ?? {};
+  if (existsSync(INSTALLED)) { moveAway(PREVIOUS); renameSync(INSTALLED, PREVIOUS); }
+  renameSync(STAGED, INSTALLED);
+  const previous = m.sha ? { sha: m.sha, builtAt: m.builtAt, prs: m.prs ?? [] } : (m.previous ?? null);
+  writeJson(MANIFEST, { schema: 1, sha: build.sha, short: build.short, builtAt: build.builtAt, protocolVersion: build.protocolVersion, prs: build.prs, previous, staged: null, phone: m.phone ?? null });
+  logLine('installed', { sha: build.short, how, prs: build.prs.map((p) => `#${p.number}`).join(','), previous: previous?.sha?.slice(0, 9) });
+  if (u.running || args.has('--from-app') || NOW || how === 'first') openNightly();
+  return true;
+}
+
+async function rollback() {
+  const m = readJson(MANIFEST);
+  if (!m?.previous || !existsSync(PREVIOUS)) { say('no previous Nightly kept; nothing to roll back to'); process.exit(3); }
+  if (!(await quitNightly())) { logLine('rollback-refused', { why: 'Nightly did not quit' }); process.exit(4); }
+  const tmp = join(CH, `swap-${Date.now()}.app`);
+  renameSync(INSTALLED, tmp);
+  renameSync(PREVIOUS, INSTALLED);
+  renameSync(tmp, PREVIOUS);
+  writeJson(MANIFEST, { ...m, sha: m.previous.sha, short: m.previous.sha.slice(0, 9), builtAt: m.previous.builtAt, prs: m.previous.prs ?? [], previous: { sha: m.sha, builtAt: m.builtAt, prs: m.prs ?? [] }, staged: null });
+  logLine('rolled-back', { sha: m.previous.sha.slice(0, 9), from: m.short });
+  openNightly();
+}
+
+function prsBetween(from, to) {
+  let range;
+  // Not --first-parent: a build of a branch with dev merged in must still list dev's squash-merged PRs. Only subjects ending in (#n) count.
+  try { range = from ? git('log', '--format=%s', `${from}..${to}`) : git('log', '--first-parent', '--format=%s', '-15', to); } catch { range = git('log', '--first-parent', '--format=%s', '-15', to); }
+  return range.split('\n').filter(Boolean).map((s) => { const m = /^(.*) \(#(\d+)\)$/.exec(s); return m ? { number: Number(m[2]), title: m[1] } : null; }).filter(Boolean);
+}
+
+function protocolVersion() {
+  const src = readFileSync(join(REPO, 'packages/protocol/src/config.ts'), 'utf8');
+  return Number(/export const PROTOCOL_VERSION = (\d+);/.exec(src)?.[1] ?? 0);
+}
+
+async function smoke(app) {
+  const data = mkdtempSync(join(tmpdir(), 'idx-nightly-smoke-'));
+  const exe = join(app, 'Contents/MacOS', APP_NAME);
+  say(`smoke start (hidden, scratch data ${data})`);
+  const child = spawn(exe, [], { env: { ...process.env, IDX_DATA_DIR: data, IDX_HIDE_WINDOWS: '1', IDX_NIGHTLY_NO_SEED: '1' }, stdio: 'ignore' });
+  let ok = false; let why = 'no host within 90 s';
+  for (let i = 0; i < 90; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    if (child.exitCode !== null) { why = `exited with ${child.exitCode}`; break; }
+    if (existsSync(join(data, 'host.json'))) { ok = true; break; }
+  }
+  try { child.kill('SIGTERM'); } catch { /* gone */ }
+  for (let i = 0; i < 15 && child.exitCode === null; i++) await new Promise((r) => setTimeout(r, 1000));
+  if (child.exitCode === null) { try { child.kill('SIGKILL'); } catch { /* */ } }
+  let tail = '';
+  try { tail = readFileSync(join(data, 'logs/main.jsonl'), 'utf8').split('\n').filter((l) => /"error"/.test(l)).slice(-3).join('\n'); } catch { /* */ }
+  if (ok) rmSync(data, { recursive: true, force: true });
+  return { ok, why: ok ? 'host started' : `${why}${tail ? `; last errors: ${tail}` : ''}; data kept at ${data}` };
+}
+
+/**
+ * Phone half (PHONE.md): the iPhone Nightly's JavaScript bundle from the same dev sha, served by the Nightly host under
+ * /nightly/phone/*. A bundle whose protocol version differs from this desktop build's is recorded as refused, not served.
+ * A failed phone bundle never blocks the desktop build.
+ */
+function phoneBundle(sha, protocol) {
+  const hook = join(REPO, 'apps/mobile/scripts/nightly-bundle.mjs');
+  if (!existsSync(hook)) return null;
+  const out = join(CH, 'phone', sha);
+  try { heavy('node', [hook, '--out', out]); } catch (err) { logLine('phone-bundle-failed', { sha: sha.slice(0, 9), why: String(err.message ?? err) }); return null; }
+  const b = readJson(join(out, 'bundle-manifest.json'));
+  if (!b) { logLine('phone-bundle-failed', { sha: sha.slice(0, 9), why: 'no bundle-manifest.json' }); return null; }
+  if (b.protocolVersion !== protocol) {
+    logLine('phone-bundle-refused', { sha: sha.slice(0, 9), why: `phone protocol ${b.protocolVersion}, desktop ${protocol}` });
+    return { sha, protocolVersion: b.protocolVersion, path: `phone/${sha}/`, builtAt: b.builtAt, refused: `protocol ${b.protocolVersion} is not ${protocol}` };
+  }
+  return { sha, protocolVersion: b.protocolVersion, path: `phone/${sha}/`, builtAt: b.builtAt };
+}
+
+/** The Developer ID Application identity on this Mac (name only; never prints a key), or IDX_NIGHTLY_IDENTITY, or null = ad hoc. */
+function signingIdentity() {
+  if (process.env.IDX_NIGHTLY_IDENTITY) return process.env.IDX_NIGHTLY_IDENTITY === 'adhoc' ? null : process.env.IDX_NIGHTLY_IDENTITY;
+  const r = spawnSync('security', ['find-identity', '-v', '-p', 'codesigning'], { encoding: 'utf8' });
+  const m = /"Developer ID Application: ([^"]+)"/.exec(r.stdout ?? '');
+  if (!m) { say('no Developer ID Application identity on this Mac: signing ad hoc (macOS will ask for permissions again after each update)'); return null; }
+  return m[1];
+}
+
+function lockHash() { return createHash('sha256').update(readFileSync(join(REPO, 'pnpm-lock.yaml'))).digest('hex'); }
+
+async function build(target) {
+  const state = readJson(join(CH, 'build-state.json')) ?? {};
+  if (!args.has('--here')) {
+    if (git('status', '--porcelain', '--untracked-files=no') !== '') throw new Error(`the build worktree ${REPO} has local changes; refusing to check out over them`);
+    git('checkout', '-q', '--detach', target);
+  }
+  const sha = git('rev-parse', 'HEAD');
+  const short = sha.slice(0, 9);
+  const m = readJson(MANIFEST);
+  const prs = prsBetween(m?.sha, sha);
+  const hash = lockHash();
+  if (state.lockHash !== hash || !existsSync(join(REPO, 'node_modules'))) {
+    heavy('pnpm', ['--dir', REPO, 'install', '--frozen-lockfile']);
+    writeJson(join(CH, 'build-state.json'), { ...state, lockHash: hash });
+  }
+  heavy('pnpm', ['--dir', REPO, '-r', '--if-present', '--filter', '!@idx/mobile', 'build']);
+  const identity = signingIdentity();
+  const info = { sha, short, builtAt: new Date().toISOString(), protocolVersion: protocolVersion(), prs, repo: REPO, previous: m?.sha ? { sha: m.sha, builtAt: m.builtAt } : null, signing: identity ? `developer-id:${/\(([A-Z0-9]+)\)$/.exec(identity)?.[1] ?? identity}` : `adhoc:${short}` };
+  writeFileSync(join(REPO, 'apps/desktop/out/nightly-build.json'), `${JSON.stringify(info, null, 2)}\n`);
+  // One stable signing identity for every Nightly (Developer ID, hardened runtime, the stable app's entitlements; not notarized):
+  // macOS keeps privacy grants (Full Disk Access, Accessibility, ...) by the app's designated requirement, which is then the same
+  // for every build. An ad-hoc signature's requirement is its code hash, so each build would look like a new app (TN3127).
+  const sign = identity ? [`-c.mac.identity=${identity}`] : ['-c.mac.identity=null'];
+  heavy('pnpm', ['--dir', join(REPO, 'apps/desktop'), 'exec', 'electron-builder', '--mac', 'dir', '--arm64', '--publish', 'never', ...sign, '-c.mac.notarize=false'], { IDX_BUILD_FLAVOR: 'nightly', CSC_IDENTITY_AUTO_DISCOVERY: identity ? 'true' : 'false' });
+  spawnSync('bash', [join(REPO, 'scripts/unregister-built-apps.sh'), join(REPO, 'apps/desktop/release')], { stdio: 'ignore' });
+  if (!existsSync(BUILT)) throw new Error(`electron-builder did not produce ${BUILT}`);
+  if (!existsSync(join(BUILT, INFO_IN_APP))) throw new Error('the build info did not reach the bundle');
+  if (!identity) run('codesign', ['--force', '--deep', '--sign', '-', BUILT]);
+  run('codesign', ['--verify', '--deep', '--strict', BUILT]);
+  const dr = spawnSync('codesign', ['-d', '-r-', BUILT], { encoding: 'utf8' });
+  say(`designated requirement: ${(`${dr.stdout}${dr.stderr}`.match(/designated => (.*)/) ?? [])[1] ?? 'none'}`);
+  const s = await smoke(BUILT);
+  if (!s.ok) { logLine('smoke-failed', { sha: short, why: s.why }); throw new Error(`smoke start failed: ${s.why}`); }
+  say(`smoke ok: ${s.why}`);
+  const phone = phoneBundle(sha, info.protocolVersion);
+  moveAway(STAGED);
+  mkdirSync(dirname(STAGED), { recursive: true });
+  cpSync(BUILT, STAGED, { recursive: true, verbatimSymlinks: true });
+  writeJson(MANIFEST, { ...(m ?? { schema: 1, previous: null, phone: null }), staged: { sha, builtAt: info.builtAt, prs }, ...(phone ? { phone } : {}) });
+  logLine('built', { sha: short, prs: prs.map((p) => `#${p.number}`).join(','), took: '' });
+  return info;
+}
+
+async function main() {
+  if (args.has('--status')) {
+    const m = readJson(MANIFEST);
+    console.log(JSON.stringify({ installed: existsSync(INSTALLED) ? INSTALLED : null, manifest: m, usage: usage() }, null, 2));
+    return;
+  }
+  takeLock();
+  if (args.has('--rollback')) return rollback();
+  const m = readJson(MANIFEST);
+  if (args.has('--apply')) {
+    if (!m?.staged || !existsSync(STAGED)) { say('nothing staged'); return; }
+    const b = readJson(join(STAGED, INFO_IN_APP));
+    await install({ ...b, short: b.sha.slice(0, 9) }, 'apply');
+    return;
+  }
+  const held = holdFiles().find((f) => existsSync(f));
+  if (held && !NOW && !args.has('--here')) { logLine('skipped', { why: `hold file ${held}` }); return; }
+  let target = 'HEAD';
+  if (!args.has('--here')) {
+    git('fetch', '-q', 'origin', 'dev');
+    target = git('rev-parse', 'origin/dev');
+    if (m?.sha === target && !args.has('--force')) {
+      if (m.staged) say('staged build is older than installed; dropping it');
+      if (AUTO) return; // quiet when nothing moved
+      logLine('unchanged', { sha: target.slice(0, 9) });
+      return;
+    }
+    if (AUTO) {
+      const last = Math.max(Date.parse(m?.builtAt ?? 0) || 0, Date.parse(m?.staged?.builtAt ?? 0) || 0);
+      if (Date.now() - last < MIN_GAP_MS) { say(`last Nightly built ${Math.round((Date.now() - last) / 60_000)} min ago; next after 30 min`); return; }
+    }
+  }
+  let info;
+  if (m?.staged?.sha === (args.has('--here') ? git('rev-parse', 'HEAD') : target) && existsSync(STAGED) && !args.has('--force')) {
+    info = readJson(join(STAGED, INFO_IN_APP));
+    info.short = info.sha.slice(0, 9);
+    say(`already built and staged: ${info.short}`);
+  } else {
+    info = await build(target);
+  }
+  const first = !existsSync(INSTALLED);
+  const u = usage();
+  if (first || NOW || !u.busy) { await install(info, first ? 'first' : NOW ? 'now' : 'idle'); return; }
+  logLine('staged', { sha: info.short, why: u.why, prs: info.prs.map((p) => `#${p.number}`).join(',') });
+}
+
+main().catch((err) => { try { logLine('failed', { why: String(err.message ?? err).replace(/\s+/g, ' ') }); } catch { /* */ } process.exit(1); });

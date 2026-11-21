@@ -133,6 +133,8 @@ export interface AcpHarnessConfig {
 
   /** Classify an error message into a short cause (`not_signed_in`, `network`, ...) and the text to show. Absent = show the message. */
   classifyError?(message: string, bin: string): { text: string; cause: string | undefined }
+  /** IDX-1269: the command of a permission request whose tool call carries it only as text. Absent = the tool call's own input. */
+  permissionCommand?(toolCall: { title?: string | undefined; content?: unknown }): string | undefined
   /** Reply text that is really an account block (Cursor's "Please sign in to continue"). Absent = none. */
   blockedReply?(turnText: string): string | undefined
   /**

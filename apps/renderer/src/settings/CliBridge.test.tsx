@@ -5,6 +5,7 @@ import { useLabsStore } from '../store/labs';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { CliBridge } from './CliBridge';
+import { ORCH_MCP } from '@idx/protocol/config-control';
 
 const C = CLI_BRIDGE.copy;
 /** The words of a switch come from the key's home, not from the host's group label. */
@@ -117,5 +118,35 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
     expect(screen.getAllByRole('button', { name: C.undo })).toHaveLength(2);
     await user.click(within(archived).getByRole('button', { name: C.undo }));
     expect(client.calls.find((c) => c.method === 'mcp.undo')?.params).toEqual({ id: 'c1' });
+  });
+});
+
+describe('IDX-1271: Agent activity and Memory waiting for you', () => {
+  beforeEach(() => setLabState('on'));
+  const now = Date.now();
+  const audit = [
+    { id: 2, at: now - 60_000, tool: 'idx_worker_start', group: 'orchestrate', caller: 'c1', callerTitle: 'Lead chat', callerCli: 'claude', verified: true, outcome: 'not_allowed', ms: 3, target: null, count: 1 },
+    { id: 1, at: now - 120_000, tool: 'idx_swarm', group: 'read', caller: 'x', verified: false, outcome: 'ok', ms: 3, target: null, count: 4 },
+  ];
+  const memoryPending = [{ id: 'm1', scope: 'project', projectId: 'p1', project: 'idx', text: 'Use pnpm, never npm', why: 'owner said so', state: 'pending', caller: 'c1', cli: 'claude', createdAt: now - 60_000, decidedAt: null, expiresAt: null }];
+
+  it('a call reads as the tool\'s title, the calling chat and agent, how many times; a refusal shows its plain word; an unknown caller says so', async () => {
+    renderWithIdx(<CliBridge />, { client: createFakeHost({ 'mcp.state': () => bridge({ audit, memoryPending: [] }) as never }) });
+    const start = await screen.findByText('Start a worker');
+    const row1 = start.closest('[data-agent-call]') as HTMLElement;
+    expect(within(row1).getByText(ORCH_MCP.outcome.not_allowed!)).toBeInTheDocument();
+    expect(row1.textContent).toContain('Lead chat · Claude');
+    const row2 = (await screen.findByText('Every chat and worker now')).closest('[data-agent-call]') as HTMLElement;
+    expect(row2.textContent).toContain(`${ORCH_MCP.auditUnverified} · ${ORCH_MCP.auditTimes(4)}`);
+    expect(document.body.textContent).not.toContain('idx_worker_start');
+  });
+
+  it('a suggestion shows where it is for and why; Keep and Dismiss go to the host', async () => {
+    const calls: unknown[] = [];
+    const { user } = renderWithIdx(<CliBridge />, { client: createFakeHost({ 'mcp.state': () => bridge({ audit: [], memoryPending }) as never, 'mcp.memory.decide': (p: unknown) => { calls.push(p); return bridge({ audit: [], memoryPending: [] }) as never; } }) });
+    const row = (await screen.findByText('Use pnpm, never npm')).closest('[data-memory-suggestion]') as HTMLElement;
+    expect(row.textContent).toContain('idx · owner said so · from Claude');
+    await user.click(within(row).getByRole('button', { name: ORCH_MCP.memoryKeep }));
+    expect(calls).toEqual([{ id: 'm1', decision: 'keep' }]);
   });
 });
