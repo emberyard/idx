@@ -23,7 +23,9 @@ import { UsageScreen } from './screens/Usage';
 import { ChangesScreen } from './screens/Changes';
 import { Gallery } from './screens/Gallery';
 import { putPr, usePrs } from './ship';
-import { useApp, type AppState } from './store';
+import { setChat, useApp, type AppState } from './store';
+import { pickers } from './chat/attach';
+import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
 import { setCutReporting } from './truncation';
@@ -273,6 +275,9 @@ const DIFF = [
   { path: 'src/components/hero/crop.test.ts', kind: 'text', add: 4, del: 1, patch: '@@ -1,3 +1,6 @@\n-it(\'crops\', () => {});\n+it(\'keeps a face in frame\', () => {\n+  expect(crop(face)).toContain(face);\n+});\n' },
 ];
 let pendingFor: Record<string, Permission[]> = {};
+let attachSeq = 0;
+// The fixture build attaches a bundled picture instead of opening the system picker.
+pickers.current = { library: async () => [{ uri: SHOT_PICTURE_URI, width: SHOT_PICTURE.width, height: SHOT_PICTURE.height }], camera: async () => ({ uri: SHOT_PICTURE_URI, width: SHOT_PICTURE.width, height: SHOT_PICTURE.height }) };
 let waitingSeed: Record<string, Permission> = {};
 const conn = {
   call: async (method: string, params: { id?: string } = {}) => {
@@ -292,7 +297,18 @@ const conn = {
     // IDX-1113: the start of a chat with no project and a mode change answer like the Mac, so the pictures and the Maestro flows run the real screens end to end.
     if (method === 'session.quickStart') return { project: proj('q', 'chat-scratch', { quick: true } as never), session: ses('qs1', 'q', 'claude', 'New chat', 'idle', 0) };
     if (method === 'session.create') return ses('qs1', (params as { projectId?: string }).projectId ?? 'p', 'claude', 'New chat', 'idle', 0);
-    if (method === 'session.send') return { messageId: 'm1' };
+    if (method === 'phone.attachment.put') { const { part, parts } = params as unknown as { part: number; parts: number }; return part === parts - 1 ? { id: `att-${++attachSeq}`, type: 'image/jpeg', bytes: 1000 } : { received: part + 1 }; }
+    if (method === 'session.image') return { mime: 'image/jpeg', data: SHOT_PICTURE.base64 };
+    if (method === 'session.send') {
+      // A message with pictures shows up in the thread, as the Mac's reply would bring it.
+      const { id, input } = params as unknown as { id: string; input: { text: string; attachments?: string[] } };
+      if (input.attachments && input.attachments.length > 0) {
+        const msg = { id: `sent-${++attachSeq}`, sessionId: id, role: 'user', ts: Date.now(), parts: [...(input.text ? [{ type: 'text', text: input.text }] : []), ...input.attachments.map((a) => ({ type: 'image', path: `/Users/me/Library/IDX/images/phone/${a}.jpg` }))] } as Message;
+        const cur = useApp.getState().chats[id];
+        setChat(id, [...(cur?.messages ?? []), msg], cur?.pending ?? []);
+      }
+      return { messageId: 'm1' };
+    }
     if (method === 'session.setMode') { const { id, mode } = params as { id: string; mode: string }; return { ...useApp.getState().sessions[id]!, permissionMode: mode }; }
     if (method === 'project.cards') return { cards: [{ projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 }] };
     if (method === 'labs.get') return { features: [] };

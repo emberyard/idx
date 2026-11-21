@@ -56,3 +56,4 @@ export const KIT_IMPL: KitImpl = {
   Loader: { variants: LOADER_VARIANTS, sizes: LOADER_SIZES },
   Skeleton: { variants: SKELETON_VARIANTS, sizes: {} },
 };
+export { PictureViewer } from './Viewer';

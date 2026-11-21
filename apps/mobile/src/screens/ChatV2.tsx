@@ -20,13 +20,16 @@ import { ToolCard } from '../chat/ToolCard';
 import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, sendStraightAway, useVoiceNote } from '../chat/voice';
 import { joinVoiceText } from '@idx/protocol/config-voice';
-import { voiceStatusWords } from '@idx/phone-core';
+import { voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
 import { loadChat, loadSafety } from '../net';
 import { sendHaptic } from '../haptic';
 import { back, go, upsertSession, useApp } from '../store';
 import { HIT, MOTION, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { ConnectionLine, Screen, s, statusWord, useKeyboardUp } from '../ui';
 import { BrandMark, isBrandIcon } from '../BrandMark';
+import { AttachSheet, AttachStrip } from '../chat/AttachParts';
+import { PictureCtx, ThreadPicture } from '../chat/ThreadPicture';
+import { agentReadsImages, ATTACH, pickers, useAttachments } from '../chat/attach';
 import { BarIcon, Bubble, Icon, Button, ContextMenu, JumpButton, NavBar, Press, StepRow, T, TextButton, WorkLine, EnterFade } from '../kit';
 import { Prose, copyText } from './ChatParts';
 import { phoneOutbox } from '../outbox';
@@ -84,6 +87,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const attach = useAttachments({ call: (m, p) => conn.call(m, { ...p, deviceId: 'self' }), sessionId: id });
+  const [attachOpen, setAttachOpen] = useState(false);
+  const pictureCtx = useMemo(() => ({ sessionId: id, call: (p: SessionImageParams) => conn.call('session.image', p) }), [conn, id]);
   const [settings, setSettings] = useState<DetailsPage | null>(() => (useShotMenu.getState().modeSheet ? 'mode' : useShotMenu.getState().page));
   const [scrolled, setScrolled] = useState(false);
   const shotFocus = useShotFocus((x) => x.focus);
@@ -187,11 +193,11 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     } else setShowJump(true);
   }, [showDecision]);
 
-  const submit = async (t: string) => {
+  const submit = async (t: string, ids: readonly string[] = []) => {
     setSending(true);
     setError(null);
     try {
-      await conn.call('session.send', { id, input: { text: t } });
+      await conn.call('session.send', { id, input: { text: t, ...(ids.length > 0 ? { attachments: [...ids] } : {}) } });
       phoneOutbox.clearFailed(id);
       return true;
     } catch (e) {
@@ -205,14 +211,23 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   };
   const send = async () => {
     const t = text.trim();
-    if (!t || sending) return;
+    const ids = attach.ids;
+    if ((!t && ids.length === 0) || sending || attach.busy) return;
     sendHaptic();
     if (!online) {
+      // A picture cannot wait in the outbox: it is on the Mac only once it has been put there.
+      if (ids.length > 0) { attach.setNotice(CN.picturesOffline); return; }
       remember(t);
       setText('');
       return;
     }
-    if (await submit(t)) setText('');
+    if (await submit(t, ids)) { setText(''); attach.clear(); }
+  };
+  const pickLibrary = async () => {
+    try { const got = await pickers.current.library(ATTACH.max - attach.items.length); if (got.length > 0) void attach.add(got); } catch (e) { attach.setNotice(e instanceof Error ? e.message : String(e)); }
+  };
+  const pickCamera = async () => {
+    try { const got = await pickers.current.camera(); if (got) void attach.add([got]); } catch (e) { attach.setNotice(e instanceof Error ? e.message : String(e)); }
   };
   useEffect(() => {
     if (!online || queued.length === 0 || flushing.current) return;
@@ -261,7 +276,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const mode = PERMISSION_MODES.find((m) => m.id === (session?.permissionMode ?? PHONE_REMOTE.defaultMode)) ?? PERMISSION_MODES.find((m) => m.id === PHONE_REMOTE.defaultMode);
   // A mode this app does not know (a newer Mac) still gets a word on the chip, never an empty capsule.
   const modeLabel = mode?.label ?? CN.modeFallback;
-  const sendEnabled = !!text.trim() && !sending;
+  const sendEnabled = (!!text.trim() || attach.ids.length > 0) && !sending && !attach.busy;
   // The thread: queued messages are drawn in the footer, the live step too, so neither is a list row.
   const listItems = useMemo(() => items.filter((item) => item.kind !== 'working' && !(item.kind === 'user' && item.queued)), [items]);
   // Only the newest answer carries the changes line of the last turn (the card below says it once); older turns keep their plain note.
@@ -292,6 +307,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           </Press>} />
         <ConnectionLine />
       </View>
+      <PictureCtx.Provider value={pictureCtx}>
       <AgentWho.Provider value={{ kind: session?.kind, who, model: session?.model ? label.full : undefined }}>
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
@@ -325,7 +341,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
           <Composer compact autoFocus={shotFocus} value={text} onChangeText={setText} placeholder={A.messagePlaceholder}
             onSend={() => void send()} sendEnabled={sendEnabled} sendLabel={offline ? CN.offline : A.send}
-            working={!!working} onStop={stop} optionsLabel={CN.options} onOptions={() => setSettings('root')}
+            working={!!working} onStop={stop} optionsLabel={CN.options} onOptions={() => setAttachOpen(true)} attachments={<AttachStrip items={attach.items} notice={attach.notice} onRemove={attach.remove} />}
             chips={[
               // The agent is its mark (monochrome) and the model is the words, so the chip reads at a glance; VoiceOver hears both.
               { label: label.chip, ...(session?.kind ? { mark: session.kind } : { label: who ? `${who} \u00b7 ${label.chip}` : label.chip }), a11y: `${C.model}: ${who ? `${who} \u00b7 ` : ''}${label.full}`, testID: 'chip-model', onPress: () => setSettings('model') },
@@ -338,6 +354,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         </View>
       </KeyboardAvoidingView>
       </AgentWho.Provider>
+      </PictureCtx.Provider>
+      <AttachSheet visible={attachOpen} onClose={() => setAttachOpen(false)} reads={agentReadsImages(session?.kind)} atMax={attach.items.length >= ATTACH.max} onLibrary={() => void pickLibrary()} onCamera={() => void pickCamera()} onOptions={() => setSettings('root')} />
       <SettingsSheet visible={settings !== null} page={settings ?? 'root'} onClose={() => { setSettings(null); setSheetError(null); }} session={session} safety={safety} changes={changesLine}
         modelName={label.full} models={Object.entries(names).map(([modelId, modelLabelText]) => ({ id: modelId, label: modelLabelText }))}
         onModel={(model) => { void conn.call('session.setModel', { id, model }).then((next) => upsertSession(next)).catch(() => setSheetError(C.settingsFailed)); }}
@@ -383,6 +401,7 @@ function ThreadRowBody({ item }: { item: ThreadItem }) {
     return (
       <View style={st.userWrap}>
         {item.agentNote ? <AgentNote label={item.agentNote.label} note={item.agentNote.note} /> : null}
+        {item.pictures ? item.pictures.map((pic) => <ThreadPicture key={pic.index} messageId={item.key} index={pic.index} name={pic.name} align="flex-end" />) : null}
         {item.text ? (
           <Bubble testID="msg-user">
             {item.comments ? <ReviewBubble comments={item.comments} text={item.text} /> : <Prose text={item.text} color={c['foreground-strong']} />}
@@ -434,6 +453,7 @@ function TurnBody({ pieces, onMenu }: { pieces: readonly RowPiece[]; /** Long-pr
         if (p.kind === 'prose') return <Prose key={p.key} text={p.text} {...(onMenu ? { onMenu } : {})} />;
         if (p.kind === 'card') return p.card.state === 'done' ? (i === firstWork ? line : null) : <ToolCard key={p.key} card={p.card} />;
         if (p.kind === 'fold') return i === firstWork ? line : null;
+        if (p.kind === 'picture') return <ThreadPicture key={p.key} messageId={p.messageId} index={p.index} name={p.name} />;
         if (p.text.startsWith(WORKED_WORD) || p.text.startsWith(CHANGED_WORD)) return null;
         return <T key={p.key} style={[TYPE.secondary, { color: p.tone === 'error' ? c['danger-text'] : c['ink-2'] }]}>{p.text}</T>;
       })}

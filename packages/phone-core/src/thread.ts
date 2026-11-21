@@ -23,7 +23,9 @@ export type RowPiece =
   | { kind: 'prose'; key: string; text: string }
   | { kind: 'fold'; key: string; cards: ToolCardData[]; label: string }
   | { kind: 'card'; key: string; card: ToolCardData }
-  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error'; stopped?: true };
+  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error'; stopped?: true }
+  /** IDX-1113: a picture in the chat, asked of the Mac by message and position (`session.image`). `name` is the fallback line for a Mac that cannot serve it. */
+  | { kind: 'picture'; key: string; messageId: string; index: number; name: string };
 
 /** "Ran 2 commands, edited 1 file · Done". Consecutive same verbs add up. While the turn still runs it says no "Done": only the steps. */
 export function foldLabel(cards: readonly { name: string }[], turnRunning = false): string {
@@ -44,6 +46,7 @@ export function foldLabel(cards: readonly { name: string }[], turnRunning = fals
 /** One assistant message as rows: a run of finished tools becomes one line; a running or failed step stays on its own. */
 export function piecesOf(messageId: string, parts: Message['parts'], cards: ReadonlyMap<string, ToolCardData>, turnRunning = false): RowPiece[] {
   const out: RowPiece[] = [];
+  let images = 0;
   let pending: ToolCardData[] = [];
   let n = 0;
   const flush = () => {
@@ -68,7 +71,7 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
       const stopped = p.kind === 'stopped';
       out.push({ kind: 'note', key: `${messageId}:n:${n++}`, text: stopped ? `${p.title} · ${INTERRUPT.copy.stoppedDetail}` : p.title, tone: p.tone === 'error' ? 'error' : p.tone === 'warning' && !stopped ? 'warning' : 'muted', ...(stopped ? { stopped: true as const } : {}) });
     }
-    else if (p.type === 'image') out.push({ kind: 'note', key: `${messageId}:i:${n++}`, text: PHONE_NATIVE.chat.pictureOnMac(baseName(p.path)), tone: 'muted' });
+    else if (p.type === 'image') out.push({ kind: 'picture', key: `${messageId}:i:${n++}`, messageId, index: images++, name: baseName(p.path) });
   }
   flush();
   return out;
@@ -77,7 +80,7 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
 const baseName = (path: string): string => path.split(/[\\/]/).pop() || path;
 
 export type ThreadItem =
-  | { key: string; kind: 'user'; text: string; /** IDX-1166: line comments this message carries, and the note put in front of it after a revert. */ comments?: { label: string; items: readonly PhoneReviewComment[] }; agentNote?: { label: string; note: string }; files?: readonly { name: string; mark?: string }[]; note?: string; noteTone?: 'info' | 'warning' | 'error'; held?: true; /** Still waiting to send. Painted after the live step. */ queued?: true }
+  | { key: string; kind: 'user'; text: string; /** IDX-1166: line comments this message carries, and the note put in front of it after a revert. */ comments?: { label: string; items: readonly PhoneReviewComment[] }; agentNote?: { label: string; note: string }; files?: readonly { name: string; mark?: string }[]; /** IDX-1113: the pictures the message carries, shown from the Mac's preview. */ pictures?: readonly { index: number; name: string }[]; note?: string; noteTone?: 'info' | 'warning' | 'error'; held?: true; /** Still waiting to send. Painted after the live step. */ queued?: true }
   | { key: string; kind: 'agent'; pieces: RowPiece[] }
   | { key: string; kind: 'stream'; text: string }
   | { key: string; kind: 'working' };
@@ -125,14 +128,15 @@ export function threadItems(messages: readonly Message[], cards: ReadonlyMap<str
       const held = warning !== undefined && m.parts.some((p) => p.type === 'image');
       const text = m.parts.flatMap((p) => {
         if (p.type === 'text') return [p.text];
-        if (p.type === 'image' && !held) return [PHONE_NATIVE.chat.pictureOnMac(baseName(p.path))];
         return [];
       }).join('\n').trim();
+      let at = 0;
+      const pictures = held ? [] : m.parts.flatMap((p) => (p.type === 'image' ? [{ index: at++, name: baseName(p.path) }] : []));
       const files = held ? m.parts.flatMap((p) => (p.type === 'image' ? [{ name: baseName(p.path), mark: ACP_TURN.pictureMark }] : [])) : [];
       const comments = reviewCommentsOf(m);
       const agentNote = agentNoteOf(m);
-      if (text || files.length > 0 || note?.type === 'notice' || agentNote) {
-        const item: ThreadItem = { key: m.id, kind: 'user', text, ...(comments ? { comments } : {}), ...(agentNote ? { agentNote } : {}), ...(files.length > 0 ? { files } : {}), ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}), ...(held ? { held: true as const } : {}), ...(m.queued ? { queued: true as const } : {}) };
+      if (text || files.length > 0 || pictures.length > 0 || note?.type === 'notice' || agentNote) {
+        const item: ThreadItem = { key: m.id, kind: 'user', text, ...(comments ? { comments } : {}), ...(agentNote ? { agentNote } : {}), ...(files.length > 0 ? { files } : {}), ...(pictures.length > 0 ? { pictures } : {}), ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}), ...(held ? { held: true as const } : {}), ...(m.queued ? { queued: true as const } : {}) };
         userRow.set(m, item);
         items.push(item);
       }
