@@ -12426,6 +12426,20 @@ export const WORK_ROW = {
   /** A live run shows this many newest steps; the rest sit behind one row. */
   liveTail: 6,
   earlierSteps: (n: number): string => `Show ${n} earlier ${n === 1 ? 'step' : 'steps'}`,
+  /** The closed work line says what the turn did, in verbs ("Read 3 files · ran 2 commands · edited 2 files"). */
+  verbs: {
+    read: (n: number): string => `read ${n} ${n === 1 ? 'file' : 'files'}`,
+    ran: (n: number): string => `ran ${n} ${n === 1 ? 'command' : 'commands'}`,
+    edited: (n: number): string => `edited ${n} ${n === 1 ? 'file' : 'files'}`,
+    changed: (n: number): string => `changed ${n} ${n === 1 ? 'file' : 'files'}`,
+    searched: (n: number): string => `searched ${n} ${n === 1 ? 'time' : 'times'}`,
+    web: (n: number): string => `looked up ${n} ${n === 1 ? 'page' : 'pages'}`,
+    agents: (n: number): string => `started ${n} ${n === 1 ? 'agent' : 'agents'}`,
+    other: (n: number): string => `${n} other ${n === 1 ? 'step' : 'steps'}`,
+    steps: (n: number): string => `${n} ${n === 1 ? 'step' : 'steps'}`,
+  },
+  /** Lines added and removed by the turn's edits, as a tooltip on the +N −M. */
+  linesTitle: (add: number, del: number): string => `${add} ${add === 1 ? 'line' : 'lines'} added, ${del} removed by this turn's edits`,
 } as const;
 
 export const DETAILS = {
