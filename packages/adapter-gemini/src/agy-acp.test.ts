@@ -2,7 +2,7 @@ import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import type { AcpProcess, AcpSpawn } from '@idx/acp'
 import type { DriverMessage } from '@idx/protocol/driver'
-import { createAgyAcpDriver } from './agy-acp.js'
+import { AGY_HARNESS, createAgyAcpDriver } from './agy-acp.js'
 
 /** Speaks the shape captured from `agy acp` 1.4.12 (ACP server 1.5.12) on 20 Nov 2026. */
 function fakeAgy(): { spawn: AcpSpawn; sent: Array<{ method?: string; params?: Record<string, unknown> }> } {
@@ -61,4 +61,11 @@ describe('Antigravity ACP chat', () => {
     expect(again.sent.find((s) => s.method === 'session/load')?.params).toMatchObject({ sessionId: 'sess-agy' })
     await r.stop()
   }, 12_000)
+})
+
+describe('IDX-1269: Antigravity limit stops', () => {
+  it('a quota or 429 failure gets the quota cause (the limit card), in agy\'s own words', () => {
+    expect(AGY_HARNESS.classifyError?.('429 RESOURCE_EXHAUSTED: You have exhausted your capacity on this model', 'agy')).toEqual({ text: '429 RESOURCE_EXHAUSTED: You have exhausted your capacity on this model', cause: 'quota' })
+    expect(AGY_HARNESS.classifyError?.('boom', 'agy')?.cause).toBeUndefined()
+  })
 })

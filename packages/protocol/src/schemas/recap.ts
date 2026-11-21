@@ -67,7 +67,7 @@ export type MergedChat = z.infer<typeof MergedChat>;
  * IDX-674 P0: a chat's latest finished answer as the phone shows it: a spoken-length summary of the reply (rules only, see
  * `spoken.ts`), the files its turn changed, and the turn summary message whose `session.diff` holds the changes. Read from stored rows.
  */
-const DETAIL_ITEM = z.string().min(1).max(PHONE_REMOTE.results.detail.itemChars + 1);
+const DETAIL_ITEM = z.string().min(1).max(PHONE_REMOTE.results.detail.itemChars);
 const DETAIL_LIST = z.array(DETAIL_ITEM).max(PHONE_REMOTE.results.detail.maxItems);
 export const ChatResultDetail = z.object({
   happened: DETAIL_LIST,

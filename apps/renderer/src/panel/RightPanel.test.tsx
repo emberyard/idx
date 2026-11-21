@@ -1,21 +1,40 @@
 import { act, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { PANES } from '#config';
+import { usePaneStore } from '../panes/paneStore';
+import { parseLayout } from '../panes/paneLayout';
 import { makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock } from '../test/preloadMock';
 import { usePanelPopOut } from './panelPopOut';
 import { renderWithIdx } from '../test/render';
-import { RightPanel } from './RightPanel';
+import { dropZone, PanesFollowChat, RightPanel } from './RightPanel';
 import { AppShell } from '../shell/AppShell';
 
-it('switches tabs and closes', async () => {
+beforeEach(() => { usePaneStore.setState({ byChat: {} }); });
+const inProject = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } };
+
+// ticket 1265: panes, not one tab row. Asking for a pane adds it to the workspace; its header X takes it out; the last one closes the panel.
+it('opens panes side by side, switches tabs in a stack, closes panes', async () => {
   const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>diff view</p>, terminal: <p>terminal view</p>, details: <p>details view</p> };
-  const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { rightPanel: { open: true, tab: 'files' } } });
+  const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
   expect(screen.getByRole('tabpanel')).toHaveTextContent('files view');
+  act(() => store.setState({ rightPanel: { open: true, tab: 'diff' } }));
+  expect(screen.getAllByRole('tabpanel').map((p) => p.textContent)).toEqual(['files view', 'diff view']);
+  await user.click(screen.getByRole('button', { name: 'Close Files' }));
+  expect(screen.getAllByRole('tabpanel').map((p) => p.textContent)).toEqual(['diff view']);
+  expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'diff' });
+  await user.click(screen.getByRole('button', { name: 'Close Changes' }));
+  expect(store.getState().rightPanel.open).toBe(false);
+});
+
+it('a stack of tabs: a tab click brings its pane to the front', async () => {
+  usePaneStore.setState({ byChat: { 'project:p1': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['files', 'diff'], active: 'files' }] }] } } });
+  const views = { files: <p>files view</p>, diff: <p>diff view</p> };
+  const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
   await user.click(screen.getByRole('tab', { name: 'Changes' }));
   expect(store.getState().rightPanel.tab).toBe('diff');
   expect(screen.getByRole('tabpanel')).toHaveTextContent('diff view');
-  await user.click(screen.getByRole('button', { name: 'Close panel' }));
-  expect(store.getState().rightPanel.open).toBe(false);
+  expect(screen.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true');
 });
 
 it('the header button maximizes and restores the panel (audit Later)', async () => {
@@ -67,13 +86,13 @@ it('the panel menu closes and maximizes the panel too', async () => {
 // IDX-1183 UX-39: the Changes tab of a chat with no changes used to fold the whole panel into a 28 px icon rail. It opens like every tab now.
 it('UX-39: clicking Changes in a chat with no changes keeps the panel open on that tab (no rail)', async () => {
   const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>No changes in this chat yet</p>, terminal: <p>terminal view</p>, details: <p>details view</p> };
-  const { user, store } = renderWithIdx(
+  const { store } = renderWithIdx(
     <AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} />,
     { state: { boot: { status: 'ready' as const, error: null }, activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, rightPanel: { open: true, tab: 'files' } } },
   );
-  await user.click(screen.getByRole('tab', { name: 'Changes' }));
+  act(() => store.setState({ rightPanel: { open: true, tab: 'diff' } }));
   expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'diff' });
-  expect(screen.getByRole('tabpanel')).toHaveTextContent('No changes in this chat yet');
+  expect(screen.getAllByRole('tabpanel').some((p) => /No changes in this chat yet/.test(p.textContent ?? ''))).toBe(true);
   expect(screen.queryByTestId('panel-rail')).toBeNull();
   expect(screen.getByRole('complementary', { name: 'Panel' })).toBeInTheDocument();
 });
@@ -96,23 +115,57 @@ it('IDX-1183 r3: under 1200px the Chat tab says Writing while a reply is running
   expect(back).toHaveAttribute('data-live', 'true');
 });
 
-it('ticket 1247: the tabs are words in a fixed order (Changes, Files, Browser, Reports, Terminal); Reports is its own tab', async () => {
-  const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>diff view</p>, terminal: <p>terminal view</p>, details: <p>details view</p>, reports: <p>reports view</p> };
-  const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { rightPanel: { open: true, tab: 'files' } } });
+it('ticket 1247: pane tabs are words, never bare icons', () => {
+  usePaneStore.setState({ byChat: { 'project:p1': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['diff', 'files', 'browser', 'reports', 'terminal'], active: 'files' }] }] } } });
+  const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>diff view</p>, terminal: <p>terminal view</p>, reports: <p>reports view</p> };
+  renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
   const tabs = screen.getAllByRole('tab');
   expect(tabs.map((t) => t.textContent)).toEqual(['Changes', 'Files', 'Browser', 'Reports', 'Terminal']);
   for (const t of tabs) expect(t.querySelector('svg')).toBeNull();
-  await user.click(screen.getByRole('tab', { name: 'Reports' }));
-  expect(store.getState().rightPanel.tab).toBe('reports');
-  expect(screen.getByRole('tabpanel')).toHaveTextContent('reports view');
 });
 
-it('ticket 1247 r2: an open from the chat brings Opened to the front with a brief highlight; otherwise it waits under More', async () => {
-  const views = { files: <p>files view</p>, browser: <p>b</p>, diff: <p>d</p>, terminal: <p>t</p>, details: <p>opened view</p>, reports: <p>r</p> };
-  const { store } = renderWithIdx(<RightPanel views={views} />, { state: { rightPanel: { open: true, tab: 'files' } } });
+it('ticket 1247 r2 / ticket 1265: Opened is a pane only once something is opened from the chat', () => {
+  const views = { files: <p>files view</p>, details: <p>opened view</p> };
+  const { store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
   expect(screen.queryByRole('tab', { name: 'Opened' })).toBeNull();
   act(() => store.setState({ rightPanel: { open: true, tab: 'details' } }));
-  const tab = screen.getByRole('tab', { name: 'Opened' });
-  expect(tab).toHaveAttribute('aria-selected', 'true');
-  expect(tab.closest('[data-just-opened]')).not.toBeNull();
+  expect(screen.getByRole('tab', { name: 'Opened' })).toHaveAttribute('aria-selected', 'true');
+});
+
+it('ticket 1265: the layout is remembered per chat (a draft: its project) and survives a reload (localStorage)', () => {
+  const views = { files: <p>files view</p>, diff: <p>diff view</p> };
+  const { store, unmount } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
+  act(() => store.setState({ rightPanel: { open: true, tab: 'diff' } }));
+  unmount();
+  const saved = JSON.parse(localStorage.getItem(PANES.storageKey) ?? '{}') as Record<string, unknown>;
+  expect(parseLayout(saved['project:p1']).columns.flatMap((c) => c.stacks.flatMap((s) => s.tabs))).toEqual(['files', 'diff']);
+});
+
+it('ticket 1265: dropZone picks the edge within the edge share, else the middle', () => {
+  const r = { left: 0, top: 0, width: 100, height: 100 };
+  expect(dropZone(r, 5, 50)).toBe('left');
+  expect(dropZone(r, 95, 50)).toBe('right');
+  expect(dropZone(r, 50, 5)).toBe('top');
+  expect(dropZone(r, 50, 95)).toBe('bottom');
+  expect(dropZone(r, 50, 50)).toBe('center');
+});
+
+it('owner 21 Nov: panes belong to a chat; switching chats shows that chat\'s own panes, or none', () => {
+  const twoChats = {
+    ...inProject, activeSessionByProject: { p1: 'a' },
+    sessions: { a: makeSession({ id: 'a', projectId: 'p1' }), b: makeSession({ id: 'b', projectId: 'p1' }) },
+    rightPanel: { open: true, tab: 'browser' as const },
+  };
+  const views = { browser: <p>browser view</p>, info: <p>details view</p> };
+  const { store } = renderWithIdx(<><PanesFollowChat /><RightPanel views={views} /></>, { state: twoChats });
+  expect(usePaneStore.getState().get('chat:a').columns).toHaveLength(1);
+  // Chat b has no panes: the panel closes, and chat a keeps its browser for later.
+  act(() => store.setState({ activeSessionByProject: { p1: 'b' } }));
+  expect(store.getState().rightPanel.open).toBe(false);
+  act(() => store.setState({ rightPanel: { open: true, tab: 'info' } }));
+  expect(usePaneStore.getState().get('chat:b').columns.flatMap((c) => c.stacks.flatMap((s) => s.tabs))).toEqual(['info']);
+  // Back to a: its own browser comes back, not b's Details.
+  act(() => store.setState({ activeSessionByProject: { p1: 'a' } }));
+  expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'browser' });
+  expect(usePaneStore.getState().get('chat:a').columns.flatMap((c) => c.stacks.flatMap((s) => s.tabs))).toEqual(['browser']);
 });

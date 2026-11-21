@@ -30,7 +30,7 @@ export const EMAIL_COLORS = {
     routine: '#66635c', routineBar: '#d8d4cc', routineSurface: '#f8f5f1',
   },
   dark: {
-    page: '#11100f', card: '#242321', ink: '#e9e8e5', strong: '#f8f7f4', muted: '#b9b7b4', subtle: '#afaeaa',
+    page: '#171716', card: '#292928', ink: '#efeeed', strong: '#fafaf9', muted: '#bebdbc', subtle: '#bbbab9',
     border: '#f1eee7', rule: '#363532', well: '#1f1e1c', wellBorder: '#3a3936', wellInk: '#eae7e2',
     button: '#e8e4dd', buttonInk: '#181612', link: '#95c4e7',
     urgent: '#fda1a0', urgentBar: '#cc323e', urgentSurface: '#412a29',

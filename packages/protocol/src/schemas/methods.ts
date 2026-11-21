@@ -1059,6 +1059,8 @@ export const methods = {
   'frecency.forget': { params: Empty, result: z.object({ removed: z.number().int() }) },
   /** IDX-699: the work that keeps the Mac awake right now (main asks once after it connects; the event keeps it current). */
   'power.keepAwake': { params: Empty, result: KeepAwakeWorkSchema },
+  /** IDX-1265: the chats kept awake on purpose (in memory: quitting lets go). With `sessionId` and `on`, turns one on or off first. */
+  'power.chatAwake': { params: z.object({ sessionId: Id.optional(), on: z.boolean().optional() }), result: z.object({ ids: z.array(Id) }) },
   /** IDX-412: the safety prefs (Trust levels, Always use Bypass, Bypass confirmations) held by the host. */
   /** IDX-708: Settings ▸ Labs: every registered switch with its position (host-owned, stored in the settings table). */
   'labs.get': { params: Empty, result: LabsSnapshot },

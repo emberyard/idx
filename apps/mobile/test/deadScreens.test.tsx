@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it } from '@jest/globals';
 import { cleanup, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { TabBar } from '../src/tabs';
-import { useApp } from '../src/store';
+import { moreGroups } from '../src/shell';
 
 // IDX-1164 (wave 3, lane K5): the three unreachable native screens are gone (ComingSoon had no importer; Activity and Search rendered only for tabs
 // nothing sets), and what stays reachable with the labs off (Inbox v1, Chat v1) still renders.
@@ -27,12 +26,9 @@ describe('dead native screens', () => {
     }
   });
 
-  it('the tab bar offers Inbox and Projects only, so no press can reach the removed tabs', async () => {
-    useApp.setState({ conn: 'online', hosts: [], sessions: {}, attention: [], projects: [] });
-    await render(<SafeAreaProvider initialMetrics={frame}><TabBar /></SafeAreaProvider>);
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
-    expect(screen.getByTestId('tab-inbox')).toBeTruthy();
-    expect(screen.getByTestId('tab-projects')).toBeTruthy();
+  it('there is no tab bar: the file is gone and Projects, Usage and Settings sit in the More menu', () => {
+    expect(fs.existsSync(path.join(SRC, 'tabs.tsx'))).toBe(false);
+    expect(moreGroups().flatMap((g) => g.items.map((i) => i.id))).toEqual(['projects', 'usage', 'settings']);
   });
 
   it('the app no longer routes Inbox v1 or Chat v1', () => {
