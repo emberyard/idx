@@ -1,4 +1,5 @@
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import type { NoticePart } from '@idx/protocol/schemas';
 import { GitBranch } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -23,6 +24,7 @@ export function ChildResultRow({ part, sessionId }: { part: NoticePart & { child
   const [brought, setBrought] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const [offer, setOffer] = useState(false);
   // The card is a saved row: ask the host whether the work was brought in since (also after a restart or an agent did it).
   useEffect(() => {
     if (!r.branch) return;
@@ -30,11 +32,14 @@ export function ChildResultRow({ part, sessionId }: { part: NoticePart & { child
     void client.call('orchestration.collect', { childId: r.childId }).then((row) => { if (live && row.result?.broughtIn) setBrought(row.result.broughtIn.files.length); }, () => undefined);
     return () => { live = false; };
   }, [client, r.childId, r.branch]);
-  const bring = (): void => {
+  const bring = (asUncommitted = false): void => {
     setBusy(true); setProblem('');
-    void client.call('orchestration.bringIn', { childId: r.childId }).then(
-      (out) => { if (out.ok) setBrought(out.files.length); else setProblem(out.message); },
-      (e: unknown) => { setProblem(e instanceof Error ? e.message : C.cardBringFailed); },
+    void client.call('orchestration.bringIn', { childId: r.childId, ...(asUncommitted ? { asUncommitted: true } : {}) }).then(
+      (out) => {
+        if (out.ok) { setBrought(out.files.length); setOffer(false); }
+        else { setProblem(out.message); setOffer(out.offerUncommitted === true); }
+      },
+      (e: unknown) => { setProblem(e instanceof Error ? e.message : C.cardBringFailed); setOffer(false); },
     ).finally(() => { setBusy(false); });
   };
   const shown = (r.files ?? []).slice(0, C.cardFilesShown);
@@ -46,7 +51,7 @@ export function ChildResultRow({ part, sessionId }: { part: NoticePart & { child
         <GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
         <Truncate text={part.title} data-child-title className={cn('flex-1 text-sm font-normal', r.outcome === 'failed' ? 'text-error-foreground' : 'text-foreground')} />
         {agent ? <CliMark agent={agent} always size="sm" surface="panel" /> : null}
-        {r.branch && brought === null && r.filesChanged > 0 ? <Button size="sm" variant="quiet" data-child-bring disabled={busy} onClick={bring}>{busy ? C.cardBringing : C.cardBring}</Button> : null}
+        {r.branch && brought === null && r.filesChanged > 0 ? <Button size="sm" variant="quiet" data-child-bring disabled={busy} onClick={() => bring()}>{busy ? C.cardBringing : C.cardBring}</Button> : null}
         {part.linkSessionId ? <Button size="sm" variant="quiet" data-child-open onClick={() => { void actions.openChat(projectId, part.linkSessionId!); }}>{C.cardOpen}</Button> : null}
       </div>
       {/* ticket 940: the child's answer is an answer: tables, lists and code read as such (it showed as raw markdown with pipes and stars). */}
@@ -58,7 +63,8 @@ export function ChildResultRow({ part, sessionId }: { part: NoticePart & { child
           {brought !== null ? ` · ${brought > 0 ? C.cardBrought(brought) : C.cardBroughtNone}` : ''}
         </p>
       ) : null}
-      {problem ? <p role="alert" data-child-problem className="text-xs text-error-foreground">{problem}</p> : null}
+      {problem ? <p role="alert" data-child-problem className={cn('text-xs', offer ? 'text-warning-foreground' : 'text-error-foreground')}>{problem}</p> : null}
+      {offer ? <div><Button size="sm" variant="primary" data-child-apply disabled={busy} onClick={() => bring(true)}>{WORKTREE_TASK.bring.applyUnsaved}</Button></div> : null}
       <p className="text-xs text-muted-foreground">{C.cardFrom}</p>
     </div>
   );

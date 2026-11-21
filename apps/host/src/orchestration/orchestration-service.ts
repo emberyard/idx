@@ -24,7 +24,7 @@ export interface OrchestrationDeps {
   /** The newest rows of a chat, oldest first. */
   recent: (sessionId: string, limit: number) => Message[];
   /** A new chat in the main chat's project (same folder), not yet sent to. */
-  createChild: (p: { projectId: string; kind: SessionKind; profileId: string; model?: string | undefined; permissionMode: PermissionMode; title: string; meteredConsent: boolean }) => Promise<Session>;
+  createChild: (p: { projectId: string; kind: SessionKind; profileId: string; model?: string | undefined; permissionMode: PermissionMode; title: string; meteredConsent: boolean; fromSessionId: string }) => Promise<Session>;
   send: (sessionId: string, text: string) => Promise<unknown>;
   interrupt: (sessionId: string) => Promise<void>;
   /** Every account with the usage its CLI last reported. */
@@ -41,7 +41,7 @@ export interface OrchestrationDeps {
     /** The folder the lead chat works in. */
     leadFolder: (mainId: string) => string;
     seal: (sessionId: string, leadFolder: string) => Promise<WorkInfo | null>;
-    bringIn: (sessionId: string, leadFolder: string) => Promise<OrchBringIn>;
+    bringIn: (sessionId: string, leadFolder: string, opts?: { asUncommitted?: boolean }) => Promise<OrchBringIn>;
   } | undefined;
 }
 
@@ -184,6 +184,7 @@ export class OrchestrationService {
         projectId: main.projectId, kind: r.cli as SessionKind, profileId: r.profile_id, ...(r.model ? { model: r.model } : {}),
         // The main chat's mode is the child's ceiling: it never starts in a more permissive one.
         permissionMode: main.permissionMode ?? 'ask', title: clip(oneLine(r.task), ORCHESTRATION.titleChars), meteredConsent: this.isMetered(r.profile_id),
+        fromSessionId: r.main_id,
       });
       this.d.db.prepare('UPDATE orch_children SET session_id = ? WHERE child_id = ?').run(child.id, r.child_id);
       this.d.changed(r.main_id);
@@ -303,13 +304,13 @@ export class OrchestrationService {
    * Merge a finished worker's branch into the lead's folder (never a push), then remove the worker's copy. A conflict or unsaved work in the
    * way stops it with nothing changed. The outcome is kept on the result so the card and `idx_workers` say it was done.
    */
-  async bringIn(childId: string): Promise<OrchBringIn> {
+  async bringIn(childId: string, asUncommitted?: boolean): Promise<OrchBringIn> {
     const r = this.byId(childId);
     if (!r) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.gone);
     const result = r.result_json ? (JSON.parse(r.result_json) as OrchResult) : undefined;
     if (!result || !r.session_id || !this.d.work) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.noResult);
     if (!result.branch) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.noBranch);
-    const out = await this.d.work.bringIn(r.session_id, this.d.work.leadFolder(r.main_id));
+    const out = await this.d.work.bringIn(r.session_id, this.d.work.leadFolder(r.main_id), asUncommitted ? { asUncommitted: true } : undefined);
     if (out.ok) {
       const next: OrchResult = { ...result, broughtIn: { at: this.d.now(), files: out.files.slice(0, 500), copyRemoved: out.copyRemoved } };
       this.d.db.prepare('UPDATE orch_children SET result_json = ? WHERE child_id = ?').run(JSON.stringify(next), childId);

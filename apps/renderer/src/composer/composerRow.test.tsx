@@ -1,6 +1,8 @@
 import { COMPOSER } from '#config';
+import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { CompareDialogHost } from '../compare/CompareDialog';
 import { makeProject, makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
@@ -39,5 +41,24 @@ describe('the message box: one row of controls inside it (v5)', () => {
   it('the context ring is always in the row, empty and named when nothing is used yet', () => {
     renderWithIdx(<Composer />, { state: chat('idle') });
     expect(screen.getByTestId('context-ring')).toHaveAttribute('data-tone', 'unknown');
+  });
+
+  it('offers Try N ways from the plus menu, and a button once the draft has text', async () => {
+    const { user } = renderWithIdx(<><Composer /><CompareDialogHost /></>, { state: chat('idle') });
+    const form = screen.getByRole('form', { name: 'Composer' });
+    const row = within(form).getByRole('group', { name: 'Message options' });
+    expect(within(row).queryByRole('button', { name: TRY_N_WAYS.copy.box })).toBeNull();
+    await user.click(within(row).getByRole('button', { name: COMPOSER.plusMenu }));
+    await user.click(await screen.findByRole('menuitem', { name: TRY_N_WAYS.copy.box }));
+    expect(await screen.findByRole('dialog', { name: TRY_N_WAYS.copy.title })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(TRY_N_WAYS.copy.taskPlaceholder)).toHaveValue('');
+  });
+
+  it('a draft shows Try N ways in the row and the dialog opens on that text', async () => {
+    const { user } = renderWithIdx(<><Composer /><CompareDialogHost /></>, { state: chat('idle') });
+    const form = screen.getByRole('form', { name: 'Composer' });
+    await user.type(within(form).getByRole('textbox', { name: 'Message' }), 'Add a flag');
+    await user.click(within(form).getByRole('button', { name: TRY_N_WAYS.copy.box }));
+    expect(screen.getByPlaceholderText(TRY_N_WAYS.copy.taskPlaceholder)).toHaveValue('Add a flag');
   });
 });

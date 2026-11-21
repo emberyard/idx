@@ -18,6 +18,7 @@ import { projectChats, projectLabel, sessionLabel } from '../store/selectors';
 import { Button, Kbd, Row, Tooltip, Truncate, TruncatePath } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { shortPath } from '../browse/Browser';
+import { CopyInclude } from './CopyInclude';
 
 const P = PROJECTS_PAGE.page;
 
@@ -106,6 +107,7 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
 
         <aside aria-label={P.about} className="flex min-w-0 flex-col">
           <Fact icon={NotebookPen} label={PROJECTS_PAGE.detailRules} note={P.rulesNote} action={P.open} onAction={() => actions.openSettings('rules')} />
+          <CopyInclude projectId={projectId} />
           <Fact icon={Clock} label={PROJECTS_PAGE.detailScheduled} note={jobs.length > 0 ? P.scheduledCount(jobs.length) : P.scheduledNone} action={P.open} onAction={() => actions.openActivity()} />
           {jobs.slice(0, 3).map((j) => (
             <p key={j.job.key} className="truncate pb-2 pl-7 type-meta text-muted-foreground" title={j.job.prompt}>{j.job.prompt}</p>

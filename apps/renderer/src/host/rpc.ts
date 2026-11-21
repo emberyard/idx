@@ -4,7 +4,7 @@ import type { VoiceEngine } from '@idx/protocol/config-voice';
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
-import type { ScheduleListResult, AgentUpdatesState, AgentUpdateRow } from '@idx/protocol/schemas';
+import type { ScheduleListResult, ScheduleDraft, ScheduleItem, ScheduleRun, SchedulesSnapshot, AgentUpdatesState, AgentUpdateRow } from '@idx/protocol/schemas';
 export type { ScheduleListResult, AgentUpdatesState, AgentUpdateRow };
 import type { ActivityExportParams, ActivityQuery, ActivityResult, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
 export type { UsageCostBar };
@@ -16,7 +16,7 @@ import type { UsageTimeline } from '@idx/protocol/usage-timeline';
 export type { UsageTimeline };
 import type { SharedCliRow, SharedPreview, SharedScopeView, ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
-import type { BgAgentsResult, BgPeekResult, CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
+import type { BgAgentsResult, BgPeekResult, CompareCleanupResult, CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
 import type { ChatTicket, JiraIssue, JiraStatus, VoiceConfig, VoiceStatus, VoiceTestResult, VoiceTranscribeParams, VoiceTranscribeResult, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
@@ -198,7 +198,7 @@ export interface RpcMap {
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
-    params: { projectId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean; deferStart?: boolean; asPicked?: boolean; continueFrom?: string };
+    params: { projectId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean; deferStart?: boolean; asPicked?: boolean; ownCopy?: boolean; rememberCopy?: boolean; copyFromSessionId?: string; continueFrom?: string };
     result: Session;
   };
   'session.send': {
@@ -317,12 +317,19 @@ export interface RpcMap {
   'frecency.record': { params: { kind: 'project' | 'chat' | 'file' | 'url'; key: string; projectId?: string }; result: { ok: true } };
   'frecency.scores': { params: { kind: 'project' | 'chat' | 'file' | 'url'; limit?: number }; result: { scores: Array<{ key: string; score: number }>; total: number } };
   'frecency.forget': { params: Empty; result: { removed: number } };
-  'compare.list': { params: { projectId?: string }; result: CompareListResult };
+  'compare.list': { params: { projectId?: string; includeArchived?: boolean }; result: CompareListResult };
   'compare.start': { params: CompareStartParams; result: CompareRun };
   'compare.get': { params: { id: string }; result: CompareRun };
   'compare.runTests': { params: { id: string; n: number }; result: CompareRun };
   'compare.keep': { params: { id: string; n: number }; result: CompareRun };
   'compare.discard': { params: { id: string; n: number }; result: CompareRun };
+  'compare.steer': { params: { id: string; n: number; text: string }; result: CompareRun };
+  'compare.stop': { params: { id: string; n: number }; result: CompareRun };
+  'compare.note': { params: { id: string; text: string }; result: CompareRun };
+  'compare.pick': { params: { id: string; n: number }; result: CompareRun };
+  'compare.archive': { params: { id: string }; result: CompareRun };
+  'compare.keepRun': { params: { id: string }; result: CompareRun };
+  'compare.cleanup': { params: Empty; result: CompareCleanupResult };
   /** ticket 726 / 627: read-only Jira and the chat's PR (Labs `integrations.jira-pr`). The token is never returned. */
   'jira.status': { params: Empty; result: JiraStatus };
   'jira.save': { params: { site: string; email: string; token?: string }; result: JiraStatus };
@@ -373,6 +380,11 @@ export interface RpcMap {
   'usage.export': { params: Empty; result: { path: string; rows: number } };
   'usage.activity': { params: ActivityQuery; result: ActivityResult };
   'schedule.list': { params: Record<string, never>; result: ScheduleListResult };
+  'schedules.list': { params: Record<string, never>; result: SchedulesSnapshot };
+  'schedules.save': { params: ScheduleDraft; result: ScheduleItem };
+  'schedules.remove': { params: { id: string }; result: { ok: true } };
+  'schedules.setPaused': { params: { id: string; paused: boolean }; result: ScheduleItem };
+  'schedules.runNow': { params: { id: string }; result: { run: ScheduleRun } };
   'usage.activityExport': { params: ActivityExportParams; result: { path: string; rows: number } };
   /** ticket 732: the time ledger (same switch as the usage ledger): state, a range's summary, one chat's totals, reset and export. */
   'time.status': { params: Empty; result: TimeStatus };
@@ -494,7 +506,7 @@ export interface RpcMap {
   'orchestration.delegate': { params: OrchDelegateParams; result: OrchDelegateResult };
   'orchestration.stop': { params: { childId: string }; result: { ok: true } };
   'orchestration.collect': { params: { childId: string }; result: OrchRow };
-  'orchestration.bringIn': { params: { childId: string }; result: OrchBringIn };
+  'orchestration.bringIn': { params: { childId: string; asUncommitted?: boolean }; result: OrchBringIn };
   'orchestration.note': { params: { childId: string; text: string }; result: { ok: true } };
   'orchestration.stopAll': { params: { mainId: string }; result: { ok: true } };
   'orchestration.rerun': { params: { childId: string }; result: OrchDelegateResult };
@@ -589,8 +601,13 @@ export interface RpcMap {
   'worktree.remove': { params: { id: string }; result: { undoId: string; branch: string } };
   'worktree.undo': { params: { undoId: string }; result: { restored: boolean } };
   'worktree.conflicts': { params: { id: string }; result: { files: { path: string; markers: number }[]; prompt: string } };
-  'worktree.copies': { params: Empty; result: { copies: { sessionId: string; title: string; branch: string; idle: boolean; bytes: number; paths: string[] }[] } };
+  'worktree.copies': { params: Empty; result: { keepDays?: number; copies: { sessionId: string; title: string; branch: string; idle: boolean; bytes: number; paths: string[]; totalBytes?: number; usedAt?: number; sizePartial?: boolean }[] } };
   'worktree.reclaim': { params: { id: string; paths: string[] }; result: { freed: number } };
+  'worktree.includeGet': { params: { projectId: string }; result: { text: string; saved: boolean; patterns: string[] } };
+  'worktree.includeSet': { params: { projectId: string; text: string }; result: { text: string; patterns: string[] } };
+  'worktree.choiceGet': { params: { projectId: string }; result: { mode: 'copy' | 'folder' } };
+  'worktree.choiceSet': { params: { projectId: string; mode: 'copy' | 'folder' }; result: { mode: 'copy' | 'folder' } };
+  'worktree.keepSet': { params: { days: number }; result: { days: number } };
 }
 
 export type SessionEvent =

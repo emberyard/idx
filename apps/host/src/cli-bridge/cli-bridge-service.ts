@@ -65,7 +65,7 @@ export interface CliBridgeDeps {
     board(mainId: string): OrchBoard;
     collect(childId: string): OrchRow;
     stop(childId: string): Promise<void>;
-    bringIn(childId: string): Promise<OrchBringIn>;
+    bringIn(childId: string, asUncommitted?: boolean): Promise<OrchBringIn>;
     note?(childId: string, text: string): Promise<void>;
     mainOf(sessionId: string): { mainId: string; childId: string; task: string } | undefined;
     isChild(sessionId: string): boolean;
@@ -298,7 +298,7 @@ export class CliBridge {
       case 'idx_workers': return this.workers(caller);
       case 'idx_worker_stop': return this.workerStop(s('workerId')!, caller);
       case 'idx_worker_note': return this.workerNote(s('workerId')!, s('text')!, caller);
-      case 'idx_worker_bring_in': return this.workerBringIn(s('workerId')!, caller);
+      case 'idx_worker_bring_in': return this.workerBringIn(s('workerId')!, caller, a);
       case 'idx_worker_review': return this.review(a, caller);
       case 'idx_brief': return this.brief(a, sw.chatText, caller);
       default: throw new ControlError('not_found', CLI_BRIDGE.copy.unknownTool(def.name));
@@ -897,16 +897,16 @@ export class CliBridge {
     return { workerId, stopped: true, chatId: row.sessionId ?? null };
   }
 
-  private async workerBringIn(workerId: string, caller: string | undefined): Promise<Data> {
+  private async workerBringIn(workerId: string, caller: string | undefined, a: Record<string, unknown>): Promise<Data> {
     const o = this.lead(caller);
     let row: OrchRow;
     try { row = o.collect(workerId); } catch { throw new ControlError('not_found', CONTROL_COPY.notFound('worker', clip(workerId, L.echoIdChars))); }
     if (row.mainId !== caller) throw new ControlError('not_allowed', ORCH_MCP.notYourWorker);
     let r: OrchBringIn;
-    try { r = await o.bringIn(workerId); } catch (e) { throw new ControlError('conflict', (e as Error).message); }
-    if (!r.ok) return { workerId, merged: false, reason: r.reason, conflictFiles: r.reason === 'conflict' || r.reason === 'dirty' ? r.files : [], message: r.message };
+    try { r = await o.bringIn(workerId, a.asUncommitted === true); } catch (e) { throw new ControlError('conflict', (e as Error).message); }
+    if (!r.ok) return { workerId, merged: false, reason: r.reason, conflictFiles: r.reason === 'conflict' || r.reason === 'dirty' ? r.files : [], message: r.message, ...(r.offerUncommitted ? { offerUncommitted: true } : {}) };
     this.record({ key: 'idx_worker_bring_in', tool: 'idx_worker_bring_in', what: `Brought in a worker's changes (${r.files.length} ${r.files.length === 1 ? 'file' : 'files'})`, caller, group: 'orchestrate' });
-    return { workerId, merged: true, branch: r.branch, files: r.files.slice(0, L.reviewFilesMax), filesTotal: r.files.length, copyRemoved: r.copyRemoved, message: r.message };
+    return { workerId, merged: true, branch: r.branch, files: r.files.slice(0, L.reviewFilesMax), filesTotal: r.files.length, copyRemoved: r.copyRemoved, message: r.message, ...(r.uncommitted ? { uncommitted: true } : {}) };
   }
 
   private async callerProject(caller: string | undefined): Promise<string | null> {

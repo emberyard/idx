@@ -121,6 +121,7 @@ import { chatTimeline } from './health/chat-timeline.js';
 import type { RepeatNotice } from '@idx/protocol/log-dedupe';
 import { AnnotationService } from './annotations/annotation-service.js';
 import { OrchestrationService } from './orchestration/orchestration-service.js';
+import { ScheduleService } from './schedules/schedule-service.js';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { workersCap } from '@idx/protocol/config-lead';
 import { leadBrief, type BriefTurn } from '@idx/protocol/lead-brief';
@@ -655,7 +656,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
     copyWorkspace: (sessionId) => copies?.pathFor(sessionId) ?? null,
-    prepareCopy: (session, shareFrom) => copies?.prepare(session, shareFrom) ?? Promise.resolve(),
+    prepareCopy: (session, opts) => copies?.prepare(session, opts) ?? Promise.resolve(),
+    copyChoice: (projectId) => copies?.ownsCopy(projectId),
+    rememberCopyChoice: (projectId, own) => { copies?.choiceSet(projectId, own ? 'copy' : 'folder'); },
     afterLaunch: (session) => copies?.maybeSetup(session),
     lastUsed: new LastUsedStore(db),
     ...deps, spendGate: () => {
@@ -703,6 +706,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     cwd: (session) => sessions.cwdFor(session),
     note: (sessionId, command, output, failed, durationMs) => sessions.recordSetup(sessionId, command, output, failed, durationMs),
   });
+  copies.startSweep();
   // IDX-729: Orchestration (Labs, Limited by a cap). Constructing it reads nothing; a child starts only when the person presses Start child.
   const memoryItems = new MemoryItems(db, now);
   const orchestration = new OrchestrationService({
@@ -710,7 +714,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     lab: () => ({ on: labs.allows(ORCHESTRATION.labId, { count: 0 }), cap: workersCap(settings.get().workersAtOnce) }),
     session: (id) => { try { return sessions.get(id); } catch { return undefined; } },
     recent: (id, limit) => sessions.messages(id, { limit }).messages,
-    createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent, worker: true }),
+    createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent, copyFromSessionId: p.fromSessionId, ownCopy: true, worker: true }),
     send: (id, text) => sessions.send(id, { text }),
     interrupt: (id) => sessions.interrupt(id),
     accounts: () => {
@@ -737,16 +741,18 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     work: {
       leadFolder: (mainId) => sessions.cwdFor(sessions.get(mainId)),
       seal: (id, lead) => copies!.seal(id, lead),
-      bringIn: (id, lead) => copies!.bringIn(id, lead),
+      bringIn: (id, lead, opts) => copies!.bringIn(id, lead, opts),
     },
   });
   leadEnabled = (id) => orchestration.leadOn(id);
   orchestrationRef = orchestration;
-  // IDX-597: Try it N ways (Labs, ships Off). Constructing it does nothing; every action asks the switch first.
+  // Try N ways. Constructing it does nothing. A winner comes back through the same bring-in a worker uses.
   const compare = new CompareService({
     db, now, log, root: paths.root, labs, projects,
+    copies: { bringIn: (id, lead) => copies!.bringIn(id, lead), remove: (id) => copies!.remove(id) },
     sessions: {
       create: (i) => sessions.create(i), send: (id, i) => sessions.send(id, i), get: (id) => sessions.get(id), archive: (id) => sessions.archive(id),
+      interrupt: (id) => sessions.interrupt(id),
       measured: (id) => sessions.measured(id),
       lastAnswer: (id) => {
         const rows = sessions.messages(id, { limit: TRY_N_WAYS.answerScan }).messages.filter((m) => m.role === 'assistant' && !m.queued);
@@ -909,6 +915,27 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     raised: (flag) => { deps.broadcast('supervisor.flag', flag); phone.push.supervisorFlag(flag.sessionId); },
   });
   supervisor.start();
+  const schedules = new ScheduleService({
+    db, now, log,
+    tryN: (projectId) => labs.allows(TRY_N_WAYS.labId, { projectId }),
+    lead: () => labs.allows(ORCHESTRATION.labId),
+    accounts: () => {
+      const usageByAccount = new Map(accounts.usage().map((u) => [u.accountId, u]));
+      return profiles.listPublic().map((pr) => ({
+        id: pr.id, label: pr.label, provider: pr.provider, kind: pr.kind, metered: pr.metered === true,
+        windows: (usageByAccount.get(pr.id)?.windows ?? []).map((w) => ({ id: w.id, ...(w.percent !== undefined ? { percent: w.percent } : {}) })),
+      }));
+    },
+    project: (id) => { try { const p = projects.get(id); return { id: p.id, name: p.name }; } catch { return undefined; } },
+    profile: (id) => { try { const p = profiles.get(id); return { id: p.id, provider: p.provider, label: p.label }; } catch { return undefined; } },
+    profilesFor: (kind) => profiles.listPublic().filter((p) => p.provider === kind).map((p) => ({ id: p.id, provider: p.provider, label: p.label })),
+    session: (id) => { try { const s = sessions.get(id); return { id: s.id, status: s.status, archived: s.archived, projectId: s.projectId, lastError: s.lastError }; } catch { return undefined; } },
+    create: (p) => sessions.create(p),
+    send: (id, text) => sessions.send(id, { text }),
+    interrupt: (id) => sessions.interrupt(id),
+    compare: (p) => compare.start(p),
+    delegate: (p) => orchestration.delegate(p),
+  });
   const contextIntel = new ContextIntelService({
     now, allowed: (projectId) => labs.allows(CONTEXT_INTEL.labId, { projectId }),
     memory, forks: (chatId) => memory.forks(chatId),
@@ -927,7 +954,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try { lines = memory.read({ chatId: p.chatId }).entries.map((e) => ({ kind: e.kind, text: e.text, at: e.writtenAt })); } catch { lines = []; }
     }
     return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
-  }, keepAwake, snooze, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv }, {
+  }, keepAwake, snooze, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv, schedules }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind, name: macDisplayName() },
   });
@@ -1080,7 +1107,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       on: () => labs.allows(ORCHESTRATION.labId, { count: 0 }),
       leadOn: (id) => orchestration.leadOn(id),
       delegate: (p) => orchestration.delegate(p), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id),
-      stop: (id) => orchestration.stop(id), bringIn: (id) => orchestration.bringIn(id), note: (id, text) => orchestration.note(id, text),
+      stop: (id) => orchestration.stop(id), bringIn: (id, asUncommitted) => orchestration.bringIn(id, asUncommitted), note: (id, text) => orchestration.note(id, text),
       mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
     },
     machine: () => ({ load1: loadavg()[0] ?? 0, cores: cpus().length }),
@@ -1166,6 +1193,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phase('chat lifecycle', () => { sessions.startLifecycle(envNumber(CHAT_PROCESSES.envCheckIntervalMs) ?? CHAT_PROCESSES.checkIntervalMs); }, undefined);
   phase('working watchdog', () => { sessions.startWorkingWatchdog(); }, undefined); // IDX-561
   phase('orchestration', () => { orchestration.start_(); }, undefined); // IDX-729: starts queued children that fit, notices Stuck
+  phase('schedules', () => { schedules.start(); }, undefined);
   phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
   // IDX-897: the reset time from the account's own usage report when a CLI's limit failure gave none (a rejected window, latest reset).
   resetForResume = (profileId) => {
@@ -1228,6 +1256,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         snooze.stop();
         limitResume.stop();
         agentUpdates?.stop();
+        copies?.stopSweep();
         orchestration.stop_();
         outside.stop();
         recall.stop();
