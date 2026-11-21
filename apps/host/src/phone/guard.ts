@@ -13,8 +13,8 @@ const refuse = (message: string): GuardResult => ({ ok: false, message });
 export const GUARD_COPY = {
   method: 'This is not available from a phone.',
   kind: 'This kind of chat cannot be started from a phone.',
-  mode: 'From a phone a chat can ask, accept edits, plan or run in Bypass.',
-  bypassConfirm: 'Bypass needs your confirmation on the phone first.',
+  mode: 'From a phone a chat can ask first, accept edits, plan only or run without asking.',
+  bypassConfirm: 'Run without asking needs your confirmation on the phone first.',
   /** IDX-1185: `PHONE_REMOTE.bypassFromPhone === 'mac-only'`. The Face ID lane replaces that constant. */
   bypassOnMac: PHONE_REMOTE.copy.bypassOnMac,
   deferStart: 'Terminal chats cannot be started from a phone.',

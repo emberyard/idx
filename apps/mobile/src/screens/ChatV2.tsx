@@ -83,7 +83,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [settings, setSettings] = useState<DetailsPage | null>(() => (useShotMenu.getState().modeSheet ? 'mode' : null));
+  const [settings, setSettings] = useState<DetailsPage | null>(() => (useShotMenu.getState().modeSheet ? 'mode' : useShotMenu.getState().page));
   const [scrolled, setScrolled] = useState(false);
   const shotFocus = useShotFocus((x) => x.focus);
   const [queued, setQueued] = useState<readonly string[]>(() => phoneOutbox.replay(id));
@@ -283,7 +283,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <View>
-        <NavBar title={session?.title || GLOSSARY.newChat} subtitle={working ? liveSub : [project?.name, who, session ? statusWord(session.status) : null].filter(Boolean).join(' \u00b7 ') || undefined} onBack={back} backLabel={A.back} scrolled={scrolled}
+        <NavBar title={session?.title || GLOSSARY.newChat} subtitle={working ? liveSub : [project?.name, session?.model ? label.full : who, session ? statusWord(session.status) : null].filter(Boolean).join(' \u00b7 ') || undefined}
+          {...(session?.kind ? { subtitleMark: session.kind } : {})} onBack={back} backLabel={A.back} scrolled={scrolled}
           right={<BarIcon name="info" label={C.detailsOpen} onPress={() => setSettings('root')} testID="chat-details" />} />
         <ConnectionLine />
       </View>
@@ -373,11 +374,11 @@ function ThreadRowBody({ item }: { item: ThreadItem }) {
   if (item.kind === 'working') return null;
   const answer = item.pieces.flatMap((p) => (p.kind === 'prose' ? [p.text] : [])).join('\n').trim();
   return (
-    <ContextMenu triggerTestID="msg-agent" style={st.agent} items={answer ? [
+    <ContextMenu triggerTestID="msg-agent" style={st.agent} opensOn="manual" items={answer ? [
       { id: 'copy', title: C.copyAnswer, onPress: () => void copyText(answer) },
       { id: 'share', title: C.share, onPress: () => void Share.share({ message: answer }) },
     ] : []}>
-      <TurnBody pieces={item.pieces} />
+      {(open) => <TurnBody pieces={item.pieces} {...(answer ? { onMenu: open } : {})} />}
     </ContextMenu>
   );
 }
@@ -389,7 +390,7 @@ const CHANGED_WORD = A.changedFiles(0).split(' ')[0]!;
  * One agent turn: the text as plain prose, and ONE quiet work line for every finished step ("Worked 1m \u00b7 3 steps"), at the place of the
  * first step. A failed step stays in the text where the reader will see it. The "Changed N files" note is its own quiet line.
  */
-function TurnBody({ pieces }: { pieces: readonly RowPiece[] }) {
+function TurnBody({ pieces, onMenu }: { pieces: readonly RowPiece[]; /** Long-press on the answer's text opens Copy / Share. */ onMenu?: () => void }) {
   const { c } = useTheme();
   const work = pieces.flatMap((p) => (p.kind === 'card' && p.card.state === 'done' ? [p.card] : p.kind === 'fold' ? p.cards : []));
   const workedNote = pieces.find((p) => p.kind === 'note' && p.text.startsWith(WORKED_WORD));
@@ -409,7 +410,7 @@ function TurnBody({ pieces }: { pieces: readonly RowPiece[] }) {
   return (
     <>
       {pieces.map((p, i) => {
-        if (p.kind === 'prose') return <Prose key={p.key} text={p.text} />;
+        if (p.kind === 'prose') return <Prose key={p.key} text={p.text} {...(onMenu ? { onMenu } : {})} />;
         if (p.kind === 'card') return p.card.state === 'done' ? (i === firstWork ? line : null) : <ToolCard key={p.key} card={p.card} />;
         if (p.kind === 'fold') return i === firstWork ? line : null;
         if (p.text.startsWith(WORKED_WORD) || p.text.startsWith(CHANGED_WORD)) return null;

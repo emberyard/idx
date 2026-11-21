@@ -1,0 +1,33 @@
+appId: dev.emberyard.idx.phone
+# IDX-1113 item 4: the chat's sheets open with their controls in reach (Done at the right edge, the rows, the back chevron). Fixture scene: chat.
+---
+- extendedWaitUntil:
+    visible:
+      id: chat-details
+    timeout: 15000
+- tapOn:
+    id: chat-details
+- assertVisible:
+    id: settings-done
+- assertVisible:
+    id: sheet-model
+- assertVisible:
+    id: sheet-mode
+- tapOn:
+    id: sheet-mode
+- assertVisible:
+    id: settings-back
+- assertVisible:
+    id: settings-done
+- assertVisible:
+    id: mode-ask
+- tapOn:
+    id: settings-back
+- tapOn:
+    id: sheet-model
+- assertVisible:
+    id: settings-done
+- tapOn:
+    id: settings-done
+- assertNotVisible:
+    id: settings-done

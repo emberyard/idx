@@ -77,13 +77,25 @@ export function MenuSheet({ visible, onClose, title, items, testID, footer, chil
 }
 
 /**
+ * IDX-1113: the long-press target of a `manual` ContextMenu: it wraps one piece of text (a paragraph, a list, a heading) and calls `onMenu`. Never wrap a
+ * table or a code block in it: a long-press Pressable around a sideways scroll swallowed the scroll.
+ */
+export function MenuArea({ onMenu, children, testID = 'msg-agent-text' }: { onMenu: () => void; children: ReactNode; testID?: string }) {
+  return (
+    <Pressable testID={testID} delayLongPress={400} onLongPress={onMenu} accessibilityActions={[{ name: 'longpress' }]} onAccessibilityAction={onMenu}>
+      {children}
+    </Pressable>
+  );
+}
+
+/**
  * A menu on a press target. `longPress` (a chat row, a message) or `tap` (a visible More button) opens the menu sheet. Tests press the
  * rows by `menu-<id>` after the long press, the same as before.
  */
 export function ContextMenu({ items, children, testID, triggerTestID, style, opensOn = 'longPress', accessibilityHint, title }: {
   items: readonly MenuItem[]; children: ReactNode | ((open: () => void) => ReactNode); testID?: string; triggerTestID?: string; style?: StyleProp<ViewStyle>;
-  /** `tap`: a visible menu button (More). `longPress`: a message row that also taps for other things. */
-  opensOn?: 'tap' | 'longPress'; accessibilityHint?: string; title?: string;
+  /** `tap`: a visible menu button (More). `longPress`: a message row that also taps for other things. `manual` (IDX-1113): the children get `open` and wrap only what should open the menu, so a table or a code block inside the row keeps its own touches (a long-press Pressable around the whole row swallowed the sideways scroll of a table). */
+  opensOn?: 'tap' | 'longPress' | 'manual'; accessibilityHint?: string; title?: string;
 }) {
   const [open, setOpen] = useState(false);
   const tap = opensOn === 'tap';
@@ -96,6 +108,14 @@ export function ContextMenu({ items, children, testID, triggerTestID, style, ope
     if (e.nativeEvent.actionName === 'longpress') { show(); return; }
     items.find((item) => item.id === e.nativeEvent.actionName)?.onPress();
   };
+  if (opensOn === 'manual') {
+    return (
+      <View testID={testID ?? triggerTestID} style={style}>
+        {body}
+        <MenuSheet visible={open} onClose={() => setOpen(false)} items={items} testID={`${testID ?? triggerTestID ?? 'menu'}-sheet`} {...(title ? { title } : {})} />
+      </View>
+    );
+  }
   return (
     <View testID={testID}>
       {tap ? (

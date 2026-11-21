@@ -289,6 +289,11 @@ const conn = {
       return account === 'acct' ? { models: [{ value: 'opus', displayName: 'Opus 5.5' }, { value: 'sonnet', displayName: 'Sonnet 5.5' }], source: 'cli' }
         : { models: [{ value: 'auto', displayName: 'Auto' }], source: 'cli' };
     }
+    // IDX-1113: the start of a chat with no project and a mode change answer like the Mac, so the pictures and the Maestro flows run the real screens end to end.
+    if (method === 'session.quickStart') return { project: proj('q', 'chat-scratch', { quick: true } as never), session: ses('qs1', 'q', 'claude', 'New chat', 'idle', 0) };
+    if (method === 'session.create') return ses('qs1', (params as { projectId?: string }).projectId ?? 'p', 'claude', 'New chat', 'idle', 0);
+    if (method === 'session.send') return { messageId: 'm1' };
+    if (method === 'session.setMode') { const { id, mode } = params as { id: string; mode: string }; return { ...useApp.getState().sessions[id]!, permissionMode: mode }; }
     if (method === 'project.cards') return { cards: [{ projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 }] };
     if (method === 'labs.get') return { features: [] };
     if (method === 'phone.alerts.get') return { subscribed: false, enabled: false };
@@ -306,7 +311,7 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens the chat's model and mode sheet. */ modeSheet?: boolean };
+type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens the chat's model and mode sheet. */ modeSheet?: boolean; page?: 'root' | 'model' | 'mode'; newPicker?: 'project' | 'agent' | 'model' | 'mode' };
 /** There is no tab bar any more: a screen is drawn as it is. Kept as one name so every scene reads the same. */
 const tabbed = (node: React.ReactNode) => node;
 const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
@@ -365,6 +370,10 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-medium': { data: base, pending: { n2: [P_MED] }, screen: chat('n2') },
   'chat-serious': { data: base, pending: { n3: [P_SER] }, screen: chat('n3') },
   'chat-medium-sheet': { data: base, pending: { n2: [P_MED] }, sheet: { open: 'medium' }, screen: chat('n2') },
+  'chat-details-sheet': { data: base, page: 'root', screen: chat('d1') },
+  'chat-model-sheet': { data: base, page: 'model', screen: chat('d1') },
+  'new-mode-sheet': { data: base, newPicker: 'mode', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
+  'new-project-sheet': { data: base, newPicker: 'project', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   'chat-mode-sheet': { data: base, modeSheet: true, screen: chat('d1') },
   'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, sheet: { open: 'serious', hold: 0.55 }, screen: chat('n3') },
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
@@ -412,7 +421,7 @@ export function seed(id: string): void {
   prFor = sc.pr ?? {};
   usePrs.setState({ byChat: {}, fixSentAt: {} });
   useShotSheet.setState({ sheet: sc.sheet ?? null });
-  useShotMenu.setState({ modeSheet: !!sc.modeSheet });
+  useShotMenu.setState({ modeSheet: !!sc.modeSheet, page: sc.page ?? null, newPicker: sc.newPicker ?? null });
   useShotFocus.setState({ focus: !!sc.focus });
   for (const [cid, v] of Object.entries(prFor)) putPr(cid, { pr: v.pr, checks: v.checks, loaded: true });
   waitingSeed = d.waiting;

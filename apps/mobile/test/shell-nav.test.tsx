@@ -50,7 +50,7 @@ describe('native shell', () => {
     expect(narrowInbox(rows, 'bill').map((r) => r.session.title)).toEqual(['Billing']);
     const options = inboxSearchOptions();
     expect(options.headerLargeTitleEnabled).toBe(true);
-    expect(options.headerSearchBarOptions).toMatchObject({ hideWhenScrolling: false, autoCapitalize: 'none' });
+    expect(options.headerSearchBarOptions).toMatchObject({ hideWhenScrolling: false, autoCapitalize: 'none', placement: 'stacked' });
   });
 
   it('the sheet hugs its content', () => {

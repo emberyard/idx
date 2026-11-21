@@ -53,12 +53,14 @@ export const greyAt = (l: number, a = 1): Rgba => {
   return { r, g, b, a };
 };
 const neutral = (c: Rgba): Rgba => greyAt(srgbToOklch(c).l, c.a);
+/** The OKLCH lightness of a token in a theme. */
+const tokenL = (theme: ThemeName, role: ColorRole): number => srgbToOklch(resolveToken(theme, role)).l;
 /**
  * Text levels between the page and the strongest ink: secondary about 0.72 and tertiary about 0.64 lightness in dark (the reference measures 0.70 and
  * 0.56; tertiary is lifted so ages and meta stay >= 4.5:1 on the raised surface too); light mirrors it.
  */
 /** Secondary one clear step under primary (desktop v4: .74 under .955); tertiary still >= 4.5:1 on the composer, the lightest surface it sits on. */
-export const INK_LEVEL: Readonly<Record<ThemeName, { ink2: number; ink3: number }>> = { dark: { ink2: 0.74, ink3: 0.68 }, light: { ink2: 0.45, ink3: 0.52 } };
+export const INK_LEVEL: Readonly<Record<ThemeName, { ink2: number; ink3: number }>> = { dark: { ink2: tokenL('dark', 'muted-foreground'), ink3: 0.68 }, light: { ink2: 0.45, ink3: 0.52 } };
 /**
  * Layered surfaces (direction B, the values in the design notes; the shared tokens have not moved, so chroma stays 0 like the phone today).
  * The page is a darker desk; every lifted thing is a sheet one or two steps above it. Light is paper on a desk with raised pure white.
@@ -66,7 +68,9 @@ export const INK_LEVEL: Readonly<Record<ThemeName, { ink2: number; ink3: number 
  */
 export const SURFACE_L: Readonly<Record<ThemeName, { desk: number; card: number; lift: number; menu: number; bubble: number; well: number }>> = {
   // The phone's screen is the sheet (desktop direction B's sheet value), not the darker desk: the desk/sheet layering is desktop-only.
-  dark: { desk: 0.218, card: 0.255, lift: 0.302, menu: 0.305, bubble: 0.278, well: 0.19 },
+  // IDX-1113: the desktop's dark tokens themselves (read from @idx/tokens, never retyped), so the phone's dark moves with the desktop: page = background,
+  // grouped lists and request cards = card, composer, sheets and menus = popover, your bubble = message, the code well = well.
+  dark: { desk: tokenL('dark', 'background'), card: tokenL('dark', 'card'), lift: tokenL('dark', 'popover'), menu: tokenL('dark', 'popover'), bubble: tokenL('dark', 'message'), well: tokenL('dark', 'well') },
   light: { desk: 0.97, card: 1, lift: 1, menu: 1, bubble: 1, well: 0.925 },
 };
 /** Edge light: dark uses white at 4.5% (top highlight) and 3.5% (rim); light uses a faint dark rim and a bright top edge. */

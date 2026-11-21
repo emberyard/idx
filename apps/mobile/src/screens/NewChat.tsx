@@ -2,23 +2,21 @@ import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, has, type Connection } from '@idx/phone-core';
-import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
-import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PhoneKind } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId, type PhoneKind } from '@idx/protocol/config';
 import { back, go, upsertSession, useApp } from '../store';
 import { MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
 import { ConnectionLine, Screen, s, useKeyboardUp } from '../ui';
 import { Chevron, MenuSheet, NavBar, Row, Section, T, type MenuItem } from '../kit';
 import { Composer, type ComposerChip } from '../chat/Composer';
-import { useShotFocus } from '../shotFixture';
+import { modeChoices } from '../chat/modes';
+import { useShotFocus, useShotMenu } from '../shotFixture';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
 const V = PHONE_REMOTE.v2.newChat;
 const NC = PHONE_NATIVE.newChat;
-/** IDX-674 P1: the native app starts chats only in the modes that ask before acting. Bypass from the native app waits for Face ID (P2). */
-export const NATIVE_START_MODES = PHONE_REMOTE.modes.filter((m) => m !== 'bypass');
 
 /** New chat: project, agent, mode, first message. Nothing is made until Start. */
 export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { conn: Connection; projectId?: string | undefined; /** Opens with the keyboard up (the pictures of the keyboard state). */ autoFocus?: boolean }) {
@@ -30,7 +28,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
   const safety = useApp((x) => x.safety);
   const choices = useMemo(() => projects.filter((p) => !p.archived).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, 12), [projects]);
   const agents = useMemo(() => PHONE_REMOTE.kinds.filter((k) => accountFor(profiles, k) !== undefined), [profiles]);
-  const allowNone = useApp((x) => x.compat !== null && has(x.compat, 'quick.chat'));
+  const quickChat = useApp((x) => has(x.compat, 'quick.chat'));
   const [projectId, setProjectId] = useState<string | null>(initialProject ?? null);
   const [kind, setKind] = useState<PhoneKind | null>(null);
   const [mode, setMode] = useState<string | null>(null);
@@ -39,7 +37,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
   const [models, setModels] = useState<Array<{ id: string; label?: string }>>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<Picker | null>(null);
+  const [open, setOpen] = useState<Picker | null>(() => useShotMenu.getState().newPicker);
   const pid = projectId;
   // The message box opens with the keyboard up (a new chat starts by typing). The box takes its focus from this store, so the screen sets it for as long as it is open.
   const focused = useShotFocus((x) => x.focus);
@@ -49,7 +47,11 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
     return () => useShotFocus.setState({ focus: before });
   }, [autoFocus]);
   const agent = kind ?? agents[0] ?? null;
-  const startMode = mode ?? (pid ? phoneStartMode(safety, pid, NATIVE_START_MODES) : PHONE_REMOTE.defaultMode);
+  // The modes of THIS agent in the desktop's words; one the agent lacks, or the Mac refuses from a phone, is dimmed with its reason (chat/modes.ts).
+  const modes = modeChoices(agent, safety.bypassHeld);
+  const startable = modes.filter((m) => m.available).map((m) => m.id);
+  const picked = mode !== null && startable.includes(mode as PermissionModeId) ? (mode as PermissionModeId) : null;
+  const startMode = (picked ?? (pid ? phoneStartMode(safety, pid, startable) : PHONE_REMOTE.defaultMode)) as PermissionModeId;
   const account = agent ? accountFor(profiles, agent) : undefined;
   useEffect(() => {
     setModel('');
@@ -62,15 +64,19 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
 
   const start = async () => {
     if (!agent || !text.trim()) return;
-    if (!pid && !allowNone) { setError(PHONE_WEB.copy.newChatEmpty.updateMac); return; }
     setBusy(true);
     setError(null);
     try {
       const account = accountFor(profiles, agent);
-      const opts = { kind: agent, permissionMode: startMode as (typeof NATIVE_START_MODES)[number], ...(account ? { profileId: account.id } : {}), ...(model ? { model } : {}) };
-      const session = pid
-        ? await conn.call('session.create', { projectId: pid, ...opts })
-        : (await conn.call('session.quickStart', { ...opts, firstPrompt: text.trim() })).session;
+      const opts = { kind: agent, permissionMode: startMode, ...(account ? { profileId: account.id } : {}), ...(model ? { model } : {}) };
+      let session;
+      if (pid) session = await conn.call('session.create', { projectId: pid, ...opts });
+      else if (quickChat) session = (await conn.call('session.quickStart', { ...opts, firstPrompt: text.trim() })).session;
+      else {
+        // A Mac from before 0.1.85 has no `session.quickStart`: a chat with no project is a fresh scratch folder on that Mac, then the chat in it.
+        const scratch = await conn.call('project.createSandbox', {});
+        session = await conn.call('session.create', { projectId: scratch.id, ...opts });
+      }
       upsertSession(session);
       await conn.call('session.send', { id: session.id, input: { text: text.trim() } });
       go({ name: 'chat', id: session.id });
@@ -82,13 +88,13 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
 
   const projectLabel = pid ? (choices.find((p) => p.id === pid)?.quick ? GLOSSARY.noProject : choices.find((p) => p.id === pid)?.name ?? N.project) : GLOSSARY.noProject;
   const modelLabel = model ? (models.find((m) => m.id === model)?.label || model) : V.modelDefault;
-  const modeLabel = permissionModeInfo(startMode as (typeof NATIVE_START_MODES)[number]).label;
+  const modeLabel = permissionModeInfo(startMode).label;
   const canStart = !busy && !!agent && !!text.trim();
   // Start never sits greyed without a reason: one line says what is missing.
   const why = !agent ? A.noAgents : !text.trim() ? NC.needsText : null;
   const pick = (what: Picker) => setOpen(what);
   const projectOptions: ReadonlyArray<{ id: string | null; label: string }> = [
-    ...(allowNone ? [{ id: null, label: GLOSSARY.noProject }] : []),
+    { id: null, label: GLOSSARY.noProject },
     ...choices.map((p) => ({ id: p.id as string | null, label: p.quick ? GLOSSARY.noProject : p.name })),
   ];
 
@@ -96,7 +102,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
   const menuItems: MenuItem[] = open === 'project' ? projectOptions.map((p) => ({ id: p.id ?? 'none', title: p.label, selected: pid === p.id, testID: p.id ? `project-${p.id}` : 'project-none', onPress: () => setProjectId(p.id) }))
     : open === 'agent' ? agents.map((k) => ({ id: k, title: AGENT_CHOICE_LABEL[k], selected: agent === k, testID: `agent-${k}`, onPress: () => setKind(k) }))
     : open === 'model' ? [{ id: '', label: V.modelDefault }, ...models].map((m) => ({ id: m.id || 'default', title: m.label || m.id, selected: model === m.id, testID: m.id ? `model-${m.id}` : 'model-default', onPress: () => setModel(m.id) }))
-    : open === 'mode' ? NATIVE_START_MODES.map((m) => ({ id: m, title: permissionModeInfo(m).label, detail: permissionModeInfo(m).description, selected: startMode === m, testID: `mode-${m}`, onPress: () => setMode(m) }))
+    : open === 'mode' ? modes.map((m) => ({ id: m.id, title: m.label, detail: m.reason ?? m.description, selected: startMode === m.id, disabled: !m.available, testID: `mode-${m.id}`, onPress: () => setMode(m.id) }))
     : [];
   return (
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
@@ -111,7 +117,6 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
             {models.length > 0 ? <SetupRow label={V.model} value={modelLabel} onPress={() => pick('model')} testID="model-picker" /> : null}
             <SetupRow label={A.mode} value={modeLabel} onPress={() => pick('mode')} testID="mode-picker" />
           </Section>
-          {!allowNone && choices.filter((p) => !p.quick).length === 0 ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="new-chat-update-mac">{PHONE_WEB.copy.newChatEmpty.updateMac}</T> : null}
           {agents.length === 0 ? <T style={[TYPE.secondary, st.note, { color: c['ink-2'] }]}>{A.noAgents}</T> : null}
           <Section title={V.templates}>
             {V.templatesList.map((t, i) => (

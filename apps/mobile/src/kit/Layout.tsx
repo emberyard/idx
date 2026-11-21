@@ -4,6 +4,7 @@ import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SPACE, TYPE, shadowFor, useTheme }
 import { Chevron, Icon, T, type IconName } from './base';
 import { Press } from './Press';
 import { Lift, TopLight } from './Surfaces';
+import { BrandMark, isBrandIcon } from '../BrandMark';
 
 /**
  * Phone v2 layout parts (spec MOBILE-V2-SPEC section 5). A screen is a stack of Sections; a Section is a header line and either plain rows on the page
@@ -40,8 +41,8 @@ export function Grouped({ children, style, testID }: { children: ReactNode; styl
  * The compact bar of a pushed screen: chevron back (44 pt, no word), the title on one line (middle truncation) with a quiet subtitle, and up to
  * two actions at the right. The hairline under it shows only once the content has scrolled (`scrolled`).
  */
-export function NavBar({ title, subtitle, onBack, backLabel, right, scrolled, truncate = 'tail', testID = 'nav-bar' }: {
-  /** `tail` (default): one line, cut at the end. `middle` keeps both ends of a path-like title. */ truncate?: 'tail' | 'middle'; title: string; subtitle?: string | undefined; onBack?: (() => void) | undefined; backLabel: string; right?: ReactNode; scrolled?: boolean; testID?: string;
+export function NavBar({ title, subtitle, subtitleMark, onBack, backLabel, right, scrolled, truncate = 'tail', testID = 'nav-bar' }: {
+  /** `tail` (default): one line, cut at the end. `middle` keeps both ends of a path-like title. */ truncate?: 'tail' | 'middle'; title: string; subtitle?: string | undefined; /** The agent's own mark, drawn before the subtitle (IDX-1113: which agent a chat is on, at a glance). */ subtitleMark?: string | undefined; onBack?: (() => void) | undefined; backLabel: string; right?: ReactNode; scrolled?: boolean; testID?: string;
 }) {
   const { c } = useTheme();
   return (
@@ -55,7 +56,12 @@ export function NavBar({ title, subtitle, onBack, backLabel, right, scrolled, tr
       </View>
       <View style={st.barTitle}>
         <T style={[TYPE.navTitle, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode={truncate} cutOk accessibilityRole="header" accessibilityLabel={title} maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
-        {subtitle ? <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
+        {subtitle ? (
+          <View style={st.subRow}>
+            {subtitleMark && isBrandIcon(subtitleMark) ? <BrandMark id={subtitleMark} size={14} mono={c['ink-3']} /> : null}
+            <T style={[TYPE.meta, st.subText, { color: c['ink-3'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T>
+          </View>
+        ) : null}
       </View>
       <View style={[st.barSide, st.barRight]}>{right}</View>
     </View>
@@ -102,6 +108,8 @@ const st = StyleSheet.create({
   back: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center' },
   barIcon: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center' },
   barTitle: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0 },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, maxWidth: '100%' },
+  subText: { flexShrink: 1 },
   fabWrap: { position: 'absolute', right: SPACE.lg, left: SPACE.lg, alignItems: 'flex-end' },
   fab: { minHeight: HIT + SPACE.xs + SPACE.xs / 2, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg + SPACE.xs, borderRadius: RADIUS.pill },
 });

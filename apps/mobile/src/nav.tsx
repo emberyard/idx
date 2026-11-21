@@ -85,6 +85,9 @@ export function inboxSearchOptions(): NativeStackNavigationOptions {
     headerSearchBarOptions: {
       placeholder: PHONE_V2.copy.search.placeholder,
       hideWhenScrolling: false,
+      // IDX-1113: on iOS 26 the default (`automatic`) docks the search bar at the BOTTOM of the screen, where it overlapped the New chat dock and the list. Stacked = under the large title, as the spec says.
+      placement: 'stacked',
+      allowToolbarIntegration: false,
       autoCapitalize: 'none',
       onChangeText: (e) => useApp.setState({ inboxQuery: e.nativeEvent.text }),
     },

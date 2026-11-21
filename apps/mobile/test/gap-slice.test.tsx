@@ -45,3 +45,47 @@ describe('IDX-746 native gaps', () => {
   });
 
 });
+
+describe('IDX-1113 New chat', () => {
+  const session = { id: 'n1', projectId: 'q', kind: 'claude', title: 'x', status: 'idle', archived: false, lastEventAt: 1, permissionMode: 'ask' } as unknown as Session;
+  const feats = (f: string[]) => ({ source: 'hello', hostVersion: '0.1.90', protocol: { current: 1, min: 1 }, features: new Set(f), phoneMin: null, phoneLatest: null, verdict: 'ok' }) as never;
+  const startWith = async (conn: Connection) => {
+    await render(wrap(<NewChatScreen conn={conn} />));
+    await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
+    await act(async () => { fireEvent.press(screen.getByTestId('send')); });
+  };
+
+  it('starts a chat with no project through session.quickStart', async () => {
+    useApp.setState({ compat: feats(['quick.chat']) });
+    const calls: string[] = [];
+    const conn = { call: jest.fn(async (m: string) => { calls.push(m); return m === 'session.quickStart' ? { project: { id: 'q' }, session } : m === 'account.models' ? { models: [] } : { messageId: 'm' }; }) } as unknown as Connection;
+    await startWith(conn);
+    expect(calls).toContain('session.quickStart');
+    expect(calls).toContain('session.send');
+  });
+
+  it('on a Mac without session.quickStart it makes a scratch folder and chats in it', async () => {
+    useApp.setState({ compat: feats(['chat.core']) });
+    const calls: Array<[string, unknown]> = [];
+    const conn = { call: jest.fn(async (m: string, p: unknown) => { calls.push([m, p]); return m === 'project.createSandbox' ? { id: 'scratch' } : m === 'session.create' ? session : m === 'account.models' ? { models: [] } : { messageId: 'm' }; }) } as unknown as Connection;
+    await startWith(conn);
+    expect(calls.map(([m]) => m)).toEqual(expect.arrayContaining(['project.createSandbox', 'session.create', 'session.send']));
+    expect(calls.find(([m]) => m === 'session.create')![1]).toMatchObject({ projectId: 'scratch' });
+  });
+
+  it('shows the Mac\'s own reason when the start fails, not the generic sentence', async () => {
+    useApp.setState({ compat: feats(['quick.chat']) });
+    const conn = { call: jest.fn(async (m: string) => { if (m === 'session.quickStart') throw new Error('This account is billed per token. Start it on the Mac the first time.'); return { models: [] }; }) } as unknown as Connection;
+    await startWith(conn);
+    expect(await screen.findByTestId('new-chat-error')).toHaveTextContent(/^This account is billed per token\. Start it on the Mac the first time\./);
+  });
+
+  it('the mode picker lists all four modes in the desktop words; Run without asking is dimmed with its reason', async () => {
+    const conn = { call: jest.fn(async () => ({ models: [] })) } as unknown as Connection;
+    await render(wrap(<NewChatScreen conn={conn} />));
+    await act(async () => { fireEvent.press(screen.getByTestId('mode-picker')); });
+    for (const id of ['ask', 'accept-edits', 'plan', 'bypass']) expect(screen.getByTestId(`mode-${id}`)).toBeTruthy();
+    expect(screen.getByTestId('mode-bypass')).toHaveTextContent(/Run without asking/);
+    expect(screen.getByTestId('mode-bypass').props.accessibilityState).toMatchObject({ disabled: true });
+  });
+});

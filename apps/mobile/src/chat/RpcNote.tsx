@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { friendlyRpc } from '@idx/phone-core';
+import { rpcReason } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { TYPE, useTheme } from '../theme';
 import { T, TextButton } from '../kit';
@@ -11,7 +11,7 @@ const C = PHONE_CHAT_V2.copy;
 export function RpcNote({ raw, testID = 'chat-error' }: { raw: string; testID?: string }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
-  const mapped = friendlyRpc(raw);
+  const mapped = rpcReason(raw);
   return (
     <View testID={testID} accessibilityRole="alert">
       <T style={[TYPE.meta, { color: c['danger-text'] }]}>{mapped.text}</T>
