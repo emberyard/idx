@@ -37,7 +37,7 @@ export function MenuButton({ icon, label, groups, testID, marked }: { icon: Icon
   return (
     <MenuView actions={menuActions(groups)} onPressAction={({ nativeEvent }) => { runChoice(groups, nativeEvent.event); }}>
       <View style={st.box} testID={testID} accessible accessibilityRole="button" accessibilityLabel={label} accessibilityState={marked ? { selected: true } : {}}>
-        <Icon name={icon} color={c['foreground-strong']} size={SPACE.lg + SPACE.xs + SPACE.xs / 2} />
+        <Icon name={icon} color={c.foreground} size={SPACE.lg + SPACE.xs + SPACE.xs / 2} />
         {marked ? <View style={[st.dot, { backgroundColor: c.accent, borderColor: c.background }]} testID={`${testID}-marked`} /> : null}
       </View>
     </MenuView>

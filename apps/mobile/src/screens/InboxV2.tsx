@@ -15,7 +15,7 @@ import { Sheet } from '../chat/Sheet';
 import { PrChip } from '../chat/ShipCard';
 import { usePr } from '../ship';
 import { useNeedsFacts } from '../attention';
-import { Approval, CommandWell, kindInk, RiskLabel, RiskPill, tierOf, type CardKind } from '../chat/Approval';
+import { Approval, COMMAND_FOLD_LINES, CommandWell, kindInk, RiskLabel, RiskPill, tierOf, type CardKind } from '../chat/Approval';
 import { unpairMac } from '../cache';
 import { allowSentHaptic, denyHaptic } from '../haptic';
 import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
@@ -37,8 +37,8 @@ const ND = PHONE_NATIVE.needs;
 const LIST_MS = Math.round((MOTION.fast + MOTION.base) / 2);
 /** From this text size up, rows stack instead of squeezing (the same step Settings uses). */
 const STACK_SCALE = 1.3;
-/** The most command lines a list card shows. */
-const INBOX_LIST_COMMAND_LINES = 2;
+/** The most command lines a list card shows before it folds (the same fold as the card in the chat). A command that folds is not allowed from the list: it offers Review. */
+const INBOX_LIST_COMMAND_LINES = COMMAND_FOLD_LINES;
 const SWIPE_PX = SPACE.xxl * 2;
 /** A released row settles back quickly and without a bounce (the system list feel), not the default springy overshoot. */
 const SWIPE_SPEED = 20;
@@ -134,7 +134,8 @@ function NeedsCard({ r, p, online, commandLines, onAllow, onDeny, onDenyNote, on
   const command = p ? requestDetail(p.input) ?? p.description : undefined;
   // How many lines the whole command needs at this card's real width and text size, read from a hidden copy of the same text.
   const [needed, setNeeded] = useState<number | null>(null);
-  useEffect(() => { setNeeded(null); }, [command, id]);
+  const [showAll, setShowAll] = useState(false);
+  useEffect(() => { setNeeded(null); setShowAll(false); }, [command, id]);
   const first = cardAction(error, p, commandLines, command && !error ? needed : undefined);
   // The shared rating can raise the Mac's level (never lower it): a request it rates High is reviewed in the chat, never allowed from the list.
   const action: CardAction = first.kind === 'allow' && p && tierOf(p) === 'high' ? { kind: 'review' } : first;
@@ -151,14 +152,19 @@ function NeedsCard({ r, p, online, commandLines, onAllow, onDeny, onDenyNote, on
   // Large Dynamic Type: the answers stack instead of squeezing.
   const big = useWindowDimensions().fontScale >= STACK_SCALE;
   return (
-    <StripeCard stripe={stripe} testID={`needs-${id}`}>
+    <StripeCard borderless stripe={stripe} testID={`needs-${id}`}>
       <Press label={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} hitSlop={0} style={st.cardTop}>
         {kind && !error ? <RiskLabel kind={kind} facts={`${project}  ·  ${ago(r.item.since)}`} testID={`risk-${id}`} /> : <T style={[TYPE.metaStrong, { color: error ? c['danger-text'] : c['ink-2'] }]} numberOfLines={1} testID={`risk-${id}`}>{word}<T style={[TYPE.meta, { color: c['ink-3'] }]}>{`  ·  ${project}  ·  ${ago(r.item.since)}`}</T></T>}
         <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} numberOfLines={2} cutOk>{title}</T>
         <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={2} cutOk>{what}</T>
         {command && !error ? (
-          <CodeWell text={command} lines={commandLines} testID={`needs-command-${id}`}
-            footer={<T style={[TYPE.code, st.measure]} onTextLayout={(e) => setNeeded(e.nativeEvent.lines.length)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" testID={`needs-measure-${id}`}>{command}</T>} />
+          <CodeWell text={command} lines={showAll ? undefined : commandLines} testID={`needs-command-${id}`}
+            footer={(
+              <>
+                <T style={[TYPE.code, st.measure]} onTextLayout={(e) => setNeeded(e.nativeEvent.lines.length)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" testID={`needs-measure-${id}`}>{command}</T>
+                {cut && needed ? <TextButton inline align="flex-start" expanded={showAll} label={showAll ? PHONE_NATIVE.approval.showLess : `${PHONE_NATIVE.approval.showAll} · ${ND.moreLines(needed - commandLines)}`} onPress={() => setShowAll((v) => !v)} testID={`needs-more-${id}`} /> : null}
+              </>
+            )} />
         ) : risk === 'high' && !error && p?.risk?.reason ? (
           <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={2} testID={`needs-why-${id}`}>{p.risk.reason}</T>
         ) : null}
@@ -181,6 +187,19 @@ function NeedsCard({ r, p, online, commandLines, onAllow, onDeny, onDenyNote, on
       </View>
     </StripeCard>
   );
+}
+
+/**
+ * "Allow all safe": the requests the batch may carry. A request is in only when BOTH the Mac's verdict and the phone's own shared rating (`tierOf`, the
+ * desktop's rule: the command can raise the Mac's level, never lower it) say Low, it is not held, and it is the kind a list may approve. Anything the
+ * phone rates above Low (medium, high, held, a question, a plan, no verdict) is left out here, so it cannot reach `pendingAllows.pressAllowAll`.
+ */
+export function safeBatchOf(sessionIds: readonly string[], waiting: Readonly<Record<string, Permission | undefined>>) {
+  return lowRiskBatch(sessionIds.flatMap((sid) => {
+    const p = waiting[sid];
+    if (!p || p.held || !swipeApprovable(p) || riskKind(p) !== 'low' || tierOf(p) !== 'low') return [];
+    return [{ requestId: p.id, sessionId: sid, risk: 'low' as const }];
+  }));
 }
 
 /** The usage line at the end of the list: the account and window closest to its limit, in words and a short meter. Null when the Mac reports nothing. */
@@ -289,11 +308,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const pairAgain = () => { if (origin) void unpairMac(origin); };
   const newChat = () => go({ name: 'new-chat' });
 
-  const lowBatch = lowRiskBatch(inbox.needsYou.flatMap((r) => {
-    const p = waiting[r.session.id];
-    if (!p || riskKind(p) !== 'low') return [];
-    return [{ requestId: p.id, sessionId: r.session.id, risk: 'low' as const }];
-  }));
+  const lowBatch = safeBatchOf(inbox.needsYou.map((r) => r.session.id), waiting);
   const total = inbox.needsYou.length + inbox.running.length + inbox.done.length + inbox.putAway.length;
   const done = more ? inbox.done : inbox.done.slice(0, PHONE_V2.doneMax);
   const hasNeeds = inbox.needsYou.length > 0;

@@ -6,7 +6,7 @@ import type { Connection } from '@idx/phone-core';
 import type { Attention, Permission, Session } from '@idx/protocol/schemas';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
-import { InboxV2 } from '../src/screens/InboxV2';
+import { InboxV2, safeBatchOf } from '../src/screens/InboxV2';
 import { filterGroups, moreGroups } from '../src/shell';
 import { runChoice } from '../src/kit';
 import { NO_FILTER } from '../src/store';
@@ -160,8 +160,9 @@ describe('v2 Inbox', () => {
     expect(screen.getByTestId('review-a')).toBeTruthy();
     await layoutLines('a', 2);
     expect(screen.getByTestId('allow-a')).toBeTruthy();
-    await layoutLines('a', 4);
+    await layoutLines('a', 7);
     expect(screen.queryByTestId('allow-a')).toBeNull();
+    expect(screen.getByTestId('needs-more-a')).toBeTruthy();
     expect(screen.getByTestId('review-a')).toBeTruthy();
     await layoutLines('a', 1);
     expect(screen.getByTestId('allow-a')).toBeTruthy();
@@ -284,5 +285,19 @@ describe('header menus', () => {
     expect(screen.getByTestId('chat-d')).toBeTruthy();
     await act(async () => { runChoice(filterGroups(useApp.getState().inboxFilter, projects, ['claude'], set), 'all'); });
     expect(useApp.getState().inboxFilter).toEqual(NO_FILTER);
+  });
+});
+
+describe('Allow all safe', () => {
+  it('never carries anything the phone rates above Low: medium, high, held, a risky command the Mac called safe, a question', () => {
+    const low = perm({ id: 'l', input: { command: 'ls' } });
+    const medium = perm({ id: 'm', risk: { level: 'caution', reason: 'x' } });
+    const high = perm({ id: 'h', risk: { level: 'serious', reason: 'x' } });
+    const held = perm({ id: 'k', held: { reason: 'r', label: 'l', key: 'k' } } as never);
+    const raised = perm({ id: 'r', input: { command: 'rm -rf /' }, risk: { level: 'safe', reason: 'x' } });
+    const question = perm({ id: 'q', isQuestion: true });
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const batch = safeBatchOf(ids, { a: low, b: medium, c: high, d: held, e: raised, f: question });
+    expect(batch.map((x) => x.requestId)).toEqual(['l']);
   });
 });
