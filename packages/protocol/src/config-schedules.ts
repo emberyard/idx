@@ -2,6 +2,7 @@
  * Scheduled work: the host starts a chat on a cadence while it is open, and can catch up one missed run.
  * One new file so parallel work does not collide. Browser-safe: no node built-ins.
  */
+import { TRY_N_WAYS } from './config-try-n-ways.js';
 import { nextCronFire } from './scheduled.js';
 
 const MIN = 60_000;
@@ -20,7 +21,7 @@ export const SCHEDULES = {
   runsKept: 200,
   stopAfter: { min: 1, max: 240 },
   everyHours: { min: 1, max: 168 },
-  tryCount: { min: 2, max: 4 },
+  tryCount: { min: TRY_N_WAYS.runs.min, max: TRY_N_WAYS.runs.max },
   workerCount: { min: 1, max: 4 },
   minuteSteps: [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55] as const,
   /** Same windows the quota gate already uses. A window with no figure never pauses a schedule. */
@@ -106,7 +107,7 @@ export const SCHEDULES = {
     tryOff: 'Try it N ways is not available.',
     leadOff: 'Lead with workers is not available.',
     tryKind: (name: string) => `${name} cannot be one of several answers. Pick another agent, or run one chat.`,
-    tryCountRequired: 'Pick 2 to 4 ways.',
+    tryCountRequired: `Pick ${TRY_N_WAYS.runs.min} to ${TRY_N_WAYS.runs.max} ways.`,
     workerCountRequired: 'Pick 1 to 4 workers.',
     notHere: 'That schedule is not here any more.',
     noProject: 'That project is not here any more.',

@@ -411,7 +411,7 @@ export function ScheduledPage() {
                 <>
                   <Notice variant="info">{C.tryPlans}</Notice>
                   <Field label={C.tryCount}>
-                    {(c) => <Select id={c.id} label={C.tryCount} emptyText={C.tryCount} value={String(form.tryCount)} options={[2, 3, 4].map((n) => ({ id: String(n), label: String(n) }))} onValueChange={(id) => patch({ tryCount: Number(id) })} />}
+                    {(c) => <Select id={c.id} label={C.tryCount} emptyText={C.tryCount} value={String(form.tryCount)} options={Array.from({ length: SCHEDULES.tryCount.max - SCHEDULES.tryCount.min + 1 }, (_, i) => { const n = SCHEDULES.tryCount.min + i; return { id: String(n), label: String(n) }; })} onValueChange={(id) => patch({ tryCount: Number(id) })} />}
                   </Field>
                 </>
               ) : null}
