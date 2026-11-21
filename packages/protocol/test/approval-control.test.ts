@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPROVAL_AGENTS, APPROVAL_CONTROL, approvalAgentOf, approvalControlOf } from '../src/config-approval-control.js';
+import { APPROVAL_AGENTS, APPROVAL_CONTROL, approvalAgentOf, approvalControlOf, pickWorkerAccount } from '../src/config-approval-control.js';
 import { AGENT_CHOICE_LABEL } from '../src/config.js';
 
 describe('IDX-1271 phase 2: which agents\' approvals the app controls', () => {
@@ -35,5 +35,21 @@ describe('IDX-1271 phase 2: the server in ACP shape, and read tools by any agent
     expect(idxReadToolOf('mcp__idx__idx_worker_start', 'idx', reads)).toBeNull();
     expect(idxReadToolOf('mcp__other__idx_swarm', 'idx', reads)).toBeNull();
     expect(idxReadToolOf('Bash', 'idx', reads)).toBeNull();
+  });
+});
+
+describe('IDX-1286: which account a worker runs on', () => {
+  const anti = { id: 'anti', provider: 'gemini', kind: 'antigravity-default' };
+  const gem = { id: 'gem', provider: 'gemini', kind: 'gemini-default' };
+  it('skips accounts that cannot run workers and picks the agent\'s own', () => {
+    expect(pickWorkerAccount('gemini', [anti, gem])).toEqual({ account: gem, control: 'controlled' });
+    expect(pickWorkerAccount('gemini', [gem, anti]).account).toBe(gem);
+  });
+  it('uses a named account as given, even if it cannot run workers (so the refusal names it)', () => {
+    expect(pickWorkerAccount('gemini', [anti, gem], 'anti')).toEqual({ account: anti, control: 'not_controlled' });
+  });
+  it('with only accounts that cannot run, returns the first one with its reason; with none, nothing', () => {
+    expect(pickWorkerAccount('gemini', [anti])).toEqual({ account: anti, control: 'not_controlled' });
+    expect(pickWorkerAccount('claude', [anti, gem]).account).toBeUndefined();
   });
 });

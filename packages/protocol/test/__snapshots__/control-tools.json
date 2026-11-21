@@ -712,6 +712,28 @@
     }
   },
   {
+    "name": "idx_worker_bring_in",
+    "group": "orchestrate",
+    "effect": "change",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "workerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A workerId from idx_workers."
+        }
+      },
+      "required": [
+        "workerId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_settings_set",
     "group": "settings",
     "effect": "undoable",

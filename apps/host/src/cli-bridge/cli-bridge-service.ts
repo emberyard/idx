@@ -5,11 +5,11 @@ import {
   type ControlGroup, type SettingRow,
 } from '@idx/protocol/config-control';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
-import { approvalAgentOf, approvalControlOf } from '@idx/protocol/config-approval-control';
+import { approvalAgentOf, pickWorkerAccount } from '@idx/protocol/config-approval-control';
 import { CONTROL_TOOLS, controlTool, type ControlTool } from '@idx/protocol/control-tools';
 import { RECALL } from '@idx/protocol/config-recall';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
-import { HostSettings, type McpAuditRow, type CliBridgeCallResult, type CliBridgeChange, type CliBridgeState, type LabsSnapshot, type OrchBoard, type OrchDelegateParams, type OrchDelegateResult, type OrchRow } from '@idx/protocol/schemas';
+import { HostSettings, type McpAuditRow, type CliBridgeCallResult, type CliBridgeChange, type CliBridgeState, type LabsSnapshot, type OrchBoard, type OrchBringIn, type OrchDelegateParams, type OrchDelegateResult, type OrchRow } from '@idx/protocol/schemas';
 import type { MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
 import { z } from 'zod';
 import type { Db } from '../db/database.js';
@@ -62,6 +62,7 @@ export interface CliBridgeDeps {
     board(mainId: string): OrchBoard;
     collect(childId: string): OrchRow;
     stop(childId: string): Promise<void>;
+    bringIn(childId: string): Promise<OrchBringIn>;
     mainOf(sessionId: string): { mainId: string; childId: string; task: string } | undefined;
     isChild(sessionId: string): boolean;
   } | undefined;
@@ -290,6 +291,7 @@ export class CliBridge {
       case 'idx_worker_start': return this.workerStart(a, caller);
       case 'idx_workers': return this.workers(caller);
       case 'idx_worker_stop': return this.workerStop(s('workerId')!, caller);
+      case 'idx_worker_bring_in': return this.workerBringIn(s('workerId')!, caller);
       case 'idx_worker_review': return this.review(a, caller);
       case 'idx_brief': return this.brief(a, sw.chatText, caller);
       default: throw new ControlError('not_found', CLI_BRIDGE.copy.unknownTool(def.name));
@@ -793,6 +795,10 @@ export class CliBridge {
       workerId: r.childId, chatId: r.sessionId ?? null, task: clip(r.task, ORCHESTRATION.titleChars * 4), cli: r.cli, accountId: r.profileId, model: r.model,
       state: r.state, startedAt: r.startedAt, finishedAt: r.finishedAt, lastLine: r.lastLine, tokens: r.tokens ?? null, note: r.note ?? null,
       result: r.result ? { outcome: r.result.outcome, text: r.result.text, filesChanged: r.result.filesChanged, error: r.result.error ?? null } : null,
+      // Where the work is: the worker's branch and folder, and the files it changed (cut at the list limit). Bring it in with idx_worker_bring_in.
+      branch: r.result?.branch ?? null, folder: r.result?.folder ?? null,
+      changedFiles: r.result?.files ? r.result.files.slice(0, L.reviewFilesMax).map((f) => ({ path: f.path, status: f.status })) : null,
+      broughtIn: r.result?.broughtIn ? { at: r.result.broughtIn.at, files: r.result.broughtIn.files.slice(0, L.reviewFilesMax) } : null,
     };
   }
 
@@ -803,8 +809,8 @@ export class CliBridge {
     if (wait !== null) throw new ControlError('rate_limited', CONTROL_COPY.rateLimited(Math.ceil(wait / UNITS.secondMs)), wait);
     // Phase 2: only on an agent whose commands reach the person's approval card (APPROVAL_CONTROL); the account decides Antigravity.
     const profiles = await this.rpc()('profile.list', {}).catch(() => []);
-    const account = typeof a.accountId === 'string' ? profiles.find((p) => p.id === a.accountId) : profiles.find((p) => p.provider === a.cli);
-    const control = approvalControlOf(a.cli as string, account?.kind ?? null);
+    // A named account is used as given; otherwise the agent's own first account that can run a worker (never Antigravity for Gemini).
+    const { account, control } = pickWorkerAccount(a.cli as string, profiles, typeof a.accountId === 'string' ? a.accountId : undefined);
     if (control !== 'controlled') {
       const agent = approvalAgentOf(a.cli as string, account?.kind ?? null);
       throw new ControlError('not_allowed', ORCH_MCP.notControlled(agent ? AGENT_CHOICE_LABEL[agent as AgentChoice] ?? agent : (a.cli as string), control));
@@ -812,7 +818,7 @@ export class CliBridge {
     this.brake('create');
     const r = await o.delegate({
       mainId: caller!, task: a.task as string, cli: a.cli as 'claude',
-      ...(typeof a.accountId === 'string' ? { profileId: a.accountId } : {}), ...(typeof a.model === 'string' ? { model: a.model } : {}),
+      ...(account ? { profileId: account.id } : typeof a.accountId === 'string' ? { profileId: a.accountId } : {}), ...(typeof a.model === 'string' ? { model: a.model } : {}),
     });
     if (r.status === 'ask') throw new ControlError('needs_person', ORCH_MCP.quotaAsk(r.message));
     this.record({ key: 'idx_worker_start', tool: 'idx_worker_start', what: `Started a ${AGENT_CHOICE_LABEL[a.cli as AgentChoice] ?? (a.cli as string)} worker`, caller, group: 'orchestrate' });
@@ -833,6 +839,18 @@ export class CliBridge {
     await o.stop(workerId);
     this.record({ key: 'idx_worker_stop', tool: 'idx_worker_stop', what: 'Stopped a worker', caller, group: 'orchestrate' });
     return { workerId, stopped: true, chatId: row.sessionId ?? null };
+  }
+
+  private async workerBringIn(workerId: string, caller: string | undefined): Promise<Data> {
+    const o = this.lead(caller);
+    let row: OrchRow;
+    try { row = o.collect(workerId); } catch { throw new ControlError('not_found', CONTROL_COPY.notFound('worker', clip(workerId, L.echoIdChars))); }
+    if (row.mainId !== caller) throw new ControlError('not_allowed', ORCH_MCP.notYourWorker);
+    let r: OrchBringIn;
+    try { r = await o.bringIn(workerId); } catch (e) { throw new ControlError('conflict', (e as Error).message); }
+    if (!r.ok) return { workerId, merged: false, reason: r.reason, conflictFiles: r.reason === 'conflict' || r.reason === 'dirty' ? r.files : [], message: r.message };
+    this.record({ key: 'idx_worker_bring_in', tool: 'idx_worker_bring_in', what: `Brought in a worker's changes (${r.files.length} ${r.files.length === 1 ? 'file' : 'files'})`, caller, group: 'orchestrate' });
+    return { workerId, merged: true, branch: r.branch, files: r.files.slice(0, L.reviewFilesMax), filesTotal: r.files.length, copyRemoved: r.copyRemoved, message: r.message };
   }
 
   private async callerProject(caller: string | undefined): Promise<string | null> {

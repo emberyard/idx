@@ -30,3 +30,19 @@ export function approvalControlOf(kind: string, accountKind?: string | null): Ap
   const a = approvalAgentOf(kind, accountKind);
   return a ? APPROVAL_CONTROL[a].state : 'unverified';
 }
+
+/**
+ * Which account a worker runs on. A named account is used as given. Otherwise the agent's accounts are looked at in order and the first one
+ * whose approvals the app controls wins, so an Antigravity account (listed first on the Gemini kind) is skipped for the Gemini agent's own.
+ * When none can run workers the first one is returned, so the refusal can name its reason.
+ */
+export function pickWorkerAccount<T extends { readonly id: string; readonly provider: string; readonly kind?: string | null | undefined }>(
+  agent: string, accounts: readonly T[], wantedId?: string,
+): { account: T | undefined; control: ApprovalControl } {
+  const mine = accounts.filter((a) => a.provider === agent);
+  const named = wantedId ? accounts.find((a) => a.id === wantedId) : undefined;
+  const ordered = named ? [named] : mine;
+  const runs = ordered.find((a) => approvalControlOf(agent, a.kind ?? null) === 'controlled');
+  const account = runs ?? ordered[0];
+  return { account, control: approvalControlOf(agent, account?.kind ?? null) };
+}

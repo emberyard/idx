@@ -249,6 +249,7 @@ export function registerCoreHandlers(
   server.handle('orchestration.delegate', (p) => orch().delegate(p));
   server.handle('orchestration.stop', async (p) => { await orch().stop(p.childId); return ok; });
   server.handle('orchestration.collect', (p) => orch().collect(p.childId));
+  server.handle('orchestration.bringIn', (p) => orch().bringIn(p.childId));
   // IDX-522: the lessons ledger. Without the service (old test wiring) the RPC is a Conflict; with Labs ▸ Lessons Off the service says so.
   const lessons = (): LessonsService => { if (!s.lessons) throw new RpcError(RpcErrorCode.Conflict, 'Lessons is not available'); return s.lessons; };
   server.handle('lesson.search', (p) => lessons().search(p));

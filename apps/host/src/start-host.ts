@@ -709,12 +709,17 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     accounts: () => {
       const usageByAccount = new Map(accounts.usage().map((u) => [u.accountId, u]));
       return profiles.listPublic().map((pr) => ({
-        id: pr.id, label: pr.label, provider: pr.provider, metered: pr.metered === true,
+        id: pr.id, label: pr.label, provider: pr.provider, kind: pr.kind, metered: pr.metered === true,
         windows: (usageByAccount.get(pr.id)?.windows ?? []).map((w) => ({ id: w.id, ...(w.percent !== undefined ? { percent: w.percent } : {}) })),
       }));
     },
     post: (mainId, message) => { sessions.addRow(mainId, message); },
     changed: (mainId) => deps.broadcast('orchestration.changed', { mainId }),
+    work: {
+      leadFolder: (mainId) => sessions.cwdFor(sessions.get(mainId)),
+      seal: (id, lead) => copies!.seal(id, lead),
+      bringIn: (id, lead) => copies!.bringIn(id, lead),
+    },
   });
   orchestrationRef = orchestration;
   // IDX-597: Try it N ways (Labs, ships Off). Constructing it does nothing; every action asks the switch first.
@@ -1054,7 +1059,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     orchestration: {
       on: () => labs.allows(ORCHESTRATION.labId, { count: 0 }),
       delegate: (p) => orchestration.delegate(p), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id),
-      stop: (id) => orchestration.stop(id), mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
+      stop: (id) => orchestration.stop(id), bringIn: (id) => orchestration.bringIn(id), mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
     },
     machine: () => ({ load1: loadavg()[0] ?? 0, cores: cpus().length }),
   });

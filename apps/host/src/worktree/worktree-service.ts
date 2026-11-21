@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { WORKTREE_TASK, copyIsIdle, resolvePrompt, setupCommand } from '@idx/protocol/config-worktree';
-import type { Session } from '@idx/protocol/schemas';
+import type { OrchBringIn, OrchWorkFile, Session } from '@idx/protocol/schemas';
+import { isProtectedBranch } from '../git/git-allow.js';
 import type { Db } from '../db/database.js';
 
 const W = WORKTREE_TASK;
@@ -59,6 +60,9 @@ export interface CopyPreview {
   unpushedNote: string;
   working: boolean;
 }
+
+/** Where a worker's work is, once everything it left unsaved is on its branch. */
+export interface WorkInfo { branch: string; folder: string; base: string; files: OrchWorkFile[] }
 
 interface UndoRow { undoId: string; path: string; branch: string; repo: string; sessionId: string; at: number; lane: boolean }
 
@@ -184,6 +188,91 @@ export class WorktreeService {
     this.undos.set(undoId, { undoId, path: copy.path, branch: copy.branch, repo, sessionId, at: now, lane: copy.lane });
     this.cache.clear();
     return { undoId, branch: copy.branch };
+  }
+
+  /**
+   * A finished worker's work: anything unsaved is committed onto its branch (as before removing a copy), then the files it changed
+   * against the commit its copy started from, found as the common ancestor with the lead's folder. Null when the chat has no copy.
+   */
+  async seal(sessionId: string, leadFolder: string): Promise<WorkInfo | null> {
+    const copy = this.copyOf(sessionId);
+    if (!copy) return null;
+    await this.commitUnsaved(copy.path);
+    const base = await this.startOf(copy.path, copy.branch, leadFolder);
+    const files = base ? await this.changedFiles(copy.path, base, copy.branch) : [];
+    return { branch: copy.branch, folder: copy.path, base: base ?? '', files };
+  }
+
+  /**
+   * Merge a worker's branch into the lead's folder: git merge only, never a push. Unsaved changes of the lead in the way, a protected
+   * branch or a conflict stop it with nothing changed (a started merge is aborted) and the files are named. On success the worker's
+   * copy is removed; its branch stays.
+   */
+  async bringIn(workerSessionId: string, leadFolder: string): Promise<OrchBringIn> {
+    const B = W.bring;
+    const no = (reason: Extract<OrchBringIn, { ok: false }>['reason'], message: string, files: string[] = []): OrchBringIn => ({ ok: false, reason, files, message });
+    const copy = this.copyOf(workerSessionId);
+    if (!copy) return no('nowork', B.noCopy);
+    if (this.working(copy.path)) return no('working', B.working);
+    try {
+      const branch = (await this.git(leadFolder, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
+      if (branch === 'HEAD' || branch === '') return no('failed', B.detached);
+      if (isProtectedBranch(branch, await this.defaultBranch(leadFolder))) return no('protected', B.protectedTarget(branch));
+      if (await this.git(leadFolder, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false)) return no('busy', B.busy);
+      await this.commitUnsaved(copy.path);
+      const alreadyIn = await this.git(leadFolder, ['merge-base', '--is-ancestor', copy.branch, 'HEAD']).then(() => true, () => false);
+      const base = (await this.git(leadFolder, ['merge-base', copy.branch, 'HEAD'])).trim();
+      const files = alreadyIn ? [] : (await this.changedFiles(leadFolder, base, copy.branch)).map((f) => f.path);
+      // Unsaved work of the lead on a file the merge touches would be overwritten: stop before git does, and say which.
+      const unsaved = (await this.git(leadFolder, ['status', '--porcelain'])).split('\n').map((l) => l.replace(/\r$/, '')).filter((l) => l.length > 3)
+        .map((l) => l.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, ''));
+      const clash = files.filter((f) => unsaved.some((u) => u === f || (u.endsWith('/') && f.startsWith(u))));
+      if (clash.length > 0) return no('dirty', B.dirty(clash), clash);
+      if (!alreadyIn && files.length > 0) {
+        try {
+          await this.git(leadFolder, [...W.gitIdentity, 'merge', '--no-edit', '-m', B.mergeMessage(copy.branch), copy.branch]);
+        } catch (e) {
+          const half = await this.git(leadFolder, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false);
+          let conflicted: string[] = [];
+          if (half) {
+            conflicted = (await this.git(leadFolder, ['diff', '--name-only', '--diff-filter=U']).catch(() => '')).split('\n').map((l) => l.trim()).filter(Boolean);
+            await this.git(leadFolder, ['merge', '--abort']);
+          }
+          this.cache.clear();
+          return conflicted.length > 0 ? no('conflict', B.conflict(conflicted), conflicted) : no('failed', `${B.failed} ${(e as Error).message}`);
+        }
+      }
+      this.cache.clear();
+      let copyRemoved = false;
+      try { await this.remove(workerSessionId); copyRemoved = true; } catch (e) { this.d.log('bring in: could not remove the worker copy', e); }
+      return { ok: true, branch: copy.branch, files, alreadyIn, copyRemoved, message: alreadyIn ? B.alreadyIn(copy.branch) : B.done(files.length, copy.branch) };
+    } catch (e) {
+      return no('failed', `${B.failed} ${(e as Error).message}`);
+    }
+  }
+
+  private async commitUnsaved(path: string): Promise<void> {
+    try {
+      await this.git(path, ['add', '-A']);
+      if ((await this.git(path, ['status', '--porcelain'])).trim()) await this.git(path, [...W.gitIdentity, 'commit', '--no-verify', '-m', W.wipMessage]);
+    } catch (e) {
+      throw new Error(`${W.copy.saveFailed} ${(e as Error).message}`);
+    }
+  }
+
+  private async startOf(path: string, branch: string, leadFolder: string): Promise<string | null> {
+    try { return (await this.git(leadFolder, ['merge-base', branch, 'HEAD'])).trim() || null; } catch { /* the lead's folder is not in this repository */ }
+    try { return (await this.git(path, ['rev-list', '--max-parents=0', branch])).trim().split('\n')[0] || null; } catch { return null; }
+  }
+
+  private async changedFiles(cwd: string, base: string, branch: string): Promise<OrchWorkFile[]> {
+    const out = await this.git(cwd, ['diff', '--name-status', '--no-renames', `${base}..${branch}`]).catch(() => '');
+    const kind: Record<string, OrchWorkFile['status']> = { A: 'added', M: 'modified', D: 'deleted', T: 'modified' };
+    return out.split('\n').map((l) => l.replace(/\r$/, '')).filter(Boolean).flatMap((l) => {
+      const [st, ...rest] = l.split('\t');
+      const path = rest.join('\t');
+      return st && path && kind[st[0]!] ? [{ path, status: kind[st[0]!]! }] : [];
+    });
   }
 
   /** Unmerged files in this chat's copy, and the prompt that fills the message box. Empty when there is no conflict. */
