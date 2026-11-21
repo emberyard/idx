@@ -1,6 +1,7 @@
 import { isIPv4, isIPv6 } from 'node:net';
 import { join } from 'node:path';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, AGY_CHAT, parseModelIds, type AccountKindId } from '@idx/protocol/config';
+import { ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
 import type { AccountConfig, Profile } from '@idx/protocol/schemas';
 
 /** What an account does to its CLI's env: inherited `unset` vars are removed first, then `env` is applied. */
@@ -30,6 +31,7 @@ export function accountFolder(dataRoot: string, id: string, kind: AccountKindId)
   if (kind === 'claude-subscription') return join(dataRoot, ACCOUNTS.dirName, id, ACCOUNTS.claudeDirName);
   if (geminiAuthTypeFor(kind) !== undefined) return join(dataRoot, ACCOUNTS.dirName, id, ACCOUNTS.geminiHomeName);
   if (kind === 'antigravity-google') return join(dataRoot, ACCOUNTS.dirName, id, ANTIGRAVITY.homeName);
+  if ((ACP_OWN_FOLDER_KINDS as readonly string[]).includes(kind)) return join(dataRoot, ACCOUNTS.dirName, id);
   return undefined;
 }
 
@@ -236,6 +238,29 @@ export function buildAccountEnv(i: AccountEnvInput): LaunchEnv {
       if (has(c.gcpCredentialsFile)) env.GOOGLE_APPLICATION_CREDENTIALS = c.gcpCredentialsFile;
       unsetFrom = ACCOUNTS.geminiCredentialEnv;
       break;
+    case 'codex-home':
+      env.CODEX_HOME = accountFolder(i.dataRoot, i.id, i.kind)!;
+      break;
+    case 'kimi-home':
+      env.KIMI_CODE_HOME = accountFolder(i.dataRoot, i.id, i.kind)!;
+      break;
+    case 'grok-home':
+      env.GROK_HOME = accountFolder(i.dataRoot, i.id, i.kind)!;
+      break;
+    case 'cursor-home':
+      env.CURSOR_CONFIG_DIR = accountFolder(i.dataRoot, i.id, i.kind)!;
+      break;
+    case 'opencode-config':
+      env.OPENCODE_CONFIG_DIR = accountFolder(i.dataRoot, i.id, i.kind)!;
+      break;
+    case 'acp-home': {
+      const folder = accountFolder(i.dataRoot, i.id, i.kind)!;
+      env.HOME = folder;
+      env.XDG_CONFIG_HOME = join(folder, '.config');
+      env.XDG_DATA_HOME = join(folder, '.local', 'share');
+      if (has(c.acpHomeEnv) && /^[A-Z][A-Z0-9_]*$/.test(c.acpHomeEnv)) env[c.acpHomeEnv] = folder;
+      break;
+    }
   }
   // The user's extra variables apply last, as before (MCP keys etc.).
   Object.assign(env, i.extraEnv ?? {});

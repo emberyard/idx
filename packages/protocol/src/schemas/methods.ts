@@ -35,6 +35,7 @@ import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } fro
 import { Snooze, SnoozeSetParams } from './snooze.js';
 import { LimitResume, LimitResumeArmParams } from './limit-resume.js';
 import { AgentUpdatesGetParams, AgentUpdatesRunParams, AgentUpdatesState } from './agent-updates.js';
+import { AcpAgentRow, AcpAgentsAddParams, AcpAgentsRemoveParams, AcpCatalogRow, AgentInventoryRow } from './acp-agents.js';
 import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
 import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
 import { Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
@@ -62,7 +63,7 @@ export const SessionSearchHit = z.object({
   /** IDX-700: every match inside `snippet` as [start, length] (the index highlights all of them). */
   matches: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().positive()])).default([]),
   /** IDX-700: the CLI of the chat (the ⌘K row shows its mark). */
-  cli: z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'shell', 'antigravity']).default('claude'),
+  cli: z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'acp', 'shell', 'antigravity']).default('claude'),
   /** IDX-716: the hit is in a chat started elsewhere (not an IDX chat): `sessionId` / `messageId` are index keys, open it through `outside.*`. */
   outside: z.object({ cli: OutsideCli, nativeId: Id, title: z.string() }).optional(),
   /** The message before the match, one line. Absent when there is none. */
@@ -1024,6 +1025,13 @@ export const methods = {
    */
   'agentUpdates.get': { params: AgentUpdatesGetParams, result: AgentUpdatesState },
   'agentUpdates.run': { params: AgentUpdatesRunParams, result: AgentUpdatesState },
+  /** Installed against newest, including agents that are already current. */
+  'agentUpdates.inventory': { params: Empty, result: z.array(AgentInventoryRow) },
+  /** Agents added by command. `list` is what is saved; `catalog` is the public registry; `add` stores a row and does not download. */
+  'acpAgents.list': { params: Empty, result: z.array(AcpAgentRow) },
+  'acpAgents.catalog': { params: Empty, result: z.array(AcpCatalogRow) },
+  'acpAgents.add': { params: AcpAgentsAddParams, result: AcpAgentRow },
+  'acpAgents.remove': { params: AcpAgentsRemoveParams, result: Ok },
   'snooze.list': { params: Empty, result: z.array(Snooze) },
   'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
   /** Wake now: the chat is back in its list with the New reply dot (`quiet` = without the dot: Undo of a snooze). */

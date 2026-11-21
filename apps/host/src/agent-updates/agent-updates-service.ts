@@ -4,7 +4,8 @@ import { access, readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { AGENT_UPDATES, CLAUDE_CLI, CODEX_CLI, ENV_CLAUDE_PATH, GEMINI_CLI, GROK_CLI, OPENCODE_CLI, UPDATE_CENTRE, type UpdatableAgentId } from '@idx/protocol/config';
-import type { AgentUpdateRow, AgentUpdatesState } from '@idx/protocol/schemas';
+import { ACP_UPDATE_MANUAL } from '@idx/protocol/config-acp-agents';
+import type { AgentInventoryRow, AgentUpdateRow, AgentUpdatesState } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 import { loginEnvReady } from '../env/login-shell.js';
 import { realIo, resolveCli, type CliSpec, type ResolverIo } from '../claude/cli-resolver.js';
@@ -151,6 +152,11 @@ export interface AgentUpdatesDeps {
   claudeChannel?: (() => Promise<'latest' | 'stable'>) | undefined;
   /** Off for tests: no timers. */
   schedule?: boolean | undefined;
+  /**
+   * A throwaway copy. When set, version and update run only under this folder.
+   * The machine's own agents are not looked up and nothing is fetched.
+   */
+  prefix?: { root: string; id: UpdatableAgentId; name: string } | undefined;
 }
 
 type RowState = AgentUpdateRow;
@@ -219,8 +225,19 @@ export class AgentUpdatesService {
     return this.checking;
   }
 
+  private specs(): Spec[] {
+    const prefix = this.deps.prefix;
+    if (!prefix) return SPECS;
+    return [{
+      id: prefix.id,
+      cli: { binaryName: prefix.id, envPath: '', candidateDirs: [] },
+      latest: async () => ({ version: undefined }),
+      plan: (_d, found) => ({ kind: 'run', file: found.path, args: ['update'], command: `${prefix.id} update` }),
+    }];
+  }
+
   private async doCheck(): Promise<void> {
-    const results = await Promise.all(SPECS.map((s) => this.look(s).catch((err) => { this.deps.log(`agent update check failed for ${s.id}`, err); return null; })));
+    const results = await Promise.all(this.specs().map((s) => this.look(s).catch((err) => { this.deps.log(`agent update check failed for ${s.id}`, err); return null; })));
     if (this.running) return;
     this.rows = results.filter((r): r is RowState => r !== null);
     this.checkedAt = this.deps.now();
@@ -228,6 +245,14 @@ export class AgentUpdatesService {
   }
 
   private async locate(spec: Spec): Promise<Found | undefined> {
+    if (this.deps.prefix) {
+      const path = join(this.deps.prefix.root, 'bin', spec.id);
+      try { await access(path, constants.X_OK); } catch { return undefined; }
+      const v = await this.runner(path, ['--version'], AGENT_UPDATES.versionTimeoutMs);
+      const installed = v.code === 0 ? parseVersion(v.stdout) : undefined;
+      if (!installed) return undefined;
+      return { path, realPath: path, method: 'own', installed };
+    }
     const r = await resolveCli({ home: this.home, env: this.deps.env ?? process.env, io: this.io, ...(this.deps.platform ? { platform: this.deps.platform } : {}) }, spec.cli);
     if (!r.found) return undefined;
     const real = await (this.deps.realpath ?? realpath)(r.path).catch(() => r.path);
@@ -240,6 +265,12 @@ export class AgentUpdatesService {
   private async newest(spec: Spec, found: Found): Promise<string | undefined> {
     const cached = this.latestCache.get(spec.id);
     if (cached && this.deps.now() - cached.at < AGENT_UPDATES.latestTtlMs) return cached.version;
+    if (this.deps.prefix) {
+      let version: string | undefined;
+      try { version = parseVersion(await readFile(join(this.deps.prefix.root, 'latest.txt'), 'utf8')); } catch { version = undefined; }
+      this.latestCache.set(spec.id, { at: this.deps.now(), version });
+      return version;
+    }
     const { version } = await spec.latest(this.env, found);
     this.latestCache.set(spec.id, { at: this.deps.now(), version });
     return version;
@@ -277,7 +308,7 @@ export class AgentUpdatesService {
   private async runAll(ids: string[]): Promise<void> {
     for (const id of ids) {
       const row = this.rows.find((r) => r.id === id);
-      const spec = SPECS.find((s) => s.id === id);
+      const spec = this.specs().find((s) => s.id === id);
       const found = this.found.get(id);
       if (!row || !spec || !found) { this.done += 1; continue; }
       await this.runOne(row, spec, found);
@@ -316,6 +347,34 @@ export class AgentUpdatesService {
       this.deps.db.prepare('INSERT INTO agent_updates (ts, agent, kind, from_version, to_version, detail) VALUES (?, ?, ?, ?, ?, ?)').run(this.deps.now(), agent, kind, from, to, detail);
     } catch (err) { this.deps.log('agent update history write failed', err); }
     this.deps.log(detail);
+  }
+
+  /** Installed against newest, including agents that are already current and agents with no update command. */
+  async inventory(): Promise<AgentInventoryRow[]> {
+    const rows: AgentInventoryRow[] = [];
+    for (const spec of this.specs()) {
+      const found = await this.locate(spec).catch(() => undefined);
+      let latest: string | null = null;
+      let state: AgentInventoryRow['state'] = 'unknown';
+      let command: string | undefined;
+      let canUpdate = false;
+      if (found) {
+        this.found.set(spec.id, found);
+        latest = await this.newest(spec, found).catch(() => undefined) ?? null;
+        if (latest && compareVersions(latest, found.installed) > 0) {
+          state = 'behind';
+          const plan = spec.plan(this.env, found, latest);
+          command = plan.command;
+          canUpdate = plan.kind === 'run';
+        } else if (latest) state = 'current';
+      }
+      const name = this.deps.prefix && this.deps.prefix.id === spec.id ? this.deps.prefix.name : AGENT_UPDATES.names[spec.id];
+      rows.push({ id: spec.id, name, installed: found?.installed ?? null, latest, state, canUpdate, ...(command ? { command } : {}) });
+    }
+    if (!this.deps.prefix) {
+      for (const m of ACP_UPDATE_MANUAL) rows.push({ id: m.id, name: m.name, installed: null, latest: null, state: 'unknown', canUpdate: false, why: m.why });
+    }
+    return rows;
   }
 
   /** The kept history, newest first. */

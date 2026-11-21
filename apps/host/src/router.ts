@@ -34,6 +34,7 @@ import type { WindowService } from './windows/window-service.js';
 import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
 import type { AgentUpdatesService } from './agent-updates/agent-updates-service.js';
+import type { AcpAgentService } from './acp/acp-agent-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { UsageSamples } from './usage/usage-samples.js';
 import type { UsageMonitor } from './usage/usage-monitor.js';
@@ -144,6 +145,8 @@ export interface HostServices {
   resumeAt?: ResumeAtReset | undefined;
   /** IDX-1113: the update centre's agent rows (real app only). */
   agentUpdates?: AgentUpdatesService | undefined;
+  /** Agents added by command. Absent in a host that was wired before this existed. */
+  acpAgents?: AcpAgentService | undefined;
   /** IDX-516: comments on Browser pages. */
   annotations?: AnnotationService | undefined;
   /** IDX-729: child chats under a main chat (Labs ▸ Orchestration). */
@@ -295,6 +298,12 @@ export function registerCoreHandlers(
   const noUpdates = { rows: [], running: false, done: 0, total: 0, current: null, checkedAt: null };
   server.handle('agentUpdates.get', (p) => s.agentUpdates?.get(p) ?? noUpdates);
   server.handle('agentUpdates.run', (p) => s.agentUpdates?.run(p) ?? noUpdates);
+  server.handle('agentUpdates.inventory', () => s.agentUpdates?.inventory() ?? []);
+  const added = (): AcpAgentService => { if (!s.acpAgents) throw new RpcError(RpcErrorCode.Conflict, 'Added agents are not available'); return s.acpAgents; };
+  server.handle('acpAgents.list', () => added().list());
+  server.handle('acpAgents.catalog', () => added().catalog());
+  server.handle('acpAgents.add', (p) => added().add(p));
+  server.handle('acpAgents.remove', (p) => { added().remove(p.id); return ok; });
   server.handle('snooze.list', () => snooze().list());
   server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
   // IDX-516: comments on Browser pages (Labs > Annotate).

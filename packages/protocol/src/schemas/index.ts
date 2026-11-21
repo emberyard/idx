@@ -20,6 +20,7 @@ export * from './cli-bridge.js';
 export * from './snooze.js';
 export * from './limit-resume.js';
 export * from './agent-updates.js';
+export * from './acp-agents.js';
 export * from './health.js';
 export * from './annotation.js';
 export * from './orchestration.js';

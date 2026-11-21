@@ -26,6 +26,7 @@ import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } f
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, type SendingKind } from '@idx/protocol/config';
+import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -2327,7 +2328,7 @@ export class SessionService {
     }
     // IDX-515: a Cursor chat's list (and its modes) is kept on its account too, so a terminal-first chat finds it later.
     // IDX-1270: also DeepSeek Harness, and Gemini-kind chats (Gemini CLI, and Antigravity's chat view, whose account has no other way to learn its plan's list).
-    if (((driver.kind === 'cursor' || driver.kind === 'kimi') || driver.kind === 'opencode' || driver.kind === 'codex' || driver.kind === 'dsh' || driver.kind === 'gemini') && hasCatalog(driver) && profileId !== undefined) {
+    if (((driver.kind === 'cursor' || driver.kind === 'kimi') || driver.kind === 'opencode' || driver.kind === 'codex' || driver.kind === 'dsh' || driver.kind === 'gemini' || driver.kind === 'acp') && hasCatalog(driver) && profileId !== undefined) {
       const modes = hasModes(driver) ? driver.supportedModes() : Promise.resolve(undefined);
       Promise.all([driver.supportedModels(), modes]).then(
         ([list, m]) => { if (list.length > 0) this.deps.accountSignals?.models(profileId, list.map(toModelInfo), 'acp', m); },
@@ -2374,7 +2375,12 @@ export class SessionService {
     const session = this.get(id);
     if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage); // IDX-77: before anything changes
     const target = this.deps.profiles.get(profileId);
-    if (session.kind === 'shell' || target.provider !== session.kind) throw conflict(`${target.label} is not a ${session.kind === 'gemini' ? 'Gemini' : session.kind === 'grok' ? 'Grok' : 'Claude'} account`);
+    if (session.kind === 'acp' || target.provider === 'acp') {
+      const current = this.deps.profiles.get(session.profileId);
+      const a = current.config?.acpAgentId;
+      const b = target.config?.acpAgentId;
+      if (target.provider !== 'acp' || session.kind !== 'acp' || !a || a !== b) throw conflict(ACP_COPY.otherAgent);
+    } else if (session.kind === 'shell' || target.provider !== session.kind) throw conflict(`${target.label} is not a ${session.kind === 'gemini' ? 'Gemini' : session.kind === 'grok' ? 'Grok' : 'Claude'} account`);
     // IDX-275: an Antigravity conversation lives in its account's own folder, and IDX never moves or rotates it.
     const agentOf = (p: { kind?: AccountKindId | undefined; provider: string }): string => (p.kind ? ACCOUNT_KIND_INFO[p.kind].agent : p.provider);
     if (session.profileId !== profileId && (agentOf(this.deps.profiles.get(session.profileId)) === 'antigravity' || agentOf(target) === 'antigravity')) {
@@ -3393,7 +3399,7 @@ export class SessionService {
   private kindFor(kind: SessionKind, profileId: string | undefined): SessionKind {
     if (kind !== 'claude') return kind;
     const provider = this.deps.profiles.get(profileId ?? DEFAULT_PROFILE_ID).provider;
-    return provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'cursor' : provider === 'kimi' ? 'kimi' : provider === 'codex' ? 'codex' : provider === 'opencode' ? 'opencode' : provider === 'dsh' ? 'dsh' : kind;
+    return provider === 'acp' ? 'acp' : provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'cursor' : provider === 'kimi' ? 'kimi' : provider === 'codex' ? 'codex' : provider === 'opencode' ? 'opencode' : provider === 'dsh' ? 'dsh' : kind;
   }
 
   /**
@@ -3527,7 +3533,7 @@ export class SessionService {
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
       if (!existing) await this.enforceCap(session.id);
-      const ctx = { sessionId: session.id, kind: (session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : session.kind === 'cursor' ? 'cursor' : session.kind === 'kimi' ? 'kimi' : session.kind === 'codex' ? 'codex' : session.kind === 'opencode' ? 'opencode' : session.kind === 'dsh' ? 'dsh' : 'claude') as ChildKind };
+      const ctx = { sessionId: session.id, kind: (session.kind === 'acp' ? 'other' : session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : session.kind === 'cursor' ? 'cursor' : session.kind === 'kimi' ? 'kimi' : session.kind === 'codex' ? 'codex' : session.kind === 'opencode' ? 'opencode' : session.kind === 'dsh' ? 'dsh' : 'claude') as ChildKind };
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
       if (claudeRules && claudeRules.text !== '') this.deps.rules?.recordSent(session.id, claudeRules.text, claudeRules.ruleIds);

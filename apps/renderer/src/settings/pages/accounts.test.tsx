@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LAST_USED } from '#config';
+import { ACP_ISOLATION } from '@idx/protocol/config-acp-agents';
 import type { AccountStatus, Profile } from '../../host/rpc';
 import { modeForProject, rememberMode } from '../../store/modes';
 import { profileForProject, rememberProfile } from '../../store/profiles';
@@ -76,6 +77,25 @@ describe('IDX-1165 Accounts & agents: every key once', () => {
     expect(within(await card('Cursor')).queryByTestId('cli-card-add-account')).toBeNull();
     await user.click(await screen.findByRole('button', { name: 'Add account' }));
     expect(await screen.findByRole('dialog', { name: 'Add an account' })).toBeInTheDocument();
+  });
+});
+
+describe('added agents on the accounts page', () => {
+  it('Codex takes another account by name, Add agent opens, and DeepSeek says why it stays one account', async () => {
+    const { user, client } = setup({
+      'account.create': ((p: { kind: string; label: string }) => makeProfile({ id: 'new', label: p.label, provider: 'codex', kind: 'codex-home' })) as never,
+    });
+    const codex = await screen.findByRole('region', { name: 'Codex' });
+    expect(within(codex).queryByRole('button', { name: 'Add account' })).toBeNull();
+    await user.click(within(codex).getByRole('button', { name: 'Another account' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Another account' });
+    await user.type(within(dialog).getByLabelText('Account name'), 'Work');
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(calls(client, 'account.create')).toEqual([{ method: 'account.create', params: { kind: 'codex-home', label: 'Work' } }]));
+    await user.click(screen.getByRole('button', { name: 'Add agent' }));
+    expect(await screen.findByRole('dialog', { name: 'Add agent' })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /^Advanced/ }));
+    expect(await screen.findByText(ACP_ISOLATION.dsh)).toBeInTheDocument();
   });
 });
 

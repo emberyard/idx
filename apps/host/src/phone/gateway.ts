@@ -17,7 +17,7 @@ import { type PairingCodes, TokenBucket } from './pairing.js';
 import type { PhoneStore, StoredDevice } from './phone-store.js';
 import { HOST_VERSION } from '../version.js';
 import { handleNightlyUpdate, type NightlyUpdateDeps } from './nightly-updates.js';
-import { phoneKnowsCodex, shapeWireForPhone } from './old-phone-wire.js';
+import { phoneNeedsWireShape, shapeWireForPhone } from './old-phone-wire.js';
 import { linkFromNodeSocket, type PhoneLink } from './phone-link.js';
 
 export type Via = 'tailscale' | 'lan' | 'away' | 'relay';
@@ -457,7 +457,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     /** What this socket's phone said it is. Until hello, the version stored at pairing. Unknown stays on the old-phone wire. */
     let phoneVersion: string | undefined = device.app?.version;
     const frameForPhone = (raw: string, decoded: DecodedFrame): string => {
-      if (surface !== 'phone' || phoneKnowsCodex(phoneVersion)) return raw;
+      if (surface !== 'phone' || !phoneNeedsWireShape(phoneVersion)) return raw;
       if (decoded.kind === 'result') {
         const result = shapeWireForPhone(decoded.frame.result, phoneVersion);
         return result === decoded.frame.result ? raw : encodeResult(decoded.frame.id, result);

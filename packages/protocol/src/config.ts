@@ -6306,6 +6306,7 @@ export const TURN = {
     opencode: { chat: 'exact', terminal: 'output' },
     dsh: { chat: 'exact', terminal: 'output' },
     antigravity: { chat: 'output', terminal: 'output' },
+    acp: { chat: 'exact', terminal: 'output' },
   } as Readonly<Record<AgentChoice, { chat: TurnSignal; terminal: TurnSignal }>>,
   /** One sentence per CLI and cause. A CLI that needs different words overrides only that cause. */
   cli: {
@@ -6318,6 +6319,7 @@ export const TURN = {
     opencode: turnSentences('OpenCode'),
     dsh: turnSentences('DeepSeek Harness'),
     antigravity: turnSentences('Antigravity'),
+    acp: turnSentences('Agent'),
   } as Readonly<Record<AgentChoice, Readonly<Record<TurnCause, string>>>>,
   /** A signal judged from terminal output is said to be so. */
   fromOutput: 'Judged from the terminal\u2019s output.',
@@ -6719,7 +6721,7 @@ export const USAGE_READERS = {
   },
   gemini: {
     command: 'gemini',
-    reason: 'Gemini CLI does not print a plan window. IDX does not call Google quota with a saved login.',
+    reason: 'Gemini reports the tokens of each turn (`_meta.quota.token_count`), not a plan window. `/stats` only runs inside a Gemini session, and IDX does not call Google with a saved login.',
     /** Login shell has GEMINI_API_KEY and this account does not. The value is never shown. */
     shellKey: 'GEMINI_API_KEY is set in your login shell and was not given to this account.',
     useIt: 'Use it',
@@ -10829,12 +10831,16 @@ export const ACCOUNT_KINDS = [
   'opencode-default',
   // IDX-971: DeepSeek Harness (preview), the user's own `dsh` and DeepSeek key (one built-in account).
   'dsh-default',
+  // Extra accounts keep their own folder. The built-in row stays the person's own setup.
+  'codex-home', 'kimi-home', 'grok-home', 'cursor-home', 'opencode-config',
+  // An agent added by command. `acp` is its first account (the real environment). `acp-home` is another account in its own folder.
+  'acp', 'acp-home',
 ] as const;
 export type AccountKindId = (typeof ACCOUNT_KINDS)[number];
 
 export interface AccountKindInfo {
   /** What the account is stored as (profiles.provider). Antigravity accounts are stored as `gemini` (Google family). */
-  readonly provider: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh';
+  readonly provider: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp';
   /** IDX-275: the agent the user picks (pickers, Settings groups). Same as `provider` except Antigravity. */
   readonly agent: AgentChoice;
   readonly label: string;
@@ -10847,9 +10853,9 @@ export interface AccountKindInfo {
   readonly addable: boolean;
 }
 
-export type AgentChoice = 'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh';
+export type AgentChoice = 'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp';
 /** The one name of each CLI (ticket 472: the CLI chip, its menu, the Start card and Settings all say these). */
-export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: DSH_CLI.copy.provider };
+export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: DSH_CLI.copy.provider, acp: 'Agent' };
 
 /**
  * ticket 472: the CLI chip (first in the toolbar: CLI, Model, Effort, Mode). It is named by the CLI; the account shows after
@@ -10874,7 +10880,7 @@ export const CLI_CHIP = {
  * its TUI in a terminal chat; Antigravity is always a terminal (its own Start card). The rest are chat view only until their
  * launch plans exist: flip a flag here and the card offers the CLI.
  */
-export const TERMINAL_START_CLIS: Record<AgentChoice, boolean> = { claude: true, codex: false, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false, dsh: false };
+export const TERMINAL_START_CLIS: Record<AgentChoice, boolean> = { claude: true, codex: false, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false, dsh: false, acp: false };
 
 /**
  * ticket 476: why Gemini is the one CLI the Start card lists as chat view only. Gemini CLI names its session file itself and prints no
@@ -10914,10 +10920,10 @@ export const BILLED_MODEL_CONFIRM = {
  * product "Claude Code", so a Claude chat is named "Claude".
  */
 export const CLI_MARK = {
-  marks: { claude: 'Cc', codex: 'Cx', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu', kimi: 'Ki', opencode: 'Pe', dsh: 'Ds' } as Record<AgentChoice, string>,
-  names: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: 'DeepSeek' } as Record<AgentChoice, string>,
+  marks: { claude: 'Cc', codex: 'Cx', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu', kimi: 'Ki', opencode: 'Pe', dsh: 'Ds', acp: 'Aa' } as Record<AgentChoice, string>,
+  names: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: 'DeepSeek', acp: 'Agent' } as Record<AgentChoice, string>,
   /** IDX-712: the CLI's name for the tooltip and the accessible name ("Runs on Claude · Opus 4.6 · Personal"). Claude, not "Claude Code" (Agent SDK branding rules). */
-  products: { claude: 'Claude', codex: 'Codex CLI', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code', opencode: 'OpenCode', dsh: 'DeepSeek Harness (preview)' } as Record<AgentChoice, string>,
+  products: { claude: 'Claude', codex: 'Codex CLI', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code', opencode: 'OpenCode', dsh: 'DeepSeek Harness (preview)', acp: 'Agent' } as Record<AgentChoice, string>,
   copy: {
     label: (name: string): string => `Runs on ${name}`,
     /** IDX-712: the CLI, then the model and the account where known (a part nobody reported is left out, never guessed). */
@@ -10965,8 +10971,8 @@ export const SUBAGENT_BOARD = {
   /** A finished or failed row stays listed this long after it ended, then drops off the tree and the board (the transcript keeps it). */
   recentMs: 600_000,
   /** Which CLIs tell IDX about their sub-agents today (checked against the adapters, 2026-10-31). */
-  reported: { claude: true, codex: true, gemini: true, antigravity: false, grok: false, cursor: false, kimi: false } as Record<AgentChoice, boolean>,
-  names: { claude: 'Claude', codex: 'Codex CLI', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code', opencode: 'OpenCode' } as Record<AgentChoice, string>,
+  reported: { claude: true, codex: true, gemini: true, antigravity: false, grok: false, cursor: false, kimi: false, opencode: false, dsh: false, acp: false } as Record<AgentChoice, boolean>,
+  names: { claude: 'Claude', codex: 'Codex CLI', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code', opencode: 'OpenCode', acp: 'Agent' } as Record<AgentChoice, string>,
   /** Rows a chat's tree shows before "and n more" (the board has them all). */
   treeMaxRows: 6,
   lastLineMaxChars: 120,
@@ -11097,6 +11103,13 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'antigravity-default': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity (your setup)', description: 'Whatever plain `agy` uses on this Mac. Opens in a terminal unless you turn on the chat view in Settings.', metered: false, signIn: true, addable: false },
   'antigravity-google': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity Google sign-in', description: 'A personal or Workspace Google account, kept in its own folder so several can be signed in side by side. Opens in a terminal unless you turn on the chat view in Settings.', metered: false, signIn: true, addable: true },
   'grok-default': { provider: 'grok', agent: 'grok', label: 'Grok (your setup)', description: 'Whatever plain `grok` uses on this Mac. Run `grok` once in a terminal to sign in.', metered: false, signIn: false, addable: false },
+  'codex-home': { provider: 'codex', agent: 'codex', label: 'Codex account', description: 'Another Codex sign-in, kept in its own folder (CODEX_HOME). Sign in with codex login in a terminal.', metered: false, signIn: false, addable: false },
+  'kimi-home': { provider: 'kimi', agent: 'kimi', label: 'Kimi account', description: 'Another Kimi sign-in, kept in its own folder (KIMI_CODE_HOME). Sign in with kimi login in a terminal.', metered: false, signIn: false, addable: false },
+  'grok-home': { provider: 'grok', agent: 'grok', label: 'Grok account', description: 'Another Grok sign-in, kept in its own folder (GROK_HOME). Run grok once in a terminal to sign in.', metered: false, signIn: false, addable: false },
+  'cursor-home': { provider: 'cursor', agent: 'cursor', label: 'Cursor account', description: 'Another Cursor config folder (CURSOR_CONFIG_DIR). Sign in with cursor-agent login in a terminal.', metered: false, signIn: false, addable: false },
+  'opencode-config': { provider: 'opencode', agent: 'opencode', label: 'OpenCode account', description: 'An extra OpenCode config directory (OPENCODE_CONFIG_DIR). It does not replace the sign-in OpenCode already uses.', metered: false, signIn: false, addable: false },
+  'acp': { provider: 'acp', agent: 'acp', label: 'Added agent', description: 'An agent added by command. This account uses the environment as it is.', metered: false, signIn: false, addable: false },
+  'acp-home': { provider: 'acp', agent: 'acp', label: 'Added agent account', description: 'Another account of an added agent, in its own home folder.', metered: false, signIn: false, addable: false },
 };
 
 // ---- IDX-278 What each account kind can do: the ONE table the UI reads (no `kind === …` checks for features elsewhere) ----
@@ -11216,6 +11229,13 @@ export const ACCOUNT_CAPABILITIES = {
   'antigravity-google': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'none' },
   // Ticket 795: the plan window comes from the saved sign-in. Token totals for one turn stay in the chat.
   'grok-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
+  'codex-home': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
+  'kimi-home': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
+  'grok-home': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
+  'cursor-home': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
+  'opencode-config': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
+  'acp': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
+  'acp-home': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
 } as const satisfies Record<AccountKindId, AccountCapabilities>;
 
 /** The one-line note a capability carries on screen: the reason when it is greyed, "Not confirmed…" when unknown. */
@@ -11705,12 +11725,15 @@ export const ACCOUNTS = {
     kimi: 'Your own Kimi sign-in, used by hand. IDX never signs in for you and never switches accounts.',
     codex: 'Your own Codex sign-in, used by hand. IDX never signs in for you and never switches accounts.',
     opencode: 'Your own OpenCode setup and providers, used by hand. IDX never signs in for you and never switches accounts.',
-    } as Record<'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', string>,
-    agentLabel: { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Record<'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', string>,
+      acp: 'Your own added agent, used by hand. Nothing switches accounts for you.',
+    } as Record<'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp', string>,
+    agentLabel: { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', acp: 'Agent' } as Record<'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp', string>,
     signInMethod: {
       'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
       'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'cursor-default': 'Your own setup', 'gemini-api-key': 'API key',
       'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account', 'grok-default': 'Your own setup', 'dsh-default': 'Your own DeepSeek key',
+      'codex-home': 'Own folder', 'kimi-home': 'Own folder', 'grok-home': 'Own folder', 'cursor-home': 'Own folder', 'opencode-config': 'Extra config directory',
+      'acp': 'The environment as it is', 'acp-home': 'Own home folder',
     } as Record<AccountKindId, string>,
     rows: {
       agent: 'Agent', label: 'Name', signIn: GLOSSARY.signIn, plan: GLOSSARY.plan, identity: 'Account', status: 'Status', billing: 'Billing', usage: GLOSSARY.usage,
@@ -13760,6 +13783,7 @@ export const CLI_SWITCH = {
     codex: codexPermissionModes(),
     opencode: opencodePermissionModes(),
     dsh: DSH_CLI.modes as readonly PermissionModeId[],
+    acp: PERMISSION_MODE_IDS as readonly PermissionModeId[],
   } as Readonly<Record<AgentChoice, readonly PermissionModeId[]>>,
   /** The note under the pickers after a switch changed something. Names the CLI and what it uses instead. */
   note: {
@@ -15939,6 +15963,7 @@ export const ACCOUNT_DIAGNOSE = {
     'claude-vertex': 'cloud', 'claude-custom': 'api-key', 'gemini-default': 'subscription', 'gemini-api-key': 'api-key',
     'gemini-google': 'subscription', 'gemini-vertex': 'cloud', 'cursor-default': 'none', 'dsh-default': 'none', 'antigravity-default': 'none',
     'antigravity-google': 'none', 'grok-default': 'none', 'kimi-default': 'none', 'codex-default': 'none', 'opencode-default': 'none',
+    'codex-home': 'none', 'kimi-home': 'none', 'grok-home': 'none', 'cursor-home': 'none', 'opencode-config': 'none', 'acp': 'none', 'acp-home': 'none',
   } as Record<AccountKindId, 'subscription' | 'api-key' | 'cloud' | 'none'>,
   /** Names of the variables that hold a key for a key account (a name is checked for being set; its value is never read out). Cloud accounts can use SSO / ADC, so a missing one proves nothing and is not listed. */
   credentialEnv: {

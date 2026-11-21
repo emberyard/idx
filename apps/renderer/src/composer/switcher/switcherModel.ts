@@ -53,18 +53,20 @@ export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: A
 
 export interface SwitchAccount {
   id: string; label: string; agent: AgentChoice; cliName: string; provider: ModelProvider; cli: ChatCli | null;
-  profile: Profile; limit: LimitState; metered: boolean;
+  profile: Profile; limit: LimitState; metered: boolean; mark?: string;
 }
-export interface AgentGroup { agent: AgentChoice; name: string; accounts: SwitchAccount[]; ready: boolean }
+export interface AgentGroup { agent: AgentChoice; name: string; accounts: SwitchAccount[]; ready: boolean; acpId?: string; mark?: string }
 
 export const providerOf = (p: Pick<Profile, 'provider'>): ModelProvider =>
   (p.provider in MODELS.providerLabel ? p.provider : 'claude') as ModelProvider;
 
 export function switchAccount(p: Profile, usage: AccountUsage | undefined, now: number, when: (at: number) => string): SwitchAccount {
   const agent = kindInfo(p).agent;
+  const added = agent === 'acp';
   return {
-    id: p.id, label: p.label, agent, cliName: AGENT_CHOICE_LABEL[agent], provider: providerOf(p), cli: chatCli(p.provider, isAntigravityAgent(p)),
+    id: p.id, label: p.label, agent, cliName: added ? (p.config?.acpName ?? p.label) : AGENT_CHOICE_LABEL[agent], provider: providerOf(p), cli: chatCli(p.provider, isAntigravityAgent(p)),
     profile: p, limit: limitState(p, usage, now, when), metered: isMetered(p),
+    ...(p.config?.acpMark ? { mark: p.config.acpMark } : {}),
   };
 }
 
@@ -76,6 +78,22 @@ export function agentGroups(profiles: readonly Profile[], usage: Record<string, 
     if (list.length === 0) continue;
     groups.push({ agent, name: AGENT_CHOICE_LABEL[agent], accounts: list.map((p) => switchAccount(p, usage[p.id], now, when)), ready: !notReady.includes(agent) });
   }
+  const added = new Map<string, Profile[]>();
+  for (const p of profiles) {
+    if (kindInfo(p).agent !== 'acp') continue;
+    const id = p.config?.acpAgentId ?? p.id;
+    added.set(id, [...(added.get(id) ?? []), p]);
+  }
+  for (const [acpId, list] of added) {
+    const first = list[0]!;
+    const mark = first.config?.acpMark;
+    groups.push({
+      agent: 'acp', acpId, name: first.config?.acpName ?? first.label,
+      ...(mark ? { mark } : {}),
+      accounts: list.map((p) => switchAccount(p, usage[p.id], now, when)),
+      ready: !notReady.includes('acp'),
+    });
+  }
   return [...groups.filter((g) => g.ready), ...groups.filter((g) => !g.ready)];
 }
 
@@ -85,18 +103,32 @@ export interface PickRow {
   /** Unique across every account: `<account>:<model>`. */
   key: string; accountId: string; agent: AgentChoice; cliName: string; accountLabel: string;
   value: string; label: string; description?: string; tags: string[]; auto: boolean; custom: boolean; billed: boolean;
+  mark?: string;
 }
 export interface RowSection { id: string; label: string; rows: PickRow[] }
 
-const toRow = (a: Pick<SwitchAccount, 'id' | 'agent' | 'cliName' | 'label'>, menu: ModelMenu, r: ModelRow, auto: boolean): PickRow => ({
+const toRow = (a: Pick<SwitchAccount, 'id' | 'agent' | 'cliName' | 'label' | 'mark'>, menu: ModelMenu, r: ModelRow, auto: boolean): PickRow => ({
   key: `${a.id}:${r.value}`, accountId: a.id, agent: a.agent, cliName: a.cliName, accountLabel: a.label, value: r.value, label: r.label,
   ...(r.description && !r.unsourced ? { description: r.description } : {}),
   tags: [r.early ? MODELS.early.tag : '', menu.provider === 'cursor' && r.billing !== undefined && r.billing !== 'included' ? MODELS.cursorGroups.billedTag : ''].filter((t) => t !== '') as string[],
   auto, custom: r.custom === true, billed: menu.provider === 'cursor' && r.billing !== undefined && r.billing !== 'included',
+  ...(a.mark ? { mark: a.mark } : {}),
 });
 
-/** The model menu of one account (the same builder the composer always used: Auto first, then each listed model, early and custom rows). */
-export const menuFor = (a: Pick<SwitchAccount, 'provider'> & { agent?: string | null | undefined }, models: readonly ModelInfo[], custom: readonly string[] = []): ModelMenu => buildModelMenu(models, a.provider, custom, earlyFor(a.provider, a.agent));
+/** The model menu of one account. An added agent uses only the models that account reported, under its own name. */
+export const menuFor = (a: Pick<SwitchAccount, 'provider'> & { agent?: string | null | undefined; cliName?: string | undefined }, models: readonly ModelInfo[], custom: readonly string[] = []): ModelMenu => {
+  if (a.agent === 'acp') {
+    const name = a.cliName ?? AGENT_CHOICE_LABEL.acp;
+    const rest = models.filter((m) => m.isDefault !== true && m.value !== MODELS.defaultAlias && m.value !== MODELS.autoAlias);
+    return {
+      provider: 'dsh',
+      providerLabel: name,
+      auto: { value: MODELS.autoAlias, label: MODELS.autoLabel, description: `${name} picks its own model.` },
+      rows: rest.map((m) => ({ value: m.value, label: m.displayName || m.value, ...(m.description ? { description: m.description } : {}) })),
+    };
+  }
+  return buildModelMenu(models, a.provider, custom, earlyFor(a.provider, a.agent));
+};
 
 /** Every row of one account, Auto first. */
 export function rowsOf(a: SwitchAccount, menu: ModelMenu): PickRow[] {
@@ -140,9 +172,9 @@ export function searchRows(all: readonly PickRow[], query: string): PickRow[] {
 export function groupResults(rows: readonly PickRow[], multi: (agent: AgentChoice) => boolean): RowSection[] {
   const out: RowSection[] = [];
   for (const r of rows) {
-    const id = multi(r.agent) ? `${r.agent}:${r.accountId}` : r.agent;
+    const id = r.agent === 'acp' ? `acp:${r.accountId}` : multi(r.agent) ? `${r.agent}:${r.accountId}` : r.agent;
     let s = out.find((x) => x.id === id);
-    if (!s) { s = { id, label: multi(r.agent) ? `${r.cliName} · ${r.accountLabel}` : r.cliName, rows: [] }; out.push(s); }
+    if (!s) { s = { id, label: r.agent === 'acp' || multi(r.agent) ? `${r.cliName} · ${r.accountLabel}` : r.cliName, rows: [] }; out.push(s); }
     s.rows.push(r);
   }
   return out;
@@ -222,10 +254,13 @@ export type SwitchPlan =
  * account changes the model in place; another account of the same agent moves the chat (the existing account move, whole history);
  * another agent continues the chat there with the carried conversation, unless that agent cannot take one (said here, not later).
  */
-export function planSwitch(a: { hasChat: boolean; currentAccountId: string | null; currentAgent: AgentChoice | null; target: SwitchAccount; ready: boolean; hasMessages: boolean }): SwitchPlan {
+export function planSwitch(a: { hasChat: boolean; currentAccountId: string | null; currentAgent: AgentChoice | null; currentAcpId?: string | null; target: SwitchAccount; ready: boolean; hasMessages: boolean }): SwitchPlan {
   if (!a.hasChat) return a.ready ? { kind: 'draft' } : { kind: 'blocked', reason: C.cannot.notReady(a.target.cliName) };
   if (a.target.id === a.currentAccountId) return { kind: 'same' };
-  if (a.target.agent === a.currentAgent) return { kind: 'account' };
+  if (a.target.agent === a.currentAgent) {
+    const next = a.target.profile.config?.acpAgentId ?? null;
+    if (a.target.agent !== 'acp' || a.currentAcpId === undefined || a.currentAcpId === next) return { kind: 'account' };
+  }
   if (!a.ready) return { kind: 'blocked', reason: C.cannot.notReady(a.target.cliName) };
   // An Antigravity account that runs agy in a terminal has no message box to put a carried chat in.
   if (isAntigravity(a.target.profile)) return { kind: 'blocked', reason: C.cannot.terminalOnly(a.target.cliName) };

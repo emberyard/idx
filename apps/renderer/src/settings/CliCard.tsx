@@ -1,4 +1,5 @@
 import { LAST_USED, SETTING_HOMES, SETTINGS_NAV, type AgentChoice } from '#config';
+import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { Ellipsis } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { resetCliMemory } from '../composer/cliMemory';
@@ -51,10 +52,12 @@ function CardMore({ keys, children }: { keys: readonly string[]; children: React
  * ticket 1165: one card per CLI, its accounts inside. The header has the CLI's mark, name, what the check found and the ⋯ menu (Detect, Set path…,
  * Forget remembered choices…). Under it: the path line, the card's own rows, its accounts, then the foot (Add account).
  */
-export function CliCard({ id, title, brand, cli, forget, rows, more, moreKeys = [], children, foot, bare = false }: {
+export function CliCard({ id, title, brand, mark, cli, forget, rows, more, moreKeys = [], children, foot, bare = false }: {
   id: string;
   title: string;
   brand?: AgentChoice | undefined;
+  /** Two or three letters when the agent has no company mark. */
+  mark?: string | undefined;
   /** The path handle, when the CLI has a path of its own (Antigravity has none). */
   cli?: AnyCliPath | undefined;
   /** The CLI whose remembered choices "Forget remembered choices…" clears. Absent: no such item. */
@@ -72,6 +75,7 @@ export function CliCard({ id, title, brand, cli, forget, rows, more, moreKeys = 
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = useState(false);
+  const painted = mark ? null : brandIconForAgent(brand);
   const forgetHome = SETTING_HOMES['action:forgetCliMemory'];
   const forgetLabel = forgetHome?.kind === 'setting' ? forgetHome.label : 'Forget remembered choices…';
   const entries: MenuEntry[] = [
@@ -85,7 +89,7 @@ export function CliCard({ id, title, brand, cli, forget, rows, more, moreKeys = 
     <KitCard padded={false} role="region" data-cli-card={id} aria-label={title} ref={box} className="flex flex-col">
       {bare ? null : (
         <header className="flex min-h-12 items-center gap-2 border-b border-border/70 px-4 py-2">
-          {brand ? <BrandIcon id={brand} size="icon" /> : null}
+          {mark ? <span aria-hidden data-agent-mark={mark} className="inline-flex size-4 shrink-0 items-center justify-center text-[10px] font-medium leading-none text-muted-foreground">{mark.slice(0, 3)}</span> : painted ? <BrandIcon id={painted} size="icon" /> : null}
           <h3 className="card-title">{title}</h3>
           <CliChip cli={cli ?? null} />
           <span className="flex-1" />

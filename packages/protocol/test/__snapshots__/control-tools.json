@@ -642,7 +642,8 @@
             "cursor",
             "kimi",
             "opencode",
-            "dsh"
+            "dsh",
+            "acp"
           ],
           "description": "Which CLI runs the chat."
         },
@@ -687,7 +688,8 @@
                   "cursor",
                   "kimi",
                   "opencode",
-                  "dsh"
+                  "dsh",
+                  "acp"
                 ],
                 "description": "Which CLI runs the chat."
               },
@@ -1029,7 +1031,8 @@
             "cursor",
             "kimi",
             "opencode",
-            "dsh"
+            "dsh",
+            "acp"
           ],
           "description": "Which CLI runs the chat."
         },

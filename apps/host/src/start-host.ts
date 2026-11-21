@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { EMAIL } from '@idx/protocol/config-email';
 import { execFileSync } from 'node:child_process';
 import { cpus, homedir, hostname, loadavg } from 'node:os';
@@ -155,7 +155,9 @@ import { KimiCliService } from './kimi/kimi-cli-service.js';
 import { CodexCliService } from './codex/codex-cli-service.js';
 import { CodexSafetyService } from './codex/codex-safety.js';
 import { CodexDriver, offeredModes, probeCodexCatalog } from '@idx/adapter-codex';
-import { createKimiDriver } from '@idx/adapter-kimi';
+import { createAddedAcpDriver, createKimiDriver } from '@idx/adapter-kimi';
+import { ACP_COPY, ACP_USAGE } from '@idx/protocol/config-acp-agents';
+import { AcpAgentService } from './acp/acp-agent-service.js';
 import { OpenCodeCliService } from './opencode/opencode-cli-service.js';
 import { createOpenCodeDriver } from '@idx/adapter-opencode';
 import { DshCliService } from './dsh/dsh-cli-service.js';
@@ -166,6 +168,19 @@ import type { ShellEnvService } from './env/shell-env.js';
 import type { ClaudeDefaults } from '@idx/protocol/schemas';
 import { SessionStore } from './sessions/session-store.js';
 import type { SessionStoreFns } from '@idx/adapter-claude';
+
+/** The command a chat will run, as a full path. A package name is never looked up. */
+function resolveAgentCommand(command: string): string {
+  if (command.startsWith('/')) {
+    try { accessSync(command, constants.X_OK); return command; } catch { throw new Error(`${command} is not installed.`); }
+  }
+  for (const dir of (process.env.PATH ?? '').split(':')) {
+    if (dir === '') continue;
+    const file = join(dir, command);
+    try { accessSync(file, constants.X_OK); return file; } catch { /* the next directory */ }
+  }
+  throw new Error(command === 'npx' || command === 'uvx' ? `${command} was not found.` : `${command} is not installed.`);
+}
 
 export interface StartHostOptions {
   /** IDX-549 (tests): when the daily backup check first runs and how often it repeats. */
@@ -780,6 +795,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       const usageByAccount = new Map(accounts.usage().map((u) => [u.accountId, u]));
       return profiles.listPublic().map((pr) => ({
         id: pr.id, label: pr.label, provider: pr.provider, kind: pr.kind, metered: pr.metered === true,
+        ...(pr.config?.acpAgentId ? { config: { acpAgentId: pr.config.acpAgentId } } : {}),
         windows: (usageByAccount.get(pr.id)?.windows ?? []).map((w) => ({ id: w.id, ...(w.percent !== undefined ? { percent: w.percent } : {}) })),
       }));
     },
@@ -855,6 +871,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       if (agent === 'cursor') return s.readCursorUsage !== false;
       if (agent === 'kimi') return s.readKimiUsage !== false;
       if (agent === 'codex') return labs.state(CODEX_CLI.labId) !== 'off';
+      if (agent === 'gemini' || agent === 'opencode' || agent === 'dsh') return true;
       return false;
     }).map((p) => p.id),
     read: options.usageReader?.({ claudeCli, paths, resolveLaunch: (id) => profiles.resolveLaunch(id) }),
@@ -874,9 +891,17 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return Object.keys(unifiedWindows).length ? { info: { unifiedWindows } } : { error: 'No usage windows were reported.' };
       };
       if (agent === 'antigravity') return s.readAgyUsage === false ? { error: USAGE_READERS.agy.tooOld } : toInfo(await readAgyUsage());
-      if (agent === 'grok') return s.readGrokUsage === false ? { error: USAGE_READERS.grok.reason } : toInfo(await readGrokUsage());
+      if (agent === 'grok') {
+        if (s.readGrokUsage === false) return { error: USAGE_READERS.grok.reason };
+        const folder = profiles.kind(id) === 'grok-home' ? profiles.folder(id) : undefined;
+        return toInfo(await readGrokUsage(folder ? { authPath: join(folder, 'auth.json') } : undefined));
+      }
       if (agent === 'cursor') {
         if (s.readCursorUsage === false) return { error: USAGE_READERS.cursor.reason };
+        if (profiles.kind(id) === 'cursor-home') {
+          const folder = profiles.folder(id);
+          return toInfo(await readCursorUsage({ allowKeychain: false, ...(folder ? { authPath: join(folder, 'auth.json') } : {}), readKeychain: readCursorKeychain, http: cursorSessionHttp() }));
+        }
         // Current cursor-agent keeps its sign-in only in the Keychain, so "Read plan usage" (on by default) covers it.
         return toInfo(await readCursorUsage({ allowKeychain: true, readKeychain: readCursorKeychain, http: cursorSessionHttp() }));
       }
@@ -888,13 +913,20 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
           if (!path) return { error: CODEX_CLI.notFoundMessage };
           if ((await codexCli.signedIn(await profiles.resolveEnv(id).catch(() => ({})))) === false) return { error: CODEX_CLI.signInHint('codex') };
           mkdirSync(join(paths.root, CODEX_CLI.probeDirName), { recursive: true });
-          const cat = await probeCodexCatalog({ codexPath: () => path, cwd: join(paths.root, CODEX_CLI.probeDirName), baseEnv: { ...process.env }, clientVersion: HOST_VERSION });
+          const accountEnv = await profiles.resolveEnv(id).catch(() => ({}));
+          const cat = await probeCodexCatalog({ codexPath: () => path, cwd: join(paths.root, CODEX_CLI.probeDirName), baseEnv: { ...process.env, ...accountEnv }, clientVersion: HOST_VERSION });
           return cat.usage ? { info: cat.usage } : { error: CODEX_CLI.copy.noUsage };
         } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
       }
       // IDX-1267: the saved Kimi Code sign-in (never refreshed here) or the Moonshot API key's balance, whichever kimi's default model uses.
-      if (agent === 'kimi') return s.readKimiUsage === false ? { error: USAGE_READERS.kimi.reason } : toInfo(await readKimiUsage());
-      if (agent === 'gemini') return { error: USAGE_READERS.gemini.reason };
+      if (agent === 'kimi') {
+        if (s.readKimiUsage === false) return { error: USAGE_READERS.kimi.reason };
+        const home = profiles.kind(id) === 'kimi-home' ? (await profiles.resolveLaunch(id, { prepare: false }).catch(() => undefined))?.env.KIMI_CODE_HOME : undefined;
+        return toInfo(await readKimiUsage(home ? { home } : undefined));
+      }
+      if (agent === 'gemini') return { error: ACP_USAGE.gemini };
+      if (agent === 'opencode') return { error: ACP_USAGE.opencode };
+      if (agent === 'dsh') return { error: ACP_USAGE.dsh };
       return { error: USAGE_READERS.notRead };
     },
     pollOn: () => false,
@@ -1010,7 +1042,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     },
   });
   const browserDrive = new BrowserDriveHub({ broadcast: (event) => deps.broadcast('browser.drive', event) });
-  registerCoreHandlers(server, { browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
+  const acpAgents = new AcpAgentService({ db, now, profiles });
+  registerCoreHandlers(server, { browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -1246,6 +1279,21 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-971: DeepSeek Harness (preview) on the shared ACP base. Real CLIs only, like Cursor above.
   if (options.claudePreflight && drivers.dsh === undefined) {
     drivers.dsh = (sessionId) => createDshDriver(sessionId, { binaryPath: () => dshCli.path(), cliVersion: () => dshCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
+  }
+  if (drivers.acp === undefined) {
+    drivers.acp = (sessionId) => {
+      const session = sessions.get(sessionId);
+      const profile = profiles.get(session.profileId);
+      const agentId = profile.config?.acpAgentId;
+      if (!agentId) throw new Error(ACP_COPY.needsAgent);
+      const agent = acpAgents.require(agentId);
+      const command = process.arch !== 'arm64' && agent.altCommand ? agent.altCommand : agent.command;
+      return createAddedAcpDriver(sessionId, { label: agent.name, args: agent.args, env: agent.env }, {
+        binaryPath: async () => resolveAgentCommand(command),
+        baseEnv: process.env,
+        clientVersion: HOST_VERSION,
+      });
+    };
   }
 
   const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, time, errors, phone };

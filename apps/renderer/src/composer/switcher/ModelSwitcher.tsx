@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo } from '#config';
+import { AGENT_CHOICE_LABEL, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo, type AgentChoice } from '#config';
 import { relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
@@ -37,6 +37,14 @@ import { latestUsage } from '../../chat/usage';
  */
 
 const C = MODEL_SWITCHER.copy;
+
+function AgentMark({ agent, mark }: { agent: AgentChoice; mark?: string | undefined }) {
+  if (agent === 'acp') {
+    const letters = mark && mark.length <= 3 ? mark : 'Aa';
+    return <span aria-hidden data-agent-mark={letters} className="inline-flex size-4 shrink-0 items-center justify-center text-[10px] font-medium leading-none text-muted-foreground">{letters}</span>;
+  }
+  return <BrandIcon id={agent} size="icon" />;
+}
 /** An agent with more rows than this opens its panel on its newest models. */
 const COMPACT_MAX = 6;
 type Start = 'search' | 'rail';
@@ -66,7 +74,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const name = CLI_CHIP.label(cliName, profile && profiles.filter((p) => p.provider === profile.provider).length > 1 ? profile.label : undefined);
   const current = useIdx((s) => chipModel(s, chatId));
   const { models, provider, custom, status } = useChatModels();
-  const menu = useMemo(() => menuFor({ provider, agent: agy ? 'antigravity' : cli }, models, custom), [models, provider, custom, agy, cli]);
+  const menu = useMemo(() => menuFor({ provider, agent: agy ? 'antigravity' : cli, cliName }, models, custom), [models, provider, custom, agy, cli, cliName]);
   // The chip names the model the chat runs: when the agent's default has no name yet it says the agent, never "Default model", a raw id or nothing.
   const answered = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? [])?.model ?? null : null));
   const usage = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? []) : null));
@@ -100,7 +108,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
       <Button ref={anchorRef} variant="ghost" data-picker="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${label}`} {...(modelTitle !== `Model: ${label}` ? { 'aria-description': modelTitle } : {})}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
         onClick={toggle} size="sm" className="min-w-0 max-w-full shrink gap-2 border-0 font-normal text-muted-foreground shadow-none">
-        <BrandIcon id={cli} size="icon" className="shrink-0" />
+        <AgentMark agent={cli} mark={profile?.config?.acpMark} />
         <span data-picker-label className="min-w-14 max-w-56 shrink truncate font-medium text-foreground">{label}</span>
         {effort ? <span data-picker-effort className="shrink-0 truncate">{effortWord(effort)}</span> : null}
         <ChevronDown className="shrink-0" />
@@ -238,7 +246,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const [askBilled, setAskBilled] = useState<{ row: PickRow; effort: string | null } | null>(null);
   const [askMetered, setAskMetered] = useState<{ profile: Profile; row: PickRow | null; effort: string | null } | null>(null);
   const [carry, setCarry] = useState<{ row: PickRow; account: SwitchAccount; effort: string | null } | null>(null);
-  const plan = (a: SwitchAccount): SwitchPlan => planSwitch({ hasChat: chatId !== null, currentAccountId: currentId, currentAgent, target: a, ready: !notReady.includes(a.agent as never), hasMessages });
+  const plan = (a: SwitchAccount): SwitchPlan => planSwitch({ hasChat: chatId !== null, currentAccountId: currentId, currentAgent, ...(currentAgent === 'acp' ? { currentAcpId: currentProfile?.config?.acpAgentId ?? null } : {}), target: a, ready: !notReady.includes(a.agent as never), hasMessages });
   const done = () => { close(); focusComposer(); };
   const remember = (id: string) => {
     const cur = usePrefs.getState().recentModelIds.filter((x) => x !== id);
@@ -273,7 +281,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const pickRail = (a: SwitchAccount) => {
     setRail(a.id); setQuery(''); setExpanded(false); search.current?.focus();
     // In a started chat, another account of the same agent moves the chat (whole history, after the warning), as the agent menu did.
-    if (chatId !== null && a.id !== currentId && a.agent === currentAgent) { close(); askAccount(a.profile); return; }
+    const sameAdded = a.agent !== 'acp' || (a.profile.config?.acpAgentId ?? null) === (currentProfile?.config?.acpAgentId ?? null);
+    if (chatId !== null && a.id !== currentId && a.agent === currentAgent && sameAdded) { close(); askAccount(a.profile); return; }
     if (chatId !== null || a.id === currentId) return;
     const p = plan(a);
     if (p.kind === 'blocked') { toast({ title: p.reason }); return; }
@@ -344,7 +353,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
       id: r.key,
       label: rowLabel(r, section?.id === 'compact'),
       ...(section?.label ? { group: section.label } : {}),
-      ...(across ? { icon: <BrandIcon id={r.agent} size="icon" /> } : {}),
+      ...(across ? { icon: <AgentMark agent={r.agent} mark={r.mark} /> } : {}),
       ...(tags.length > 0 ? { tag: tags.join(' \u00b7 ') } : {}),
       ...(note ? { description: note } : {}),
       trail: (
@@ -378,8 +387,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                 onClick={() => { setRail('fav'); setQuery(''); search.current?.focus(); }} controlProps={{ 'data-switch-rail': 'fav' }} />
             ) : null}
             {groups.map((g) => (
-              <div key={g.agent} data-switch-agent={g.agent} className="flex flex-col gap-0.5">
-                {g.accounts.length > 1 ? <div className="flex items-center gap-2 px-2.5 pb-0.5 pt-2 type-caption font-medium text-muted-foreground"><BrandIcon id={g.agent} size="icon" />{g.name}</div> : null}
+              <div key={g.acpId ?? g.agent} data-switch-agent={g.acpId ?? g.agent} className="flex flex-col gap-0.5">
+                {g.accounts.length > 1 ? <div className="flex items-center gap-2 px-2.5 pb-0.5 pt-2 type-caption font-medium text-muted-foreground"><AgentMark agent={g.agent} mark={g.mark} />{g.name}</div> : null}
                 {g.accounts.map((a) => {
                   const p = plan(a);
                   const blocked = p.kind === 'blocked' ? p.reason : null;
@@ -389,7 +398,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                   return (
                     <Tooltip key={a.id} className="w-full" label={tip}>
                       <Row variant="selectable" size="lg" className="w-full" title={g.accounts.length > 1 ? a.label : g.name} selected={selected}
-                        leading={g.accounts.length > 1 ? <LimitMark tone={a.limit.tone} /> : <BrandIcon id={g.agent} size="icon" />}
+                        leading={g.accounts.length > 1 ? <LimitMark tone={a.limit.tone} /> : <AgentMark agent={g.agent} mark={g.mark ?? a.mark} />}
                         meta={!g.ready ? <span className="type-caption text-subtle-foreground">{C.notReady}</span>
                           : short.text ? <span data-limit-short className={cn('font-mono type-caption', short.hot ? 'text-attn-text' : 'text-subtle-foreground')}>{short.text}</span> : undefined}
                         onClick={() => pickRail(a)}

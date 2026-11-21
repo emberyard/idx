@@ -4,7 +4,7 @@
  * anything else is refused with a plain reason. A row moves to `controlled` only with a real run in which a risky command (`rm -f` on a
  * scratch file) reached the approval card while the chat said Ask first. Browser-safe: no node built-ins.
  */
-export const APPROVAL_AGENTS = ['claude', 'codex', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as const;
+export const APPROVAL_AGENTS = ['claude', 'codex', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'acp'] as const;
 export type ApprovalAgent = (typeof APPROVAL_AGENTS)[number];
 export type ApprovalControl = 'controlled' | 'not_controlled' | 'unverified';
 
@@ -18,6 +18,7 @@ export const APPROVAL_CONTROL: Readonly<Record<ApprovalAgent, { state: ApprovalC
   kimi: { state: 'controlled', evidence: 'IDX-1271 probe 21 Nov, kimi 0.20.1, Ask first: rm -f came as a Bash card (without the command text, docs/adapters/kimi.md); denied; file kept.' },
   opencode: { state: 'controlled', evidence: 'IDX-1269 real run 21 Nov, opencode 1.19.5 acp with the app\'s bash/edit = ask rules: rm -f arrived as a permission request; refused; file kept. Without those rules OpenCode runs commands itself.' },
   dsh: { state: 'unverified', evidence: 'Preview; not installed on the owner\'s Mac, so no Ask-first rm probe yet.' },
+  acp: { state: 'unverified', evidence: 'An added agent has not had an Ask-first rm probe yet, so a worker is refused until that card is seen.' },
 };
 
 /** The agent a chat really runs: an Antigravity account on the Gemini kind is Antigravity. */
