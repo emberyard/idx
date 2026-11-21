@@ -3599,7 +3599,7 @@ export const UPDATE_UI = {
 export const AGENT_UPDATES = {
   /** Agents whose newer version IDX can find out without installing anything, in the order they are listed. Cursor, Antigravity and Kimi update themselves or have no check, so they are not listed. */
   ids: ['claude', 'codex', 'gemini', 'opencode', 'grok'] as const,
-  names: { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', opencode: 'OpenCode', grok: 'Grok' } as const,
+  names: { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', opencode: 'OpenCode', grok: 'Grok' } as const,
   /** How long an answer from a vendor's version page is kept, and how long the whole check may take. */
   latestTtlMs: 30 * 60_000,
   fetchTimeoutMs: 8_000,
@@ -3654,20 +3654,33 @@ export const UPDATE_CENTRE = {
   button: 'Update ready',
   /** How long ago a build came out: minutes under an hour, hours under two days, then days. */
   age: { minuteMs: 60_000, minutesPerHour: 60, hoursPerDay: 24, hoursAsDaysFrom: 48 },
-  popover: { title: 'Update ready', update: 'Update', notes: 'Release notes', agentsLead: (n: number): string => (n === 1 ? '1 agent has a newer version' : `${n} agents have a newer version`), more: (n: number): string => (n === 1 ? 'Plus 1 more fix.' : `Plus ${n} more fixes.`), versionLine: (version: string, age: string | undefined): string => (age ? `${version} · ${age}` : version) },
-  dialog: {
-    title: 'Update this Mac?',
-    lead: (app: boolean, agents: number): string => [app ? PRODUCT_NAME : '', agents === 0 ? '' : agents === 1 ? '1 agent' : `${agents} agents`].filter(Boolean).join(' and '),
-    columns: { item: 'What', now: 'Now', next: 'Update to' },
-    appName: PRODUCT_NAME,
-    appNote: 'Restarts last',
-    appNoteBusy: 'Restarts when no chat is working',
-    yourself: (command: string): string => `Update it yourself: ${command}`,
-    copy: 'Copy command',
+  popover: {
+    title: 'Updates',
+    later: 'Later',
+    update: 'Update',
+    updateAll: 'Update all',
+    updateN: (n: number): string => `Update ${n}`,
+    updating: 'Updating…',
+    done: 'Done',
+    /** One line under the rows; the second sentence only when the app itself updates. */
+    chatsKeepWorking: 'Chats keep working.',
+    appRestartsLast: 'The app restarts last.',
+    /** A row whose version is not known. */
+    newerVersion: 'newer version',
+    whatsNew: "What's new",
+    runYourself: 'Run it yourself',
     copyWhat: 'Command',
+    pick: (name: string): string => `Update ${name}`,
+    failed: 'Failed',
+    waiting: 'Waiting',
+    retry: 'Retry',
+    updated: 'Updated',
+  },
+  dialog: {
+    title: 'Update and restart?',
+    lead: 'Agents update first. The app restarts last, when no chat is running.',
     cancel: 'Cancel',
     update: 'Update',
-    chatsKeepWorking: 'Chats keep working while agents update.',
   },
   progress: {
     updating: (name: string, done: number, total: number): string => `Updating ${name} · ${done} of ${total} updated`,

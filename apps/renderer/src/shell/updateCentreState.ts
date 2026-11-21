@@ -1,4 +1,4 @@
-import { UPDATE_CENTRE } from '#config';
+import { PRODUCT_NAME, UPDATE_CENTRE } from '#config';
 import { useSyncExternalStore } from 'react';
 import type { AgentUpdateRow, AgentUpdatesState } from '../host/rpc';
 import type { UpdateStatus } from '../host/preload';
@@ -23,10 +23,12 @@ export interface CentreState {
   agentsLoaded: boolean;
   /** How many agents the finished run updated (for the "N agents updated" line). */
   updatedCount: number;
+  /** Ids the person unticked in the popover (the app is `app`). Everything else is ticked. */
+  unticked: string[];
 }
 
 export const NO_AGENTS: AgentUpdatesState = { rows: [], running: false, done: 0, total: 0, current: null, checkedAt: null };
-const fresh = (): CentreState => ({ phase: 'idle', popover: false, dialog: false, ids: [], withApp: false, agents: NO_AGENTS, agentsLoaded: false, updatedCount: 0 });
+const fresh = (): CentreState => ({ phase: 'idle', popover: false, dialog: false, ids: [], withApp: false, agents: NO_AGENTS, agentsLoaded: false, updatedCount: 0, unticked: [] });
 
 let state: CentreState = fresh();
 const subs = new Set<() => void>();
@@ -34,6 +36,10 @@ export const centreState = (): CentreState => state;
 export function setCentre(patch: Partial<CentreState>): void {
   state = { ...state, ...patch };
   for (const fn of subs) fn();
+}
+export function toggleTick(id: string): void {
+  const off = centreState().unticked;
+  setCentre({ unticked: off.includes(id) ? off.filter((x) => x !== id) : [...off, id] });
 }
 /** Tests start from a clean store. */
 export function resetCentre(): void { state = fresh(); for (const fn of subs) fn(); }
@@ -103,4 +109,56 @@ export function progressOf(s: CentreState, app: UpdateStatus): Progress | null {
   if (app.state === 'downloading') return { kind: 'downloading', version: app.version, percent: app.percent };
   if (app.state === 'available') return { kind: 'downloading', version: app.version, percent: undefined };
   return null;
+}
+
+// ---------- the popover's rows ----------
+
+export const APP_ROW_ID = 'app';
+export type ItemState = 'ready' | 'queued' | 'updating' | 'updated' | 'failed' | 'waiting';
+export interface UpdateItem {
+  id: string;
+  kind: 'app' | 'agent';
+  name: string;
+  installed: string | undefined;
+  available: string | undefined;
+  /** The person runs it (the app does not): no tick, a "Run it yourself" link, not counted. */
+  manual: boolean;
+  command: string | undefined;
+  state: ItemState;
+  error: string | undefined;
+}
+
+/** "Gemini CLI" is "Gemini" everywhere on screen (the word CLI is never shown). */
+export const agentName = (name: string): string => name.replace(/\s+CLI$/, '');
+
+const byName = (a: UpdateItem, b: UpdateItem): number => a.name.localeCompare(b.name);
+const known = (v: string | undefined): string | undefined => (v && v.trim() !== '' ? v : undefined);
+
+/** One row per thing with an update: the app first, then the agents A to Z. While a run goes on, the rows of that run stay (also the finished ones). */
+export function itemsOf(view: CentreView, s: CentreState, appInstalled: string | undefined): UpdateItem[] {
+  const running = s.phase !== 'idle';
+  const rows = running ? s.agents.rows.filter((r) => s.ids.includes(r.id)) : [...view.auto, ...view.manual];
+  const agents: UpdateItem[] = rows.map((r) => ({
+    id: r.id, kind: 'agent' as const, name: agentName(r.name), installed: known(r.installed), available: known(r.available), manual: r.mode === 'manual', command: r.command,
+    state: r.status === 'updated' ? 'updated' : r.status === 'updating' ? 'updating' : r.status === 'failed' ? 'failed' : r.status === 'blocked' ? 'waiting' : running ? 'queued' : 'ready',
+    error: r.error,
+  }));
+  const showApp = running ? s.withApp : view.app !== null;
+  const appState: ItemState = s.phase === 'app-wait' || s.phase === 'restarting' ? 'updating' : s.phase === 'agents' ? 'waiting' : s.phase === 'done' ? 'updated' : 'ready';
+  const app: UpdateItem[] = showApp ? [{ id: APP_ROW_ID, kind: 'app', name: PRODUCT_NAME, installed: known(appInstalled), available: known(view.app?.version), manual: false, command: undefined, state: appState, error: undefined }] : [];
+  return [...app, ...agents.sort(byName)];
+}
+
+/** What the button will do: the ticked rows the app can update, and whether the app is one of them. */
+export function pickedOf(items: readonly UpdateItem[], unticked: readonly string[]): { ids: string[]; withApp: boolean; count: number; total: number } {
+  const can = items.filter((i) => !i.manual);
+  const on = can.filter((i) => !unticked.includes(i.id));
+  return { ids: on.filter((i) => i.kind === 'agent').map((i) => i.id), withApp: on.some((i) => i.kind === 'app'), count: on.length, total: can.length };
+}
+
+/** "Update all", "Update" (one thing), "Update 2" (some ticked). */
+export function updateLabel(count: number, total: number): string {
+  const P = UPDATE_CENTRE.popover;
+  if (count === total) return total === 1 ? P.update : P.updateAll;
+  return count === 0 ? P.update : P.updateN(count);
 }
