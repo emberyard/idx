@@ -3094,14 +3094,18 @@ export const MODELS = {
   },
   /**
    * IDX-153: publicly available models the CLI's own list may not carry yet, so nobody types ids. Curated here (the one
-   * place a model id may be written); verified live against the vendor's model docs on 2026-10-14. A row is dropped
-   * automatically once the CLI lists the same id (dedupe by id). `name` is the vendor's display name.
+   * place a model id may be written). A row is dropped automatically once the CLI lists the same id (dedupe by id). `name` is the
+   * vendor's display name. IDX-1270 (21 Nov 2026): Gemini CLI 0.68.0 (and 0.70.0 / 0.71.0-preview.0) lists no Gemini 4 model, yet answered
+   * a one-word prompt with each id below (`gemini -m <id> -p`, its stats named that model); vendor: aistudio.google.com/docs/pricing and
+   * ai.google.dev/gemini-api/docs/models. Paid API tier only except Hydrogen. `pnpm check:models` says when a CLI lists one itself.
    */
   early: {
     tag: 'Early',
     gemini: [
-      // https://ai.google.dev/gemini-api/docs/models: "Gemini 4 Argon", model id `gemini-4-argon`.
+      { id: 'gemini-4-neon', name: 'Gemini 4 Neon', note: 'Newest mid-size reasoning model' },
+      { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', note: 'Largest, for long, hard work' },
       { id: 'gemini-4-argon', name: 'Gemini 4 Argon', note: 'Flagship reasoning model' },
+      { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', note: 'Fast everyday model' },
     ] as readonly EarlyModel[],
     claude: [] as readonly EarlyModel[],
     grok: [] as readonly EarlyModel[],
@@ -3152,14 +3156,15 @@ export const MODELS = {
  * model shows that row in the main list too, tagged Older.
  * `families`: empty = every family's newest row (short lists: Claude, Gemini, Grok). Cursor lists about 25 families, so its table
  * names the ones Cursor itself features (cursor.com/docs/models, read 31 Oct 2026: Composer, Grok, Opus, Fable, GPT-5.6 Sol and
- * Luna, Gemini 4 Argon and Flash, Sonnet, Haiku). Family words, not ids.
+ * Luna, Gemini 4 Argon and Flash, Sonnet, Haiku; IDX-1270, 21 Nov 2026: Gemini 4 Neon added, listed by cursor-agent 2026.11.19).
+ * Family words, not ids. `pnpm check:models` warns when a family here is no longer listed.
  * TODO(IDX-509): no layered (remotely updatable) defaults exist yet, so this table ships with the app. When IDX-509 lands, move
  * `families` and `maxLatest` into the layered defaults so a new family can be featured without a release.
  */
 export const MODEL_MENU = {
   /** IDX-1183 (UX-04): the Recent / Most used / A-Z tabs show only from this many models. */
   sortMinModels: 8,
-  verifiedOn: '2026-10-31',
+  verifiedOn: '2026-11-21',
   /** Removed from an id before its family is read (Cursor's effort / fast variants, Gemini's preview suffixes). Never the first word. */
   variantWords: ['low', 'medium', 'high', 'xhigh', 'max', 'none', 'minimal', 'extra', 'fast', 'thinking', 'preview', 'customtools', 'exp', 'latest'] as readonly string[],
   families: {
@@ -3169,7 +3174,7 @@ export const MODEL_MENU = {
     kimi: [] as readonly string[],
     codex: [] as readonly string[],
     opencode: [] as readonly string[],
-    cursor: ['composer', 'grok', 'claude-opus', 'claude-fable', 'gpt-sol', 'gemini-argon', 'claude-sonnet', 'claude-haiku', 'gpt-luna', 'gemini-flash'] as readonly string[],
+    cursor: ['composer', 'grok', 'claude-opus', 'claude-fable', 'gemini-neon', 'gpt-sol', 'gemini-argon', 'claude-sonnet', 'claude-haiku', 'gpt-luna', 'gemini-flash'] as readonly string[],
     dsh: [] as readonly string[],
   },
   /** At most this many rows under Latest (the rest of the newest rows go to More). */
@@ -11674,7 +11679,7 @@ export const CHAT_HEADER_METER = {
  * 1 Jan 2027 (`from` / `then`).
  */
 export const PRICE_TABLE = {
-  checked: '2026-11-04',
+  checked: '2026-11-21',
   /** The prices below are per this many tokens. */
   perTokens: 1_000_000,
   sources: {
@@ -11683,6 +11688,11 @@ export const PRICE_TABLE = {
     grok: 'https://docs.x.ai/docs/models',
   },
   rows: [
+    // IDX-1270, aistudio.google.com/docs/pricing read 21 Nov 2026: Gemini 4 (paid tier; no higher price above 200k prompt tokens).
+    { match: 'gemini-4-neon', name: 'Gemini 4 Neon', in: 3, cached: 0.15, out: 15 },
+    { match: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', in: 1.5, cached: 0.075, out: 7.5 },
+    { match: 'gemini-4-carbon', name: 'Gemini 4 Carbon', in: 2, cached: 0.1, out: 10, then: { from: '2026-12-01', in: 4, cached: 0.2, out: 20 } },
+    { match: 'gemini-4-argon', name: 'Gemini 4 Argon', in: 2, cached: 0.1, out: 10, then: { from: '2026-12-01', in: 4, cached: 0.2, out: 20 } },
     { match: 'gemini-3\\.8-flash|gemini-flash-latest', name: 'Gemini 3.8 Flash', in: 0.75, cached: 0.075, out: 3.75, then: { from: '2027-01-01', in: 1.5, cached: 0.15, out: 7.5 } },
     { match: 'gemini-3\\.6-flash', name: 'Gemini 3.6 Flash', in: 0.75, cached: 0.075, out: 3.75, then: { from: '2027-01-01', in: 1.5, cached: 0.15, out: 7.5 } },
     { match: 'gemini-3\\.5-flash-lite|gemini-flash-lite-latest', name: 'Gemini 3.5 Flash-Lite', in: 0.3, cached: 0.03, out: 2.5 },

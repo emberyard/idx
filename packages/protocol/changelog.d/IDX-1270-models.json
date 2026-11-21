@@ -1,0 +1,14 @@
+{
+  "headline": "Gemini 4 Neon, Carbon and Hydrogen in the Gemini model menu, and model lists that stay current",
+  "new": [
+    "The Gemini model menu offers Gemini 4 Neon, Gemini 4 Carbon and Gemini 4 Hydrogen next to Gemini 4 Argon, marked Early until Gemini lists them itself."
+  ],
+  "fixed": [
+    "An Antigravity account's model menu shows the models its last chat-view chat reported, instead of nothing.",
+    "A DeepSeek Harness account no longer shows Claude's models; it shows the models DeepSeek Harness reports once a chat is open.",
+    "Antigravity offers the thinking levels it reports for the account, including Extra high where Google offers it, instead of a fixed Low, Medium and High."
+  ],
+  "behind": [
+    "A new check, pnpm check:models, asks every installed agent for its model list without sending a message and warns when a model fact written into the app is out of date."
+  ]
+}
