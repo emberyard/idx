@@ -138,7 +138,7 @@ function Row({ r, now, where, active, selected, card, agents, onHover, onSelect,
           </Tooltip>
         </span>
         {/* ticket 1259 round 2 (owner sweep): every row action, the menu too, shows on hover, focus or the keyboard row; the list at rest is names only. */}
-        <span className="text-muted-foreground opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100 group-data-[selected]:opacity-100 has-[[aria-expanded=true]]:opacity-100"><ProjectManageMenu project={i.project} onAllChats={onAllChats} /></span>
+        <span className="opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100 group-data-[selected]:opacity-100 has-[[aria-expanded=true]]:opacity-100"><ProjectManageMenu project={i.project} onAllChats={onAllChats} /></span>
       </div>
     </div>
   );
