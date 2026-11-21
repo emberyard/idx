@@ -15,8 +15,8 @@ export const GUARD_COPY = {
   method: 'This is not available from a phone.',
   kind: 'This kind of chat cannot be started from a phone.',
   mode: 'From a phone a chat can ask first, accept edits, plan only or run without asking.',
-  bypassConfirm: 'Run without asking needs your confirmation on the phone first.',
-  /** IDX-1185: `PHONE_REMOTE.bypassFromPhone === 'mac-only'`. The Face ID lane replaces that constant. */
+  bypassConfirm: 'Run without asking needs your confirmation on this phone.',
+  /** IDX-1185: only when `PHONE_REMOTE.bypassFromPhone === 'mac-only'`. */
   bypassOnMac: PHONE_REMOTE.copy.bypassOnMac,
   deferStart: 'Terminal chats cannot be started from a phone.',
   metered: 'This account is billed per token. Start it on the Mac the first time.',
@@ -52,13 +52,11 @@ export interface GuardContext {
 function bypassGate(mode: unknown, projectId: string | null, p: Record<string, unknown>, ctx: GuardContext): { ok: true; rest: Record<string, unknown> } | { ok: false; message: string } {
   const { confirmBypass, phoneName: _phoneName, phonePath: _phonePath, ...rest } = p;
   if (mode !== 'bypass') return { ok: true, rest };
-  // IDX-1185: one constant. 'mac-only' refuses moving into Bypass and records nothing. 'face-id' is the later lane.
+  // IDX-1185: one constant. 'mac-only' refuses moving into Bypass and records nothing. IDX-1113: 'face-id' (now the default) needs the phone's `confirmBypass: true`.
   if (PHONE_REMOTE.bypassFromPhone === 'mac-only') return { ok: false, message: GUARD_COPY.bypassOnMac };
-  const confirmed = projectId !== null && ctx.bypass ? bypassConfirmedFor(ctx.bypass.facts(), projectId) : false;
-  if (!confirmed) {
-    if (confirmBypass !== true || projectId === null) return { ok: false, message: GUARD_COPY.bypassConfirm };
-    ctx.bypass?.confirm(projectId);
-  }
+  // The phone's own confirmation is needed every time, even where the Mac already confirmed the project: nobody is at the Mac to see it.
+  if (confirmBypass !== true || projectId === null) return { ok: false, message: GUARD_COPY.bypassConfirm };
+  if (!(ctx.bypass ? bypassConfirmedFor(ctx.bypass.facts(), projectId) : false)) ctx.bypass?.confirm(projectId);
   return { ok: true, rest };
 }
 
@@ -141,10 +139,14 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       return { ok: true, params: rest };
     }
     case 'session.quickStart': {
-      // A chat with no project. Same limits as session.create, with no project id yet, so Bypass stays on the Mac.
+      // A chat with no project. Same limits as session.create. IDX-1113: Run without asking needs the phone's `confirmBypass: true`; there is no
+      // project to record it on yet (the new folder is empty and made for this chat), so it is checked and dropped, nothing is stored.
       const kind = typeof p.kind === 'string' ? p.kind : 'claude';
       if (!KINDS.has(kind)) return refuse(GUARD_COPY.kind);
-      if (p.permissionMode === 'bypass') return refuse(GUARD_COPY.bypassOnMac);
+      if (p.permissionMode === 'bypass') {
+        if (PHONE_REMOTE.bypassFromPhone === 'mac-only') return refuse(GUARD_COPY.bypassOnMac);
+        if (p.confirmBypass !== true) return refuse(GUARD_COPY.bypassConfirm);
+      }
       if (p.permissionMode !== undefined && (typeof p.permissionMode !== 'string' || !MODES.has(p.permissionMode))) return refuse(GUARD_COPY.mode);
       if (p.meteredConsent !== undefined) return refuse(GUARD_COPY.metered);
       if (ctx.account && typeof p.profileId === 'string') {

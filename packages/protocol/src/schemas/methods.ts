@@ -519,13 +519,15 @@ export const methods = {
       deferStart: z.boolean().optional(),
       /** The window's pickers chose every value: an unset model or effort means the CLI's own default, never the CLI's last-used one. */
       asPicked: z.boolean().optional(),
+      /** IDX-1113: set by the phone gateway from the paired device when a phone starts a chat in Run without asking, never trusted from the client. */
+      phoneName: z.string().min(1).max(60).optional(),
     }),
     result: Session,
   },
   /** IDX addition: a project-less chat = a fresh sandbox plus a Claude session in it, in one call. */
   'session.quickStart': {
     // IDX-61: `firstPrompt` names the quick chat's folder `<date>-<first words>-<id>` (the prompt itself is sent after).
-    params: z.object({ profileId: Id.optional(), kind: SessionKind.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), chatOptions: ChatOptions.optional(), firstPrompt: z.string().max(4000).optional(), meteredConsent: z.boolean().optional(), asPicked: z.boolean().optional() }),
+    params: z.object({ profileId: Id.optional(), kind: SessionKind.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), chatOptions: ChatOptions.optional(), firstPrompt: z.string().max(4000).optional(), meteredConsent: z.boolean().optional(), asPicked: z.boolean().optional(), phoneName: z.string().min(1).max(60).optional() }),
     result: z.object({ project: Project, session: Session }),
   },
   'session.resume': { params: ById, result: Session },
@@ -734,7 +736,8 @@ export const methods = {
     result: z.object({ outputStyle: z.string().optional(), availableOutputStyles: z.array(z.string()), fastModeState: z.enum(['off', 'cooldown', 'on']).optional(), fastModeDisabledReason: z.string().optional() }),
   },
   'session.setModel': { params: z.object({ id: Id, model: z.string().min(1) }), result: Session },
-  'session.setMode': { params: z.object({ id: Id, mode: PermissionMode }), result: Session },
+  /** IDX-1113: `phoneName` is set by the phone gateway when a phone turns Run without asking on (the chat gets one line saying so). */
+  'session.setMode': { params: z.object({ id: Id, mode: PermissionMode, phoneName: z.string().min(1).max(60).optional() }), result: Session },
   'session.rename': { params: z.object({ id: Id, title: z.string().min(1) }), result: Session },
   /** IDX-1132: summarise one chat now. Does not throw when the engine is off or fails. */
   'session.smartSummarise': {

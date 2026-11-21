@@ -496,6 +496,8 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
           // IDX-1183: the transcript's decision line says it came from the phone (set here, from the socket, never taken from what the phone sends).
           g.params = { ...(g.params as object), via: 'phone', phoneName: device.name, phonePath: via };
         }
+        // IDX-1113: the chat's "turned on from <phone>" line names the device from the socket, never what the phone sent.
+        if (method === 'session.setMode' || method === 'session.create' || method === 'session.quickStart') g.params = { ...(g.params as object), phoneName: device.name };
         {
           const a = g.params as { id?: unknown; sessionId?: unknown } | null;
           const sid = typeof a?.sessionId === 'string' ? a.sessionId : method.startsWith('session.') && typeof a?.id === 'string' ? a.id : null;

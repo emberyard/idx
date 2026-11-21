@@ -229,12 +229,12 @@ try {
   await tap('[data-testid=mode-bypass]');
   await until('bypass confirmation (chat)', () => has('[data-testid=bypass-confirm]'), 5000);
   await tap('[data-testid=bypass-ok]');
-  // IDX-1185: Bypass from a phone is refused until Face ID. The confirm still asks; nothing is recorded and the chat stays put.
-  const refused = await until('Bypass refused', () => P.eval(`document.body.innerText.includes(${JSON.stringify(PHONE_REMOTE.copy.bypassOnMac)}) ? true : null`), 8000).catch(() => false);
-  const modeNow = (await host.call('session.list', {})).find((x) => x.id === sid)?.permissionMode;
-  check('switching to Bypass from the phone is refused and the chat stays as it was', !!refused && modeNow !== 'bypass', { refused, modeNow });
-  check('a refused Bypass records nothing for the project', Object.keys((await host.call('safety.get', {})).bypassConfirmed).length === 0);
-  check('the chat does not show a Bypass badge', !(await P.eval(`/Bypass/.test(document.querySelector('[data-testid=mode-badge]')?.textContent ?? '')`)));
+  // IDX-1113: after the phone's own confirmation the host runs the chat in Bypass, records the project and writes one line naming the phone.
+  const modeNow = await until('chat in Bypass', async () => { const m = (await host.call('session.list', {})).find((x) => x.id === sid)?.permissionMode; return m === 'bypass' ? m : null; }, 8000).catch(() => null);
+  check('switching to Bypass from the phone, after its confirmation, runs the chat in Bypass', modeNow === 'bypass', { modeNow });
+  check('the phone confirmation is recorded for the project', Object.keys((await host.call('safety.get', {})).bypassConfirmed).length === 1);
+  const lines = (await host.call('session.messages', { id: sid })).messages.flatMap((m) => m.parts.filter((p) => p.type === 'notice').map((p) => p.title ?? ''));
+  check('the chat says which phone turned Run without asking on', lines.some((t) => t.startsWith('Run without asking turned on from ')), { lines });
   await shot('6a-bypass-chat');
 
   // S2. Alerts: the service worker, Turn on alerts, a test alert, chat alerts (names and state only), switches, a tap.
