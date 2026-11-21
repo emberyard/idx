@@ -2211,10 +2211,11 @@ export const HEADER_TITLE = { tailChars: 8, minChars: 12 } as const;
 export const TOP_BAR = {
   /**
    * IDX-1259: the right side of the header names the four panels it can open (in this order) as buttons with their shortcut on hover;
-   * the button of the panel in front is selected. From a window at least `panelLabelsFrom` CSS px wide each shows its name beside the icon.
+   * the button of the panel in front is selected. IDX-1265: from a chat header at least `panelLabelsFrom` CSS px wide each shows its name
+   * beside the icon; a narrower header (panes beside the chat) keeps the room for the title and shows icons, lit when open, named on hover.
    */
   panelToggles: ['info', 'diff', 'files', 'browser', 'terminal'] as const,
-  panelLabelsFrom: 1600,
+  panelLabelsFrom: 900,
   viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
@@ -2424,6 +2425,7 @@ export const CHAT_INFO = {
   },
   context: {
     used: (pct: string): string => `${pct} used`,
+    summary: (pct: string, used: string, max: string): string => `${pct} used · ${used} of ${max}`,
     ofWindow: (used: string, max: string): string => `${used} / ${max}`,
     /** A row's share of the whole window: one decimal under 10%, whole numbers above. */
     share: (tokens: number, max: number): string => {
