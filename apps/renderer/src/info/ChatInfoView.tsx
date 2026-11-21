@@ -1,4 +1,5 @@
 import { AGENT_CHOICE_LABEL, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
+import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
 import { BrandIcon } from '../ui/BrandIcon';
 import { earlierLegs, type EarlierLeg } from '../chat/EarlierParts';
 import { latestUsage } from '../chat/usage';
@@ -164,6 +165,11 @@ function EnvironmentSection({ sessionId }: { sessionId: string }) {
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
   const phone = useIdx((s) => s.phone[sessionId]);
   const badge = useBranchBadge(sessionId);
+  const cardBranch = useIdx((s) => {
+    const id = session?.projectId;
+    const c = id ? s.projectCards[id] : undefined;
+    return c?.git && c.branch ? shortBranch(c.branch) : null;
+  });
   const { name: cliName } = useChatCli(sessionId);
   const phoneCap = useAccountCapabilities(session?.profileId).view('phoneAccess');
   if (!session) return null;
@@ -181,8 +187,8 @@ function EnvironmentSection({ sessionId }: { sessionId: string }) {
         ownCopy ? (
           <Row icon={<GitBranch />} title={CHAT_INFO.env.worktreeHelp}
             end={badge.dirty ? <span>{CHAT_INFO.env.unsaved}</span> : undefined}>
-            <span>{COMPOSER.ownCopy}</span>
-            <IconButton label={COMPOSER.copyBranch} size="xs" variant="quiet" onClick={() => void copyText(badge.branch, 'Branch')}><Copy /></IconButton>
+            <span>{cardBranch ? branchChipText(cardBranch, true) : CHAT_SURFACE.copy.suffix}</span>
+            {cardBranch ? <IconButton label={COMPOSER.copyBranch} size="xs" variant="quiet" onClick={() => void copyText(cardBranch, 'Branch')}><Copy /></IconButton> : null}
           </Row>
         ) : (
           <Row icon={<GitBranch />} title={[badge.branch, badge.worktree ? CHAT_INFO.env.worktreeHelp : null].filter(Boolean).join(' · ')}

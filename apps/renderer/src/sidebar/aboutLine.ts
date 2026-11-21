@@ -1,4 +1,5 @@
 import { CHAT_IDENTITY, CHAT_LABELS, chatDidLine } from '#config';
+import { skipLead } from '@idx/protocol/config-chatstd';
 import type { Message, Session } from '../host/rpc';
 
 /*
@@ -55,11 +56,11 @@ export function asksOf(session: Pick<Session, 'preview' | 'titleFull'>, messages
   const out: string[] = [];
   for (const m of messages ?? []) {
     if (m.role !== 'user' || m.queued) continue;
-    const t = cleanAsk(textOf(m));
+    const t = cleanAsk(skipLead(textOf(m)));
     if (t && !isAck(t)) out.push(t);
   }
   if (out.length === 0) {
-    const t = cleanAsk(session.preview ?? session.titleFull ?? '');
+    const t = cleanAsk(skipLead(session.preview ?? session.titleFull ?? ''));
     if (t && !isAck(t)) out.push(t);
   }
   return out;

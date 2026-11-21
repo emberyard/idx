@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { CHAT_FORK, MODEL_SWITCHER } from '#config';
+import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -33,18 +34,26 @@ function setup() {
 
 describe('one conversation across hand-overs', () => {
   it('the earlier chats’ own messages show above, each hand-over is one line, and the carried text never shows', async () => {
-    const { store } = setup();
+    const { store, user } = setup();
     expect(ancestorsOf(store.getState(), 'c')).toEqual(['a', 'b']);
     expect(await screen.findByText('hello there')).toBeInTheDocument();
     // The earlier reply is rendered as it was (formatted), not quoted text.
     await waitFor(() => expect(document.querySelector('[data-earlier-chat="a"] strong')).toHaveTextContent('Hello!'));
     expect(document.querySelector('[data-earlier-chat="a"] table')).not.toBeNull();
     const lines = [...document.querySelectorAll('[data-continued]')].map((e) => e.getAttribute('data-continued'));
-    expect(lines).toEqual([`${MODEL_SWITCHER.copy.marker.label} Gemini 3.8 Flash to Grok 4.7`, `${MODEL_SWITCHER.copy.marker.label} Grok 4.7 to Sonnet 5.5`]);
+    expect(lines).toEqual([CHAT_SURFACE.switched('Grok 4.7'), CHAT_SURFACE.switched('Sonnet 5.5')]);
     expect(screen.getByText('what next')).toBeInTheDocument();
     expect(screen.getAllByText('hi').length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toMatch(/Context only|Last replies, word for word|Next:/);
     expect(screen.queryByText(/No messages yet/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: CHAT_SURFACE.switched('Grok 4.7') }));
+    expect(await screen.findByText(MODEL_SWITCHER.copy.marker.open)).toBeInTheDocument();
+    const pack = document.querySelector('[data-carried-pack]')?.textContent ?? '';
+    expect(pack.length).toBeGreaterThan(0);
+    for (const phrase of [['Handed over', 'from'].join(' '), ['exchange', 'carried'].join(' '), ['exchanges', 'carried'].join(' ')]) {
+      expect(pack).not.toContain(phrase);
+    }
+    expect(screen.queryByText(/from “Hi” in Gemini/)).toBeNull();
   });
 
   it('Details names each leg by its agent and model, oldest first', () => {

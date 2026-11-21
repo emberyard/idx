@@ -4,11 +4,11 @@ import {
 } from '../src/config-worktree.js';
 
 describe('copy wanted', () => {
-  it('a worker always wants a copy; unset stays today; false stays in the folder', () => {
+  it('a worker always wants a copy; a new chat stays in the folder; an explicit choice wins', () => {
     expect(copyWanted({ worker: true })).toBe(true);
     expect(copyWanted({ worker: true, ownCopy: false, remembered: false })).toBe(true);
-    expect(copyWanted({ worker: false })).toBe(true);
-    expect(copyWanted({ worker: false, remembered: undefined })).toBe(true);
+    expect(copyWanted({ worker: false })).toBe(false);
+    expect(copyWanted({ worker: false, remembered: undefined })).toBe(false);
     expect(copyWanted({ worker: false, remembered: true })).toBe(true);
     expect(copyWanted({ worker: false, ownCopy: false })).toBe(false);
     expect(copyWanted({ worker: false, remembered: false })).toBe(false);

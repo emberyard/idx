@@ -503,7 +503,7 @@ export class WorktreeService {
     this.sweepTimer = undefined;
   }
 
-  /** `undefined` when this project has not chosen: today's default (a copy when the lab is on). */
+  /** `undefined` when this project has not chosen. A new chat then stays in the project folder. */
   ownsCopy(projectId: string): boolean | undefined {
     const mode = this.readPrefs().choice?.[projectId];
     if (mode === 'folder') return false;
@@ -512,7 +512,17 @@ export class WorktreeService {
   }
 
   choiceGet(projectId: string): { mode: 'copy' | 'folder' } {
-    return { mode: this.ownsCopy(projectId) === false ? 'folder' : 'copy' };
+    return { mode: this.ownsCopy(projectId) === true ? 'copy' : 'folder' };
+  }
+
+  /** Bring this chat's own copy into the project folder. The project path is never the copy. */
+  async bringChat(sessionId: string, opts?: { asUncommitted?: boolean }): Promise<OrchBringIn> {
+    const chat = this.d.chats().find((c) => c.id === sessionId);
+    if (!chat) return { ok: false, reason: 'nowork', files: [], message: W.bring.noCopy };
+    let folder: string;
+    try { folder = this.d.projects.get(chat.projectId).path; }
+    catch { return { ok: false, reason: 'failed', files: [], message: W.bring.failed }; }
+    return this.bringIn(sessionId, folder, opts);
   }
 
   choiceSet(projectId: string, mode: 'copy' | 'folder'): { mode: 'copy' | 'folder' } {

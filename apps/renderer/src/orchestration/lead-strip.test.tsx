@@ -5,7 +5,7 @@ import type { OrchBoard, OrchRow } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { LeadStrip, WorkerRows } from './LeadStrip';
+import { LeadChoice, WorkerRows } from './LeadStrip';
 
 const NOW = Date.now();
 const U = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
@@ -19,26 +19,27 @@ const state = {
 };
 const board = (patch: Partial<OrchBoard> = {}): OrchBoard => ({ mainId: U(0), perMain: 4, rows: [], tokens: null, leadOn: true, via: 'tools', cannot: null, child: false, ...patch });
 
-describe('lead strip', () => {
-  it('shows the switch and Hand, and no cannot sentence, when the agent can start workers itself', async () => {
+describe('agents view workers', () => {
+  it('puts the switch at the top and says nothing when there are no workers', async () => {
     const client = createFakeHost({ 'orchestration.board': () => board() });
-    renderWithIdx(<LeadStrip sessionId={U(0)} />, { client, state: state as never });
-    expect(await screen.findByTestId('lead-strip')).toHaveAttribute('data-lead-on', 'on');
+    renderWithIdx(<LeadChoice sessionId={U(0)} />, { client, state: state as never });
+    expect(await screen.findByTestId('lead-choice')).toHaveAttribute('data-lead-on', 'on');
     expect(screen.getByRole('switch', { name: LEAD.switchLabel })).toBeChecked();
-    expect(screen.getByTestId('lead-hand')).toBeEnabled();
     expect(screen.queryByTestId('lead-cannot')).toBeNull();
-    expect(screen.getByText(LEAD.empty)).toBeInTheDocument();
+    expect(screen.queryByTestId('lead-hand')).toBeNull();
+    expect(screen.queryByText(LEAD.empty)).toBeNull();
+    expect(screen.queryByTestId('lead-workers')).toBeNull();
   });
 
-  it('says why Codex cannot start workers, and Hand is off while the switch is off', async () => {
+  it('says why this agent cannot start workers, and the switch still turns that on', async () => {
     const client = createFakeHost({
       'orchestration.board': () => board({ leadOn: false, via: 'hand', cannot: LEAD.cannotCodex }),
       'orchestration.setLead': (p) => ({ on: (p as { on: boolean }).on }),
     });
-    const { user } = renderWithIdx(<LeadStrip sessionId={U(0)} />, { client, state: state as never });
+    const { user } = renderWithIdx(<LeadChoice sessionId={U(0)} />, { client, state: state as never });
     expect(await screen.findByTestId('lead-cannot')).toHaveTextContent(LEAD.cannotCodex);
-    expect(screen.getByText(LEAD.switchOff)).toBeInTheDocument();
-    expect(screen.getByTestId('lead-hand')).toBeDisabled();
+    expect(screen.getByTestId('lead-choice')).toHaveAttribute('data-lead-on', 'off');
+    expect(screen.queryByText(LEAD.switchOff)).toBeNull();
     await user.click(screen.getByRole('switch', { name: LEAD.switchLabel }));
     expect(client.calls.find((c) => c.method === 'orchestration.setLead')?.params).toEqual({ mainId: U(0), on: true });
   });
@@ -55,7 +56,7 @@ describe('lead strip', () => {
       'orchestration.rerun': () => ({ status: 'started' as const, row: row(3) }),
       'orchestration.bringIn': () => ({ ok: true as const, branch: 'idx/a', files: ['a.ts'], alreadyIn: false, copyRemoved: true, message: 'Brought in 1 file.' }),
     });
-    const { user } = renderWithIdx(<LeadStrip sessionId={U(0)} />, { client, state: state as never });
+    const { user } = renderWithIdx(<WorkerRows sessionId={U(0)} />, { client, state: state as never });
     expect(await screen.findByText('Reading src/a.ts')).toBeInTheDocument();
     const working = document.querySelector('[data-worker-row="' + U(1) + '"]')!;
     await user.click(working.querySelector('[data-worker-steer]')!);
@@ -72,11 +73,12 @@ describe('lead strip', () => {
     expect(client.calls.find((c) => c.method === 'orchestration.bringIn')?.params).toEqual({ childId: U(2) });
   });
 
-  it('hides on a worker chat, and the Agents list shows the same rows once the board loads', async () => {
+  it('hides on a worker chat, and shows the same rows once the board loads', async () => {
     const hidden = createFakeHost({ 'orchestration.board': () => board({ child: true, rows: [row(1)] }) });
-    const { unmount } = renderWithIdx(<LeadStrip sessionId={U(0)} />, { client: hidden, state: state as never });
+    const { unmount } = renderWithIdx(<><LeadChoice sessionId={U(0)} /><WorkerRows sessionId={U(0)} /></>, { client: hidden, state: state as never });
     await waitFor(() => expect(hidden.calls.some((c) => c.method === 'orchestration.board')).toBe(true));
-    expect(screen.queryByTestId('lead-strip')).toBeNull();
+    expect(screen.queryByTestId('lead-choice')).toBeNull();
+    expect(screen.queryByTestId('lead-workers')).toBeNull();
     unmount();
     const client = createFakeHost({ 'orchestration.board': () => board({ rows: [row(1, { doing: 'Editing b.ts' })] }) });
     renderWithIdx(<WorkerRows sessionId={U(0)} />, { client, state: state as never });

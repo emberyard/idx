@@ -22,7 +22,7 @@ import { RunDot } from './RunDot';
 import { RunView } from './RunView';
 import { type AgentRun, filterRuns, RUN_FILTERS, type RunFilter } from './runs';
 import { useChatRuns } from './useRuns';
-import { WorkerRows } from '../orchestration/LeadStrip';
+import { LeadChoice, WorkerRows } from '../orchestration/LeadStrip';
 
 type Sub = 'run' | 'loaded' | 'memory' | 'timeline';
 
@@ -111,6 +111,7 @@ export function AgentsPane({ projectId }: { projectId: string }) {
         ) : null}
       </GroupTabs>
       {menu ? <DropdownMenu label={AGENT_RUNS.pane.more} entries={entries} anchorRef={menuAnchor} open onOpenChange={(o) => { if (!o) setMenu(false); }} /> : null}
+      <LeadChoice sessionId={chat} />
       <FoldScopeContext.Provider value={chat}>
         <DetailLevelContext.Provider value={level}>
           <ProjectRootContext.Provider value={project?.path ?? ''}>

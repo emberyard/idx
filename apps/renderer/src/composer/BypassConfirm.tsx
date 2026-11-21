@@ -1,47 +1,18 @@
 import { DANGER_DIALOGS, permissionModeInfo } from '#config';
-import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
 import { useRef } from 'react';
-import { useHostSettings } from '../settings/row';
-import { Button, Dialog, Notice, TextLink, Tooltip } from '../ui';
+import { Button, Dialog } from '../ui';
 import { modeIcon } from './modeIcons';
 
 export type BypassScope = keyof typeof DANGER_DIALOGS.bypass.scope;
 
-/** The confirmation names Bypass with its icon and the word, in the one mode red. The bars are not repeated beside the word. */
+/** The confirmation names the mode with its icon and the word. The bars are not repeated beside the word. */
 function BypassMark() {
   const info = permissionModeInfo('bypass');
   const Icon = modeIcon(info.icon);
   return <><Icon aria-hidden className="size-icon-sm shrink-0" /><span className="font-medium">{info.label}</span></>;
 }
 
-/**
- * The Run without asking sentence, once (ticket 1190, owner 21 Nov): a notice attached to the TOP of the message box, the box's width, shown
- * the first time a chat is in that mode in this app session or when the mode is chosen. Got it and Change mode fold it into the mode chip
- * (which keeps a caution glyph and the sentence as its tooltip); "Don't show again" ends it in every chat. Never a permanent line.
- */
-export function BypassNotice({ onGotIt, onChangeMode, onDismiss }: { onGotIt: () => void; onChangeMode?: () => void; onDismiss: () => void }) {
-  const host = useHostSettings();
-  const held = host.data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
-  const sentence = bypassAsksSentence(held);
-  return (
-    <div role="note" data-bypass-notice>
-      <Notice variant="warning" className="border-transparent"
-        action={(
-          <span className="flex items-center gap-1">
-            <TextLink data-testid="bypass-notice-off" onClick={onDismiss} className="type-meta">Don't show again</TextLink>
-            {onChangeMode ? <Button size="sm" variant="quiet" data-testid="bypass-change-mode" onClick={onChangeMode}>Change mode</Button> : null}
-            <Button size="sm" variant="quiet" data-testid="bypass-got-it" onClick={onGotIt}>Got it</Button>
-          </span>
-        )}>
-        <Tooltip label={sentence} className="block min-w-0 max-w-full">
-          <span data-testid="bypass-asks" className="block truncate text-muted-foreground">{sentence}</span>
-        </Tooltip>
-      </Notice>
-    </div>
-  );
-}
-
-/** The one confirmation before Bypass, asked from the composer, Settings and the project Trust dialog (ticket 586: one wording). */
+/** The confirmation before this mode, asked from Settings and the project Trust dialog. */
 export function BypassConfirm({ open, onCancel, onConfirm, scope }: { open: boolean; onCancel(): void; onConfirm(): void; scope: BypassScope }) {
   const cancel = useRef<HTMLButtonElement>(null);
   const C = DANGER_DIALOGS;

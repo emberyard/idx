@@ -657,6 +657,7 @@ export function registerCoreHandlers(
   server.handle('worktree.reclaim', (p) => copyCall(() => copies().reclaim(p.id, p.paths)));
   server.handle('worktree.includeGet', (p) => copyCall(() => copies().includeGet(p.projectId)));
   server.handle('worktree.includeSet', (p) => copyCall(() => copies().includeSet(p.projectId, p.text)));
+  server.handle('worktree.bringIn', (p) => copyCall(() => copies().bringChat(p.id, p.asUncommitted === undefined ? undefined : { asUncommitted: p.asUncommitted })));
   server.handle('worktree.choiceGet', (p) => copyCall(() => copies().choiceGet(p.projectId)));
   server.handle('worktree.choiceSet', (p) => copyCall(() => copies().choiceSet(p.projectId, p.mode)));
   server.handle('worktree.keepSet', (p) => copyCall(() => copies().keepSet(p.days)));

@@ -62,7 +62,7 @@ export type { PhoneAccessDefault, ShortcutGuideGroup, ShortcutId, ShortcutInfo, 
 
 /** ticket 63: renderer-only keys and copy for terminal parity. */
 export const TERMINAL_PARITY_UI = {
-  /** localStorage flag: the "Open in terminal?" heads-up was dismissed with Don't show again. */
+  /** localStorage flag: the Open in terminal heads-up was skipped. */
   handoffConfirmSkipKey: 'idx.openInTerminal.skipConfirm',
 } as const;
 export { SESSION_COPY, TERMINAL_COPY } from '@idx/protocol/config';

@@ -64,10 +64,13 @@ describe('children board', () => {
     expect(client.calls.filter((c) => c.method === 'orchestration.board').length).toBeGreaterThan(0);
   });
 
-  it('an empty board says how to start one and starts nothing', async () => {
+  it('an empty board shows no empty line and starts nothing', async () => {
     const client = createFakeHost({ 'orchestration.board': () => board([]) });
     view(client);
-    expect(await screen.findByText(LEAD.empty)).toBeInTheDocument();
+    await screen.findByTestId('children-board');
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'orchestration.board')).toBe(true));
+    expect(screen.queryByText(LEAD.empty)).toBeNull();
+    expect(screen.queryByText(C.summary(0, 0, 0))).toBeNull();
     expect(client.calls.some((c) => c.method === 'orchestration.delegate')).toBe(false);
   });
 });
