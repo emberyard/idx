@@ -165,7 +165,7 @@ describe('every mode in every place (ticket 1171)', () => {
   it('IDX-1190: Bypass is a once-only notice, not a red band, and the box keeps a neutral edge', async () => {
     const { user, unmount } = renderWithIdx(<BypassNotice onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} />);
     const line = document.querySelector('[data-bypass-notice]')!;
-    expect(line.querySelector('[data-kit=notice]')).toHaveAttribute('data-variant', 'info');
+    expect(line).toHaveAttribute('role', 'note'); // ticket 1259 round 2: one quiet line under the status row, not a bar
     expect(line.className).not.toMatch(/bg-danger/);
     expect(line).toHaveTextContent(MENU_DANGER.bypass);
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
