@@ -9333,7 +9333,7 @@ export const CONTEXT_MAP = {
     grok: { level: 'total', note: `Grok has a /context command, but ${PRODUCT_NAME} has not captured what it prints, so it shows only the total Grok reports after each reply.` },
     gemini: { level: 'none', note: 'Gemini does not tell the app what fills its context.' },
     cursor: { level: 'none', note: 'Cursor does not tell the app what fills its context.' },
-    kimi: { level: 'total', note: 'Kimi writes how many tokens the last reply used to its own session log; the app reads the total from there, not what fills it.' },
+    kimi: { level: 'total', note: 'Kimi writes how many tokens the last reply used to its own log; the app reads the total from there, not what fills it.' },
     codex: { level: 'total', note: 'Codex reports the size of the last prompt and the model\u2019s context window, not what fills it.' },
     opencode: { level: 'total', note: 'OpenCode reports how full the window is after each reply, not what fills it.' },
     dsh: { level: 'total', note: 'DeepSeek Harness reports how full the context is (used and window size) after a reply, not what fills it.' },
