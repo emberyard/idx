@@ -49,7 +49,7 @@ const keyAccount = makeProfile({ id: 'gk', label: 'AI Studio key', provider: 'ge
 describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
   it('lists friendly names in tier order with the raw id as secondary text', async () => {
     const { user } = setup(keyAccount);
-    const rows = trayRows(await openModelTray(user, 'Model: Default model')).map((e) => e.textContent ?? '');
+    const rows = trayRows(await openModelTray(user, 'Model: Gemini')).map((e) => e.textContent ?? '');
     expect(rows.slice(1)).toEqual([
       'Gemini 3.1 Pro · Preview', 'Gemini 2.5 Pro', 'Gemini 3.8 Flash', 'Gemini 3 Flash · Preview', 'Gemini 3.5 Flash-Lite',
       ...MODELS.early.gemini.map((e) => e.name), // IDX-153: built-in early models follow the CLI's list
@@ -62,7 +62,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
 
   it('a typed id is checked, saved on the account and picked exactly like a listed model', async () => {
     const { user, client, store } = setup(keyAccount);
-    await openModelTray(user, 'Model: Default model');
+    await openModelTray(user, 'Model: Gemini');
     await user.click(screen.getByRole('button', { name: MODELS.custom.menuItem }));
     const dialog = await screen.findByRole('dialog', { name: MODELS.custom.dialogTitle });
     expect(within(dialog).getByTestId('custom-model-note')).toHaveTextContent(MODELS.custom.note.apiKey);
@@ -83,7 +83,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
 
   it('IDX-153: the built-in early model carries the Early tag and is picked like a listed one', async () => {
     const { user, client } = setup(keyAccount);
-    const tray = await openModelTray(user, 'Model: Default model');
+    const tray = await openModelTray(user, 'Model: Gemini');
     const early = MODELS.early.gemini[0]!;
     const row = trayRow(tray, new RegExp(early.name));
     expect(row).toHaveTextContent(MODELS.early.tag);
@@ -95,7 +95,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
   it('IDX-153: a custom entry has a remove (x) in the menu; it is saved off the account and gone', async () => {
     const withCustom = { ...keyAccount, config: { models: 'my-new-model-x, other-y' } };
     const { user, client } = setup(withCustom);
-    const tray = await openModelTray(user, 'Model: Default model');
+    const tray = await openModelTray(user, 'Model: Gemini');
     expect(trayRow(tray, /other-y/)).toBeInTheDocument();
     // ticket 1266: the highlighted custom row offers Remove beside its options.
     await user.hover(trayRow(tray, /my-new-model-x/));

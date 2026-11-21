@@ -261,14 +261,41 @@ export function carryMode(a: { resolved: PermissionMode; offered: readonly strin
 /** "9k" from the pack's characters (the same estimate the budget uses). */
 export const tokensText = (chars: number): string => formatTokens(Math.round(chars / CHAT_FORK.charsPerToken));
 
-export const isCurrentRow = (row: PickRow, currentAccountId: string | null, current: string, menu: ModelMenu | undefined): boolean =>
-  row.accountId === currentAccountId && (row.auto ? (menu ? isAutoChoice(current, menu) : false) : row.value === current && !(menu && isAutoChoice(current, menu)));
+/**
+ * The explicit row an agent's default really runs (what answered last, else what its default resolves to), or null when the list does not
+ * name it. The tick then sits on that row, so the model in use is never "Default model" beside a chip that names a model.
+ */
+export function autoResolvedValue(menu: ModelMenu, models: readonly ModelInfo[], answered?: string | null): string | null {
+  const rowFor = (id: string | null | undefined): string | null => {
+    if (!id) return null;
+    const direct = menu.rows.find((r) => r.value === id);
+    if (direct) return direct.value;
+    return menu.rows.find((r) => models.find((m) => m.value === r.value)?.resolvedModel === id)?.value ?? null;
+  };
+  const def = models.find((m) => m.isDefault === true || m.value === MODELS.defaultAlias);
+  const started = models.find((m) => m.cliDefault === true && m.isDefault !== true);
+  return rowFor(answered) ?? (def?.resolvedModel && def.resolvedModel !== def.value ? rowFor(def.resolvedModel) : null) ?? rowFor(menu.autoTarget) ?? rowFor(started?.value);
+}
+
+/** `resolved` (see autoResolvedValue): when the chat is on the agent's default and its real model is a row, that row is the one in use. */
+export const isCurrentRow = (row: PickRow, currentAccountId: string | null, current: string, menu: ModelMenu | undefined, resolved?: string | null): boolean => {
+  if (row.accountId !== currentAccountId) return false;
+  const onAuto = !!menu && isAutoChoice(current, menu);
+  if (row.auto) return onAuto && !resolved;
+  return onAuto ? !!resolved && row.value === resolved : row.value === current;
+};
 
 /**
  * ticket 1266: a model by the name a person knows, never "Default model" or a raw id: what really answered last when known, else the
  * picked model, else what the agent's default resolves to (its default row's model, the one Auto runs, the one the agent started on),
  * else the agent's own name.
  */
+/** The chip's words when the plain label would be "Default model": the real model's name, else the agent's name. */
+export function concreteChipLabel(current: string | null | undefined, menu: ModelMenu, models: readonly ModelInfo[], answered?: string | null): string {
+  const name = concreteModelLabel(current, menu, models, answered);
+  return name === MODELS.autoLabel ? menu.providerLabel : name;
+}
+
 export function concreteModelLabel(current: string | null | undefined, menu: ModelMenu, models: readonly ModelInfo[], answered?: string | null): string {
   if (answered) return modelLabel(answered, models);
   if (current && !isAutoChoice(current, menu)) return modelLabel(current, models);

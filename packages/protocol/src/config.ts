@@ -2558,7 +2558,8 @@ export const CHAT_INFO = {
   limits: {
     active: 'in use',
     notReported: (cli: string): string => `Not reported by ${cli}.`,
-    none: 'No limits reported for this account yet.',
+    /** IDX-1259: a key-billed account has no plan limits; the section says how it is billed instead of "not reported". */
+    payPerUse: 'Pay per use',
     resets: (when: string): string => `Resets ${when}`,
     reached: 'Limit reached',
     open: 'Every account',
@@ -14171,6 +14172,8 @@ export const MODEL_SWITCHER = {
     loading: 'Reading models…',
     showAll: (n: number) => `Show all ${n}`,
     star: 'Add to favourites',
+    /** IDX-1259: after the name of the model an agent's default resolves to, on the row the tick sits on. */
+    defaultSuffix: '(default)',
     unstar: 'Remove from favourites',
     current: 'In use',
     options: 'Options',

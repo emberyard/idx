@@ -1,0 +1,11 @@
+{
+  "headline": "Panes and Details stop contradicting themselves",
+  "fixed": [
+    "An empty Opened pane never takes a column, including when a chat comes back with it saved.",
+    "Details lists the tool servers a chat used instead of saying there are none, and shows Every account only when there is more than one.",
+    "A key-based agent shows Pay per use in Limits instead of No limits reported.",
+    "Pane tabs that do not fit become icons with their names on hover, never a cut word.",
+    "A chat on the agent's default shows the model it really runs, or the agent's name, never Default model. The model list ticks that model with (default) after it.",
+    "The context ring stays hidden until the agent has reported a number."
+  ]
+}

@@ -119,7 +119,7 @@ describe('Searchable model list in the one picker (tickets 812, 1266)', () => {
     expect(box).toHaveFocus();
     expect(box).toHaveAttribute('placeholder', MODEL_SWITCHER.copy.searchPlaceholder);
     expect(within(tray).getByText(MODEL_MENU.copy.latest)).toBeInTheDocument();
-    expect(names(tray).slice(0, 5)).toEqual(['Default model', 'Fam A 5.5', 'Fam F 5.1', 'Fam S 5.5', 'Fam H 5.5']);
+    expect(names(tray).slice(0, 5)).toEqual(['Default model', 'Fam A 5.5 (default)', 'Fam F 5.1', 'Fam S 5.5', 'Fam H 5.5']);
     expect(names(tray)).toContain('Fam A 4.8');
     await user.type(box, '4.8');
     expect(names(tray)).toEqual(['Fam A 4.8']);

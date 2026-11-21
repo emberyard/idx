@@ -1,4 +1,4 @@
-import { ArrowLeft, Ellipsis, Maximize2, Minimize2, Move, PictureInPicture2, X } from 'lucide-react';
+import { ArrowLeft, Ellipsis, FileDiff, FileText, FolderTree, Globe, ListChecks, type LucideIcon, Maximize2, Minimize2, Move, PanelRight, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { ACTION_COPY, GROUPS, keysFor, PANEL_MENU, PANES } from '#config';
 import { usePanelPopOut, useRegisterPopOut } from './panelPopOut';
@@ -10,10 +10,10 @@ import { useShell } from '../shell/AppShell';
 import { Button, IconButton, Tabs, Tooltip } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { menuModel } from '../ui/menuModel';
-import { activate, closePane, drawnShares, type DropZone, effectiveZone, MIN_SHARE, EMPTY_LAYOUT, fitLayout, hasPane, type Limits, limitsFor, movePane, openPane, type PaneLayout, resizeColumns, resizeStacks, type Stack } from '../panes/paneLayout';
+import { activate, allPanes, closePane, drawnShares, type DropZone, effectiveZone, MIN_SHARE, EMPTY_LAYOUT, fitLayout, hasPane, type Limits, limitsFor, movePane, openPane, type PaneLayout, resizeColumns, resizeStacks, type Stack } from '../panes/paneLayout';
 import { groupKey, paneKey, usePaneStore } from '../panes/paneStore';
 import { useChatScope, useChatSessionId } from '../store/chatScope';
-import { useChatDetails } from '../details/detailsMemory';
+import { detailsMemory, useChatDetails } from '../details/detailsMemory';
 import { useSubagentBoard } from '../subagents/boardStore';
 
 /**
@@ -29,6 +29,34 @@ const MAX: Limits = { cols: PANES.maxCols, rows: PANES.maxRows };
 /** What asking for a pane may do to the layout: no new column, no new row (only the first pane makes its own place). */
 const ASK_INTO_TABS: Limits = { cols: 1, rows: 1 };
 const label = (t: PanelTab): string => PANEL_MENU.tabLabel[t];
+const TAB_ICON: Record<PanelTab, LucideIcon> = { info: ListChecks, diff: FileDiff, files: FolderTree, browser: Globe, reports: FileText, terminal: SquareTerminal, details: PanelRight };
+
+/**
+ * A row of tabs shows every label whole, or every tab as an icon with its name on hover: never a word cut short. `need` is the width the
+ * labels take when they all fit; the row goes to icons when the room is under it and comes back when the room is at least it again.
+ */
+function useTabsFit(key: string): { room: React.RefObject<HTMLDivElement | null>; icons: boolean } {
+  const room = useRef<HTMLDivElement>(null);
+  const need = useRef(0);
+  const [icons, setIcons] = useState(false);
+  useLayoutEffect(() => { need.current = 0; setIcons(false); }, [key]);
+  useLayoutEffect(() => {
+    const el = room.current;
+    if (!el) return undefined;
+    const check = () => {
+      const list = el.querySelector<HTMLElement>('[role="tablist"]');
+      if (!list) return;
+      if (!icons) { need.current = list.scrollWidth; if (list.scrollWidth > el.clientWidth + 1) setIcons(true); }
+      else if (need.current > 0 && el.clientWidth >= need.current) setIcons(false);
+    };
+    check();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [icons, key]);
+  return { room, icons };
+}
 
 /**
  * ticket 1273: whose panes: inside a chat group (two or more chats on the row), that group's chat; else the chat in front. The focused
@@ -148,9 +176,11 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
     const l = usePaneStore.getState().get(paneOwner);
     // ticket 1274 (real-app sweep D33): a header button, a key or a click in the chat brings ITS pane forward. A pane not open yet joins the
     // pane in front as a tab; it never adds a column (four clicks left the chat 270 px wide). Side by side is a drag of the pane's header.
+    // Opened alone and empty, not asked for in this run (a restored layout, a chat coming back): no column of "Nothing opened yet".
+    if (!asks && tab === 'details' && onlyEmptyOpened(l, sessionId)) { actions.closePanel(); return; }
     const next = openPane(l, tab, ASK_INTO_TABS, was?.tab);
     if (next !== l) usePaneStore.getState().set(paneOwner, next);
-  }, [open, tab, paneOwner]);
+  }, [open, tab, paneOwner]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const area = useRef<HTMLDivElement>(null);
   const size = useAreaSize(area);
@@ -312,6 +342,7 @@ function PaneStack({ stack, views, focused, idBase, grouped, topRow, docked, cor
   const active = stack.active;
   const popOut = usePanelPopOut((s) => s.byTab[active]);
   const name = label(active);
+  const fit = useTabsFit(stack.tabs.join(','));
   const moveTo = (zone: Exclude<DropZone, 'center'>): MenuEntry => ({ kind: 'item', id: `move-${zone}`, label: PANES.copy.moveTo[zone], onSelect: () => cmd.move(active, stack.id, zone) });
   const menu: MenuEntry[] = menuModel([
     ...(popOut ? [{ kind: 'item', id: 'pop-out', label: ACTION_COPY.popOut, icon: PictureInPicture2, description: PANEL_MENU.popOutWhat[active], onSelect: () => popOut() } satisfies MenuEntry] : []),
@@ -329,11 +360,12 @@ function PaneStack({ stack, views, focused, idBase, grouped, topRow, docked, cor
         onPointerDown={(e) => onHeaderDown(e, stack, ((e.target as HTMLElement).closest<HTMLElement>('[data-pane-tab]')?.dataset.paneTab as PanelTab | undefined) ?? active)} onPointerMove={onHeaderMove} onPointerUp={onHeaderUp} onPointerCancel={onHeaderUp}
         className={cn('relative flex h-topbar shrink-0 touch-none items-center gap-1 border-b border-border px-2 [&_button]:app-no-drag', topRow && docked && 'app-drag')}>
         {back ? <span data-no-pane-drag><PanelBack /></span> : null}
-        <Tabs label={focused ? 'Panel' : `${PANES.copy.workspace}: ${stack.tabs.map(label).join(', ')}`} variant="underline" idBase={idBase} className="h-full min-w-0"
-          items={stack.tabs.map((t) => ({ value: t, label: label(t), ...(idBase === 'panel' ? { testId: `panel-tab-${t}` } : {}), attrs: { 'data-pane-tab': t }, className: 'transition-base' }))}
+        <div ref={fit.room} className="flex h-full min-w-0 flex-1">
+        <Tabs label={focused ? 'Panel' : `${PANES.copy.workspace}: ${stack.tabs.map(label).join(', ')}`} variant="underline" idBase={idBase} className="h-full min-w-0" iconOnly={fit.icons}
+          items={stack.tabs.map((t) => ({ value: t, label: label(t), ...(fit.icons ? { icon: TAB_ICON[t] } : {}), ...(idBase === 'panel' ? { testId: `panel-tab-${t}` } : {}), attrs: { 'data-pane-tab': t }, className: 'transition-base' }))}
           value={active} onValueChange={(t) => cmd.show(t)}
           {...(stack.tabs.length > 1 ? { onClose: (t: PanelTab) => cmd.close(t), closeLabel: (it: { label: string }) => PANES.copy.close(it.label) } : {})} />
-        <div className="min-w-0 flex-1" />
+        </div>
         <div data-no-pane-drag className="flex shrink-0 items-center gap-0.5">
           <DropdownMenu label={PANES.copy.menu(name)} entries={menu} openOn="first" descriptions="tooltip" align="end"
             trigger={(p) => <Tooltip label={PANES.copy.menu(name)}><IconButton {...p} label={focused ? PANEL_MENU.label : PANES.copy.menu(name)} size="sm" variant="quiet" {...(focused ? { 'data-panel-menu': '' } : { 'data-pane-menu': '' })}><Ellipsis /></IconButton></Tooltip>} />
@@ -362,6 +394,13 @@ export function withoutEmptyOpened(l: PaneLayout): PaneLayout {
   return kinds.includes('details') && kinds.length > 1 ? closePane(l, 'details') : l;
 }
 
+/** The layout holds no pane but Opened, and nothing is opened in it (no item, no sub-agent board): drawing it would be an empty column. */
+export function onlyEmptyOpened(l: PaneLayout, chat: string | null): boolean {
+  if (!allPanes(l).every((k) => k === 'details')) return false;
+  const active = chat ? detailsMemory.get(chat).active : null;
+  return active === null && !useSubagentBoard.getState().open;
+}
+
 /** Kept for callers that ask whether a pane is open in the project in front (the header buttons). */
 export const paneOpen = (l: PaneLayout, k: PanelTab): boolean => hasPane(l, k);
 
@@ -379,7 +418,9 @@ export function PanesFollowChat() {
     prev.current = key;
     if (was === key || key === null) return;
     const l = usePaneStore.getState().get(key);
-    const first = l.columns[0]?.stacks[0]?.active;
+    // A layout of Opened alone, with nothing opened in it, is no panes at all: the chat comes back without an empty column.
+    const chatId = key.startsWith('chat:') ? key.slice(5) : null;
+    const first = onlyEmptyOpened(l, chatId) ? undefined : l.columns[0]?.stacks[0]?.active;
     // ticket 1273: a chat whose panes were put away (⌘J) keeps them away when it comes to the front again.
     if (!first || usePaneStore.getState().hidden[key]) { actions.closePanel(); return; }
     actions.openPanel(first);

@@ -91,6 +91,8 @@ export type LabScene =
   | 'panes-tabs'
   | 'panes-opened-empty'
   | 'panes-groups-2'
+  | 'panes-opened-only'
+  | 'panes-tabs-narrow'
   | 'panes-groups-3'
   | 'panes-groups-4'
   | 'agy-new'
@@ -458,7 +460,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
     projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
-    rightPanel: panes ? { open: true, tab: scene === 'panes-opened-empty' ? 'details' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
+    rightPanel: panes ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
       : { model: sw ? 'sonnet' : 'claude-opus', mode: 'ask', profileId: sw ? 'work' : 'personal' },
@@ -470,7 +472,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
 const READY_MS: Partial<Record<LabScene, number>> = {
   inbox: 700, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
-  'panes-details': 900, 'panes-details-total': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100, 'panes-groups-2': 1400, 'panes-groups-3': 1500, 'panes-groups-4': 1600,
+  'panes-details': 900, 'panes-details-total': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100, 'panes-opened-only': 1100, 'panes-tabs-narrow': 1100, 'panes-groups-2': 1400, 'panes-groups-3': 1500, 'panes-groups-4': 1600,
   labs: 900, remove: 900, model: 1200, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };
 
@@ -497,7 +499,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
           settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
           activeProjectId: scene === 'all-chats' || scene === 'all-chats-saved' ? null : 'p1',
           projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
-          rightPanel: scene.startsWith('panes-') ? { open: true, tab: scene === 'panes-opened-empty' ? 'details' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
+          rightPanel: scene.startsWith('panes-') ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
           ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
           ...(scene.startsWith('panes-groups-') ? { columns: boot.store.getState().columns.p1 ? boot.store.getState().columns : { p1: groupFixture(scene, Date.now()).columns! }, activeSessionByProject: { p1: groupFixture(scene, Date.now()).columns!.slots[groupFixture(scene, Date.now()).columns!.focus] ?? 's1' } } : {}),
           // ticket 1266: a new chat that continues another agent's chat, before the first message: the carried exchanges and the hand-over line.
@@ -695,6 +697,10 @@ function seedPanes(scene: LabScene, now: number): void {
     // ticket 1274: restored from an older window with an empty Opened pane between Details and Changes (real-app sweep 16).
     'panes-opened-empty': { columns: [{ id: 'c1', size: 0.3, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.35, stacks: [stack('s2', ['details'])] }, { id: 'c3', size: 0.35, stacks: [stack('s3', ['diff'])] }] },
     'panes-tabs': { columns: [{ id: 'c1', size: 0.38, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.62, stacks: [{ id: 's2', tabs: ['diff', 'files', 'terminal'], active: 'diff', size: 1 }] }] },
+    // IDX-1259: a saved layout that holds Opened alone with nothing in it takes no column.
+    'panes-opened-only': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['details'])] }] },
+    // IDX-1259: five tabs in a narrow column become icons with names on hover, never a cut word.
+    'panes-tabs-narrow': { columns: [{ id: 'c1', size: 0.4, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.6, stacks: [{ id: 's2', tabs: ['diff', 'files', 'browser', 'reports', 'terminal'], active: 'files', size: 1 }] }] },
   };
   usePaneStore.setState({ byChat: scene.startsWith('panes-groups-') ? groupLayouts(scene) : { 'chat:s1': layouts[scene]! }, hidden: {} });
   useAccountMeta.setState({

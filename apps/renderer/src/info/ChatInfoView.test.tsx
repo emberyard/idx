@@ -78,6 +78,19 @@ describe('Details column (ticket 1265)', () => {
     expect(within(limits).queryByText(/cache included|\(output\)/)).toBeNull();
     expect(within(limits).getByText('Read')).toBeInTheDocument();
     expect(within(limits).getByText('Written')).toBeInTheDocument();
-    expect(within(limits).getByRole('button', { name: 'Every account' })).toBeInTheDocument();
+    // One account: no "Every account" button, no "No limits reported".
+    expect(within(limits).queryByRole('button', { name: 'Every account' })).toBeNull();
+    expect(within(limits).queryByText(/No limits reported/)).toBeNull();
+  });
+
+  it('a chat that used servers the host does not list names them, never "No tool servers" under a count', async () => {
+    const msgs = [makeMessage({ id: 'm', sessionId: 's1', role: 'assistant', parts: [
+      { type: 'tool_use', id: 't1', name: 'mcp__github__search_issues', input: {} }, { type: 'tool_result', id: 't1', output: 'ok', isError: false },
+      { type: 'tool_use', id: 't2', name: 'mcp__linear__list_issues', input: {} }, { type: 'tool_result', id: 't2', output: 'ok', isError: false },
+    ] as never })];
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: createFakeHost({ 'mcp.status': () => ({ sessionId: 's1', servers: [] }) as never }), state: base('claude', { messages: { s1: msgs } }) });
+    const servers = section('Tool servers');
+    expect(await within(servers).findByText('github')).toBeInTheDocument();
+    expect(within(servers).queryByText('No tool servers in this chat.')).toBeNull();
   });
 });

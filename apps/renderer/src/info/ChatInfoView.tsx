@@ -24,7 +24,7 @@ import { useChatSessionId } from '../store/chatScope';
 import { EMPTY_MESSAGES } from '../store/store';
 import { stripAccounts } from '../usage/stripModel';
 import { setUsagePanelOpen } from '../usage/usagePanel';
-import { useAccountCapabilities } from '../accounts/capabilities';
+import { capabilitiesOf, useAccountCapabilities } from '../accounts/capabilities';
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, TextLink, Tooltip, Truncate, toast } from '../ui';
 import { barSegments, contextView, projectRelative, type ContextView, type SliceTone, type UsedCount, usedInChat } from './infoModel';
@@ -312,30 +312,37 @@ function LimitsSection({ sessionId }: { sessionId: string }) {
   }, [profiles, profileId, usage, details, now]);
   const own = accounts.find((a) => a.id === profileId);
   const top = own?.windows.filter((w) => w.percent !== undefined || w.reached).reduce<{ label: string; pct: number } | null>((m, w) => { const pct = w.reached ? 100 : Math.round(w.percent ?? 0); return !m || pct > m.pct ? { label: w.short, pct } : m; }, null);
-  const ownTop = top ? `${top.label} ${top.pct}%` : !own?.planWindows ? CHAT_INFO.summary.notReported : undefined;
+  const mine = profiles.find((p) => p.id === profileId);
+  const payPerUse = !!mine && capabilitiesOf(mine).billing === 'per-token';
+  const listed = accounts.filter((a) => a.planWindows);
+  const ownTop = top ? `${top.label} ${top.pct}%` : payPerUse ? CHAT_INFO.limits.payPerUse : undefined;
+  // "Every account" only when there is more than one to see; one account shows just its own meter; no limits: how it is billed, or nothing.
+  const several = listed.length > 1;
   return (
     <Section id="limits" title={CHAT_INFO.sections.limits} summary={ownTop}
-      action={<Tooltip label={CHAT_INFO.limits.openHelp}><Button size="sm" variant="quiet" onClick={() => setUsagePanelOpen(true)}>{CHAT_INFO.limits.open}</Button></Tooltip>}>
+      action={several ? <Tooltip label={CHAT_INFO.limits.openHelp}><Button size="sm" variant="quiet" onClick={() => setUsagePanelOpen(true)}>{CHAT_INFO.limits.open}</Button></Tooltip> : undefined}>
       <p className="text-xs font-medium text-muted-foreground">{CHAT_INFO.usage.title}</p>
       <ChatUsage sessionId={sessionId} cliName={name} />
-      {!own || !own.planWindows ? <Note>{CHAT_INFO.limits.notReported(name)}</Note> : (
+      {!own || !own.planWindows ? (payPerUse ? <Note>{CHAT_INFO.limits.payPerUse}</Note> : null) : (
         <ul className="flex flex-col gap-3 pt-2">
-          {accounts.filter((a) => a.planWindows).map((a) => <AccountLimits key={a.id} account={a} active={a.id === profileId} now={now} />)}
+          {listed.map((a) => <AccountLimits key={a.id} account={a} active={a.id === profileId} named={several} now={now} />)}
         </ul>
       )}
     </Section>
   );
 }
 
-function AccountLimits({ account, active, now }: { account: ReturnType<typeof stripAccounts>[number]; active: boolean; now: number }) {
+function AccountLimits({ account, active, named, now }: { account: ReturnType<typeof stripAccounts>[number]; active: boolean; named: boolean; now: number }) {
   const windows = account.windows.filter((w) => w.percent !== undefined || w.reached);
   return (
     <li data-limits-account={account.id} data-active={active || undefined} className="flex flex-col gap-1.5">
-      <div className="flex min-w-0 items-baseline gap-1.5 text-sm">
-        <Truncate text={account.label} className={active ? 'font-medium text-foreground' : 'text-foreground'} />
-        {active ? <span className="shrink-0 text-xs text-muted-foreground">· {CHAT_INFO.limits.active}</span> : null}
-      </div>
-      {windows.length === 0 ? <span className="text-sm text-muted-foreground">{CHAT_INFO.limits.none}</span> : windows.map((w) => {
+      {named ? (
+        <div className="flex min-w-0 items-baseline gap-1.5 text-sm">
+          <Truncate text={account.label} className={active ? 'font-medium text-foreground' : 'text-foreground'} />
+          {active ? <span className="shrink-0 text-xs text-muted-foreground">· {CHAT_INFO.limits.active}</span> : null}
+        </div>
+      ) : null}
+      {windows.map((w) => {
         const pct = Math.round(w.percent ?? 100);
         const when = resetText(w.resetsAt, now);
         return (
@@ -453,7 +460,9 @@ function ConnectorsSection({ sessionId }: { sessionId: string }) {
   // ticket 1274: a chat that is not running still lists the servers it used (the section above counts them), instead of "start the chat".
   const items = useChatTimeline(sessionId);
   const usedServers = useMemo(() => usedInChat(allCalls(items).map((c) => c.call)).servers, [items]);
-  const idleUsed = claude && !error && !running && usedServers.length > 0;
+  // The chat used servers the host does not list (not running, or running with none loaded): name the ones it used, never "none" under a count of 2.
+  const hostNone = running && servers !== null && servers.length === 0;
+  const idleUsed = claude && !error && (!running || hostNone) && usedServers.length > 0;
   return (
     <Section id="connectors" title={CHAT_INFO.sections.connectors}
       summary={!claude ? CHAT_INFO.summary.notReported : idleUsed ? String(usedServers.length) : servers ? (servers.filter((x) => x.status === 'failed' || x.status === 'needs-auth').length > 0 ? CHAT_INFO.summary.toFix(servers.filter((x) => x.status === 'failed' || x.status === 'needs-auth').length) : String(servers.length)) : undefined}>
@@ -464,7 +473,7 @@ function ConnectorsSection({ sessionId }: { sessionId: string }) {
             <ul data-testid="info-servers-used" className="flex flex-col">
               {usedServers.map((x) => <li key={x.name} className="flex h-7 items-center text-sm text-foreground"><Truncate text={x.name} /></li>)}
             </ul>
-            <Note>{CHAT_INFO.connectors.usedNotRunning(usedServers.length)}</Note>
+            {running ? null : <Note>{CHAT_INFO.connectors.usedNotRunning(usedServers.length)}</Note>}
           </>
         )
         : !running ? <Note>{CHAT_INFO.connectors.notRunning}</Note>

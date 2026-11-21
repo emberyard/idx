@@ -42,22 +42,24 @@ function render(agent: 'claude' | 'gemini' | 'grok' | 'cursor', phase: 'draft' |
 }
 
 describe('IDX-789: the model chip does not say Auto (that word is the permission mode)', () => {
+  // A started chat never says "Default model": it names the model, or the agent when its default is not reported yet (IDX-1259). A draft keeps the plain words.
   const chipName = { claude: 'Model: Fam A 5.5', gemini: 'Model: Default model', grok: 'Model: Default model', cursor: 'Model: composer-2.5' } as const;
+  const startedName = { ...chipName, gemini: 'Model: Gemini', grok: 'Model: Grok' } as const;
   for (const agent of ['claude', 'gemini', 'grok', 'cursor'] as const) {
     for (const phase of ['draft', 'started'] as const) {
       it(`${phase} ${agent}`, async () => {
         render(agent, phase);
-        expect(await screen.findByRole('button', { name: chipName[agent] })).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: (phase === 'started' ? startedName : chipName)[agent] })).toBeInTheDocument();
       });
     }
   }
-  it('Grok: the draft chip (no list yet) and the started chip (list loaded) read the same', async () => {
+  it('Grok: the draft chip (no list yet) says Default model; the started chip says the agent', async () => {
     const { unmount } = render('grok', 'draft', { list: false });
     expect(await screen.findByRole('button', { name: 'Model: Default model' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Model: default' })).toBeNull();
     unmount();
     render('grok', 'started');
-    expect(await screen.findByRole('button', { name: 'Model: Default model' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Model: Grok' })).toBeInTheDocument();
   });
   it('Cursor: a started chat on the model the default resolved to names that model; a real pick shows its name', async () => {
     const { unmount } = render('cursor', 'started', { model: 'composer-2.5' });

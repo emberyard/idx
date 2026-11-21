@@ -95,5 +95,7 @@ export const PanesFour: Story = scene('panes-four');
 export const PanesTabs: Story = scene('panes-tabs');
 export const PanesOpenedEmpty: Story = scene('panes-opened-empty');
 export const PanesGroups2: Story = scene('panes-groups-2');
+export const PanesOpenedOnly: Story = scene('panes-opened-only');
+export const PanesTabsNarrow: Story = scene('panes-tabs-narrow');
 export const PanesGroups3: Story = scene('panes-groups-3');
 export const PanesGroups4: Story = scene('panes-groups-4');
