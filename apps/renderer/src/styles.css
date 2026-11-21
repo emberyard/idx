@@ -878,14 +878,20 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-new-chat-page][data-placement='center'] [data-transcript-scroller] { flex: 0 0 auto; padding-top: 0; }
 [data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 4); }
 /* ticket 1259 round 2: with the board under it (what needs you, what runs, what finished) the greeting and box sit higher, at about a fifth of
-   the height, so the board starts inside the first screen; the page scrolls when the board is taller than the window. Typing needs no more than
-   about 800 px, so on a wide window the box, the greeting and the starters keep that measure (the board takes the width). */
+   the height, so the board starts inside the first screen; the page scrolls when the board is taller than the window. */
 [data-new-chat-page][data-placement='center'] { overflow-y: auto; scrollbar-gutter: stable; }
-[data-new-chat-page][data-placement='center']:has([data-home-board], [data-home-teach])::before { flex-basis: max(calc(var(--idx-size-spacing) * 6), calc(24% - var(--new-chat-lead))); }
-[data-new-chat-page][data-placement='center'] > * { flex-shrink: 0; }
+/* design v4 (home): the block starts at about 16% of the height whatever follows it; the greeting is left-aligned with the box. */
+[data-new-chat-page][data-placement='center']:has([data-home-board], [data-home-teach])::before { flex-basis: max(calc(var(--idx-size-spacing) * 6), 16%); }
+[data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; }
+/* design v4 (home): on a wide window the box, the greeting, the starters and the board share one measure of about 1180 px, so the three
+   areas under the box sit exactly across its width. */
+/* The board's frame: the page column on a laptop (two columns, then one), the box's own measure on a wide window (three columns under the box). */
+[data-new-chat-deck] { --home-board-max: calc(var(--idx-size-spacing) * 460); --home-board-gutter: var(--idx-size-page-gutter); }
 @container (min-width: 94rem) {
-  [data-new-chat-page][data-placement='center'] > :not([data-new-chat-deck]),
-  [data-new-chat-page][data-placement='center'] [data-home-starts] { --chat-measure: calc(var(--idx-size-spacing) * 200); }
+  [data-new-chat-page][data-placement='center'] [data-new-chat-deck] { --home-board-max: min(100%, calc(var(--chat-measure) + 2 * var(--idx-size-gutter))); --home-board-gutter: var(--idx-size-gutter); }
+  [data-new-chat-page][data-placement='center'] > *,
+  [data-new-chat-page][data-placement='center'] [data-home-starts],
+  [data-new-chat-page][data-placement='center'] [data-home-board] { --chat-measure: calc(var(--idx-size-spacing) * 295); }
 }
 /* ticket 1162: the "In:" row sits directly above the box; the gap from the top belongs to it. */
 /* ticket 1183: the heading and the In row now sit inside `[data-new-chat-intro]` (ticket 1177), so it is the intro block that goes first, in DOM order with the box
