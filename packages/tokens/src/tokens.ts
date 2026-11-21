@@ -20,6 +20,8 @@ const tint = (role: string, pct: number) => `color-mix(in srgb, var(--idx-${role
 /** Warm neutral (Proposal A): hue 85, a hair of chroma so greys read as paper/charcoal, not blue-black. */
 const NH = 85;
 const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
+/** Dark neutral chroma: effectively grey (the measured reference is chroma 0); the hue stays 85 so the family is one. */
+const DC = 0.0015;
 
 /**
  * IDX-1170 (colour overhaul, lane T): ONE meaning per colour, ONE colour per meaning (`meaning.ts` is the map; docs/design/design-language.md
@@ -39,7 +41,7 @@ const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 export const COLOR_ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover',
   'primary', 'primary-foreground', 'primary-hover', 'primary-pressed', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground', 'composer-placeholder',
-  'hover', 'message', 'border', 'input', 'field-border', 'field-border-hover', 'ring', 'selection',
+  'hover', 'message', 'border', 'popover-border', 'input', 'field-border', 'field-border-hover', 'ring', 'selection',
   'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'success-surface',
   'warning', 'warning-foreground', 'warning-surface', 'warning-border',
   'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-border',
@@ -187,7 +189,7 @@ const meaning = {
     /* IDX-1259: the one accent IS the focus blue (#7fb0d3 on dark). Only the primary action, the selected sidebar row and the active tab paint it. */
     /* IDX-1259 r2: the button fill is a deeper, richer steel blue with near-white text (4.58:1); the light #7fb0d3 step stays the focus ring,
        the tab underline and the selected-row tint (`focus`), and `accent-text`. `accent-strong` is the pressed / hold-to-allow fill. */
-    'accent-solid': oklch(0.55, 0.1, FOCUS_HUE), 'accent-on': oklch(0.985, 0.004, 85), 'accent-surface': tint('focus', 18),
+    'accent-solid': oklch(0.55, 0.1, FOCUS_HUE), 'accent-on': oklch(0.985, 0.004, 85), 'accent-surface': tint('focus', 22),
     'accent-strong': oklch(0.45, 0.1, FOCUS_HUE),
     'accent-text': oklch(0.8, 0.07, FOCUS_HUE),
     /* Warm white over any surface: hover 6%, pressed 9%, selected 12% (IDX-1183; spec 3.2 says 11%, the darker sidebar needs 12 to stay >= 1.25 off itself): hover >= 1.10, selected >= 1.14 off hover against the surface, on sidebar, window, card and popover. */
@@ -230,7 +232,7 @@ const light: Table = {
   message: n(0.92, 0.011),
   /* IDX-1259 r2: the message box is raised: white with a hairline and the composer shadow (your sent message keeps `message`). */
   composer: n(1, 0),
-  border: n(0.87, 0.012), input: n(0.82, 0.013),
+  border: n(0.87, 0.012), 'popover-border': n(0.87, 0.012), input: n(0.82, 0.013),
   /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
   'field-border': n(0.62, 0.012),
   /* A text field under the pointer: one step darker than its resting edge. */
@@ -261,26 +263,32 @@ const dark: Table = {
      warm brown). Three levels: page (window, chat), panel (sidebar, right panel, settings nav, lighter, as Claude's sidebar sits above its
      page), raised (cards, composer, dialogs; a hairline carries the edge). A menu or popover floats a step above raised so it still separates
      over a card. Each touching step is >= 1.08:1 and >= .035 L, which this deep needs about .04 L (V3's .205 / .24 measured 1.06).
-     well .215 < window .175 < sidebar .215 < card .255 < message .26 < popover .30 (no grain; painted = token; the well is the one
-     surface out of order: it is the panel level, see `well` below). Not pure black. */
-  background: n(0.175, 0.003), foreground: n(0.93, 0.004), 'foreground-strong': n(0.975, 0.003),
-  card: n(0.255, 0.004), popover: n(0.3, 0.004),
+     well .24 < window .205 < sidebar .24 < card .28 < message .29 < popover .316 (no grain; painted = token; the well is the one
+     surface out of order: it is the panel level, see `well` below). Not pure black.
+     Measured look (21 Nov): values follow the measured reference (judgement/MEASURED-REFERENCE-2026-11-21.md): its greys are exactly
+     neutral and its page sits at L .209, so the page lifts from .175 to .205 and every neutral drops to chroma .0015 (the warm cast read as
+     mud on a large display). Secondary ink stays at .80: the 4.5:1 floor on a highlighted menu row (popover + selected wash) holds it there; the reference's .70 would fail it. */
+  background: n(0.205, DC), foreground: n(0.95, DC), 'foreground-strong': n(0.985, DC),
+  card: n(0.28, DC), popover: n(0.316, DC),
   /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
   primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
   'primary-hover': n(0.85, 0.01),
   'primary-pressed': n(0.78, 0.01),
-  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.78, 0.005), 'subtle-foreground': n(0.75, 0.005),
+  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.8, DC), 'subtle-foreground': n(0.79, DC),
   /* IDX-1191 gap B: see the light table. Must clear 4.5:1 on the message slab. */
-  'composer-placeholder': n(0.66, 0.005),
-  message: n(0.26, 0.004),
+  'composer-placeholder': n(0.66, DC),
+  message: n(0.29, DC),
   /* IDX-1259 r2: the message box is the raised level (a card) with a hairline and the composer shadow. */
-  composer: n(0.255, 0.004),
+  composer: n(0.285, DC),
   /* Hairlines are 12% white (10% measured 1.27:1 on the new window, under the 1.3 floor).  */
   border: n(0.97, 0.004, 0.12), input: n(0.97, 0.004, 0.16),
+  /* The rim of a floating surface (menu, popover, tooltip). The measured reference draws it at about 3% white and lets the shadow
+     carry the edge; a full 12% hairline read as a bright frame. 6% stays visible over a code well and on the lifted popover. */
+  'popover-border': n(0.97, 0.004, 0.06),
   'field-border': n(0.95, 0.01, 0.46),
   'field-border-hover': n(0.95, 0.01, 0.72),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
-  sidebar: n(0.215, 0.003), 'sidebar-foreground': n(0.92, 0.004), 'sidebar-muted-foreground': n(0.78, 0.005), 'sidebar-subtle-foreground': n(0.75, 0.005),
+  sidebar: n(0.24, DC), 'sidebar-foreground': n(0.95, DC), 'sidebar-muted-foreground': n(0.78, DC), 'sidebar-subtle-foreground': n(0.77, DC),
   'sidebar-border': n(0.97, 0.004, 0.12),
   'sidebar-guide': n(0.95, 0.01, 0.12), 'project-icon': n(0.72, 0.02),
   'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
@@ -289,7 +297,7 @@ const dark: Table = {
   'attn-running': n(0.6, 0.01),
   /* IDX-1259: the code well sits a step ABOVE the page (the panel level), not under it: under a .175 page a well that steps 1.08 is
      .10, a black hole (the thing IDX-1191 removed). On a raised card it reads as an inset, a step below the card. */
-  well: n(0.215, 0.003),
+  well: n(0.24, DC),
   ...onWellDark,
   /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
   backdrop: n(0.13, 0.005, 0.55),
@@ -322,7 +330,7 @@ export const font = {
  * - `caption` 12/16: times, counts, key hints, badges, the risk chip. Always tabular, never wraps.
  * - `meta` 13/18: a row's second line, column and table headers, descriptions (the most used size).
  * - `ui` 14/20: buttons, menu items, row titles, table cells, settings.
- * - `read` 16/26 (IDX-1259, was 15/24): conversation text (answers, the user bubble, the message box), one size so you write at the size you read.
+ * - `read` 16/24 (was 16/26; the measured reference sets its reading text on a 1.35-1.45 pitch, 26 read loose and gappy; 24 is 1.5, the WCAG 1.4.12 line height): conversation text (answers, the user bubble, the message box), one size so you write at the size you read.
  * - IDX-1259: `title-card` 17/24 (600), `title-section` 20/28 (600), `title-page` 28/34 (600, -0.015em), `stat` 22/28 (600, tabular): the titles and the big number.
  * - `code` 13/20 and `code-inline` 13/18: mono.
  * Old keys (same values, kept so a size class still resolves; `TYPE_ALIASES` names the target): `3xs`, `2xs` = caption, `xs` = meta, `sm` = ui,
@@ -332,7 +340,7 @@ export const text = {
   caption: ['12px', '16px'],
   meta: ['13px', '18px'],
   ui: ['14px', '20px'],
-  read: ['16px', '26px'],
+  read: ['16px', '24px'],
   'title-card': ['17px', '24px'],
   'title-section': ['20px', '28px'],
   'title-page': ['28px', '34px'],
@@ -346,8 +354,8 @@ export const text = {
   'code-inline': ['13px', '18px'],
   code: ['13px', '20px'],
   sm: ['14px', '20px'],
-  prompt: ['16px', '26px'],
-  prose: ['16px', '26px'],
+  prompt: ['16px', '24px'],
+  prose: ['16px', '24px'],
   base: ['16px', '24px'],
   lg: ['18px', '26px'],
   xl: ['22px', '30px'],

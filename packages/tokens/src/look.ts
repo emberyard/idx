@@ -44,7 +44,7 @@ const hairLight = n(0.27, 0.02, HAIRLINE_PCT.light / 100);
 
 const lightV2: Record<ColorRole, string> = applyAliases({
   ...colors.light,
-  border: hairLight, 'sidebar-border': hairLight,
+  border: hairLight, 'sidebar-border': hairLight, 'popover-border': hairLight,
 });
 
 const darkV2: Record<ColorRole, string> = applyAliases({
@@ -60,7 +60,7 @@ const darkV2: Record<ColorRole, string> = applyAliases({
 const balancedV2: Record<ColorRole, string> = applyAliases({
   ...darkV2,
   /* IDX-1194 (folded in by IDX-1259): card, popover and message lifted so each steps >= 1.08:1 above the sidebar (the card had landed on it, 1.015). */
-  background: n(0.3, 0.004), card: n(0.347, 0.004), popover: n(0.367, 0.005), message: n(0.386, 0.007),
+  background: n(0.3, 0.004), card: n(0.347, 0.004), popover: n(0.367, 0.005), message: n(0.386, 0.007), composer: n(0.347, 0.004),
   foreground: n(0.945, 0.007), 'foreground-strong': n(0.98, 0.005),
   'muted-foreground': n(0.84, 0.011), 'subtle-foreground': n(0.86, 0.011),
   /* IDX-1191 gap B: dark 0.70 on the lifted message (L 0.375) paints 4.49, under 4.5. 0.75 paints about 4.56. */

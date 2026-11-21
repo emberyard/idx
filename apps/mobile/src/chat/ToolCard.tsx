@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { stepTitle, tail, type DiffLine, type ToolCardData } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { plainToolFailure } from '@idx/protocol/tool-failure';
-import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { copyText } from '../screens/ChatParts';
 import { s } from '../ui';
 import { Chevron, Icon, Press, T, TextButton } from '../kit';
@@ -24,13 +24,13 @@ export function ToolCard({ card }: { card: ToolCardData }) {
     <View style={st.card} testID="step">
       <Press state={{ expanded: open }} label={`${stepTitle(card.name, card.input)}, ${word}`}
         onPress={() => setOpen((o) => !o)} testID={`tool-${card.id}`} hitSlop={0} style={st.head}>
-        <T style={[TYPE.subhead, s.shrink, { color: c['muted-foreground'] }]} numberOfLines={open ? undefined : 1}>{stepTitle(card.name, card.input)}</T>
+        <T style={[TYPE.secondary, s.shrink, { color: c['ink-2'] }]} numberOfLines={open ? undefined : 1}>{stepTitle(card.name, card.input)}</T>
         {card.diff ? (
-          <T style={[TYPE.footnote, SEMIBOLD, st.counts]} maxFontSizeMultiplier={1.3}>
+          <T style={[TYPE.metaStrong, TYPE.num, st.counts]} maxFontSizeMultiplier={1.3}>
             <T style={{ color: c['ok-text'] }}>+{card.diff.added}</T>{' '}<T style={{ color: c['danger-text'] }}>−{card.diff.removed}</T>
           </T>
         ) : null}
-        <Chevron color={c['muted-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
+        <Chevron color={c['ink-3']} dir={open ? 'up' : 'down'} size={SPACE.md} />
       </Press>
       {open ? <ToolBody card={card} /> : null}
     </View>
@@ -49,7 +49,7 @@ function FailedStep({ card, open, onToggle }: { card: ToolCardData; open: boolea
     <View style={st.card} testID="step">
       <View style={st.failHead} testID="step-failed">
         <View style={st.failIcon}><Icon name="close" color={c['danger-text']} size={SPACE.lg} /></View>
-        <T style={[TYPE.subhead, SEMIBOLD, s.shrink, { color: c['foreground-strong'] }]} testID="step-failed-sentence">{sentence}</T>
+        <T style={[TYPE.secondary, s.shrink, { color: c['danger-text'] }]} testID="step-failed-sentence">{sentence}</T>
       </View>
       <View style={st.failLink}>
         <TextButton inline expanded={open} label={open ? C.hideDetails : C.showDetails} onPress={onToggle} testID={`tool-${card.id}`} />
@@ -121,13 +121,13 @@ function DiffRow({ l, n }: { l: DiffLine; n: number }) {
 
 const st = StyleSheet.create({
   card: { overflow: 'hidden' },
-  head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
+  head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT - SPACE.xs, paddingVertical: SPACE.xs },
   dot: { width: SPACE.xs * 1.5, height: SPACE.xs * 1.5, borderRadius: SPACE.xs },
   counts: { marginLeft: SPACE.xs },
-  failHead: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm, paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
+  failHead: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm, paddingTop: SPACE.xs },
   failIcon: { paddingTop: SPACE.xs / 2 },
-  failLink: { paddingLeft: SPACE.md + SPACE.lg + SPACE.sm },
-  body: { gap: SPACE.sm, paddingHorizontal: SPACE.md, paddingBottom: SPACE.md },
+  failLink: { paddingLeft: SPACE.lg + SPACE.sm },
+  body: { gap: SPACE.sm, paddingBottom: SPACE.md },
   well: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, padding: SPACE.sm + SPACE.xs / 2, gap: SPACE.xs },
   outHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: SPACE.xl },
   diffWell: { flexGrow: 1 },
