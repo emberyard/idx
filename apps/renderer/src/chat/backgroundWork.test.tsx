@@ -170,7 +170,8 @@ describe('ticket 393: Background work', () => {
   });
   it('ticket 755: a running sub-agent shows its progress line on the row, then the step it is on when the model line is gone', async () => {
     const agent = task({ taskId: 'c', toolUseId: 'toolu_C', taskType: 'local_agent', description: 'Review the diff', summary: 'Checking the login tests', lastTool: 'Read', tokens: 21300 });
-    const s = state([agent], [], 'working');
+    // A shell job runs beside it, so the strip is drawn (with only agents running, the reply's agents block says it instead).
+    const s = state([agent, task({ taskId: 'sh', toolUseId: 'toolu_SH', taskType: 'local_bash', description: 'npm run watch' })], [], 'working');
     const { user, store } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
     const strip = await openJobs(user);
     const row = () => strip.querySelector('[data-bg-job="c"]') as HTMLElement;

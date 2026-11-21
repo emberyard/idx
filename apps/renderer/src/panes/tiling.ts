@@ -7,7 +7,7 @@ import { allPanes } from './paneLayout';
  * Browser (when open) always comes first and takes the larger share. Only sizes are the person's: each divider keeps a weight per chat.
  * Details is not a group (it is a fixed column beside the chat), so it never appears here.
  */
-export const GROUP_ORDER = ['browser', 'terminal', 'diff', 'files', 'reports', 'details'] as const satisfies readonly PaneKind[];
+export const GROUP_ORDER = ['browser', 'agents', 'terminal', 'diff', 'files', 'reports', 'details'] as const satisfies readonly PaneKind[];
 export type GroupKind = (typeof GROUP_ORDER)[number];
 export const isGroupKind = (k: PaneKind): k is GroupKind => k !== 'info';
 

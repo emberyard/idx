@@ -210,7 +210,7 @@ export function limitsFor(width: number, height: number, opts: { colMin: number;
   };
 }
 
-const KINDS: readonly PaneKind[] = ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details'];
+const KINDS: readonly PaneKind[] = ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details', 'agents'];
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
 /** A saved layout read back (untrusted: another build, a hand edit). Anything unknown is dropped; a pane listed twice keeps its first place. */

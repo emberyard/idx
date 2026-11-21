@@ -19,7 +19,6 @@ import { ThreadMarker } from './ThreadMarker';
 import { TurnAuthor } from './TurnAuthor';
 import { ChildResultRow } from './ChildResultRow';
 import { BypassOfferRow } from './BypassOfferRow';
-import { SubagentCard } from '../details/AgentChip';
 import { AnswerActions } from './AnswerActions';
 import { NotInEarlier } from './earlierRows';
 import { BubbleAttachments } from './BubbleAttachments';
@@ -420,9 +419,8 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
     case 'summary':
       return <SummaryRow id={item.id} summary={item.summary} />;
     case 'agent':
-      // ticket 755: a worker already in Background work is that one row. The live line still reads this item.
-      if (item.task && isRunningWork(item.task, working)) return null;
-      return <SubagentCard item={item} sessionId={sessionId} />;
+      // Sub-agents are drawn as the one block of their reply (Transcript groups them); the live line still reads these items.
+      return null;
     case 'notice':
       if (item.part.childResult) return <ChildResultRow part={{ ...item.part, childResult: item.part.childResult }} sessionId={sessionId} />;
       if (item.part.approval) return <ApprovalRow part={{ ...item.part, approval: item.part.approval }} id={item.id} repeat={item.repeat} />;

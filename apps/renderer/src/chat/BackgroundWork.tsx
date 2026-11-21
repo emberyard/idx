@@ -227,6 +227,8 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
   }, [sessionId, shownNow]);
   const [open, setOpen] = useState(false);
   if (jobs.length === 0 && failed.length === 0) return null;
+  // Only sub-agents are running: the reply's agents block says so (count, state, time), so this strip would say it twice.
+  if (failed.length === 0 && jobs.every((t) => t.taskType === 'local_agent')) return null;
   const shown = jobs.slice(0, BACKGROUND_WORK.maxRows);
   const oldest = jobs.reduce((m, t) => Math.max(m, now - t.startedAt), 0);
   const summary = BACKGROUND_WORK.summary(jobs.length, jobs.length > 0 ? formatDuration(oldest) : null, failed.length);

@@ -100,3 +100,5 @@ export const PanesOpenedOnly: Story = scene('panes-opened-only');
 export const PanesTabsNarrow: Story = scene('panes-tabs-narrow');
 export const PanesGroups3: Story = scene('panes-groups-3');
 export const PanesGroups4: Story = scene('panes-groups-4');
+export const PanesAgents: Story = scene('panes-agents');
+export const PanesAgentsRun: Story = scene('panes-agents-run');

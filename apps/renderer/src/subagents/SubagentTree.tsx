@@ -11,7 +11,7 @@ import { Row, TextLink } from '../ui';
 import { liveRows } from './rows';
 import { SubagentLine } from './SubagentLine';
 import { useSubagentRows } from './useSubagentRows';
-import { useSubagentBoard } from './boardStore';
+import { showAllAgents } from '../agentruns/agentsMemory';
 
 /**
  * ticket 704: the children of a chat, as a quiet fold under its sidebar row. Absent unless the chat's CLI reported a sub-agent or job that runs
@@ -41,7 +41,7 @@ export function SubagentTree({ session, nested }: { session: Session; nested: bo
           {shown.map((r) => <SubagentLine key={r.key} row={r} session={session} now={now} surface="sidebar" indent={labelPad} onOpen={() => void openRow(r.ref)()} />)}
           {rows.length > shown.length ? (
             <div className={cn(labelPad, 'py-1 pr-2 type-meta')}>
-              <TextLink onClick={() => { useSubagentBoard.getState().set(true); actions.openPanel('details'); }}>{SUBAGENT_BOARD.copy.more(rows.length - shown.length)}</TextLink>
+              <TextLink onClick={() => void actions.openChat(session.projectId, session.id).then(() => showAllAgents(actions, session.id))}>{SUBAGENT_BOARD.copy.more(rows.length - shown.length)}</TextLink>
             </div>
           ) : null}
         </div>

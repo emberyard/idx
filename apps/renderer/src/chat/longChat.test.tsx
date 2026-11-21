@@ -8,7 +8,7 @@ import { BackgroundWork } from './BackgroundWork';
 import { PromptRail } from './PromptRail';
 import { Transcript } from './Transcript';
 import { buildTimeline, type TaskPart } from './timeline';
-import { foldFinishedAgents, resetLeaveMemory, stepLeave } from './longChat';
+import { groupAgents, resetLeaveMemory, stepLeave } from './longChat';
 
 const agent = (id: string, text: string, isError = false) => {
   const call = makeMessage({ id: `a-${id}`, role: 'assistant', ts: 2, parts: [{ type: 'tool_use', id, name: 'Agent', input: { subagent_type: 'Explore', description: text, prompt: 'p' } }] });
@@ -16,20 +16,20 @@ const agent = (id: string, text: string, isError = false) => {
   return [call, result];
 };
 
-describe('IDX-802 fold finished sub-agents', () => {
-  it('folds two or more quiet agents and leaves a failure and a live one alone', () => {
+describe('IDX-1259 one block of agents per reply', () => {
+  it('makes ONE block of every agent of a reply, where the first stood, and a new message starts a new block', () => {
     const messages = [
       makeMessage({ id: 'u', role: 'user', ts: 1, parts: [textPart('go')] }),
       ...agent('t1', 'one'),
       ...agent('t2', 'two'),
       ...agent('t3', 'three', true),
+      makeMessage({ id: 'u2', role: 'user', ts: 10, parts: [textPart('again')] }),
+      ...agent('t4', 'four'),
     ];
-    const items = buildTimeline(messages, false);
-    const folded = foldFinishedAgents(items);
-    const group = folded.find((i) => i.kind === 'finished-agents');
-    expect(group && group.kind === 'finished-agents' ? group.items.map((a) => a.call.id) : []).toEqual(['t1', 't2']);
-    expect(folded.some((i) => i.kind === 'agent' && i.call.id === 't3')).toBe(true);
-    expect(LONG_CHAT.finishedAgents(2)).toBe('2 sub-agents finished');
+    const grouped = groupAgents(buildTimeline(messages, false));
+    const blocks = grouped.filter((i) => i.kind === 'agents-block');
+    expect(blocks.map((b) => (b.kind === 'agents-block' ? b.items.map((a) => a.call.id) : []))).toEqual([['t1', 't2', 't3'], ['t4']]);
+    expect(grouped.some((i) => i.kind === 'agent')).toBe(false);
   });
 });
 
@@ -51,24 +51,24 @@ const task = (o: Partial<TaskPart>): TaskPart => ({
   type: 'task', taskId: 'a', toolUseId: 'toolu_A', taskType: 'local_agent', description: 'Look', status: 'completed', background: true, startedAt: 1, ...o,
 });
 
-describe('IDX-802 background list', () => {
-  it('folds finished sub-agents under the running rows', async () => {
-    const tasks = [task({ taskId: 'run', status: 'running', description: 'Still going' }), task({ taskId: 'd1', description: 'First look' }), task({ taskId: 'd2', toolUseId: 'toolu_B', description: 'Second look' })];
+describe('IDX-1259 background list', () => {
+  const stateOf = (tasks: TaskPart[]) => ({
+    activeProjectId: 'p1',
+    sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) },
+    messages: { s1: tasks.map((t, i) => makeMessage({ id: `task:${t.taskId}`, role: 'system', parts: [t], ts: i + 1 })) },
+  });
+  it('is not drawn when only sub-agents run: the reply\'s agents block already says it', () => {
+    renderWithIdx(<BackgroundWork sessionId="s1" />, { state: stateOf([task({ taskId: 'run', status: 'running', description: 'Still going' })]) });
+    expect(screen.queryByTestId('background-work')).toBeNull();
+  });
+  it('still lists a running shell job beside an agent, under one count', async () => {
     const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, {
-      state: {
-        activeProjectId: 'p1',
-        sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) },
-        messages: { s1: tasks.map((t, i) => makeMessage({ id: `task:${t.taskId}`, role: 'system', parts: [t], ts: i + 1 })) },
-      },
+      state: stateOf([task({ taskId: 'run', status: 'running', description: 'Still going' }), task({ taskId: 'sh', toolUseId: 'toolu_S', taskType: 'local_bash', status: 'running', description: 'npm run watch' })]),
     });
     const strip = screen.getByTestId('background-work');
+    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('2 running');
     await user.click(strip.querySelector('[data-bg-toggle]') as HTMLElement);
-    const fold = strip.querySelector('[data-bg-finished-agents]') as HTMLElement;
-    expect(fold).toHaveTextContent('2 sub-agents finished');
-    expect(strip.querySelector('[data-bg-job="run"]')).toBeTruthy();
-    expect(strip.querySelector('[data-bg-job="d1"]')).toBeNull();
-    await user.click(fold.querySelector('button') as HTMLElement);
-    expect(strip.querySelector('[data-bg-job="d1"]')).toHaveTextContent('First look');
+    expect(strip.querySelector('[data-bg-job="sh"]')).toBeTruthy();
   });
 });
 

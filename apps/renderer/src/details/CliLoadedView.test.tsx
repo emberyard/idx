@@ -1,3 +1,4 @@
+import { CLI_LOADED } from '#config';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { CliLoaded } from '../host/rpc';
@@ -35,7 +36,8 @@ const open = async (kind: string, result: CliLoaded | (() => never)) => {
   const client = createFakeHost({ 'session.cliLoaded': typeof result === 'function' ? result : () => result } as never);
   const r = renderWithIdx(<DetailsView projectId="p1" />, { state: state(kind), client });
   expect(client.calls.some((c) => c.method === 'session.cliLoaded')).toBe(false); // nothing is asked until the user opens it
-  await r.user.click(screen.getByTestId('cli-loaded-toggle'));
+  await r.user.click(screen.getByTestId('details-more'));
+  await r.user.click(within(await screen.findByRole('menu')).getByText(CLI_LOADED.open));
   return { ...r, client, panel: await screen.findByTestId('cli-loaded') };
 };
 
@@ -87,7 +89,8 @@ describe('IDX-239: What the agent loaded, in Details', () => {
   it('a failing read is a calm warning with the reason; the toggle goes back to the items', async () => {
     const { user } = await open('claude', () => { throw new Error('boom'); });
     expect(await screen.findByRole('alert')).toHaveTextContent('The agent did not answer. Try again in a moment. boom');
-    await user.click(screen.getByTestId('cli-loaded-toggle'));
+    await user.click(screen.getByTestId('details-more'));
+    await user.click(within(await screen.findByRole('menu')).getByText(CLI_LOADED.open));
     expect(screen.queryByTestId('cli-loaded')).toBeNull();
   });
 });

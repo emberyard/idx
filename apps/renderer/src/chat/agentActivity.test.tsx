@@ -1,4 +1,4 @@
-import { detailsMemory } from '../details/detailsMemory';
+import { useAgentsMemory } from '../agentruns/agentsMemory';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -76,17 +76,16 @@ describe('ticket 62 timeline', () => {
     expect(buildTimeline([...msgs], false).find((i) => i.kind === 'agent')).toBe(agent);
   });
 
-  it('IDX-1247: the agent row shows the reply\'s first sentence and opens the whole reply in place', async () => {
+  it('IDX-1247: the agent row shows the reply\'s first sentence; the whole reply is the opened run\'s result', async () => {
     const msgs = subagentTurn(task({ status: 'completed', background: true }));
     msgs.push(makeMessage({ id: 'task-done:a2f:', role: 'system', parts: [{ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: 'Audit done. Nothing is broken.\n\n- 11 web links', taskId: 'a2f' }], ts: 170_000 }));
     const user = userEvent.setup();
     renderWithIdx(<Transcript sessionId="s1" />, { state: { activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, projects: { p1: makeProject({ id: 'p1' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) }, messages: { s1: msgs }, messagesLoad: { s1: { status: 'ready' as const, error: null } } } });
     expect(document.querySelector('[data-notice="task_done"]')).toBeNull();
-    const row = document.querySelector('[data-subagent]') as HTMLElement;
-    expect(within(row).getByTestId('subagent-result')).toHaveTextContent('Audit done.');
-    expect(row.querySelector('[data-background-reply]')).toBeNull();
-    await user.click(within(row).getByRole('button', { name: 'Show reply' }));
-    expect(row.querySelector('[data-background-reply]')?.textContent).toContain('11 web links');
+    await user.click(document.querySelector('[data-agents-done-fold]') as HTMLElement);
+    const row = document.querySelector('[data-run-row]') as HTMLElement;
+    expect(row.querySelector('[data-run-line]')).toHaveTextContent('Audit done.');
+    expect(row).not.toHaveTextContent('11 web links');
   });
 
   it('hides "usage available again" rows and keeps limit rows', () => {
@@ -128,31 +127,19 @@ const chatState = (messages: Message[], status: 'working' | 'done' = 'done', ext
 });
 
 describe('ticket 62 rendering', () => {
-  it('renders a live subagent card with type, status, tokens and a Stop that calls session.stopTask; expands to its steps', async () => {
-    const { user, client, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(subagentTurn(task()), 'working') });
-    const card = document.querySelector('[data-subagent]') as HTMLElement;
-    expect(card).toHaveAttribute('data-status', 'running');
-    expect(within(card).getByText('Explore')).toBeInTheDocument();
-    expect(within(card).getByText('List project files')).toBeInTheDocument();
-    expect(card).not.toHaveTextContent('29.5k tokens'); // ticket 632: tokens moved to the tooltip
-    const chip = card.querySelector('[data-detail-chip]') as HTMLElement;
-    await user.hover(chip);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('29.5k tokens');
-    expect(within(card).getByTestId('subagent-live')).toHaveTextContent('Using Bash');
-    // ticket 632: Stop asks first; Cancel keeps it running
-    await user.click(within(card).getByRole('button', { name: 'Stop Explore' }));
-    expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
-    expect(within(card).getByText('Stop this agent? Work so far is kept.')).toBeInTheDocument();
-    await user.click(within(card).getByRole('button', { name: 'Cancel' }));
-    expect(within(card).queryByText('Stop this agent? Work so far is kept.')).toBeNull();
-    await user.click(within(card).getByRole('button', { name: 'Stop Explore' }));
-    await user.click(within(card).getByRole('button', { name: 'Stop' }));
-    expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toEqual({ sessionId: 's1', taskId: 'a2f' });
-    // ticket 258: the card is a chip; opening it shows the run in Details (steps live there, not in the thread).
-    expect(card).not.toHaveTextContent('find .');
-    await user.click(card.querySelector('[data-detail-chip]') as HTMLElement);
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
-    expect(detailsMemory.get('s1').active?.kind).toBe('agent');
+  it('renders a live agent as a row of the reply\'s one block: state, task, what it does now; a click opens it in the Agents group', async () => {
+    const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(subagentTurn(task()), 'working') });
+    const block = document.querySelector('[data-agents-block]') as HTMLElement;
+    expect(block.querySelector('[data-agents-header]')).toHaveTextContent('1 agent · 1 working');
+    const row = block.querySelector('[data-run-row]') as HTMLElement;
+    expect(row).toHaveAttribute('data-run-state', 'working');
+    expect(within(row).getByText('List project files')).toBeInTheDocument();
+    expect(row.querySelector('[data-run-line]')).toHaveTextContent('Using Bash');
+    expect(row).not.toHaveTextContent('29.5k tokens');
+    expect(row).not.toHaveTextContent('find .'); // the steps live in the opened run, not in the thread
+    await user.click(row);
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'agents' });
+    expect(useAgentsMemory.getState().get('s1').active).toBe('toolu_A');
   });
 
   it('ticket 518: a running worker keeps its live line at Summary level, and says Background and failed steps', async () => {
@@ -161,7 +148,6 @@ describe('ticket 62 rendering', () => {
     const { setChatDetailLevel } = await import('./detailLevel');
     act(() => setChatDetailLevel('s1', 'summary'));
     renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(msgs.map((m) => (m.id === 'tool:toolu_S' ? failedStep : m)), 'working') });
-    expect(document.querySelector('[data-subagent]')).toBeNull();
     const line = screen.getByTestId('live-status');
     expect(line).toHaveTextContent('Using Bash');
     expect(line).toHaveTextContent('1 failed step');
