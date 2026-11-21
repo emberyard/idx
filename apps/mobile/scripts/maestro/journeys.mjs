@@ -84,7 +84,9 @@ try {
     if (ms !== null) opens.push(ms);
   }
   timings.chatOpenMs = opens.sort((x, y) => x - y)[Math.floor(opens.length / 2)] ?? null;
-  for (const j of JOURNEYS) {
+  // IDX_JOURNEYS=read,send runs only those (a re-run after fixing one flow).
+  const only = (process.env.IDX_JOURNEYS ?? '').split(',').filter(Boolean);
+  for (const j of JOURNEYS.filter((x) => only.length === 0 || only.includes(x.id))) {
     const set = await ask(port, `/set?id=${j.scene}`);
     const drawn = await waitAck(port, `${set.id}:${set.n}`);
     if (drawn === null) { results.push({ ...j, ok: false, why: 'scene never drew' }); continue; }
