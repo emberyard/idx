@@ -92,6 +92,15 @@ export const VOICE_NOTES = {
     holdHint: 'Slide left to cancel',
     slideCancel: 'Release to cancel',
     working: 'Turning your voice into text…',
+    /** IDX-1113: the phone's recording row after Done, and the one muted line saying who wrote the note down. */
+    writing: 'Writing it down…',
+    wroteOnPhone: 'Written down on this iPhone',
+    wroteByMac: 'Written down by your Mac',
+    /** Phone Settings: which engine turns a note into text. */
+    engineTitle: 'Write down with',
+    enginePhone: 'This iPhone (works offline)',
+    engineMac: 'The Mac (better accuracy)',
+    engineHint: 'If your Mac cannot, the note is written down on this iPhone.',
     onPhone: 'On this iPhone',
     onMac: 'On your Mac',
     tryAgain: 'Try again',

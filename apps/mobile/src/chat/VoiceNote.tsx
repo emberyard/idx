@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { VOICE_NOTES, voiceClock } from '@idx/protocol/config-voice';
-import { MEDIUM, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
+import { RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Loader, Press, RoundButton, T, TextButton } from '../kit';
 import { holdStartHaptic, stopHaptic } from '../haptic';
 import { LEVEL_BARS, type VoiceNote } from './voice';
@@ -45,36 +45,64 @@ export function VoiceMic({ v, now = () => Date.now() }: { v: VoiceNote; now?: ()
   );
 }
 
-/** The recording row: a pulsing red dot, the clock, a live level, then Cancel and Done (or the hold hint). Replaces the text field while it runs. */
+/**
+ * The recording row (it replaces the text in the message pill): Cancel, a steady red dot, the time in mono, a live level meter and a round ink button to
+ * stop. Done leaves the bars frozen, a small spinner and "Writing it down…" until the text lands in the box for checking (it is never sent by itself).
+ */
 export function VoiceRow({ v }: { v: VoiceNote }) {
   const { c } = useTheme();
   const { st: s } = v;
   if (s.phase === 'working') {
     return (
-      <View style={st.row} testID="voice-lane" accessibilityRole="progressbar" accessibilityLabel={V.working}>
+      <View style={st.row} testID="voice-lane" accessibilityRole="progressbar" accessibilityLabel={V.writing}>
         <Loader size="small" />
-        <T style={[TYPE.secondary, st.grow, { color: c['ink-2'] }]} numberOfLines={2}>{V.working}</T>
+        <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={1}>{V.writing}</T>
+        <LevelBars levels={s.levels} frozen testID="voice-level" />
         <TextButton label={V.cancel} onPress={v.cancel} testID="voice-cancel" align="center" />
       </View>
     );
   }
   if (s.phase !== 'recording') return null;
-  const bars = Array.from({ length: LEVEL_BARS }, (_, i) => s.levels[s.levels.length - LEVEL_BARS + i] ?? 0);
   return (
     <View style={st.row} testID="voice-lane">
-      <PulseDot />
-      <T style={[TYPE.secondary, TYPE.num, MEDIUM, st.clock, { color: c['foreground-strong'] }]} testID="voice-clock" accessibilityLabel={`${V.recording} ${voiceClock(s.ms)}`}>{voiceClock(s.ms)}</T>
-      <View style={st.level} testID="voice-level" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {bars.map((l, i) => <View key={i} style={[st.bar, { backgroundColor: c['ink-2'], transform: [{ scaleY: Math.max(0.12, Math.min(1, l)) }] }]} />)}
-      </View>
+      {s.holding ? null : <TextButton label={V.cancel} onPress={v.cancel} testID="voice-cancel" align="center" />}
+      <View style={[st.dot, { backgroundColor: c.danger }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+      <T style={[TYPE.secondary, TYPE.num, st.clock, { color: c['foreground-strong'], fontFamily: TYPE.code.fontFamily }]} testID="voice-clock" accessibilityLabel={`${V.recording} ${voiceClock(s.ms)}`}>{voiceClock(s.ms)}</T>
+      <LevelBars levels={s.levels} testID="voice-level" />
       {s.holding ? (
         <T style={[TYPE.meta, { color: s.cancelArmed ? c['danger-text'] : c['ink-3'] }]} testID="voice-hint" numberOfLines={2}>{s.cancelArmed ? V.slideCancel : V.holdHint}</T>
       ) : (
-        <>
-          <TextButton label={V.cancel} onPress={v.cancel} testID="voice-cancel" align="center" />
-          <RoundButton icon="check" tone="accent" label={V.stop} onPress={() => { stopHaptic(); v.finish(); }} testID="voice-done" />
-        </>
+        <RoundButton icon="stop" tone="accent" label={V.stop} onPress={() => { stopHaptic(); v.finish(); }} testID="voice-done" />
       )}
+    </View>
+  );
+}
+
+const BAR_W = 2.5;
+const BAR_GAP = 2.5;
+const STEP = BAR_W + BAR_GAP;
+const METER_H = SPACE.xl;
+/**
+ * The level meter: 28 thin rounded bars from the recogniser's real volume, newest at the right. Every new reading the whole row slides one bar to the left on
+ * the native driver (so it stays smooth with a busy JS thread); at silence a bar rests as a 2.5 pt dot. Reduce Motion: the bars update with no slide.
+ */
+function LevelBars({ levels, frozen, testID }: { levels: readonly number[]; frozen?: boolean; testID: string }) {
+  const { c } = useTheme();
+  const reduce = useReduceMotion();
+  const slide = useRef(new Animated.Value(0)).current;
+  const count = levels.length;
+  useEffect(() => {
+    if (frozen || reduce) { slide.setValue(-STEP); return; }
+    slide.setValue(0);
+    Animated.timing(slide, { toValue: -STEP, duration: 100, easing: Easing.linear, useNativeDriver: true }).start();
+  }, [count, frozen, reduce, slide]);
+  // 29 slots: the oldest slides out at the left while the newest comes in at the right.
+  const shown = Array.from({ length: LEVEL_BARS + 1 }, (_, i) => levels[levels.length - (LEVEL_BARS + 1) + i] ?? 0);
+  return (
+    <View style={st.level} testID={testID} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Animated.View style={[st.bars, { transform: [{ translateX: slide }] }]} testID={`${testID}-bars`}>
+        {shown.map((l, i) => <View key={i} style={[st.bar, { height: Math.max(BAR_W, Math.min(1, l) * METER_H), backgroundColor: c['ink-2'] }]} />)}
+      </Animated.View>
     </View>
   );
 }
@@ -83,6 +111,8 @@ export function VoiceRow({ v }: { v: VoiceNote }) {
 export function VoiceNotice({ v }: { v: VoiceNote }) {
   const { c } = useTheme();
   const { st: s } = v;
+  // One muted line after a note: who wrote it down.
+  if (s.phase === 'idle' && s.wrote) return <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="voice-wrote">{s.wrote === 'mac' ? V.wroteByMac : V.wroteOnPhone}</T>;
   if (s.phase !== 'error') return null;
   return (
     <View style={st.noticeRow} testID="voice-lane" accessibilityRole="alert">
@@ -93,23 +123,6 @@ export function VoiceNotice({ v }: { v: VoiceNote }) {
   );
 }
 
-/** The recording dot: red, 8 pt, pulsing; still with Reduce Motion. */
-function PulseDot() {
-  const { c } = useTheme();
-  const reduce = useReduceMotion();
-  const o = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (reduce) return undefined;
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(o, { toValue: 0.35, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-      Animated.timing(o, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-    ]));
-    loop.start();
-    return () => loop.stop();
-  }, [o, reduce]);
-  return <Animated.View style={[st.dot, { backgroundColor: c.danger, opacity: o }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
-}
-
 const st = StyleSheet.create({
   row: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: SPACE.xxl + SPACE.xl, paddingLeft: SPACE.sm },
   grow: { flex: 1 },
@@ -117,6 +130,7 @@ const st = StyleSheet.create({
   noticeRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexWrap: 'wrap' },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
   clock: { minWidth: SPACE.xl + SPACE.md },
-  level: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs / 2, height: SPACE.xl, overflow: 'hidden' },
-  bar: { flex: 1, height: '100%', borderRadius: RADIUS.pill },
+  level: { flex: 1, height: METER_H, overflow: 'hidden', justifyContent: 'center' },
+  bars: { position: 'absolute', right: -STEP, flexDirection: 'row', alignItems: 'center', gap: BAR_GAP },
+  bar: { width: BAR_W, borderRadius: RADIUS.pill },
 });
