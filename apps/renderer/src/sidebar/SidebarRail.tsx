@@ -1,6 +1,6 @@
-import { keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
+import { APP_MEMORY, keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 import { attentionBadge } from '@idx/protocol/chat-facts';
-import { Gauge, Inbox, LayoutList, PanelLeft, Settings, SquarePen } from 'lucide-react';
+import { BookOpen, Gauge, Inbox, LayoutList, PanelLeft, Settings, SquarePen } from 'lucide-react';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { type ReactNode, useMemo } from 'react';
 import { useNeedsYouList } from '../store/attention';
@@ -65,6 +65,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
           );
         })}
       </ul>
+      <RailButton label={APP_MEMORY.copy.pageTitle} selected={view === 'memory'} testId="rail-memory" onClick={() => actions.openMemory()}><BookOpen aria-hidden className={icon} /></RailButton>
       <RailButton label="Settings" keys={keysFor('settings.open')} selected={view === 'settings'} testId="rail-settings" onClick={() => actions.openSettings()}><Settings aria-hidden className={icon} /></RailButton>
     </nav>
   );

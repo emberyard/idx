@@ -15,6 +15,7 @@ import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { voiceMethods } from './voice.js';
 import { phoneAttachMethods } from './phone-attach.js';
+import { memoryMethods } from './app-memory.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
@@ -1214,6 +1215,8 @@ export const methods = {
   ...voiceMethods,
   /** IDX-1113: pictures from a phone (`phone.attachment.put`, `session.image`). */
   ...phoneAttachMethods,
+  /** One memory for every agent. The app keeps it. A chat is handed it with no extra step. */
+  ...memoryMethods,
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

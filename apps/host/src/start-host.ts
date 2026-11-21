@@ -108,6 +108,8 @@ import { LabsService, rollbackLosses } from './labs/labs-service.js';
 import { CliBridge } from './cli-bridge/cli-bridge-service.js';
 import { cliBridgeCommand, idxServerSpec } from './cli-bridge/command.js';
 import { CallerIdentity, McpAudit, MemoryItems } from './cli-bridge/orchestrate.js';
+import { AppMemoryService } from './memory/app-memory-service.js';
+import { APP_MEMORY } from '@idx/protocol/config-memory';
 import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
 import { ContextLedger } from './context/context-ledger.js';
 import { ContextChanges } from './context/context-changes.js';
@@ -643,7 +645,22 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // The session service decides which agents take the server (ORCH_MCP.serverAgents).
     return { env, idxServer: { ...idxServerSpec({ dataDir: paths.root, chatId: session.id, token }), readTools: readToolNames } };
   };
+  // Notes the app keeps. Kept suggestions from the agent connection are handed out too, once that list exists.
+  let keptMemory: MemoryItems | undefined;
+  const appMemory = new AppMemoryService({
+    root: paths.root,
+    home: homedir(),
+    now,
+    log,
+    projectPath: (id) => { try { return projects.get(id).path; } catch { return undefined; } },
+    extraNotes: (projectId) => (keptMemory?.search({ user: true, projectId, limit: APP_MEMORY.prefaceItemMax }) ?? []).map((i) => ({
+      id: `kept:${i.id}`,
+      scope: i.scope === 'user' ? 'you' as const : 'project' as const,
+      text: i.text,
+    })),
+  });
   const sessions = new SessionService({
+    appMemory,
     chatLaunch,
     ship: shipStore,
     jobHistory: history,
@@ -898,7 +915,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
-  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
+  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -1055,7 +1072,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,
     // IDX-1271: verified callers, the audit, app-owned memory and the orchestration queue for lead agents.
-    identity: callerIdentity, audit: new McpAudit(db, now), memoryItems: new MemoryItems(db, now),
+    identity: callerIdentity, audit: new McpAudit(db, now), memoryItems: (keptMemory = new MemoryItems(db, now)),
     orchestration: {
       on: () => labs.allows(ORCHESTRATION.labId, { count: 0 }),
       delegate: (p) => orchestration.delegate(p), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id),

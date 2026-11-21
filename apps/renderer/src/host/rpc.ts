@@ -41,6 +41,8 @@ import type { OtherFileAsk, OtherFileChange } from '@idx/protocol/schemas';
 export type { OtherFileAsk, OtherFileChange };
 import type { OutsideChat, OutsideCli, OutsideList, OutsidePreview } from '@idx/protocol/schemas';
 export type { OutsideChat, OutsideCli, OutsideList, OutsidePreview };
+import type { AppMemoryFileRow, AppMemoryGiven, AppMemoryImportRow, AppMemoryItem, AppMemoryPage, AppMemorySuggestion } from '@idx/protocol/schemas';
+export type { AppMemoryFileRow, AppMemoryGiven, AppMemoryImportRow, AppMemoryItem, AppMemoryPage, AppMemorySuggestion };
 
 export type {
   Activity, Attention, Bounds, FileChange, FileDiff, LiveUsage, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
@@ -587,6 +589,16 @@ export interface RpcMap {
   'worktree.conflicts': { params: { id: string }; result: { files: { path: string; markers: number }[]; prompt: string } };
   'worktree.copies': { params: Empty; result: { copies: { sessionId: string; title: string; branch: string; idle: boolean; bytes: number; paths: string[] }[] } };
   'worktree.reclaim': { params: { id: string; paths: string[] }; result: { freed: number } };
+  /** Notes the app keeps and gives to every agent. */
+  'memory.page': { params: { scope: 'you' | 'project'; projectId?: string; query?: string }; result: AppMemoryPage };
+  'memory.save': { params: { text: string; scope: 'you' | 'project'; projectId?: string; sessionId?: string; messageId?: string; title?: string; agent?: string; kind?: 'note' | 'decision'; origin?: 'remember' | 'suggestion' | 'import' | 'manual' }; result: AppMemoryItem };
+  'memory.update': { params: { id: string; text?: string; agents?: AppMemoryItem['agents']; kind?: 'note' | 'decision' }; result: AppMemoryItem };
+  'memory.remove': { params: { id: string }; result: { ok: true } };
+  'memory.setEnabled': { params: { id: string; enabled: boolean }; result: AppMemoryItem };
+  'memory.given': { params: { sessionId: string }; result: AppMemoryGiven | null };
+  'memory.pending': { params: { sessionId: string }; result: { suggestions: AppMemorySuggestion[] } };
+  'memory.decide': { params: { sessionId: string; accept: string[]; reject: string[]; scope?: 'you' | 'project' }; result: { suggestions: AppMemorySuggestion[] } };
+  'memory.importCopy': { params: { id: string; scope: 'you' | 'project'; projectId?: string }; result: AppMemoryItem };
 }
 
 export type SessionEvent =

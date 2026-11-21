@@ -1,6 +1,8 @@
 import type { IntelService } from './intel/intel-service.js';
 import { emptyActivity } from './usage/usage-activity.js';
 import type { RulesService } from './rules/rules-service.js';
+import type { AppMemoryService } from './memory/app-memory-service.js';
+import { APP_MEMORY } from '@idx/protocol/config-memory';
 import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
 import { ACCOUNTS, AGY_CHAT, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
@@ -82,6 +84,8 @@ export interface HostServices {
   settings: SettingsService;
   /** IDX-547 (optional so older test wiring keeps compiling; startHost always passes it). */
   rules?: RulesService | undefined;
+  /** Notes the app keeps for every agent. Optional so older test wiring keeps compiling. */
+  appMemory?: AppMemoryService | undefined;
   layered?: LayeredDefaultsService | undefined;
   /** Ticket 487 (optional so older test wiring keeps compiling; startHost always passes it). */
   intel?: IntelService | undefined;
@@ -716,6 +720,19 @@ export function registerCoreHandlers(
     const session = s.sessions.get(p.sessionId);
     return s.rules.forChat(session.id, session.kind, session.projectId);
   });
+  const appMemory = (): AppMemoryService => {
+    if (!s.appMemory) throw new RpcError(RpcErrorCode.InternalError, APP_MEMORY.copy.unavailable);
+    return s.appMemory;
+  };
+  server.handle('memory.page', (p) => appMemory().page(p.scope, p.projectId, p.query));
+  server.handle('memory.save', (p) => appMemory().save(p));
+  server.handle('memory.update', (p) => appMemory().update(p.id, p));
+  server.handle('memory.remove', (p) => { appMemory().remove(p.id); return ok; });
+  server.handle('memory.setEnabled', (p) => appMemory().setEnabled(p.id, p.enabled));
+  server.handle('memory.given', (p) => appMemory().given(p.sessionId));
+  server.handle('memory.pending', (p) => appMemory().pending(p.sessionId));
+  server.handle('memory.decide', (p) => appMemory().decide(p.sessionId, p.accept, p.reject, p.scope ?? 'project'));
+  server.handle('memory.importCopy', (p) => appMemory().importCopy(p.id, p.scope, p.projectId));
   // Ticket 487: opt-in context pointer files (preview, write for one project, take back).
   const intel = (): IntelService => { if (!s.intel) throw new Error('Context pointers are not available'); return s.intel; };
   server.handle('intel.preview', (p) => intel().preview(p.projectId));

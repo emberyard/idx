@@ -1,5 +1,5 @@
-import { keysFor, PROJECTS_PAGE, RENDERER } from '#config';
-import { ArrowLeft, ArrowUp, Clock, GitBranch, NotebookPen, Paperclip } from 'lucide-react';
+import { APP_MEMORY, keysFor, PROJECTS_PAGE, RENDERER } from '#config';
+import { ArrowLeft, ArrowUp, BookOpen, Clock, GitBranch, NotebookPen, Paperclip } from 'lucide-react';
 import { useMemo } from 'react';
 import { worstRisk, glyphOfRisk } from '../chat/risk';
 import { DoneRow } from '../inbox/DoneRow';
@@ -106,6 +106,7 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
 
         <aside aria-label={P.about} className="flex min-w-0 flex-col">
           <Fact icon={NotebookPen} label={PROJECTS_PAGE.detailRules} note={P.rulesNote} action={P.open} onAction={() => actions.openSettings('rules')} />
+          <Fact icon={BookOpen} label={APP_MEMORY.copy.pageTitle} note={APP_MEMORY.copy.projectHelp} action={P.open} onAction={() => actions.openMemory('project')} />
           <Fact icon={Clock} label={PROJECTS_PAGE.detailScheduled} note={jobs.length > 0 ? P.scheduledCount(jobs.length) : P.scheduledNone} action={P.open} onAction={() => actions.openActivity()} />
           {jobs.slice(0, 3).map((j) => (
             <p key={j.job.key} className="truncate pb-2 pl-7 type-meta text-muted-foreground" title={j.job.prompt}>{j.job.prompt}</p>

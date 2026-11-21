@@ -101,6 +101,7 @@ import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
+import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
@@ -173,6 +174,15 @@ export interface SessionServiceDeps extends HostDeps {
   readonly settings?: { get(): HostSettings } | undefined;
   /** IDX-547: the Working rules pack (project > user > built-in) and the record of what each chat was handed. Absent in tests that do not use it. */
   readonly rules?: Pick<RulesService, 'pack' | 'recordSent'> | undefined;
+  /**
+   * Notes the app keeps, handed to every agent with no extra step. Claude gets them in the system prompt; the others get them
+   * once, ahead of the first message. Absent in tests that do not use it, so a chat starts exactly as before.
+   */
+  readonly appMemory?: {
+    delivery(projectId: string, agent: string): MemoryDelivery;
+    record(sessionId: string, agent: string, delivery: MemoryDelivery): void;
+    consider(input: { sessionId: string; projectId: string; agent: string; title: string; userText: string; assistantText: string }): void;
+  } | undefined;
   /**
    * IDX-1271: what the app adds to a chat's launch so its agent can talk to the app as itself: env (the chat's id and token, for every
    * agent) and, for Claude, the app's own server. Absent or null = nothing added (the agent connection is off).
@@ -1057,15 +1067,22 @@ export class SessionService {
       // IDX-547: CLIs without a system-prompt channel get the Working rules once, hidden, ahead of the first message.
       const rules = first && channelFor(session.kind) === 'first-turn' && driver.acceptsContext === true ? this.deps.rules?.pack(session.projectId) : undefined;
       const rulesText = rules && rules.text !== '' ? rules.text : undefined;
+      // Notes the app keeps. Claude already has them in the system prompt. Everyone else who can take context gets them once, here.
+      const mem = first ? this.memoryFor(session) : null;
+      const memText = mem && mem.channel === 'preface' && driver.acceptsContext === true && mem.text !== '' ? mem.text : undefined;
       const measured = this.measuredLine(id, driver); // IDX-662: what IDX measured since the person last wrote
       // IDX-1166: after a revert the agent hears of it once, in front of the owner's next message (section 4.4); never on its own.
       const note = this.review.pendingNote(id);
       const noteInContext = note !== null && driver.acceptsContext === true;
-      const context = [rulesText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+      const context = [rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
       const toSend = toSendInput(input);
       const sent = await driver.send({ ...(note !== null && !noteInContext ? { ...toSend, text: `${note.text}\n\n${toSend.text}` } : toSend), ...(context !== '' ? { context } : {}) });
       if (note !== null) this.noteSpent(id, sent.messageId, note.text, noteInContext ? undefined : toSend.text);
       if (rules && rulesText !== undefined) this.deps.rules?.recordSent(id, rulesText, rules.ruleIds);
+      if (mem && mem.channel !== 'system-prompt') {
+        const handed = mem.channel === 'preface' && driver.acceptsContext !== true ? { ...mem, channel: 'none' as const, text: '', itemIds: [] as string[] } : mem;
+        this.rememberGiven(id, session.kind, handed);
+      }
       shellContext?.commit();
       this.restart.clear(id); // IDX-422: a new message ends the interruption mark
       this.deps.metrics?.count(`prompts.${session.kind}`);
@@ -3315,6 +3332,39 @@ export class SessionService {
     }
   }
 
+  /** Notes for this chat. A broken store must not stop the chat. */
+  private memoryFor(session: Session): MemoryDelivery | null {
+    if (!this.deps.appMemory) return null;
+    try { return this.deps.appMemory.delivery(session.projectId, session.kind); }
+    catch (err) { this.deps.log(`memory for ${session.id} dropped`, err); return null; }
+  }
+
+  private rememberGiven(sessionId: string, agent: string, delivery: MemoryDelivery): void {
+    try { this.deps.appMemory?.record(sessionId, agent, delivery); }
+    catch (err) { this.deps.log(`memory record for ${sessionId} dropped`, err); }
+  }
+
+  /** The last thing said in the chat, as lines the person can choose to keep. Never writes a note by itself. */
+  private considerMemory(sessionId: string): void {
+    const app = this.deps.appMemory;
+    if (!app) return;
+    const session = this.store.getSession(sessionId);
+    if (!session) return;
+    const msgs = this.store.listMessages(sessionId, { limit: 30 });
+    let userText = '';
+    let assistantText = '';
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const m = msgs[i]!;
+      if (m.parentToolUseId) continue;
+      const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+      if (text === '') continue;
+      if (assistantText === '' && m.role === 'assistant') assistantText = text;
+      else if (userText === '' && m.role === 'user') userText = text;
+      if (userText !== '' && assistantText !== '') break;
+    }
+    app.consider({ sessionId, projectId: session.projectId, agent: session.kind, title: session.title, userText, assistantText });
+  }
+
   private async launchOnce(session: Session, from: LaunchFrom): Promise<void> {
     if (session.kind === 'codex') this.requireCodex(session.projectId); // IDX-1167: no Codex process while the switch is Off
     await loginEnvReady(); // IDX-96: every driver (Claude, Gemini ACP, agy) spawns with the merged login env
@@ -3340,7 +3390,10 @@ export class SessionService {
     if (session.kind === 'claude' && this.pastChats && (this.pastChatsOn?.() ?? false)) opts.pastChats = this.pastChats(session.id);
     // IDX-547: Claude Code takes the Working rules through its system prompt (append), at every launch; the other CLIs get them with the first message (send).
     const claudeRules = session.kind === 'claude' ? this.deps.rules?.pack(session.projectId) : undefined;
-    if (claudeRules && claudeRules.text !== '') opts.rulesAppend = claudeRules.text;
+    // The same channel carries the notes the app keeps. Rules stay first, so a rules-only launch is unchanged.
+    const mem = this.memoryFor(session);
+    const append = [claudeRules?.text ?? '', mem?.channel === 'system-prompt' ? mem.text : ''].filter((t) => t !== '').join('\n\n');
+    if (append !== '') opts.rulesAppend = append;
     try {
       // IDX-68 defence in depth: every launch (start, resume, fork, eager) re-checks a metered account's confirm.
       this.deps.profiles.requireConsent(session.profileId, session.projectId, false);
@@ -3362,6 +3415,7 @@ export class SessionService {
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
       if (claudeRules && claudeRules.text !== '') this.deps.rules?.recordSent(session.id, claudeRules.text, claudeRules.ruleIds);
+      if (mem?.channel === 'system-prompt') this.rememberGiven(session.id, session.kind, mem);
       this.touch(session.id);
       try { this.turnSnaps.baseline(this.turnOwner(session)); } catch (err) { this.deps.log('baseline snapshot failed', err); } // IDX-625
       this.captureModels(entry.driver, session.projectId, session.profileId);
@@ -3417,6 +3471,7 @@ export class SessionService {
           void this.recordMark(sessionId, st.status !== 'error');
           this.scheduleCliTitle(sessionId);
           try { this.deps.memory?.schedule(sessionId); } catch (err) { this.deps.log(`memory record for ${sessionId} dropped`, err); } // IDX-460: after the turn, never in its way
+          try { this.considerMemory(sessionId); } catch (err) { this.deps.log(`memory suggestions for ${sessionId} dropped`, err); }
           try { this.deps.contextChanges?.schedule(sessionId, 'turn'); } catch (err) { this.deps.log(`context snapshot for ${sessionId} dropped`, err); }
         }
       }),
