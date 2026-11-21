@@ -73,7 +73,9 @@ if (!existsSync(join(app, 'ios', `${SCHEME}.xcworkspace`)) || !existsSync(marker
 const waitForOtherXcode = () => {
   const until = Date.now() + 30 * 60_000;
   for (;;) {
-    const busy = spawnSync('pgrep', ['-x', 'xcodebuild']).status === 0;
+    // A compile (build/archive), not Maestro's long-running `xcodebuild test-without-building` driver.
+    const procs = spawnSync('pgrep', ['-fl', 'xcodebuild'], { encoding: 'utf8' }).stdout ?? '';
+    const busy = procs.split('\n').some((l) => /\/xcodebuild\s/.test(l) && !/test-without-building/.test(l));
     if (!busy) return;
     if (Date.now() > until) fail('another xcodebuild has been running for 30 min; try again later');
     log('another xcodebuild is running; waiting');

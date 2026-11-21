@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { AGENT_CHOICE_LABEL, CLI_MARK } from '@idx/protocol/config';
 import { BrandMark, isBrandIcon } from '../BrandMark';
-import { HAIRLINE, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Chevron, IconTile, T, type IconName } from './base';
+import { HAIRLINE, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
+import { Chevron, Icon, IconTile, T, type IconName } from './base';
 import { MenuSheet, type MenuItem } from './ContextMenu';
 import { tapHaptic } from '../haptic';
 import { Badge } from './Chip';
@@ -19,6 +19,24 @@ export type RowVariant = (typeof ROW_VARIANTS)[number];
 export const ROW_SIZES = { md: 56, lg: 64 } as const;
 /** The status column before a chat title (a spinner, a dot). */
 const LEAD = SPACE.lg;
+
+/** One breath of the working rail, in and out (ms). */
+const BREATH_MS = 2400;
+/** The 3 pt state rail at a row's left edge: amber needs you, red failed, steel working (breathing; held still under Reduce Motion). Colour is never the only cue: the glyph and the word say it too. */
+function StateRail({ color, breathe }: { color: string; breathe: boolean }) {
+  const reduce = useReduceMotion();
+  const o = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!breathe || reduce) { o.setValue(1); return undefined; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(o, { toValue: 0.35, duration: BREATH_MS / 2, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+      Animated.timing(o, { toValue: 1, duration: BREATH_MS / 2, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => { loop.stop(); };
+  }, [breathe, reduce, o]);
+  return <Animated.View style={[st.rail, { backgroundColor: color, opacity: o }]} testID="state-rail" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
+}
 
 /** The agent's name for a chat kind (a plain terminal chat is the terminal). */
 export function cliName(raw: string): string {
@@ -60,19 +78,23 @@ export interface RowProps {
   menu?: readonly MenuItem[];
   /** A leading symbol tile (Settings rows). */
   icon?: IconName;
+  /** A chat on an account near its limit: the percent used, drawn as a small gauge glyph with the figure. */
+  gauge?: number | undefined;
 }
 
 /**
  * A list row: the chat title first (full width, with its age), then the CLI mark and project, then what happened behind a status dot. The mark and the dot
  * share one 16 pt column, so every line starts on the same edge. `strong` bolds the title (an unread reply).
  */
-export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, disabled, children, role = 'button', footer, menu, icon }: RowProps) {
+export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, disabled, children, role = 'button', footer, menu, icon, gauge }: RowProps) {
   const { c } = useTheme();
   // PH6 (phone web, mirrored): Working draws the loader glyph, an unread reply a dot at the row's right edge; needs and failed keep their dots.
   // IDX-1256: one status mark per row, in a fixed 16 pt column before the title: working spins, needs you and failed are dots in
   // their status colour, an unread reply is a dot in the link blue. Done and idle draw nothing.
   const dotColor = detailTone === 'needs' ? c.attn : detailTone === 'error' ? c.danger : detailTone === 'new' ? c.link : null;
   const detailColor = detailTone === 'error' ? c['danger-text'] : detailTone === 'needs' ? c['attn-text'] : detailTone === 'new' ? c.foreground : c['ink-2'];
+  // Failed draws an exclamation glyph (not a dot), so the state reads without colour.
+  const railColor = detailTone === 'needs' ? c.attn : detailTone === 'error' ? c.danger : detailTone === 'running' ? c.accent : null;
   const marked = dotColor !== null || detailTone === 'running';
   const trailing = accessory !== undefined ? accessory
     : variant === 'setting' ? null
@@ -82,6 +104,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
   const second = eyebrow || detail;
   const body = (
     <>
+      {railColor ? <StateRail color={railColor} breathe={detailTone === 'running'} /> : null}
       {!first ? <View style={[st.line, { backgroundColor: c.hairline }, marked || kind ? st.lineInset : null, icon ? st.lineIcon : null]} /> : null}
       {icon ? <IconTile name={icon} color={c.foreground} fill={c.fill} /> : null}
       <View style={st.main}>
@@ -90,11 +113,17 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
             <View style={st.titleRow}>
               {marked || kind ? (
                 <View style={st.lead} testID={detailTone === 'new' ? `${testID}-unread` : undefined} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                  {detailTone === 'running' ? <Loader size="tiny" /> : dotColor ? <View style={[st.dot, { backgroundColor: dotColor }]} /> : null}
+                  {detailTone === 'running' ? <Loader size="tiny" /> : detailTone === 'error' ? <Icon name="failed" color={c.danger} size={SPACE.md + SPACE.xs} /> : dotColor ? <View style={[st.dot, { backgroundColor: dotColor }]} /> : null}
                 </View>
               ) : null}
-              <T style={[TYPE.rowTitle, strong || detailTone === 'new' ? SEMIBOLD : null, st.shrink, st.grow, { color: c['foreground-strong'] }]} numberOfLines={detailLines > 1 && !kind ? 2 : 1} cutOk>{title}</T>
+              <T style={[TYPE.rowTitle, strong || detailTone === 'new' || detailTone === 'needs' ? SEMIBOLD : null, st.shrink, st.grow, { color: c['foreground-strong'] }]} numberOfLines={detailLines > 1 && !kind ? 2 : 1} cutOk>{title}</T>
               {flag ? <Badge text={flag} tone={detailTone === 'error' ? 'danger' : 'attn'} /> : null}
+              {gauge !== undefined ? (
+                <View style={st.gauge} accessible accessibilityLabel={`${gauge}%`} testID={`${testID}-gauge`}>
+                  <Icon name="gauge" color={c['attn-text']} size={TYPE.footnote.fontSize!} />
+                  <T style={[TYPE.metaStrong, TYPE.num, { color: c['attn-text'] }]}>{`${gauge}%`}</T>
+                </View>
+              ) : null}
               {age ? <T style={[TYPE.meta, TYPE.num, st.age, { color: c['ink-3'] }]}>{age}</T> : null}
             </View>
             {second || kind ? (
@@ -104,7 +133,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
                 {kind && !second ? <T style={[TYPE.secondary, st.grow, { color: c['ink-3'] }]} numberOfLines={1}>{cliName(kind)}</T> : null}
                 {eyebrow ? <T style={[TYPE.secondary, detail ? st.eyebrow : st.grow, { color: c['ink-2'] }]} numberOfLines={1}>{detail ? `${eyebrow} \u00b7` : eyebrow}</T> : null}
                 {/* A row's second line is a preview: it is cut on purpose, the chat or the result screen shows it whole. */}
-                {detail ? <T style={[TYPE.secondary, st.shrink, st.grow, { color: detailColor }]} numberOfLines={kind && detailLines <= 2 ? 1 : detailLines} cutOk>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
+                {detail ? <T style={[TYPE.secondary, detailTone === 'running' ? TYPE.num : null, st.shrink, st.grow, { color: detailColor }]} numberOfLines={kind && detailLines <= 2 ? 1 : detailLines} cutOk>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
               </View>
             ) : null}
             {footer ? <View style={marked || kind ? st.metaInset : null}>{footer}</View> : null}
@@ -171,6 +200,8 @@ const st = StyleSheet.create({
   metaInset: { marginLeft: LEAD + SPACE.sm },
   lead: { width: LEAD, alignItems: 'center', justifyContent: 'center' },
   age: {},
+  gauge: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  rail: { position: 'absolute', left: 0, top: 0, bottom: 0, width: HAIRLINE * 3 },
   /** The project gives way to what is waiting when both do not fit. */
   eyebrow: { flexShrink: 1, maxWidth: '50%' },
   dot: { width: SPACE.sm + SPACE.xs / 2, height: SPACE.sm + SPACE.xs / 2, borderRadius: SPACE.sm },

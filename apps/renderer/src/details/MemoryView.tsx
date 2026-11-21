@@ -2,7 +2,7 @@ import { CHAT_FORK, CHAT_MEMORY, CLI_MARK } from '#config';
 import { ExternalLink, Pencil, Pin, PinOff, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { ContextEntry, ContextRecord, ForkLinks } from '../host/rpc';
-import { relativeAge } from '../lib/format';
+import { relativeAge, plainWhen } from '../lib/format';
 import { errorMessage } from '../lib/useAsync';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { Button, IconButton, Segmented, Textarea, TextLink, toast, Truncate } from '../ui';
@@ -88,7 +88,7 @@ function Line({ e, chatTitle, onChanged }: { e: ContextEntry; chatTitle?: string
         <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
           {detail ? <span>{detail}</span> : null}
           <span data-memory-source={e.source.kind}>{sourceLabel(e)}</span>
-          <span title={new Date(e.source.ts).toLocaleString()}>{relativeAge(Date.now() - e.source.ts)}</span>
+          <span title={plainWhen(e.source.ts)}>{relativeAge(Date.now() - e.source.ts)}</span>
           {chatTitle ? <span className="min-w-0 truncate" title={chatTitle}>{CHAT_MEMORY.copy.fromChat(chatTitle)}</span> : null}
           {mark ? <span data-memory-mark className="text-muted-foreground">{mark}</span> : null}
         </span>

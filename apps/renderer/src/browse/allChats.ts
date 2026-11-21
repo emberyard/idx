@@ -165,3 +165,19 @@ export function bulkPlan(items: readonly AllChatItem[], ids: ReadonlySet<string>
   }
   return plan;
 }
+
+/** ticket 1264 (sweep D43): a message as plain text for the preview: no heading marks, emphasis, code ticks, fences or link syntax. Pure. */
+export function plainPreview(markdown: string): string {
+  return markdown
+    .replace(/^\s*(```|~~~)[^\n]*$/gm, '')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s{0,3}>\s?/gm, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')
+    .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,;:!?]|$)/g, '$1$2')
+    .replace(/^\s*\|?\s*:?-{3,}.*$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}

@@ -30,7 +30,6 @@ export function NightlySection() {
     : '';
   const busy = s.phase === 'checking' || s.phase === 'downloading';
   const changes = s.phase === 'ready' && s.pending ? s.pending.changes : run.changes;
-  const otherMac = macVersion !== null && !/nightly/i.test(macVersion);
   const foot = { marginHorizontal: SPACE.lg + SPACE.lg, marginTop: SPACE.sm };
   const note = (text: string, testID: string, warn = false) => <T style={[TYPE.meta, foot, { color: warn ? c['attn-text'] : c['ink-3'] }]} testID={testID}>{text}</T>;
   return (
@@ -51,7 +50,6 @@ export function NightlySection() {
       </Grouped>
       {status ? note(status, 'nightly-status', s.phase === 'refused' || s.phase === 'unreachable') : null}
       {s.rolledBackFrom ? note(W.rolledBack(run.short), 'nightly-rolled-back', true) : null}
-      {otherMac ? note(W.otherMac, 'nightly-other-mac') : null}
       {changes.length > 0 ? (
         <View style={foot} testID="nightly-changes">
           <T style={[TYPE.meta, { color: c['ink-3'] }]}>{W.changesLabel}</T>

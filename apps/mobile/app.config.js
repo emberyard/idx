@@ -5,7 +5,7 @@
 // The update address, certificate and build stamp come from ~/.config/idx-nightly/phone-update (scripts/nightly-keys.mjs).
 const { existsSync, readFileSync } = require('node:fs');
 const { homedir } = require('node:os');
-const { join } = require('node:path');
+const { join, relative } = require('node:path');
 
 const NIGHTLY = {
   name: 'IDX Nightly',
@@ -63,7 +63,8 @@ module.exports = ({ config }) => {
         // still checks after a launch that crashed, to fetch a fix, and rolls back to the last good bundle.
         checkAutomatically: 'ON_ERROR_RECOVERY',
         fallbackToCacheTimeout: 0,
-        codeSigningCertificate: u.certificate,
+        // Expo resolves this against the project folder, so it must be relative.
+        codeSigningCertificate: relative(__dirname, u.certificate),
         codeSigningMetadata: { keyid: NIGHTLY.keyId, alg: NIGHTLY.alg },
         // Declared so the app may set it at run time (setUpdateRequestHeadersOverride only replaces declared headers).
         requestHeaders: { [NIGHTLY.keyHeader]: 'unpaired' },

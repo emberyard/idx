@@ -112,7 +112,7 @@ function rig(env: TestEnv): Rig {
   const bridge = new CliBridge({
     db: env.deps.db, now: env.deps.now, log: (m, e) => { if (process.env.BRIDGE_DEBUG) console.error(m, e); }, allowed: () => lab.on, labs: () => ({ features: labRows() }), settings,
     projects: { list: () => app.projects.map((p) => ({ id: p.id, name: p.name })) },
-    sessions: { list: () => app.sessions.map((s) => ({ id: s.id, projectId: s.projectId, title: s.title, status: s.status })) },
+    sessions: { list: () => app.sessions.map((s) => ({ id: s.id, projectId: s.projectId, title: s.title, status: s.status, kind: s.kind })) },
     attention: { list: () => app.attention },
     spend: () => spend.v, version: '9.9.9', command: () => cliBridgeCommand({ dataDir: '/data', execPath: '/App/IDX', binPath: '/App/mcp/bin.js', embedded: true }),
     rpc: app.rpc(settings), reveal: (p) => { revealed.push(p); },
@@ -132,7 +132,7 @@ const on = (r: Rig, ...groups: ControlGroup[]): void => { r.settings.set(Object.
 const VALID: Record<string, Record<string, unknown>> = {
   idx_settings_get: { key: 'composerVim' }, idx_chat_status: { chatId: 's3' }, idx_chat_wait: { chatId: 's3' }, idx_settings_set: { key: 'composerVim', value: true },
   idx_settings_reset: { key: 'composerVim' }, idx_alerts_set: { deviceId: 'ph1', enabled: false }, idx_undo: { changeId: 'nope' },
-  idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'claude', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' },
+  idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'claude', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_review: { chatId: 's3' },
   idx_chat_open: { chatId: 's3' }, idx_chat_create: { projectId: P1, cli: 'claude' }, idx_chat_send: { chatId: 's3', text: 'hi' }, idx_chat_interrupt: { chatId: 's2' },
   idx_chat_archive: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
   idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
@@ -634,7 +634,39 @@ describe('IDX-1271 orchestration over the agent server', () => {
     await err(b.call('idx_worker_start', { cli: 'claude', task: 'secret brief' }, 's9'));
     const rows = b.state().audit!;
     expect(rows[0]).toMatchObject({ tool: 'idx_worker_start', caller: 's9', verified: false, outcome: 'switch_off' });
-    expect(rows[1]).toMatchObject({ tool: 'idx_swarm', caller: 's3', verified: true, outcome: 'ok', count: 2, group: 'read' });
+    expect(rows[1]).toMatchObject({ tool: 'idx_swarm', caller: 's3', verified: true, outcome: 'ok', count: 2, group: 'read', callerTitle: 'Idle one', callerCli: 'claude' });
+    expect(rows[0]).not.toHaveProperty('callerTitle'); // an unknown caller gets no chat title
     expect(JSON.stringify(rows)).not.toContain('secret brief');
+  });
+
+  it('idx_worker_review: one chat of this project with its steps (tools in one line), result and branch; never another project or another lead\'s worker', async () => {
+    const now = env.deps.now();
+    r.app.msgs.s2 = [
+      { id: 'u1', sessionId: 's2', role: 'user', ts: now, parts: [{ type: 'text', text: 'Write ok.txt' }] },
+      { id: 'a1', sessionId: 's2', role: 'assistant', ts: now, parts: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'printf ok > ok.txt' } }, { type: 'text', text: 'done' }] },
+    ];
+    expect(await err(b.call('idx_worker_review', { chatId: 's2' }), 'not_verified')).toBe(ORCH_MCP.notVerified);
+    expect(await err(as('s3', 'idx_worker_review', { chatId: 's2' }), 'not_allowed')).toBe(ORCH_MCP.otherProject);
+    const d = await ok(as('s1', 'idx_worker_review', { chatId: 's2' }));
+    expect(d.steps).toEqual([
+      { at: now, who: 'asked', text: 'Write ok.txt' }, { at: now, who: 'tool', text: 'Bash: printf ok > ok.txt' }, { at: now, who: 'said', text: 'done' },
+    ]);
+    expect(d).toMatchObject({ chatId: 's2', stepsTotal: 3, nextFrom: null, branch: null, pullRequest: null });
+    expect((await ok(as('s1', 'idx_worker_review', { chatId: 's2', count: 1 }))).nextFrom).toBe(1);
+    on(r, 'orchestrate');
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x' }));
+    expect(await err(as('s1', 'idx_worker_review', { workerId: 'w1' }), 'not_allowed')).toBe(ORCH_MCP.notYourWorker);
+  });
+
+  it('idx_brief: who needs the person and who works in this project, my workers, what changed; it fits maxChars and says when it cut', async () => {
+    on(r, 'orchestrate');
+    const d = await ok(as('s1', 'idx_brief'));
+    expect(d).toMatchObject({ project: 'Alpha project', myWorkers: [], changedSince: null });
+    expect((d.working as Array<{ chatId: string }>).map((x) => x.chatId)).toEqual(['s2']);
+    expect(JSON.stringify(d)).not.toContain('Beta project');
+    for (let i = 0; i < 40; i++) r.app.sessions.push(r.app.chat({ id: `w${i}`, projectId: P1, title: 'x'.repeat(60), status: 'working', lastEventAt: 5 }));
+    const small = await ok(as('s1', 'idx_brief', { maxChars: 1_000 }));
+    expect(JSON.stringify(small).length).toBeLessThanOrEqual(1_000);
+    expect(small.cut).toBe(ORCH_MCP.briefCut);
   });
 });

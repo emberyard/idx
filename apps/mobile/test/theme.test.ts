@@ -37,6 +37,29 @@ describe('theme', () => {
       expect(contrast(rgb(p.accent), rgb(p.card))).toBeGreaterThanOrEqual(3);
     }
   });
+
+  it('IDX-1247: layered surfaces: every text level reads at 4.5:1 on the desk, the card, the composer and the sheet, in both themes', () => {
+    const rgb = (v: string) => parseColor(v.replace(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/, 'rgb($1 $2 $3 / $4)'));
+    const seen: Record<string, number> = {};
+    for (const t of ['light', 'dark'] as const) {
+      const p: Palette = PALETTES[t];
+      for (const ink of ['foreground-strong', 'foreground', 'ink-2', 'ink-3'] as const) {
+        for (const surface of ['background', 'raised', 'lift', 'bubble', 'popover'] as const) {
+          const ratio = contrast(rgb(p[ink]), rgb(p[surface]));
+          seen[`${t} ${ink} on ${surface}`] = Number(ratio.toFixed(2));
+          expect({ t, ink, surface, ok: ratio >= 4.5 }).toMatchObject({ ok: true });
+        }
+      }
+      expect(contrast(rgb(p['well-foreground']), rgb(p.well))).toBeGreaterThanOrEqual(4.5);
+    }
+    // the page recedes: the desk is darker than every lifted fill in dark, and the composer is above the card
+    const l = (v: string) => srgbToOklch(rgb(v)).l;
+    const d = PALETTES.dark;
+    expect(l(d.background)).toBeLessThan(l(d.raised));
+    expect(l(d.raised)).toBeLessThan(l(d.lift));
+    expect(l(d.well)).toBeLessThan(l(d.raised));
+    expect(d['well-border']).toMatch(/, 0\)$/);
+  });
 });
 
 describe('chat text', () => {

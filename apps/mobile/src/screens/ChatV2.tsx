@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { memo } from 'react';
+import { PERF_ON, perfCount } from '../perfCount';
 import { Animated, FlatList, KeyboardAvoidingView, Platform, RefreshControl, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
@@ -25,7 +26,7 @@ import { sendHaptic } from '../haptic';
 import { back, go, upsertSession, useApp } from '../store';
 import { HIT, MOTION, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { ConnectionLine, Screen, s, statusWord, useKeyboardUp } from '../ui';
-import { BarIcon, Bubble, Button, ContextMenu, JumpButton, NavBar, Press, StepRow, T, TextButton, WorkLine } from '../kit';
+import { BarIcon, Bubble, Button, ContextMenu, JumpButton, NavBar, Press, StepRow, T, TextButton, WorkLine, EnterFade } from '../kit';
 import { Prose, copyText } from './ChatParts';
 import { phoneOutbox } from '../outbox';
 
@@ -68,6 +69,7 @@ export function workingLine(messages: readonly { role: string; ts: number }[], c
  * Stop in place of Send while it works. The thread stays where the reader is, folds finished tool steps, and virtualises long chats.
  */
 export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
+  if (PERF_ON) perfCount.screen += 1;
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardUp = useKeyboardUp();
@@ -118,7 +120,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     return () => { live = false; };
   }, [conn, online, session?.profileId]);
 
-  const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
+  // Replayed rows shown once, as in the window. Memoised on the store's message list: a new array on every render rebuilt the cards, the thread items
+  // and the list data on every re-render (a scroll that flips the jump button included), which stalled scrolling on long chats.
+  const rawMessages = chat?.messages;
+  const messages = useMemo(() => repairReplays(rawMessages ?? []).messages, [rawMessages]);
   const cards = useMemo(() => toolCardsOf(messages), [messages]);
   const cardList = useMemo(() => [...cards.values()], [cards]);
   // Stable between renders unless a stream really changed, so the rows below are not rebuilt on every unrelated state change.
@@ -138,6 +143,13 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const result = useChatResult(conn, id, !!working);
   const offline = !online;
   const who = session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] : undefined;
+  // While a turn runs, the header says what it is doing now and for how long (ticking each second), so the state reads at a glance from the top.
+  const nowTick = useTicker(!!working);
+  const liveSub = useMemo(() => {
+    if (!working) return undefined;
+    const { step, age } = workingParts(messages, cardList, nowTick);
+    return [step, age].filter(Boolean).join(' \u00b7 ');
+  }, [working, messages, cardList, nowTick]);
   const label = modelLabel(session?.model, names, who ? CN.modelDefault(who) : CN.modelFallback);
 
   // A decision that arrives sits at the end of the thread: bring it into view.
@@ -255,7 +267,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const lastAgentKey = useMemo(() => [...listItems].reverse().find((item) => item.kind === 'agent')?.key ?? null, [listItems]);
   // The files card under the thread opens with its own head row unless the newest answer already says what changed in its work line.
   const lastChanged = useMemo(() => { const last = listItems.find((item) => item.key === lastAgentKey); return last?.kind === 'agent' && last.pieces.some((p) => p.kind === 'note' && p.text.startsWith(CHANGED_WORD)); }, [listItems, lastAgentKey]);
-  const renderItem = useCallback(({ item }: { item: ThreadItem }) => <ThreadRow item={item} />, []);
+  // Rows already in the chat when it opens (and history loaded above them) mount at rest; only rows that arrive while it is open fade in.
+  const atOpen = useRef<Set<string> | null>(null);
+  if (atOpen.current === null && listItems.length > 0) atOpen.current = new Set(listItems.map((x) => x.key));
+  const renderItem = useCallback(({ item }: { item: ThreadItem }) => <ThreadRow item={item} fresh={atOpen.current !== null && !atOpen.current.has(item.key)} />, []);
   const summaryId = result?.summaryId && result.files.diff ? result.summaryId : null;
   const card = result ? phoneCard(result) : null;
   const changesLine = summaryId && card ? { text: `${card.head} \u00b7 +${card.add} \u2212${card.del}`, onPress: () => go({ name: 'changes', id, summaryId }) } : undefined;
@@ -268,7 +283,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <View>
-        <NavBar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, who, session && session.status !== 'working' ? statusWord(session.status) : null].filter(Boolean).join(' \u00b7 ') || undefined} onBack={back} backLabel={A.back} scrolled={scrolled}
+        <NavBar title={session?.title || GLOSSARY.newChat} subtitle={working ? liveSub : [project?.name, who, session ? statusWord(session.status) : null].filter(Boolean).join(' \u00b7 ') || undefined} onBack={back} backLabel={A.back} scrolled={scrolled}
           right={<BarIcon name="info" label={C.detailsOpen} onPress={() => setSettings('root')} testID="chat-details" />} />
         <ConnectionLine />
       </View>
@@ -279,7 +294,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['ink-2']} />}
             ListFooterComponent={<View style={st.footer} onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.meta, { color: c['ink-3'] }]}>Queued</T><Bubble testID="queued-bubble-text"><Prose text={q} color={c['foreground-strong']} /></Bubble></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}{first ? null : <ShipCard id={id} conn={conn} working={!!working} result={result} noHead={lastChanged} />}{first ? <View style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : null}{first ? <ShipCard id={id} conn={conn} working={!!working} result={result} compact /> : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.xl }]} keyboardDismissMode="interactive" testID="chat-thread"
-            initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
+            // Small batches often (a long answer is costly to mount), and a wider window rendered ahead while idle, so scrolling meets rows already built.
+            initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
             onScrollBeginDrag={() => { dragged.current = true; }}
             onScroll={(e) => {
               const top = (e.nativeEvent.contentOffset?.y ?? 0) > 0;
@@ -305,7 +321,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             onSend={() => void send()} sendEnabled={sendEnabled} sendLabel={offline ? CN.offline : A.send}
             working={!!working} onStop={stop} optionsLabel={CN.options} onOptions={() => setSettings('root')}
             chips={[
-              { label: who ? `${who} \u00b7 ${label.chip}` : label.chip, a11y: `${C.model}: ${who ? `${who} \u00b7 ` : ''}${label.full}`, testID: 'chip-model', onPress: () => setSettings('model') },
+              // The agent is its mark (monochrome) and the model is the words, so the chip reads at a glance; VoiceOver hears both.
+              { label: label.chip, ...(session?.kind ? { mark: session.kind } : { label: who ? `${who} \u00b7 ${label.chip}` : label.chip }), a11y: `${C.model}: ${who ? `${who} \u00b7 ` : ''}${label.full}`, testID: 'chip-model', onPress: () => setSettings('model') },
               { label: modeLabel, a11y: `${C.modeHeading}: ${modeLabel}`, testID: 'chip-mode', onPress: () => setSettings('mode') },
             ]}
             micSlot={<VoiceMic v={voice} />}
@@ -323,10 +340,21 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
 }
 
 /** Same row, same look: React skips it unless the item itself changed. The item objects are cached by the thread builder, so identity is enough; a stream is compared by its text. */
-const sameRow = (a: { item: ThreadItem }, b: { item: ThreadItem }): boolean =>
+const sameRow = (a: { item: ThreadItem; fresh?: boolean }, b: { item: ThreadItem; fresh?: boolean }): boolean =>
   a.item === b.item || (a.item.kind === 'stream' && b.item.kind === 'stream' && a.item.key === b.item.key && a.item.text === b.item.text);
 
-const ThreadRow = memo(function ThreadRow({ item }: { item: ThreadItem }) {
+/** Rows mounted per batch while scrolling, the gap between batches (ms), and the list window in screens. */
+const LIST_BATCH = 3;
+const LIST_BATCH_MS = 32;
+const LIST_WINDOW = 21;
+
+const ThreadRow = memo(function ThreadRow({ item, fresh = false }: { item: ThreadItem; fresh?: boolean }) {
+  if (PERF_ON) perfCount.rows += 1;
+  // A row that arrives while the chat is open rises and fades in; rows that were there mount at rest (decided once, at mount).
+  return fresh ? <EnterFade animate><ThreadRowBody item={item} /></EnterFade> : <ThreadRowBody item={item} />;
+}, sameRow);
+
+function ThreadRowBody({ item }: { item: ThreadItem }) {
   const { c } = useTheme();
   if (item.kind === 'user') {
     // Line comments sent from the Mac are one "Review comments (n)" bubble; the note put in front of a message after a revert is a muted line.
@@ -352,7 +380,7 @@ const ThreadRow = memo(function ThreadRow({ item }: { item: ThreadItem }) {
       <TurnBody pieces={item.pieces} />
     </ContextMenu>
   );
-}, sameRow);
+}
 
 const WORKED_WORD = A.worked(0, 0).split(' ')[0]!;
 const CHANGED_WORD = A.changedFiles(0).split(' ')[0]!;
@@ -401,6 +429,18 @@ function FadeIn({ children, style }: { children: React.ReactNode; style?: object
     Animated.timing(o, { toValue: 1, duration: Math.round((MOTION.fast + MOTION.base) / 2), useNativeDriver: true }).start();
   }, [o, reduce]);
   return <Animated.View style={[style, { opacity: o }]}>{children}</Animated.View>;
+}
+
+/** The current time, refreshed each second while `on` (a running turn); frozen otherwise so an idle chat does not re-render. */
+function useTicker(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return undefined;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [on]);
+  return now;
 }
 
 function LiveLine({ messages, cards }: { messages: readonly { role: string; ts: number }[]; cards: readonly ToolCardData[] }) {

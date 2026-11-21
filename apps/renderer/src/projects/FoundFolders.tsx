@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FoundFolder, FoundListResult } from '../host/rpc';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
-import { formatAge, uiPlatform } from '../lib/format';
+import { formatAge, uiPlatform, plainWhen } from '../lib/format';
 import { showHereLabel } from '@idx/protocol/config';
 import { useNow } from '../lib/useNow';
 import { useClient } from '../store/context';
@@ -66,7 +66,7 @@ function Row({ COL, f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { C
           <span key={c.cli} title={`${FOUND_CLI_NAMES[c.cli as FoundCli]}${c.lastAt ? `: ${formatAge(now - c.lastAt)} ago` : ''}`}><CliMark agent={c.cli} always size="sm" surface="panel" /></span>
         ))}
       </span>
-      <span className={cn(COL.activity, 'text-xs text-muted-foreground')} title={f.lastActivityAt === null ? undefined : new Date(f.lastActivityAt).toLocaleString()}>
+      <span className={cn(COL.activity, 'text-xs text-muted-foreground')} title={f.lastActivityAt === null ? undefined : plainWhen(f.lastActivityAt)}>
         {f.lastActivityAt === null ? PROJECT_CARDS.copy.never : `${PROJECT_CARDS.copy.states[f.state]} · ${formatAge(now - f.lastActivityAt)}`}
       </span>
       <div className={COL.actions}>

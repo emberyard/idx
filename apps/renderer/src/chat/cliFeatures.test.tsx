@@ -57,6 +57,17 @@ describe('ticket 473: featureState (one table for the five CLIs)', () => {
     expect(featureState('claude', 'fork').supported).toBe(true);
     expect(CLI_FEATURES.contextNotReported('Cursor')).toBe('Not reported by Cursor');
   });
+  it('the gaps closed for every agent: Kimi context, Codex effort and fork, OpenCode and DeepSeek Harness effort', () => {
+    expect(featureState('kimi', 'context').supported).toBe(true);
+    expect(featureState('codex', 'fork').supported).toBe(true);
+    for (const cli of ['codex', 'opencode', 'dsh'] as const) expect(featureState(cli, 'effort').supported, cli).toBe(true);
+    // Phone access is Remote Control, a Claude Code feature: Codex still says why.
+    expect(featureState('codex', 'phone').supported).toBe(false);
+    // Kimi's only switch (Thinking off) sent empty replies when tried: dimmed with that reason, never silently missing.
+    const kimi = featureState('kimi', 'effort');
+    expect(kimi.supported).toBe(false);
+    expect('reason' in kimi ? kimi.reason : '').toMatch(/empty replies/);
+  });
 });
 
 describe('ticket 473: every CLI shows the same controls in the same place (matrix)', () => {

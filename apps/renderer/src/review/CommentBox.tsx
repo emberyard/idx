@@ -21,7 +21,7 @@ export function Pin({ comment }: { comment: ReviewComment }) {
     <button type="button" data-testid="comment-pin" data-state={comment.state} aria-label={`Comment ${n}${sent ? `, ${comment.state}` : ', draft'}`} title={comment.text}
       aria-expanded={b.expandedPins.has(comment.id)} onClick={(e) => { e.stopPropagation(); b.act.togglePin(comment.id); }}
       className={cn('type-caption inline-grid size-icon shrink-0 place-items-center rounded-full tabular-nums focus-ring',
-        sent ? (comment.state === 'outdated' ? 'bg-overlay-selected text-muted-foreground' : 'bg-primary text-primary-foreground') : 'border border-input text-muted-foreground')}>
+        sent ? (comment.state === 'outdated' ? 'bg-overlay-selected text-muted-selected' : 'bg-primary text-primary-foreground') : 'border border-input text-muted-foreground')}>
       {n}
     </button>
   );

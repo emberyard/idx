@@ -16,7 +16,7 @@ import type {
 } from '../types.js'
 import type { AcpHarnessConfig, HarnessUsage } from './config.js'
 import {
-  aggregateChanges, allowKey, autoApproves, classifySetup, fileChanges, isEditKind, nativeMode, permissionOutcome, presentTool, resolvedChangePath, toModelOptions, toolOutput,
+  aggregateChanges, allowKey, autoApproves, classifySetup, effortLevelsOf, fileChanges, isEditKind, nativeMode, permissionOutcome, presentTool, resolvedChangePath, toModelOptions, toolOutput,
   type HarnessSetup,
 } from './map.js'
 
@@ -91,6 +91,8 @@ export class AcpHarnessDriver implements SessionDriver {
   #model: string | undefined
   #mode: IdxPermissionMode = 'ask'
   #effort: EffortId | null | undefined
+  /** IDX-1269: the values the CLI's effort select lists for the current model (undefined = not seen). OpenCode drops the select on models without one. */
+  #effortValues: string[] | undefined
   #setup: HarnessSetup = { models: [], currentModel: undefined, modelMethods: [], modelConfigId: undefined, modes: [], currentMode: undefined, modeConfigId: undefined }
   #currentModel: string | undefined
   #commands: CommandInfo[] = []
@@ -221,6 +223,9 @@ export class AcpHarnessDriver implements SessionDriver {
         const shown = result?.configOptions?.find((o) => o.id === this.#setup.modelConfigId)?.currentValue
         if (method === 'session/set_config_option' && shown !== undefined && shown !== model) { lastError = new Error(`it answered but still shows ${shown}`); continue }
         this.#currentModel = model
+        // IDX-1269: another model may list other thinking levels (or none); the chosen one is set again where the new model has it.
+        this.#noteEffortValues(result?.configOptions, true)
+        if (this.#effort && this.#effortValues?.includes(this.#effort)) await this.#applyEffort(this.#effort)
         return true
       } catch (e) {
         lastError = e
@@ -230,7 +235,7 @@ export class AcpHarnessDriver implements SessionDriver {
     return false
   }
 
-  /** Antigravity thinking level (`thought_level`). Other harnesses ignore it. `null` leaves the CLI default. */
+  /** Thinking level as a config select (Antigravity `thought_level`, OpenCode `effort`, dsh `reasoning_effort`). A harness without `effort` ignores it. `null` leaves the CLI default. */
   async setChatOptions(o: { effort?: EffortId | null | undefined }): Promise<void> {
     if (o.effort === undefined || this.#cfg.effort === undefined) return
     this.#effort = o.effort
@@ -240,9 +245,14 @@ export class AcpHarnessDriver implements SessionDriver {
 
   async #applyEffort(level: EffortId): Promise<void> {
     const cfg = this.#cfg.effort
-    if (!cfg || !this.#conn || !cfg.levels.includes(level)) return
+    if (!cfg || !this.#conn || !effortLevelsOf(this.#cfg, this.#setup.effortLevels).includes(level)) return
+    if (this.#effortValues !== undefined && !this.#effortValues.includes(level)) {
+      this.events.emit('status', { status: this.#status, detail: `${this.#cfg.label} has no thinking level "${level}" for this model; it keeps its own.` })
+      return
+    }
     try {
-      await this.#conn.request('session/set_config_option', { sessionId: this.#acpSessionId, configId: cfg.configId, value: level }, this.#handshakeMs())
+      const r = await this.#conn.request<{ configOptions?: unknown } | null>('session/set_config_option', { sessionId: this.#acpSessionId, configId: cfg.configId, value: level }, this.#handshakeMs())
+      this.#noteEffortValues(r?.configOptions)
     } catch (e) {
       this.events.emit('status', { status: this.#status, detail: `${this.#cfg.label} kept its thinking level. ${errMsg(e)}` })
     }
@@ -271,7 +281,7 @@ export class AcpHarnessDriver implements SessionDriver {
     }
   }
 
-  async supportedModels(): Promise<ModelOption[]> { return toModelOptions(this.#cfg, this.#setup.models) }
+  async supportedModels(): Promise<ModelOption[]> { return toModelOptions(this.#cfg, this.#setup.models, this.#setup.effortLevels) }
   /** The CLI's own mode ids (what it reported). */
   async supportedModes(): Promise<string[]> { return [...this.#setup.modes] }
   async supportedCommands(): Promise<CommandInfo[]> { return this.#commands }
@@ -373,6 +383,7 @@ export class AcpHarnessDriver implements SessionDriver {
     const shown = `${prefix}${sessionId}`
     this.#providerSessionId = cfg.providerIdIsSessionId === false ? (resumeId ?? shown) : shown
     this.#setup = classifySetup(cfg, setup)
+    this.#noteEffortValues((setup as { configOptions?: unknown }).configOptions)
     this.#currentModel = this.#setup.currentModel
     this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
     if (this.#model !== undefined && this.#model !== this.#currentModel && !(await this.#applyModel(this.#model))) this.#model = undefined
@@ -411,7 +422,11 @@ export class AcpHarnessDriver implements SessionDriver {
     // The request carries a thin tool call (Kimi 0.20.1: id, title, text; no kind). The kind comes from the `tool_call` update that came first.
     const known = this.#trackTool(turn, req.toolCall)
     const kind = known.kind ?? req.toolCall.kind
-    const { name, input } = presentTool(known)
+    const shown = presentTool(known)
+    const name = shown.name
+    // IDX-1269: a CLI that puts the command only in the request's text (Kimi 0.20.1) still shows it on the card and is rated on it.
+    const fromText = typeof shown.input.command === 'string' ? undefined : this.#cfg.permissionCommand?.(req.toolCall)
+    const input = fromText ? { ...shown.input, command: fromText } : shown.input
     const command = typeof input.command === 'string' ? input.command : undefined
     const key = allowKey(kind, req.toolCall.title, command, req.toolCall.toolCallId)
     if ((key !== null && this.#alwaysAllowed.has(key)) || autoApproves(this.#cfg, this.#mode, kind)) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
@@ -466,14 +481,27 @@ export class AcpHarnessDriver implements SessionDriver {
     }
   }
 
+  /** The effort select's values in a `configOptions` list. A list without the select means this model has none. Not a list: unchanged. */
+  #noteEffortValues(raw: unknown, absentMeansNone = false): void {
+    const id = this.#cfg.effort?.configId
+    if (id === undefined || !Array.isArray(raw)) return
+    const sel = (raw as Array<{ id?: unknown; options?: Array<{ value?: unknown }> }>).find((o) => o?.id === id)
+    // session/new may list only a few options and send the rest later (OpenCode): there, a missing select means "not known yet".
+    // The answer to a model switch is the full list: there, a missing select means this model has no level.
+    this.#effortValues = sel ? (sel.options ?? []).map((o) => String(o?.value)) : absentMeansNone ? [] : undefined
+  }
+
   /** A `config_option_update` replaces the CLI's idea of the current model and mode (the answer to a switch, or the CLI's own change). */
   #readOptions(raw: unknown): void {
     if (!Array.isArray(raw)) return
+    this.#noteEffortValues(raw)
     const next = classifySetup(this.#cfg, { configOptions: raw as never })
     if (next.currentModel !== undefined) this.#currentModel = next.currentModel
     // A CLI may send the full model list after session/new (OpenCode 2.2.5: 8 cached rows first, then every provider the user has).
     if (next.models.length > 0) this.#setup = { ...this.#setup, models: next.models, modelConfigId: next.modelConfigId ?? this.#setup.modelConfigId, modelMethods: next.modelMethods }
     if (next.currentMode !== undefined) this.#setup = { ...this.#setup, currentMode: next.currentMode }
+    // IDX-1270: a model switch can change the levels on offer (agy: XHigh only on some models).
+    if (next.effortLevels !== undefined) this.#setup = { ...this.#setup, effortLevels: next.effortLevels }
   }
 
   #appendText(turn: Turn, kind: 'text' | 'thinking', text: string): void {

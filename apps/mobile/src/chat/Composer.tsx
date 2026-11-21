@@ -1,15 +1,19 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Chevron, Press, RoundButton, StopButton, T, Textarea } from '../kit';
+import { CHROME_SCALE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { Chevron, Lift, Press, RoundButton, StopButton, T, Textarea } from '../kit';
+import { BrandMark, isBrandIcon } from '../BrandMark';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 
-export interface ComposerChip { label: string; a11y: string; testID: string; ink?: string | undefined; trailing?: ReactNode; /** Opens its own picker; the box's options button opens the details. */ onPress?: (() => void) | undefined }
+export interface ComposerChip {
+  label: string; a11y: string; testID: string; ink?: string | undefined;
+  /** The chip's own quiet fill (default: the neutral control fill). */ bg?: string | undefined;
+  /** The agent kind (claude, codex, ...): its mark is drawn in monochrome ink before the label, so the chip reads "mark Opus 5.5" at a glance. */ mark?: string | undefined; trailing?: ReactNode; /** Opens its own picker; the box's options button opens the details. */ onPress?: (() => void) | undefined }
 
 /**
- * The iPhone message box (spec 3.3). A raised surface, 8 pt from the screen sides, radius 20, one hairline, a soft shadow in light only.
+ * The iPhone message box (spec 3.3). A lifted sheet (composer fill, one rim, top light, a long soft drop), 8 pt from the screen sides, radius 20.
  * Inside, top to bottom: ONE notice line (offline, a failed send, the voice state) at 13 pt; the text (17/22, grows to six lines); and
- * a bottom row: attach, the model chip and mode chip (quiet text and a chevron, no fill), then the mic and Send. With nothing typed the
+ * a bottom row: attach, the model chip (agent mark + model name) and the mode chip in words, each a quiet filled control 32 pt tall with a 44 pt hit area, then the mic and Send. With nothing typed the
  * mic takes Send's place. While the chat works and the box is empty, Stop takes it.
  *
  * `voice` replaces the text and the bottom row while a note is being recorded or written down. `micSlot` stays mounted in every phase
@@ -30,12 +34,12 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
   /** Opens with the keyboard up. */
   autoFocus?: boolean | undefined;
 }) {
-  const { c, name } = useTheme();
+  const { c } = useTheme();
   const showStop = working && value.trim() === '';
   const hasText = value.trim() !== '';
   return (
     <View style={st.wrap} testID="composer-wrap">
-      <View style={[st.box, name === 'light' ? st.lift : null, { backgroundColor: c.raised, borderColor: c.hairline, shadowColor: c.scrim }]} testID="composer-box">
+      <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.box}>
         {notice ? <View style={st.notice}>{notice}</View> : null}
         {voice ? null : (
           <Textarea value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
@@ -48,8 +52,9 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
               <RoundButton icon="attach" label={optionsLabel} onPress={onOptions} testID="composer-options" />
               <View style={st.chips}>
                 {chips.map((chip) => (
-                  <Press key={chip.testID} label={chip.a11y} onPress={chip.onPress ?? onOptions} testID={chip.testID} hitSlop={SPACE.xs} style={st.chip}>
-                    <T style={[TYPE.secondary, st.chipText, { color: chip.ink ?? c['ink-2'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{chip.label}</T>
+                  <Press key={chip.testID} label={chip.a11y} onPress={chip.onPress ?? onOptions} testID={chip.testID} hitSlop={{ top: CHIP_SLOP, bottom: CHIP_SLOP, left: SPACE.xs, right: SPACE.xs }} style={[st.chip, { backgroundColor: chip.bg ?? c.fill }]}>
+                    {chip.mark && isBrandIcon(chip.mark) ? <BrandMark id={chip.mark} size={16} mono={chip.ink ?? c['foreground-strong']} /> : null}
+                    <T style={[TYPE.secondary, st.chipText, { color: chip.ink ?? c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{chip.label}</T>
                     {chip.trailing}
                     <Chevron color={c['ink-3']} dir="down" size={SPACE.sm + SPACE.xs / 2} />
                   </Press>
@@ -61,19 +66,22 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
           {voice ? null : showStop ? <StopButton label={PHONE_REMOTE.app.stop} onPress={onStop} />
             : hasText ? <RoundButton icon="arrow-up" label={sendLabel} onPress={onSend} testID="send" tone="accent" disabled={!sendEnabled} /> : null}
         </View>
-      </View>
+      </Lift>
     </View>
   );
 }
 
+/** Chips draw 32 pt tall; the slop above and below brings the touch area to 44 pt. */
+const CHIP_H = SPACE.xl + SPACE.sm;
+const CHIP_SLOP = (HIT - CHIP_H) / 2;
+
 const st = StyleSheet.create({
   wrap: { paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm },
-  box: { borderWidth: HAIRLINE, borderRadius: RADIUS.composer, paddingHorizontal: SPACE.xs, paddingTop: SPACE.xs, paddingBottom: SPACE.xs },
-  lift: { shadowOpacity: 0.12, shadowOffset: { width: 0, height: SPACE.xs / 2 }, shadowRadius: SPACE.sm },
+  box: { paddingHorizontal: SPACE.xs, paddingTop: SPACE.xs, paddingBottom: SPACE.xs },
   notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
   input: { minHeight: HIT, maxHeight: TYPE.body.lineHeight! * 6 + SPACE.md, paddingHorizontal: SPACE.md, paddingTop: SPACE.sm + SPACE.xs / 2, paddingBottom: SPACE.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT, paddingHorizontal: SPACE.xs },
   chips: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, overflow: 'hidden' },
-  chip: { flexShrink: 0, minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  chip: { flexShrink: 1, height: CHIP_H, paddingHorizontal: SPACE.md, borderRadius: CHIP_H / 2, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   chipText: { flexShrink: 1 },
 });
