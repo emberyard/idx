@@ -41,13 +41,14 @@ describe('⌘K message search', () => {
     expect(row.querySelector('[data-option-meta]')).toHaveTextContent(/^3h$/);
   });
 
-  it('ticket 935: a message in a chat already listed under Chats is not listed again', async () => {
+  it('a matching line stays when the chat is already listed', async () => {
     const client = createFakeHost({ 'session.search': () => [hit({ snippet: 'launch post draft', matchStart: 0, matchLength: 6, matches: [[0, 6]] })] });
     const { user } = renderWithIdx(<CommandPalette />, { state, client });
     await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'launch');
-    expect(await screen.findByRole('option', { name: /Launch post/ })).toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 400));
-    expect(screen.queryByRole('group', { name: 'Messages' })).toBeNull();
+    const chats = await screen.findByRole('group', { name: 'Chats' });
+    expect(within(chats).getByRole('option', { name: /Launch post/ })).toBeInTheDocument();
+    const messages = await screen.findByRole('group', { name: 'Messages' });
+    expect(within(messages).getByRole('option', { name: /launch post draft/ })).toBeInTheDocument();
   });
 
   it('sends the whole query to the host, prefixes included, and still ranks projects and chats on the words alone', async () => {

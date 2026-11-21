@@ -1,4 +1,4 @@
-import { ACTION_COPY, DANGER_DIALOGS, LIMIT_CONTINUE, PROJECTS_PAGE } from '#config';
+import { ACTION_COPY, DANGER_DIALOGS, LIMIT_CONTINUE, OUTPUTS, PROJECTS_PAGE } from '#config';
 import { LimitOrderDialog } from './LimitOrder';
 import { folderShown } from '@idx/protocol/config';
 import { Ellipsis, FolderOpen, MessageSquare, Pencil, Trash2 } from 'lucide-react';
@@ -116,6 +116,7 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
   const entries: MenuEntry[] = open ? [
     { kind: 'item', id: 'new-window', label: ACTION_COPY.openNewWindow, onSelect: () => void actions.openProjectWindow(project.id) },
     { kind: 'item', id: 'all-chats', label: PROJECTS_PAGE.allChats, icon: MessageSquare, onSelect: onAllChats },
+    { kind: 'item', id: 'outputs', label: OUTPUTS.copy.command, onSelect: () => actions.openOutputs(project.id) },
     { kind: 'separator', id: 'sep-organise' },
     { kind: 'item', id: 'rename', label: PROJECTS_PAGE.renameTitle + '\u2026', icon: Pencil, onSelect: () => setRenaming(true) },
     ...pick('colour'),

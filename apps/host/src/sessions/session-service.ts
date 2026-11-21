@@ -66,9 +66,6 @@ import { isRecallTool, RECALL } from '@idx/protocol/config-recall';
 import { idxReadToolOf, ORCH_MCP } from '@idx/protocol/config-control';
 import { LEAD, isWorkerStartTool } from '@idx/protocol/config-lead';
 import { WorkerBatch } from './worker-batch.js';
-import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
-
-const IDX_READ_TOOLS = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
 
 /** Driver `CommandInfo` → protocol `SlashCommand` (empty hints dropped; the terminal-only flag kept for the menu). */
 const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.map((c) => ({
@@ -202,6 +199,10 @@ export interface SessionServiceDeps extends HostDeps {
    * agent) and, for Claude, the app's own server. Absent or null = nothing added (the agent connection is off).
    */
   readonly chatLaunch?: ((session: Session) => { env: Record<string, string>; idxServer?: IdxServerSpec | undefined } | null) | undefined;
+  /** True when this agent should take the app server because the Toolbox has something for it, and it is not already on the server list. */
+  readonly toolboxHandsServer?: ((kind: string) => boolean) | undefined;
+  /** Slash commands and skill text from the Toolbox, merged under the agent's own commands. */
+  readonly toolboxCommands?: ((kind: string | null, projectId: string | undefined) => SlashCommand[]) | undefined;
   /** IDX-63: Claude transcript access (terminal chats, history, change marks); the real SDK functions when absent. */
   readonly claudeSessions?: SessionStoreFns | undefined;
   /** IDX-67: per-day aggregate usage counters (never content). Absent in tests that don't check them. */
@@ -468,6 +469,10 @@ export class SessionService {
   /** IDX-920: the two read-only past-chat tools for one chat (Claude chats get them built in), and whether they are on (Settings > Connections). Set by the host. */
   pastChats: ((sessionId: string) => PastChatTools) | undefined;
   pastChatsOn: (() => boolean) | undefined;
+  /** A stored user or assistant line: the past-chats index reads new bytes. */
+  whenChatText: ((sessionId: string) => void) | undefined;
+  /** Files a turn wrote: copy the ones that count as outputs. */
+  keepOutputs: ((sessionId: string, projectId: string, title: string, roots: readonly string[], files: readonly { path: string }[]) => void) | undefined;
   private readonly store: SessionStore;
   /** One approval covers the workers a lead starts in the same reply. */
   private readonly workerBatch = new WorkerBatch();
@@ -571,6 +576,7 @@ export class SessionService {
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
+    this.store.onChatText = (id) => { try { this.whenChatText?.(id); } catch (err) { this.deps.log('chat index note failed', err); } };
     this.jobLedger = new JobLedger(deps.db);
     this.recapReader = new ChatRecapReader(deps.db);
     this.resultReader = new ChatResultReader(deps.db);
@@ -2029,14 +2035,18 @@ export class SessionService {
     const session = id ? this.get(id) : undefined;
     const project = session?.projectId ?? projectId;
     const driver = id ? this.usableDriver(id) : undefined;
-    if (driver && !isClaude(driver) && hasCatalog(driver)) return toSlashCommands(await driver.supportedCommands());
-    if (session && session.kind !== 'claude') return []; // the cache holds Claude's commands
-    if (driver && isClaude(driver) && project) {
+    let list: SlashCommand[];
+    if (driver && !isClaude(driver) && hasCatalog(driver)) list = toSlashCommands(await driver.supportedCommands());
+    else if (session && session.kind !== 'claude') list = []; // the cache holds Claude's commands
+    else if (driver && isClaude(driver) && project) {
       const live = toSlashCommands(await driver.supportedCommands());
       this.commandCache.write(project, live);
-      if (live.length > 0) return live;
-    }
-    return this.commandCache.read(project);
+      list = live.length > 0 ? live : this.commandCache.read(project);
+    } else list = this.commandCache.read(project);
+    const extra = this.deps.toolboxCommands?.(session?.kind ?? null, project) ?? [];
+    if (extra.length === 0) return list;
+    const taken = new Set(list.map((c) => c.name));
+    return [...list, ...extra.filter((c) => !taken.has(c.name))];
   }
 
   /**
@@ -2107,6 +2117,24 @@ export class SessionService {
   /** `workspaceFor(session).path`: the chat's working directory. */
   cwdFor(session: Pick<Session, 'projectId'> & { id?: string | undefined }): string {
     return this.workspaceFor(session).path;
+  }
+
+  /** Where a chat's files live, for the outputs copy. Undefined when the chat is gone. */
+  folderOf(sessionId: string): { projectId: string; title: string; roots: string[] } | undefined {
+    const s = this.store.getSession(sessionId);
+    if (!s) return undefined;
+    const roots = new Set<string>();
+    try { roots.add(this.cwdFor(s)); } catch { /* the project is gone */ }
+    try { const p = this.deps.projects.get(s.projectId).path; if (p) roots.add(p); } catch { /* the project is gone */ }
+    return { projectId: s.projectId, title: s.title, roots: [...roots] };
+  }
+
+  private noteOutputs(sessionId: string, files: readonly { path: string }[]): void {
+    if (!this.keepOutputs || files.length === 0) return;
+    const where = this.folderOf(sessionId);
+    if (!where) return;
+    try { this.keepOutputs(sessionId, where.projectId, where.title, where.roots, files); }
+    catch (err) { this.deps.log('output copy failed', err); }
   }
 
   /** Per-turn unified diffs; `messageId` is the turn summary carrying `files_changed`. */
@@ -3489,9 +3517,11 @@ export class SessionService {
       const own = this.deps.chatLaunch?.(session) ?? null;
       if (own) {
         opts.profileEnv = { ...opts.profileEnv, ...own.env };
-        // The agents that take the server at chat start. A worker never does: it would ask to start workers of its own. Antigravity never does (terminal by default).
+        // The agents on the server list, plus any other agent the Toolbox has something for.
+        // A worker never gets the server: it would ask to start workers of its own. Antigravity never does (terminal by default).
         const worker = this.workerSessions.has(session.id) || this.deps.orchestration?.isChild?.(session.id) === true;
-        if (own.idxServer && !worker && ORCH_MCP.serverAgents.includes(session.kind) && !this.agyAgent(session)) opts.idxServer = own.idxServer;
+        const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind) === true;
+        if (own.idxServer && !worker && hand && !this.agyAgent(session)) opts.idxServer = own.idxServer;
       }
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
@@ -3775,6 +3805,7 @@ export class SessionService {
     const summary = this.store.listMessages(sessionId, { limit: REVIEW.host.summaryScanMessages }).filter((m) => m.role === 'system' && m.ts >= since && !m.parentToolUseId && m.parts.some((p) => p.type === 'worked' || p.type === 'usage') && !m.parts.some((p) => p.type === 'files_changed')).at(-1);
     const message: Message = summary ? { ...summary, parts: [...summary.parts, part] } : { id: `turn:snap:${promptId}`, sessionId, role: 'system', parts: [part], ts: this.deps.now() };
     this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+    this.noteOutputs(sessionId, files.map((f) => ({ path: f.path })));
   }
 
   /**
@@ -3801,6 +3832,7 @@ export class SessionService {
     if (message.role === 'assistant' && message.parts.some((p) => p.type === 'tool_use' && SNAPSHOTS.editTools.includes(p.name))) this.noteEdit(sessionId);
     const part = message.parts.find((p) => p.type === 'files_changed');
     if (!part || part.type !== 'files_changed' || part.diff === true) return;
+    this.noteOutputs(sessionId, part.files.map((f) => ({ path: f.path })));
     void this.snapshots.finishTurn(sessionId, message.id, part.files.map((f) => f.path)).then((ok) => {
       if (!ok) return;
       const parts = message.parts.map((p) => (p.type === 'files_changed' ? { ...p, diff: true } : p));
@@ -3814,8 +3846,12 @@ export class SessionService {
     if (!this.deps.chatLaunch) return null;
     let session: Session;
     try { session = this.get(sessionId); } catch { return null; }
-    if (!ORCH_MCP.serverAgents.includes(session.kind) || this.agyAgent(session)) return null;
-    return idxReadToolOf(tool, CLI_BRIDGE.serverName, IDX_READ_TOOLS);
+    const worker = this.workerSessions.has(session.id) || this.deps.orchestration?.isChild?.(session.id) === true;
+    const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind) === true;
+    if (worker || !hand || this.agyAgent(session)) return null;
+    const spec = this.deps.chatLaunch(session);
+    if (!spec?.idxServer) return null;
+    return idxReadToolOf(tool, CLI_BRIDGE.serverName, spec.idxServer.readTools);
   }
 
   private onPermission(sessionId: string, p: DriverPermission): void {

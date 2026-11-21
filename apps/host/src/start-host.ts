@@ -36,6 +36,8 @@ import { loadInsecureKey } from './secrets/insecure-key.js';
 import { SecretStore, type SecretsProvision } from './secrets/secret-store.js';
 import { loadHostId } from './headless/host-id.js';
 import { registerCoreHandlers } from './router.js';
+import { OutputsService } from './outputs/outputs-service.js';
+import { LibrarySearch } from './search/library-search.js';
 import { registerYantraImport } from './yantra-import/index.js';
 import { DraftEdit } from './composer/draft-edit.js';
 import { phonePushBadge } from './phone/phone-badge.js';
@@ -45,6 +47,8 @@ import type { PushTransport } from './phone/web-push.js';
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { registerTrust } from './trust/index.js';
 import { SharedInstructionsService } from './instructions/shared-instructions-service.js';
+import { ToolboxService } from './toolbox/toolbox-service.js';
+import { agentGetsGateway } from '@idx/protocol/config-toolbox';
 import { ApprovalService } from './approvals/approval-service.js';
 import { BypassNotifier, type EmailTransport } from './approvals/bypass-notifier.js';
 import { EventMailer } from './approvals/event-mailer.js';
@@ -649,16 +653,21 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-1271: every agent program the app starts learns which chat it is (id + token); the agents in ORCH_MCP.serverAgents also get the app's own server.
   const callerIdentity = new CallerIdentity(db);
   const readToolNames = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
+  const toolboxRef: { current: ToolboxService | null } = { current: null };
   // Reassigned once orchestration exists. A call happens at launch, so the later function is the one that runs.
   let leadEnabled = (_id: string): boolean => true;
   const chatLaunch = (session: { id: string; kind: string }) => {
-    const bridge = labs.allows(CLI_BRIDGE.labId);
+    const lab = labs.allows(CLI_BRIDGE.labId);
+    const box = toolboxRef.current;
+    const want = !!box && agentGetsGateway(session.kind) && box.hasGatewayWork(session.kind, session.id);
     const lead = leadEnabled(session.id);
-    if (!bridge && !lead) return null;
+    if (!lab && !want && !lead) return null;
     const token = callerIdentity.token(session.id);
     const env = { [ENV_CONTROL_CALLER]: session.id, [ENV_CONTROL_TOKEN]: token };
-    // The session service decides which agents take the server (ORCH_MCP.serverAgents). Codex and Antigravity never do.
-    return { env, idxServer: { ...idxServerSpec({ dataDir: paths.root, chatId: session.id, token }), readTools: readToolNames } };
+    const read = [...(lab || lead ? readToolNames : []), ...(box?.readNames(session.id, session.kind) ?? [])];
+    const seen = new Set<string>();
+    const readTools = read.filter((name) => (seen.has(name) ? false : (seen.add(name), true)));
+    return { env, idxServer: { ...idxServerSpec({ dataDir: paths.root, chatId: session.id, token }), readTools } };
   };
   // Notes the app keeps. Kept suggestions from the agent connection are handed out too, once that list exists.
   let keptMemory: MemoryItems | undefined;
@@ -691,6 +700,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   sessions = new SessionService({
     appMemory,
     chatLaunch,
+    toolboxHandsServer: (kind) => toolboxRef.current?.handsServer(kind) === true,
+    toolboxCommands: (kind, projectId) => toolboxRef.current?.commands(kind, projectId) ?? [],
     ship: shipStore,
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
@@ -901,6 +912,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   sessions.pastChatsOn = () => recall.toolsOn();
   sessions.pastChats = (sessionId) => recall.toolsFor(sessionId, () => { try { return sessions.get(sessionId).providerSessionId ?? undefined; } catch { return undefined; } });
+  const outputs = new OutputsService({ db, dataDir: paths.root, now, log });
+  const library = new LibrarySearch({ db, sessions, recall, outputs, outside, log });
+  sessions.whenChatText = () => { recall.poke(); };
+  sessions.keepOutputs = (sessionId, projectId, title, roots, files) => { outputs.keep(sessionId, projectId, title, roots, files); };
+  outputs.backfill((id) => sessions.folderOf(id));
   // IDX-732: the time ledger (your focus, agent working, waiting on you, review, gaps). Same switch as the usage ledger.
   const usageTimeline = new UsageTimelineService({ db, now, log, on: () => labs.allows(USAGE_TIMELINE.labId), recording: () => usage.enabled() });
   const time = new TimeLedger({
@@ -984,7 +1000,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
-  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
+  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -1132,6 +1148,22 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('instructions.status', (p) => sharedInstructions.status(p));
   server.handle('instructions.preview', (p) => sharedInstructions.preview(p));
   server.handle('instructions.apply', (p) => sharedInstructions.apply(p));
+  const toolbox = new ToolboxService({
+    dataDir: paths.root, home: homedir(), projects, secrets, quiet: quietFiles, now, log,
+    controlOn: () => labs.allows(CLI_BRIDGE.labId), identity: callerIdentity,
+    sessions: { get: (id) => { try { const s = sessions.get(id); return { id: s.id, kind: s.kind, projectId: s.projectId }; } catch { return undefined; } } },
+  });
+  toolboxRef.current = toolbox;
+  server.handle('toolbox.status', (p) => toolbox.status(p.chatId));
+  server.handle('toolbox.scan', () => toolbox.scan());
+  server.handle('toolbox.import', (p) => toolbox.import(p.keys));
+  server.handle('toolbox.add', (p) => toolbox.add(p));
+  server.handle('toolbox.set', (p) => toolbox.set(p));
+  server.handle('toolbox.remove', (p) => toolbox.remove(p.id));
+  server.handle('toolbox.probe', (p) => toolbox.probe(p.id));
+  server.handle('toolbox.preview', (p) => toolbox.preview(p));
+  server.handle('toolbox.apply', (p) => toolbox.apply(p));
+  server.handle('toolbox.bridge', (p) => toolbox.bridge(p));
   // Ticket 831: the CLI server's one door. The Labs switch, the three switches and the allow-list are all checked inside CliBridge.
   const projectMemory = new ProjectMemory({ db, search: sessions.searchIndex(), embeddingsOn: () => labs.allows(PROJECT_MEMORY.labId) });
   const cliBridge = new CliBridge({
@@ -1150,6 +1182,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
     },
     machine: () => ({ load1: loadavg()[0] ?? 0, cores: cpus().length }),
+    toolbox: (tool, args, chatId) => toolbox.handle(tool, args, chatId),
   });
   server.handle('mcp.call', (p) => cliBridge.call(p.tool, p.args, p.caller, p.callerToken));
   server.handle('mcp.memory.decide', (p) => {
@@ -1212,6 +1245,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)
     recall.start(); // IDX-920: first pass after RECALL.schedule.firstMs, then only new bytes every few minutes
   } catch (err) {
+    toolbox.stop();
     await subsystemE.dispose();
     await server.close();
     db.close();
@@ -1299,6 +1333,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         orchestration.stop_();
         outside.stop();
         recall.stop();
+        toolbox.stop();
         time.close();
         macPresence.stop();
         await phone.close();

@@ -57,9 +57,11 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'lesson.search', 'lesson.add', 'lesson.update', 'lesson.setStatus', 'lesson.check', 'lesson.context' /* IDX-522 */,
   'branch.badges', 'worktree.setupGet', 'worktree.setupSet', 'worktree.preview', 'worktree.remove', 'worktree.undo' /* IDX-625 */,
   'worktree.conflicts', 'worktree.copies', 'worktree.reclaim' /* IDX-804 */,
+  'output.list', 'output.preview', 'output.reveal', 'output.open', 'output.continue',
   'worktree.includeGet', 'worktree.includeSet', 'worktree.choiceGet', 'worktree.choiceSet', 'worktree.keepSet',
   'memory.page', 'memory.save', 'memory.update', 'memory.remove', 'memory.setEnabled', 'memory.given', 'memory.pending', 'memory.decide', 'memory.importCopy',
-  'schedules.list', 'schedules.save', 'schedules.remove', 'schedules.setPaused', 'schedules.runNow' /* IDX-738 */];
+  'schedules.list', 'schedules.save', 'schedules.remove', 'schedules.setPaused', 'schedules.runNow' /* IDX-738 */,
+  'toolbox.status', 'toolbox.scan', 'toolbox.import', 'toolbox.add', 'toolbox.set', 'toolbox.remove', 'toolbox.probe', 'toolbox.preview', 'toolbox.apply', 'toolbox.bridge'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

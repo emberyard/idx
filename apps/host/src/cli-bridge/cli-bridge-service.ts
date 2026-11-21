@@ -15,6 +15,7 @@ import type { MethodName, MethodParams, MethodResult } from '@idx/protocol/schem
 import { z } from 'zod';
 import type { Db } from '../db/database.js';
 import type { ProjectMemory } from '../search/project-memory.js';
+import { isToolboxTool } from '@idx/protocol/toolbox';
 import { clip, ControlError, Idempotency, maskSecrets, RateLimiter, sameJson } from './guard.js';
 import { activityOf, limitOf, type CallerIdentity, type McpAudit, type MemoryItems } from './orchestrate.js';
 
@@ -72,6 +73,8 @@ export interface CliBridgeDeps {
   } | undefined;
   /** IDX-1271: machine load for idx_swarm. */
   machine?: (() => { load1: number; cores: number }) | undefined;
+  /** Toolbox tools answer here, even when the control switch is off. Absent = those names are unknown. */
+  toolbox?: ((tool: string, args: Record<string, unknown>, chatId: string | undefined) => Promise<{ text: string; isError?: boolean | undefined }>) | undefined;
 }
 
 /** The caller of one call: `chat` is the app-verified chat (permissions); `claimed` any id it gave (only ever used to refuse more). */
@@ -159,7 +162,7 @@ export class CliBridge {
   async call(tool: string, args: Record<string, unknown>, caller?: string, callerToken?: string): Promise<CliBridgeCallResult> {
     const t0 = this.d.now();
     const who = this.caller(caller, callerToken);
-    const out = await this.callInner(tool, args, who);
+    const out = isToolboxTool(tool) && this.d.toolbox ? await this.toolboxCall(tool, args, who) : await this.callInner(tool, args, who);
     try {
       const def = controlTool(tool);
       const target = ['chatId', 'workerId', 'projectId', 'key', 'approvalId'].map((k) => args[k]).find((v) => typeof v === 'string') as string | undefined;
@@ -169,6 +172,16 @@ export class CliBridge {
       });
     } catch (err) { this.d.log('cli bridge audit failed', err); }
     return out;
+  }
+
+  /** A Toolbox tool. Not gated by the control switch: the catalogue the person sees is the gate. */
+  private async toolboxCall(tool: string, args: Record<string, unknown>, who: Caller): Promise<CliBridgeCallResult> {
+    try {
+      const r = await this.d.toolbox!(tool, args, who.chat);
+      return r.isError ? fail(r.text) : { ok: true, data: { text: r.text } };
+    } catch (err) {
+      return fail(err instanceof Error ? err.message : String(err));
+    }
   }
 
   /** IDX-1271: with identity wired, only a chat id with its token counts; a bare claim is kept for refusals and the log. */
