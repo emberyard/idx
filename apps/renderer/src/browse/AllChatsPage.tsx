@@ -1,5 +1,5 @@
-import { type AgentChoice, ALL_CHATS, CHAT_SECTIONS, LISTS, type AllChatsFilter, type AllChatsSort, CLI_MARK, keysFor, RENDERER, SEARCH } from '#config';
-import { FolderInput, Archive, ArchiveRestore, ArrowUpRight, MessagesSquare, Pin, PinOff, SearchX, X } from 'lucide-react';
+import { type AgentChoice, ALL_CHATS, CHAT_SECTIONS, LISTS, NEEDS_YOU, type AllChatsFilter, type AllChatsSort, CLI_MARK, keysFor, RENDERER, SEARCH } from '#config';
+import { ChevronDown, FolderInput, Archive, ArchiveRestore, ArrowUpRight, MessagesSquare, Pin, PinOff, SearchX, X } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Message, Session } from '../host/rpc';
 import { sessionEntry } from '../archive/entries';
@@ -15,7 +15,7 @@ import { archiveMany } from '../store/putAway';
 import { useWaitingChats } from '../store/useWaiting';
 import { useSettledIds } from '../sidebar/settled';
 import { sectionMenuEntry } from '../sidebar/sections';
-import { Button, Card, Check, Dialog, DropdownMenu, DialogFooter, EmptyState, IconButton, SearchField, Segmented, Select, Tooltip, Truncate, VirtualList, type VirtualListHandle, toast } from '../ui';
+import { Button, Card, Check, Dialog, DropdownMenu, DialogFooter, EmptyState, IconButton, SearchField, Tabs, Tooltip, Truncate, VirtualList, type VirtualListHandle, toast } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { InlineEdit } from '../ui/InlineEdit';
 import { ChatRowMenu } from './RowMenus';
@@ -91,17 +91,19 @@ function useArchivedItems(on: boolean, waiting: ReadonlySet<string>): AllChatIte
 const statusWords = (c: AllChatItem): string => (c.archived ? ALL_CHATS.copy.filters.archived : c.waiting ? ALL_CHATS.copy.filters.needsYou : c.settled ? ALL_CHATS.copy.filters.settled : c.session.status === 'idle' ? '' : glyphFor(c.session.status, false, c.session.lastError).label);
 
 interface RowProps {
+  /** What the chat waits on you for (or how it failed): the line a person managing by exception reads first. */
+  asks: string | undefined;
   c: AllChatItem; idx: number; domId: string; now: number; active: boolean; picked: boolean; selecting: boolean; hit: string | undefined;
   onPick(idx: number, e: { shiftKey: boolean }): void; onOpen(idx: number, e: { metaKey: boolean }): void; onHover(idx: number): void;
 }
 
 /** One chat: box, state, title over project and first message (or the matching line), CLI, age, and Pin, Archive and ⋯ on hover. */
-const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, picked, selecting, hit, onPick, onOpen, onHover }: RowProps) {
+const ChatRow = memo(function ChatRow({ asks, c, idx, domId, now, active, picked, selecting, hit, onPick, onOpen, onHover }: RowProps) {
   const actions = useActions();
   const ops = useArchiveOps();
   const [renaming, setRenaming] = useState(false);
   const g = c.waiting ? { kind: 'approval' as const, label: C.filters.needsYou } : c.working ? { ...glyphFor('working'), kind: 'running' as const } : glyphFor(c.session.status, false, c.session.lastError);
-  const second = hit ?? c.session.preview ?? '';
+  const second = hit ?? asks ?? c.session.smart?.summary ?? c.session.preview ?? '';
   if (renaming) {
     return (
       <div className="flex h-full items-center px-3">
@@ -114,7 +116,7 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, picked, sele
     <div id={domId} role="option" aria-selected={picked} data-all-chat={c.id} data-active={active || undefined} data-picked={picked || undefined}
       onMouseEnter={() => onHover(idx)}
       onClick={(e: MouseEvent) => { if (e.shiftKey || e.metaKey || selecting) { e.preventDefault(); onPick(idx, e); return; } onOpen(idx, e); }}
-      className={cn('group relative flex h-full cursor-default items-center gap-3 rounded-md pr-2 pl-1 transition-quick',
+      className={cn('group relative flex h-full cursor-default items-center gap-3 rounded-md border-b border-border pr-2 pl-1 transition-quick',
         picked ? 'bg-accent-surface' : active ? 'bg-overlay-selected' : 'hover:bg-overlay-hover')}>
       <span className={cn('flex shrink-0 transition-quick', selecting || picked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-data-[active]:opacity-100')}
         onClick={(e) => e.stopPropagation()}>
@@ -129,7 +131,7 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, picked, sele
         </span>
         <span className="flex min-w-0 items-center gap-1.5 type-meta text-muted-foreground">
           <span className="shrink-0 @5xl/list:hidden">{c.projectName}</span>
-          {second ? <><span aria-hidden className="@5xl/list:hidden">·</span><span className="min-w-0 truncate" data-chat-second={hit ? 'hit' : 'preview'}>{hit ? <><span className="text-accent-text">{C.messageHit}: </span>{hit}</> : second}</span></> : null}
+          {second ? <><span aria-hidden className="@5xl/list:hidden">·</span><span className={cn('min-w-0 truncate', !hit && asks && (c.session.status === 'error' ? 'text-danger' : 'text-attn-text'))} data-chat-second={hit ? 'hit' : asks ? 'asks' : 'preview'}>{hit ? <><span className="text-accent-text">{C.messageHit}: </span>{hit}</> : second}</span></> : null}
         </span>
       </span>
       {/* Wide list: the project gets its own column, so the line under the title is all preview. */}
@@ -153,26 +155,22 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, picked, sele
 });
 
 /** The highlighted chat, read without opening it: what it is, its state, its last messages and the quick actions. */
-function PreviewPane({ c, now, onOpen }: { c: AllChatItem | null; now: number; onOpen(mode: 'default' | 'newWindow'): void }) {
+function PreviewPane({ c, asks, now, onOpen }: { c: AllChatItem | null; asks: string | undefined; now: number; onOpen(mode: 'default' | 'newWindow'): void }) {
   const actions = useActions();
   const ops = useArchiveOps();
   const { state, messages } = usePreviewMessages(c && !c.archived ? c.id : null);
-  if (!c) return <Card padded={false} aria-label={C.previewTitle} data-all-chats-preview="none" className="flex min-h-0 flex-1 flex-col items-center justify-center p-6 text-center type-meta text-muted-foreground">{C.previewNone}</Card>;
+  if (!c) return <Card variant="raised" padded={false} aria-label={C.previewTitle} data-all-chats-preview="none" className="flex min-h-0 flex-1 flex-col items-center justify-center border-transparent p-6 text-center type-meta text-muted-foreground">{C.previewNone}</Card>;
   const shown = messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && textOf(m)).slice(-4);
-  const fact = (k: string, v: string) => (v ? <div className="flex min-w-0 gap-3"><dt className="w-28 shrink-0 text-muted-foreground">{k}</dt><dd className="min-w-0 truncate text-foreground">{v}</dd></div> : null);
   const date = (ts: number) => new Date(ts).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return (
-    <Card padded={false} aria-label={C.previewTitle} data-all-chats-preview={c.id} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex flex-col gap-3 border-b border-border p-5">
+    <Card variant="raised" padded={false} aria-label={C.previewTitle} data-all-chats-preview={c.id} className="flex min-h-0 flex-1 flex-col overflow-hidden border-transparent">
+      <div className="flex flex-col gap-2 p-5 pb-3">
         <h2 className="card-title text-pretty text-foreground [overflow-wrap:anywhere]">{c.title}</h2>
-        <dl className="flex flex-col gap-1.5 type-meta">
-          {fact(C.facts.project, c.projectName)}
-          {fact(C.facts.status, statusWords(c))}
-          {fact(C.facts.cli, c.agent ? CLI_MARK.products[c.agent] : '')}
-          {fact(C.facts.model, c.session.model ?? '')}
-          {fact(C.facts.last, `${formatAge(now - c.lastAt)} · ${date(c.lastAt)}`)}
-          {fact(C.facts.created, date(c.session.createdAt))}
-        </dl>
+        {/* What needs you or how it ended comes first; the facts are one quiet line. */}
+        {asks ? <p data-preview-asks className={cn('type-ui', c.session.status === 'error' ? 'text-danger' : 'text-attn-text')}>{asks}</p> : statusWords(c) ? <p className="type-ui text-foreground">{statusWords(c)}</p> : null}
+        <p data-preview-facts className="type-meta text-muted-foreground [overflow-wrap:anywhere]">
+          {[c.projectName, c.agent ? CLI_MARK.products[c.agent] : '', c.session.model ?? '', `${C.facts.last.toLowerCase()} ${formatAge(now - c.lastAt)}`, `${C.facts.created.toLowerCase()} ${date(c.session.createdAt)}`].filter(Boolean).join(' · ')}
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           {c.archived ? (
             <Button size="sm" onClick={() => void ops.restore([sessionEntry(c.session, c.project)])}><ArchiveRestore aria-hidden />{C.restore(1)}</Button>
@@ -229,6 +227,8 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
   const profiles = useIdx((s) => s.profiles);
   const archivedTotal = useIdx((s) => Object.values(s.archiveByProject).reduce((a, b) => a + b, 0));
   const waitingList = useWaitingChats();
+  // What each waiting chat asks (or how it failed), for the row's second line and the preview.
+  const asks = useMemo(() => new Map(waitingList.map((w) => [w.sessionId, w.attention?.summary ?? NEEDS_YOU.cause[w.cause]])), [waitingList]);
   const waitingKey = waitingList.map((w) => w.sessionId).join('\n');
   const waiting = useMemo(() => new Set(waitingKey ? waitingKey.split('\n') : []), [waitingKey]);
   const [query, setQuery] = useState('');
@@ -347,22 +347,22 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
         <SearchField className="min-w-64 flex-1 basis-80 @5xl:max-w-2xl" label={C.search} placeholder={C.search} value={query} onValueChange={setQuery} autoFocus inputRef={searchEl}
           onKeyDown={(e) => keys(e, true)} inputProps={{ 'data-browser-search': '' }}
           listbox={{ expanded: list.length > 0, controls: listId, activeId: list.length > 0 ? rowId(active) : null }} />
-        <Select size="sm" className="w-48" label={C.projectLabel} value={projectId ?? ''} onValueChange={(v) => setProjectId(v || null)} options={projectOptions} emptyText={C.anyProject} testId="all-chats-project" />
-        <Select size="sm" className="w-40" label={C.cliLabel} value={agent ?? ''} onValueChange={(v) => setAgent((v || null) as AgentChoice | null)} options={agentOptions} emptyText={C.anyCli} testId="all-chats-cli" />
-        <span className="ml-auto flex items-center gap-2">
-          <span className="type-meta text-muted-foreground">{C.sortBy}</span>
-          <Segmented label={C.sortLabel} value={sort} onValueChange={setSort} options={ALL_CHATS.sorts.map((s) => ({ value: s, label: C.sorts[s] }))} />
+      </div>
+      {/* Quiet text controls: the filters are tabs with counts; project, agent and sort are text menus (no boxes inside boxes). */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border" data-testid="all-chats-filters">
+        <Tabs variant="underline" idBase="all-chats" label={C.filterLabel} value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActive(0); }}
+          items={ALL_CHATS.filters.map((f) => ({ value: f, label: C.filters[f], testId: `all-chats-filter-${f}`, ...(counts[f] > 0 && f !== 'all' ? { badge: counts[f] } : {}) }))} />
+        <span className="ml-auto flex items-center gap-1 pb-1">
+          <TextMenu label={C.projectLabel} testId="all-chats-project" value={projectId ?? ''} options={projectOptions} onPick={(v) => setProjectId(v || null)} />
+          <TextMenu label={C.cliLabel} testId="all-chats-cli" value={agent ?? ''} options={agentOptions} onPick={(v) => setAgent((v || null) as AgentChoice | null)} />
+          <TextMenu label={C.sortLabel} testId="all-chats-sort" prefix={`${C.sortBy}: `} value={sort} options={ALL_CHATS.sorts.map((v) => ({ id: v, label: C.sorts[v] }))} onPick={(v) => setSort(v as AllChatsSort)} />
         </span>
       </div>
-      <div className="flex flex-wrap items-center gap-3" data-testid="all-chats-filters">
-        <Segmented label={C.filterLabel} value={filter} onValueChange={(f) => { setFilter(f); setActive(0); }}
-          options={ALL_CHATS.filters.map((f) => ({ value: f, label: C.filters[f], ...(counts[f] > 0 && f !== 'all' ? { badge: counts[f] } : {}) }))} />
-      </div>
       <div className="flex min-h-0 flex-1 gap-4">
-        <Card padded={false} className="@container/list flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="@container/list flex min-h-0 min-w-0 flex-1 flex-col">
           {/* One header line: the box that selects all shown, the count, and (with chats picked) the actions for all of them. Same height either way: nothing jumps. */}
           <div data-testid="all-chats-bar" data-selected={sel.ids.size || undefined}
-            className={cn('flex h-12 shrink-0 items-center gap-2 border-b border-border pr-3 pl-1 transition-quick', selecting && 'bg-accent-surface')}>
+            className={cn('flex h-10 shrink-0 items-center gap-2 pr-3 pl-1 transition-quick', selecting && 'rounded-md bg-accent-surface')}>
             <Tooltip label={selecting ? C.clearSelection : C.selectAll} keys={ALL_CHATS.keys.selectAll}>
               <Check aria-label={selecting ? C.clearSelection : C.selectAll} checked={selecting && sel.ids.size === order.length && order.length > 0} disabled={order.length === 0}
                 onChange={() => setSel((s) => (s.ids.size > 0 ? EMPTY_SELECTION : selectAll(s, order)))} />
@@ -371,11 +371,11 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
               <>
                 <span data-testid="all-chats-selected" className="type-ui font-medium text-foreground tabular-nums">{C.selected(sel.ids.size)}</span>
                 <span className="ml-2 flex flex-wrap items-center gap-1">
-                  {plan.pin.length > 0 ? <Button size="sm" variant="secondary" data-bulk="pin" onClick={() => pinAll(plan.pin, true)}><Pin aria-hidden />{C.pin(plan.pin.length)}</Button> : null}
-                  {plan.unpin.length > 0 ? <Button size="sm" variant="secondary" data-bulk="unpin" onClick={() => pinAll(plan.unpin, false)}><PinOff aria-hidden />{C.unpin(plan.unpin.length)}</Button> : null}
-                  {plan.archive.length > 0 ? <Button size="sm" variant="secondary" data-bulk="archive" onClick={() => archiveAll(plan.archive)}><Archive aria-hidden />{C.archive(plan.archive.length)}</Button> : null}
+                  {plan.pin.length > 0 ? <Button size="sm" variant="quiet" data-bulk="pin" onClick={() => pinAll(plan.pin, true)}><Pin aria-hidden />{C.pin(plan.pin.length)}</Button> : null}
+                  {plan.unpin.length > 0 ? <Button size="sm" variant="quiet" data-bulk="unpin" onClick={() => pinAll(plan.unpin, false)}><PinOff aria-hidden />{C.unpin(plan.unpin.length)}</Button> : null}
+                  {plan.archive.length > 0 ? <Button size="sm" variant="quiet" data-bulk="archive" onClick={() => archiveAll(plan.archive)}><Archive aria-hidden />{C.archive(plan.archive.length)}</Button> : null}
                   {plan.pin.length + plan.unpin.length > 0 ? <BulkSectionMenu ids={[...plan.pin, ...plan.unpin]} onDone={() => setSel(EMPTY_SELECTION)} /> : null}
-                  {plan.restore.length > 0 ? <Button size="sm" variant="secondary" data-bulk="restore" onClick={() => restoreAll(plan.restore)}><ArchiveRestore aria-hidden />{C.restore(plan.restore.length)}</Button> : null}
+                  {plan.restore.length > 0 ? <Button size="sm" variant="quiet" data-bulk="restore" onClick={() => restoreAll(plan.restore)}><ArchiveRestore aria-hidden />{C.restore(plan.restore.length)}</Button> : null}
                 </span>
                 <Tooltip label={C.clearSelection} keys="escape">
                   <IconButton className="ml-auto" label={C.clearSelection} size="sm" variant="quiet" onClick={() => setSel(EMPTY_SELECTION)}><X /></IconButton>
@@ -396,19 +396,19 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
               <VirtualList handle={handle} items={list} rowPx={ALL_CHATS.rowPx} id={listId} role="listbox" label={C.title} multiselectable tabIndex={0}
                 activeId={rowId(active)} onKeyDown={(e) => keys(e, false)} className="min-h-0 flex-1 p-1 focus-ring-inset outline-none" getKey={(c) => c.id}
                 renderRow={(c, idx) => (
-                  <ChatRow c={c} idx={idx} domId={rowId(idx)} now={now} active={idx === active} picked={sel.ids.has(c.id)} selecting={selecting} hit={query.trim() ? hits.get(c.id) : undefined}
+                  <ChatRow asks={asks.get(c.id)} c={c} idx={idx} domId={rowId(idx)} now={now} active={idx === active} picked={sel.ids.has(c.id)} selecting={selecting} hit={query.trim() ? hits.get(c.id) : undefined}
                     onPick={pick} onOpen={open} onHover={hover} />
                 )} />
             </div>
           )}
-          <footer className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2 type-caption text-muted-foreground">
+          <footer className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-2 pt-2 type-caption text-muted-foreground">
             <span>↑↓ {C.keysHint.move}</span><span>↵ {C.keysHint.open}</span><span>{formatShortcut(keysFor('palette.openNewWindow'))} {C.openNewWindow}</span><span>Space {C.keysHint.select}</span>
             <span>⇧ click {C.keysHint.range}</span><span>{formatShortcut(ALL_CHATS.keys.selectAll)} {C.keysHint.all}</span><span>Esc {C.keysHint.clear}</span>
             {keysFor('chats.go') ? <span className="ml-auto">{formatShortcut(keysFor('chats.go')!)} {C.title}</span> : null}
           </footer>
-        </Card>
+        </div>
         <div className="hidden min-h-0 w-96 shrink-0 @6xl:flex @6xl:flex-col @7xl:w-lg">
-          <PreviewPane c={current} now={now} onOpen={(mode) => open(active, { metaKey: mode === 'newWindow' })} />
+          <PreviewPane c={current} asks={current ? asks.get(current.id) : undefined} now={now} onOpen={(mode) => open(active, { metaKey: mode === 'newWindow' })} />
         </div>
       </div>
       {confirm ? (
@@ -432,7 +432,18 @@ function BulkSectionMenu({ ids, onDone }: { ids: string[]; onDone(): void }) {
   const entry = open ? sectionMenuEntry(ids, onDone) : null;
   return (
     <DropdownMenu label={CHAT_SECTIONS.copy.moveTo} open={open} onOpenChange={setOpen} entries={entry?.submenu ?? []}
-      trigger={(p) => <Button {...p} size="sm" variant="secondary" data-bulk="section"><FolderInput aria-hidden />{CHAT_SECTIONS.copy.moveTo}</Button>} />
+      trigger={(p) => <Button {...p} size="sm" variant="quiet" data-bulk="section"><FolderInput aria-hidden />{CHAT_SECTIONS.copy.moveTo}</Button>} />
+  );
+}
+
+/** A quiet text menu (no field box): the current choice as text with a chevron, the choices ticked in a menu. */
+function TextMenu({ label, value, options, onPick, prefix = '', testId }: { label: string; value: string; options: readonly { id: string; label: string }[]; onPick(id: string): void; prefix?: string; testId: string }) {
+  const [open, setOpen] = useState(false);
+  const shown = options.find((o) => o.id === value)?.label ?? options[0]?.label ?? '';
+  return (
+    <DropdownMenu label={label} align="end" open={open} onOpenChange={setOpen}
+      entries={open ? options.map((o) => ({ kind: 'item' as const, id: o.id || 'any', label: o.label, checked: o.id === value, onSelect: () => onPick(o.id) })) : []}
+      trigger={(p) => <Button {...p} size="sm" variant="quiet" data-testid={testId} aria-label={`${label}: ${shown}`}>{prefix}{shown}<ChevronDown aria-hidden /></Button>} />
   );
 }
 

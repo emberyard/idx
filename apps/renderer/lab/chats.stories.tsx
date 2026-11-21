@@ -43,6 +43,11 @@ const TITLES = [
   'Image CDN migration',
   'TestFlight build 214 crashes on launch',
 ];
+// Unique titles for the long tail (a picture with the same title in several groups is not believable).
+const VERBS = ['Fix', 'Speed up', 'Document', 'Test', 'Redesign', 'Remove'];
+const THINGS = ['the login redirect loop', 'invoice rounding', 'the onboarding emails', 'webhook retries', 'the settings search', 'dark mode charts', 'CSV export'];
+const WHERE = ['', ' on Safari', ' for teams', ' in staging', ' after the 2.3 upgrade'];
+const titleFor = (i: number): string => (i < TITLES.length ? TITLES[i]! : `${VERBS[i % 6]} ${THINGS[Math.floor(i / 6) % 7]}${WHERE[Math.floor(i / 42) % 5]}`);
 const PREVIEWS = [
   'can you look at why the rows jump when a reply lands and make them hold still under the pointer',
   'the PDF shows ¥ as a box on the Linux renderer, fonts maybe?',
@@ -68,7 +73,7 @@ function build(scene: Scene): { host: HostClient; store: IdxStore } {
     const status: Session['status'] = i === 0 || i === 4 || i === 9 ? 'working' : i === 2 || i === 6 ? 'needs_you' : i === 7 ? 'error' : i % 5 === 0 ? 'done' : 'idle';
     const g = i % 7 === 3;
     sessions.push(makeSession({
-      id: `s${i}`, projectId: `p${i % PROJECTS.length}`, title: TITLES[i % TITLES.length]!, titleSource: 'user', status, preview: PREVIEWS[i % PREVIEWS.length],
+      id: `s${i}`, projectId: `p${i % PROJECTS.length}`, title: titleFor(i), titleSource: 'user', status, preview: PREVIEWS[i % PREVIEWS.length],
       profileId: g ? 'gemini' : 'personal', kind: g ? 'gemini' : 'claude', model: g ? undefined : 'claude-opus',
       pinned: i === 1 || i === 5 || i === 15 || i === 33, createdAt: ago(min + 40), updatedAt: ago(min), lastEventAt: ago(min), lastActivityAt: ago(min),
     }));

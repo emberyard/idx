@@ -224,7 +224,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         meta={
           <span className="inline-flex items-center gap-1.5">
             {showMode && mode ? <ModeBadge info={mode} /> : null}
-            {place ? <span data-row-place className="max-w-20 truncate text-xs text-sidebar-subtle-foreground group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden" title={place}>{place}</span> : null}
+            {place ? <span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground @xs:inline group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden" title={place}>{place}</span> : null}
             {/* ticket 1259: the state mark sits at the right edge at rest (title first, like a list of mail); on hover or focus it gives its place to the age and the menu. */}
             {markInRail || (markKind === 'idle' && !(glyph.hollow === true && !stopped && !interrupted)) ? null : (
               <span data-row-mark className="inline-flex group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden">
