@@ -58,6 +58,8 @@ export const PHONE_COMPAT = {
     // IDX-1247: voice notes turned into text on the Mac. An older Mac does not list it; the phone says "update IDX on the Mac" (or uses the iPhone's own speech).
     { id: 'voice.notes', since: '0.1.89', methods: ['voice.status', 'voice.transcribe'] },
     // IDX-897: chats waiting for a usage limit to reset. An older Mac does not list it; the phone shows no waiting line.
+    // IDX-1113: pictures sent from a phone and shown in its chat. An older Mac refuses `input.attachments`; the phone hides the picture button.
+    { id: 'phone.attachments', since: '0.1.91', methods: ['phone.attachment.put', 'session.image'] },
     { id: 'limit.resume', since: '0.1.90', methods: ['limitResume.list'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */

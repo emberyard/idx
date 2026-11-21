@@ -41,6 +41,8 @@ export interface PhoneServiceDeps {
   account?: ((id: string | undefined) => GuardAccount | null) | undefined;
   /** IDX-679: the Mac's safety prefs, to apply the desktop's Bypass rule to a phone. */
   bypass?: GuardContext['bypass'];
+  /** IDX-1113: pictures a phone sent (the guard turns a message's picture ids into paths). */
+  attachments?: GuardContext['attachments'];
   /** A phone answered a request: the approvals log records it as from the phone. */
   onAnswer?: ((permissionId: string, decision: string) => void) | undefined;
   /** IDX-732: a phone call named this chat (the time ledger's "answered from the phone"). */
@@ -177,7 +179,7 @@ export class PhoneService {
           pairing: this.pairing,
           staticDir: this.deps.staticDir,
           upstreamUrl: this.deps.upstreamUrl,
-          guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, caller }),
+          guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, attachments: this.deps.attachments, caller }),
           onStop: (sessionId) => this.push.noteOwnStop(sessionId),
           allowedHosts: (port) => this.allowedHosts(port),
           macLogin: () => this.tailscaleCache?.value.selfLogin,

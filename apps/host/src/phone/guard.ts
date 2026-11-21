@@ -1,3 +1,4 @@
+import type { TakeResult } from './attachments.js';
 import { PHONE_REMOTE, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
 
 export type GuardResult = { ok: true; params: unknown } | { ok: false; message: string };
@@ -19,7 +20,9 @@ export const GUARD_COPY = {
   bypassOnMac: PHONE_REMOTE.copy.bypassOnMac,
   deferStart: 'Terminal chats cannot be started from a phone.',
   metered: 'This account is billed per token. Start it on the Mac the first time.',
-  images: 'Pictures cannot be sent from a phone yet.',
+  /** IDX-1113: a phone sends pictures as ids it got from `phone.attachment.put`, never as paths. */
+  images: 'Add pictures with the picture button, not from a file path.',
+  attachments: 'Pictures could not be added to this message.',
   folder: 'Pick a folder from the list.',
   account: 'This account cannot start this kind of chat from a phone.',
 } as const;
@@ -37,6 +40,8 @@ export interface GuardContext {
    */
   bypass?: { facts: () => BypassFacts; confirm: (projectId: string) => void; projectOf: (sessionId: string) => string | null } | undefined;
   caller?: { deviceId: string; origin: string | undefined } | undefined;
+  /** IDX-1113: the pictures this Mac holds for phones. Without it a phone cannot send any. */
+  attachments?: { take: (deviceId: string, sessionId: string, ids: readonly unknown[]) => TakeResult } | undefined;
 }
 
 /**
@@ -92,9 +97,19 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
     }
     case 'session.send': {
       const input = record(p.input);
-      if (Array.isArray(input.images) && input.images.length > 0) return refuse(GUARD_COPY.images);
-      const { images: _none, ...inputRest } = input;
-      return { ok: true, params: { ...p, input: { ...inputRest, via: 'phone' } } };
+      // A phone never names a file: a raw `images` list is refused, and `attachments` are ids that this phone made.
+      if (input.images !== undefined && !(Array.isArray(input.images) && input.images.length === 0)) return refuse(GUARD_COPY.images);
+      const { images: _none, attachments, ...inputRest } = input;
+      let paths: string[] = [];
+      if (attachments !== undefined) {
+        if (!Array.isArray(attachments) || typeof p.id !== 'string' || !ctx.caller || !ctx.attachments) return refuse(GUARD_COPY.attachments);
+        if (attachments.length > 0) {
+          const got = ctx.attachments.take(ctx.caller.deviceId, p.id, attachments);
+          if (!got.ok) return refuse(got.message);
+          paths = got.paths;
+        }
+      }
+      return { ok: true, params: { ...p, input: { ...inputRest, ...(paths.length > 0 ? { images: paths } : {}), via: 'phone' } } };
     }
     case 'session.answerPermission': {
       if (p.mode !== undefined && (typeof p.mode !== 'string' || !MODES.has(p.mode))) return refuse(GUARD_COPY.mode);
