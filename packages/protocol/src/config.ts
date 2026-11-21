@@ -14391,21 +14391,18 @@ const resetLabel = (key: string, labels: Readonly<Record<string, string>>) => (v
  * opens every account's windows. Below `compactBelowPx` of strip width only the focused account shows, with "+N".
  */
 export const STATUS_STRIP = {
-  label: 'Status',
-  needs: (n: number): string => `${n} need${n === 1 ? 's' : ''} you`,
-  working: (n: number): string => `${n} working`,
-  calm: 'All quiet',
   left: (pct: number): string => `${pct}% left`,
-  reached: 'Limit reached',
-  more: (n: number): string => `+${n}`,
-  meterAria: (account: string, state: string, reset: string): string => [account, state, reset].filter(Boolean).join(', '),
-  limits: 'Limits',
   nightly: 'Nightly',
-  compactBelowPx: 1100,
 } as const;
 
 /** IDX-1259 (owner, 08:02): the sidebar footer is one quiet icon row. */
-export const SIDEBAR_FOOTER = { settings: 'Settings', insights: 'Usage and activity' } as const;
+export const SIDEBAR_FOOTER = {
+  settings: 'Settings', insights: 'Usage and activity',
+  /** The settings tooltip names the build: "Settings · Nightly · 11:52". */
+  settingsWithBuild: (build: string): string => `Settings \u00b7 ${build}`,
+  /** The usage tooltip while an account is nearly out: "Claude · 20% left". */
+  lowest: (account: string, left: number): string => `${account} \u00b7 ${left}% left`,
+} as const;
 
 /** Design v5 (owner, 21 Nov): the bell in the sidebar footer lists every chat that waits on you; a request is answered from there with the same steps as its card. */
 export const ATTENTION_BELL = {
@@ -14429,6 +14426,8 @@ export const ATTENTION_BELL = {
 export const USAGE_STRIP = {
   /** A window at this percent is used up (the strip says Limit reached even before the agent reports it). */
   fullPercent: 100,
+  /** The usage icon in the sidebar footer shows an amber dot when any account has less than this share of its plan window left. */
+  dotBelowLeft: 30,
   /** Where the strip lives (Settings ▸ General ▸ Usage strip): the sidebar footer (default), the top bar, or nowhere. */
   places: ['sidebar', 'topbar', 'off'] as const,
   default: 'sidebar' as 'sidebar' | 'topbar' | 'off',

@@ -1,4 +1,5 @@
 import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, TOP_BAR } from '#config';
+import { TrafficInset } from '../lib/useTrafficInset';
 import { usePaneStore } from '../panes/paneStore';
 import { attentionBadge } from '@idx/protocol/chat-facts';
 import { cn } from '../lib/cn';
@@ -49,7 +50,7 @@ export function SidebarToggle() {
 export function SidebarBand({ exiting = false }: { exiting?: boolean }) {
   return (
     <div data-testid="sidebar-band" className="app-drag flex h-topbar shrink-0 items-center gap-1 pr-2">
-      <div aria-hidden className="w-traffic-inset shrink-0" />
+      <TrafficInset />
       <SidebarToggle />
       {/* A band that is sliding out must not own the Back / Forward slot: the header's own slot has taken it. */}
       <span ref={exiting ? undefined : useHeaderSlot.getState().setNavEl} data-testid={exiting ? undefined : 'topbar-nav'} className="flex shrink-0 items-center" />
@@ -117,7 +118,7 @@ export function TopBar() {
     <header ref={bar} role="banner" data-compact={compact || undefined} data-scrolled={scrolled || undefined}
       className={cn('app-drag flex h-chat-header shrink-0 items-center gap-1 border-b border-transparent bg-background pr-3 transition-quick data-scrolled:border-border', sidebarShown ? 'pl-4' : rail ? 'pl-5' : 'pl-0')}>
       {/* Traffic lights live over the sidebar; reserve their inset only when the sidebar is hidden. With it docked, the toggle and Back / Forward sit in the sidebar's top band (SidebarBand). */}
-      {sidebarHere ? null : <div aria-hidden className="w-traffic-inset shrink-0" />}
+      {sidebarHere ? null : <TrafficInset />}
       {sidebarHere ? null : <SidebarToggle />}
       {/* ticket 456: the sidebar row is the one New chat control; this one shows only while the sidebar is hidden. In a project's own window it says which project. */}
       {sidebarShown ? null : <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />}

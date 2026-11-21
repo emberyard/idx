@@ -82,7 +82,7 @@ function build(): { host: HostClient; store: IdxStore } {
   return { host, store };
 }
 
-export function V5Left({ bell = true }: { bell?: boolean }): ReactNode {
+export function V5Left({ bell = true, pane = false }: { bell?: boolean; pane?: boolean }): ReactNode {
   const [boot] = useState(build);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -90,7 +90,7 @@ export function V5Left({ bell = true }: { bell?: boolean }): ReactNode {
     const put = () => {
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
-      boot.store.setState({ view: 'chat', activeProjectId: 'p1' });
+      boot.store.setState({ view: 'chat', activeProjectId: 'p1', ...(pane ? { rightPanel: { open: true, tab: 'browser' } as never } : {}) });
       window.setTimeout(() => {
         if (bell) {
           // The bell, once it is mounted.
@@ -106,7 +106,7 @@ export function V5Left({ bell = true }: { bell?: boolean }): ReactNode {
     };
     put();
     return boot.store.subscribe(put);
-  }, [boot, bell]);
+  }, [boot, bell, pane]);
   return (
     <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene="v5-left" data-lab-ready={ready ? '1' : '0'}>
       <App client={boot.host} store={boot.store} />

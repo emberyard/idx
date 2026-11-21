@@ -1,4 +1,5 @@
 import { useWaitingChats } from '../store/useWaiting';
+import { TrafficInset } from '../lib/useTrafficInset';
 import { keysFor, RENDERER } from '#config';
 import { ArrowDownToLine, PictureInPicture2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
@@ -105,7 +106,7 @@ export function ViewWindow() {
   return (
     <div data-testid="view-window" data-view-kind={view?.kind} className="flex h-full flex-col bg-background text-foreground">
       <header role="banner" className="app-drag flex h-topbar shrink-0 items-center gap-2 border-b border-border pr-3">
-        <div aria-hidden className="w-traffic-inset shrink-0" />
+        <TrafficInset />
         {chatLoaded ? (
           // ticket 58: a chat's bar IS its session row (title, rename, model/mode, menu): the title shows once.
           <><h1 className="sr-only">{title}</h1><SessionHeader embedded /></>
