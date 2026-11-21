@@ -93,7 +93,6 @@ import { FilesView } from '../panel/FilesView';
 import { PanesFollowChat, RightPanel } from '../panel/RightPanel';
 import { PaneViewsContext, type PaneViews } from '../panes/paneViews';
 import { AppShell } from '../shell/AppShell';
-import { ProjectStrip } from '../shell/ProjectStrip';
 import { TopBar } from '../shell/TopBar';
 import { WindowDrop } from '../shell/WindowDrop';
 import { Sidebar } from '../sidebar/Sidebar';
@@ -257,11 +256,6 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   const windowsKey = useIdx((s) => Object.keys(s.openByWindow).sort().join(','));
   const lockActions = useActions();
   useEffect(() => { void lockActions.refreshWindowLocks().catch(() => {}); }, [windowsKey, lockActions]);
-  // ticket 383: Settings ▸ General ▸ Project tabs (on by default, ticket 964; off: the sidebar alone lists the projects).
-  // ticket 1160: the tab strip needs two or more open projects, and Settings never shows it.
-  const tabsPref = usePrefs((p) => p.showProjectTabs);
-  const enoughForTabs = useIdx((s) => s.windowProjectIds.length >= 2 && s.view !== 'settings');
-  const showTabs = tabsPref && enoughForTabs;
   useBrowserPrefsSync(); // ticket 527
   // ticket 1165: under LAYOUT.settingsTopNavBelow the Settings list is a Select at the top of the page, so the sidebar slot stays empty.
   const settingsReturn = useIdx((s) => s.settingsReturn);
@@ -281,7 +275,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <PanesFollowChat />
       <PaneViewsContext.Provider value={paneViews}>
       <AppShell
-        topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
+        topBar={<TopBar />}
         sidebar={<Sidebar />}
         main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
         panel={projectId ? (

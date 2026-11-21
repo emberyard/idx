@@ -71,14 +71,15 @@ describe('IDX-1183 (R2A2): a waiting chat wears the amber triangle ONCE in the s
     attention: [makeAttention({ sessionId: 'w', projectId: 'p2', kind: 'permission', since: now - 5000 })],
     permissions: { w: [makePermission({ id: 'r', sessionId: 'w', ts: now - 5000, risk: { level: 'safe', reason: 'Reads files' } })] },
   };
-  it('one triangle in the whole sidebar, in the group; the collapsed project row has none; the count lives on the Inbox row only', () => {
+  it('one triangle in the whole sidebar, in the group; the collapsed project row has none; the count lives in the Needs you group header and the status strip, never as a nav-row count', () => {
     renderWithIdx(<Sidebar />, { state });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(nav.querySelectorAll('[data-glyph="approval"]')).toHaveLength(1);
     expect(within(screen.getByTestId('needs-you-group')).getAllByRole('img', { name: /./ }).length).toBeGreaterThan(0);
     const projectRow = nav.querySelector('[data-project-row="p2"]')!;
     expect(projectRow.querySelector('[data-glyph]')).toBeNull();
-    expect(nav.querySelectorAll('[data-nav-count]')).toHaveLength(1); // the Inbox row
+    expect(nav.querySelectorAll('[data-nav-count]')).toHaveLength(0); // ticket 1259: no Inbox row, so no nav-row count
+    expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '1');
     expect(nav.querySelector('[data-testid="needs-you-group"] [data-section-count]')).toBeNull();
   });
 });

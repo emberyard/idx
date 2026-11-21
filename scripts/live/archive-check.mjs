@@ -74,9 +74,9 @@ try {
   check('notice View opens the Archive page', (await click(byText('button', '^View$'))) && !!(await until('page', () => C.eval(`!!document.querySelector('[data-archive-page]')`), 5000).catch(() => false)));
   const row = await until('archive row', async () => (await text('[data-archive-row]'))[0], 8000).catch(() => '');
   check('page: sandbox row says auto-archived: idle 14 days', /Old experiment/.test(row) && /auto-archived: idle 14 days/.test(row), row);
-  // Archive is a Projects tab now. Inbox is the way back to the chat list.
+  // Archive is a Projects tab now. The status strip's counts button (opens the Inbox) is the way back to the chat list.
   const leaveArchive = async () => {
-    await click(`document.querySelector('[data-testid=nav-inbox]')`);
+    await click(`document.querySelector('[data-testid=status-strip] [data-status-counts]')`);
     return until('chat view', () => C.eval(`!document.querySelector('[data-archive-page]') && !document.querySelector('[data-projects-page]')`), 8000);
   };
   await leaveArchive();

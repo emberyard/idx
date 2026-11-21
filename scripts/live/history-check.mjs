@@ -84,7 +84,8 @@ try {
     }, 8000);
     await M.eval(`document.querySelector('[data-chat-row="${s.id}"] button').click()`);
   };
-  const strip = (p) => M.eval(`(() => { const t = document.querySelector('[data-strip-tab="${p.id}"]'); t?.click(); return !!t; })()`);
+  // IDX-1259: the header has no project tabs; a project switch goes through the same action the sidebar row and ⌘1–9 call.
+  const strip = (p) => M.eval(`(() => { window.__idxTest.actions.openProject(${JSON.stringify(p.id)}); return true; })()`);
 
   // Expand both projects so every row is in the DOM, then walk: alpha one, alpha two, beta (project switch), beta's chat.
   await clickButton(M, '^Expand alpha$');

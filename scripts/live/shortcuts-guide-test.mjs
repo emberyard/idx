@@ -299,7 +299,7 @@ try {
     const sentNow = await until('queued sent', async () => c.eval(`!document.querySelector('[data-queued]') && document.body.innerText.includes('then this one')`), 8000).catch(() => false);
     check('(Esc) with a message queued it is sent at once as one message: no confirm, the queue is empty, the text is in the chat and not back in the box', sentNow && !f.confirm && !String(f.value ?? '').includes('then this one'), f);
   }
-  // 5e. (IDX-498) mouse switching counts. A second project, then the strip tabs. Fresh relaunch with the cooldown cleared.
+  // 5e. (IDX-498, IDX-1259) A second project, then ⌘1 / ⌘2 (the strip tabs are gone). Fresh relaunch with the cooldown cleared.
   const hostB = await hostRpc(DIR);
   const beta = await hostB.call('project.create', { path: (() => { const b = join(DIR, 'projects', 'beta'); mkdirSync(b, { recursive: true }); return b; })() });
   await hostB.call('project.open', { id: beta.id });
@@ -315,38 +315,17 @@ try {
   await c.eval(`(() => { window.__idxTest.prefs?.getState().update({ showProjectTabs: true, projectTabsChosen: true }); window.__idxTest.actions.closeSettings(); window.__idxTest.setState({ view: 'home', sidebarOpen: false }); })()`); // IDX-1207 (#1146): the project tabs show only while the sidebar is hidden
   await openProject(c, proj.id); await openProject(c, beta.id);
   await c.eval(`window.__idxTest.setState({ view: 'chat' })`); // the header shows the project tabs in a chat view only (header redesign)
-  const tabState = () => c.eval(`(() => { const s = window.__idxTest.getState(); return { view: s.view, ids: s.windowProjectIds, n: document.querySelectorAll('[data-strip-tab]').length, list: !!document.querySelector('[role=tablist][aria-label=Projects]'), pref: window.__idxTest.prefs?.getState?.().showProjectTabs ?? null }; })()`);
-  const tabClick = async (id) => { await click(c, `document.querySelector('[data-strip-tab="${id}"]')`); await sleep(700); };
-  // The header redesign no longer draws the project tab strip in this setup, so the strip checks cannot run. Say so (red) and carry on to the panel hint checks below.
-  const tabsUp = await until('both project tabs', async () => (await tabState()).n >= 2, 8000).then(() => true).catch(() => false);
-  check('the project tab strip shows both projects', tabsUp, JSON.stringify(await tabState()));
-  if (tabsUp) {
-    const tabIds = await c.eval(`[...document.querySelectorAll('[data-strip-tab]')].map((e) => e.getAttribute('data-strip-tab'))`);
-    const [first, second] = tabIds;
-    // real switches by mouse, always to the tab that is not in front, until two are counted; the next one is the 3rd
-    const swCount = async () => (await state()).clicks?.['project.switch'] ?? 0;
-    const activeTab = () => c.eval(`document.querySelector('[data-strip-tab][aria-selected="true"]')?.getAttribute('data-strip-tab')`);
-    const switchOther = async () => { const cur = await activeTab(); const want = cur === first ? second : first; await tabClick(want); return want; };
-    for (let guard = 0; (await swCount()) < 2 && guard < 6; guard++) await switchOther();
-    check('project tab switches by click are counted as project.switch', (await swCount()) === 2, JSON.stringify((await state()).clicks));
-    check('no tip before the 3rd switch', (await tips()).length === 0, await tips());
-    // IDX-638 (panels audit F8): the 3rd tab switch shows NO tip. Holding ⌘ shows each tab's ⌘1…⌘9 number on the strip instead; release hides it.
-    await switchOther();
-    check('IDX-638: the 3rd tab switch shows no tip (counted, 3 clicks)', (await tips()).length === 0 && (await swCount()) === 3, JSON.stringify([await tips(), await swCount()]));
-    const slotNums = () => c.eval(`[...document.querySelectorAll('[data-strip-tab]')].map((t) => t.querySelector('[data-strip-slot]')?.textContent ?? null)`);
-    await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91, modifiers: META });
-    const held = await until('slot numbers', async () => { const n = await slotNums(); return n.every((x) => x !== null) ? n : false; }, 3000).catch(() => null);
-    check('IDX-638: holding ⌘ shows each tab its number, 1 and 2 in strip order', JSON.stringify(held) === JSON.stringify(['1', '2']), held);
-    await c.shot(join(OUT, 'tabs-cmd-held-1440.png'));
-    await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91, modifiers: 0 });
-    await until('slot numbers gone', async () => (await slotNums()).every((x) => x === null) ? true : null, 4000);
-    check('IDX-638: releasing ⌘ hides the numbers (icons back)', (await slotNums()).every((x) => x === null), await slotNums());
-    // learned by keyboard (⌘1, ⌘2) is a mark only
-    await keys('1', 'Digit1', 49, 1); await keys('2', 'Digit2', 50, 1);
-    st = await state();
-    check('⌘1 and ⌘2 mark project.switch learned', st.learned?.['project.switch'] === true, JSON.stringify(st.learned));
-    check('learned does not mute it', st.muted?.['project.switch'] !== true);
-  }
+  const tabState = () => c.eval(`(() => { const s = window.__idxTest.getState(); return { view: s.view, ids: s.windowProjectIds, n: document.querySelectorAll('header [data-strip-tab]').length, list: !!document.querySelector('header [role=tablist][aria-label=Projects]') }; })()`);
+  // IDX-1259: the header draws no project tab strip (sidebar hidden or shown). The checks that clicked a tab (project.switch click counting, the ⌘-held tab numbers) went with it:
+  // the click counter (countTabSwitch) and the slot numbers lived only on the strip. What stays is learning ⌘1 / ⌘2 by keyboard with two projects open and the sidebar hidden.
+  const tabsUp = await until('both projects open', async () => (await tabState()).ids.length >= 2, 8000).then(() => true).catch(() => false);
+  const ts = await tabState();
+  check('two projects are open and the header draws no project tab strip (IDX-1259)', tabsUp && ts.n === 0 && !ts.list, JSON.stringify(ts));
+  // learned by keyboard (⌘1, ⌘2) is a mark only
+  await keys('1', 'Digit1', 49, 1); await keys('2', 'Digit2', 50, 1);
+  st = await state();
+  check('⌘1 and ⌘2 mark project.switch learned', st.learned?.['project.switch'] === true, JSON.stringify(st.learned));
+  check('learned does not mute it', st.muted?.['project.switch'] !== true);
   // IDX-602 Relentless, now driven by the header Files button (panel.files, learned by its key in 5a, 2 clicks since; the cooldown was cleared before this launch):
   // the next click brings the reminder; inside the 60 s cooldown more clicks are counted but do not stack a second one.
   await inChat();

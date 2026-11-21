@@ -86,7 +86,6 @@ try {
   // ---- 1. a folder on each surface ----
   const surfaces = [
     ['sidebar', () => blank('nav[aria-label=Sidebar]')],
-    ['tabs', async () => (await centre('[role=tablist][aria-label=Projects]')) ? blank('[role=tablist][aria-label=Projects]') : null],
     ['topbar', () => blank('header[role=banner]')],
     ['empty', async () => { const c = await centre('[data-placement]'); return c ? { x: c.r[0] + c.r[2] - 14, y: c.y } : null; }], // the bare strip right of the reading column
     ['transcript', async () => { const c = await centre('[data-placement]'); return c ? { x: c.x, y: Math.round(c.r[1] + 80) } : null; }],

@@ -158,11 +158,11 @@ describe('RM-25 / RM-28 / R2-23: quieter rows, Activity as a row', () => {
     expect(row.querySelector('[data-state-word]')).toBeNull();
   });
 
-  it('Activity is a labelled row in the nav list, not a bare gauge icon in the footer', async () => {
+  it('Activity is the footer icon labelled "Usage and activity", not a row in the nav list (ticket 1259)', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: world(base()) });
     const footer = document.querySelector('footer')!;
-    expect(within(footer).queryByRole('button', { name: 'Activity' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: /^Activity/ }));
+    expect(screen.queryByRole('button', { name: /^Activity/ })).toBeNull();
+    await user.click(within(footer).getByRole('button', { name: 'Usage and activity' }));
     expect(store.getState().view).toBe('activity');
   });
 });

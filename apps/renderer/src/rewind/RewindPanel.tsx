@@ -1,10 +1,13 @@
-import { REWIND } from '#config';
+import { CLI_FEATURES, REWIND } from '#config';
 import { SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useAsync } from '../lib/useAsync';
-import { useActions, useClient, useIdx } from '../store/context';
+import { errorMessage, useAsync } from '../lib/useAsync';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { startFork } from '../chat/ForkToCli';
+import { chatCli } from '../chat/cliFeatures';
+import { isAntigravityAgent } from '../store/profiles';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, Card, Kbd, Listbox, Popover, Radio, RadioGroup, Skeleton } from '../ui';
+import { Button, Card, Kbd, Listbox, Popover, Radio, RadioGroup, Skeleton, toast } from '../ui';
 import type { Message, RewindMode, RewindPlan } from '../host/rpc';
 import { useRewind } from './rewindStore';
 import { SnapshotRestore } from './SnapshotRestore';
@@ -183,8 +186,38 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
           </div>
         </>
       )}
+      {p.provider !== 'claude' ? <RestartHere sessionId={sessionId} messageId={messageId} prompt={p.prompt} onDone={close} /> : null}
       {/* ticket 625: turn snapshots work for every CLI (Settings ▸ Labs ▸ Turn snapshots). */}
       <SnapshotRestore sessionId={sessionId} messageId={messageId} />
+    </div>
+  );
+}
+
+/**
+ * an agent that cannot go back in a conversation still gets a way back: a new chat on the same account from a summary of the
+ * turns before this message, with the message itself in the box. Nothing is sent until Enter; this chat is kept. Files: the snapshot
+ * restore below (any agent).
+ */
+function RestartHere({ sessionId, messageId, prompt, onDone }: { sessionId: string; messageId: string; prompt: string; onDone: () => void }) {
+  const client = useClient();
+  const actions = useActions();
+  const store = useIdxStore();
+  const session = useIdx((s) => s.sessions[sessionId]);
+  const agy = useIdx((s) => isAntigravityAgent(s.profiles.find((x) => x.id === s.sessions[sessionId]?.profileId)));
+  const [busy, setBusy] = useState(false);
+  const cli = session ? chatCli(session.kind, agy) : null;
+  if (!session || cli === null) return null;
+  const go = async () => {
+    setBusy(true);
+    try {
+      const ok = await startFork(client, actions, store, sessionId, session.profileId, session.model ?? null, { before: messageId, then: prompt });
+      if (ok) onDone();
+    } catch (e) { toast({ title: errorMessage(e), tone: 'error' }); } finally { setBusy(false); }
+  };
+  return (
+    <div data-testid="rewind-restart" className="flex flex-col gap-2">
+      <p className="text-xs text-muted-foreground">{C.restartHereHelp(CLI_FEATURES.names[cli])}</p>
+      <div className="flex justify-end"><Button size="sm" variant="secondary" loading={busy} onClick={() => void go()}>{C.restartHere}</Button></div>
     </div>
   );
 }
