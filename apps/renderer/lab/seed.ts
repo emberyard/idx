@@ -29,6 +29,7 @@ export const PAGE_SCENES = [
   'home-new',
   'home-board',
   'home-first',
+  'home-real',
   'draft-project',
   'archived',
   'search',
@@ -335,6 +336,31 @@ function worldFor(scene: PageScene): World {
     });
   }
 
+  if (scene === 'home-real') {
+    // ticket 1259 round 2: the shapes behind the owner's Nightly report (invented content): long folder paths, sandboxes (the app's and another
+    // tool's), a Gemini account whose Antigravity runs only in the terminal while the box is on Claude, Run without asking, and the first-run
+    // permissions offer. Each one has to sit in the composition, never overflow or float.
+    const deep = (id: string, name: string, path: string, ago: number, over: Partial<Project> = {}) => makeProject({ id, name, path, kind: 'repo', createdAt: now - 30 * DAY, lastOpenedAt: now - ago, ...over });
+    const projects = [
+      deep('r1', 'Universal tool', '/Users/someone/Documents/work/clients/universal-tool-with-a-long-folder-name', HOUR),
+      deep('r2', 'gpu-inference-testings', '/Users/someone/scratch-space/gpu-inference-testings', 2 * HOUR),
+      deep('r3', 'llm-rating-on-videos', '/Users/someone/scraping-stuff/llm-rating-on-videos-and-more-words-than-fit', 3 * HOUR),
+      deep('r4', 'sheet-workings-1781463663283', '/Users/someone/Library/Application Support/othertool/sandboxes/sheet-workings-1781463663283', 20 * 60_000),
+      deep('r5', '2026-11-03-i-was-thinking-if-you', '/Users/someone/Library/Application Support/IDX/sandboxes/2026-11-03-i-was-thinking-if-you-u9wruq', 30 * 60_000, { kind: 'sandbox', quick: false }),
+      deep('r6', 'Billing', '/Users/someone/code/billing', 5 * HOUR),
+    ];
+    const m = CAPTURE_FIXTURE.minuteMs;
+    const sessions = [
+      session('rs1', 'r1', 'Nightly smoke test', { lastEventAt: now - 18 * m }),
+      session('rs2', 'r1', 'active-work', { lastEventAt: now - 19 * m }),
+      session('rs3', 'r2', 'Business redesign overhaul', { lastEventAt: now - 17 * HOUR }),
+      session('rs4', 'r1', 'Mac lock screen', { lastEventAt: now - DAY }),
+      session('rs5', 'r3', 'A long chat title about publishing the iPhone app and everything that has to happen first', { lastEventAt: now - 2 * DAY }),
+    ];
+    const gem = makeProfile({ id: 'gem', label: 'Google', provider: 'gemini', kind: 'gemini-default' });
+    return listed(projects, sessions, { profiles: [profile, gem], openIds: ['r1', 'r2'], activeProjectId: null, activeSession: {} });
+  }
+
   if (scene === 'home-first') return listed([], [], { openIds: [], activeProjectId: null, activeSession: {} });
 
   if (scene === 'home-board') {
@@ -456,6 +482,7 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
       { sessionId: 's-done2', projectId: 'p1', replyId: 's-done2-a', summaryId: null, spokenSummary: 'The time stays on the row.', finishedAt: now - 25 * CAPTURE_FIXTURE.minuteMs, outcome: 'done' as const, files: { count: 1, add: 6, del: 1, list: [], diff: false }, workedMs: 40_000, steps: 2 },
     ] : [],
     'profile.list': () => world.profiles,
+    'gemini.check': () => ({ found: true, auth: 'oauth', version: '0.9.0', path: '/usr/local/bin/gemini', agyFound: true, agy: { path: '/usr/local/bin/agy', version: '1.5.12', where: 'terminal', signedIn: true } }) as never,
     'limitResume.list': () => Object.entries(world.resumeAt ?? {}).map(([sessionId, at]) => ({ sessionId, at })),
     'attention.list': () => world.attention,
     'project.cards': () => ({ cards: world.cards, refreshing: 0 }),
@@ -505,7 +532,7 @@ export function placeFor(scene: PageScene): Partial<IdxState> {
       : activity ? 'activity'
         : projects ? 'projects'
           : 'chat';
-  const activeProjectId = scene === 'home-new' || scene === 'home-board' || scene === 'home-first' || scene === 'projects-empty' ? null
+  const activeProjectId = scene === 'home-new' || scene === 'home-board' || scene === 'home-first' || scene === 'home-real' || scene === 'projects-empty' ? null
     : scene === 'projects-tiles' ? 'pa'
       : scene === 'projects-many' ? 'm0'
         : 'p1';
@@ -518,7 +545,8 @@ export function placeFor(scene: PageScene): Partial<IdxState> {
     paletteOpen: scene === 'search' || scene === 'palette',
     paletteScope: 'all',
     sidebarOpen: true,
-    ...(scene === 'home-new' || scene === 'home-board' || scene === 'home-first' ? { homeIn: null, activeSessionByProject: {} } : {}),
+    ...(scene === 'home-new' || scene === 'home-board' || scene === 'home-first' || scene === 'home-real' ? { homeIn: null, activeSessionByProject: {} } : {}),
+    ...(scene === 'home-real' ? { draft: { model: 'claude-opus', mode: 'bypass' as const, profileId: 'personal' } } : {}),
     ...(scene === 'draft-project' ? { activeSessionByProject: { p1: null } } : {}),
   };
 }

@@ -38,7 +38,8 @@ export function RecentChats({ bare = false, columns = false, heading = true }: {
           return (
             <li key={x.id}>
               <Row variant="list" size="md" title={title} leading={<MessageSquare aria-hidden />}
-                meta={<span className="flex items-center gap-2 text-subtle-foreground"><span className="max-w-48 truncate">{place}</span><span aria-hidden>·</span><span>{age}</span></span>}
+                // ticket 1259 round 2: project and age sit in two fixed columns, so they line up row to row; the title gives way first.
+                meta={<span className="flex items-center gap-3 text-subtle-foreground"><span data-recent-place className="w-36 truncate text-right">{place}</span><span data-recent-age className="w-8 text-right tabular-nums">{age}</span></span>}
                 onClick={() => { void actions.openChat(x.projectId, x.id); }}
                 controlProps={{ 'aria-label': PROJECTS_PAGE.recentOpen(title, place, age), 'data-recent-chat': x.id, className: 'min-h-9' }} />
             </li>

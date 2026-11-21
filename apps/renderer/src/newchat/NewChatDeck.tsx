@@ -5,10 +5,14 @@ import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { useActions, useIdx } from '../store/context';
 import { useNewChatText } from '../store/newChatText';
-import { homeTargetProject, isListedProject, projectLabel } from '../store/selectors';
+import { homeTargetProject, isListedProject, isSandbox, projectLabel } from '../store/selectors';
+
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { Button } from '../ui';
 import { HomeBoard } from './HomeBoard';
+
+/** A folder under another tool's `sandboxes` (or a `scratch`) folder is a throwaway, not a place to start in. */
+const SCRATCH = /\/(sandboxes|scratch)\//i;
 
 /**
  * ticket 1259 (round 2): what sits under the New chat box. Directly under it, one quiet line of task starters and the recent folders to start in;
@@ -33,7 +37,8 @@ function Starts() {
   const width = useReadingWidth();
   const target = useIdx((s) => homeTargetProject(s));
   const projects = useIdx((s) => s.projects);
-  const places = useMemo(() => Object.values(projects).filter((p) => isListedProject(p) && p.id !== target)
+  // Sandboxes and scratch folders (the app's own, or another tool's `sandboxes` folder) are not places a person picks to start in.
+  const places = useMemo(() => Object.values(projects).filter((p) => isListedProject(p) && !isSandbox(p) && !SCRATCH.test(p.path) && p.id !== target)
     .sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0)).slice(0, PROJECTS_PAGE.startInMax), [projects, target]);
   return (
     <div data-home-starts className={cn('mx-auto flex w-full flex-col gap-1 px-gutter pt-4', width)}>

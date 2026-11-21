@@ -29,6 +29,7 @@ export const BypassNotice: Story = scene('bypass');
 export const HomeNew: Story = scene('home-new');
 export const HomeBoard: Story = scene('home-board');
 export const HomeFirstRun: Story = scene('home-first');
+export const HomeRealShapes: Story = scene('home-real');
 export const DraftInProject: Story = scene('draft-project');
 export const Inbox: Story = scene('inbox');
 export const InboxMany: Story = scene('inbox-many');
