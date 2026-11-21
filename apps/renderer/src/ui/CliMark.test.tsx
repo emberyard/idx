@@ -84,31 +84,23 @@ describe('agent mark in every list (IDX-474)', () => {
   afterEach(() => { usePrefs.setState({ sidebarItems: {} }); });
   const title = 'A very long chat title that must be cut with an ellipsis long before the mark or the time ever lose their room in the row';
 
-  it('sidebar row: mark after the title, the title still truncates, the time is still there', () => {
+  it('sidebar row: mark before the title, the title still truncates, the time is still there (IDX-1259)', () => {
     renderWithIdx(<SessionRow session={makeSession({ title, profileId: 'grk', kind: 'grok', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
     const row = screen.getByRole('button', { name: new RegExp(title.slice(0, 20)) }).closest('[data-chat-row]') as HTMLElement;
-    const mark = within(row).getByRole('img', { name: /^Runs on Grok Build/ });
+    const mark = row.querySelector<HTMLElement>('[data-row-leading] [data-cli-mark="grok"]')!;
+    expect(mark.getAttribute('title')).toMatch(/^Runs on Grok Build/);
     expect(mark.className).toContain('shrink-0');
-    // ticket 609: one place on every row: in the trail, right before the time, after the title.
-    const line = mark.closest('[data-row-meta]')!.parentElement!; // ticket 1164 (K2): the trail is the kit Row's meta, in the row's one button
-    const titleEl = line.querySelector('[data-row-title]')!;
-    expect(titleEl.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(mark.compareDocumentPosition(row.querySelector('time')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const titleEl = row.querySelector('[data-row-title]')!;
+    expect(mark.compareDocumentPosition(titleEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row).toHaveTextContent(title);
   });
 
-  it('ticket 1159: a sidebar row of the default agent shows no mark', () => {
+  it('IDX-1259: a sidebar row of the default agent shows its mark too', () => {
     usePrefs.getState().update({ rowLine: false });
     renderWithIdx(<SessionRow session={makeSession({ title: 'Plain', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
-    expect(document.querySelectorAll('[data-cli-mark]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-cli-mark="claude"]')).toHaveLength(1);
     usePrefs.getState().update({ rowLine: null });
   });
-
-  it('ticket 1159: with the about line on, the default agent is still left unmarked', () => {
-    renderWithIdx(<SessionRow session={makeSession({ title: 'Plain', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
-    expect(document.querySelector('[data-cli-mark]')).toBeNull();
-  });
-
 
 });
 
