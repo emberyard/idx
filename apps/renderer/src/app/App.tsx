@@ -1,4 +1,5 @@
 import { HOST_WINDOW } from '#config';
+import { TrafficInset } from '../lib/useTrafficInset';
 import { VimSettingsLoad } from '../composer/vimSettings';
 import { UsageTimelineRecorder } from '../usage/UsageTimelineRecorder';
 import { AutoParkEngine } from '../sidebar/AutoParkEngine';
@@ -44,7 +45,7 @@ function HostDown({ detail, trying, onRetry }: { detail: string | null; trying: 
   return (
     <div data-testid="host-down" className="flex h-full min-h-0 flex-col bg-background">
       <div className="app-drag flex h-topbar shrink-0 items-center border-b border-border">
-        <div aria-hidden className="w-traffic-inset shrink-0" />
+        <TrafficInset />
       </div>
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-6 py-6">
         <EmptyState centered icon={PlugZap} title={HOST_WINDOW.title} description={HOST_WINDOW.what}

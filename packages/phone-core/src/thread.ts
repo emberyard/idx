@@ -161,6 +161,19 @@ export function friendlyRpc(raw: string): { text: string; detail: string } {
   return { text: hit?.text ?? C.copy.errorGeneric, detail: raw };
 }
 
+/**
+ * IDX-1113: what to tell the person. A known failure keeps its plain sentence. A refusal the Mac worded itself ("Change to Run without
+ * asking on the Mac", "This account is billed per token...") is shown as the Mac wrote it, so it is never replaced by "That did not work".
+ * Raw machine output (JSON, a stack, a very long line) still falls back to the generic sentence; the raw text stays behind Details.
+ */
+export function rpcReason(raw: string): { text: string; detail: string } {
+  const mapped = friendlyRpc(raw);
+  if (mapped.text !== C.copy.errorGeneric) return mapped;
+  const said = raw.trim();
+  const plain = said.length > 0 && said.length <= 220 && !/[\n{}[\]]/.test(said) && !/\bat\s+\S+:\d+/.test(said) && /[a-z]{3}/i.test(said);
+  return { text: plain ? said : mapped.text, detail: raw };
+}
+
 /** True when a failed send should wait for the Mac instead of being dropped. */
 export function isReachabilityError(raw: string): boolean {
   return friendlyRpc(raw).text === C.copy.macUnreachable;

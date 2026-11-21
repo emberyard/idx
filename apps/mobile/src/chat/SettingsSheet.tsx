@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { phoneShip, usageResetIn, usageResetLine, usageView } from '@idx/phone-core';
-import { AGENT_CHOICE_LABEL, bypassConfirmedFor, DANGER_DIALOGS, PERMISSION_MODES, PHONE_CHAT_V2, PHONE_REMOTE, permissionModeDescription, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, bypassConfirmedFor, DANGER_DIALOGS, PERMISSION_MODES, PHONE_CHAT_V2, PHONE_REMOTE, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { useApp } from '../store';
 import { usePr } from '../ship';
 import { Button, Chevron, Grouped, Meter, MenuRow, Press, Row, Section, T, TextButton, type MenuItem } from '../kit';
-import { MEDIUM, SPACE, TYPE, useTheme } from '../theme';
+import { HIT, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
 import { Sheet } from './Sheet';
+import { BrandMark, isBrandIcon } from '../BrandMark';
+import { modeChoices } from './modes';
 import { prLine } from './ShipCard';
 
 const C = PHONE_CHAT_V2.copy;
@@ -45,6 +47,8 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
   const account = useMemo(() => usageView(usage).find((a) => a.provider === session?.kind), [usage, session?.kind]);
   const ship = pr ? phoneShip(pr, checks) : null;
   const modelText = modelName ?? session?.model ?? C.modelUnknown;
+  // Not memoised: the Mac's rule for Run without asking is read every time the list is drawn.
+  const choices = modeChoices(session?.kind, safety.bypassHeld);
   const choose = (mode: PermissionModeId) => {
     if (mode === 'bypass' && session && !bypassConfirmedFor(safety, session.projectId)) { setConfirming(true); return; }
     onMode(mode, false);
@@ -83,10 +87,11 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
           </Grouped>
         </Picker>
       ) : page === 'mode' ? (
-        <Picker footer={error} note={current === 'bypass' ? permissionModeDescription('bypass', 'claude', safety.bypassHeld) : C.bypassNote}>
+        <Picker footer={error} note={C.bypassNote}>
           <Grouped testID="sheet-mode">
-            {PERMISSION_MODES.filter((m) => (PHONE_REMOTE.modes as readonly string[]).includes(m.id)).map((m, i) => {
-              const item: MenuItem = { id: m.id, title: m.label, selected: m.id === current, onPress: () => choose(m.id), testID: `mode-${m.id}` };
+            {choices.map((m, i) => {
+              // The desktop's words for the mode and its meaning for THIS agent; a mode that cannot be picked is dimmed and says why in place of the meaning.
+              const item: MenuItem = { id: m.id, title: m.label, detail: m.reason ?? m.description, selected: m.id === current, disabled: !m.available && m.id !== current, onPress: () => choose(m.id), testID: `mode-${m.id}` };
               return <MenuRow key={m.id} item={item} first={i === 0} onPick={() => item.onPress()} />;
             })}
           </Grouped>
@@ -94,14 +99,21 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
       ) : (
         <View style={st.root}>
           <Section grouped first title={C.agentRow}>
-            <Row first variant="setting" testID="sheet-agent" title={agent ?? C.modelUnknown} kind={session?.kind} detail={account?.label} detailLines={1} />
+            <Row first variant="setting" testID="sheet-agent">
+              {/* The agent's real mark beside its name, on one left edge with the rows below (the Row's own mark column left a gap here). */}
+              <View style={st.agentLine}>
+                {session?.kind && isBrandIcon(session.kind) ? <BrandMark id={session.kind} size={20} mono={c['foreground-strong']} /> : null}
+                <T style={[TYPE.rowTitle, st.agentName, { color: c['foreground-strong'] }]} numberOfLines={1}>{agent ?? C.modelUnknown}</T>
+              </View>
+              {account?.label ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={1}>{account.label}</T> : null}
+            </Row>
           </Section>
           <Section grouped>
             <Row first variant="nav" testID="sheet-model" onPress={() => setPage('model')} accessory={<Value text={modelText} />}>
-              <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]}>{C.model}</T>
+              <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{C.model}</T>
             </Row>
             <Row variant="nav" testID="sheet-mode" onPress={() => setPage('mode')} accessory={<Value text={modes?.label ?? current} />}>
-              <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]}>{C.modeHeading}</T>
+              <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{C.modeHeading}</T>
             </Row>
           </Section>
           {account && account.windows.length > 0 ? (
@@ -125,13 +137,13 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
             <Section grouped>
               {changes ? (
                 <Row first variant="nav" testID="sheet-changes" onPress={() => { close(); changes.onPress(); }} accessory={<Value text={changes.text} />}>
-                  <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]}>{C.changesRow}</T>
+                  <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{C.changesRow}</T>
                 </Row>
               ) : null}
               {ship ? (
                 <Row first={!changes} variant="nav" testID="sheet-pr" disabled={!ship.url} onPress={() => { if (ship.url) void Linking.openURL(ship.url); }} accessory={<Value text={prLine(ship)} />}
                   accessibilityLabel={`${C.pullRequestRow}: #${ship.number}: ${ship.hover}`}>
-                  <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]}>{C.pullRequestRow}</T>
+                  <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{C.pullRequestRow}</T>
                 </Row>
               ) : null}
             </Section>
@@ -166,11 +178,12 @@ function Picker({ children, note, footer }: { children: ReactNode; note?: string
 }
 
 const st = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.sm, marginHorizontal: -SPACE.sm },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.sm, minHeight: HIT },
   title: { flex: 1, textAlign: 'center' },
-  side: { width: SPACE.xxl + SPACE.xl, justifyContent: 'center' },
+  // IDX-1113: the sides grow to their content (a long word or large text), never a fixed width that cut "Done" and the back chevron at the sheet's edges.
+  side: { minWidth: HIT + SPACE.md, flexShrink: 0, justifyContent: 'center' },
   sideEnd: { alignItems: 'flex-end' },
-  back: { width: SPACE.xxl + SPACE.md, height: SPACE.xxl + SPACE.md, justifyContent: 'center' },
+  back: { width: HIT, height: HIT, justifyContent: 'center', alignItems: 'flex-start' },
   gap: { gap: SPACE.md },
   buttons: { flexDirection: 'row', gap: SPACE.md },
   flex: { flex: 1 },
@@ -181,4 +194,6 @@ const st = StyleSheet.create({
   valueText: { flexShrink: 1 },
   modeLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   limit: { flexDirection: 'row', alignItems: 'center' },
+  agentLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  agentName: { flexShrink: 1 },
 });

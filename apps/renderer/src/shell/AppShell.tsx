@@ -13,7 +13,6 @@ import { useFlipOnChange } from '../lib/flip';
 import { cn } from '../lib/cn';
 import { writeBootLayout } from './BootSkeleton';
 import { SidebarBand } from './TopBar';
-import { StatusStrip } from './StatusStrip';
 import { SidebarRail } from '../sidebar/SidebarRail';
 import { useReadingFrame } from '../lib/readingFrame';
 import { clamp, DEFAULT_SIZES, paneAreaBounds, panePlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor } from './layout';
@@ -136,8 +135,6 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
             <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{main}</main>
             {asideFullHeight ? null : aside}
           </div>
-          {/* what waits, what runs and every account's limits, one thin line at the foot of the main area. */}
-          <StatusStrip />
         </div>
         {detailsOn ? details : null}
         {/* ticket 1247 r2: a docked panel runs the full window height beside the column, so its header sits on the chat header's line. */}

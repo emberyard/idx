@@ -9,7 +9,7 @@ import { TABS_SIZES, TABS_VARIANTS } from './Tabs';
 
 export { T, Chevron, Icon, type IconName } from './base';
 export { SF_SYMBOL } from './symbols';
-export { ContextMenu, MenuRow, MenuSheet, type MenuItem } from './ContextMenu';
+export { ContextMenu, MenuArea, MenuRow, MenuSheet, type MenuItem } from './ContextMenu';
 export { MenuButton, menuActions, runChoice, type MenuChoice, type MenuGroup } from './MenuButton';
 export { SHEET_FORM } from './Sheet';
 export { Button, IconButton, StopButton, buttonColors, type ButtonVariant, type ButtonSize } from './Button';

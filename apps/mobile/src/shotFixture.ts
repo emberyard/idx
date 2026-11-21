@@ -10,4 +10,4 @@ export const useShotSheet = create<{ sheet: { open: 'medium' | 'serious'; hold?:
 export const useShotFocus = create<{ focus: boolean }>(() => ({ focus: false }));
 
 /** Pictures only: the chat opens with its model and mode sheet up (the menu sheet picture). */
-export const useShotMenu = create<{ modeSheet: boolean }>(() => ({ modeSheet: false }));
+export const useShotMenu = create<{ modeSheet: boolean; page: 'root' | 'model' | 'mode' | null; newPicker: 'project' | 'agent' | 'model' | 'mode' | null }>(() => ({ modeSheet: false, page: null, newPicker: null }));

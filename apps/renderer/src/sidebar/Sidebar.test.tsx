@@ -1,9 +1,10 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { appIdentity, CHAT_LIST, devBadgeLabel } from '#config';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
-import { makeAttention, makeProject, makeSession } from '../test/fixtures';
+import { makeAttention, makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { useAccountMeta } from '../accounts/meta';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_NAV } from '../store/nav';
 import { Sidebar } from './Sidebar';
@@ -256,5 +257,31 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
     expect(footer).toHaveClass('h-11');
     expect([...footer.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'))).toEqual(['settings-button', 'activity-button']);
     expect(document.querySelector('[data-testid="attention-bell"]')).toBeNull();
+  });
+});
+
+describe('IDX-1259: no status strip; the usage icon carries the limit warning', () => {
+  afterEach(() => useAccountMeta.setState({ usage: {} as never }));
+  const profiles = [makeProfile({ id: 'a', label: 'Claude', provider: 'claude', kind: 'claude-subscription' })];
+  const use = (pct: number) => ({ a: { accountId: 'a', current: 'seven_day', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: pct, resetsAt: Date.now() + 3_600_000 }] } }) as never;
+  it('renders no status strip, and no build label in the footer', () => {
+    useAccountMeta.setState({ usage: use(95) });
+    renderWithIdx(<Sidebar />, { state: { ...base, profiles, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
+    expect(screen.queryByTestId('status-strip')).toBeNull();
+    expect(screen.queryByText(/All quiet|need you ·/)).toBeNull();
+    expect(screen.getByTestId('sidebar-footer')).not.toHaveTextContent(/Nightly/);
+  });
+  it('the usage icon has a dot under 30% left, and its tooltip names the lowest account', async () => {
+    useAccountMeta.setState({ usage: use(80) });
+    const { user } = renderWithIdx(<Sidebar />, { state: { ...base, profiles, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
+    const button = screen.getByTestId('activity-button');
+    expect(button.querySelector('[data-limit-dot]')).not.toBeNull();
+    await user.hover(button);
+    expect(await screen.findByText('Claude · 20% left')).toBeInTheDocument();
+  });
+  it('no dot at 30% left or more', () => {
+    useAccountMeta.setState({ usage: use(70) });
+    renderWithIdx(<Sidebar />, { state: { ...base, profiles, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
+    expect(screen.getByTestId('activity-button').querySelector('[data-limit-dot]')).toBeNull();
   });
 });

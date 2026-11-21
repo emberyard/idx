@@ -1,5 +1,9 @@
-import { execFileSync } from 'node:child_process';
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
+
+// This package has no Node typings (React Native types only): the one Node call is typed by hand.
+declare const __dirname: string;
+const { execFileSync } = jest.requireActual('node:child_process') as { execFileSync: (cmd: string, args: string[], opts: { cwd: string; env: Record<string, string | undefined>; encoding: 'utf8'; timeout: number }) => string };
+jest.setTimeout(120_000);
 
 /**
  * IDX-1113: Apple refuses a TestFlight upload (error 90683) when the generated Info.plist lacks a purpose string for a
@@ -27,4 +31,4 @@ describe('iOS purpose strings in the resolved Expo config', () => {
       for (const k of KEYS) expect(typeof plist[k] === 'string' && (plist[k] as string).length > 10).toBe(true);
     });
   }
-}, 120_000);
+});

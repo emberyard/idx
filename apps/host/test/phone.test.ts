@@ -569,6 +569,19 @@ describe('phone gateway end to end', () => {
     expect((await http(port, 'GET', '/', { cookie })).status).toBe(401);
   });
 
+  it('IDX-1113: a phone starts a chat with no project (session.quickStart), then sends the first message', async () => {
+    const port = await enable();
+    const cookie = await pair(port);
+    const c = createRpcClient(phone(port, cookie));
+    await c.ready;
+    const q = await c.call('session.quickStart', { kind: 'claude', permissionMode: 'ask', firstPrompt: 'hello from the phone' });
+    expect(q.project.quick).toBe(true);
+    expect(q.session.permissionMode).toBe('ask');
+    await c.call('session.send', { id: q.session.id, input: { text: 'hello from the phone' } });
+    const { messages } = await c.call('session.messages', { id: q.session.id });
+    expect(messages.some((m) => m.role === 'user')).toBe(true);
+  });
+
   it('slows down a phone that floods the host', async () => {
     const port = await enable();
     const cookie = await pair(port);
