@@ -49,6 +49,19 @@ describe('IDX-460 A3 fork pack', () => {
     expect(pack.text.endsWith(CHAT_FORK.copy.pack.next)).toBe(true);
   });
 
+  it('IDX-1269: from an earlier message, only the turns before it are carried (and no record lines); an unknown message refuses', async () => {
+    const { e, ledger } = setup();
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'gemini' });
+    await e.sessions.send(s.id, { text: 'first ask alpha' });
+    await e.sessions.send(s.id, { text: 'second ask beta' });
+    const second = e.sessions.messages(s.id, { limit: 50 }).messages.find((x) => x.role === 'user' && x.parts.some((pt) => pt.type === 'text' && pt.text === 'second ask beta'))!;
+    const pack = ledger.pack(s.id, null, second.id);
+    expect(pack.text).toContain('first ask alpha');
+    expect(pack.text).not.toContain('second ask beta');
+    expect(pack.text).not.toContain(`## ${CHAT_FORK.copy.pack.recorded}`);
+    expect(() => ledger.pack(s.id, null, 'nope')).toThrow(/not in this chat/);
+  });
+
   it('respects the budget: older turns are left out and said so; a long turn is cut, never the heading', () => {
     const msgs: Message[] = [];
     for (let i = 0; i < 10; i++) { msgs.push(m('user', `ask ${i} ${'x'.repeat(300)}`)); msgs.push(m('assistant', `reply ${i}`)); }

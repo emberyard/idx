@@ -13,7 +13,8 @@ import { useObserverMarks } from '../store/useObserverMarks';
 import { parkWithUndo, unparkChats } from '../sidebar/park';
 import { useSnoozeOps } from '../store/useSnooze';
 import { usePutAwayOps } from '../store/putAway';
-import { useForkTo } from './ForkToCli';
+import { startFork, useForkTo } from './ForkToCli';
+import { errorMessage } from '../lib/useAsync';
 import { SMART_TITLES } from '@idx/protocol/config';
 import { toast } from '../ui';
 
@@ -38,6 +39,12 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
     return {
       pin: (pinned) => void sa.pinSession(sessionId, pinned),
       fork: () => void sa.forkSession(sessionId),
+      // IDX-1269: the app's fork for an agent with none: a new chat on the same account and model, the hand-off summary in its box.
+      forkSummary: () => {
+        const s = session();
+        if (!s) return;
+        void startFork(client, actions, store, sessionId, s.profileId, s.model ?? null).catch((e: unknown) => toast({ title: errorMessage(e), tone: 'error' }));
+      },
       // ticket 460 A3: Fork to another CLI opens its dialog (one per window).
       forkTo: () => useForkTo.getState().open(sessionId),
       retry: (promptId) => void sa.retryPrompt(sessionId, promptId),

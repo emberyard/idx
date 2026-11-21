@@ -2476,6 +2476,8 @@ export const CHAT_ACTIONS = {
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
     nothingToFork: 'Nothing to fork yet',
+    /** IDX-1269: the Fork row of an agent that cannot copy a chat itself: the app opens a new chat on the same agent with a summary of this one. */
+    forkBySummary: (cli: string): string => `New ${cli} chat from a summary of this one`,
     forkToCliOnly: 'Nothing to hand off yet',
     nothingToRetry: 'Nothing to retry yet',
     nothingToRewind: 'Nothing to rewind yet',
@@ -9898,6 +9900,9 @@ export const REWIND = {
     geminiUnavailable: 'Gemini checkpoints are not available in chat view; open in terminal and use /restore.',
     grokUnavailable: 'Grok keeps no checkpoints IDX can rewind to yet.',
     continueInTerminal: 'Continue in terminal',
+    /** IDX-1269: the app's way back for an agent that cannot rewind a conversation: a new chat on the same agent from before this message. */
+    restartHere: 'Start a new chat from here',
+    restartHereHelp: (cli: string): string => `${cli} cannot go back in a conversation. This opens a new ${cli} chat with a summary of everything before this message and the message itself in the box; this chat is kept. To put files back too, restore them below first.`,
     notice: (prompt: string) => `Rewound to “${prompt}”`,
     noticeDetail: (time: string, files: number | null) => (files === null ? time : `${time} · ${files === 1 ? '1 file' : `${files} files`} restored`),
     noticeCodeOnly: (prompt: string) => `Restored files to before “${prompt}”`,
