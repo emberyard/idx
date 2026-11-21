@@ -216,7 +216,7 @@ function NeedsCard({ r, p, online, commandLines, onAllow, onDeny, onSwipeDeny, o
         {command && !error ? <T style={[TYPE.code, st.measure]} onTextLayout={(e) => setNeeded(e.nativeEvent.lines.length)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" testID={`needs-measure-${id}`}>{command}</T> : null}
         <Press label={label} state={{ expanded: open }} onPress={toggle} onLongPress={() => { denyHaptic(); setMenu(true); }} testID={`needs-open-${id}`} hitSlop={0} style={st.cardTop}>
           {kind && !error ? <RiskLabel kind={kind} facts={`${project}  ·  ${ago(r.item.since)}`} testID={`risk-${id}`} /> : <T style={[TYPE.metaStrong, { color: error ? c['danger-text'] : c['ink-2'] }]} numberOfLines={1} testID={`risk-${id}`}>{word}<T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{`  ·  ${project}  ·  ${ago(r.item.since)}`}</T></T>}
-          <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} numberOfLines={open ? undefined : 1} cutOk>{title}</T>
+          <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} numberOfLines={open ? undefined : big ? 2 : 1} cutOk>{title}</T>
         </Press>
         {open ? (
           <View style={st.cardOpen}>
