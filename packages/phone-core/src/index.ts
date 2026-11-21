@@ -22,3 +22,4 @@ export * from './approval-rules.ts';
 export * from './approval-test-ids.ts';
 export * from './outbox.ts';
 export * from './voice.ts';
+export * from './attachments.ts';

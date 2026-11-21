@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { memo } from 'react';
 import { PERF_ON, perfCount } from '../perfCount';
 import { Animated, FlatList, KeyboardAvoidingView, Platform, RefreshControl, Share, StyleSheet, View } from 'react-native';
@@ -26,7 +26,8 @@ import { sendHaptic } from '../haptic';
 import { back, go, upsertSession, useApp } from '../store';
 import { HIT, MOTION, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { ConnectionLine, Screen, s, statusWord, useKeyboardUp } from '../ui';
-import { BarIcon, Bubble, Button, ContextMenu, JumpButton, NavBar, Press, StepRow, T, TextButton, WorkLine, EnterFade } from '../kit';
+import { BrandMark, isBrandIcon } from '../BrandMark';
+import { BarIcon, Bubble, Icon, Button, ContextMenu, JumpButton, NavBar, Press, StepRow, T, TextButton, WorkLine, EnterFade } from '../kit';
 import { Prose, copyText } from './ChatParts';
 import { phoneOutbox } from '../outbox';
 
@@ -283,11 +284,15 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <View>
-        <NavBar title={session?.title || GLOSSARY.newChat} subtitle={working ? liveSub : [project?.name, session?.model ? label.full : who, session ? statusWord(session.status) : null].filter(Boolean).join(' \u00b7 ') || undefined}
-          {...(session?.kind ? { subtitleMark: session.kind } : {})} onBack={back} backLabel={A.back} scrolled={scrolled}
-          right={<BarIcon name="info" label={C.detailsOpen} onPress={() => setSettings('root')} testID="chat-details" />} />
+        {/* IDX-1113 look pass: back at the left, the title with the project under it, and at the right one glass capsule: the agent's mark and the ⋯ that opens "This chat". */}
+        <NavBar title={session?.title || GLOSSARY.newChat} subtitle={working ? liveSub : project?.name || undefined} onBack={back} backLabel={A.back} scrolled={scrolled}
+          right={<Press onPress={() => setSettings('root')} testID="chat-details" label={C.detailsOpen} hitSlop={0} style={[st.capsule, { backgroundColor: c.fill }]}>
+            {session?.kind && isBrandIcon(session.kind) ? <BrandMark id={session.kind} size={16} /> : null}
+            <Icon name="more" color={c['foreground-strong']} size={SPACE.lg + SPACE.xs} />
+          </Press>} />
         <ConnectionLine />
       </View>
+      <AgentWho.Provider value={{ kind: session?.kind, who, model: session?.model ? label.full : undefined }}>
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
         <View style={[s.fill, { overflow: 'hidden' }]}>
@@ -318,7 +323,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           <JumpButton visible={showJump} label={C.jumpLatest} bottom={SPACE.md} onPress={() => { stick.current = true; setShowJump(false); list.current?.scrollToEnd({ animated: true }); }} />
         </View>
         <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
-          <Composer autoFocus={shotFocus} value={text} onChangeText={setText} placeholder={A.messagePlaceholder}
+          <Composer compact autoFocus={shotFocus} value={text} onChangeText={setText} placeholder={A.messagePlaceholder}
             onSend={() => void send()} sendEnabled={sendEnabled} sendLabel={offline ? CN.offline : A.send}
             working={!!working} onStop={stop} optionsLabel={CN.options} onOptions={() => setSettings('root')}
             chips={[
@@ -332,6 +337,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         </View>
         </View>
       </KeyboardAvoidingView>
+      </AgentWho.Provider>
       <SettingsSheet visible={settings !== null} page={settings ?? 'root'} onClose={() => { setSettings(null); setSheetError(null); }} session={session} safety={safety} changes={changesLine}
         modelName={label.full} models={Object.entries(names).map(([modelId, modelLabelText]) => ({ id: modelId, label: modelLabelText }))}
         onModel={(model) => { void conn.call('session.setModel', { id, model }).then((next) => upsertSession(next)).catch(() => setSheetError(C.settingsFailed)); }}
@@ -355,6 +361,21 @@ const ThreadRow = memo(function ThreadRow({ item, fresh = false }: { item: Threa
   return fresh ? <EnterFade animate><ThreadRowBody item={item} /></EnterFade> : <ThreadRowBody item={item} />;
 }, sameRow);
 
+/** Who is answering in this chat: the agent's mark, its name and the model, drawn as the small label line above an answer. */
+const AgentWho = createContext<{ kind?: string | undefined; who?: string | undefined; model?: string | undefined }>({});
+
+function AnswerLabel() {
+  const { c } = useTheme();
+  const { kind, who, model } = useContext(AgentWho);
+  if (!who) return null;
+  return (
+    <View style={st.who} testID="answer-label">
+      {kind && isBrandIcon(kind) ? <BrandMark id={kind} size={16} /> : null}
+      <T style={[TYPE.metaStrong, { color: c['ink-2'] }]} numberOfLines={1}>{who}{model ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{`  ${model}`}</T> : null}</T>
+    </View>
+  );
+}
+
 function ThreadRowBody({ item }: { item: ThreadItem }) {
   const { c } = useTheme();
   if (item.kind === 'user') {
@@ -370,7 +391,7 @@ function ThreadRowBody({ item }: { item: ThreadItem }) {
       </View>
     );
   }
-  if (item.kind === 'stream') return <FadeIn style={st.agent}><Prose text={item.text} /></FadeIn>;
+  if (item.kind === 'stream') return <FadeIn style={st.agent}><AnswerLabel /><Prose text={item.text} /></FadeIn>;
   if (item.kind === 'working') return null;
   const answer = item.pieces.flatMap((p) => (p.kind === 'prose' ? [p.text] : [])).join('\n').trim();
   return (
@@ -378,7 +399,7 @@ function ThreadRowBody({ item }: { item: ThreadItem }) {
       { id: 'copy', title: C.copyAnswer, onPress: () => void copyText(answer) },
       { id: 'share', title: C.share, onPress: () => void Share.share({ message: answer }) },
     ] : []}>
-      {(open) => <TurnBody pieces={item.pieces} {...(answer ? { onMenu: open } : {})} />}
+      {(open) => <><AnswerLabel /><TurnBody pieces={item.pieces} {...(answer ? { onMenu: open } : {})} /></>}
     </ContextMenu>
   );
 }
@@ -507,6 +528,8 @@ function ReviewBubble({ comments, text }: { comments: { label: string; items: re
 }
 
 const st = StyleSheet.create({
+  who: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, marginBottom: SPACE.xs },
+  capsule: { height: HIT, borderRadius: HIT / 2, flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingHorizontal: SPACE.md + SPACE.xs / 2 },
   /** 24 pt between turns, 16 pt side margins. */
   thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.xl },
   footer: { gap: SPACE.md },

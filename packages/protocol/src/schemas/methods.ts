@@ -14,6 +14,7 @@ import {
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { voiceMethods } from './voice.js';
+import { phoneAttachMethods } from './phone-attach.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
@@ -1206,6 +1207,8 @@ export const methods = {
   ...trustMethods,
   /** IDX-1247: voice notes from the phone (`voice.status` and `voice.transcribe` are phone methods; config is Mac only). */
   ...voiceMethods,
+  /** IDX-1113: pictures from a phone (`phone.attachment.put`, `session.image`). */
+  ...phoneAttachMethods,
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

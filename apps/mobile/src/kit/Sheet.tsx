@@ -102,7 +102,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
           onAccessibilityEscape={onClose}
           {...(label ? { accessibilityLabel: label } : {})}
         >
-          <TopLight radius={RADIUS.bubble} />
+          <TopLight radius={RADIUS.sheet} />
           <View style={st.grabHit} testID={`${testID}-grab`} {...pan.panHandlers}
             accessible accessibilityRole="adjustable" accessibilityLabel={PHONE_CHAT_V2.copy.close}
             accessibilityValue={{ text: size }}
@@ -128,7 +128,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
 const st = StyleSheet.create({
   fill: { flex: 1, justifyContent: 'flex-end' },
   scrim: { ...StyleSheet.absoluteFill },
-  sheet: { borderTopLeftRadius: RADIUS.bubble, borderTopRightRadius: RADIUS.bubble, borderWidth: HAIRLINE, paddingHorizontal: SPACE.lg },
+  sheet: { borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, borderWidth: HAIRLINE, paddingHorizontal: SPACE.lg },
   grabHit: { alignItems: 'center', paddingVertical: SPACE.md },
   grab: { width: SPACE.xl + SPACE.md, height: SPACE.xs + HAIRLINE, borderRadius: SPACE.xs / 2, opacity: 0.5 },
 });

@@ -9,7 +9,7 @@ import { TopLight } from './Surfaces';
  * Phone v2 chat parts (spec MOBILE-V2-SPEC 3.2 and 3.3): the 32 pt round control of the message box and the jump-to-latest button.
  * Both draw small and take a 44 pt target.
  */
-export const ROUND_PT = SPACE.xl + SPACE.sm;
+export const ROUND_PT = HIT;
 const SLOP = (HIT - ROUND_PT) / 2;
 
 export type RoundTone = 'quiet' | 'accent' | 'hot';
@@ -19,7 +19,8 @@ export function RoundButton({ icon, label, onPress, testID, tone = 'quiet', disa
   icon: IconName; label: string; onPress: () => void; testID: string; tone?: RoundTone; disabled?: boolean; size?: number;
 } & Omit<ComponentProps<typeof Press>, 'children' | 'style' | 'testID' | 'onPress' | 'label' | 'disabled'>) {
   const { c } = useTheme();
-  const fill = tone === 'accent' ? c.accent : tone === 'hot' ? c['danger-surface'] : 'transparent';
+  // IDX-1113 look pass: round glass buttons (white 8%); Send is the ink one.
+  const fill = tone === 'accent' ? c.accent : tone === 'hot' ? c['danger-surface'] : c.fill;
   const ink = tone === 'accent' ? c['on-accent'] : tone === 'hot' ? c['danger-text'] : c['ink-2'];
   return (
     <Press {...rest} label={label} onPress={onPress} testID={testID} disabled={disabled} hitSlop={SLOP} style={[st.round, { backgroundColor: fill, opacity: disabled ? 0.38 : 1 }]}>

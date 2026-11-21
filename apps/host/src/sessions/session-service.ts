@@ -978,6 +978,13 @@ export class SessionService {
     return this.recapReader.suggest(p, { now: this.deps.now(), ftsReady: this.store.search.ready() });
   }
 
+  /** IDX-1113: one stored message of this chat (a phone's picture preview). Undefined when the chat or message is not there. */
+  messageOf(sessionId: string, messageId: string): Message | undefined {
+    this.get(sessionId);
+    const m = this.store.getMessage(messageId);
+    return m && m.sessionId === sessionId ? m : undefined;
+  }
+
   /** IDX-705 O4: chats that merged their own pull request. */
   mergedPrs(): MergedChat[] { return this.recapReader.mergedChats(); }
 

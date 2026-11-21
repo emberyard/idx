@@ -40,8 +40,12 @@ const allPhones = [
   { name: 'iPhone 17 Pro Max', short: 'Max', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max' },
   { name: 'iPhone SE', short: 'SE', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation' },
   { name: 'iPhone 17 Pro', short: 'Pro', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro' },
+  // 393 pt and 430 pt wide: the widths the phone drawing is checked at (on request: --phone P16, --phone Plus).
+  { name: 'iPhone 16', short: 'P16', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-16' },
+  { name: 'iPhone 16 Plus', short: 'Plus', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Plus' },
 ];
-const phones = allPhones.filter((p) => (flag('phone') ? p.short === flag('phone') : p.short !== 'Pro'));
+const ON_REQUEST = new Set(['Pro', 'P16', 'Plus']);
+const phones = allPhones.filter((p) => (flag('phone') ? p.short === flag('phone') : !ON_REQUEST.has(p.short)));
 const themes = ['dark', 'light'].filter((t) => !flag('theme') || t === flag('theme'));
 // --content-size accessibility-extra-extra-large (and the other iOS sizes): the picture of large Dynamic Type; the file name says the size.
 const contentSize = flag('content-size');

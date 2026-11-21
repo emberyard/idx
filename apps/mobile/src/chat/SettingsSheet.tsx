@@ -6,11 +6,11 @@ import type { Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { useApp } from '../store';
 import { usePr } from '../ship';
-import { Button, Chevron, Grouped, Meter, MenuRow, Press, Row, Section, T, TextButton, type MenuItem } from '../kit';
-import { HIT, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
+import { Button, Chevron, GlassButton, Grouped, Icon, MenuRow, Press, Row, Section, T, type IconName, type MenuItem } from '../kit';
+import { HAIRLINE, HIT, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
 import { Sheet } from './Sheet';
 import { BrandMark, isBrandIcon } from '../BrandMark';
-import { modeChoices } from './modes';
+import { modeChoices, type ModeChoice } from './modes';
 import { prLine } from './ShipCard';
 
 const C = PHONE_CHAT_V2.copy;
@@ -56,18 +56,16 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
   const close = () => { setConfirming(false); onClose(); };
   const title = confirming ? DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject) : page === 'model' ? C.model : page === 'mode' ? C.modeHeading : C.chatDetails;
   return (
-    <Sheet visible={visible} onClose={close} detent="medium" label={C.chatDetails} testID="settings-sheet">
+    <Sheet visible={visible} onClose={close} detent="large" label={C.chatDetails} testID="settings-sheet">
       <View style={st.bar}>
-        {/* Equal sides keep the title centred; the way back is a chevron (named for VoiceOver) so no long word is cut at the edge. */}
+        {/* IDX-1113 look pass: a round glass ✕ (or the back chevron on a picker) at the left, the title centred; nothing at the right. */}
         <View style={st.side}>
           {page !== 'root' && !confirming ? (
-            <Press onPress={() => setPage('root')} testID="settings-back" label={C.chatDetails} hitSlop={0} style={st.back}>
-              <Chevron color={c.link} dir="left" size={SPACE.lg + SPACE.xs} />
-            </Press>
-          ) : null}
+            <GlassButton label={C.chatDetails} onPress={() => setPage('root')} testID="settings-back"><Chevron color={c['foreground-strong']} dir="left" size={SPACE.lg + SPACE.xs} /></GlassButton>
+          ) : <GlassButton name="close" label={C.close} onPress={close} testID="settings-done" />}
         </View>
         <T style={[TYPE.navTitle, st.title, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}>{title}</T>
-        <View style={[st.side, st.sideEnd]}><TextButton label={C.close} onPress={close} testID="settings-done" align="flex-end" /></View>
+        <View style={st.side} />
       </View>
       {confirming ? (
         <View style={st.gap} testID="bypass-confirm">
@@ -98,39 +96,28 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
         </Picker>
       ) : (
         <View style={st.root}>
-          <Section grouped first title={C.agentRow}>
+          <Section grouped first title={C.modeHeading} testID="sheet-mode">
+            {choices.map((m, i) => <ModeRow key={m.id} m={m} first={i === 0} selected={m.id === current} onPick={() => choose(m.id)} />)}
+          </Section>
+          <T style={[TYPE.meta, st.err, { color: c['ink-3'] }]}>{C.bypassNote}</T>
+          <Section grouped title={C.agentRow}>
             <Row first variant="setting" testID="sheet-agent">
-              {/* The agent's real mark beside its name, on one left edge with the rows below (the Row's own mark column left a gap here). */}
+              {/* The agent's real mark beside its name, on one left edge with the rows below. */}
               <View style={st.agentLine}>
-                {session?.kind && isBrandIcon(session.kind) ? <BrandMark id={session.kind} size={20} mono={c['foreground-strong']} /> : null}
+                {session?.kind && isBrandIcon(session.kind) ? <BrandMark id={session.kind} size={20} /> : null}
                 <T style={[TYPE.rowTitle, st.agentName, { color: c['foreground-strong'] }]} numberOfLines={1}>{agent ?? C.modelUnknown}</T>
               </View>
               {account?.label ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={1}>{account.label}</T> : null}
             </Row>
-          </Section>
-          <Section grouped>
-            <Row first variant="nav" testID="sheet-model" onPress={() => setPage('model')} accessory={<Value text={modelText} />}>
+            <Row variant="nav" testID="sheet-model" onPress={() => setPage('model')} accessory={<Value text={modelText} />}>
               <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{C.model}</T>
-            </Row>
-            <Row variant="nav" testID="sheet-mode" onPress={() => setPage('mode')} accessory={<Value text={modes?.label ?? current} />}>
-              <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{C.modeHeading}</T>
             </Row>
           </Section>
           {account && account.windows.length > 0 ? (
             <Section grouped title={C.limitsRow} testID="sheet-limits">
-              {account.windows.slice(0, 2).map((w, i) => {
-                const reset = usageResetIn(w.resetsAt) ?? usageResetLine(w.resetsAt);
-                return (
-                  <Row key={w.id} first={i === 0} variant="setting" testID={`sheet-limit-${w.id}`}>
-                    <View style={st.limit}>
-                      <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]}>{w.label}</T>
-                      <T style={[TYPE.secondary, TYPE.num, MEDIUM, { color: c['ink-2'] }]}>{w.percent === null ? '' : `${w.percent}%`}</T>
-                    </View>
-                    {w.percent !== null ? <Meter percent={w.percent} label={w.label} /> : null}
-                    {reset ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{reset}</T> : null}
-                  </Row>
-                );
-              })}
+              {account.windows.slice(0, 2).map((w, i) => (
+                <LimitRow key={w.id} id={w.id} label={w.label} used={w.percent} reset={usageResetIn(w.resetsAt) ?? usageResetLine(w.resetsAt)} kind={session?.kind} first={i === 0} />
+              ))}
             </Section>
           ) : null}
           {changes || ship ? (
@@ -152,6 +139,44 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
         </View>
       )}
     </Sheet>
+  );
+}
+
+const MODE_ICON: Readonly<Record<string, IconName>> = { ask: 'shield', 'accept-edits': 'copy', plan: 'plan', bypass: 'warn' };
+
+/** One mode: its symbol, the name (amber for Run without asking), one line of meaning (or why it is not available), a check on the chosen one. Hairlines only between rows. */
+function ModeRow({ m, first, selected, onPick }: { m: ModeChoice; first: boolean; selected: boolean; onPick: () => void }) {
+  const { c } = useTheme();
+  const warn = m.dangerous;
+  return (
+    <Press onPress={onPick} testID={`mode-${m.id}`} label={`${m.label}, ${m.reason ?? m.description}`} state={{ selected }} disabled={!m.available && !selected} hitSlop={0} style={st.mode}>
+      {!first ? <View style={[st.modeLine, { backgroundColor: c.hairline }]} /> : null}
+      <Icon name={MODE_ICON[m.id] ?? 'mode'} color={warn ? c['attn-text'] : c['ink-2']} size={SPACE.lg + SPACE.xs} />
+      <View style={st.grow}>
+        <T style={[TYPE.rowTitle, MEDIUM, { color: warn ? c['attn-text'] : c['foreground-strong'] }]} numberOfLines={1}>{m.label}</T>
+        <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={3}>{m.reason ?? m.description}</T>
+      </View>
+      {selected ? <Icon name="check" color={c['foreground-strong']} size={SPACE.lg} /> : <View style={st.checkSlot} />}
+    </Press>
+  );
+}
+
+/** A limit: the agent's mark and the window's name, "N% left" in mono, a 4 pt bar of what is left (amber under 30%) and when it resets. */
+function LimitRow({ id, label, used, reset, kind, first }: { id: string; label: string; used: number | null; reset: string | null | undefined; kind: string | undefined; first: boolean }) {
+  const { c } = useTheme();
+  const left = used === null ? null : Math.max(0, Math.min(100, 100 - used));
+  const low = left !== null && left < 30;
+  return (
+    <View style={st.limitRow} testID={`sheet-limit-${id}`}>
+      {!first ? <View style={[st.modeLine, { backgroundColor: c.hairline }]} /> : null}
+      <View style={st.limit}>
+        {kind && isBrandIcon(kind) ? <BrandMark id={kind} size={16} /> : null}
+        <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]} numberOfLines={1}>{label}</T>
+        {left !== null ? <T style={[TYPE.code, { color: low ? c['attn-text'] : c['ink-2'] }]}>{`${left}% left`}</T> : null}
+      </View>
+      {left !== null ? <View style={[st.track, { backgroundColor: c.fill }]} accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: left }}><View style={[st.trackFill, { width: `${left}%`, backgroundColor: low ? c.attn : c['ink-3'] }]} /></View> : null}
+      {reset ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{reset}</T> : null}
+    </View>
   );
 }
 
@@ -192,8 +217,13 @@ const st = StyleSheet.create({
   err: { marginHorizontal: SPACE.lg + SPACE.lg },
   value: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, maxWidth: '55%' },
   valueText: { flexShrink: 1 },
-  modeLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  limit: { flexDirection: 'row', alignItems: 'center' },
+  limit: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   agentLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   agentName: { flexShrink: 1 },
+  mode: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: 60, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg },
+  modeLine: { position: 'absolute', top: 0, left: SPACE.lg, right: SPACE.lg, height: HAIRLINE },
+  checkSlot: { width: SPACE.lg },
+  limitRow: { paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg, gap: SPACE.sm },
+  track: { height: SPACE.xs, borderRadius: SPACE.xs / 2, overflow: 'hidden' },
+  trackFill: { height: '100%' },
 });

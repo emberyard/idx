@@ -40,7 +40,8 @@ export const toRgbaString = (c: Rgba): string => {
 export const ACCENT: Readonly<Record<ThemeName, { fill: ColorRole; text: ColorRole; link: ColorRole }>> = {
   // IDX-1256 (after IDX-1259): the one accent is the steel blue, as on the Mac: Send, Allow, the selected item and focus. Nothing else.
   light: { fill: 'accent-solid', text: 'accent-on', link: 'focus-text' },
-  dark: { fill: 'accent-solid', text: 'accent-on', link: 'focus-text' },
+  // IDX-1113 look pass: in dark the main action is the warm ink pill with dark text (as in the phone drawing); blue is only the running spinner and links.
+  dark: { fill: 'primary', text: 'primary-foreground', link: 'focus-text' },
 };
 
 /**
@@ -60,7 +61,7 @@ const tokenL = (theme: ThemeName, role: ColorRole): number => srgbToOklch(resolv
  * 0.56; tertiary is lifted so ages and meta stay >= 4.5:1 on the raised surface too); light mirrors it.
  */
 /** Secondary one clear step under primary (desktop v4: .74 under .955); tertiary still >= 4.5:1 on the composer, the lightest surface it sits on. */
-export const INK_LEVEL: Readonly<Record<ThemeName, { ink2: number; ink3: number }>> = { dark: { ink2: tokenL('dark', 'muted-foreground'), ink3: 0.68 }, light: { ink2: 0.45, ink3: 0.52 } };
+export const INK_LEVEL: Readonly<Record<ThemeName, { ink2: number; ink3: number }>> = { dark: { ink2: tokenL('dark', 'muted-foreground'), ink3: 0.68 }, light: { ink2: 0.45, ink3: 0.48 } };
 /**
  * Layered surfaces (direction B, the values in the design notes; the shared tokens have not moved, so chroma stays 0 like the phone today).
  * The page is a darker desk; every lifted thing is a sheet one or two steps above it. Light is paper on a desk with raised pure white.
@@ -77,6 +78,16 @@ export const SURFACE_L: Readonly<Record<ThemeName, { desk: number; card: number;
 const EDGE = {
   dark: { rim: { r: 1, g: 1, b: 1, a: 0.035 }, highlight: { r: 1, g: 1, b: 1, a: 0.045 } },
   light: { rim: { r: 0, g: 0, b: 0, a: 0.07 }, highlight: { r: 1, g: 1, b: 1, a: 0.9 } },
+} as const;
+
+const hex = (h: string, a = 1): Rgba => ({ r: parseInt(h.slice(1, 3), 16) / BYTE, g: parseInt(h.slice(3, 5), 16) / BYTE, b: parseInt(h.slice(5, 7), 16) / BYTE, a });
+/**
+ * IDX-1113 look pass: the phone's dark palette from the owner-approved drawing (design-v5 MOCK-PHONE): a near-black warm page, warm cards, three
+ * ink strengths, glass at white 8%, hairlines at white 7%. The desktop's dark tokens are slightly lighter and neutral, so these are the phone's own values
+ * (contrast tested in test/contrast.test.ts). Tertiary ink is one step lighter than the drawing (#8a867f, not #7d7972) so it clears 4.5:1 on every surface.
+ */
+export const DARK_SPEC = {
+  page: '#0e0d0c', card: '#1a1918', lift: '#1c1b1a', sheet: '#151413', ink: '#eceae6', ink2: '#a9a59e', ink3: '#8a867f', onInk: '#141312', well: '#0b0a09',
 } as const;
 
 const build = (name: ThemeName): Palette => {
@@ -116,7 +127,19 @@ const build = (name: ThemeName): Palette => {
   // every screen that still names the old roles already draws the v2 hierarchy.
   // Layered: the page is the desk, a card is one step up, a menu one more, the code well is recessed with no outline (its border is clear).
   const layered = { background: toRgbaString(greyAt(L.desk)), card: derived.raised, popover: toRgbaString(greyAt(L.menu)), message: derived.bubble, well: toRgbaString(greyAt(L.well)), 'well-border': toRgbaString(greyAt(L.well, 0)) };
-  return { ...roles, ...layered, ...derived, 'muted-foreground': derived['ink-2'], 'subtle-foreground': derived['ink-3'], muted: derived.fill, separator: derived.hairline };
+  const out = { ...roles, ...layered, ...derived, 'muted-foreground': derived['ink-2'], 'subtle-foreground': derived['ink-3'], muted: derived.fill, separator: derived.hairline };
+  if (name !== 'dark') return out;
+  const D = DARK_SPEC;
+  const rgba = (h: string, a = 1) => toRgbaString(hex(h, a));
+  const white = (a: number) => toRgbaString({ r: 1, g: 1, b: 1, a });
+  return {
+    ...out,
+    background: rgba(D.page), card: rgba(D.card), raised: rgba(D.card), popover: rgba(D.lift), lift: rgba(D.lift), message: white(0.07), bubble: white(0.07),
+    well: rgba(D.well), 'well-border': rgba(D.well, 0), 'well-foreground': rgba(D.ink2), 'well-muted': rgba(D.ink3),
+    foreground: rgba(D.ink), 'foreground-strong': rgba(D.ink), 'ink-2': rgba(D.ink2), 'ink-3': rgba(D.ink3), 'muted-foreground': rgba(D.ink2), 'subtle-foreground': rgba(D.ink3),
+    fill: white(0.08), muted: white(0.08), pressed: white(0.1), hairline: white(0.07), separator: white(0.07), rim: white(0.07),
+    accent: rgba(D.ink), 'on-accent': rgba(D.onInk), primary: rgba(D.ink), 'primary-foreground': rgba(D.onInk),
+  };
 };
 export const PALETTES: Readonly<Record<ThemeName, Palette>> = { light: build('light'), dark: build('dark') };
 
@@ -172,8 +195,9 @@ export const BIG = pt(ios.button);
  * Phone v2 radii: buttons and controls 12, cards and grouped lists 14, the code well 8, the composer and the bubble 20 (16 + one step), pills round.
  */
 export const RADIUS = {
-  card: pt(radius.dialog), control: pt(radius.lg), button: pt(radius.lg), bubble: pt(radius.xl) + step, pill: 999, code: pt(radius.md), well: pt(radius.md),
-  composer: pt(radius.xl) + step,
+  card: pt(radius.dialog), control: pt(radius.lg), button: pt(radius.lg), bubble: 22, pill: 999, code: pt(radius.md), well: pt(radius.md),
+  /** IDX-1113 look pass (phone drawing): the floating composer pill 28, a sheet's top corners 30, a grouped card 20. */
+  composer: 28, sheet: 30, groupCard: 20,
 } as const;
 const BLACK = toRgbaString({ r: 0, g: 0, b: 0, a: 1 });
 /**

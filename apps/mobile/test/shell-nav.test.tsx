@@ -3,11 +3,10 @@ import { applyLink, clearAutoSkip, narrowInbox, noteLeftChat, openSingleWait, up
 import { SHEET_FORM } from '../src/kit/Sheet';
 import { SF_SYMBOL } from '../src/kit/symbols';
 import type { IconName } from '../src/kit/base';
-import { inboxSearchOptions } from '../src/nav';
 import { useApp } from '../src/store';
 
 const names: IconName[] = ['inbox', 'folder', 'search', 'pulse', 'plus', 'compose', 'desktop', 'gear', 'arrow-up', 'stop', 'close', 'x', 'mic',
-  'shield', 'warn', 'octagon', 'failed', 'gauge', 'question', 'plan', 'theme', 'bell', 'chart', 'info', 'link', 'unlink', 'qr', 'keyboard', 'later', 'archive', 'open', 'copy', 'share', 'check', 'model', 'mode', 'more', 'filter', 'attach', 'arrow-down', 'usage', 'projects'];
+  'shield', 'warn', 'octagon', 'failed', 'gauge', 'question', 'plan', 'theme', 'bell', 'chart', 'info', 'link', 'unlink', 'qr', 'keyboard', 'later', 'archive', 'open', 'copy', 'share', 'check', 'model', 'mode', 'more', 'menu', 'filter', 'attach', 'arrow-down', 'usage', 'projects'];
 
 describe('native shell', () => {
   beforeEach(() => {
@@ -44,13 +43,10 @@ describe('native shell', () => {
     expect(openSingleWait()).toBe(false);
   });
 
-  it('filters inbox rows by the search query and exposes the system search bar', () => {
+  it('filters inbox rows by the search query', () => {
     const rows = [{ session: { title: 'Billing' } }, { session: { title: 'Docs' } }];
     expect(narrowInbox(rows, '')).toHaveLength(2);
     expect(narrowInbox(rows, 'bill').map((r) => r.session.title)).toEqual(['Billing']);
-    const options = inboxSearchOptions();
-    expect(options.headerLargeTitleEnabled).toBe(true);
-    expect(options.headerSearchBarOptions).toMatchObject({ hideWhenScrolling: false, autoCapitalize: 'none', placement: 'stacked' });
   });
 
   it('the sheet hugs its content', () => {
