@@ -26,7 +26,7 @@ import { sendHaptic } from '../haptic';
 import { back, go, upsertSession, useApp } from '../store';
 import { HIT, MOTION, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { ConnectionLine, Screen, s, statusWord, useKeyboardUp } from '../ui';
-import { BarIcon, Bubble, Button, ContextMenu, JumpButton, NavBar, Press, StepRow, T, TextButton, WorkLine } from '../kit';
+import { BarIcon, Bubble, Button, ContextMenu, JumpButton, NavBar, Press, StepRow, T, TextButton, WorkLine, EnterFade } from '../kit';
 import { Prose, copyText } from './ChatParts';
 import { phoneOutbox } from '../outbox';
 
@@ -267,7 +267,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const lastAgentKey = useMemo(() => [...listItems].reverse().find((item) => item.kind === 'agent')?.key ?? null, [listItems]);
   // The files card under the thread opens with its own head row unless the newest answer already says what changed in its work line.
   const lastChanged = useMemo(() => { const last = listItems.find((item) => item.key === lastAgentKey); return last?.kind === 'agent' && last.pieces.some((p) => p.kind === 'note' && p.text.startsWith(CHANGED_WORD)); }, [listItems, lastAgentKey]);
-  const renderItem = useCallback(({ item }: { item: ThreadItem }) => <ThreadRow item={item} />, []);
+  // Rows already in the chat when it opens (and history loaded above them) mount at rest; only rows that arrive while it is open fade in.
+  const atOpen = useRef<Set<string> | null>(null);
+  if (atOpen.current === null && listItems.length > 0) atOpen.current = new Set(listItems.map((x) => x.key));
+  const renderItem = useCallback(({ item }: { item: ThreadItem }) => <ThreadRow item={item} fresh={atOpen.current !== null && !atOpen.current.has(item.key)} />, []);
   const summaryId = result?.summaryId && result.files.diff ? result.summaryId : null;
   const card = result ? phoneCard(result) : null;
   const changesLine = summaryId && card ? { text: `${card.head} \u00b7 +${card.add} \u2212${card.del}`, onPress: () => go({ name: 'changes', id, summaryId }) } : undefined;
@@ -318,7 +321,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             onSend={() => void send()} sendEnabled={sendEnabled} sendLabel={offline ? CN.offline : A.send}
             working={!!working} onStop={stop} optionsLabel={CN.options} onOptions={() => setSettings('root')}
             chips={[
-              { label: who ? `${who} \u00b7 ${label.chip}` : label.chip, a11y: `${C.model}: ${who ? `${who} \u00b7 ` : ''}${label.full}`, testID: 'chip-model', onPress: () => setSettings('model') },
+              // The agent is its mark (monochrome) and the model is the words, so the chip reads at a glance; VoiceOver hears both.
+              { label: label.chip, ...(session?.kind ? { mark: session.kind } : { label: who ? `${who} \u00b7 ${label.chip}` : label.chip }), a11y: `${C.model}: ${who ? `${who} \u00b7 ` : ''}${label.full}`, testID: 'chip-model', onPress: () => setSettings('model') },
               { label: modeLabel, a11y: `${C.modeHeading}: ${modeLabel}`, testID: 'chip-mode', onPress: () => setSettings('mode') },
             ]}
             micSlot={<VoiceMic v={voice} />}
@@ -336,7 +340,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
 }
 
 /** Same row, same look: React skips it unless the item itself changed. The item objects are cached by the thread builder, so identity is enough; a stream is compared by its text. */
-const sameRow = (a: { item: ThreadItem }, b: { item: ThreadItem }): boolean =>
+const sameRow = (a: { item: ThreadItem; fresh?: boolean }, b: { item: ThreadItem; fresh?: boolean }): boolean =>
   a.item === b.item || (a.item.kind === 'stream' && b.item.kind === 'stream' && a.item.key === b.item.key && a.item.text === b.item.text);
 
 /** Rows mounted per batch while scrolling, the gap between batches (ms), and the list window in screens. */
@@ -344,8 +348,13 @@ const LIST_BATCH = 3;
 const LIST_BATCH_MS = 32;
 const LIST_WINDOW = 11;
 
-const ThreadRow = memo(function ThreadRow({ item }: { item: ThreadItem }) {
+const ThreadRow = memo(function ThreadRow({ item, fresh = false }: { item: ThreadItem; fresh?: boolean }) {
   if (PERF_ON) perfCount.rows += 1;
+  // A row that arrives while the chat is open rises and fades in; rows that were there mount at rest (decided once, at mount).
+  return fresh ? <EnterFade animate><ThreadRowBody item={item} /></EnterFade> : <ThreadRowBody item={item} />;
+}, sameRow);
+
+function ThreadRowBody({ item }: { item: ThreadItem }) {
   const { c } = useTheme();
   if (item.kind === 'user') {
     // Line comments sent from the Mac are one "Review comments (n)" bubble; the note put in front of a message after a revert is a muted line.
@@ -371,7 +380,7 @@ const ThreadRow = memo(function ThreadRow({ item }: { item: ThreadItem }) {
       <TurnBody pieces={item.pieces} />
     </ContextMenu>
   );
-}, sameRow);
+}
 
 const WORKED_WORD = A.worked(0, 0).split(' ')[0]!;
 const CHANGED_WORD = A.changedFiles(0).split(' ')[0]!;
