@@ -1,4 +1,4 @@
-import { NEEDS_YOU, PROJECTS_PAGE } from '#config';
+import { APPROVALS, NEEDS_YOU, PROJECTS_PAGE } from '#config';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makePermission, makeProject, makeSession } from '../test/fixtures';
@@ -11,7 +11,7 @@ const projects = { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) };
 const chat = (id: string, title: string, agoMs: number, over: Record<string, unknown> = {}) => makeSession({ id, projectId: 'p1', title, titleSource: 'user', lastEventAt: now - agoMs, lastActivityAt: now - agoMs, ...over });
 const waiting = (id: string, level: 'safe' | 'caution' | 'serious') => ({
   sessions: { [id]: chat(id, `Push the branch ${level}`, 60_000, { status: 'needs_you' }) },
-  permissions: { [id]: [makePermission({ id: `p-${id}`, sessionId: id, tool: 'Bash', input: { command: 'git push' }, ts: now - 60_000, risk: { level, reason: 'Sends commits' } })] },
+  permissions: { [id]: [makePermission({ id: `p-${id}`, sessionId: id, tool: 'Bash', input: { command: level === 'safe' ? 'pnpm test' : 'git push' }, ts: now - 60_000, risk: { level, reason: 'Sends commits' } })] },
   attention: [{ sessionId: id, projectId: 'p1', kind: 'permission', since: now - 60_000 }] as never,
 });
 
@@ -35,8 +35,12 @@ describe('ticket 1259 round 2: the New chat page directs agents', () => {
     const { user, client: host } = renderWithIdx(<NewChatDeck />, { state: { projects, ...safe } });
     const row = document.querySelector('[data-home-need="s"]')!;
     expect(row.querySelector('[data-home-allow]')).not.toBeNull();
+    await new Promise((r) => setTimeout(r, APPROVALS.armMs + 50)); // the list just took its shape: the buttons rest for the arming window
     await user.click(within(row as HTMLElement).getByRole('button', { name: B.allow }));
-    expect(host.calls.some((c) => c.method === 'session.answerPermission' && (c.params as { decision: string }).decision === 'allow')).toBe(true);
+    // The same flow as the approval card: a safe Allow waits out its Undo window before it is sent, and Undo is right there.
+    expect(within(row as HTMLElement).getByRole('status')).toHaveTextContent(B.allowed);
+    expect(within(row as HTMLElement).getByRole('button', { name: B.undo })).toBeInTheDocument();
+    expect(host.calls.some((c) => c.method === 'session.answerPermission')).toBe(false);
   });
 
   it('a request that needs care has no Allow here: Review opens the chat', () => {
