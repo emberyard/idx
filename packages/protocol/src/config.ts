@@ -403,6 +403,67 @@ export function nightlyStatusLine(): string {
   return `Chats stay in ${nightly.dataDirName}. Not in ${stable.dataDirName} or ${dev.dataDirName}.`;
 }
 
+/**
+ * IDX-1113 (21 Nov): the Nightly channel on the owner's Mac. `scripts/nightly/update.mjs` builds from dev, keeps the previous
+ * build for one-step rollback and writes `manifest.json` in `dir` (under ~/Library/Caches). The app bakes `buildInfoFile`
+ * into its Resources, writes `activityFile` so the script never swaps it under a running chat, and on first start copies the
+ * stable app's projects, chats and settings into its own folder (one way: it reads the stable folder, never writes it).
+ */
+export const NIGHTLY_CHANNEL = {
+  /** Under the home folder. */
+  dir: 'Library/Caches/idx-nightly',
+  manifestFile: 'manifest.json',
+  activityFile: 'activity.json',
+  logFile: 'nightly.log',
+  stagedDir: 'staged',
+  previousDir: 'previous',
+  /** Inside Contents/Resources of a Nightly build. */
+  buildInfoFile: 'nightly-build.json',
+  /** Install location (under the home folder), never /Applications. */
+  installDir: 'Applications',
+  /** In the Nightly data folder: what the last copy from the stable app brought, and the "copy again on next start" request. */
+  seedRecord: 'nightly-seed.json',
+  seedRequest: 'nightly-seed.request',
+  /** Files next to the database that carry settings. Never the provider token, locks, caches or the live database. */
+  seedFiles: ['permissions.json', 'theme-preference', 'window-roster.json', 'window-hint.json', 'browser-state.json'],
+  activityEveryMs: 30_000,
+  /** The script installs by itself only when no window has been in front for this long and nothing is running. */
+  idleBeforeInstallMs: 5 * 60_000,
+  /** The phone bundle namespace on the Nightly host (reserved; IDX-1113 phone half). */
+  hostRoutePrefix: '/nightly/',
+  maxChanges: 40,
+  words: {
+    section: 'Nightly',
+    line: (short: string, built: string) => `Nightly · ${short} · built ${built}`,
+    what: 'The newest dev build. It updates many times a day and may break. Stable releases are tested and signed.',
+    flow: 'Data flows one way: from the stable app into Nightly. Nightly never writes to the stable app’s folder.',
+    changesLabel: 'Changed since the previous Nightly',
+    noChanges: 'No list of changes for this build.',
+    updateNow: 'Update now',
+    updateReady: 'Update ready',
+    updateReadyHelp: 'A newer Nightly is built. It installs and reopens Nightly.',
+    checkNow: 'Check for updates',
+    checking: 'Checking. Nightly reopens if a newer build installs.',
+    rollBack: 'Roll back to the previous Nightly',
+    rollBackHelp: (short: string) => `Goes back to ${short} and reopens Nightly.`,
+    noPrevious: 'No previous Nightly kept yet.',
+    bringData: 'Bring my data over again',
+    bringDataHelp: 'Copies projects, chats and settings from the stable app again, then reopens Nightly.',
+    bringDataWarn: 'This replaces the projects, chats and settings in Nightly. Chats you made only in Nightly are set aside in its folder, not kept in the list.',
+    bringDataConfirm: 'Replace and reopen',
+    seededFrom: (what: string, when: string) => `Last copied from the stable app: data of ${when}, from ${what}.`,
+    seedBackup: 'its newest backup, because the stable app was open',
+    seedLive: 'its closed database',
+    noScript: 'The update script was not found. Run node scripts/nightly/update.mjs in the Nightly worktree.',
+    started: 'Started. Nightly reopens when it is done.',
+  },
+} as const;
+/** `signing`: 'adhoc' or 'developer-id:<team>'. macOS keeps permission grants per signing identity, so the drift memory follows it. */
+export interface NightlyBuildInfo { sha: string; short: string; builtAt: string; protocolVersion: number; prs: Array<{ number: number; title: string }>; repo: string; previous: { sha: string; builtAt: string } | null; signing?: string }
+export interface NightlySeedRecord { at: number; source: 'backup' | 'live'; name: string; files: string[] }
+export interface NightlyInfo { build: NightlyBuildInfo | null; staged: { sha: string; builtAt: string } | null; previous: { sha: string; builtAt: string } | null; seed: NightlySeedRecord | null }
+export type NightlyAction = 'update' | 'apply' | 'rollback' | 'reseed';
+
 export const DEV_MARKER = {
   word: 'DEV',
   titleSep: ' · ',
@@ -11782,6 +11843,23 @@ export type UsageRangeId = (typeof USAGE_PAGE.ranges)[number]['id'];
  * IDX-972: the Activity panel on the Usage page. Reads only the usage ledger (turns run in IDX chats). A CLI that is new to the ledger
  * shows up by itself: the chips come from the values it holds; only the display name below is optional.
  */
+/** IDX-1259 round 2 (owner sweep): chart scales end on a round figure ($4,000, not $3,183.74): the top is the first of these × a power of ten at or above the highest bar. */
+export const CHART_AXIS = { niceSteps: [1, 2, 2.5, 5, 10] as readonly number[], base: 10 } as const;
+
+/** IDX-1259 round 2: Activity before anything was recorded: what the page will show, one step, and a small invented picture of it in use. */
+export const ACTIVITY_TEACH = {
+  title: 'Cost, limits and time, once your agents run',
+  meaning: 'Activity adds up what every chat did: what it cost, how close each account is to its limit, and where the time went.',
+  benefits: [
+    'What each agent, chat and project cost',
+    'Every account\'s limits, and when they reset',
+    'Your time and the agents\' time, day by day',
+    'Scheduled work, and when it runs next',
+  ],
+  action: 'Start a chat',
+  example: { cost: '$4.80', costLabel: 'This week', rows: [{ name: 'Checkout tests', value: '$1.90' }, { name: 'Release notes', value: '$1.20' }, { name: 'Login redirect', value: '$0.70' }], limit: 'Personal', limitPct: 62 },
+} as const;
+
 export const USAGE_ACTIVITY = {
   /** ticket 1165 (wave 4): the Breakdown's group switch. Chat first: "which chats cost it". */
   groups: [
@@ -11851,11 +11929,11 @@ export const USAGE_ACTIVITY = {
         cliMark: (cli: string) => cli,
       },
       /** ticket 1259: the headline tiles at the top of Activity, for the chosen range. Only figures the ledger has. */
-      stats: { label: 'This period', cost: 'Cost', chats: 'Chats', replies: 'Replies', agentTime: 'Agents working', notReported: 'Not reported' },
+      stats: { label: 'This period', cost: 'Estimated cost', costHint: 'What these replies would cost at pay-per-use prices. A subscription plan pays a flat fee, not this.', chats: 'Chats', replies: 'Replies', agentTime: 'Agents working', notReported: 'Not reported' },
       cost: {
         /** ticket 1259: the Daily chart with replies on fewer than two days says so instead of drawing empty bars. */
         dailySparse: (days: number) => (days === 0 ? 'No replies on any day in this range.' : 'Replies on one day only in this range. The chart shows once two days have replies.'),
-        title: 'Cost', byCli: 'By agent', daily: 'Daily', dailyTurns: 'Replies per day', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
+        title: 'Estimated cost', byCli: 'By agent', daily: 'Daily', dailyTurns: 'Replies per day', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
         total: 'Total', turns: (n: number, chats: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'reply' : 'replies'} · ${chats.toLocaleString('en-US')} ${chats === 1 ? 'chat' : 'chats'}`,
         vs: (pct: number) => `${pct > 0 ? '+' : pct < 0 ? '-' : ''}${Math.abs(pct)}% vs the period before`, noPrev: 'Nothing recorded in the period before',
         unpriced: (n: number) => (n === 1 ? '1 reply had no cost from the agent.' : `${n.toLocaleString('en-US')} replies had no cost from the agent.`),
