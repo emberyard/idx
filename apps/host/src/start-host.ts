@@ -174,6 +174,8 @@ export interface StartHostOptions {
   port?: number | undefined;
   /** IDX-701: the address to listen on (default 127.0.0.1). main.ts allows only loopback or a Tailscale address. */
   bind?: string | undefined;
+  /** Connection token. Absent: a new random token, written only to host.json. */
+  token?: string | undefined;
   /** IDX-701: started with `--headless` (no desktop); reported by `host.info`. */
   headless?: boolean | undefined;
   /** IDX-701: a headless host's own secrets key (Secret Service or key file), instead of waiting for the desktop. */
@@ -349,7 +351,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let db: ReturnType<typeof openDatabase>;
   let server: RpcServer;
   const errors = options.errors ?? new ErrorStore(join(paths.root, OBSERVABILITY.errors.dir, OBSERVABILITY.errors.file), { version: HOST_VERSION, home: homedir(), now });
-  const token = randomBytes(HOST_TOKEN_BYTES).toString('hex');
+  const token = options.token ?? randomBytes(HOST_TOKEN_BYTES).toString('hex');
+  let reportedHostId = 'unknown';
   // IDX-550: a stored row that cannot be read is skipped and logged here, and shows quietly in Diagnostics (an error record of kind `row`).
   onRowProblem((p) => {
     log(`skipped unreadable ${p.table} row ${p.id} (${p.column}): ${p.reason}`);
@@ -385,6 +388,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   try {
     server = await startRpcServer({
       host: bind, port: options.port ?? HOST_PORT, token,
+      health: () => ({ ok: true, hostId: reportedHostId, version: HOST_VERSION }),
       onError: (err) => {
         log('rpc handler failed', err);
         // IDX-67: an unexpected handler failure (not a typed RpcError the UI already explains) is an error record.
@@ -422,6 +426,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     log(`secrets: ${st.state}${st.message ? ` (${st.message})` : ''}`);
   }
   const hostId = phase('host id', () => loadHostId(paths.root), 'unknown');
+  reportedHostId = hostId;
   const projects = new ProjectService(deps);
   const views = new ViewService(deps);
   const metrics = new MetricsService(db, now);
