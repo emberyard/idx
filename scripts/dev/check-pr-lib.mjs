@@ -87,18 +87,20 @@ export function line(name, ok, ms, fix) {
  */
 export const CI_JOBS = {
   'ticket-key': 'step "PR title has a Jira key" (reads the open PR title with gh; skipped when there is no PR yet)',
+  'changelog-fragment': 'step "changelog fragment for the ticket" and "changelog has entry for version" (release-notes --check also checks every fragment)',
   changes: 'the lane line (scripts/ci/classify-changes.mjs run on your diff) and the "product docs pack" step',
   'release-bump-fast': 'the release-notes, README version, personal-strings, rollback, protocol compat and notices steps (they run on any change that can break them)',
-  light: 'tests related to each changed package, plus "stale live selectors"',
+  light: 'steps "tests related to <package>" (scripts/ci/related-tests.mjs, the same plan), "lint: raw controls" and "stale live selectors"',
   'light-build': 'typecheck steps; add --build to also build the changed packages and their dependents',
   guards: 'the "guard tests" step (scripts/ci/guard-map.json: tests in another package that read the files you changed)',
-  'renderer-test-light': 'step "renderer tests" (vitest related on the changed renderer files; --full runs the whole suite as CI does)',
+  'renderer-test-light': 'step "renderer tests" (the related-tests plan for the renderer; --full runs the whole suite as the post-merge run does)',
   'promotion-regression': 'not run here: only for dev to main promotion PRs',
-  check: 'the changelog, README, personal-strings, rollback, drift-fakes, compat and live:stale steps, plus related tests',
+  check: 'the changelog, README, personal-strings, rollback, drift-fakes, compat and live:stale steps, plus related tests (full suites: after the merge into dev, or a PR into main)',
   'check-build': 'typecheck steps (--build adds the build); the headless smoke is not run here',
-  'renderer-test': 'step "renderer tests" (same as renderer-test-light)',
+  'renderer-test': 'step "renderer tests" with --full (on dev it runs after the merge; on a PR into main it is required)',
   appearance: 'step "appearance" (tokens build first when tokens or a consumer changed, then pnpm test:appearance)',
   gate: 'all of the above together: check:pr PASSED means the same jobs would be green',
+  'dev-health': 'not run here: after a merge into dev it reports the full run; read it with node scripts/dev/dev-health.mjs',
 };
 
 /** Pure: `--base x`, `--base=x`, `--rebase`, `--no-fetch`, `--build`, `--full`. Unknown flags are reported, not ignored. */

@@ -155,6 +155,8 @@ describe('meaning-map guard: deprecated status classes only where a lane still h
 describe('meaning-map guard: amber means Needs you, red means stop and read', () => {
   /** Files whose job is "this waits on you" (or a meter that reaches its warn line). `attn*` classes may appear only here. Add a file, with a reason in the PR, if it does too. */
   const ATTN_FILES = [
+    // ticket 1265: the Details column's tool-server dot is amber only for a server that needs the person to sign in (it waits on them).
+    /^info\/ChatInfoView\.tsx$/,
     // Ticket 1264: a folded sidebar group's roll-up dots; the amber one says a chat inside waits on you.
     /^sidebar\/RollupMark\.tsx$/,
     /^ui\/(StatusGlyph|attentionVisual|Badge|Toast|Tabs)\.tsx?$/,

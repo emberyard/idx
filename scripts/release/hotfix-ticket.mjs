@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { pathToFileURL } from 'node:url';
 
 /** Pure: the ticket body for a failed full regression. Exported for the test. */
 export function buildPayload({ version, sha, suites, logPath, published = true, project = 'IDX', assignee = '712020:1ec6510f-5e11-4d0b-9f55-606520a245b9', priority = 'P1- HIGH' }) {
@@ -42,16 +42,40 @@ export function buildPayload({ version, sha, suites, logPath, published = true, 
   };
 }
 
-async function main(argv) {
+function flagValue(argv, i, flag) {
+  const v = argv[i];
+  if (v === undefined) {
+    console.error(`hotfix-ticket: ${flag} needs a value`);
+    return undefined;
+  }
+  return v;
+}
+
+export async function main(argv) {
   const o = { suites: [], dry: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--version') o.version = argv[++i].replace(/^v/, '');
-    else if (a === '--sha') o.sha = argv[++i];
-    else if (a === '--suites') o.suites = argv[++i].split(',').filter(Boolean);
-    else if (a === '--log') o.log = argv[++i];
-    else if (a === '--relates') o.relates = argv[++i];
-    else if (a === '--unpublished') o.unpublished = true;
+    if (a === '--version') {
+      const v = flagValue(argv, ++i, '--version');
+      if (v === undefined) return 2;
+      o.version = v.replace(/^v/, '');
+    } else if (a === '--sha') {
+      const v = flagValue(argv, ++i, '--sha');
+      if (v === undefined) return 2;
+      o.sha = v;
+    } else if (a === '--suites') {
+      const v = flagValue(argv, ++i, '--suites');
+      if (v === undefined) return 2;
+      o.suites = v.split(',').filter(Boolean);
+    } else if (a === '--log') {
+      const v = flagValue(argv, ++i, '--log');
+      if (v === undefined) return 2;
+      o.log = v;
+    } else if (a === '--relates') {
+      const v = flagValue(argv, ++i, '--relates');
+      if (v === undefined) return 2;
+      o.relates = v;
+    } else if (a === '--unpublished') o.unpublished = true;
     else if (a === '--dry-run') o.dry = true;
     else { console.error(`hotfix-ticket: unknown argument ${a}`); return 2; }
   }
@@ -75,4 +99,4 @@ async function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(await main(process.argv.slice(2)));
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) process.exit(await main(process.argv.slice(2)));

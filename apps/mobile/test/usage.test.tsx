@@ -31,9 +31,9 @@ describe('Usage screen', () => {
     await render(wrap(<UsageScreen />));
     // Round 2: one verdict per account, with the number that drives it (it sat beside a second "Unknown" before).
     expect(screen.queryByTestId('usage-state-0')).toBeNull();
-    expect(screen.getByTestId('usage-window-0-seven_day')).toHaveTextContent(/100% used/);
-    expect(screen.getByTestId('usage-window-1-five_hour')).toHaveTextContent(/12% used/);
-    expect(screen.getByTestId('usage-reset-0-seven_day')).toHaveTextContent(/^Resets /);
+    expect(screen.getByTestId('usage-window-0-seven_day')).toHaveTextContent(/100% · At the limit/);
+    expect(screen.getByTestId('usage-window-1-five_hour')).toHaveTextContent(/^5-hour12%/);
+    expect(screen.getByTestId('usage-window-0-seven_day')).toHaveTextContent(/resets in/i);
     expect(screen.getByTestId('usage-meter-1-five_hour')).toBeTruthy();
   });
 

@@ -8,7 +8,7 @@ const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeA
  */
 export const PAIR_PAGE_COLORS = {
   light: { 'background': 'oklch(0.97 0.006 85)', 'card': 'oklch(1 0 85)', 'foreground': 'oklch(0.27 0.0075 85)', 'muted-foreground': 'oklch(0.49 0.012 85)', 'border': 'oklch(0.87 0.012 85)', 'field-border': 'oklch(0.62 0.012 85)', 'accent-solid': 'oklch(0.46 0.072 240)', 'accent-strong': 'oklch(0.36 0.07 240)', 'accent-on': 'oklch(0.985 0.004 85)', 'focus': 'oklch(0.46 0.072 240)', 'danger-text': 'oklch(0.49 0.19 24)' },
-  dark: { 'background': 'oklch(0.175 0.003 85)', 'card': 'oklch(0.255 0.004 85)', 'foreground': 'oklch(0.93 0.004 85)', 'muted-foreground': 'oklch(0.78 0.005 85)', 'border': 'oklch(0.97 0.004 85 / 0.12)', 'field-border': 'oklch(0.95 0.01 85 / 0.46)', 'accent-solid': 'oklch(0.55 0.1 240)', 'accent-strong': 'oklch(0.45 0.1 240)', 'accent-on': 'oklch(0.985 0.004 85)', 'focus': 'oklch(0.735 0.073 240)', 'danger-text': 'oklch(0.8 0.11 20)' },
+  dark: { 'background': 'oklch(0.205 0.0015 85)', 'card': 'oklch(0.28 0.0015 85)', 'foreground': 'oklch(0.95 0.0015 85)', 'muted-foreground': 'oklch(0.8 0.0015 85)', 'border': 'oklch(0.97 0.004 85 / 0.12)', 'field-border': 'oklch(0.95 0.01 85 / 0.46)', 'accent-solid': 'oklch(0.55 0.1 240)', 'accent-strong': 'oklch(0.45 0.1 240)', 'accent-on': 'oklch(0.985 0.004 85)', 'focus': 'oklch(0.735 0.073 240)', 'danger-text': 'oklch(0.8 0.11 20)' },
 } as const;
 const vars = (theme: 'light' | 'dark'): string => Object.entries(PAIR_PAGE_COLORS[theme]).map(([r, v]) => `--${r}:${v}`).join(';');
 
