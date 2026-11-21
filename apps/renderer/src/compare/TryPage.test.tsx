@@ -101,6 +101,24 @@ describe('try page', () => {
     expect(document.querySelector('[data-try-lane="1"]')?.textContent).not.toContain(C.stopLane);
   });
 
+  it('Keep this one is quiet until that run is Done', async () => {
+    const done = lane({ n: 1, sessionId: 's1', label: 'Claude', status: 'done', answer: 'Use the flag.' });
+    const working = lane({ n: 2, sessionId: 's2', label: 'Gemini', status: 'working' });
+    const asking = lane({ n: 3, sessionId: 's3', label: 'Cursor', status: 'needs_you' });
+    await shown(runOf([done, working, asking]), {
+      sessions: {
+        s1: makeSession({ id: 's1', projectId: 'p1', status: 'done' }),
+        s2: makeSession({ id: 's2', projectId: 'p1', status: 'working' }),
+        s3: makeSession({ id: 's3', projectId: 'p1', status: 'needs_you' }),
+      },
+    });
+    const keeps = screen.getAllByRole('button', { name: C.keep });
+    expect(keeps).toHaveLength(3);
+    expect(keeps.map((button) => button.getAttribute('data-variant'))).toEqual(['primary', 'quiet', 'quiet']);
+    const primary = [...document.querySelectorAll('[data-try-page] [data-variant="primary"]')].map((el) => el.textContent);
+    expect(primary).toEqual([C.keep]);
+  });
+
   it('Keep this one leaves that column, marked Kept', async () => {
     const lanes = [
       lane({ n: 1, sessionId: 's1', label: 'Claude Sonnet', status: 'done', answer: 'Use the flag.' }),
