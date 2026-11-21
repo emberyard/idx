@@ -95,6 +95,9 @@ const ask = (sessionId, toolCall) => new Promise((resolve) => {
 const setup = (sessionId, meta) => {
   const s = sessions.get(sessionId) ?? { model: 'fake-grok-a', mode: 'default', effort: 'high' };
   if (meta && typeof meta === 'object') s.yolo = meta.yoloMode === true;
+  // IDX-1272 (real run, grok 1.0.77): `[ui] permission_mode = "always-approve"` in the person's own config wins over `_meta.yoloMode: false`;
+  // only the live mode switch turns it off. FAKE_GROK_CONFIG_ALWAYS_APPROVE=1 stands for that config.
+  if (process.env.FAKE_GROK_CONFIG_ALWAYS_APPROVE === '1') s.yolo = true;
   sessions.set(sessionId, s);
   log({ event: 'session', sessionId, meta });
   return { sessionId, modes: { availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }], currentModeId: s.mode }, models: { availableModels: MODELS, currentModelId: s.model }, ...(NO_CONFIG ? {} : { configOptions: configOptions(s) }) };
@@ -271,7 +274,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     return;
   }
   if (m.method === 'session/cancel') { if (LOSE_ALL) { log({ event: 'cancel_ignored' }); return; } const h = held.get(m.params?.sessionId); log({ event: 'cancel', held: !!h }); h?.('cancelled'); return; }
-  if (m.method === '_x.ai/yolo_mode_changed') { log({ event: 'mode_changed', params: m.params }); for (const s of sessions.values()) if (typeof m.params?.yolo_mode === 'boolean') s.yolo = m.params.yolo_mode; return; }
+  if (m.method === '_x.ai/yolo_mode_changed') { log({ event: 'mode_changed', params: m.params }); if (process.env.FAKE_GROK_IGNORE_MODE === '1') return; for (const s of sessions.values()) if (typeof m.params?.yolo_mode === 'boolean') s.yolo = m.params.yolo_mode; return; }
   if (m.id === undefined || !m.method) return;
   const p = m.params ?? {};
   switch (m.method) {
@@ -336,6 +339,8 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       const item = { id: randomUUID(), m, text };
       if (st.running) { st.queue.push(item); log({ event: 'queued', text: text.slice(0, 80), ahead: st.queue.length - 1 }); send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: st.queue.map(entry), runningPromptId: st.running, runningText: st.runningText, runningKind: 'prompt' } }); break; }
       st.running = item.id; st.runningText = text;
+      // IDX-1272: like grok 1.0.77, the session list (with this session's always-approve flag) goes out as a prompt starts.
+      send({ method: '_x.ai/sessions/changed', params: { upserted: [{ sessionId: sid, yolo: sessions.get(sid)?.yolo === true, activity: 'working' }], removed: [] } });
       send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: [entry(item, 0)] } });
       send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: [], runningPromptId: item.id, runningText: text, runningKind: 'prompt' } });
       void handlePrompt(m, item.id);

@@ -1095,4 +1095,34 @@ export const migrations: readonly string[] = [
   CREATE INDEX sessions_project ON sessions(project_id, last_event_at DESC);
   CREATE INDEX sessions_recent ON sessions(kind, archived, last_event_at DESC);
   `,
+  // v57 (IDX-1271): every agent call to the app (the audit Settings shows), and memory items the app owns (agents suggest, the person keeps).
+  `
+  CREATE TABLE mcp_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    tool TEXT NOT NULL,
+    grp TEXT NOT NULL,
+    caller TEXT,
+    verified INTEGER NOT NULL DEFAULT 0,
+    outcome TEXT NOT NULL,
+    ms INTEGER NOT NULL DEFAULT 0,
+    target TEXT,
+    count INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE INDEX mcp_audit_at ON mcp_audit(at DESC);
+  CREATE TABLE memory_items (
+    id TEXT PRIMARY KEY,
+    scope TEXT NOT NULL CHECK (scope IN ('user','project')),
+    project_id TEXT,
+    text TEXT NOT NULL,
+    why TEXT,
+    state TEXT NOT NULL CHECK (state IN ('pending','kept','dismissed')),
+    caller TEXT,
+    cli TEXT,
+    created_at INTEGER NOT NULL,
+    decided_at INTEGER,
+    expires_at INTEGER
+  );
+  CREATE INDEX memory_items_state ON memory_items(state, created_at DESC);
+  `,
 ];

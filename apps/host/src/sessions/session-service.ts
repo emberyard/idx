@@ -58,7 +58,7 @@ import { CommandCache } from './command-cache.js';
 import type { CliLoaded, ContextMap, SlashCommand } from '@idx/protocol/schemas';
 import { commandsOnlyLoaded } from '@idx/protocol/cli-loaded';
 import { locateLoaded } from './loaded-paths.js';
-import type { CommandInfo, ModelOption, PastChatTools } from '@idx/protocol/driver';
+import type { CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
 import { isRecallTool, RECALL } from '@idx/protocol/config-recall';
 
 /** Driver `CommandInfo` → protocol `SlashCommand` (empty hints dropped; the terminal-only flag kept for the menu). */
@@ -165,6 +165,11 @@ export interface SessionServiceDeps extends HostDeps {
   readonly settings?: { get(): HostSettings } | undefined;
   /** IDX-547: the Working rules pack (project > user > built-in) and the record of what each chat was handed. Absent in tests that do not use it. */
   readonly rules?: Pick<RulesService, 'pack' | 'recordSent'> | undefined;
+  /**
+   * IDX-1271: what the app adds to a chat's launch so its agent can talk to the app as itself: env (the chat's id and token, for every
+   * agent) and, for Claude, the app's own server. Absent or null = nothing added (the agent connection is off).
+   */
+  readonly chatLaunch?: ((session: Session) => { env: Record<string, string>; idxServer?: IdxServerSpec | undefined } | null) | undefined;
   /** IDX-63: Claude transcript access (terminal chats, history, change marks); the real SDK functions when absent. */
   readonly claudeSessions?: SessionStoreFns | undefined;
   /** IDX-67: per-day aggregate usage counters (never content). Absent in tests that don't check them. */
@@ -3298,6 +3303,11 @@ export class SessionService {
       opts.profileEnv = launchEnv.env;
       opts.envUnset = launchEnv.unset;
       if (launchEnv.mcpConfig !== undefined) opts.mcpConfig = launchEnv.mcpConfig;
+      const own = this.deps.chatLaunch?.(session) ?? null;
+      if (own) {
+        opts.profileEnv = { ...opts.profileEnv, ...own.env };
+        if (own.idxServer && session.kind === 'claude') opts.idxServer = own.idxServer;
+      }
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
       if (!existing) await this.enforceCap(session.id);
