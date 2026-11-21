@@ -31,18 +31,24 @@ function fakeEngine(answer: string | Error = 'Fix the login page please') {
   return { got, make };
 }
 
-function make(o: { lab?: 'on' | 'off'; local?: boolean; answer?: string | Error; clock?: { t: number } } = {}) {
+function make(o: { lab?: 'on' | 'off'; local?: boolean; answer?: string | Error; clock?: { t: number }; clip?: Buffer | null } = {}) {
   env = makeTestEnv();
   const labs = new LabsService({ db: env.deps.db, log: () => undefined, features: LABS.features });
   labs.set({ id: VOICE_NOTES.labId, state: o.lab ?? 'on' });
   const secrets = new SecretStore(env.deps);
   secrets.provide({ key: Buffer.alloc(32, 7), state: 'keychain', fresh: true });
+  // `local: true` = a ready engine without going through voice.save: a key is already sealed and referenced.
+  if (o.local) {
+    const ref = secrets.put(KEY, '••••cdef');
+    env.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(VOICE_NOTES.settingsKey, JSON.stringify({ engine: 'auto', ref, modelPath: null }));
+  }
   const engine = fakeEngine(o.answer);
   const logs: string[] = [];
   const clock = o.clock ?? { t: 1_000_000 };
   const voice = new VoiceService({
     db: env.deps.db, now: () => clock.t, log: (m) => logs.push(m), labs, secrets,
     assemblyai: (key) => engine.make(key), local: () => engine.make(),
+    clip: async () => (o.clip === undefined ? Buffer.alloc(2000, 1) : o.clip),
     findLocal: () => (o.local ? { binary: '/opt/homebrew/bin/whisper-cli', model: '/models/ggml-base.bin' } : null),
   });
   return { voice, engine, logs, labs, secrets, clock };
@@ -67,17 +73,16 @@ describe('IDX-1247 voice notes: the host method', () => {
     expect(logs.join('\n')).not.toContain(KEY);
   });
 
-  it('uses whisper.cpp on this Mac when no key is saved (Automatic)', async () => {
-    const { voice } = make({ local: true });
-    expect(voice.status()).toMatchObject({ ready: true, engine: 'local' });
-    expect(await voice.transcribe(piece(0, 1))).toMatchObject({ engine: 'local' });
+  it('IDX-1285: with no key, voice is off even when whisper.cpp is on this Mac', async () => {
+    const { voice } = make();
+    expect(voice.status()).toMatchObject({ ready: false, engine: null, reason: 'noEngine' });
   });
 
   it('says why it cannot before the phone uploads anything: Labs off, no engine', async () => {
     expect(await reasonOf(make({ lab: 'off', local: true }).voice.transcribe(piece(0, 2)))).toBe('off');
     expect(make({ lab: 'off' }).voice.status()).toMatchObject({ ready: false, reason: 'off' });
     expect(await reasonOf(make().voice.transcribe(piece(0, 2)))).toBe('noEngine');
-    const { voice } = make({ local: true });
+    const { voice } = make();
     await voice.save({ engine: 'assemblyai' });
     expect(voice.status()).toMatchObject({ ready: false, reason: 'noEngine' });
   });
@@ -322,11 +327,61 @@ describe('IDX-1113 voice notes: the phone language list reaches the engines (mix
   it('the service carries the list from the open note to the engine, and the schema accepts at most four', async () => {
     const { voice, engine } = make({ local: true });
     const p = { ...piece(0, 1, 100), lang: 'en-IN', langs: ['en-IN', 'hi-IN'] };
-    expect(await voice.transcribe(p)).toMatchObject({ engine: 'local' });
+    expect(await voice.transcribe(p)).toMatchObject({ engine: 'assemblyai' });
     expect(engine.got[0]).toMatchObject({ lang: 'en-IN', langs: ['en-IN', 'hi-IN'] });
     const schema = methods['voice.transcribe'].params;
     expect(schema.safeParse({ ...p, langs: ['en', 'hi', 'fr', 'de'] }).success).toBe(true);
     expect(schema.safeParse({ ...p, langs: ['en', 'hi', 'fr', 'de', 'es'] }).success).toBe(false);
     expect(schema.safeParse({ ...p, langs: ['not a tag'] }).success).toBe(false);
+  });
+});
+
+describe('IDX-1285 speech key: Test action and provider reasons', () => {
+  it('no key: the test says so plainly and runs nothing', async () => {
+    const { voice, engine } = make();
+    const r = await voice.test();
+    expect(r).toMatchObject({ ok: false, text: null, message: VOICE_NOTES.copy.errors.noEngine });
+    expect(engine.got).toHaveLength(0);
+  });
+
+  it('a note with no key and no local engine is refused up front with the no-key reason', async () => {
+    expect(await reasonOf(make().voice.transcribe(piece(0, 1)))).toBe('noEngine');
+  });
+
+  it('key present: the test returns the words (provider mocked) and the key never leaks', async () => {
+    const { voice, engine, logs } = make({ answer: 'Testing one two three' });
+    await voice.save({ key: KEY });
+    const r = await voice.test();
+    expect(r).toMatchObject({ ok: true, text: 'Testing one two three', engine: 'assemblyai', message: null });
+    expect(engine.got).toMatchObject([{ mime: 'audio/wav', lang: 'en', key: KEY }]);
+    expect(JSON.stringify(r) + logs.join('\n')).not.toContain(KEY);
+  });
+
+  it('bad key: the test and a phone note both carry the provider reason', async () => {
+    const { voice } = make({ answer: new VoiceFailure('keyRefused') });
+    await voice.save({ key: KEY });
+    expect(await voice.test()).toMatchObject({ ok: false, message: VOICE_NOTES.copy.errors.keyRefused });
+    await voice.transcribe(piece(0, 1)).catch(() => undefined);
+    expect(await reasonOf(voice.transcribe(piece(0, 1)))).toBe('keyRefused');
+  });
+
+  it('no credit: AssemblyAI 402/429 reads as out of credit', async () => {
+    for (const status of [402, 429]) {
+      const t = assemblyaiTranscriber(async () => KEY, { fetch: async () => ({ status, json: async () => ({}) }), sleep: async () => undefined });
+      const err = await t.run({ bytes: Buffer.from('a'), mime: 'audio/wav' }).catch((e: unknown) => e);
+      expect((err as VoiceFailure).reason).toBe('noCredit');
+    }
+  });
+
+  it('no clip could be made: plain words, nothing sent', async () => {
+    const { voice, engine } = make({ clip: null });
+    await voice.save({ key: KEY });
+    expect(await voice.test()).toMatchObject({ ok: false, message: VOICE_NOTES.copy.settings.testNoClip });
+    expect(engine.got).toHaveLength(0);
+  });
+
+  it('voice.test is a Mac-only method (never offered to a phone)', () => {
+    expect((PHONE_REMOTE.methods as readonly string[]).includes('voice.test')).toBe(false);
+    expect(Object.keys(methods)).toContain('voice.test');
   });
 });

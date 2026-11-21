@@ -12,14 +12,13 @@ import { setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice
 import { ConnectionLine, Screen } from '../ui';
 import { Grouped, NavBar, Row, Section, Segmented, SwitchRow, T, type IconName } from '../kit';
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
-import { setSendStraightAway, setVoiceEngine, useSendStraightAway, useVoiceEngine } from '../chat/voice';
+import { setSendStraightAway, useSendStraightAway } from '../chat/voice';
 import { NightlySection } from '../nightly/NightlySection';
 
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;
 const NS = PHONE_NATIVE.settings;
 const SS = PHONE_V2.copy.settingsSections;
-const st0 = { engineTitle: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs } } as const;
 const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
 
 /**
@@ -33,7 +32,6 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const compat = useApp((x) => x.compat);
   const theme = useThemeChoice();
   const voiceSend = useSendStraightAway();
-  const voiceEngine = useVoiceEngine() ?? 'mac';
   const look = useTheme().name;
   const [alerts, setAlerts] = useState<PhoneAlerts | null>(null);
   const [alertError, setAlertError] = useState(false);
@@ -104,11 +102,6 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         </Section>
         {/* This iPhone only. Off (default): a voice note's text waits in the message box to be checked first. */}
         <Section grouped title={VOICE_NOTES.copy.settings.title}>
-          {/* IDX-1113: which engine writes a note down. The Mac is the default when it has a ready engine; if it cannot, this iPhone does. */}
-          <T style={[TYPE.meta, st0.engineTitle, { color: c['ink-2'] }]} accessibilityRole="header">{VOICE_NOTES.copy.engineTitle}</T>
-          <Row first variant="selectable" role="radio" title={VOICE_NOTES.copy.enginePhone} selected={voiceEngine === 'phone'} onPress={() => setVoiceEngine('phone')} testID="voice-engine-phone" />
-          <Row variant="selectable" role="radio" title={VOICE_NOTES.copy.engineMac} selected={voiceEngine === 'mac'} onPress={() => setVoiceEngine('mac')} testID="voice-engine-mac" />
-          <T style={[TYPE.meta, st0.engineTitle, { color: c['ink-3'] }]}>{VOICE_NOTES.copy.engineHint}</T>
           <SwitchRow icon="mic" showHint label={VOICE_NOTES.copy.sendStraightAway} hint={VOICE_NOTES.copy.sendStraightAwayHint} value={voiceSend} onChange={setSendStraightAway} testID="voice-send" />
         </Section>
         <Section title={S.appearance} testID="settings-appearance">

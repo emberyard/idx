@@ -35,7 +35,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'bgAgents.list', 'bgAgents.stop', 'bgAgents.peek', // IDX-236
   'found.list', 'found.scan', 'found.ignore', 'found.restore', 'found.config', 'found.setConfig', // IDX-725
   'jira.status', 'jira.save', 'jira.clear', 'jira.issue', 'jira.tag', 'jira.chat', 'pr.status', // IDX-726 / IDX-627
-  'voice.status', 'voice.transcribe', 'voice.config', 'voice.save', 'voice.clearKey', // IDX-1247 voice notes
+  'voice.status', 'voice.transcribe', 'voice.config', 'voice.save', 'voice.clearKey', 'voice.test', // IDX-1247 voice notes
   'phone.attachment.put', 'session.image', // IDX-1113 pictures from a phone
   'session.changes', 'session.revertUndo', 'review.get', 'review.accept', 'review.comment', 'review.sendComments', 'git.status', 'git.commitPlan', 'git.commit', 'git.undoCommit', 'git.renameBranch', 'pr.plan', 'pr.create', 'pr.checks', 'pr.failureReport', 'pr.sendFailure', 'pr.rerunFailed', 'pr.shipHold', // IDX-1166
   'otherFiles.ask', 'otherFiles.decide', 'otherFiles.list', 'otherFiles.undo', 'trust.rules', 'trust.removeRule', 'permissions.macos', 'permissions.openPane',
@@ -47,7 +47,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   // IDX-624 S2: phone alerts.
   'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
   'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe',
-  'health.summary', 'session.timeline' /* IDX-521 */, 'orchestration.board', 'orchestration.delegate', 'orchestration.stop', 'orchestration.collect' /* IDX-729 */, 'limitResume.list', 'limitResume.arm', 'limitResume.clear' /* IDX-800 */, 'agentUpdates.get', 'agentUpdates.run' /* IDX-1113 */, 'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'frecency.record', 'frecency.scores', 'frecency.forget' /* IDX-539 */, 'annotate.list', 'annotate.add', 'annotate.resolve', 'annotate.remove' /* IDX-516 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */, 'session.result', 'session.results' /* IDX-674 */,
+  'health.summary', 'session.timeline' /* IDX-521 */, 'orchestration.board', 'orchestration.delegate', 'orchestration.stop', 'orchestration.collect' /* IDX-729 */, 'orchestration.bringIn' /* IDX-1286 */, 'limitResume.list', 'limitResume.arm', 'limitResume.clear' /* IDX-800 */, 'agentUpdates.get', 'agentUpdates.run' /* IDX-1113 */, 'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'frecency.record', 'frecency.scores', 'frecency.forget' /* IDX-539 */, 'annotate.list', 'annotate.add', 'annotate.resolve', 'annotate.remove' /* IDX-516 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */, 'session.result', 'session.results' /* IDX-674 */,
   'outside.list', 'outside.preview', 'outside.open', 'outside.hide' /* IDX-716 */, 'recall.search', 'recall.read', 'recall.status', 'recall.rebuild' /* IDX-920 */, 'recall.recent' /* IDX-1165 */,
 
   'context.read', 'context.append', 'context.update', 'context.remove', 'context.refresh' /* IDX-460 */,

@@ -1,12 +1,13 @@
 import { SECRETS } from '@idx/protocol/config';
 import { VOICE_NOTES, type VoiceEngine, type VoiceMime } from '@idx/protocol/config-voice';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
-import type { VoiceConfig, VoiceStatus, VoiceTranscribeParams, VoiceTranscribeResult } from '@idx/protocol/schemas';
+import type { VoiceConfig, VoiceStatus, VoiceTestResult, VoiceTranscribeParams, VoiceTranscribeResult } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 import type { LabsService } from '../labs/labs-service.js';
 import type { SecretStore } from '../secrets/secret-store.js';
 import { invalid } from '../errors.js';
 import { findLocalWhisper, type LocalWhisper } from './local-whisper.js';
+import { makeTestClip } from './test-clip.js';
 
 const E = VOICE_NOTES.copy.errors;
 const S = VOICE_NOTES.copy.settings;
@@ -16,7 +17,7 @@ export interface Transcriber {
   run(audio: { bytes: Buffer; mime: VoiceMime; lang?: string | undefined; langs?: readonly string[] | undefined }): Promise<string>;
 }
 
-export type VoiceReason = 'off' | 'noEngine' | 'locked' | 'noSpeech' | 'keyRefused' | 'tooBig' | 'tooMany' | 'failed' | 'expired';
+export type VoiceReason = 'off' | 'noEngine' | 'locked' | 'noSpeech' | 'keyRefused' | 'noCredit' | 'tooBig' | 'tooMany' | 'failed' | 'expired';
 
 /** A failure with plain words; `reason` travels in the error's data so a phone can pick its own words (or retry). */
 export class VoiceFailure extends Error {
@@ -29,6 +30,7 @@ function messageOf(reason: VoiceReason): string {
     case 'locked': return E.locked;
     case 'noSpeech': return E.noSpeech;
     case 'keyRefused': return E.keyRefused;
+    case 'noCredit': return E.noCredit;
     case 'tooBig': return E.tooBig;
     case 'tooMany': return E.tooMany;
     case 'expired': return E.expired;
@@ -57,6 +59,8 @@ export interface VoiceDeps {
   local: (w: LocalWhisper) => Transcriber;
   /** whisper.cpp on this Mac (binary + model), or null. Injected for tests. */
   findLocal?: ((modelPath: string | null) => LocalWhisper | null) | undefined;
+  /** The Settings Test clip (WAV bytes, or null when one cannot be made). Injected for tests. */
+  clip?: (() => Promise<Buffer | null>) | undefined;
 }
 
 const mask = (v: string): string => (v.length >= 8 ? `••••${v.slice(-4)}` : '••••');
@@ -123,6 +127,26 @@ export class VoiceService {
     if (c.ref) this.deps.secrets.remove(c.ref);
     this.write({ ...c, ref: null });
     return this.config();
+  }
+
+  /** Settings ▸ Test: the engine in use turns one short spoken phrase into text. Never throws for an engine problem: it says why. */
+  async test(): Promise<VoiceTestResult> {
+    const started = this.deps.now();
+    const fail = (message: string): VoiceTestResult => ({ ok: false, text: null, engine: null, ms: this.deps.now() - started, message });
+    const r = this.resolve();
+    if (!r.ok) return fail(messageOf(r.reason));
+    const wav = await (this.deps.clip ?? makeTestClip)();
+    if (!wav || wav.length === 0) return fail(S.testNoClip);
+    const engine = r.engine === 'assemblyai' ? this.deps.assemblyai(r.key) : this.deps.local(r.whisper);
+    try {
+      const text = cleanTranscript(await engine.run({ bytes: wav, mime: 'audio/wav', lang: 'en', langs: ['en'] })).slice(0, VOICE_NOTES.maxTextChars);
+      if (!text) return fail(messageOf('noSpeech'));
+      return { ok: true, text, engine: r.engine, ms: this.deps.now() - started, message: null };
+    } catch (e) {
+      if (e instanceof VoiceFailure) return fail(e.message);
+      this.deps.log(`voice: test with ${r.engine} failed (${e instanceof Error ? e.name : 'error'})`);
+      return fail(E.failed);
+    }
   }
 
   // ---- a note from the phone ---------------------------------------------------------------------------------------
@@ -214,15 +238,8 @@ export class VoiceService {
         },
       };
     };
-    const viaLocal = (): Resolved => {
-      const w = this.local(c.modelPath);
-      return w ? { ok: true, engine: 'local', whisper: w } : { ok: false, reason: 'noEngine' };
-    };
-    if (c.engine === 'assemblyai') return viaKey();
-    if (c.engine === 'local') return viaLocal();
-    const k = viaKey();
-    if (k.ok || k.reason === 'locked') return k;
-    return viaLocal();
+    // IDX-1285: voice is available only with a speech key. No key = text only (the mic is hidden everywhere).
+    return viaKey();
   }
 
   private recent(now: number): number {

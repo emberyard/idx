@@ -2,7 +2,7 @@ import { CLI_BRIDGE } from '@idx/protocol/config';
 import { CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, type ControlGroup } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
-import { methods, type LabRow, type Message, type MethodName, type OrchRow, type Permission, type Project, type Session } from '@idx/protocol/schemas';
+import { methods, type LabRow, type Message, type MethodName, type OrchBringIn, type OrchRow, type Permission, type Project, type Session } from '@idx/protocol/schemas';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CliBridge, type HostRpc } from '../src/cli-bridge/cli-bridge-service.js';
 import { cliBridgeCommand, idxServerSpec } from '../src/cli-bridge/command.js';
@@ -34,6 +34,8 @@ class FakeApp {
   nextId = 100;
   msgs: Record<string, Message[]> = {};
   fail: Partial<Record<string, Error>> = {};
+  /** Accounts listed before 'personal' (a test that needs several accounts of one agent). */
+  firstProfiles: Array<Record<string, unknown>> = [];
 
   chat(o: Partial<Session> & Pick<Session, 'id' | 'projectId' | 'title' | 'status'>): Session {
     return { profileId: 'personal', kind: 'claude', createdAt: 1, updatedAt: 1, lastEventAt: 1, pinned: false, archived: false, ...o };
@@ -60,7 +62,7 @@ class FakeApp {
         if (p.kinds) this.alerts.kinds = { ...this.alerts.kinds, ...(p.kinds as Record<string, boolean>) };
         return this.answer('phone.alerts.get', p);
       }
-      case 'profile.list': return [{ id: 'personal', label: 'Personal', provider: 'claude', env: { ANTHROPIC_API_KEY: SECRET }, kind: 'claude-subscription', metered: false }];
+      case 'profile.list': return [...this.firstProfiles, { id: 'personal', label: 'Personal', provider: 'claude', env: { ANTHROPIC_API_KEY: SECRET }, kind: 'claude-subscription', metered: false }];
       case 'account.lastStatus': return [{ id: 'personal', state: 'signed-in', checkedAt: 9 }];
       case 'account.usage': return [{ accountId: 'personal', windows: [{ id: 'week', percent: 40 }], updatedAt: 1 }];
       case 'session.create': {
@@ -132,7 +134,7 @@ const on = (r: Rig, ...groups: ControlGroup[]): void => { r.settings.set(Object.
 const VALID: Record<string, Record<string, unknown>> = {
   idx_settings_get: { key: 'composerVim' }, idx_chat_status: { chatId: 's3' }, idx_chat_wait: { chatId: 's3' }, idx_settings_set: { key: 'composerVim', value: true },
   idx_settings_reset: { key: 'composerVim' }, idx_alerts_set: { deviceId: 'ph1', enabled: false }, idx_undo: { changeId: 'nope' },
-  idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'claude', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_review: { chatId: 's3' },
+  idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'claude', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_bring_in: { workerId: 'w1' }, idx_worker_review: { chatId: 's3' },
   idx_chat_open: { chatId: 's3' }, idx_chat_create: { projectId: P1, cli: 'claude' }, idx_chat_send: { chatId: 's3', text: 'hi' }, idx_chat_interrupt: { chatId: 's2' },
   idx_chat_archive: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
   idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
@@ -515,6 +517,8 @@ describe('IDX-1271 orchestration over the agent server', () => {
   let env: TestEnv; let r: Rig; let b: CliBridge; let id: CallerIdentity; let audit: McpAudit; let mem: MemoryItems;
   const workers: OrchRow[] = [];
   const delegated: unknown[] = [];
+  const bringIns: string[] = [];
+  let bringOutcome: OrchBringIn = { ok: true, branch: 'idx/abc', files: ['hello-1.txt'], alreadyIn: false, copyRemoved: true, message: 'Brought in 1 file from idx/abc.' };
   const orch = {
     on: () => true,
     delegate: async (p: { mainId: string; task: string; cli: string; profileId?: string | undefined }) => {
@@ -526,6 +530,10 @@ describe('IDX-1271 orchestration over the agent server', () => {
     board: (mainId: string) => ({ mainId, perMain: 4, rows: workers.filter((w) => w.mainId === mainId), tokens: null }),
     collect: (childId: string) => { const w = workers.find((x) => x.childId === childId); if (!w) throw new Error('gone'); return w; },
     stop: async (childId: string) => { const w = workers.find((x) => x.childId === childId)!; w.state = 'stopped'; },
+    bringIn: async (childId: string): Promise<OrchBringIn> => {
+      bringIns.push(childId);
+      return bringOutcome;
+    },
     mainOf: (sid: string) => { const w = workers.find((x) => x.sessionId === sid); return w ? { mainId: w.mainId, childId: w.childId, task: w.task } : undefined; },
     isChild: (sid: string) => workers.some((x) => x.sessionId === sid),
   };
@@ -569,6 +577,31 @@ describe('IDX-1271 orchestration over the agent server', () => {
     // IDX-1269: Cursor moved to controlled after a real Ask-first rm run; DeepSeek Harness has none yet.
     expect(await err(as('s3', 'idx_worker_start', { cli: 'dsh', task: 'Write ok' }), 'not_allowed')).toBe(ORCH_MCP.notControlled('DeepSeek Harness', 'unverified'));
     expect(delegated.length).toBe(before);
+  });
+
+  it('a gemini worker runs on the Gemini agent\'s own account, not the Antigravity one listed first; with only Antigravity the refusal names the reason', async () => {
+    on(r, 'orchestrate');
+    r.app.firstProfiles = [{ id: 'anti', label: 'Antigravity', provider: 'gemini', env: {}, kind: 'antigravity-default', metered: false }, { id: 'gem', label: 'Gemini', provider: 'gemini', env: {}, kind: 'gemini-default', metered: false }];
+    expect(await ok(as('s3', 'idx_worker_start', { cli: 'gemini', task: 'Write ok' }))).toMatchObject({ status: 'started', accountId: 'gem' });
+    expect(delegated.at(-1)).toMatchObject({ cli: 'gemini', profileId: 'gem' });
+    r.app.firstProfiles = [{ id: 'anti', label: 'Antigravity', provider: 'gemini', env: {}, kind: 'antigravity-default', metered: false }];
+    const before = delegated.length;
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'gemini', task: 'Write ok' }), 'not_allowed')).toBe(ORCH_MCP.notControlled('Antigravity', 'not_controlled'));
+    expect(delegated.length).toBe(before);
+  });
+
+  it('idx_worker_bring_in: own workers only; returns the merged files, or the conflicting ones with nothing merged; idx_workers says where the work is', async () => {
+    on(r, 'orchestrate');
+    const w = await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok' }));
+    const id1 = w.workerId as string;
+    workers[0]!.result = { outcome: 'done', text: 'ok', filesChanged: 1, finishedAt: 5, branch: 'idx/abc', folder: '/data/chat-copies/s2', base: 'abc123', files: [{ path: 'hello-1.txt', status: 'added' }] };
+    const listed = (await ok(as('s3', 'idx_workers'))).workers as Array<Record<string, unknown>>;
+    expect(listed[0]).toMatchObject({ branch: 'idx/abc', folder: '/data/chat-copies/s2', changedFiles: [{ path: 'hello-1.txt', status: 'added' }], broughtIn: null });
+    expect(await err(as('s1', 'idx_worker_bring_in', { workerId: id1 }), 'not_allowed')).toBe(ORCH_MCP.notYourWorker);
+    expect(bringIns).toEqual([]);
+    expect(await ok(as('s3', 'idx_worker_bring_in', { workerId: id1 }))).toMatchObject({ merged: true, files: ['hello-1.txt'], branch: 'idx/abc', copyRemoved: true });
+    bringOutcome = { ok: false, reason: 'conflict', files: ['a.txt'], message: 'These files conflict: a.txt. Nothing was changed.' };
+    expect(await ok(as('s3', 'idx_worker_bring_in', { workerId: id1 }))).toMatchObject({ merged: false, reason: 'conflict', conflictFiles: ['a.txt'], message: expect.stringContaining('a.txt') });
   });
 
   it('a lead never answers its own worker\'s request, even with "Act for me"', async () => {

@@ -19,7 +19,7 @@ import { HOST_VERSION } from '../version.js';
 import { handleNightlyUpdate, type NightlyUpdateDeps } from './nightly-updates.js';
 import { phoneKnowsCodex, shapeWireForPhone } from './old-phone-wire.js';
 
-export type Via = 'tailscale' | 'lan';
+export type Via = 'tailscale' | 'lan' | 'away';
 
 export interface GatewayDeps {
   store: PhoneStore;
@@ -46,6 +46,10 @@ export interface GatewayDeps {
    * Absent (Tailscale not probed, or no login) fails closed for those requests.
    */
   macLogin?: (() => string | undefined) | undefined;
+  /** IDX-1113: the name of the away address the person set (lower case host), or undefined. Requests through it skip the Tailscale login check. */
+  awayHost?: (() => string | undefined) | undefined;
+  /** IDX-1113: the other addresses of this Mac, sent to a paired native phone so it can try them in turn (home Wi-Fi, away). */
+  addresses?: (() => string[]) | undefined;
   /** A request named a host not (yet) in the list: the Tailscale name may be new, so its facts are read again (throttled). */
   onUnknownHost?: ((host: string) => void) | undefined;
   /** A phone answered a request (before it is forwarded): the approvals log says "from phone". */
@@ -92,9 +96,21 @@ export function clientAddress(req: IncomingMessage): string {
 }
 
 /** Through Tailscale Serve (a loopback proxy) or a Tailscale address, else straight over the local network. */
-export function viaOf(req: IncomingMessage): Via {
+export function viaOf(req: IncomingMessage, awayHost?: string): Via {
+  if (isAwayRequest(req, awayHost)) return 'away';
   if (isLoopback(req)) return 'tailscale';
   return isTailscaleIPv4(req.socket.remoteAddress ?? '') ? 'tailscale' : 'lan';
+}
+
+/**
+ * IDX-1113: a request that came through the person's own away address (a tunnel on this Mac forwards it to loopback with the public
+ * name as Host). Only a loopback connection can be one: a Host typed by anyone else on the network does not make it so.
+ * It is not Tailscale: no Tailscale login applies. It still needs a paired device's token (or a one-time code) like every request.
+ */
+export function isAwayRequest(req: IncomingMessage, awayHost: string | undefined): boolean {
+  if (!awayHost || !isLoopback(req)) return false;
+  const named = namedHosts(req);
+  return named.length > 0 && named.every((h) => h === awayHost || h === `${awayHost}:443`);
 }
 
 /** The names a request says it is for: Host, and X-Forwarded-Host when a proxy set one. Lower case. */
@@ -256,7 +272,8 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     return device;
   };
   /** Funnel and a Serve login that is not this Mac's are refused before any pairing code is used or any device is written. */
-  const blocked = (req: IncomingMessage): boolean => isFunnelRequest(req) || !serveLoginOk(req, deps.macLogin?.());
+  const awayHost = (): string | undefined => deps.awayHost?.();
+  const blocked = (req: IncomingMessage): boolean => isFunnelRequest(req) || (!isAwayRequest(req, awayHost()) && !serveLoginOk(req, deps.macLogin?.()));
   const touch = (device: StoredDevice, via: Via, force = false): void => {
     const t = deps.now();
     if (!force && t - (lastTouch.get(device.id) ?? 0) < PHONE_REMOTE.limits.lastSeenWriteMs) return;
@@ -305,13 +322,13 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     }
     const added = deps.store.add(name, deps.now());
     if (!added) return send(res, S.conflict, JSON.stringify({ error: 'full' }), 'application/json');
-    touch(added.device, viaOf(req), true);
+    touch(added.device, viaOf(req, awayHost()), true);
     const reported = protocolOf(body.protocol);
     if (appVersion || reported) deps.store.setApp(added.device.id, { version: appVersion ?? undefined, protocol: reported ?? undefined });
     if (native) {
       deps.log(`phone paired (${added.device.id}, native app${appVersion ? ` ${appVersion}` : ''})`);
       deps.onChange();
-      return send(res, S.ok, JSON.stringify({ ok: true, token: added.token, deviceId: added.device.id, ...capabilities() }), 'application/json');
+      return send(res, S.ok, JSON.stringify({ ok: true, token: added.token, deviceId: added.device.id, ...(deps.addresses ? { addresses: deps.addresses() } : {}), ...capabilities() }), 'application/json');
     }
     const secure = isHttps(req) ? '; Secure' : '';
     res.setHeader('Set-Cookie', `${PHONE_REMOTE.cookieName}=${added.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${PHONE_REMOTE.cookieMaxAgeSec}${secure}`);
@@ -410,7 +427,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       const device = deviceOf(req);
       if (!device) return reject(socket, '401 Unauthorized');
       if ((sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return reject(socket, '429 Too Many Requests');
-      const via = viaOf(req);
+      const via = viaOf(req, awayHost());
       const origin = header(req, 'origin');
       wss.handleUpgrade(req, socket, head, (ws) => {
         // Removed while the upgrade was in flight: the socket never starts.

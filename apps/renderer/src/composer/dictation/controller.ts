@@ -60,7 +60,7 @@ export function reasonOf(err: unknown): DictationReason {
   if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'DevicesNotFoundError') return 'micMissing';
   if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') return 'micBusy';
   const reason = e?.data?.reason;
-  if (reason === 'off' || reason === 'noEngine' || reason === 'locked' || reason === 'noSpeech' || reason === 'keyRefused' || reason === 'tooMany') return reason;
+  if (reason === 'off' || reason === 'noEngine' || reason === 'locked' || reason === 'noSpeech' || reason === 'keyRefused' || reason === 'noCredit' || reason === 'tooMany') return reason;
   if (reason === 'tooBig' || reason === 'expired' || reason === 'failed') return 'failed';
   if (err instanceof DictationError) return err.reason;
   const msg = typeof e?.message === 'string' ? e.message : '';

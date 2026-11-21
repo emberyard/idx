@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { clockDay, relTime } from '@idx/phone-core';
+import { WAY_COPY, clockDay, relTime } from '@idx/phone-core';
 import { Keyboard, Platform, StyleSheet, View, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
@@ -155,8 +155,10 @@ export function ConnectionLine() {
   const since = useApp((x) => x.offlineSince);
   const paired = useApp((x) => (x.hosts?.length ?? 0) > 0);
   // Nothing to connect to before pairing (the pairing screen says what to do).
-  if (conn === 'online' || !paired) return null;
-  const text = conn === 'unpaired' ? A.unpaired : conn === 'connecting' ? A.connecting
+  const way = useApp((x) => x.way);
+  // IDX-1113: at home nothing is shown; away from home the line says so, and when the Mac cannot be reached it says that.
+  if (!paired || (conn === 'online' && (way === null || way === 'home'))) return null;
+  const text = conn === 'online' ? WAY_COPY.line('online', way) : conn === 'unpaired' ? A.unpaired : conn === 'connecting' ? A.connecting
     : since ? N.lastSeen(clock(since)) : A.offline;
   const bad = conn === 'unpaired';
   return (

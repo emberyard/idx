@@ -40,12 +40,40 @@ export class Connection {
    * `probePaired` asks the Mac whether this phone is still paired (401 = removed).
    */
   constructor(
-    private readonly url: string,
+    /** One address, or several for the same Mac in the order to try them (home first). */
+    url: string | readonly string[],
     private readonly probePaired: () => Promise<boolean>,
     private readonly socket: (url: string) => WebSocketLike,
     /** IDX-746: who this app is. Given: the handshake runs on every connect before the connection counts as online. */
     private readonly app?: AppIdentity,
-  ) {}
+  ) {
+    this.urls = typeof url === 'string' ? [url] : [...url];
+    if (this.urls.length === 0) throw new Error('Connection needs at least one address');
+  }
+
+  private readonly urls: string[];
+  /** Which address the current or last attempt used. */
+  private index = 0;
+  /** Addresses tried since the last time one worked or the wait began: a whole round without success waits before the next. */
+  private triedInRound = 0;
+  private openTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly addressListeners = new Set<(index: number) => void>();
+
+  /** The address in use (or being tried). */
+  get activeUrl(): string { return this.urls[this.index]!; }
+  get activeIndex(): number { return this.index; }
+
+  /** Told which address the connection is on whenever it changes (a new attempt, or a switch back home). */
+  onAddress(l: (index: number) => void): () => void {
+    this.addressListeners.add(l);
+    return () => { this.addressListeners.delete(l); };
+  }
+
+  private moveTo(i: number): void {
+    if (i === this.index) return;
+    this.index = i;
+    for (const l of this.addressListeners) l(i);
+  }
 
   start(): void {
     this.stopped = false;
@@ -55,6 +83,7 @@ export class Connection {
   stop(): void {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
+    if (this.openTimer) clearTimeout(this.openTimer);
     this.client?.close();
   }
 
@@ -73,7 +102,7 @@ export class Connection {
       this.abandoned.add(previous);
       previous.close();
     }
-    const client = createRpcClient(this.socket(this.url), {
+    const client = createRpcClient(this.socket(this.activeUrl), {
       lenient: true,
       onSkipped: (i) => {
         if (i.kind === 'item') this.skipped.items += i.count;
@@ -86,8 +115,13 @@ export class Connection {
       for (const h of set) attach(event, (payload) => { if (this.client === client) h(payload); });
     }
     let opened = false;
+    // With more than one address a dead one must not hold the phone for the system's long connect wait: give up on it and try the next.
+    if (this.openTimer) clearTimeout(this.openTimer);
+    if (this.urls.length > 1) this.openTimer = setTimeout(() => { if (!opened && this.client === client) client.close(); }, PHONE_REMOTE.app.addressTryMs);
     const goOnline = (): void => {
       opened = true;
+      if (this.openTimer) clearTimeout(this.openTimer);
+      this.triedInRound = 0;
       this.attempt = 0;
       this.set('online');
       for (const l of this.onlineListeners) l();
@@ -113,8 +147,13 @@ export class Connection {
           return;
         }
         this.set('offline');
-        const delay = retryDelay(this.attempt);
-        this.attempt += 1;
+        // Lost a working connection: start again from home. Never reached: the next address, at once, until every one has been tried.
+        if (opened) { this.triedInRound = 0; this.moveTo(0); } else this.triedInRound += 1;
+        const nextAddress = !opened && this.triedInRound < this.urls.length;
+        if (nextAddress) this.moveTo((this.index + 1) % this.urls.length);
+        else if (!opened) { this.triedInRound = 0; this.moveTo(0); }
+        const delay = nextAddress ? 0 : retryDelay(this.attempt);
+        if (!nextAddress) this.attempt += 1;
         this.timer = setTimeout(() => this.connect(), delay);
       });
     });
@@ -125,6 +164,8 @@ export class Connection {
     if (this.stopped || this.state === 'online' || this.state === 'unpaired') return;
     if (this.timer) clearTimeout(this.timer);
     this.attempt = 0;
+    this.triedInRound = 0;
+    this.moveTo(0); // the network may have changed: home is tried first again
     this.connect();
   }
 
@@ -147,6 +188,8 @@ export class Connection {
     client.close();
     if (this.timer) clearTimeout(this.timer);
     this.attempt = 0;
+    this.triedInRound = 0;
+    this.moveTo(0);
     this.set('connecting');
     this.connect();
     return 'reconnected';

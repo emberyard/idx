@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { orderedOrigins } from '@idx/protocol/phone-ways';
 
 /** A Mac this phone is paired with. The token is the device token the Mac made at pairing (it keeps only its SHA-256). */
 export interface PairedHost {
@@ -9,7 +10,12 @@ export interface PairedHost {
   /** The address as shown (the Mac's Tailscale name or LAN address). */
   label: string;
   pairedAt: number;
+  /** IDX-1113: the Mac's other addresses (home Wi-Fi, away), learned at pairing. `origin` is where it was paired. */
+  addresses?: string[];
 }
+
+/** The addresses to try for one Mac, in order: home first, then Tailscale, then away. Plain http to the internet is dropped here. */
+export const originsOf = (h: PairedHost): string[] => orderedOrigins(h.origin, h.addresses ?? []);
 
 const KEY = PHONE_REMOTE.native.secureKeys.hosts;
 /** Keychain, this device only, readable only while unlocked: never in iCloud Keychain, never in a backup to another phone. */
@@ -19,7 +25,8 @@ const valid = (h: unknown): h is PairedHost => {
   if (typeof h !== 'object' || h === null) return false;
   const x = h as Record<string, unknown>;
   return typeof x.origin === 'string' && typeof x.deviceId === 'string' && typeof x.token === 'string' && /^[0-9a-f]{64}$/.test(x.token)
-    && typeof x.label === 'string' && typeof x.pairedAt === 'number';
+    && typeof x.label === 'string' && typeof x.pairedAt === 'number'
+    && (x.addresses === undefined || (Array.isArray(x.addresses) && x.addresses.every((a) => typeof a === 'string')));
 };
 
 /** The paired Macs (one today; a remote host later is a second entry). A damaged entry reads as none (pair again). */

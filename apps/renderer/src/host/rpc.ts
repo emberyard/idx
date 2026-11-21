@@ -18,7 +18,7 @@ import type { SharedCliRow, SharedPreview, SharedScopeView, ChatMeasured, DbBack
 import type { TimingName } from '#config';
 import type { BgAgentsResult, BgPeekResult, CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
-import type { ChatTicket, JiraIssue, JiraStatus, VoiceConfig, VoiceStatus, VoiceTranscribeParams, VoiceTranscribeResult, PrInfo } from '@idx/protocol/schemas';
+import type { ChatTicket, JiraIssue, JiraStatus, VoiceConfig, VoiceStatus, VoiceTestResult, VoiceTranscribeParams, VoiceTranscribeResult, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 // ticket 1166 (wave 5): review and ship from the chat. The shapes are the protocol's own (`schemas/review.ts`); the words are `REVIEW` in `@idx/protocol/config-review`.
 import type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult } from '@idx/protocol/schemas';
@@ -30,7 +30,7 @@ import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, 
 export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
 import type { ChatTimeline, HealthNotice, HealthSummary } from '@idx/protocol/schemas';
 export type { ChatTimeline, HealthNotice, HealthSummary };
-import type { Annotation, Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonEvidence, LessonSearchParams, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze, LimitResume } from '@idx/protocol/schemas';
+import type { Annotation, Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonEvidence, LessonSearchParams, OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze, LimitResume } from '@idx/protocol/schemas';
 export type { Annotation, Lesson, LessonConflict, LessonEvidence, OrchBoard, OrchDelegateResult, OrchRow, Snooze, LimitResume };
 import type { AnnotationKind, AnnotationTarget } from '@idx/protocol/config';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, BypassNoticeLogEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult, SnapshotFileDiff, LineWhy } from '@idx/protocol/schemas';
@@ -236,8 +236,8 @@ export interface RpcMap {
   'session.phoneState': { params: { sessionId: string }; result: PhoneState };
   /** ticket 624: the phone remote (Settings ▸ Phone). */
   'phone.status': { params: Empty; result: PhoneRemoteStatus };
-  'phone.configure': { params: { enabled?: boolean; lan?: boolean; port?: number }; result: PhoneRemoteStatus };
-  'phone.startPairing': { params: { via: 'tailscale' | 'lan' }; result: PhonePairing };
+  'phone.configure': { params: { enabled?: boolean; lan?: boolean; port?: number; away?: string | null }; result: PhoneRemoteStatus };
+  'phone.startPairing': { params: { via: 'tailscale' | 'lan' | 'away' }; result: PhonePairing };
   'phone.revoke': { params: { deviceId: string }; result: PhoneRemoteStatus };
   /** ticket 624 S2: one phone's alerts (on/off, each kind, Reset) and a test alert. */
   'phone.alerts.set': { params: { deviceId: string; enabled?: boolean; kinds?: Partial<PhoneAlertKinds>; reset?: true }; result: PhoneAlerts };
@@ -334,6 +334,7 @@ export interface RpcMap {
   'voice.config': { params: Empty; result: VoiceConfig };
   'voice.save': { params: { engine?: VoiceEngine; key?: string; modelPath?: string | null }; result: VoiceConfig };
   'voice.clearKey': { params: Empty; result: VoiceConfig };
+  'voice.test': { params: Empty; result: VoiceTestResult };
   /** ticket 1268: dictation in the message box uses the same Mac service as phone voice notes. */
   'voice.status': { params: Empty; result: VoiceStatus };
   'voice.transcribe': { params: VoiceTranscribeParams; result: VoiceTranscribeResult };
@@ -493,6 +494,7 @@ export interface RpcMap {
   'orchestration.delegate': { params: OrchDelegateParams; result: OrchDelegateResult };
   'orchestration.stop': { params: { childId: string }; result: { ok: true } };
   'orchestration.collect': { params: { childId: string }; result: OrchRow };
+  'orchestration.bringIn': { params: { childId: string }; result: OrchBringIn };
   /** Ticket 800: one Continue at the reset. Not saved. */
   'limitResume.list': { params: Empty; result: LimitResume[] };
   'limitResume.arm': { params: { sessionId: string; at: number }; result: LimitResume };

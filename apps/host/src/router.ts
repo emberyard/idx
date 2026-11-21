@@ -249,6 +249,7 @@ export function registerCoreHandlers(
   server.handle('orchestration.delegate', (p) => orch().delegate(p));
   server.handle('orchestration.stop', async (p) => { await orch().stop(p.childId); return ok; });
   server.handle('orchestration.collect', (p) => orch().collect(p.childId));
+  server.handle('orchestration.bringIn', (p) => orch().bringIn(p.childId));
   // IDX-522: the lessons ledger. Without the service (old test wiring) the RPC is a Conflict; with Labs ▸ Lessons Off the service says so.
   const lessons = (): LessonsService => { if (!s.lessons) throw new RpcError(RpcErrorCode.Conflict, 'Lessons is not available'); return s.lessons; };
   server.handle('lesson.search', (p) => lessons().search(p));
@@ -474,6 +475,7 @@ export function registerCoreHandlers(
   server.handle('voice.config', () => voice().config());
   server.handle('voice.save', (p) => voice().save(p));
   server.handle('voice.clearKey', () => voice().clearKey());
+  server.handle('voice.test', () => voice().test());
   server.handle('pr.status', (p) => s.links?.prStatus(p.sessionId) ?? null);
   // IDX-1166 (wave 5 lane C): commit, push, open a pull request and send failed checks back. Every git and gh command is checked by the allow-list first.
   const gitSvc = (): GitService => { if (!s.git) throw new RpcError(RpcErrorCode.Conflict, 'Git is not available'); return s.git; };

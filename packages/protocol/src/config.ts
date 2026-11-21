@@ -1494,6 +1494,8 @@ export const PHONE_REMOTE = {
     secureKeys: { hosts: 'idx.hosts.v1' },
     /** Paired Macs the app remembers (one today; a remote host later is a second entry). */
     maxHosts: 4,
+    /** IDX-1113: other addresses kept for one Mac (home Wi-Fi, away). */
+    maxAddresses: 4,
     /** The app's own words (shared ideas use PHONE_REMOTE.app, GLOSSARY and PERMISSION_MODES). */
     copy: {
       pairTitle: 'Pair with your Mac',
@@ -1536,7 +1538,7 @@ export const PHONE_REMOTE = {
       /** Short titles for the pairing error card; the line under each is the pairing page's own sentence (it says the fix). */
       pairErrorTitle: {
         wrong: 'Wrong code', expired: 'Code expired', limited: 'Too many tries', full: 'Too many phones', failed: 'Couldn\'t reach your Mac',
-        outdated: 'Update IDX on your Mac', appOutdated: 'Update this app', camera: 'Camera is off', notCode: 'Not a pairing code', address: 'Check the address', keychain: 'Couldn\'t save the key',
+        outdated: 'Update IDX on your Mac', appOutdated: 'Update this app', plain: 'Address is not encrypted', camera: 'Camera is off', notCode: 'Not a pairing code', address: 'Check the address', keychain: 'Couldn\'t save the key',
       },
       loading: 'Loading your chats…',
       emptyTitle: 'No chats yet',
@@ -1769,7 +1771,7 @@ export const PHONE_REMOTE = {
     /** IDX-1113: the one line a chat gets when a phone turns Run without asking on. */
     bypassTurnedOn: (device: string): string => `Run without asking turned on from ${device}`,
     /** IDX-1185: the path named on the decision line. */
-    phonePath: { tailscale: 'Tailscale', lan: 'Wi-Fi' } as const,
+    phonePath: { tailscale: 'Tailscale', lan: 'Wi-Fi', away: 'your away address' } as const,
     tailscaleTitle: 'Tailscale (recommended)',
     tailscaleWhy: 'Tailscale links your phone and this Mac privately, from anywhere, with HTTPS. It is free for personal use.',
     tailscaleMissing: 'Tailscale is not installed on this Mac.',
@@ -1787,6 +1789,14 @@ export const PHONE_REMOTE = {
     pairTitle: 'Pair a phone',
     pairButton: 'Show pairing code',
     pairWhenOff: 'Switches phone access on. A code shows when this Mac has an address the phone can open.',
+    /** IDX-1113: the address the phone uses away from home. */
+    awayTitle: 'Away address',
+    awayHelp: 'For when your phone is not on your home Wi-Fi: an https address that reaches this Mac, from a tunnel or Tailscale you set up. Your phone still needs its pairing code, and every request needs its key.',
+    awayBad: 'Enter an https address on the internet, like https://mac.example.com. Plain http and home addresses are not accepted here.',
+    awaySave: 'Save address',
+    awayClear: 'Remove',
+    awayPlaceholder: 'https://mac.example.com',
+    pairViaAway: 'Show QR code (away address)',
     pairNeedsAddress: 'Turn on home Wi-Fi above, or set up Tailscale, so your phone has an address to open.',
     pairScan: 'Scan with the iPhone camera, or open the address and type the code.',
     /** IDX-674: the two pair buttons say what they show and which way the phone reaches this Mac. */
@@ -1798,6 +1808,7 @@ export const PHONE_REMOTE = {
     logFromPhone: 'from phone',
     logAlways: 'always',
     viaTailscale: 'Through Tailscale',
+    viaAway: 'Through the away address',
     viaLan: 'Through home Wi-Fi',
     devicesTitle: 'Paired phones',
     noDevices: 'No phone is paired.',
@@ -1898,6 +1909,8 @@ export const PHONE_REMOTE = {
     alertsReset: 'Reset to default',
     /** When the page comes back (the phone woke up), the socket must answer a ping this fast, or it is replaced. */
     resumePingMs: 2500,
+    /** IDX-1113: with several addresses for one Mac, how long one gets to connect before the next is tried. */
+    addressTryMs: 5000,
     /** IDX-674 P0: the result card, the changes view and the catch-up list. */
     result: 'Result',
     noSummary: 'Finished without a written answer.',

@@ -3,7 +3,8 @@ import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { APP_IDENTITY, APP_VERSION } from './appInfo';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { WebSocketLike } from '@idx/protocol/rpc';
-import type { PairedHost } from './hosts';
+import { originsOf, type PairedHost } from './hosts';
+import { addressProblem, cleanAddress } from '@idx/protocol/phone-ways';
 import { firstPending, swipeApprovable } from '@idx/phone-core';
 import type { SessionSearchHit } from '@idx/protocol/schemas';
 import { phoneLabFromSnapshot, PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -18,15 +19,24 @@ type RNWebSocket = new (url: string, protocols: string[] | undefined, options: {
 export function connect(h: PairedHost): Connection {
   const Ws = globalThis.WebSocket as unknown as RNWebSocket;
   // A removed phone: the Mac answers 401 to its token (any other answer, or none, means "try again").
+  // IDX-1113: every address is asked in order; the first that answers decides. Unreachable ones are skipped; none answering throws (= try again).
+  const origins = originsOf(h);
   const probe = async (): Promise<boolean> => {
-    const r = await fetch(`${h.origin}/`, { method: 'HEAD', headers: auth(h) });
-    return r.status !== PHONE_REMOTE.http.unauthorized;
+    for (const o of origins) {
+      try {
+        const r = await fetch(`${o}/`, { method: 'HEAD', headers: auth(h) });
+        return r.status !== PHONE_REMOTE.http.unauthorized;
+      } catch { /* this address is not reachable from here */ }
+    }
+    throw new Error('unreachable');
   };
-  return new Connection(socketUrlOf(h.origin), probe, (url) => new Ws(url, undefined, { headers: auth(h) }), APP_IDENTITY);
+  return new Connection(origins.map(socketUrlOf), probe, (url) => new Ws(url, undefined, { headers: auth(h) }), APP_IDENTITY);
 }
 
 /** Pairs with the code from the QR (or typed). The reply's body carries the token; nothing is stored until it is in the Keychain. */
-export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost } | { ok: false; error: PairError }> {
+export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost } | { ok: false; error: PairError | 'plain' }> {
+  // IDX-1113: plain http is for the home network and Tailscale only. Nothing is sent (no code, no probe) to any other http address.
+  if (addressProblem(t.origin) === 'plain') return { ok: false, error: 'plain' };
   // IDX-746: ask the Mac what it is before the code is sent, so a wrong-try is never spent on a Mac that cannot pair. A Mac from before the
   // probe answers 401 (legacy): pairing goes the old way and `pairOutcome` catches a Mac that is too old.
   const probe = await probeHost(t.origin, (url, init) => fetch(url, init));
@@ -54,7 +64,10 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
   const body = await res.json().catch(() => null);
   const out = pairOutcome(res.status, body);
   if (!out.ok) return out;
-  return { ok: true, host: { origin: t.origin, deviceId: out.deviceId, token: out.token, label: new URL(t.origin).host, pairedAt: Date.now() } };
+  // The Mac also tells a native phone its other addresses (home Wi-Fi, away). Only well-formed, allowed ones are kept.
+  const told = typeof body === 'object' && body !== null && Array.isArray((body as { addresses?: unknown }).addresses) ? (body as { addresses: unknown[] }).addresses : [];
+  const addresses = told.filter((a): a is string => typeof a === 'string').map(cleanAddress).filter((a): a is string => a !== null && a !== t.origin).slice(0, PHONE_REMOTE.native.maxAddresses);
+  return { ok: true, host: { origin: t.origin, deviceId: out.deviceId, token: out.token, label: new URL(t.origin).host, pairedAt: Date.now(), ...(addresses.length ? { addresses } : {}) } };
 }
 
 /**

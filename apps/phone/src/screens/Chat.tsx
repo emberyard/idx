@@ -338,6 +338,14 @@ export function ChatScreen({ id }: { id: string }) {
   }, [text]);
   // IDX-1247: voice notes. The Mac turns the note into text; it lands in the box for review (or is sent, if this phone says so).
   const voiceOk = useV2((v) => v.voice);
+  // No speech key on the Mac = text only: the mic is hidden (null until the Mac answers; a failed read leaves the mic as it was).
+  const [macVoice, setMacVoice] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (voiceOk !== true) return;
+    let alive = true;
+    conn.call('voice.status', {}).then((r) => { if (alive) setMacVoice(r.ready || r.reason !== 'noEngine'); }, () => undefined);
+    return () => { alive = false; };
+  }, [conn, voiceOk]);
   const voice = useVoiceNote({
     call: (m, p, opts) => conn.call(m, p, opts),
     ask: async () => {
@@ -504,7 +512,7 @@ export function ChatScreen({ id }: { id: string }) {
             ) : <span className="composer-runs" />}
             {/* The mic slot: a voice note (IDX-1247) where the browser can record, else dictation; left of Send. */}
             <span className="composer-mic" data-slot="mic">
-              {canRecord() && voiceOk !== false ? <VoiceMic v={voice} /> : canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
+              {macVoice === false ? null : canRecord() && voiceOk !== false ? <VoiceMic v={voice} /> : canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
             </span>
             {working
               ? <Button type="button" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>

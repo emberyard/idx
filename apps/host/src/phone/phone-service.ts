@@ -16,6 +16,7 @@ import { PairingCodes } from './pairing.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
 import { PhoneStore } from './phone-store.js';
 import { probeTailscale } from './tailscale.js';
+import { cleanAddress, wayOf } from '@idx/protocol/phone-ways';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PHONE_UPDATES } from '@idx/protocol/config-phone-updates';
@@ -116,9 +117,11 @@ export function lanAddresses(opts?: { interfaces?: NodeJS.Dict<NetworkInterfaceI
 /** The address a pairing QR opens. HTTPS Tailscale only when `serve` is already forwarding that port. */
 export function pairingBase(
   s: { port: number; lanUrls: readonly string[]; tailscale: { running: boolean; dnsName?: string | undefined; serving?: boolean | undefined } },
-  via: 'tailscale' | 'lan',
+  via: 'tailscale' | 'lan' | 'away',
   loopback: boolean,
+  away?: string | undefined,
 ): string | undefined {
+  if (via === 'away') return away;
   if (via === 'tailscale') {
     if (s.tailscale.running && s.tailscale.serving === true && s.tailscale.dnsName) return `https://${s.tailscale.dnsName}`;
     if (loopback) return `http://${PHONE_REMOTE.loopbackHost}:${s.port}`;
@@ -183,6 +186,8 @@ export class PhoneService {
           onStop: (sessionId) => this.push.noteOwnStop(sessionId),
           allowedHosts: (port) => this.allowedHosts(port),
           macLogin: () => this.tailscaleCache?.value.selfLogin,
+          awayHost: () => this.awayHost(),
+          addresses: () => [...(cfg.lan ? this.lan().map((ip) => `http://${ip}:${this.gateway?.port ?? cfg.port}`) : []), ...(this.awayOrigin() ? [this.awayOrigin()!] : [])],
           onUnknownHost: (h) => { if (h.split(':')[0]!.endsWith('.ts.net')) void this.tailscale(cfg.port, false, true).catch(() => undefined); },
           onAnswer: this.deps.onAnswer,
           onSessionCall: this.deps.onSessionCall,
@@ -211,6 +216,8 @@ export class PhoneService {
     const out = new Set<string>([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
     const dns = this.tailscaleCache?.value.dnsName?.toLowerCase();
     if (dns) { out.add(dns); out.add(`${dns}:443`); }
+    const away = this.awayHost();
+    if (away) { out.add(away); out.add(`${away}:443`); }
     if (this.store.config().lan) {
       for (const ip of this.lan()) out.add(`${ip}:${port}`);
       // IDX-1113: the Nightly iPhone app has its update address built in, so it names this Mac by its Bonjour name.
@@ -247,6 +254,17 @@ export class PhoneService {
     return value;
   }
 
+  /** IDX-1113: the away address as an origin (https, or plain only on home or Tailscale ranges), or null. */
+  private awayOrigin(): string | null {
+    const a = this.store.config().away;
+    return a ? cleanAddress(a) : null;
+  }
+
+  private awayHost(): string | undefined {
+    const o = this.awayOrigin();
+    return o ? new URL(o).host.toLowerCase() : undefined;
+  }
+
   private lan(): string[] {
     return (this.deps.lanAddresses ?? lanAddresses)();
   }
@@ -262,6 +280,7 @@ export class PhoneService {
       port,
       listening,
       ...(this.error ? { error: this.error } : {}),
+      ...(this.awayOrigin() ? { awayAddress: this.awayOrigin()! } : {}),
       lanUrls: listening === 'lan' ? this.lan().map((ip) => `http://${ip}:${port}`) : [],
       tailscale: await this.tailscale(port, fresh),
       ...(this.gateway && this.pairing.locked() ? { pairingLocked: true } : {}),
@@ -278,9 +297,19 @@ export class PhoneService {
     };
   }
 
-  async configure(patch: { enabled?: boolean | undefined; lan?: boolean | undefined; port?: number | undefined }): Promise<PhoneRemoteStatus> {
+  async configure(patch: { enabled?: boolean | undefined; lan?: boolean | undefined; port?: number | undefined; away?: string | null | undefined }): Promise<PhoneRemoteStatus> {
     const before = this.store.config();
-    const next = this.store.setConfig(patch);
+    let away: string | null | undefined;
+    if (patch.away !== undefined) {
+      if (patch.away === null || patch.away.trim() === '') away = null;
+      else {
+        // Only an https address on the internet: not plain http, not a home address, and not the Tailscale name (that has its own checks).
+        const cleaned = cleanAddress(patch.away);
+        if (cleaned === null || !cleaned.startsWith('https://') || wayOf(cleaned) !== 'away') throw new RpcError(RpcErrorCode.Conflict, PHONE_REMOTE.copy.awayBad);
+        away = cleaned;
+      }
+    }
+    const next = this.store.setConfig({ ...patch, away });
     if (!next.enabled) this.pairing.cancel();
     if (before.enabled !== next.enabled || before.lan !== next.lan || before.port !== next.port) await this.apply();
     const s = await this.status(true);
@@ -288,10 +317,10 @@ export class PhoneService {
     return s;
   }
 
-  async startPairing(via: 'tailscale' | 'lan'): Promise<PhonePairing> {
+  async startPairing(via: 'tailscale' | 'lan' | 'away'): Promise<PhonePairing> {
     const s = await this.status(true);
     if (s.listening === 'off') throw new RpcError(RpcErrorCode.Conflict, s.error ?? PHONE_REMOTE.copy.notListening);
-    const base = pairingBase(s, via, this.deps.loopbackPairing === true);
+    const base = pairingBase(s, via, this.deps.loopbackPairing === true, s.awayAddress);
     if (!base) throw new RpcError(RpcErrorCode.Conflict, PHONE_REMOTE.copy.pairNeedsAddress);
     const { code, expiresAt } = this.pairing.issue();
     this.changed(); // a new code clears a pairing lockout: Settings drops the warning

@@ -417,7 +417,7 @@ export interface AnswerExtra {
   via?: 'mac' | 'phone' | 'agent' | undefined;
   /** IDX-1185: the paired phone's name and path, set by the gateway. Absent keeps the older "your phone" line. */
   phoneName?: string | undefined;
-  phonePath?: 'tailscale' | 'lan' | undefined;
+  phonePath?: 'tailscale' | 'lan' | 'away' | undefined;
   /** IDX-1183: nobody pressed; IDX answered by a rule the person chose (its words, `APPROVAL_CARD.copy.rule`). The decision line names it. */
   rule?: string | undefined;
 }

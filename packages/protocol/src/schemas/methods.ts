@@ -19,7 +19,7 @@ import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
 import { SharedPreview, SharedScopeParams, SharedScopeView, SharedCliId } from './shared-instructions.js';
-import { OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow } from './orchestration.js';
+import { OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchRow } from './orchestration.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { BgAgentsResult, BgPeekResult } from './bg-agents.js';
 import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
@@ -600,9 +600,9 @@ export const methods = {
   'session.phoneState': { params: ById, result: PhoneState },
   /** IDX-624: the phone remote (Settings ▸ Phone). Desktop windows only: none of these is on PHONE_REMOTE.methods except `phone.folders`. */
   'phone.status': { params: Empty, result: PhoneRemoteStatus },
-  'phone.configure': { params: z.object({ enabled: z.boolean().optional(), lan: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional() }), result: PhoneRemoteStatus },
+  'phone.configure': { params: z.object({ enabled: z.boolean().optional(), lan: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional(), away: z.string().max(300).nullable().optional() }), result: PhoneRemoteStatus },
   /** A fresh one-time code (any earlier unused one stops working). `via` picks the address in the QR. */
-  'phone.startPairing': { params: z.object({ via: z.enum(['tailscale', 'lan']) }), result: PhonePairing },
+  'phone.startPairing': { params: z.object({ via: z.enum(['tailscale', 'lan', 'away']) }), result: PhonePairing },
   'phone.revoke': { params: z.object({ deviceId: Id }), result: PhoneRemoteStatus },
   /** Folders a phone may add as a project (subfolders of the folders that hold projects; never the whole disk). */
   'phone.folders': { params: Empty, result: z.array(PhoneFolder) },
@@ -721,7 +721,7 @@ export const methods = {
       via: z.enum(['mac', 'phone', 'agent']).optional(),
       /** IDX-1185: set by the phone gateway from the paired device, never trusted from the client. */
       phoneName: z.string().min(1).max(60).optional(),
-      phonePath: z.enum(['tailscale', 'lan']).optional(),
+      phonePath: z.enum(['tailscale', 'lan', 'away']).optional(),
     }),
     result: Permission,
   },
@@ -894,6 +894,8 @@ export const methods = {
   'orchestration.delegate': { params: OrchDelegateParams, result: OrchDelegateResult },
   'orchestration.stop': { params: z.object({ childId: Id }), result: Ok },
   'orchestration.collect': { params: z.object({ childId: Id }), result: OrchRow },
+  /** Merge a finished worker's branch into the lead's folder (no push), then remove the worker's copy. A conflict leaves nothing half merged. */
+  'orchestration.bringIn': { params: z.object({ childId: Id }), result: OrchBringIn },
   /** IDX-698: snoozed chats (a time, or until the chat replies). Kept in the host database; `snooze.changed` follows every change. */
   /** IDX-522: the lessons ledger (Labs ▸ Lessons). On demand only; entries are never deleted. */
   'lesson.search': { params: LessonSearchParams, result: z.array(Lesson) },

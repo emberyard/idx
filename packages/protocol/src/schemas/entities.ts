@@ -530,7 +530,7 @@ export const PhoneDevice = z.object({
   pairedAt: Timestamp,
   lastSeenAt: Timestamp.optional(),
   /** How it last connected: through Tailscale (or another HTTPS proxy on this Mac) or straight over home Wi-Fi. */
-  lastVia: z.enum(['tailscale', 'lan']).optional(),
+  lastVia: z.enum(['tailscale', 'lan', 'away']).optional(),
   /** Phone sockets open now. */
   connected: z.number().int().nonnegative(),
   /** IDX-624 S2: this phone's alert settings (defaults filled in) and whether it has a push subscription. */
@@ -565,6 +565,8 @@ export const PhoneRemoteStatus = z.object({
   error: z.string().optional(),
   /** Addresses a phone on the same Wi-Fi can open (only while `lan`). */
   lanUrls: z.array(z.string()),
+  /** IDX-1113: the away address the person entered (https), if any. */
+  awayAddress: z.string().optional(),
   tailscale: PhoneTailscale,
   /** Too many wrong pairing codes: pairing is refused until a new code is shown (a new code starts a fresh budget). */
   pairingLocked: z.boolean().optional(),
@@ -801,7 +803,7 @@ export const NoticePart = z.object({
   /** IDX-916: the request ran in Bypass with something risky in it (the person was told): its kinds and how to undo it, when that is possible. */
   bypassRan: z.object({ kinds: z.array(z.string().max(40)).max(12), undo: z.string().max(1000).optional() }).optional(),
   /** IDX-729: the summary card of a finished child chat (Labs ▸ Orchestration). `detail` holds the child's own last answer, quoted. */
-  childResult: z.object({ childId: z.string(), outcome: z.enum(['done', 'failed', 'stopped']), cli: z.string(), model: z.string().nullable(), filesChanged: z.number().int().nonnegative() }).optional(),
+  childResult: z.object({ childId: z.string(), outcome: z.enum(['done', 'failed', 'stopped']), cli: z.string(), model: z.string().nullable(), filesChanged: z.number().int().nonnegative(), branch: z.string().optional(), files: z.array(z.string().max(400)).max(30).optional(), broughtIn: z.boolean().optional() }).optional(),
   bypassOffer: z.object({ projectId: z.string(), key: z.string().max(200), label: z.string(), project: z.string(), answer: z.enum(['yes', 'no']).optional() }).optional(),
   /** compact: tokens before and after (after is absent on older CLIs). */
   preTokens: z.number().int().nonnegative().optional(),
