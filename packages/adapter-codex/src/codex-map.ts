@@ -17,7 +17,8 @@ export function lineCounts(c: FileUpdateChange): { add: number; del: number } {
     let add = 0
     let del = 0
     for (const l of lines) {
-      if (l.startsWith('+++') || l.startsWith('---')) continue
+      // `+++ b/file` and `--- a/file` are headers. An added line `++i` is `+++i` and must still count.
+      if (l === '+++' || l === '---' || l.startsWith('+++ ') || l.startsWith('--- ')) continue
       if (l.startsWith('+')) add++
       else if (l.startsWith('-')) del++
     }

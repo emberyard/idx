@@ -108,7 +108,7 @@ describe('type guard: desktop', () => {
   });
   it('the answer reads at the message box size, and its headings step down from the page title: 28 > 22 > 20 > 16 (ticket 1259)', () => {
     const px = (v: string) => Number.parseFloat(v);
-    expect(text.read).toEqual(['16px', '26px']);
+    expect(text.read).toEqual(['16px', '24px']);
     expect(px(text['title-page'][0])).toBeGreaterThan(px(text['md-h1'][0]));
     expect(px(text['md-h1'][0])).toBeGreaterThan(px(text['title-section'][0]));
     expect(px(text['title-section'][0])).toBeGreaterThan(px(text.read[0]));
