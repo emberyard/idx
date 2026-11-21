@@ -13,7 +13,7 @@ export function CopyChoice({ projectId }: { projectId: string }) {
   useEffect(() => {
     let live = true;
     void client.call('worktree.choiceGet', { projectId }).then((r) => {
-      if (!live) return;
+      if (!live || (r?.mode !== 'copy' && r?.mode !== 'folder')) return;
       setMode(r.mode);
       setPendingCopyChoice(projectId, r.mode);
     }, () => undefined);
