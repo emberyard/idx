@@ -67,9 +67,17 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "The camera scans the pairing code shown on your Mac. Nothing is recorded or sent.",
+          "cameraPermission": "The camera scans the pairing code shown on your Mac, and takes a photo when you choose Take photo in a chat. Nothing is recorded or sent until you send the message.",
           "microphonePermission": "The microphone records a voice note you start in a chat. It is turned into text on this iPhone, or on your Mac if the iPhone cannot.",
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Used only if you attach a picture to a message. Nothing is read until you choose one.",
+          "cameraPermission": "The camera scans the pairing code shown on your Mac, and takes a photo when you choose Take photo in a chat. Nothing is recorded or sent until you send the message.",
+          "microphonePermission": false
         }
       ],
       "expo-secure-store",

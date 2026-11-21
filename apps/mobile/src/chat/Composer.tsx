@@ -19,7 +19,7 @@ export interface ComposerChip {
  * `voice` replaces the text and the bottom row while a note is being recorded or written down. `micSlot` stays mounted in every phase
  * (a held press must not lose its button), so it hides itself when it is not wanted.
  */
-export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, working, onStop, optionsLabel, onOptions, chips, micSlot, notice, voice, autoFocus, compact }: {
+export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, working, onStop, optionsLabel, onOptions, chips, micSlot, notice, voice, autoFocus, compact, attachments }: {
   value: string; onChangeText: (t: string) => void; placeholder: string;
   onSend: () => void; sendEnabled: boolean; sendLabel: string;
   working: boolean; onStop: () => void;
@@ -35,6 +35,8 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
   autoFocus?: boolean | undefined;
   /** IDX-1113 look pass: ONE floating pill (the chat): round +, the text, round mic, round send. The model and mode live in "This chat". */
   compact?: boolean;
+  /** The picture thumbnails, above the text. */
+  attachments?: ReactNode;
 }) {
   const { c } = useTheme();
   const showStop = working && value.trim() === '';
@@ -44,6 +46,7 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
       <View style={st.wrap} testID="composer-wrap">
         <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.pillBox}>
           {notice ? <View style={st.notice}>{notice}</View> : null}
+          {attachments}
           <View style={st.pill}>
             {voice ?? (
               <>
