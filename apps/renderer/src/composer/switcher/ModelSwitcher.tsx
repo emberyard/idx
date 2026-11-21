@@ -328,7 +328,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const tagsOf = (r: PickRow): string[] => [...r.tags, ...(r.accountId === currentId && r.value === current && olderValues.has(r.value) ? [MODEL_MENU.copy.olderTag] : [])];
   const across = searching || rail === 'fav';
   const listId = `${trayId(scope)}-list`;
-  const rowLabel = (r: PickRow): string => (r.accountId === currentId && !r.auto && resolved !== null && r.value === resolved ? `${r.label} ${C.defaultSuffix}` : r.label);
+  // The few models of the opening view are plain names (the chip names the one in use); the full list marks the one the agent's default runs.
+  const rowLabel = (r: PickRow, plain: boolean): string => (!plain && r.accountId === currentId && !r.auto && resolved !== null && r.value === resolved ? `${r.label} ${C.defaultSuffix}` : r.label);
   const rowNote = (r: PickRow): string | undefined => (multi(r.agent) && across ? r.accountLabel : r.description ? r.description : !r.auto && r.label !== r.value ? r.value : undefined);
   const dialogOpen = askBilled !== null || askMetered !== null || carry !== null || customOpen;
   const panelW = `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.popoverUnits})`;
@@ -425,7 +426,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                           onClick={() => { if (!refuse) choose(r); }} onMouseMove={() => { if (!isActive) setActive(r.key); }}
                           className={cn('group/mo flex h-9 min-w-0 cursor-default items-center gap-2.5 rounded-lg px-2.5 type-ui', isActive ? 'bg-overlay-selected' : 'hover:bg-overlay-hover', refuse && 'opacity-(--idx-effect-disabled-opacity)')}>
                           {across ? <BrandIcon id={r.agent} size="icon" /> : null}
-                          <span className="shrink-0 whitespace-nowrap">{rowLabel(r)}</span>
+                          <span className="shrink-0 whitespace-nowrap">{rowLabel(r, sec.id === 'compact')}</span>
                           {tags.length > 0 ? <span className="shrink-0 type-caption text-subtle-foreground">{tags.join(' · ')}</span> : null}
                           {note ? <span className="min-w-0 truncate type-meta text-muted-foreground">{note}</span> : null}
                           <span className="ml-auto flex shrink-0 items-center gap-1.5">
