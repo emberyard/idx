@@ -286,4 +286,10 @@ const KNOWN_STRICT_PHONE_ENUM_LIMITS: Array<{ phone: string; value: string; why:
   value,
   why: 'Codex is always listed. A phone from this release needs the app update to read a "codex" chat or account.',
 }))),
+// A search hit can name Antigravity. Phones recorded before that label cannot read the value.
+...['0.1.77', '0.1.78', '0.1.79', '0.1.80', '0.1.81', '0.1.82', '0.1.83', '0.1.84'].map((phone) => ({
+  phone,
+  value: 'antigravity',
+  why: 'A search hit may name Antigravity. A phone from this release needs the app update to read that one hit.',
+})),
 ];

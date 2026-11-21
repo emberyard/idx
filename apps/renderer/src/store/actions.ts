@@ -1,4 +1,5 @@
 import type { AllChatsFilter } from '#config';
+import { LIBRARY, OUTPUTS } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -227,6 +228,10 @@ export interface Actions {
   openBrowser(spec: BrowserSpec | null): void;
   /** ticket 1264: the All chats page in this window's main area, every chat in every project, optionally starting on one project. */
   openAllChats(projectId?: string | null, filter?: AllChatsFilter): void;
+  /** The Outputs page: one project, or every project when `projectId` is omitted. `focusId` selects a file. */
+  openOutputs(projectId?: string | null, focusId?: string | null): void;
+  /** A new chat in the file's project, with the file's text in the box. Nothing is sent. */
+  continueFromOutput(id: string): Promise<void>;
   /** ticket 76: pin a project (to the end of Pinned) or unpin it; shown at once, restored if the host refuses. */
   pinProject(projectId: string, pinned: boolean): Promise<void>;
   /** ticket 76: move a pinned project up (-1) or down (+1) in Pinned's manual order. */
@@ -1356,6 +1361,30 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       openProjects();
     },
     openAllChats: (projectId, filter) => set((s) => ({ view: 'chats', chatsFor: projectId ?? null, chatsStartFilter: filter ?? null, chatsOpened: s.chatsOpened + 1, paletteOpen: false })),
+    openOutputs: (projectId, focusId) => set((s) => ({
+      view: 'outputs', outputsFor: projectId ?? null, outputsFocus: focusId ?? null, outputsOpened: s.outputsOpened + 1, paletteOpen: false,
+      settingsReturn: s.view === 'outputs' || s.view === 'settings' ? s.settingsReturn : s.view,
+    })),
+    async continueFromOutput(id) {
+      let got: { projectId: string; text: string; name: string };
+      try { got = await client.call('output.continue', { id }); }
+      catch (err) { toast({ title: OUTPUTS.copy.missing, description: err instanceof Error ? err.message : String(err), tone: 'error' }); return; }
+      if (got.projectId === LIBRARY.noProject) { toast({ title: OUTPUTS.copy.noProject, tone: 'error' }); return; }
+      if (!get().windowProjectIds.includes(got.projectId)) {
+        const opened = await preload().openPlace(got.projectId, { newChat: true });
+        if (!opened.here) {
+          try { await navigator.clipboard?.writeText(got.text); } catch { /* the notice still says to paste */ }
+          toast({ title: LIBRARY.copy.openedElsewhere });
+          return;
+        }
+      }
+      if (get().activeProjectId !== got.projectId || !get().windowProjectIds.includes(got.projectId)) await openProject(got.projectId);
+      await newSession();
+      const st = get();
+      if (st.activeProjectId === got.projectId && (st.activeSessionByProject[got.projectId] ?? null) === null) {
+        set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text: got.text, nonce: (s.composerInsert?.nonce ?? 0) + 1 } }));
+      }
+    },
     openNow: (projectId) => useOpenNow.getState().open(projectId),
     putAwayFinished(projectId) {
       const ids = finishedChats(get(), projectId).map((x) => x.id);
