@@ -1,3 +1,4 @@
+import { detectLimitMessage, LIMIT_CONTINUE_COPY } from '@idx/protocol/config-limit-continue';
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { stepTitleNow } from '@idx/protocol/step-line';
 import { channelFor } from '@idx/protocol/working-rules';
@@ -137,6 +138,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
   /** IDX-897: continue at the limit reset. Hears every fresh limit notice and every turn start; an archived chat's wait goes. Absent in tests that do not use it. */
   readonly limitResume?: Pick<LimitResumeService, 'limitHit' | 'turnStarted' | 'forget'> | undefined;
+  /** A usage limit can wait, move to another account, or hand the chat to another agent. When set, it owns the notice; the resume service is only armed for a wait. */
+  readonly limitContinue?: { onNotice(sessionId: string): void } | undefined;
   /** IDX-729: Orchestration hears every status change, so a child chat's turn ending becomes its result. Absent in tests that do not use it. */
   readonly orchestration?: {
     statusChanged(sessionId: string, status: SessionStatus): void;
@@ -1770,19 +1773,53 @@ export class SessionService {
     }
   }
 
+  /** A rejected limit notice already in the last few rows: a second one in the same turn would run the policy twice. */
+  private recentRejectedLimit(sessionId: string): boolean {
+    return this.store.listMessages(sessionId, { limit: 3 }).some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected'));
+  }
+
+  /**
+   * An assistant line that is a real usage-limit sentence (the words the agent prints), not a 429 and not a warning.
+   * The notice keeps the sentence. A reset time is attached only when the sentence states one.
+   */
+  private noteSpokenLimit(sessionId: string, message: Message): void {
+    try {
+      if (!this.deps.labs?.allows(LIMIT_CARD.labId)) return;
+      const text = message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+      const hit = detectLimitMessage(text, this.deps.now());
+      if (!hit) return;
+      if (this.recentRejectedLimit(sessionId)) return;
+      const title = hit.kind === 'extra' ? LIMIT_CONTINUE_COPY.extraTitle : LIMIT_CARD.noticeTitle;
+      const notice: Message = {
+        id: `limit:${randomUUID()}`, sessionId, role: 'system', ts: this.deps.now(),
+        parts: [{
+          type: 'notice', kind: 'limit', title, detail: (hit.excerpt || text).slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected',
+          ...(hit.kind === 'plan' && typeof hit.resetsAt === 'number' ? { resetsAt: hit.resetsAt } : {}),
+        }],
+      };
+      this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(notice) });
+    } catch (e) { this.deps.log(`session ${sessionId}: spoken limit note failed: ${(e as Error).message}`); }
+  }
+
   /**
    * IDX-728: a driver failure whose code means "a limit was reached" (`LIMIT_CARD.codes`, as each driver classifies it) leaves a quiet
    * `limit` notice row, the one the limit card reads (Claude writes its own from `rate_limit_event`). Only while Labs ▸ Limit card is on.
-   * No reset time is invented: none of these CLIs reports one in the failure. Fault-isolated: a failure here is logged and dropped.
+   * No reset time is invented: a clock is kept only when the failure's own words state one. Fault-isolated: a failure here is logged and dropped.
    */
   private noteCliLimit(sessionId: string, f: { message: string; code?: string | undefined }): void {
     try {
       const kind = this.store.getSession(sessionId)?.kind;
       if (!kind || !f.code || !LIMIT_CARD.codes[kind]?.includes(f.code)) return;
       if (!this.deps.labs?.allows(LIMIT_CARD.labId)) return;
+      if (this.recentRejectedLimit(sessionId)) return;
+      const hit = detectLimitMessage(f.message, this.deps.now());
+      const title = hit?.kind === 'extra' ? LIMIT_CONTINUE_COPY.extraTitle : LIMIT_CARD.noticeTitle;
       const message: Message = {
         id: `limit:${randomUUID()}`, sessionId, role: 'system', ts: this.deps.now(),
-        parts: [{ type: 'notice', kind: 'limit', title: LIMIT_CARD.noticeTitle, detail: f.message.slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected' }],
+        parts: [{
+          type: 'notice', kind: 'limit', title, detail: f.message.slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected',
+          ...(hit?.kind === 'plan' && typeof hit.resetsAt === 'number' ? { resetsAt: hit.resetsAt } : {}),
+        }],
       };
       this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
     } catch (e) { this.deps.log(`session ${sessionId}: limit note failed: ${(e as Error).message}`); }
@@ -3641,6 +3678,7 @@ export class SessionService {
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
+    if (!m.partial && !m.queued && m.role === 'assistant' && m.parentToolUseId === undefined) this.noteSpokenLimit(sessionId, out);
     this.noteStep(sessionId, m);
     // IDX-653: a message you sent or a reply with text is real activity (the sidebar's Activity order); a stream delta, a queued line or a tool step is not.
     if (!m.partial && !m.queued && isActivityMessage(out)) this.update(sessionId, { lastActivityAt: this.deps.now() });
@@ -4671,7 +4709,7 @@ export class SessionService {
   private emit(sessionId: string, event: SessionEvent): void {
     this.live.get(sessionId)?.deltas.flush();
     this.deps.broadcast('session.event', { sessionId, event });
-    if (event.type === 'message' && this.deps.limitResume) this.noteLimitForResume(sessionId, event.message);
+    if (event.type === 'message' && (this.deps.limitResume || this.deps.limitContinue)) this.noteLimitForResume(sessionId, event.message);
   }
 
   /**
@@ -4684,6 +4722,7 @@ export class SessionService {
     try {
       const n = message.parts.find((p): p is Extract<Message['parts'][number], { type: 'notice' }> => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected');
       if (!n || /extra usage|overage/i.test(n.title)) return;
+      if (this.deps.limitContinue) { this.deps.limitContinue.onNotice(sessionId); return; }
       const kind = this.store.getSession(sessionId)?.kind;
       let text: string | undefined;
       if (kind && kind !== 'claude') {
