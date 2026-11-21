@@ -27,6 +27,9 @@ export const IPC = {
   /** Ticket 519: the display this window sits on (id and size), so each screen keeps its tile arrangement. */
   displayCurrent: 'idx:display:current',
   displayChanged: 'idx:display:changed',
+  /** IDX-1259: whether the native window buttons (traffic lights) are on screen: a Mac window that is not in native full screen. Asked once, then pushed on every change. */
+  windowButtons: 'idx:window:buttons',
+  windowButtonsChanged: 'idx:window:buttons-changed',
   browserOpen: 'idx:browser:open',
   browserClose: 'idx:browser:close',
   browserActivate: 'idx:browser:activate',

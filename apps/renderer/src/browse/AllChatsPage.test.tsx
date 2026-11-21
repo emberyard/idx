@@ -36,6 +36,15 @@ describe('ticket 1264 All chats page', () => {
     await user.click(screen.getByRole('menuitemcheckbox', { name: /^Project/ }));
     expect(shown().slice(0, 2)).toEqual(['c1', 'c3']); // billing first, newest first inside it
   });
+  it('each row carries the agent mark to the left of the title, as the sidebar rows do, and none at the right', () => {
+    renderWithIdx(<AllChatsPage />, { state });
+    const row = list().querySelector('[data-all-chat="c0"]') as HTMLElement;
+    const mark = row.querySelector('[data-all-chats-agent]') as HTMLElement;
+    const title = row.querySelector('[data-row-title], .type-ui.font-medium') as HTMLElement;
+    expect(mark.querySelector('svg')).not.toBeNull();
+    expect(mark.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row.querySelectorAll('[data-cli-mark]')).toHaveLength(1);
+  });
   it('opens on the project it was asked for (a group header filter), and says so when nothing matches', async () => {
     const { user } = renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p2' } });
     expect(shown().every((id) => Number(id!.slice(1)) % 2 === 1)).toBe(true);

@@ -91,7 +91,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(sw).not.toBeChecked();
     await screen.findByTestId('smoke-claude');
     expect(within(screen.getByTestId('smoke-claude')).getByText('Answered')).toBeInTheDocument();
-    expect(within(screen.getByTestId('smoke-agy')).getByText('Newer than checked: check the harness')).toBeInTheDocument();
+    expect(within(screen.getByTestId('smoke-agy')).getByText('Newer than checked: check the agent')).toBeInTheDocument();
     expect(within(screen.getByTestId('smoke-grok')).getByText('Signed out')).toBeInTheDocument();
     expect(within(screen.getByTestId('smoke-cursor')).getByText('Not installed')).toBeInTheDocument();
     expect(screen.getByText('2 of 3 answered')).toBeInTheDocument();

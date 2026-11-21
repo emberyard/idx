@@ -77,15 +77,17 @@ try {
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   await until('chat row after reload', () => M.eval(`!!document.querySelector('[data-chat-row="${chat.id}"] button')`), 8000);
   await openChat(chat.id);
-  const btn = `button[data-picker="profile"]`;
+  // ticket 1266: the account button is gone from the message box row; the model chip opens the tray whose rail lists the accounts (a started chat moves to another account of its agent through the same warning).
+  const btn = `button[data-picker="model"]`;
+  const railB = `[data-model-tray] [data-switch-account="${accB.id}"]`;
   await until('account button', () => M.eval(`!!document.querySelector('${btn}')`), 8000).catch(async (e) => { throw new Error(e.message + ' :: ' + JSON.stringify(await M.eval(`({ labels: [...document.querySelectorAll('button[aria-label]')].map((b) => b.getAttribute('aria-label')).filter((l) => /ccount|Claude/.test(l)), picker: [...document.querySelectorAll('[data-picker]')].map((b) => b.dataset.picker + ':' + b.getAttribute('aria-label')), hasComposer: !!document.querySelector('textarea[aria-label=Message]'), url: location.href })`))); });
   check('the account button of a started chat is a menu (not disabled)', (await M.eval(`document.querySelector('${btn}')?.disabled === false`)) === true);
   await M.eval(`document.querySelector('${btn}').click()`);
-  await until('switch menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 5000);
-  const menu = await M.eval(`document.querySelector('[role=menu]')?.innerText.replace(/\\s+/g, ' ') ?? ''`);
-  check('the menu is headed "Switch this chat to" and lists Switch B', /Switch this chat to/.test(menu) && /Switch B/.test(menu), menu);
-  check('it does not list the current account or a Gemini account', !/Switch A/.test(menu) && !/Gem Key/.test(menu), menu);
-  const pickItem = (name) => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]')].find((e) => e.innerText.includes(${JSON.stringify(name)})); if (e) e.click(); return !!e; })()`);
+  await until('switch menu', () => M.eval(`!!document.querySelector('${railB}')`), 5000);
+  const menu = await M.eval(`document.querySelector('[data-model-tray]')?.innerText.replace(/\\s+/g, ' ') ?? ''`);
+  check('the model tray rail lists Switch B (the heading "Switch this chat to" is gone)', /Switch B/.test(menu), menu);
+  check('the Claude group in the rail does not list a Gemini account', !(await M.eval(`document.querySelector('[data-model-tray] [data-switch-agent=claude]')?.innerText.includes('Gem Key')`)), menu);
+  const pickItem = () => M.eval(`(() => { const e = document.querySelector('${railB}'); if (e) e.click(); return !!e; })()`);
   await pickItem('Switch B');
   const warn = await until('warning', () => M.eval(`document.querySelector('[data-testid=switch-warning]')?.innerText.replace(/\\s+/g, ' ') ?? null`), 5000).catch(() => null);
   check('a warning comes first, naming the move, and nothing moved yet', !!warn && (await sessOf(chat.id)).profileId === accA.id && /Continue this chat with Switch B instead of Switch A/.test(await M.eval(`document.querySelector('[role=dialog]')?.innerText ?? ''`)), warn);
@@ -93,7 +95,7 @@ try {
   await dlgBtn('^Stay$');
   check('Stay closes it and the chat is still on Switch A', await hold('dialog stays closed', async () => !(await M.eval(`!!document.querySelector('[role=dialog]')`)) && (await sessOf(chat.id)).profileId === accA.id, 500));
   await M.eval(`document.querySelector('${btn}').click()`);
-  await until('switch menu again', () => M.eval(`!!document.querySelector('[role=menu]')`), 5000);
+  await until('switch menu again', () => M.eval(`!!document.querySelector('${railB}')`), 5000);
   await pickItem('Switch B');
   await until('warning again', () => M.eval(`!!document.querySelector('[data-testid=switch-warning]')`), 5000);
   await dlgBtn('^Continue with it$');

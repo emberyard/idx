@@ -75,6 +75,8 @@ export const PHONE_NATIVE = {
   chat: {
     /** The one offline line above the message box. */
     offline: 'Messages you send now wait here and go when the Mac is back.',
+    /** IDX-1113: a picture is on the Mac only once it has been put there, so it cannot wait in the outbox. */
+    picturesOffline: 'Pictures send when your Mac is reachable. Send the text now, or wait.',
     queued: (n: number): string => `${plural(n, 'message')} waiting to send`,
     modeFallback: 'Mode',
     /** The model chip when the chat has not reported its model (was "Chosen by the CLI"). */

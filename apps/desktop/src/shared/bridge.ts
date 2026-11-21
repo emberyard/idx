@@ -290,6 +290,9 @@ export interface IdxBridge {
     /** Pops the native project-tab context menu ("Move to Window ›"). */
     showProjectMenu(projectId: string): Promise<void>;
     onState(cb: (state: WindowState) => void): Unsubscribe;
+    /** IDX-1259: are the native window buttons on screen (a Mac window outside native full screen)? */
+    buttons(): Promise<boolean>;
+    onButtons(cb: (shown: boolean) => void): Unsubscribe;
   };
   /** IDX-7: pop a view out into its own window, dock it back, find it. One window per view, always. */
   readonly views: {

@@ -221,12 +221,12 @@ try {
     // 2. A waiting chat stays in its project list (the Board is the triage list; the sidebar does not mount a Needs you region).
     const waitId = '00000000-0000-4000-8000-000000000005';
     await T(C, `s.setState({ attention: [{ sessionId: ${JSON.stringify(waitId)}, projectId: ${JSON.stringify(ids.beta)}, kind: 'permission', since: Date.now() - 600000, summary: 'Run npm publish?' }] }); return 1`);
-    check('a waiting chat is a row in Needs you, counted in the status strip, and not listed a second time under its project', await until('counted', async () => {
+    check('a waiting chat is a row in Needs you, counted on the attention bell, and not listed a second time under its project', await until('counted', async () => {
       const inGroup = await C.eval(`!!document.querySelector('[data-sidebar-section=needs-you] [data-needs-row="${waitId}"]')`);
-      const stripText = await C.eval(`document.querySelector('[data-testid=status-strip] [data-status-counts]')?.textContent ?? ''`);
+      const bellCount = await C.eval(`document.querySelector('[data-testid=attention-bell]')?.getAttribute('data-count') ?? ''`);
       const onProject = await C.eval(`!!document.querySelector('[data-project-row="${ids.beta}"]')`);
       const alsoInProject = await C.eval(`!!document.querySelector('[data-project-row="${ids.beta}"] [data-chat-row="${waitId}"]')`);
-      return inGroup && /^1 needs you/.test(stripText) && onProject && !alsoInProject ? true : null;
+      return inGroup && bellCount === '1' && onProject && !alsoInProject ? true : null;
     }, 5000).catch(() => false));
     await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [data-project-open]')?.click()`);
     check('expanding that project still does not list the waiting chat a second time', await until('row', () => C.eval(`document.querySelector('[data-project-row="${ids.beta}"]')?.hasAttribute('data-expanded') && !document.querySelector('[data-project-row="${ids.beta}"] [data-chat-row="${waitId}"]') ? true : null`), 4000).catch(() => false));
@@ -235,8 +235,8 @@ try {
     await T(C, `const st = s.getState(); const x = st.sessions[${JSON.stringify(waitId)}]; s.setState({ attention: [], sessions: { ...st.sessions, [${JSON.stringify(waitId)}]: { ...x, status: 'idle' } } }); return 1`);
     check('the count goes away when nothing waits', await until('gone', async () => {
       const row = await C.eval(`document.querySelector('[data-needs-row="${waitId}"]')`);
-      const stripText = await C.eval(`document.querySelector('[data-testid=status-strip] [data-status-counts]')?.textContent ?? ''`);
-      return row == null && !/need(s)? you/.test(stripText) && !(await sections(C)).includes('needs-you') ? true : null;
+      const bellCount = await C.eval(`document.querySelector('[data-testid=attention-bell]')?.getAttribute('data-count') ?? ''`);
+      return row == null && bellCount === '' && !(await sections(C)).includes('needs-you') ? true : null;
     }, 5000).catch(() => false));
     await T(C, `return s.actions.openProject(${JSON.stringify(ids.alpha)})`);
     await until('alpha again', () => C.eval(`!!document.querySelector('[data-this-project="${ids.alpha}"]')`), 8000);

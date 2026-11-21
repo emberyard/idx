@@ -36,6 +36,9 @@ export const SF_SYMBOL = {
   bell: 'bell',
   /** IDX-1113: the list's menu button (the drawing's three lines). */
   menu: 'line.3.horizontal',
+  /** IDX-1113: attach a picture. */
+  photo: 'photo.on.rectangle',
+  camera: 'camera',
   chart: 'chart.bar',
   info: 'info.circle',
   link: 'link',

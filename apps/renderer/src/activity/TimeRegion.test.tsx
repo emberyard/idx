@@ -5,6 +5,8 @@ import { rangeOf, summarizeSpans, type TimeSpanRow } from '@idx/protocol/time-le
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { ActivityPage } from './ActivityPage';
+import { agentWorkingMs } from './timeModel';
+import { formatDuration } from '../lib/format';
 import { timeLine } from '../chat/MeasuredChip';
 import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
 import { setSimplerForTest } from '../store/labs';
@@ -41,8 +43,13 @@ describe('Where did my time go (ticket 732)', () => {
     // IDX-1183 r2 (R2-55): the tiles wrap from 9rem, so a label is never cut
     expect((await tile('focus')).parentElement!.style.gridTemplateColumns).toContain('minmax(9rem');
     expect((await tile('focus')).textContent).toContain('42m');
-    expect((await tile('agent')).textContent).toContain('1h 30m');
-    expect((await tile('agent')).getAttribute('title')).toContain('1h 10m with at least one agent working');
+    // one figure: wall-clock time with an agent working (1h 10m), the same value agentWorkingMs gives; the per-chat sum (1h 30m) is named once, never as "Agents working"
+    const wall = summary(day.from, day.from + 24 * 60 * M).totals;
+    expect((await tile('agent')).textContent).toContain(formatDuration(agentWorkingMs(wall)));
+    expect((await tile('agent')).textContent).toContain('1h 10m');
+    expect((await tile('agent')).textContent).not.toContain('1h 30m');
+    expect(document.body.textContent).toContain('Agent hours (all chats added up): 1h 30m');
+    expect(document.querySelectorAll('[data-time-tile=agent]').length).toBe(1);
     expect((await tile('wait')).textContent).toContain('18m');
     expect((await tile('wait')).getAttribute('title')).toContain('1 wait · median 18m');
     expect(document.querySelector('[data-time-tile=notMeasured]')).toBeNull();

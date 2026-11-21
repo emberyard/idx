@@ -1,0 +1,46 @@
+appId: dev.emberyard.idx.phone
+# IDX-1113: attach a picture (the fixture build's picker returns a bundled photo), see its removable thumbnail, send it, see the sent picture in the thread. Fixture scene: chat.
+---
+- extendedWaitUntil:
+    visible:
+      id: composer-options
+    timeout: 15000
+- tapOn:
+    id: composer-options
+- assertVisible:
+    id: attach-library
+- assertVisible:
+    id: attach-camera
+- assertVisible:
+    id: attach-options
+- tapOn:
+    id: attach-library
+- extendedWaitUntil:
+    visible:
+      id: attach-thumb-0
+    timeout: 15000
+- assertVisible:
+    id: attach-remove-0
+- tapOn:
+    id: attach-remove-0
+- assertNotVisible:
+    id: attach-thumb-0
+- tapOn:
+    id: composer-options
+- tapOn:
+    id: attach-library
+- extendedWaitUntil:
+    visible:
+      id: attach-thumb-0
+    timeout: 15000
+- tapOn:
+    id: composer
+- inputText: "Here is the screen"
+- tapOn:
+    id: send
+- extendedWaitUntil:
+    visible:
+      id: "thread-picture-sent-.*"
+    timeout: 15000
+- assertNotVisible:
+    id: attach-thumb-0

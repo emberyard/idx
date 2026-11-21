@@ -28,14 +28,12 @@ import { FrecencyEngine } from './FrecencyEngine';
 import { ObserverEngine } from './ObserverEngine';
 import { SupervisorEngine } from './SupervisorEngine';
 import { PinnedSection, SettledSection, UserSections } from './PinnedSection';
-import { ViewAllChatsRow } from './ChatListTail';
 import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { useAutoUnpark } from './park';
 import { useSimpler } from '../store/labs';
 import { usePutAwayArchiveMigration } from '../store/putAway';
-import { sectionOrder, sidebarItem, useItemShown } from './layout';
-import { SectionMenu } from './SectionMenu';
+import { useItemShown } from './layout';
 import { usePrefs } from '../theme/prefs';
 import { UpdateCentreEngine } from '../shell/UpdateCentre';
 import { StatusUpdateSlot } from '../shell/StatusUpdateSlot';
@@ -87,13 +85,9 @@ export function Sidebar() {
   const simpler = useSimpler();
   const showFilter = useItemShown('turnFilter') && !simpler;
   const turnFiltered = useTurnFilter((t) => t.filter !== 'all') && showFilter;
-  const showChats = useItemShown('chats');
-  const showOpen = useItemShown('openProjects');
-  const order = usePrefs((p) => sectionOrder(p));
   // ticket 817: no count on Projects: it read as the number of projects below (Open / Other projects counts its own list); the Projects page counts all.
   // ticket 879: every element earns its place. An empty No project fold is not drawn; the first chat with no project brings it back, in its
   // own place. (Other projects stays: its menu and its Running in closed projects list work with no other project open.)
-  const quickCount = useIdx((s) => sidebarChats(s).length);
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
@@ -142,21 +136,16 @@ export function Sidebar() {
           <div hidden={turnFiltered}>
             {focused ? (
               <>
-                <div className="flex flex-col gap-2">
-                  {order.map((id) => (
-                    id === 'thisProject' ? (current ? <SectionMenu key={id} label={SIDEBAR_LAYOUT.copy.thisProjectLabel} moveId={id}><ThisProject projectId={current} header={!focused} /></SectionMenu> : null)
-                    : id === 'chats' ? (showChats && quickCount > 0 ? <SectionMenu key={id} label={sidebarItem('chats').label} hideId="chats" moveId={id}><ChatsList /></SectionMenu> : null)
-                    : null
-                  ))}
-                </div>
+                {/* A project's own window: the same sections as the main window, scoped to this one project: its chats, then Recents (chats with no project), then All chats. */}
+                {current ? <ThisProject projectId={current} header={false} /> : null}
+                <ChatsList labelled />
                 <SettledSection />
-                <ViewAllChatsRow />
               </>
             ) : (
               <>
                 {/* Design v5: Projects (every open project is one row: its chevron and name; the one with the chat on screen is open), then Recents (chats with no project), then the one muted "All chats · N" row. */}
-                {showOpen ? <OtherProjects currentId={null} labelled /> : null}
-                {showChats ? <ChatsList labelled /> : null}
+                <OtherProjects currentId={null} labelled />
+                <ChatsList labelled />
               </>
             )}
           </div>
@@ -217,6 +206,7 @@ function ArchiveCounts(): null {
 /** ticket 76 a project's own window: the project's name ▾ (opens the project browser) and its New chat. */
 function ProjectSwitcher({ projectId }: { projectId: string }) {
   const actions = useActions();
+  const store = useIdxStore();
   const project = useIdx((s) => s.projects[projectId]);
   const name = projectLabel(project);
   return (
@@ -225,6 +215,8 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
         onClick={() => actions.openBrowser({ kind: 'projects' })} controlProps={{ 'aria-haspopup': 'dialog', 'aria-label': `Project: ${name}. Switch project` }} />
       <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
         onClick={() => void actions.newChatInProject(projectId)} />
+      <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
+        onClick={() => store.setState({ paletteOpen: true })} />
     </div>
   );
 }

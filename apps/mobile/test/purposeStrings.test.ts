@@ -29,6 +29,10 @@ describe('iOS purpose strings in the resolved Expo config', () => {
     it(`${variant} keeps every purpose string`, () => {
       const plist = infoPlist(variant);
       for (const k of KEYS) expect(typeof plist[k] === 'string' && (plist[k] as string).length > 10).toBe(true);
+      // IDX-1113: pictures. The camera string names both uses (the pairing code, a photo for a message); the photo library string names the picture.
+      expect(String(plist.NSCameraUsageDescription)).toMatch(/photo/i);
+      expect(String(plist.NSCameraUsageDescription)).toMatch(/pairing code/i);
+      expect(String(plist.NSPhotoLibraryUsageDescription)).toMatch(/picture/i);
     });
   }
 });

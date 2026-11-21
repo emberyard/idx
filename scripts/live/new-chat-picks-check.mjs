@@ -45,9 +45,12 @@ const CLI_NAME = { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cu
 const lc = (s) => String(s ?? '');
 
 let run; let host; let M;
-const chip = (kind) => M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? document.querySelector('[data-picker=${kind}]')?.innerText ?? null`);
+// ticket 1266: the agent chip is gone from the message box row; the model chip carries the agent in data-cli, and a rail account in the model tray picks another one.
+const chip = (kind) => kind === 'profile'
+  ? M.eval(`(() => { const c = document.querySelector('[data-picker=model]')?.getAttribute('data-cli'); return c ? (${JSON.stringify(CLI_NAME)}[c] ?? c) : null; })()`)
+  : M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? document.querySelector('[data-picker=${kind}]')?.innerText ?? null`);
 const pick = async (kind, re) => {
-  await M.eval(`window.__idxMoreOpened = false; document.querySelector('[data-picker=${kind}]')?.click()`);
+  await M.eval(`window.__idxMoreOpened = false; document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]')?.click()`);
   const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => {
     const rows = () => [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')];
     const hit = rows().find((e) => new RegExp(${JSON.stringify(re)}).test((e.innerText || '').trim()));
@@ -71,7 +74,7 @@ const pickIn = async (label) => {
   await sleep(600);
   return ok;
 };
-const composer = () => until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=profile]')`), 10000);
+const composer = () => until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=model]')`), 10000);
 const type = async (text) => {
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await M.send('Input.insertText', { text });

@@ -4881,16 +4881,12 @@ export const NEEDS_YOU = {
  * Quick chats (a fold). Words live here so the sidebar, the help text and the live checks agree.
  */
 /**
- * IDX-617 sidebar layout (PR2): every optional part of the sidebar is one row here: a section you can hide, or a detail on a chat row. A row
- * gets a Settings ▸ General ▸ Sidebar switch, "Hide this" on a right-click of its header, and Reset for free. `default` is the calm default;
- * only differences from it are stored (`prefs.sidebarItems`). Needs you and This project cannot be hidden: they are what the sidebar is for.
- * `movable` sections can be moved up or down from their header's right-click menu (`prefs.sidebarOrder`). Folds: `prefs.sidebarFolds`.
+ * Sidebar layout: the sidebar's parts (Pinned, Projects, Recents, All chats) are fixed. What can still be set is a detail on a chat row.
+ * `default` is the calm default; only differences from it are stored (`prefs.sidebarItems`). Folds: `prefs.sidebarFolds`.
  */
 export const SIDEBAR_ITEMS = [
   // IDX-630: off by default: Needs you is the one list of what needs you (Stuck and Failing included). Both stay available here.
   { id: 'turnFilter', kind: 'section', label: 'Your reply filter', help: 'The Your reply, AI working and Come back counts under Projects.', default: false },
-  { id: 'chats', kind: 'section', label: 'Chats', help: 'Chats that are not in a project. Each one has its own folder. Move it into a project any time.', default: true },
-  { id: 'openProjects', kind: 'section', label: 'Open projects', help: 'One line for each other open project.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: false },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
@@ -4898,22 +4894,13 @@ export const SIDEBAR_ITEMS = [
 ] as const;
 export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
-export type SidebarSectionId = 'thisProject' | 'chats' | 'openProjects';
 export const SIDEBAR_LAYOUT = {
-  /** The sections that can be moved, in the default order. */
-  movable: ['thisProject', 'chats', 'openProjects'] as readonly SidebarSectionId[],
   /** The sections that fold (header click), with their default state. Chats and Open projects keep their own remembered folds (nav). */
   folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false } as Readonly<Record<string, boolean>>, // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
   copy: {
     title: 'Sidebar',
-    intro: 'Show or hide parts of the sidebar. Right-click a section header in the sidebar for Hide this, Move up and Move down.',
-    hide: (label: string) => `Hide ${label}`,
-    moveUp: 'Move section up',
-    moveDown: 'Move section down',
-    openSettings: 'Sidebar settings\u2026',
     reset: 'Reset sidebar',
-    resetHelp: 'Every part shown or hidden as by default, sections in the default order and open.',
-    sectionMenu: (label: string) => `${label} section`,
+    resetHelp: 'Every part shown or hidden as by default and sections open.',
     thisProjectLabel: 'This project',
     foldHint: 'Click to show or hide its chats.',
   },
@@ -6623,7 +6610,7 @@ export const REAL_SMOKE = {
     none: 'No check has run yet.',
     lastRun: (when: string): string => `Last check ${when}`,
     pass: 'Answered', fail: 'Failed', signedOut: 'Signed out', timeout: 'Timed out', missing: 'Not installed',
-    checkHarness: 'Newer than checked: check the harness',
+    checkHarness: 'Newer than checked: check the agent',
     handCommand: `Run it by hand with \`pnpm smoke:real\` in the ${PRODUCT_NAME} repo.`,
   },
 } as const;
@@ -12227,7 +12214,7 @@ export const USAGE_ACTIVITY = {
         cliMark: (cli: string) => cli,
       },
       /** ticket 1259: the headline tiles at the top of Activity, for the chosen range. Only figures the ledger has. */
-      stats: { label: 'This period', cost: 'Estimated cost', costHint: 'What these replies would cost at pay-per-use prices. A subscription plan pays a flat fee, not this.', chats: 'Chats', replies: 'Replies', agentTime: 'Agents working', notReported: 'Not reported' },
+      stats: { label: 'This period', cost: 'Estimated cost', costHint: 'What these replies would cost at pay-per-use prices. A subscription plan pays a flat fee, not this.', chats: 'Chats', replies: 'Replies', notReported: 'Not reported' },
       cost: {
         /** ticket 1259: the Daily chart with replies on fewer than two days says so instead of drawing empty bars. */
         dailySparse: (days: number) => (days === 0 ? 'No replies on any day in this range.' : 'Replies on one day only in this range. The chart shows once two days have replies.'),
@@ -12237,7 +12224,7 @@ export const USAGE_ACTIVITY = {
         unpriced: (n: number) => (n === 1 ? '1 reply had no cost from the agent.' : `${n.toLocaleString('en-US')} replies had no cost from the agent.`),
         noneReported: 'No reply in this range reported a cost.',
         empty: 'Nothing recorded in this range.', recordingOff: 'Recording is off.', turnOn: 'Turn on', turnedOn: 'Recording is on', turnOnFailed: 'Could not turn recording on',
-        share: 'Share', chats: 'Chats', turnsCol: 'Replies', time: 'Agent reply time', timeNote: 'Measured by the agent. "Agents worked" above is measured by IDX.', cost: 'Cost', last: 'Last', name: 'Name',
+        share: 'Share', chats: 'Chats', turnsCol: 'Replies', time: 'Agent reply time', timeNote: 'Measured by the agent. "Agents working" above is measured by IDX.', cost: 'Cost', last: 'Last', name: 'Name',
         reply: (n: number) => (n === 1 ? '1 reply' : `${n.toLocaleString('en-US')} replies`),
         noReplies: 'No replies',
         showMore: (n: number) => `Show ${n.toLocaleString('en-US')} more`, showFewer: 'Show fewer', truncated: (n: number) => `${n.toLocaleString('en-US')} more rows are not shown. Export has all of them.`,
@@ -14724,10 +14711,9 @@ export const SETTINGS_RESET = {
       { keys: ['openBackgroundReplies'], label: BACKGROUND_REPLY.setting.label, show: resetOnOff('openBackgroundReplies') },
       { keys: ['showLongAnswersInFull'], label: LONG_REPLY.setting.label, show: resetOnOff('showLongAnswersInFull') },
       { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
-      { keys: ['showProjectTabs', 'projectTabsChosen'], label: SIDEBAR_NAV.copy.showTabs, show: (v) => (v.showProjectTabs === false ? 'Off' : 'On') },
       { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
-      { keys: ['sidebarItems', 'sidebarOrder', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
-        show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') + (Array.isArray(v.sidebarOrder) ? `, order ${(v.sidebarOrder as string[]).join(' > ')}` : '') },
+      { keys: ['sidebarItems', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
+        show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') },
       { keys: ['theme'], label: 'Colour scheme', show: (v) => String(v.theme) },
       { keys: ['displaySize'], label: 'Display size, everywhere', show: resetLabel('displaySize', DISPLAY.labels) },
       { keys: ['displaySizeByWindow'], label: DISPLAY.copy.thisWindow, show: (v) => { const n = Object.keys((v.displaySizeByWindow as Record<string, unknown>) ?? {}).length; return n === 0 ? DISPLAY.copy.sameEverywhere : `${n} window(s) with their own size`; } },

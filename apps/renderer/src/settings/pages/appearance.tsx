@@ -2,7 +2,6 @@ import { CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, CLI_MARK, DETAIL_LEVEL, DETAIL_L
 import { preload } from '../../host/preload';
 import { CliMark } from '../../ui/CliMark';
 import { formatShortcut } from '../../lib/format';
-import { isDefaultLayout, resetSidebarLayout } from '../../sidebar/layout';
 import { usePrefs } from '../../theme/prefs';
 import { Segmented } from '../../ui';
 import { type Choice, ActionRow, AdvancedFold, NULL_IS_ON, NumberRow, Section, Sections, SegmentedRow, SelectRow, SettingRow, SwitchRow, useHomeValue } from '../row';
@@ -49,14 +48,7 @@ function CliMarkColour() {
   );
 }
 
-function useSidebarMenu() {
-  const atDefault = usePrefs((p) => isDefaultLayout(p));
-  const label = SETTING_HOMES['action:resetSidebar'] && SETTING_HOMES['action:resetSidebar'].kind === 'setting' ? SETTING_HOMES['action:resetSidebar'].label : 'Reset sidebar';
-  return [{ kind: 'item' as const, id: 'reset-sidebar', label, disabled: atDefault, onSelect: resetSidebarLayout }];
-}
-
 export function Appearance() {
-  const sidebarMenu = useSidebarMenu();
   return (
     <Sections>
       <Section name="Colour scheme" heading={false}>
@@ -84,16 +76,11 @@ export function Appearance() {
       </Section>
       <Section name="Window">
         <SwitchRow k="chatColumns" />
-        <SwitchRow k="showProjectTabs" />
       </Section>
       <AdvancedFold count={advancedCount('appearance')}>
         <Section name="Replies">
           <SwitchRow k="openBackgroundReplies" />
           <SwitchRow k="showLongAnswersInFull" />
-        </Section>
-        <Section name="Sidebar sections" menu={sidebarMenu} menuKey="action:resetSidebar">
-          <SwitchRow k="sidebarItems.chats" />
-          <SwitchRow k="sidebarItems.openProjects" />
         </Section>
       </AdvancedFold>
     </Sections>
