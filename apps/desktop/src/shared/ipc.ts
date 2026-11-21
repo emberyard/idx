@@ -129,6 +129,8 @@ export const IPC = {
   /** IDX-104: start a new chat in this window's project (asked for from another window). */
   newChatIn: 'idx:new-chat-in',
   browserTabs: 'idx:browser:tabs',
+  /** The agent opened or drove a page: show this project's browser. */
+  browserShow: 'idx:browser:show',
   browserDevServersChanged: 'idx:browser:dev-servers-changed',
   browserReportsChanged: 'idx:browser:reports-changed',
   browserUi: 'idx:browser:ui',

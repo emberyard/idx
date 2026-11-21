@@ -1,6 +1,7 @@
 import { BrowserWindow, WebContentsView, nativeImage, session, type WebContents } from 'electron';
 import { ENV_HIDE_WINDOWS, VIEW_WINDOW } from '@idx/protocol/config-desktop';
 import { ANNOTATE, BROWSER, BROWSER_ATTACH, BROWSER_LOAD, BROWSER_THROTTLE } from '@idx/protocol/config';
+import { PANES_DRIVE } from '@idx/protocol/config-panes';
 import type { DeviceMode, DevToolsMode, ThrottleId } from '../../shared/bridge';
 import type { Rect } from '../windows/bounds';
 import type { ViewCallbacks, ViewHandle, ViewHost } from './browser-manager';
@@ -203,6 +204,7 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
     },
     // IDX-516: the Annotate script lives in its own isolated world (shares the DOM, not the page's variables).
     annotate: async (code) => String(await wc.executeJavaScriptInIsolatedWorld(ANNOTATE.worldId, [{ code }])),
+    run: async (code) => String(await wc.executeJavaScriptInIsolatedWorld(PANES_DRIVE.worldId, [{ code }])),
     captureRect: async (v) => {
       const full = nativeImage.createFromBuffer(await handle.capture());
       const size = full.getSize();

@@ -32,6 +32,9 @@ class FakeView implements ViewHandle {
   scripts: string[] = [];
   answer = '{"alive":true,"pick":null}';
   annotate(code: string): Promise<string> { this.scripts.push(code); return Promise.resolve(this.answer); }
+  runs: string[] = [];
+  runAnswer = '{"ok":true}';
+  run(code: string): Promise<string> { this.runs.push(code); return Promise.resolve(this.runAnswer); }
   rects: Array<{ x: number; y: number; w: number; h: number; vw: number }> = [];
   captureRect(r: { x: number; y: number; w: number; h: number; vw: number }): Promise<Buffer> { this.rects.push(r); return this.png instanceof Error ? Promise.reject(this.png) : Promise.resolve(Buffer.from('crop')); }
   selection(): Promise<string> { return Promise.resolve(this.selected); }
@@ -647,5 +650,37 @@ describe('ticket 524: failed, refused and empty loads', () => {
     bm.openTab('p1', 'a.dev');
     views[0]!.cb.onNavigated('chrome-error://chromewebdata/');
     expect(persisted.at(-1)?.['p1']?.tabs[0]?.url).toBe('https://a.dev');
+  });
+});
+
+describe('drive', () => {
+  const ask = (over: Partial<{ id: string; projectId: string; op: 'open' | 'back' | 'read' | 'click' | 'type'; url?: string; selector?: string; text?: string; tabId?: string }>) =>
+    ({ id: 'd1', projectId: 'p1', op: 'read' as const, ...over });
+
+  it('opens a page, refuses a blocked address, and clicks by selector', async () => {
+    const { bm, views } = setup();
+    const opened = await bm.drive(ask({ op: 'open', url: 'localhost:3000' }));
+    expect(opened.ok).toBe(true);
+    expect(views[0]!.loaded).toEqual(['http://localhost:3000']);
+    expect(opened).toMatchObject({ tabId: 't1', url: 'http://localhost:3000' });
+    const blocked = await bm.drive(ask({ op: 'open', url: 'javascript:alert(1)' }));
+    expect(blocked).toMatchObject({ ok: false, error: expect.stringContaining('blocked') });
+    expect(views).toHaveLength(1);
+    // A refused address is its own tab in front. The click names the page that opened.
+    views[0]!.runAnswer = '{"ok":true,"text":"Go"}';
+    const clicked = await bm.drive(ask({ op: 'click', tabId: opened.tabId, selector: '");alert(1);//' }));
+    expect(clicked).toMatchObject({ ok: true, text: 'Go' });
+    expect(views[0]!.runs.at(-1)).toContain(JSON.stringify('");alert(1);//'));
+    views[0]!.runAnswer = '{"ok":false,"error":"No element matches that selector."}';
+    const missed = await bm.drive(ask({ op: 'click', tabId: opened.tabId, selector: '#missing' }));
+    expect(missed.ok).toBe(false);
+    expect(missed.error).toContain('No element');
+  });
+
+  it('read with no page says so', async () => {
+    const { bm } = setup();
+    const none = await bm.drive(ask({ op: 'read' }));
+    expect(none.ok).toBe(false);
+    expect(none.error).toContain('No browser tab');
   });
 });

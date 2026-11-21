@@ -6,6 +6,7 @@ import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } f
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { NIGHTLY_CHANNEL, ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { PANES_DRIVE } from '@idx/protocol/config-panes';
 import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
 import { writeZip } from '@idx/protocol/zip';
@@ -702,6 +703,15 @@ async function main(): Promise<void> {
 
   // IDX-932: a CLI's idx_chat_open follows the same open rule as a notification click.
   host.onOpenChat(({ projectId, sessionId }) => { if (sessionId) focusSession(projectId, sessionId); else openProjectFromDock(projectId, false); });
+
+  host.onBrowserDrive((req) => {
+    void (async () => {
+      const result = await browser.drive(req).catch(() => ({ id: req.id, ok: false as const, error: PANES_DRIVE.copy.noAnswer }));
+      await host.browserDriveResult(result).catch(() => {});
+      const wid = windows.windowOf(req.projectId);
+      if (wid) windows.send(wid, IPC.browserShow, { projectId: req.projectId });
+    })();
+  });
 
   const attention = new AttentionNotifier({
     list: () => host.attentionList(),

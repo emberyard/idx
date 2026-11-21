@@ -1,5 +1,6 @@
+import { PANES_ASK } from '@idx/protocol/config-panes';
 import { REVIEW } from '@idx/protocol/config-review';
-import { Check, ChevronDown, ChevronRight, Code, TriangleAlert, Undo2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Code, MessageSquare, TriangleAlert, Undo2 } from 'lucide-react';
 import { tildePath } from '../chat/paths';
 import { cn } from '../lib/cn';
 import { Button, IconButton, Tooltip } from '../ui';
@@ -98,6 +99,9 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
           </Button>
         </>
       ) : null}
+      <Button size="sm" variant="quiet" className={reveal} data-testid="ask-agent" aria-label={PANES_ASK.about} onClick={() => b.act.askAbout(fm)}>
+        <MessageSquare />{lbl(PANES_ASK.label)}
+      </Button>
       <Tooltip label={REVIEW.copy.openInEditor}>
         <IconButton label={`Open ${fm.path} in editor`} size="xs" variant="quiet" onClick={() => b.act.openEditor(fm.path)}><Code /></IconButton>
       </Tooltip>
@@ -160,6 +164,9 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
             )}
           </>
         )}
+        <Button size="sm" variant="quiet" className={reveal} data-testid="ask-agent" aria-label={PANES_ASK.about} onClick={() => b.act.askAbout(fm, hunk)}>
+          <MessageSquare />{lbl(PANES_ASK.label)}
+        </Button>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { relative, join, resolve, sep } from 'node:path';
+import { isAbsolute, relative, join, resolve, sep } from 'node:path';
 import { DIFFS } from '@idx/protocol/config';
 import { REVIEW, SHIP_ALLOW } from '@idx/protocol/config-review';
 import { assertShipGit } from '@idx/protocol/ship-allow';
@@ -93,9 +93,15 @@ export async function generatedByAttribute(top: string, paths: readonly string[]
   return out;
 }
 
-/** A repository-relative path as the chat's folder shows it, or null when it is outside that folder. */
+/**
+ * A repository-relative path as the chat's folder shows it, or null when it is outside that folder.
+ * Both sides are real paths: a project stored as `/tmp/...` and a git top of `/private/tmp/...` are the same folder on macOS.
+ */
 export function relativeToFolder(top: string, folder: string, repoRel: string): string | null {
-  const abs = join(top, repoRel);
-  const rel = relative(resolve(folder), abs);
-  return rel === '' || rel === '..' || rel.startsWith(`..${sep}`) ? null : rel.split(sep).join('/');
+  let base = resolve(folder);
+  try { base = realpathSync(base); } catch { /* a folder that is gone keeps the path it was given */ }
+  let root = top;
+  try { root = realpathSync(top); } catch { /* keep what git reported */ }
+  const rel = relative(base, join(root, repoRel));
+  return rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? null : rel.split(sep).join('/');
 }

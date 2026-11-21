@@ -1,4 +1,6 @@
 import { BROWSER, BROWSER_LOAD, cleanRecent, recentUrl } from '@idx/protocol/config';
+import { PANES_DRIVE } from '@idx/protocol/config-panes';
+import type { BrowserDriveEvent, BrowserDriveResult } from '@idx/protocol/browser-drive';
 import { annotateCallScript, annotatePageScript, type AnnotateTake } from '@idx/protocol/annotate-page';
 import type { BrowserCommand, BrowserLoadError, BrowserSnapshot, BrowserTab, BrowserTabMove, BrowserTabsEvent, ConsoleEntry, DeviceMode, DevToolsMode, FindState, ThrottleId } from '../../shared/bridge';
 import type { Rect, Size } from '../windows/bounds';
@@ -8,6 +10,7 @@ import { movedTabs } from './tab-order';
 import { classifyNetError } from './load-error';
 import { hasBlockedScheme, isNavigableInPanel, isPageOpenableUrl, normalizeAddress, partitionFor, sanitizeAddressInput } from './url';
 import { clampViewRect } from './view-bounds';
+import { clickPageScript, parsePageAnswer, readPageScript, typePageScript } from './drive-page';
 
 export interface ViewHandle {
   load(url: string): void;
@@ -26,6 +29,8 @@ export interface ViewHandle {
   selection(): Promise<string>;
   /** IDX-516: runs one Annotate script (`@idx/protocol/annotate-page`) in the page's own isolated world and returns its JSON answer. */
   annotate(code: string): Promise<string>;
+  /** Runs a read, click or type script in its own isolated world and returns its JSON answer. */
+  run(code: string): Promise<string>;
   /** IDX-516: PNG of the box `view` (viewport CSS px, `vw` = the viewport's CSS width) with a margin, hidden overlay included by the caller. */
   captureRect(view: { x: number; y: number; w: number; h: number; vw: number }): Promise<Buffer>;
   /** Places the page (and docked DevTools, when open). */
@@ -333,6 +338,76 @@ export class BrowserManager {
     const v = this.tabs.get(tabId)?.view;
     if (!v) return '';
     try { return await v.selection(); } catch { return ''; }
+  }
+
+  /** Open, move or read a page in this project's browser. `ok: false` carries a sentence the person can read. */
+  async drive(req: BrowserDriveEvent): Promise<BrowserDriveResult> {
+    const fail = (error: string, extra?: { tabId?: string; url?: string }): BrowserDriveResult => ({
+      id: req.id, ok: false, error: error.slice(0, PANES_DRIVE.errorMax),
+      ...(extra?.tabId ? { tabId: extra.tabId } : {}),
+      ...(extra?.url ? { url: extra.url.slice(0, PANES_DRIVE.urlMax) } : {}),
+    });
+    try {
+      if (req.op === 'open') {
+        if (!req.url) return fail(PANES_DRIVE.copy.needUrl);
+        let id: string;
+        try { id = this.openTab(req.projectId, req.url); } catch { return fail(PANES_DRIVE.copy.noProject); }
+        const t = this.tabs.get(id);
+        if (!t) return fail(PANES_DRIVE.copy.noTab);
+        if (t.error?.kind === 'blocked') return fail(PANES_DRIVE.copy.blocked, { tabId: id, url: t.error.url });
+        if (t.error?.kind === 'unsupported') return fail(PANES_DRIVE.copy.unsupported, { tabId: id, url: t.error.url });
+        const view = t.view ?? this.ensureView(t);
+        await this.settle(view);
+        return this.told(req.id, t);
+      }
+      const t = this.tabFor(req.projectId, req.tabId);
+      if (!t) return fail(PANES_DRIVE.copy.noTab);
+      if (!t.view && t.url === '') return fail(PANES_DRIVE.copy.noPage);
+      if (req.op === 'back' || req.op === 'forward' || req.op === 'reload') {
+        const view = this.ensureView(t);
+        if (req.op === 'back') { if (view.canGoBack()) view.goBack(); }
+        else if (req.op === 'forward') { if (view.canGoForward()) view.goForward(); }
+        else view.reload();
+        await this.settle(view);
+        return this.told(req.id, t);
+      }
+      if ((req.op === 'click' || req.op === 'type') && !req.selector) return fail(PANES_DRIVE.copy.needSelector);
+      if (req.op === 'type' && req.text === undefined) return fail(PANES_DRIVE.copy.needText);
+      const view = this.ensureView(t);
+      await this.settle(view);
+      const script = req.op === 'read' ? readPageScript() : req.op === 'click' ? clickPageScript(req.selector!) : typePageScript(req.selector!, req.text ?? '');
+      let raw: string;
+      try { raw = await view.run(script); } catch { return fail(PANES_DRIVE.copy.noAnswer, { tabId: t.id }); }
+      const parsed = parsePageAnswer(raw);
+      const base = this.told(req.id, t);
+      if (!parsed.ok) return { ...base, ok: false, error: parsed.error ?? PANES_DRIVE.copy.noAnswer };
+      return { ...base, ...(parsed.text ? { text: parsed.text } : {}) };
+    } catch {
+      return fail(PANES_DRIVE.copy.noAnswer);
+    }
+  }
+
+  private tabFor(projectId: string, tabId?: string): Tab | undefined {
+    if (tabId) {
+      const t = this.tabs.get(tabId);
+      return t && t.projectId === projectId ? t : undefined;
+    }
+    const id = this.active.get(projectId);
+    return id ? this.tabs.get(id) : undefined;
+  }
+
+  private told(id: string, t: Tab): BrowserDriveResult {
+    const url = this.urlOf(t).slice(0, PANES_DRIVE.urlMax);
+    const title = (t.view?.title() || t.title).slice(0, PANES_DRIVE.titleMax);
+    return { id, ok: true, tabId: t.id, ...(url !== '' ? { url } : {}), ...(title !== '' ? { title } : {}) };
+  }
+
+  private async settle(view: ViewHandle): Promise<void> {
+    const start = Date.now();
+    while (view.loading()) {
+      if (Date.now() - start >= PANES_DRIVE.waitMs) return;
+      await new Promise((resolve) => setTimeout(resolve, PANES_DRIVE.pollMs));
+    }
   }
 
   /**

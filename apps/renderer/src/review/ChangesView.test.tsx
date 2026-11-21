@@ -1,5 +1,6 @@
 import { CHANGED_FILES } from '#config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { PANES_ASK } from '@idx/protocol/config-panes';
 import { REVIEW } from '@idx/protocol/config-review';
 import { act, configure, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -849,6 +850,23 @@ describe('a running turn', () => {
 });
 
 void smallPatch;
+
+describe('ask the agent about a change', () => {
+  it('puts the file in the message box, including a binary file', async () => {
+    const { store } = view();
+    await ready();
+    fireEvent.click(within(screen.getAllByTestId('file-header')[0]!).getByTestId('ask-agent'));
+    expect(store.getState().composerInsert?.text).toContain(PANES_ASK.about);
+    expect(store.getState().composerInsert?.text).toContain('src/sort.py');
+    fireEvent.click(within(screen.getAllByTestId('hunk-header')[0]!).getByTestId('ask-agent'));
+    expect(store.getState().composerInsert?.text).toContain('Change 1 of');
+    const binary = view(reviewHost({ files: [file('logo.png', { kind: 'binary', patch: '', add: 0, del: 0 })] }));
+    await ready();
+    fireEvent.click(within(screen.getAllByTestId('file-header').at(-1)!).getByTestId('ask-agent'));
+    expect(binary.store.getState().composerInsert?.text).toContain('logo.png');
+    expect(binary.store.getState().composerInsert?.text).toContain(PANES_ASK.about);
+  });
+});
 
 describe('undo that the host no longer has', () => {
   it('says "Undo no longer available" (not a failure) when the undo copy is gone', async () => {

@@ -1,6 +1,7 @@
 import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { QUIT_GUARD } from '@idx/protocol/config-desktop';
 import type { KeepAwakeWork } from '@idx/protocol/config';
+import { BrowserDriveEvent, type BrowserDriveResult } from '@idx/protocol/browser-drive';
 import { KeepAwakeWorkSchema, SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
 import type { SecretsHost } from '../secrets/secret-key';
 import type { SavedWindow, ViewKind, ViewRecord, ViewSpec } from '../windows/types';
@@ -165,6 +166,7 @@ export class HostConnection implements HostApi {
   private readonly keepAwakeListeners = new Set<(w: KeepAwakeWork) => void>();
   private readonly disconnectListeners = new Set<() => void>();
   private readonly openChatListeners = new Set<(p: { projectId: string; sessionId?: string | undefined }) => void>();
+  private readonly browserDriveListeners = new Set<(req: BrowserDriveEvent) => void>();
   readonly secrets: SecretsHost = {
     status: async () => SecretsStatus.parse(await this.call('secrets.status', {})),
     provide: async (p) => SecretsStatus.parse(await this.call('secrets.provide', p)),
@@ -203,6 +205,13 @@ export class HostConnection implements HostApi {
         try { cb(out); } catch { /* a listener must not break the others */ }
       }
     }));
+    this.unsubs.push(client.on('browser.drive', (raw) => {
+      const parsed = BrowserDriveEvent.safeParse(raw);
+      if (!parsed.success) return;
+      for (const cb of this.browserDriveListeners) {
+        try { cb(parsed.data); } catch { /* a listener must not break the others */ }
+      }
+    }));
     client.onClose(() => this.onClientClosed(client));
     for (const ev of HOST_EVENTS) this.fire(ev); // consumers resync after (re)connect
     for (const cb of this.connectedListeners) {
@@ -219,6 +228,15 @@ export class HostConnection implements HostApi {
   onOpenChat(cb: (p: { projectId: string; sessionId?: string | undefined }) => void): () => void {
     this.openChatListeners.add(cb);
     return () => { this.openChatListeners.delete(cb); };
+  }
+
+  onBrowserDrive(cb: (req: BrowserDriveEvent) => void): () => void {
+    this.browserDriveListeners.add(cb);
+    return () => { this.browserDriveListeners.delete(cb); };
+  }
+
+  async browserDriveResult(p: BrowserDriveResult): Promise<void> {
+    await this.call('browser.driveResult', p);
   }
 
   /** IDX-699: the host's keep-awake answer, on every change and every few seconds while work runs. */

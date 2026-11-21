@@ -75,6 +75,7 @@ import type { RecallService } from './recall/recall-service.js';
 import { invalid } from './errors.js';
 import { cloneGitRepo } from './projects/clone.js';
 import { listChildListenPorts } from './preview/ports.js';
+import type { BrowserDriveResult } from '@idx/protocol/browser-drive';
 import type { ScheduleService } from './schedules/schedule-service.js';
 import { SCHEDULES } from '@idx/protocol/config-schedules';
 
@@ -184,6 +185,8 @@ export interface HostServices {
   shellEnv?: ShellEnvService | undefined;
   /** Host-owned schedules (optional so older test wiring keeps compiling; startHost always passes it). */
   schedules?: ScheduleService | undefined;
+  /** The app reports what a browser drive did. Absent when nothing is listening. */
+  browserDrive?: { answer(p: BrowserDriveResult): void } | undefined;
 }
 
 const ok = { ok: true as const };
@@ -875,4 +878,5 @@ export function registerCoreHandlers(
     s.grokCli.invalidate();
     return status;
   });
+  server.handle('browser.driveResult', (p) => { s.browserDrive?.answer(p); return ok; });
 }

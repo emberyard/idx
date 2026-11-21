@@ -66,6 +66,8 @@
     "./time-ledger": { "@idx/source": "./src/time-ledger.ts", "types": "./dist/time-ledger.d.ts", "default": "./dist/time-ledger.js" },
     "./config-start-failure": { "@idx/source": "./src/config-start-failure.ts", "types": "./dist/config-start-failure.d.ts", "default": "./dist/config-start-failure.js" },
     "./config-review": { "@idx/source": "./src/config-review.ts", "types": "./dist/config-review.d.ts", "default": "./dist/config-review.js" },
+    "./config-panes": { "@idx/source": "./src/config-panes.ts", "types": "./dist/config-panes.d.ts", "default": "./dist/config-panes.js" },
+    "./browser-drive": { "@idx/source": "./src/browser-drive.ts", "types": "./dist/browser-drive.d.ts", "default": "./dist/browser-drive.js" },
     "./secret-scan": { "@idx/source": "./src/secret-scan.ts", "types": "./dist/secret-scan.d.ts", "default": "./dist/secret-scan.js" },
     "./ship-allow": { "@idx/source": "./src/ship-allow.ts", "types": "./dist/ship-allow.d.ts", "default": "./dist/ship-allow.js" },
     "./phone-ways": { "@idx/source": "./src/phone-ways.ts", "types": "./dist/phone-ways.d.ts", "default": "./dist/phone-ways.js" },

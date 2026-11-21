@@ -176,6 +176,8 @@ export interface IdxPreload {
   onKeepAwake(cb: (note: { holding: boolean; chats: number; jobs: number }) => void): () => void;
   /** ticket 104: another window asked this one to start a new chat in its project. */
   onNewChatIn(cb: (target: { projectId: string }) => void): () => void;
+  /** The agent opened or drove a page: show this project's browser. */
+  onBrowserShow(cb: (target: { projectId: string }) => void): () => void;
   browser: {
     show(projectId: string, bounds: Bounds): void;
     setBounds(projectId: string, bounds: Bounds): void;
@@ -379,6 +381,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     onFocusSession: (cb) => b.onFocusSession(cb),
     onKeepAwake: (cb) => (b.onKeepAwake ? b.onKeepAwake(cb) : () => {}),
     onNewChatIn: (cb) => (b.onNewChatIn ? b.onNewChatIn(cb) : () => {}),
+    onBrowserShow: (cb) => (b.onBrowserShow ? b.onBrowserShow(cb) : () => {}),
     browser: {
       show,
       setBounds: (projectId, bounds) => void b.browser.setPanel(projectId, bounds),
