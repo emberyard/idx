@@ -162,16 +162,18 @@ try {
   await C.eval(`window.__idxTest.actions.openProjects()`);
   for (const [w, h] of [[1440, 900], [3840, 2160]]) {
     await viewport(w, h);
-    await until(`cards shown at ${w}`, () => C.eval(`document.querySelectorAll('[data-project-state]').length >= ${FIXTURES.length}`), 30000);
+    // IDX-1259 round 2: an active project writes no state word, so "read" is the quiet line leaving its loading state.
+    await until(`cards shown at ${w}`, () => C.eval(`document.querySelectorAll('[data-projects-row] [data-project-about]:not([data-project-about="loading"])').length >= ${FIXTURES.length}`), 30000);
     const rows = await C.eval(ROWS);
     const bad = [];
     for (const f of FIXTURES) {
       const r = rows[f.name]; const wnt = f.want;
       if (!r) { bad.push({ name: f.name, why: 'no row' }); continue; }
       const wantText = wnt.desc ?? wnt.descStarts;
-      if (!r.about?.includes(wantText.slice(0, 40))) bad.push({ name: f.name, why: 'about', got: r.about });
+      // IDX-1259 round 2: what a project is is the row's hover text (the visible line is path · branch) and leads its project page.
+      if (!(r.aboutHover ?? '').includes(wantText.slice(0, 40))) bad.push({ name: f.name, why: 'about', got: r.aboutHover });
       const wantState = { Active: 'active', Quiet: 'quiet', Dormant: 'dormant' }[wnt.state];
-      if (r.state !== wantState) bad.push({ name: f.name, why: 'state', got: r.state });
+      if ((r.state ?? 'active') !== wantState) bad.push({ name: f.name, why: 'state', got: r.state });
       if (wantState === 'active' ? /Active/.test(r.stateText) : !r.stateText.includes(wnt.state)) bad.push({ name: f.name, why: 'state text', got: r.stateText });
       if (r.unsaved !== wnt.unsaved) bad.push({ name: f.name, why: 'unsaved', got: r.unsaved });
       if (r.suggest !== wnt.suggest) bad.push({ name: f.name, why: 'suggest', got: r.suggest });
@@ -185,8 +187,7 @@ try {
     const lay = await C.eval(ROW_AUDIT);
     check(`${w}: rows stay ${RENDERER.projects.tableRowPx} px (the table row token, IDX-1259), cells do not overlap or clip, long text is cut with hover text, no sideways scroll`, lay.length === 0, lay.slice(0, 4));
     // The projects page is capped (it does not grow with the window), so a 3840 window still truncates a line that does not fit the column. The full text stays on hover.
-    if (w >= 3000) check(`${w}: a short description is on the row or, when the column cuts it, on hover in full`, (rows['alpha-live'].about ?? '').includes('Alpha Live') && (rows['alpha-live'].cut !== true || (rows['alpha-live'].aboutHover ?? '').includes('Alpha Live: A live cockpit for tests')), rows['alpha-live']);
-    else check(`${w}: the 300-character heading is cut (with the full text on hover)`, rows[LONG_NAME].cut === true && (rows[LONG_NAME].aboutHover ?? '').includes('H'.repeat(100)), { cut: rows[LONG_NAME].cut });
+    check(`${w}: the description is on hover in full (short and 300-character ones alike)`, (rows['alpha-live'].aboutHover ?? '').includes('Alpha Live: A live cockpit for tests') && (rows[LONG_NAME].aboutHover ?? '').includes('H'.repeat(100)), { alpha: rows['alpha-live'].aboutHover?.slice(0, 80) });
     await shot(`projects-${w}.png`);
   }
   // Suggest archive on a dormant-and-dirty project never appears; clicking it where it does hides the project in IDX only (the folder stays).

@@ -2398,6 +2398,8 @@ export const PANES = {
   keyStep: 0.04,
   /** The dragged pane's name follows the pointer this far below and right of it (CSS px). */
   ghostOffsetPx: 12,
+  /** IDX-1274 (real-app sweep D40): a pane still loading after this long stops showing bars and says so, with Try again. */
+  loadTimeoutMs: 20_000,
   copy: {
     workspace: 'Panel',
     menu: (pane: string): string => `${pane} menu`,
@@ -2409,6 +2411,7 @@ export const PANES = {
     resizeColumns: 'Resize panes side by side',
     resizeRows: 'Resize panes above and below',
     morePanes: 'More panes',
+    tooSlow: 'This took too long to answer. The folder may be very large, or the project is busy.',
   },
 } as const;
 
@@ -2438,7 +2441,7 @@ export const CHAT_INFO = {
       return n < 10 ? `${(Math.round(n * 10) / 10).toFixed(1)}%` : `${Math.round(n)}%`;
     },
     notReported: (cli: string): string => `Not reported by ${cli}.`,
-    totalOnly: (cli: string): string => `${cli} reports how full the window is, not what fills it.`,
+    totalOnly: (cli: string): string => `${cli} only says how full the context is, not what is in it.`,
     noReadingYet: 'The first reading arrives with the first reply.',
     waiting: 'The breakdown is read from the running chat. Send a message, then it appears here.',
     reading: 'Reading…',
@@ -2451,8 +2454,11 @@ export const CHAT_INFO = {
   },
   usage: {
     title: 'This chat used',
-    input: 'Read (input, cache included)',
-    output: 'Written (output)',
+    input: 'Read',
+    /** IDX-1274: the plain word on the row, the detail on hover. */
+    inputHelp: 'Everything the agent read, counted each time it was read again',
+    output: 'Written',
+    outputHelp: 'Everything the agent wrote back',
     replies: 'Replies',
     cost: 'Cost',
     estimate: 'estimate',
@@ -2465,7 +2471,8 @@ export const CHAT_INFO = {
     none: 'No limits reported for this account yet.',
     resets: (when: string): string => `Resets ${when}`,
     reached: 'Limit reached',
-    open: 'All accounts',
+    open: 'Every account',
+    openHelp: 'Limits of every account on this Mac',
   },
   used: {
     tools: 'Tools', servers: 'Tool servers', files: 'Instruction files', agents: 'Helpers',
@@ -2480,6 +2487,8 @@ export const CHAT_INFO = {
     signInHow: 'Sign in from the terminal: type /mcp, pick the server, then come back and press Reconnect.',
     reconnect: 'Reconnect',
     notRunning: 'Start the chat to see its tool servers.',
+    /** IDX-1274: the chat is not running but used servers before: name them, and say when their state shows. */
+    usedNotRunning: (n: number): string => (n === 1 ? 'Used in this chat. Whether it is signed in shows while the chat is running.' : `These ${n} were used in this chat. Whether each is signed in shows while the chat is running.`),
     none: 'No tool servers in this chat.',
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     failed: 'Could not read the tool servers.',
@@ -2875,8 +2884,11 @@ export const LAYOUT = {
      */
     splitMinWindow: 1200,
   },
-  /** IDX-1259: the chat area beside a docked panel keeps at least this much (a 760 column less a little); the panel stops growing there. */
-  mainMin: 520,
+  /**
+   * IDX-1259: the chat area beside a docked panel keeps at least this much; the panel stops growing there and its panes fold into tabs.
+   * IDX-1274 (real-app sweep D33): 560, the least a reply reads at without its lines and banners wrapping into ribbons.
+   */
+  mainMin: 560,
   /**
    * ticket 211: a wide window (width in CSS px, after Display size zoom) does not stretch the reading column: a line
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
@@ -3969,6 +3981,22 @@ export const PROJECTS_PAGE = {
     },
   },
   recentOpen: (title: string, place: string, age: string): string => `Open ${title}, ${place}, ${age}`,
+  /** IDX-1259 round 2: one project's page (beside the list on a big window, instead of it on a small one). */
+  page: {
+    chats: 'Chats',
+    chatsMax: 12,
+    noChats: 'No chats here yet. Start one above.',
+    allChats: (n: number): string => `All ${n} chats`,
+    about: 'What this project has',
+    rulesNote: 'What every chat here is told',
+    scheduledNone: 'Nothing scheduled',
+    scheduledCount: (n: number): string => `${n} scheduled`,
+    results: 'Finished today',
+    noResults: 'Nothing finished here today.',
+    open: 'Open',
+    pick: 'Pick a project to see its chats',
+    sandboxLine: 'Sandbox',
+  },
 } as const;
 
 /**
