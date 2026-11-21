@@ -101,6 +101,25 @@ describe('copies, badge, setup and safe delete', { timeout: 30_000 }, () => {
     expect(s2.svc.pathFor('chat-2')).toBeNull();
   });
 
+  it('a hand-over keeps the earlier chat\'s folder and does not delete it while the new chat still uses it', async () => {
+    const project = repo();
+    const { svc, add } = service(project);
+    add('chat-1');
+    await svc.prepare({ id: 'chat-1', projectId: 'p', kind: 'claude' });
+    const path = svc.pathFor('chat-1')!;
+    writeFileSync(join(path, 'notes.txt'), 'KITE\n');
+    add('chat-2');
+    await svc.prepare({ id: 'chat-2', projectId: 'p', kind: 'grok' }, 'chat-1');
+    expect(svc.pathFor('chat-2')).toBe(path);
+    expect(readFileSync(join(svc.pathFor('chat-2')!, 'notes.txt'), 'utf8')).toBe('KITE\n');
+    expect(git(project, ['worktree', 'list'])).toContain(path);
+    await svc.remove('chat-1');
+    expect(existsSync(path)).toBe(true);
+    expect(svc.pathFor('chat-2')).toBe(path);
+    await svc.remove('chat-2');
+    expect(existsSync(path)).toBe(false);
+  });
+
   it('the switch off makes no copy', async () => {
     const project = repo();
     const { svc, add } = service(project, { allows: false });
