@@ -11,7 +11,7 @@ import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Button, Card as KitCard, DropdownMenu, IconButton, Input, Skeleton, TextLink, type MenuEntry } from '../ui';
+import { Button, DropdownMenu, IconButton, Input, Skeleton, TextLink, type MenuEntry } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { checkedHuman, minutesAgo, newestCheck, tightestWindow } from '../usage/barModel';
 import { stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
@@ -163,7 +163,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
   const shownPaused = pausedOpen ? paused : paused.slice(0, P.pausedNames);
   const actions = useActions();
   return (
-    <KitCard variant="plain" data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind} className="group relative flex min-w-0 flex-col gap-3 overflow-hidden">
+    <div data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind} className="group relative flex min-w-0 flex-col gap-3 overflow-hidden border-t border-border pt-4">
       <header className="flex min-w-0 items-center gap-2">
         {icon ? <BrandIcon id={icon} size="icon" /> : null}
         <h3 className="min-w-0 truncate header-title" title={a.label}>{a.label}</h3>
@@ -198,7 +198,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
         </div>
       ) : null}
       {c.kind === 'plan' && a.check?.ok === false ? <RefreshNote testId="activity-limit-stale" at={a.check.at} now={now} busy={busy} onRetry={onRecheck} /> : null}
-    </KitCard>
+    </div>
   );
 }
 
@@ -233,7 +233,7 @@ export function LimitsRegion({ nonce }: { nonce: number }) {
       ) : cards.length === 0 ? (
         <p className="type-ui text-muted-foreground" data-testid="activity-limits-none">{L.none}</p>
       ) : (
-        <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))` }} data-testid="activity-limit-grid">
+        <div className="grid gap-x-8 gap-y-2" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))` }} data-testid="activity-limit-grid">
           {cards.map((c) => <Card key={c.account.id} c={c} now={now} busy={busy === c.account.id || busy === 'all'} onRecheck={() => void run(c.account.id)} daily={daily.data ?? []} />)}
         </div>
       )}
