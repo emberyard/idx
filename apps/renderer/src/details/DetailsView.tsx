@@ -1,4 +1,4 @@
-import { CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, PANEL_EMPTY, shortcutInfo } from '#config';
+import { APP_MEMORY, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, PANEL_EMPTY, shortcutInfo } from '#config';
 import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, Ellipsis, History, Layers, PanelRight, Pin, PinOff, Radio, Square } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
@@ -32,6 +32,7 @@ import { ContextChangesSection } from '../chat/ContextChangesSection';
 import { SubagentBoard } from '../subagents/SubagentBoard';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { MemoryView } from './MemoryView';
+import { GivenPanel } from '../memory/GivenPanel';
 import { LayersView } from './LayersView';
 import { toolIcon } from '../chat/tools';
 import { projectRelative } from '../chat/paths';
@@ -206,6 +207,10 @@ export function DetailsView({ projectId }: { projectId: string }) {
   const timelineOn = useLab(HEALTH.labId).allows({ projectId });
   const [timelineFor, setTimelineFor] = useState<string | null>(null);
   const showTimeline = timelineOn && chat !== null && timelineFor === chat && !showLoaded && !showMemory && !showLayers;
+  // What this chat was given. Not a lab: every chat can open it.
+  const [givenFor, setGivenFor] = useState<string | null>(null);
+  const showGiven = chat !== null && givenFor === chat && !showLoaded && !showMemory && !showLayers && !showTimeline;
+  const started = useIdx((s) => (chat ? s.sessions[chat]?.providerSessionId !== undefined : false));
   // ticket 268: Follow agent. The running sub-agent that started last; the content switches to it, nothing else moves.
   const running = useMemo(() => agentItemsOf(timeline).filter((a) => agentState(a).state.glyph === 'working').at(-1), [timeline]);
   const runningId = running?.call.id ?? null;
@@ -231,10 +236,15 @@ export function DetailsView({ projectId }: { projectId: string }) {
   // The rarely used views and the pin sit under one menu; Follow stays on the bar.
   const showOnly = (which: 'loaded' | 'memory' | 'timeline'): void => {
     const on = (k: typeof which) => (which === k ? (showFor(k) ? null : chat) : null);
-    setLoadedFor(on('loaded')); setMemoryFor(on('memory')); setTimelineFor(on('timeline')); setLayersFor(null);
+    setLoadedFor(on('loaded')); setMemoryFor(on('memory')); setTimelineFor(on('timeline')); setLayersFor(null); setGivenFor(null);
   };
   const showFor = (k: 'loaded' | 'memory' | 'timeline'): boolean => (k === 'loaded' ? showLoaded : k === 'memory' ? showMemory : showTimeline);
+  const showGivenOnly = (): void => {
+    setGivenFor(showGiven ? null : chat);
+    setLoadedFor(null); setMemoryFor(null); setTimelineFor(null); setLayersFor(null);
+  };
   const moreEntries: MenuEntry[] = moreOpen ? menuModel([
+    { kind: 'item', id: 'given', label: APP_MEMORY.copy.givenTitle, icon: BookOpen, checked: showGiven, onSelect: showGivenOnly },
     { kind: 'item', id: 'loaded', label: CLI_LOADED.open, icon: Layers, checked: showLoaded, onSelect: () => showOnly('loaded') },
     ...(memoryOn ? [{ kind: 'item', id: 'memory', label: CHAT_MEMORY.copy.open, icon: BookOpen, checked: showMemory, onSelect: () => showOnly('memory') } satisfies MenuEntry] : []),
     ...(timelineOn ? [{ kind: 'item', id: 'timeline', label: HEALTH.copy.timelineOpen, icon: History, checked: showTimeline, onSelect: () => showOnly('timeline') } satisfies MenuEntry] : []),
@@ -311,6 +321,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
             <ProjectRootContext.Provider value={project?.path ?? ''}>
               <ChatLinksProvider projectId={projectId} root={project?.path ?? ''}>
                 {board ? <SubagentBoard />
+                  : showGiven ? <GivenPanel sessionId={chat} started={started} />
                   : showLoaded ? <CliLoadedView sessionId={chat} />
                   : showMemory ? <MemoryView sessionId={chat} projectId={projectId} />
                   : showLayers ? <LayersView sessionId={chat} projectId={projectId} />

@@ -18,6 +18,7 @@ export type { ChatPillState } from '@idx/protocol/config';
 export { TOP_BAR, HEADER_TITLE } from '@idx/protocol/config';
 export type { GrokContextWindow } from '@idx/protocol/config';
 export { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
+export { APP_MEMORY } from '@idx/protocol/config-memory';
 export { AGENT_FEATURES, EFFORT_CLIS, agentFeatureMatrix, type AgentFeatureState } from '@idx/protocol/config-capabilities';
 export { APPROVAL_CONTROL } from '@idx/protocol/config-approval-control';
 export { USAGE_TIMELINE, shortcutFeatureId, menuFeatureId, pageFeatureId, settingsFeatureId, panelFeatureId } from '@idx/protocol/config-usage-timeline';

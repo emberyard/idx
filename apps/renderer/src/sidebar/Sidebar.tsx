@@ -1,10 +1,10 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
-import { keysFor, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
+import { APP_MEMORY, keysFor, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
 
 import { SCHEDULES } from '@idx/protocol/config-schedules';
-import { CalendarClock, ChartNoAxesColumn, ChevronDown, CircleAlert, LayoutList, Plus, Search, Settings, SquarePen } from 'lucide-react';
+import { BookOpen, CalendarClock, ChartNoAxesColumn, ChevronDown, CircleAlert, LayoutList, Plus, Search, Settings, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -79,6 +79,7 @@ export function Sidebar() {
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
   const onActivity = useIdx((s) => s.view === 'activity');
+  const onMemory = useIdx((s) => s.view === 'memory');
   const onScheduled = useIdx((s) => s.view === 'scheduled');
   const low = useLowestAccount();
   const build = useBuildLabel();
@@ -162,6 +163,11 @@ export function Sidebar() {
         {/* Design v5: the footer is one 44 px row of 32 px icon buttons: settings and usage, and at the right the update button (the bell is in the top band).
             Limits live in the window's status strip under the main area, not here. */}
         <footer data-testid="sidebar-footer" className="flex h-11 min-w-0 shrink-0 items-center gap-0.5 pr-2 pl-3.5">
+          <Tooltip label={APP_MEMORY.copy.pageTitle}>
+            <IconButton label={APP_MEMORY.copy.pageTitle} size="md" variant="quiet" data-testid="memory-button" aria-pressed={onMemory} onClick={() => actions.openMemory()}>
+              <BookOpen />
+            </IconButton>
+          </Tooltip>
           <Tooltip label={build ? SIDEBAR_FOOTER.settingsWithBuild(build) : SIDEBAR_FOOTER.settings} keys={keysFor('settings.open')}>
             <IconButton label={SIDEBAR_FOOTER.settings} size="md" variant="quiet" data-testid="settings-button" onClick={() => actions.openSettings()}>
               <Settings />
