@@ -5,7 +5,7 @@ import { bypassVerdict, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import type { HeldCategory } from '@idx/protocol/config-bypass';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { createSdkMcpServer, tool, type HookCallback, type Options, type PermissionMode } from '@anthropic-ai/claude-agent-sdk';
-import type { ChatOptions, IdxPermissionMode, PastChatTools } from '@idx/protocol/driver';
+import type { ChatOptions, IdxPermissionMode, IdxServerSpec, PastChatTools } from '@idx/protocol/driver';
 import { RECALL, RECALL_CLIS } from '@idx/protocol/config-recall';
 import { z } from 'zod';
 import { CLAUDE_PARITY, PERMISSIONS, PHONE_ACCESS, CLAUDE_SESSION_ENV, isClaudeSessionEnv } from '@idx/protocol/config';
@@ -50,6 +50,8 @@ export interface BuildOptionsInput {
   cwd: string;
   /** IDX-920: the read-only past-chat tools (an in-process MCP server; the host answers). */
   pastChats?: PastChatTools | undefined;
+  /** IDX-1271: the app's own server for this chat (stdio, with the chat's id and token). */
+  idxServer?: IdxServerSpec | undefined;
   claudeExecutable: string;
   baseEnv: Record<string, string | undefined>;
   profileEnv: Record<string, string>;
@@ -237,6 +239,14 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     options.mcpServers = { [RECALL.tools.serverName]: pastChatsServer(i.pastChats) };
     // Reading past chats is never asked about (each read already shows as its own line in the chat).
     options.allowedTools = [RECALL.tools.search, RECALL.tools.read].map((t) => `mcp__${RECALL.tools.serverName}__${t}`);
+  }
+  // IDX-1271: added beside the user's own servers (same name as the line Settings offers, so this chat's copy, with its identity, wins).
+  // Only its read tools are pre-allowed (each call is still in the app's audit); a tool that starts, sends or stops goes through the chat's
+  // permission mode and the approval card like any other tool.
+  if (i.idxServer !== undefined) {
+    const x = i.idxServer;
+    options.mcpServers = { ...(options.mcpServers ?? {}), [x.name]: { type: 'stdio', command: x.command, args: [...x.args], env: { ...x.env } } };
+    options.allowedTools = [...(options.allowedTools ?? []), ...x.readTools.map((t) => `mcp__${x.name}__${t}`)];
   }
   if (i.model !== undefined && i.model !== 'default') options.model = i.model;
   if (i.resume !== undefined) options.resume = i.resume;

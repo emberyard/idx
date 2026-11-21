@@ -40,8 +40,8 @@ export function Grouped({ children, style, testID }: { children: ReactNode; styl
  * The compact bar of a pushed screen: chevron back (44 pt, no word), the title on one line (middle truncation) with a quiet subtitle, and up to
  * two actions at the right. The hairline under it shows only once the content has scrolled (`scrolled`).
  */
-export function NavBar({ title, subtitle, onBack, backLabel, right, scrolled, testID = 'nav-bar' }: {
-  title: string; subtitle?: string | undefined; onBack?: (() => void) | undefined; backLabel: string; right?: ReactNode; scrolled?: boolean; testID?: string;
+export function NavBar({ title, subtitle, onBack, backLabel, right, scrolled, truncate = 'tail', testID = 'nav-bar' }: {
+  /** `tail` (default): one line, cut at the end. `middle` keeps both ends of a path-like title. */ truncate?: 'tail' | 'middle'; title: string; subtitle?: string | undefined; onBack?: (() => void) | undefined; backLabel: string; right?: ReactNode; scrolled?: boolean; testID?: string;
 }) {
   const { c } = useTheme();
   return (
@@ -54,7 +54,7 @@ export function NavBar({ title, subtitle, onBack, backLabel, right, scrolled, te
         ) : null}
       </View>
       <View style={st.barTitle}>
-        <T style={[TYPE.navTitle, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk accessibilityRole="header" accessibilityLabel={title} maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
+        <T style={[TYPE.navTitle, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode={truncate} cutOk accessibilityRole="header" accessibilityLabel={title} maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
         {subtitle ? <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
       </View>
       <View style={[st.barSide, st.barRight]}>{right}</View>

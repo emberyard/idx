@@ -16,7 +16,7 @@
 //   5b/6b. (IDX-176) a started Gemini chat shows Auto, never another agent's remembered model; blank legacy chats are archived
 //      with reason "empty" while chats with messages stay.
 //   6a. (IDX-187) every reply has a visible footer (brief when the model repeats), the header summary lists models used,
-//      and several chip changes between messages write one net "Switched to" line (none when they end where they began).
+//      and several chip changes between messages write one net "Model changed to" line (none when they end where they began).
 //   7. Quit: zero fake-CLI processes remain.
 // Exit 0 only when every check passes. Results (JSON) go to outDir.
 import { execFileSync } from 'node:child_process';
@@ -63,11 +63,11 @@ const chipEnabled = (M, kind) => M.eval(`(() => { const b = document.querySelect
 /** Opens a chip's menu and clicks the first row whose text matches `re`. */
 async function pick(M, kind, re) {
   await M.eval(`document.querySelector('[data-picker=${kind}]').click()`);
-  const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => { const r = [...document.querySelectorAll('[role^=menuitem]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText)); if (r) { r.click(); return true; } return false; })()`), 6000);
+  const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => { const r = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText)); if (r) { r.click(); return true; } return false; })()`), 6000);
   await sleep(250);
   return ok;
 }
-const rows = (M, kind) => M.eval(`(async () => { document.querySelector('[data-picker=${kind}]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[role^=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 200)); return t; })()`);
+const rows = (M, kind) => M.eval(`(async () => { document.querySelector('[data-picker=${kind}]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 200)); return t; })()`);
 async function sendText(M, text) {
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await M.send('Input.insertText', { text });
@@ -216,7 +216,7 @@ try {
   check('Claude: kind is what the chips said', s3.kind === 'claude' && s3.model === 'fake-large', s3);
   check('exactly four sessions in the end (nothing from the abandoned drafts)', (await allSessions()).length === 4, (await allSessions()).map((s) => s.title));
 
-  // ---------- 6a. ticket 187: footers on every reply, models-used summary, ONE net "Switched to" line ----------
+  // ---------- 6a. ticket 187: footers on every reply, models-used summary, ONE net "Model changed to" line ----------
   await M.eval(`(() => { const b = document.querySelector('[data-chat-row="${s2.id}"] > button'); if (b) b.click(); return !!b; })()`);
   // Token line under answers is gone. A text-only turn has no Worked row; the usage stays on the stored turn and in the Model menu.
   await until('auto chat open', async () => /hello auto/i.test(await M.eval('document.body.innerText')), 8000);
@@ -227,13 +227,13 @@ try {
   await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); // IDX-311: a real Esc key (the menu listens for keys on itself), as a person would press it
   await until('model menu closed', () => M.eval(`!document.querySelector('[role=menu]')`), 4000);
   await sleep(300);
-  const switched = () => M.eval(`(document.body.innerText.match(/Switched to /g) || []).length`);
+  const switched = () => M.eval(`(document.body.innerText.match(/Model changed to /g) || []).length`);
   await pick(M, 'model', 'fake-gemini-pro'); await pick(M, 'model', 'fake-gemini-flash'); await pick(M, 'model', '^Default model'); // ends where it began
   const turns = () => readLog(GEMINI_LOG).filter((e) => e.event === 'turn').length;
   const beforeSecond = turns();
   await sendText(M, 'second message');
   await until('second reply', async () => turns() > beforeSecond && /second message/i.test(await M.eval('document.body.innerText')), 15000);
-  check('three chip changes that end on Auto: no "Switched to" line at all', (await switched()) === 0, await switched());
+  check('three chip changes that end on Auto: no "Model changed to" line at all', (await switched()) === 0, await switched());
   const usageSecond = (await host.call('session.messages', { id: s2.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'usage');
   check('same model twice: the second turn still stores its usage (no token line under the answer)', usageSecond.length >= 2 && (usageSecond[1]?.outputTokens ?? 0) > 0 && (await M.eval(`document.querySelectorAll('[data-testid=answer-usage]').length === 0`)), usageSecond.map((u) => u.outputTokens));
   await pick(M, 'model', 'fake-gemini-pro'); await pick(M, 'model', 'fake-gemini-flash'); await pick(M, 'model', 'fake-gemini-pro');
@@ -241,7 +241,7 @@ try {
   const beforeThird = turns();
   await sendText(M, 'third message');
   await until('third reply', async () => turns() > beforeThird && /third message/i.test(await M.eval('document.body.innerText')), 15000);
-  check('then exactly ONE "Switched to" line, with the next message', (await switched()) === 1, await M.eval(`document.body.innerText.match(/Switched to [^\\n]*/g)`));
+  check('then exactly ONE "Model changed to" line, with the next message', (await switched()) === 1, await M.eval(`document.body.innerText.match(/Model changed to [^\\n]*/g)`));
 
   // ---------- 6b. ticket 176: legacy blank chats are archived, reversibly, with the reason; talked-in chats stay ----------
   await host.call('settings.set', { tidyEmptyChats: true }); // IDX-192: the ongoing sweep is off by default; this check needs it ON

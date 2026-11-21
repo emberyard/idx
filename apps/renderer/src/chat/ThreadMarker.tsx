@@ -3,6 +3,7 @@ import { ArrowRight, ArrowRightLeft, Cpu, CornerDownRight, Gauge, History, type 
 import { type ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { CliMark } from '../ui/CliMark';
+import { Button } from '../ui/Button';
 import { FoldChevron, useFold } from '../ui/Fold';
 
 /**
@@ -84,9 +85,9 @@ export function ThreadMarker({ kind, label, from, to, detail, action, children, 
       <div role="separator" aria-label={name} className={cn('flex min-w-0 items-center gap-3 text-subtle-foreground', size === 'sm' ? 'type-caption' : 'type-meta')}>
         <span aria-hidden className="h-hairline min-w-6 flex-1 bg-border" />
         {foldable ? (
-          <button {...fold.buttonProps} className="inline-flex min-h-control-xs min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 transition-quick hover:bg-hover focus-ring">
+          <Button variant="quiet" size="sm" {...fold.buttonProps} className="min-w-0 max-w-full gap-1.5 font-normal text-subtle-foreground">
             {words}
-          </button>
+          </Button>
         ) : (
           <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 px-1.5">{words}</span>
         )}

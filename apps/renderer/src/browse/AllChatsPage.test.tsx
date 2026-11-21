@@ -27,12 +27,13 @@ describe('ticket 1264 All chats page', () => {
     expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('12 chats · 1 need you · 1 working');
     expect(shown().slice(0, 3)).toEqual(['c0', 'c1', 'c2']);
     expect(list()).toHaveAttribute('aria-multiselectable', 'true');
-    await user.click(screen.getByRole('radio', { name: /^Active/ }));
+    await user.click(screen.getByTestId('all-chats-filter-active'));
     expect(shown().sort()).toEqual(['c3', 'c7']);
-    await user.click(screen.getByRole('radio', { name: /^Pinned/ }));
+    await user.click(screen.getByTestId('all-chats-filter-pinned'));
     expect(shown()).toEqual(['c5']);
-    await user.click(screen.getByRole('radio', { name: /^All/ }));
-    await user.click(screen.getByRole('radio', { name: 'Project' }));
+    await user.click(screen.getByTestId('all-chats-filter-all'));
+    await user.click(screen.getByTestId('all-chats-sort'));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /^Project/ }));
     expect(shown().slice(0, 2)).toEqual(['c1', 'c3']); // billing first, newest first inside it
   });
   it('opens on the project it was asked for (a group header filter), and says so when nothing matches', async () => {

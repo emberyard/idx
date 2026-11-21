@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # IDX-1207: dev too. A push to dev is a merged pull request; it runs the full lane (every suite, appearance) on the new head,
+    # and the `dev-health` job reports the result. Merging into dev needs only the fast lane, so this run blocks nobody.
+    branches: [main, dev]
   pull_request:
     types: [opened, edited, synchronize, reopened]
 
@@ -10,10 +12,11 @@ permissions:
   contents: read
 
 # One group per pull request (github.ref is refs/pull/N/merge) or per branch on push.
-# A newer run cancels the older one. That was already the behaviour; the group is unchanged.
+# A newer run cancels the older one, except on dev (IDX-1207): there the run in progress finishes and only the newest waiting head runs next
+# (GitHub replaces a pending run in the same group with the newer one). With merges every few minutes, cancelling would leave dev with no result.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/dev' }}
 
 jobs:
   # Every PR title must carry a Jira key (e.g. IDX-83) so work stays traceable; squash merge makes that the commit title.
@@ -31,6 +34,28 @@ jobs:
           else
             echo "::error::PR title must contain a Jira key like IDX-83: $PR_TITLE"; exit 1
           fi
+
+  # IDX-1207: a pull request into dev carries packages/protocol/changelog.d/<KEY>[-suffix].json, and every fragment is well formed.
+  # The same rule `pnpm check:pr` applies. No install: both scripts run on plain node.
+  changelog-fragment:
+    if: github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Fragment for the ticket
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: node scripts/ci/fragment-check.mjs --title "$PR_TITLE" --branch "$HEAD_REF" --base "$BASE_REF"
+      - name: Fragments and changelog are well formed
+        run: node scripts/release-notes.ts --check
 
   # IDX-784: heavy jobs are pointless when every file is docs, a design note, a changelog fragment,
   # or a script this workflow does not execute. Push to main always runs heavy jobs: a squash merge
@@ -52,26 +77,21 @@ jobs:
       packages: ${{ steps.paths.outputs.packages }}
       dependents: ${{ steps.paths.outputs.dependents }}
     steps:
+      # IDX-1207: depth 2 = the test merge commit and both parents (scripts/ci/changed-files.sh diffs the base parent against it).
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 1
+          fetch-depth: 2
       - name: Classify changed paths
         id: paths
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           set -eu
-          git fetch --no-tags --depth=1 origin "$BASE"
-          git fetch --no-tags --depth=1 origin "$HEAD"
-          git diff --name-status --no-renames "$BASE" "$HEAD" > "$RUNNER_TEMP/ci-files.txt"
-          # Changed lines of the version-bearing files only (the fixture and changelog are large and not line-checked).
-          git diff -U0 --no-color --no-ext-diff --no-renames "$BASE" "$HEAD" -- \
-            package.json 'apps/*/package.json' 'packages/*/package.json' README.md packages/protocol/src/config.ts > "$RUNNER_TEMP/ci-diff.txt"
+          bash scripts/ci/changed-files.sh "$RUNNER_TEMP/ci-files.txt" "$RUNNER_TEMP/ci-diff.txt"
           node scripts/ci/classify-changes.mjs --branch "$HEAD_REF" --title "$PR_TITLE" --base "$BASE_REF" --same-repo "$SAME_REPO" \
             --name-status "$RUNNER_TEMP/ci-files.txt" --diff "$RUNNER_TEMP/ci-diff.txt" | tee "$RUNNER_TEMP/ci-lane.txt"
           grep -E '^(heavy|fast|light|renderer|regression)=(true|false)$' "$RUNNER_TEMP/ci-lane.txt" >> "$GITHUB_OUTPUT"
@@ -119,15 +139,19 @@ jobs:
       - name: Desktop notices and packaging tests
         run: pnpm --filter @idx/desktop exec vitest run src/notices/notices.test.ts src/main/packaging.test.ts
 
-  # IDX-1113: pull requests into `dev`. Tests of the packages the classifier named. Typecheck and build run in `light-build`.
-  # Root files, the lockfile and CI scripts are not a package, so those pull requests stay on the full lane.
+  # IDX-1113: pull requests into `dev`. IDX-1207: the fast lane. Not the whole suite of each changed package: the tests related to the changed
+  # files, every file-reading test (scanners, guards) of those packages, and the tests that name a changed doc, fragment or live script
+  # (scripts/ci/related-tests.mjs). The full suites run after the merge on the new dev head (push to dev). Typecheck and build: `light-build`.
+  # Root files, the lockfile, CI files and other scripts are not a package, so those pull requests stay on the full lane.
   light:
     needs: [changes]
     if: needs.changes.result == 'success' && needs.changes.outputs.light == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -138,21 +162,34 @@ jobs:
       # IDX-1195: a live suite that still names a removed test id fails this pull request. Static read of apps/ and packages/; not a live suite.
       - name: Stale live selectors
         run: pnpm live:stale
-      # Tests only. Typecheck and build are `light-build`, a second runner, so a 2 minute typecheck of dependents
-      # no longer sits in front of the tests (run 43381113063: typecheck 125s, tests 188s, build 30s, one after another).
-      # IDX-1174: the build stays off this machine. `@idx/desktop build` rewrites third-party-notices.json from the
-      # packages installed here; a desktop test after that build failed "ships the macOS arm64 native packages".
-      - name: Test the changed packages
+      # IDX-1207: the control lint (raw buttons, inputs and the like outside the kit). The type half of scripts/lint.mjs is `light-build`.
+      - name: Lint
+        run: node scripts/lint/raw-controls.mjs
+      - name: Changed files
         env:
-          PACKAGES: ${{ needs.changes.outputs.packages }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -eu
-          [ -n "$PACKAGES" ]
-          # IDX-1169: the renderer suite is sharded in `renderer-test-light`. Everything else is tested here.
-          test_args=()
-          IFS=',' read -ra names <<< "$PACKAGES"
-          for name in "${names[@]}"; do [ "$name" = '@idx/renderer' ] || test_args+=(--filter "$name"); done
-          if [ "${#test_args[@]}" -gt 0 ]; then pnpm -r --if-present "${test_args[@]}" test; else echo "no package left to test here: the renderer suite runs in renderer-test-light"; fi
+          bash scripts/ci/changed-files.sh "$RUNNER_TEMP/ci-files.txt"
+          cat "$RUNNER_TEMP/ci-files.txt"
+      - name: Live suite scripts parse, and their own tests
+        run: |
+          set -eu
+          live=$(awk -F'\t' '$1 != "D" && $2 ~ /^scripts\/live\/.*\.mjs$/ {print $2}' "$RUNNER_TEMP/ci-files.txt")
+          if [ -z "$live" ]; then echo "no live suite script changed"; exit 0; fi
+          for f in $live; do node --check "$f"; done
+          node --test scripts/live/*.test.mjs
+      # IDX-1169: when the renderer is in the list its tests run sharded in `renderer-test-light`; otherwise a renderer test that names a
+      # changed doc (docs/KT.md: the in-app guide test) runs here.
+      - name: Related tests
+        env:
+          PACKAGES: ${{ needs.changes.outputs.packages }}
+          RENDERER: ${{ needs.changes.outputs.renderer }}
+        run: |
+          set -eu
+          skip=()
+          if [ "$RENDERER" = true ]; then skip=(--skip @idx/renderer); fi
+          node scripts/ci/related-tests.mjs --files "$RUNNER_TEMP/ci-files.txt" --packages "$PACKAGES" ${skip[@]+"${skip[@]}"}
 
   # Same pull requests as `light`. Typecheck and build do not share a checkout with the tests (IDX-1174).
   light-build:
@@ -175,7 +212,8 @@ jobs:
           DEPENDENTS: ${{ needs.changes.outputs.dependents }}
         run: |
           set -eu
-          [ -n "$PACKAGES" ]
+          # IDX-1207: a pull request of docs, fragments or live scripts only has no package to typecheck.
+          if [ -z "$PACKAGES" ]; then echo "no package changed: nothing to typecheck or build"; exit 0; fi
           args=()
           IFS=',' read -ra names <<< "$PACKAGES"
           for name in "${names[@]}"; do args+=(--filter "$name"); done
@@ -214,19 +252,22 @@ jobs:
           GUARDS: ${{ needs.changes.outputs.guards }}
         run: node scripts/ci/run-guards.mjs "$GUARDS"
 
-  # IDX-1169: the renderer tests of the light lane, in the same 4 shards as the full lane's `renderer-test`. Runs only when the
-  # classifier put @idx/renderer in the light test list (renderer=true). `gate` needs it, so a red shard blocks the merge.
+  # IDX-1169: the renderer tests of the light lane, in 4 shards. IDX-1207: related tests only (scripts/ci/related-tests.mjs: tests that import
+  # the changed renderer files, every file-reading renderer test, tests that name a changed doc), not the whole suite; the whole suite runs
+  # after the merge. Runs only when the classifier put @idx/renderer in the test list (renderer=true). `gate` needs it.
   renderer-test-light:
     needs: [changes]
     if: needs.changes.result == 'success' && needs.changes.outputs.light == 'true' && needs.changes.outputs.renderer == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -234,8 +275,16 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
-      - name: Test renderer (shard ${{ matrix.shard }}/4)
-        run: pnpm --filter @idx/renderer exec vitest run --shard=${{ matrix.shard }}/4
+      - name: Changed files
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          bash scripts/ci/changed-files.sh "$RUNNER_TEMP/ci-files.txt"
+      - name: Related renderer tests (shard ${{ matrix.shard }}/4)
+        env:
+          PACKAGES: ${{ needs.changes.outputs.packages }}
+        run: node scripts/ci/related-tests.mjs --files "$RUNNER_TEMP/ci-files.txt" --packages "$PACKAGES" --only @idx/renderer --shard ${{ matrix.shard }}/4
 
   # IDX-1113: promotion into main. The full gate already ran. This job is the cheap release checks
   # (notes, readme version, personal strings). It does not start the live regression: that suite
@@ -403,7 +452,7 @@ jobs:
   # run on the tagged commit to skip a duplicate test run (scripts/release-gate-status.sh).
   # packages/protocol/test/ci-classify.test.ts runs this script against every combination.
   gate:
-    needs: [changes, check, check-build, renderer-test, release-bump-fast, light, light-build, renderer-test-light, guards, promotion-regression]
+    needs: [changes, check, check-build, renderer-test, release-bump-fast, light, light-build, renderer-test-light, guards, promotion-regression, changelog-fragment]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -426,7 +475,11 @@ jobs:
           RLIGHT: ${{ needs.changes.outputs.renderer }}
           GUARDS: ${{ needs.changes.outputs.guards }}
           REGRESSION: ${{ needs.changes.outputs.regression }}
+          FRAG: ${{ needs.changelog-fragment.result }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
+          # IDX-1207: a pull request into dev needs its changelog fragment; on anything else that job must not have run.
+          if [ "$BASE_REF" = dev ]; then [ "$FRAG" = success ] || { echo "changelog-fragment=$FRAG on a pull request into dev"; exit 1; }; else [ "$FRAG" = skipped ] || exit 1; fi
           echo "check=$CHECK check-build=$CHECK_BUILD renderer=$RENDER fast-job=$FAST_JOB light-job=$LIGHT_JOB light-build=$LIGHT_BUILD renderer-light-job=$RLIGHT_JOB guards-job=$GUARDS_JOB promo=$PROMO changes=$CHANGES heavy=$HEAVY fast=$FAST light=$LIGHT renderer=$RLIGHT guards=${GUARDS:+yes} regression=$REGRESSION"
           if [ "$CHANGES" != success ]; then
             [ "$CHECK" = success ] && [ "$CHECK_BUILD" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$LIGHT_BUILD" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
@@ -457,3 +510,28 @@ jobs:
             exit 1
           fi
           exit 1
+
+  # IDX-1207: after a merge into dev. Reads this run's jobs and reports: commit status `dev/health` on the head, the run summary (failed jobs,
+  # failing tests, the PRs merged since the last green dev head), and the pinned issue "dev health" (label dev-red while red; a comment when
+  # dev turns red, edited while it stays red, one when it is green again). Locally: node scripts/dev/dev-health.mjs.
+  dev-health:
+    needs: [check, check-build, renderer-test, appearance, gate]
+    if: always() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Report dev health
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/dev/dev-health.mjs --report

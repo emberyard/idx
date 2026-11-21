@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { nextRecent, recentOrder, touchMru } from '../lib/recentCycle';
 import { openReport } from '../obs/obs';
 import { useShortcuts } from '../keys/shortcuts';
@@ -232,6 +233,7 @@ export function useGlobalShortcuts() {
     'panel.diff': () => actions.openPanel('diff'),
     'panel.terminal': () => actions.openPanel('terminal'),
     'panel.details': () => actions.openPanel('details'),
+    'panel.info': () => actions.openPanel('info'),
     'drawer.toggle': () => actions.toggleDrawer(),
     // ticket 7: ⌥⌘N pops the chat in front out into its own window; ⌥⌘B docks it back.
     'view.popOut': () => void actions.popOutChat(),
@@ -268,6 +270,9 @@ export function useGlobalShortcuts() {
     'session.prev': () => cycleSession(-1),
     'session.next': () => cycleSession(1),
     'project.switch': (i) => {
+      // ticket 1266: while the model tray is open, ⌘1–⌘9 pick its rows instead of switching projects.
+      const slot = useSwitcher.getState().slot;
+      if (useSwitcher.getState().scope !== null && slot) { slot(i ?? 0); return; }
       // ticket 638: slot N is the Nth tab as the strip shows it (pinned first), the number shown on it while ⌘ is held.
       const id = shownStripOrder(store.getState())[i ?? 0];
       if (id) void actions.openProject(id);

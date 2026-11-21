@@ -122,7 +122,7 @@ try {
     check(`header: the ${c.agent} chat names its CLI right after the title, no overlap, no sideways scroll`, !!h?.mark && h.mark.agent === c.agent && (h.mark.text === c.product || h.mark.brand === c.agent) && h.mark.name.startsWith(`Runs on ${c.product}`) && h.after && !h.overlap && !h.scrolls, h);
   }
 
-  const chipBrand = await C.eval(`document.querySelector('[data-picker="model"] [data-brand-icon]')?.getAttribute('data-brand-icon') ?? null`);
+  const chipBrand = await C.eval(`document.querySelector('[data-picker="profile"] [data-brand-icon]')?.getAttribute('data-brand-icon') ?? null`);
   // The company mark sits on the chat header. A started chat whose CLI cannot change has no account chip (ticket 1162); the model chip names the model.
   check('composer: the model chip names the model and does not carry a company mark', chipBrand === null, chipBrand);
   const accountBrand = await C.eval(`document.querySelector('[data-picker="profile"]')?.getAttribute('data-cli') ?? null`);

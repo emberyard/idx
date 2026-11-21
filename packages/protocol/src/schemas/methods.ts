@@ -25,7 +25,7 @@ import { CompareListResult, CompareRun, CompareStartParams } from './compare.js'
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { CommitPlan, GitCommitParams, GitStatus, PrChecksResult, PrCreateParams, PrPlan, ReviewCommentParams, ReviewComment, ReviewGetResult, SessionChangesParams, SessionChangesResult } from './review.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
-import { CliBridgeCallParams, CliBridgeCallResult, CliBridgeState, CliBridgeUndoParams } from './cli-bridge.js';
+import { CliBridgeCallParams, CliBridgeCallResult, CliBridgeState, CliBridgeUndoParams, MemoryDecideParams } from './cli-bridge.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
 import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
@@ -1058,6 +1058,8 @@ export const methods = {
   'frecency.forget': { params: Empty, result: z.object({ removed: z.number().int() }) },
   /** IDX-699: the work that keeps the Mac awake right now (main asks once after it connects; the event keeps it current). */
   'power.keepAwake': { params: Empty, result: KeepAwakeWorkSchema },
+  /** IDX-1265: the chats kept awake on purpose (in memory: quitting lets go). With `sessionId` and `on`, turns one on or off first. */
+  'power.chatAwake': { params: z.object({ sessionId: Id.optional(), on: z.boolean().optional() }), result: z.object({ ids: z.array(Id) }) },
   /** IDX-412: the safety prefs (Trust levels, Always use Bypass, Bypass confirmations) held by the host. */
   /** IDX-708: Settings ▸ Labs: every registered switch with its position (host-owned, stored in the settings table). */
   'labs.get': { params: Empty, result: LabsSnapshot },
@@ -1067,6 +1069,7 @@ export const methods = {
   'mcp.call': { params: CliBridgeCallParams, result: CliBridgeCallResult },
   'mcp.state': { params: Empty, result: CliBridgeState },
   'mcp.undo': { params: CliBridgeUndoParams, result: CliBridgeState },
+  'mcp.memory.decide': { params: MemoryDecideParams, result: CliBridgeState },
   /** IDX-708 rollback kit: what restoring a backup taken at `since` would lose (read only). */
   'rollback.losses': { params: RollbackLossesParams, result: RollbackLosses },
   'safety.get': { params: Empty, result: SafetyPrefsSnapshot },
