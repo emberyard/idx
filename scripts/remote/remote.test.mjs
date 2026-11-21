@@ -149,7 +149,7 @@ test('gate plan: names match check:pr and CI; shards and split are configurable'
     assert.ok(names.includes(n), n);
   }
   const checkPr = readFileSync(join(HERE, '../dev/check-pr.mjs'), 'utf8');
-  for (const n of ['changelog has entry for version', 'README version matches package.json', 'no personal strings in shipped source', 'fake CLIs match captures', 'phone protocol compatible', 'changelog fragments valid', 'changelog fragment for the ticket']) {
+  for (const n of ['changelog has entry for version', 'README version matches package.json', 'no personal strings in shipped source', 'fake CLIs match captures', 'phone protocol compatible', 'changelog fragments valid']) {
     assert.ok(checkPr.includes(`'${n}'`), `check:pr still names "${n}"`);
   }
   assert.equal(p.boxes.length, 6);

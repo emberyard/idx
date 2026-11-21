@@ -11,10 +11,10 @@
 //            --override-run-cap  --override-daily-cap  --dry-run  --no-queue
 // Settings and guards: scripts/remote/config.mjs (one table). Docs: docs/DEVELOPING.md "Remote runs".
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isFragmentFor, PACKAGE_DIRS } from '../dev/check-pr-lib.mjs';
+import { PACKAGE_DIRS } from '../dev/check-pr-lib.mjs';
 import { Fleet, makeRunDir } from './boxes.mjs';
 import { loadConfig } from './config.mjs';
 import { NoKeyError, resolveCredentials } from './credentials.mjs';
@@ -289,14 +289,6 @@ async function runLocal(steps, { root, repo, ticket }) {
   const rs = [];
   for (const s of steps) {
     const t0 = Date.now();
-    if (s.name === 'changelog fragment for the ticket') {
-      // Same as check:pr: nothing to describe on main itself or on an unchanged checkout of origin/main.
-      if (repo.branch === 'main' || !branchChanges(root)) { rs.push({ name: s.name, ok: 'skip', ms: 0, where: 'local' }); continue; }
-      const dir = join(root, 'packages/protocol/changelog.d');
-      const has = !!ticket && (existsSync(dir) ? readdirSync(dir) : []).some((n) => isFragmentFor(`packages/protocol/changelog.d/${n}`, ticket));
-      rs.push({ name: s.name, ok: has, ms: Date.now() - t0, where: 'local', tail: has ? '' : `no packages/protocol/changelog.d/${ticket ?? '<KEY>'}.json` });
-      continue;
-    }
     const r = await new Promise((resolve) => {
       const chunks = [];
       const c = spawn(process.execPath, s.cmd.split(' ').slice(1), { cwd: root });
@@ -334,10 +326,6 @@ function pnpmVersion(root) {
   try { return /pnpm@([\d.]+)/.exec(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).packageManager)?.[1] ?? null; } catch { return null; }
 }
 const git = (root, args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-/** check:pr's rule: no changes on this branch (origin/main...HEAD plus uncommitted and untracked files) means nothing to describe. */
-function branchChanges(root) {
-  try { return (git(root, ['diff', '--name-only', 'origin/main...HEAD']) + git(root, ['status', '--porcelain'])).trim().length > 0; } catch { return true; }
-}
 function versionBumped(root) {
   try { return readFileSync(join(root, 'package.json'), 'utf8') !== git(root, ['show', 'origin/main:package.json']); } catch { return false; }
 }

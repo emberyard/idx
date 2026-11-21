@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { directTests, fragmentExists, importsOf, loadTiers, patternRe, planTests, safetyFor, testCommand, typecheckSet } from './gate.mjs';
+import { directTests, importsOf, loadTiers, patternRe, planTests, safetyFor, testCommand, typecheckSet } from './gate.mjs';
 import { configsOf, fastConfig } from './typecheck-fast.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -73,13 +73,6 @@ test('one hop: relative imports, the package alias, a test named after the file,
     ['src/chat/Row', 'src/config', 'src/store/store', 'src/ui/Button']);
   const tests = { 'src/chat/Row.test.tsx': '', 'src/chat/Row.keys.test.tsx': '', 'src/chat/Other.test.tsx': "import { a } from './Row';", 'src/x/Far.test.tsx': "import { b } from '../chat/Shell';", 'src/ui/index.test.ts': "import k from '.';" };
   assert.deepEqual(directTests(['src/chat/Row.tsx'], tests), ['src/chat/Other.test.tsx', 'src/chat/Row.keys.test.tsx', 'src/chat/Row.test.tsx']);
-});
-
-test('fragment: exists is enough; no key fails; a release bump is exempt', () => {
-  assert.equal(fragmentExists({ title: 'IDX-12 x', names: ['IDX-12-anything-at-all.json'] }).ok, true);
-  assert.equal(fragmentExists({ title: 'IDX-12 x', names: ['IDX-120.json'] }).ok, false);
-  assert.equal(fragmentExists({ title: 'no key', branch: 'feat/x', names: [] }).ok, false);
-  assert.equal(fragmentExists({ branch: 'feat/IDX-9-release-v1.2.3', names: [] }).ok, true);
 });
 
 test('fast typecheck: reads every tsc -p config, leaves tests out, is incremental', () => {

@@ -161,7 +161,7 @@ export function renderKnowledgeTransfer(oldNav: readonly GuideSettingsPage[], si
   lines.push('');
   lines.push('## Release');
   lines.push('');
-  lines.push('- A feature PR adds `packages/protocol/changelog.d/<ticket>.json`. It does not edit the unreleased changelog entry and it does not bump the version.');
+  lines.push('- A feature PR may add `packages/protocol/changelog.d/<ticket>.json` (not required). It does not edit the unreleased changelog entry and it does not bump the version.');
   lines.push('- The version bump is its own PR. `node scripts/release/release.mjs <version> --ticket <ticket>` folds the fragments, runs the checks, opens the PR, and tags after CI is green.');
   lines.push('- The steps in full are in `docs/DEVELOPING.md` under Release.');
   lines.push(`- ${TRUST.section} and ${LABS.section} are Settings pages, not release gates.`);

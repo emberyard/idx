@@ -173,9 +173,9 @@ describe('classify-changes dev lane (IDX-1113)', () => {
     const r = devPr(['apps/host/src/review/revert.ts']);
     expect(r.packages).toBe('@idx/host');
     expect(r.renderer).toBe(false);
-    expect(r.guards.split(',')).toEqual(expect.arrayContaining(['apps/renderer/src/lib/constantsLint.test.ts', 'apps/renderer/src/accounts/capabilities.test.tsx']));
+    expect(r.guards.split(',')).toEqual(expect.arrayContaining(['apps/renderer/src/accounts/capabilities.test.tsx']));
     expect(r.guards).not.toContain('apps/host/test/accounts.test.ts'); // host's own suite already runs
-    expect(lib.formatOutput(r)).toMatch(/\nguards=apps\/[^\n]*constantsLint\.test\.ts[^\n]*\nreason=/);
+    expect(lib.formatOutput(r)).toMatch(/\nguards=apps\/[^\n]*capabilities\.test\.tsx[^\n]*\nreason=/);
   });
   it('a renderer change does not name the renderer guards again, but names the protocol ones that read it', () => {
     const r = devPr(['apps/renderer/src/App.tsx']);
@@ -184,7 +184,7 @@ describe('classify-changes dev lane (IDX-1113)', () => {
     expect(r.guards).toContain('packages/protocol/test/personal-strings.test.ts');
   });
   it('a change names only the guards that scan it, and no guard map is doubt: the full lane', () => {
-    expect(devPr(['packages/adapter-kimi/src/index.ts']).guards.split(',')).not.toContain('apps/renderer/src/lib/constantsLint.test.ts');
+    expect(devPr(['packages/adapter-kimi/src/index.ts']).guards.split(',')).not.toContain('apps/renderer/src/accounts/capabilities.test.tsx');
     expect(devPr(['packages/adapter-kimi/src/index.ts']).guards.split(',')).toContain('packages/protocol/test/personal-strings.test.ts'); // it scans every package
     const noMap = devPr(['apps/host/src/a.ts'], { guardMap: null });
     expect(noMap).toMatchObject({ lane: 'full', heavy: true });
@@ -304,7 +304,7 @@ describe('ci.yml gate script (IDX-844)', () => {
     expect(pass({ ...light, LIGHT_JOB: 'success', RLIGHT: 'false', RLIGHT_JOB: 'success' })).toBe(false); // ran when not asked for: contradictory
     expect(pass({ ...light, LIGHT_JOB: 'success', RLIGHT: 'false', RLIGHT_JOB: 'skipped' })).toBe(true);
     // IDX-1188: the cross-package guard job must succeed exactly when the classifier named guards
-    const lightG = { ...light, LIGHT_JOB: 'success', RLIGHT: 'false', RLIGHT_JOB: 'skipped', GUARDS: 'apps/renderer/src/lib/constantsLint.test.ts' };
+    const lightG = { ...light, LIGHT_JOB: 'success', RLIGHT: 'false', RLIGHT_JOB: 'skipped', GUARDS: 'apps/renderer/src/accounts/capabilities.test.tsx' };
     expect(pass({ ...lightG, GUARDS_JOB: 'success' })).toBe(true);
     for (const r of ['failure', 'cancelled', 'skipped', '']) expect(pass({ ...lightG, GUARDS_JOB: r })).toBe(false);
     expect(pass({ ...lightG, GUARDS: '', GUARDS_JOB: 'success' })).toBe(false);
