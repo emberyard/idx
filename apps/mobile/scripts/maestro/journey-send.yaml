@@ -1,0 +1,17 @@
+appId: dev.emberyard.idx.phone
+# Journey: send a message. Send appears only with text and empties the box after sending. Fixture scene: chat.
+---
+- extendedWaitUntil:
+    visible:
+      id: composer
+    timeout: 15000
+- tapOn:
+    id: composer
+- inputText: "Run the footer tests again"
+- assertVisible:
+    id: send
+- tapOn:
+    id: send
+- assertNotVisible:
+    text: "Run the footer tests again"
+    index: 0

@@ -32,9 +32,10 @@ describe('ticket 339: Previous / Next Chat walk the order the sidebar shows', ()
       expect(visibleChatIds(store.getState(), 'p1', now)).toEqual(listed());
     });
   }
-  it('pinned first, then recent; archived chats are not in it', () => {
+  it('the project rows are the recent chats; archived chats are not in it; the pinned one is walked from the Pinned group (ticket 1264)', () => {
     const { store } = renderWithIdx(<Sidebar />, { state: state() });
-    expect(visibleChatIds(store.getState(), 'p1', now)).toEqual(['c', 'a', 'b']); // IDX-1183: d waits on you, so it is in the Needs you group
+    expect(visibleChatIds(store.getState(), 'p1', now)).toEqual(['a', 'b']); // IDX-1183: d waits on you, so it is in the Needs you group; c is pinned
+    expect(walkOrder(store.getState(), 'p1', now).map((s) => s.sessionId)).toEqual(['d', 'c', 'a', 'b']);
   });
   it('adjacentChat wraps, starts at the ends when nothing is in front, and is null for no chats', () => {
     expect(adjacentChat(['x', 'y', 'z'], 'z', 1)).toBe('x');

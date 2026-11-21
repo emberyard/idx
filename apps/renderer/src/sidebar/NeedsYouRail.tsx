@@ -11,7 +11,8 @@ import type { WaitCause } from '../store/needsYou';
 import { type GlyphKind, Row, useEnterMotion } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { Age, ChatMark } from './marks';
-import { ICON_SLOT, ROW_PAD } from './geometry';
+import { GroupHead } from './PinnedSection';
+import { useSidebarFold } from './layout';
 import { focusWaitingCardSoon } from '../app/regions';
 import { riskTier, type RiskTier } from '../approval/riskWord';
 import { byUrgency } from '../inbox/inboxModel';
@@ -55,6 +56,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
   // Past a dozen rows the group scrolls inside itself (never capped).
   const maxRows = LIST_CAPS.railExpandedRows * NEEDS_YOU.rowPx.two;
   const enter = useEnterMotion('rail-in');
+  const fold = useSidebarFold('needsYou');
   // ticket 76: one open rule for every list (focus the window that has it, else here / a new window).
   const open = (a: NeedsYouEntry) => { void actions.openChat(a.projectId, a.sessionId); if (a.waiting.cause === 'permission') focusWaitingCardSoon(); }; // ticket 1183 (UX-11): 1 / 2 / 3 work at once
   return (
@@ -63,11 +65,10 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
       {/* ticket 1259: Needs you reads first by its place, its amber dot and its count, not by a coloured box (the amber border and tint were the
           loudest thing in the app). Light and dark alike: the rows sit on the sidebar fill like every other group. */}
       <div data-needs-card className="flex flex-col">
-      <div className={cn('flex h-control-sm items-center gap-2', ROW_PAD)}>
-        <span aria-hidden className={ICON_SLOT}><span className="size-1.5 rounded-full bg-attn" /></span>
-        <h2 className="flex flex-1 items-center gap-1.5 group-label text-sidebar-foreground">{SIDEBAR_NAV.copy.needsYou}<span data-needs-count className="tabular-nums text-sidebar-muted-foreground">{items.length}</span></h2>
-      </div>
-      <div className="flex min-h-0 flex-col gap-0 overflow-y-auto overscroll-contain" style={{ maxHeight: maxRows }}>
+      {/* ticket 1264: the group folds like every other (remembered); folded, its header still shows the amber dot and the count. */}
+      <GroupHead testId="needs-you" label={SIDEBAR_NAV.copy.needsYou} count={items.length} open={fold.open} onToggle={() => fold.set(!fold.open)}
+        icon={<span aria-hidden data-needs-count={items.length} className="size-1.5 rounded-full bg-attn" />} />
+      {fold.open ? <div className="flex min-h-0 flex-col gap-0 overflow-y-auto overscroll-contain" style={{ maxHeight: maxRows }}>
         {items.map((a) => {
           const title = sessionLabel(a.session);
           // ticket 591: a request's chat takes the shape of its most serious request; with no verdict it keeps the plain approval shape.
@@ -95,7 +96,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
             />
           );
         })}
-      </div>
+      </div> : null}
       </div>
     </section>
   );
