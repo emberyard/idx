@@ -92,6 +92,16 @@ export interface IpcDeps {
   nightly?: { info(): NightlyInfo; run(action: NightlyAction): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }>; seedNote(): string | null } | undefined;
   /** Host endpoint (null while booting) + app version for the preload; a refused sender gets null. */
   bootstrap(): BridgeBootstrap;
+  /** Absent in tests that predate a host on another machine. */
+  hosts?: {
+    list(): unknown;
+    current(windowId: string): unknown;
+    addAddress(input: { name: string; address: string; port: number; token: string }): Promise<unknown>;
+    addSsh(input: { name: string; target: string; sshPort?: number | undefined; identity?: string | undefined; dataDir: string; remotePort: number }): Promise<unknown>;
+    remove(id: string): Promise<unknown>;
+    use(windowId: string, id: string | null): Promise<unknown>;
+    preview(windowId: string, port: number): Promise<unknown>;
+  };
   isTrusted(url: string): boolean;
   resolveWindowId(sender: WebContents): string | undefined;
   log: Log;
@@ -341,5 +351,16 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     handle(IPC.viewDock, async (e, [viewId]) => { who(e); await views.dock(viewId); });
     handle(IPC.viewDockWindow, (e) => views.dockWindow(who(e)));
     handle(IPC.viewFocus, (e, [viewId]) => { who(e); return views.focusView(viewId); });
+  }
+
+  const hosts = d.hosts;
+  if (hosts) {
+    handle(IPC.hostsList, (e) => { who(e); return hosts.list(); });
+    handle(IPC.hostsCurrent, (e) => hosts.current(who(e)));
+    handle(IPC.hostsAddAddress, (e, [input]) => { who(e); return hosts.addAddress(input); });
+    handle(IPC.hostsAddSsh, (e, [input]) => { who(e); return hosts.addSsh(input); });
+    handle(IPC.hostsRemove, (e, [id]) => { who(e); return hosts.remove(id); });
+    handle(IPC.hostsUse, (e, [id]) => hosts.use(who(e), id));
+    handle(IPC.hostsPreview, (e, [port]) => hosts.preview(who(e), port));
   }
 }

@@ -140,6 +140,8 @@ export interface RpcMap {
   /** ticket 174: the one-time "N idle sandboxes archived" notice (the first window to ask gets the count, then 0). */
   'archive.takeNotice': { params: Empty; result: { idleSandboxes: number; emptyChats: number } };
   'project.create': { params: { path: string }; result: Project };
+  'project.clone': { params: { url: string; parent?: string; name?: string }; result: Project };
+  'host.previewPorts': { params: Empty; result: { ports: Array<{ port: number; pid: number; address: string }> } };
   /** ticket 109: `asProject` = New sandbox (listed under Projects); omitted = a quick chat's sandbox. `gitInit` defaults on. */
   'project.createSandbox': { params: { asProject?: boolean; gitInit?: boolean }; result: Project };
   /** ticket 108: an archived project, deleted for good (a sandbox's folder too; a repo's folder never). */
