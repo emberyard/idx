@@ -14,6 +14,17 @@ describe('IDX-1247 voice notes (phone side)', () => {
     }
   });
 
+  it('IDX-1113 sends the language list with every piece (and none for an old phone)', async () => {
+    const seen: Array<{ lang?: string | undefined; langs?: string[] | undefined }> = [];
+    const call: VoiceCall = async (_m, p) => { seen.push({ lang: p.lang, langs: p.langs }); return p.part === p.parts - 1 ? { text: 'hi', engine: 'local' } : { text: null, engine: null }; };
+    const bytes = new Uint8Array(VOICE_NOTES.chunkBytes + 5);
+    await sendVoiceNote(call, { bytes, mime: 'audio/mp4', durationMs: 1000, lang: 'en-IN', langs: ['en-IN', 'hi-IN'] }, 'note-test-2');
+    expect(seen).toEqual([{ lang: 'en-IN', langs: ['en-IN', 'hi-IN'] }, { lang: 'en-IN', langs: ['en-IN', 'hi-IN'] }]);
+    seen.length = 0;
+    await sendVoiceNote(call, { bytes: new Uint8Array(10), mime: 'audio/mp4', durationMs: 1000, lang: 'en-US' }, 'note-test-3');
+    expect(seen).toEqual([{ lang: 'en-US', langs: undefined }]);
+  });
+
   it('sends a note in pieces, in order, one id, and only the last waits long', async () => {
     const seen: Array<{ part: number; parts: number; noteId: string; bytes: number; timeout?: number | undefined }> = [];
     const call: VoiceCall = async (_m, p, opts) => {

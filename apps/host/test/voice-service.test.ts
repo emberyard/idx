@@ -20,10 +20,10 @@ const NOTE = 'note-abcdef12';
 
 /** A fake engine that records what it got and answers with a fixed text (or throws). */
 function fakeEngine(answer: string | Error = 'Fix the login page please') {
-  const got: Array<{ bytes: number; mime: string; lang?: string | undefined; key?: string }> = [];
+  const got: Array<{ bytes: number; mime: string; lang?: string | undefined; langs?: readonly string[] | undefined; key?: string }> = [];
   const make = (key?: () => Promise<string>): Transcriber => ({
     async run(a) {
-      got.push({ bytes: a.bytes.length, mime: a.mime, lang: a.lang, ...(key ? { key: await key() } : {}) });
+      got.push({ bytes: a.bytes.length, mime: a.mime, lang: a.lang, langs: a.langs, ...(key ? { key: await key() } : {}) });
       if (answer instanceof Error) throw answer;
       return answer;
     },
@@ -245,5 +245,88 @@ describe('IDX-1247 voice notes: engines (fakes only, never a real request or pro
     expect(existsSync(folder)).toBe(false);
     expect(whisperLang('/m/ggml-base.en.bin', 'fr-FR')).toBe('en');
     expect(whisperLang('/m/ggml-base.bin', undefined)).toBe('auto');
+  });
+});
+
+describe('IDX-1113 voice notes: the phone language list reaches the engines (mixed English and Hindi kept, never translated)', () => {
+  const submitBodies = async (o: { lang?: string; langs?: string[]; rejectLanguageCodes?: boolean }) => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const fetch = async (url: string, init: { method: string; body?: Uint8Array | string }) => {
+      if (url.endsWith('/v2/upload')) return { status: 200, json: async () => ({ upload_url: 'https://cdn.assemblyai.com/upload/a' }) };
+      if (init.method === 'POST') {
+        const b = JSON.parse(String(init.body)) as Record<string, unknown>;
+        bodies.push(b);
+        if (o.rejectLanguageCodes && 'language_codes' in b) return { status: 400, json: async () => ({ error: 'bad' }) };
+        return { status: 200, json: async () => ({ id: 'tr-9' }) };
+      }
+      if (init.method === 'DELETE') return { status: 200, json: async () => ({}) };
+      return { status: 200, json: async () => ({ status: 'completed', text: 'ok' }) };
+    };
+    const t = assemblyaiTranscriber(async () => KEY, { fetch, sleep: async () => undefined });
+    await t.run({ bytes: Buffer.from('a'), mime: 'audio/mp4', lang: o.lang, langs: o.langs });
+    return bodies;
+  };
+  const langFields = (b: Record<string, unknown>) => Object.keys(b).filter((k) => k.startsWith('language'));
+
+  it('AssemblyAI: one language pins language_code; none detects', async () => {
+    const one = await submitBodies({ lang: 'en-US', langs: ['en-US', 'en-GB'] });
+    expect(one).toHaveLength(1);
+    expect(one[0]).toMatchObject({ language_code: 'en' });
+    expect(langFields(one[0]!)).toEqual(['language_code']);
+    const old = await submitBodies({ lang: 'fr-FR' });
+    expect(old[0]).toMatchObject({ language_code: 'fr' });
+    const none = await submitBodies({});
+    expect(none[0]).toMatchObject({ language_detection: true });
+    expect(langFields(none[0]!)).toEqual(['language_detection']);
+  });
+
+  it('AssemblyAI: English and Hindi send language_codes only; three languages send the first two; never a translation option', async () => {
+    const mixed = await submitBodies({ lang: 'en-IN', langs: ['en-IN', 'hi-IN'] });
+    expect(mixed).toHaveLength(1);
+    expect(mixed[0]).toMatchObject({ language_codes: ['en', 'hi'] });
+    expect(langFields(mixed[0]!)).toEqual(['language_codes']);
+    const three = await submitBodies({ langs: ['hi-IN', 'en-US', 'fr-FR'] });
+    expect(three[0]).toMatchObject({ language_codes: ['hi', 'en'] });
+    for (const b of [...mixed, ...three]) expect(JSON.stringify(b)).not.toMatch(/translat/i);
+  });
+
+  it('AssemblyAI: a 400 on language_codes retries once with code-switching detection and no other language field', async () => {
+    const bodies = await submitBodies({ langs: ['en-IN', 'hi-IN'], rejectLanguageCodes: true });
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toMatchObject({ language_detection: true, language_detection_options: { code_switching: true } });
+    expect(langFields(bodies[1]!).sort()).toEqual(['language_detection', 'language_detection_options']);
+  });
+
+  it('whisper.cpp: one language is forced, two or more are auto, .en stays en, and the arguments carry no translate flag', async () => {
+    expect(whisperLang('/m/ggml-base.bin', 'en-US', ['en-US'])).toBe('en');
+    expect(whisperLang('/m/ggml-base.bin', 'en-IN', ['en-IN', 'hi-IN'])).toBe('auto');
+    expect(whisperLang('/m/ggml-base.bin', undefined, ['en', 'hi', 'fr'])).toBe('auto');
+    expect(whisperLang('/m/ggml-base.bin', undefined, undefined)).toBe('auto');
+    expect(whisperLang('/m/ggml-base.bin', 'hi-IN', undefined)).toBe('hi');
+    expect(whisperLang('/m/ggml-base.en.bin', 'hi-IN', ['hi-IN', 'en-IN'])).toBe('en');
+    const calls: Array<{ file: string; args: readonly string[] }> = [];
+    const { writeFileSync } = await import('node:fs');
+    const run = async (file: string, args: readonly string[]) => {
+      calls.push({ file, args });
+      if (file.endsWith('whisper-cli')) writeFileSync(`${args[args.indexOf('-of') + 1]!}.txt`, 'namaste hello');
+      return '';
+    };
+    const t = localTranscriber({ binary: '/opt/homebrew/bin/whisper-cli', model: '/m/ggml-large-v3-turbo.bin' }, run);
+    await t.run({ bytes: Buffer.from('m4a'), mime: 'audio/mp4', lang: 'en-IN', langs: ['en-IN', 'hi-IN'] });
+    const args = calls.find((c) => c.file.endsWith('whisper-cli'))!.args;
+    expect(args[args.indexOf('-l') + 1]).toBe('auto');
+    expect(args).not.toContain('-tr');
+    expect(args).not.toContain('--translate');
+  });
+
+  it('the service carries the list from the open note to the engine, and the schema accepts at most four', async () => {
+    const { voice, engine } = make({ local: true });
+    const p = { ...piece(0, 1, 100), lang: 'en-IN', langs: ['en-IN', 'hi-IN'] };
+    expect(await voice.transcribe(p)).toMatchObject({ engine: 'local' });
+    expect(engine.got[0]).toMatchObject({ lang: 'en-IN', langs: ['en-IN', 'hi-IN'] });
+    const schema = methods['voice.transcribe'].params;
+    expect(schema.safeParse({ ...p, langs: ['en', 'hi', 'fr', 'de'] }).success).toBe(true);
+    expect(schema.safeParse({ ...p, langs: ['en', 'hi', 'fr', 'de', 'es'] }).success).toBe(false);
+    expect(schema.safeParse({ ...p, langs: ['not a tag'] }).success).toBe(false);
   });
 });
