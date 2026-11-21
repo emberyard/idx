@@ -41,7 +41,7 @@ import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isList
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
-import type { BrowserSpec, CarriedChat, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, TerminalTab } from './store';
+import type { BrowserSpec, CarriedChat, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, RememberDraft, TerminalTab } from './store';
 import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
 import { preloadBrowserView, preloadTerminalView } from '../app/lazySurfaces';
 
@@ -331,6 +331,13 @@ export interface Actions {
   closeSettings(): void;
   /** ticket 1165: the Activity place; `region: 'time'` scrolls its Time region into view. */
   openActivity(region?: 'time'): void;
+  /** The memory page. `scope` picks You or This project; omitted keeps the level already showing. */
+  openMemory(scope?: 'you' | 'project'): void;
+  /** Opens the remember dialog for one message, or for a blank note from the page. */
+  openRemember(draft: RememberDraft): void;
+  closeRemember(): void;
+  /** A note changed. The page reads again and the dialog closes. */
+  touchMemory(): void;
   /** The Scheduled place: a prompt the host starts on a cadence while it is open. */
   openScheduled(): void;
   /** ticket 1165: Projects ▸ Archived (the toast's View archived, the project menu, ⌘K ▸ Show archived). */
@@ -2393,6 +2400,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     closeSettings: () => set((s) => ({ view: s.settingsReturn && s.settingsReturn !== 'settings' ? s.settingsReturn : 'chat', settingsReturn: null })),
     openActivity: (region) => set((s) => ({ view: 'activity', activityRegion: region ?? null, paletteOpen: false, settingsReturn: s.view === 'settings' ? s.settingsReturn : s.settingsReturn })),
+    openMemory: (scope) => set((s) => ({ view: 'memory', memoryScope: scope ?? s.memoryScope, paletteOpen: false })),
+    openRemember: (remember) => set({ remember }),
+    closeRemember: () => set({ remember: null }),
+    touchMemory: () => set((s) => ({ memoryTick: s.memoryTick + 1, remember: null })),
     openScheduled: () => set((s) => ({ view: 'scheduled', paletteOpen: false, settingsReturn: s.view === 'settings' ? s.settingsReturn : s.settingsReturn })),
     archivedCount: (projectId) => get().archiveByProject[projectId] ?? 0,
     openArchive(opts) {

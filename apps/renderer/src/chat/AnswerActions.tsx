@@ -1,11 +1,11 @@
-import { keysFor, LESSONS } from '#config';
-import { BookmarkPlus, Check, Copy, Ellipsis, GitFork, RefreshCw } from 'lucide-react';
+import { APP_MEMORY, keysFor, LESSONS } from '#config';
+import { BookmarkPlus, BookOpen, Check, Copy, Ellipsis, GitFork, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { openSaveLesson } from '../lessons/lessonsUi';
 import { useLab, useSimpler } from '../store/labs';
 import { usePrefs } from '../theme/prefs';
-import { useIdx } from '../store/context';
+import { useActions, useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
 import type { Answer } from './timeline';
@@ -19,6 +19,7 @@ import { TurnFooter } from './TurnFooter';
  */
 export function AnswerActions({ sessionId, answer, latest, ended = false }: { sessionId: string; answer: Answer; latest: boolean; /** ticket 1177 1b-24: the reply just finished here, so the row fades in (opacity only). */ ended?: boolean }) {
   const sa = useSessionActions();
+  const actions = useActions();
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const failed = useIdx((s) => s.sessions[sessionId]?.status === 'error');
   const canFork = useIdx((s) => s.sessions[sessionId]?.providerSessionId !== undefined);
@@ -35,6 +36,7 @@ export function AnswerActions({ sessionId, answer, latest, ended = false }: { se
   const more: MenuEntry[] = [
     ...(lessonsOn ? [{ kind: 'item', id: 'lesson', label: LESSONS.copy.saveAs, icon: BookmarkPlus, tooltip: LESSONS.copy.saveTip,
       onSelect: () => openSaveLesson({ sessionId, projectId: session?.projectId ?? null, cli: session?.kind ?? null, fix: answer.markdown, promptId: answer.promptId }) } satisfies MenuEntry] : []),
+    { kind: 'item', id: 'remember', label: APP_MEMORY.copy.remember, icon: BookOpen, onSelect: () => actions.openRemember({ text: answer.markdown, sessionId, messageId: answer.promptId ?? null, projectId: session?.projectId ?? null, agent: session?.kind ?? null, title: session?.title ?? null }) },
     { kind: 'item', id: 'fork', label: 'Fork chat', icon: GitFork, disabled: !canFork, tooltip: canFork ? 'Fork: copy this whole chat into a new one' : 'Nothing to fork yet', ...(canFork ? { keys: keysFor('session.fork') } : {}), onSelect: () => void sa.forkSession(sessionId) },
   ];
   return (
