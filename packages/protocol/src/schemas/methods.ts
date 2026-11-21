@@ -488,7 +488,8 @@ export const methods = {
   'bgAgents.stop': { params: z.object({ id: z.string().min(1).max(128) }), result: BgAgentsResult },
   /** Last lines of `claude logs <id>` for an id the CLI just listed. There is no reply method: the CLI has no send command. */
   'bgAgents.peek': { params: z.object({ id: z.string().min(1).max(128) }), result: BgPeekResult },
-  // IDX-597: Try it N ways. `compare.list` answers `enabled: false` when the switch is Off; the others refuse.
+  // One task, several agents. `compare.list` answers `enabled: false` when the switch is Off; the others refuse.
+  'compare.canCopy': { params: z.object({ projectId: z.string().min(1) }), result: z.object({ copies: z.boolean() }) },
   'compare.list': { params: z.object({ projectId: z.string().optional(), includeArchived: z.boolean().optional() }), result: CompareListResult },
   'compare.start': { params: CompareStartParams, result: CompareRun },
   'compare.get': { params: z.object({ id: z.string() }), result: CompareRun },

@@ -6,6 +6,7 @@ import { boardCounts, childState, ORCHESTRATION, quotaGate, type GateAccount } f
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import type { Message, OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchResult, OrchRow, OrchWaiting, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { activityOf } from '../cli-bridge/orchestrate.js';
 import type { WorkInfo } from '../worktree/worktree-service.js';
 
@@ -43,6 +44,8 @@ export interface OrchestrationDeps {
     leadFolder: (mainId: string) => string;
     seal: (sessionId: string, leadFolder: string) => Promise<WorkInfo | null>;
     bringIn: (sessionId: string, leadFolder: string, opts?: { asUncommitted?: boolean }) => Promise<OrchBringIn>;
+    /** A copy was wanted and could not be made, so this worker is in the project folder. */
+    inProjectFolder?: (sessionId: string) => boolean;
   } | undefined;
 }
 
@@ -389,8 +392,9 @@ export class OrchestrationService {
       status: s?.status ?? null, lastEventAt: s?.lastEventAt ?? r.started_at ?? r.created_at, now,
     });
     const tokens = this.tokensOf(r);
+    const folderLine = r.session_id && this.d.work?.inProjectFolder?.(r.session_id) ? WORKTREE_TASK.copy.inProjectFolder : '';
     const doing = (state === 'working' || state === 'needs_you' || state === 'stuck') && r.session_id
-      ? (s?.activity?.step || activityOf(this.d.recent(r.session_id, ORCHESTRATION.scan.lastLine)))
+      ? (folderLine || s?.activity?.step || activityOf(this.d.recent(r.session_id, ORCHESTRATION.scan.lastLine)))
       : undefined;
     return {
       childId: r.child_id, ...(r.session_id ? { sessionId: r.session_id } : {}), mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, model: r.model,

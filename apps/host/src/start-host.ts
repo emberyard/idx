@@ -817,6 +817,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       leadFolder: (mainId) => sessions.cwdFor(sessions.get(mainId)),
       seal: (id, lead) => copies!.seal(id, lead),
       bringIn: (id, lead, opts) => copies!.bringIn(id, lead, opts),
+      inProjectFolder: (id) => copies!.inProjectFolder(id),
     },
   });
   leadEnabled = (id) => orchestration.leadOn(id);

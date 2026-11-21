@@ -26,7 +26,7 @@ function repo(): string {
   return r;
 }
 
-function rig(opts: { lab?: 'off' | 'on'; path?: string; hang?: boolean; copies?: { bringIn: (id: string, lead: string) => Promise<{ ok: boolean; message: string; branch?: string; files?: string[]; alreadyIn?: boolean; copyRemoved?: boolean; reason?: string; filesList?: string[] }>; remove: (id: string) => Promise<{ undoId: string; branch: string }> }; interrupt?: (id: string) => Promise<void> } = {}) {
+function rig(opts: { lab?: 'off' | 'on'; path?: string; hang?: boolean; git?: (cwd: string, args: readonly string[]) => Promise<string>; copies?: { bringIn: (id: string, lead: string) => Promise<{ ok: boolean; message: string; branch?: string; files?: string[]; alreadyIn?: boolean; copyRemoved?: boolean; reason?: string; filesList?: string[] }>; remove: (id: string) => Promise<{ undoId: string; branch: string }> }; interrupt?: (id: string) => Promise<void> } = {}) {
   const root = tmp();
   const path = opts.path ?? repo();
   const db = openDatabase(':memory:');
@@ -43,6 +43,7 @@ function rig(opts: { lab?: 'off' | 'on'; path?: string; hang?: boolean; copies?:
   const shellCalls: Array<{ cwd: string; cmd: string }> = [];
   const svc = new CompareService({
     db, now: () => 1000 + seq, log: () => undefined, root, labs, projects: { get: () => project },
+    ...(opts.git ? { git: opts.git } : {}),
     ...(opts.copies ? { copies: opts.copies as never } : {}),
     sessions: {
       create: async (i) => { created.push(i as unknown as Record<string, unknown>); const s = { id: `s${++seq}`, projectId: i.projectId, kind: i.kind, title: i.title, status: 'idle', archived: false, model: i.model } as unknown as Session; sessions.set(s.id, s); return s; },
@@ -122,18 +123,51 @@ describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
     expect(got.differ.some((d) => d.n === 2 && d.text.includes('Postgres'))).toBe(true);
   });
 
-  it('refuses code mode without git or without a commit, and a bad number of runs', async () => {
+  it('a project that cannot be copied starts answer-only runs, and a bad count is still refused', async () => {
     const plain = tmp();
     const r = rig({ path: plain });
-    await expect(r.svc.start({ projectId: 'p1', task: 'x', mode: 'code', lanes: lanes(2) })).rejects.toThrow(TRY_N_WAYS.copy.noGit);
+    expect((await r.svc.canCopy('p1')).copies).toBe(false);
+    const run = await r.svc.start({ projectId: 'p1', task: 'x', mode: 'code', lanes: lanes(3) });
+    await settle();
+    expect(run.mode).toBe('research');
+    expect(run.baseSha).toBeNull();
+    expect(run.lanes).toHaveLength(3);
+    expect(run.lanes.every((l) => l.worktree === null && l.branch === null && l.port === null)).toBe(true);
+    expect(r.created.every((c) => c['permissionMode'] === 'plan')).toBe(true);
+    expect(r.sent).toHaveLength(3);
+
     const empty = tmp(); git(empty, 'init', '-q', '-b', 'main');
     const r2 = rig({ path: empty });
-    await expect(r2.svc.start({ projectId: 'p1', task: 'x', mode: 'code', lanes: lanes(2) })).rejects.toThrow(TRY_N_WAYS.copy.needsCommit);
+    expect((await r2.svc.canCopy('p1')).copies).toBe(false);
+    const run2 = await r2.svc.start({ projectId: 'p1', task: 'x', mode: 'code', lanes: lanes(3) });
+    await settle();
+    expect(run2.mode).toBe('research');
+    expect(run2.baseSha).toBeNull();
+    expect(run2.lanes).toHaveLength(3);
+    expect(run2.lanes.every((l) => l.worktree === null && l.branch === null && l.port === null)).toBe(true);
+    expect(r2.created.every((c) => c['permissionMode'] === 'plan')).toBe(true);
+    expect(r2.sent).toHaveLength(3);
+
     const r3 = rig();
+    expect((await r3.svc.canCopy('p1')).copies).toBe(true);
     await expect(r3.svc.start({ projectId: 'p1', task: 'x', mode: 'code', lanes: lanes(7) })).rejects.toThrow();
     const six = await r3.svc.start({ projectId: 'p1', task: 'six ways', mode: 'research', lanes: lanes(6) });
     expect(six.lanes).toHaveLength(6);
     await expect(r3.svc.start({ projectId: 'p1', task: '  ', mode: 'research', lanes: lanes(2) })).rejects.toThrow();
+  });
+
+  it('a copy that fails to be made says so in plain words and leaves no run', async () => {
+    const r = rig({
+      git: async (_cwd, args) => {
+        const a = args.join(' ');
+        if (a.includes('worktree add')) throw new Error('fatal: git commit failed: no commits yet');
+        if (a.includes('--is-inside-work-tree')) return 'true\n';
+        if (a.includes('HEAD')) return 'abc123\n';
+        return '';
+      },
+    });
+    await expect(r.svc.start({ projectId: 'p1', task: 'x', mode: 'code', lanes: lanes(3) })).rejects.toThrow(TRY_N_WAYS.copy.startFailed);
+    expect(r.svc.list().runs).toEqual([]);
   });
 
   it('diff stats, tests and risk notes per lane', async () => {

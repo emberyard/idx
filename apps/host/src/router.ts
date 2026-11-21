@@ -498,7 +498,8 @@ export function registerCoreHandlers(
   server.handle('syncCheck.run', (p) => s.syncCheck?.check(p) ?? { enabled: false, ranAt: null, findings: [], more: 0, notes: [], counts: { projects: 0, commits: 0, chats: 0 } });
   server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
   // IDX-597: Try it N ways (Labs). Off answers an empty list; every other call is refused by the service.
-  const needCompare = (): CompareService => { if (!s.compare) throw new RpcError(RpcErrorCode.NotFound, 'Try it N ways is not available in this host'); return s.compare; };
+  const needCompare = (): CompareService => { if (!s.compare) throw new RpcError(RpcErrorCode.NotFound, 'This is not available.'); return s.compare; };
+  server.handle('compare.canCopy', (p) => s.compare ? s.compare.canCopy(p.projectId) : { copies: false });
   server.handle('compare.list', (p) => s.compare?.list(p) ?? { enabled: false, runs: [] });
   server.handle('compare.start', (p) => needCompare().start(p));
   server.handle('compare.get', (p) => needCompare().get(p.id));

@@ -1,5 +1,6 @@
 import { LEAD } from '@idx/protocol/config-lead';
 import { ORCHESTRATION, type GateAccount } from '@idx/protocol/config-orchestration';
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import type { Message, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
 import Database from 'better-sqlite3';
@@ -378,6 +379,10 @@ describe('work comes back (IDX-1286)', () => {
     await h.svc.delegate(task());
     h.mk('child1', { ...h.sessions.get('child1')!, status: 'working', activity: { step: 'Reading src/a.ts', since: 1 } });
     expect(h.svc.board('main').rows[0]?.doing).toBe('Reading src/a.ts');
+    const folder = setup({ work: { leadFolder: () => '/proj', seal: async () => null, bringIn: async () => ({ ok: false, message: 'no' }) as never, inProjectFolder: (id) => id === 'child1' } });
+    await folder.svc.delegate(task());
+    folder.mk('child1', { ...folder.sessions.get('child1')!, status: 'working', activity: { step: 'Reading src/a.ts', since: 1 } });
+    expect(folder.svc.board('main').rows[0]?.doing).toBe(WORKTREE_TASK.copy.inProjectFolder);
     h.mk('main', { ...h.sessions.get('main')!, kind: 'codex' });
     expect(h.svc.board('main')).toMatchObject({ via: 'hand', cannot: LEAD.cannotCodex });
     h.mk('main', { ...h.sessions.get('main')!, kind: 'claude' });

@@ -1,7 +1,7 @@
 import { COMPOSER } from '#config';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
-import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { CompareDialogHost } from '../compare/CompareDialog';
 import { makeProject, makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -13,6 +13,10 @@ const chat = (status: 'working' | 'idle') => ({
   activeSessionByProject: { p1: 's1' },
   sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status }) },
   profiles: [makeProfile({ id: 'personal', label: 'Personal' })],
+});
+
+afterEach(() => {
+  if (document.querySelector('[role="dialog"]')) fireEvent.keyDown(window, { key: 'Escape' });
 });
 
 describe('the message box: one row of controls inside it (v5)', () => {
@@ -43,22 +47,37 @@ describe('the message box: one row of controls inside it (v5)', () => {
     expect(screen.getByTestId('context-ring')).toHaveAttribute('data-tone', 'unknown');
   });
 
-  it('offers Try N ways from the plus menu, and a button once the draft has text', async () => {
+  it('offers Try several ways from the plus menu, and never a chip in the row', async () => {
     const { user } = renderWithIdx(<><Composer /><CompareDialogHost /></>, { state: chat('idle') });
     const form = screen.getByRole('form', { name: 'Composer' });
     const row = within(form).getByRole('group', { name: 'Message options' });
+    const names = () => [...within(row).getAllByRole('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent);
+    const before = names();
+    expect(within(row).queryByRole('button', { name: TRY_N_WAYS.copy.menu })).toBeNull();
     expect(within(row).queryByRole('button', { name: TRY_N_WAYS.copy.box })).toBeNull();
+    expect(form.querySelector('[data-try-ways]')).toBeNull();
     await user.click(within(row).getByRole('button', { name: COMPOSER.plusMenu }));
-    await user.click(await screen.findByRole('menuitem', { name: TRY_N_WAYS.copy.box }));
+    await user.click(await screen.findByRole('menuitem', { name: TRY_N_WAYS.copy.menu }));
     expect(await screen.findByRole('dialog', { name: TRY_N_WAYS.copy.title })).toBeInTheDocument();
     expect(screen.getByPlaceholderText(TRY_N_WAYS.copy.taskPlaceholder)).toHaveValue('');
+    expect(names()).toEqual(before);
+    expect(form.querySelector('[data-try-ways]')).toBeNull();
   });
 
-  it('a draft shows Try N ways in the row and the dialog opens on that text', async () => {
+  it('a typed draft keeps the same row and the dialog opens on that text', async () => {
     const { user } = renderWithIdx(<><Composer /><CompareDialogHost /></>, { state: chat('idle') });
     const form = screen.getByRole('form', { name: 'Composer' });
+    const row = within(form).getByRole('group', { name: 'Message options' });
+    const names = () => [...within(row).getAllByRole('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent);
+    const before = names();
     await user.type(within(form).getByRole('textbox', { name: 'Message' }), 'Add a flag');
-    await user.click(within(form).getByRole('button', { name: TRY_N_WAYS.copy.box }));
-    expect(screen.getByPlaceholderText(TRY_N_WAYS.copy.taskPlaceholder)).toHaveValue('Add a flag');
+    expect(names()).toEqual(before);
+    expect(form.querySelector('[data-try-ways]')).toBeNull();
+    expect(within(row).queryByRole('button', { name: TRY_N_WAYS.copy.box })).toBeNull();
+    await user.click(within(row).getByRole('button', { name: COMPOSER.plusMenu }));
+    await user.click(await screen.findByRole('menuitem', { name: TRY_N_WAYS.copy.menu }));
+    const task = await screen.findByRole('textbox', { name: TRY_N_WAYS.copy.taskLabel });
+    expect(task).toHaveValue('Add a flag');
+    expect(task).not.toHaveAttribute('placeholder');
   });
 });

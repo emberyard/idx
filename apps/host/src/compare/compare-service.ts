@@ -6,6 +6,7 @@ import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import type { CompareCleanupResult, CompareLane, CompareListResult, CompareRun, CompareStartParams, OrchBringIn, Project, Session } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 import type { LabsService } from '../labs/labs-service.js';
+import { projectCanBeCopied } from '../worktree/can-copy.js';
 import { branchFor, commandsFromPackage, compareAnswers, type DiffStat, laneTitle, parseNumstat, portFor, riskNotes, runnerFromLocks, summaryOf } from './compare-rules.js';
 
 const T = TRY_N_WAYS;
@@ -113,6 +114,16 @@ export class CompareService {
     };
   }
 
+  /** Whether this project can be copied. A missing project, or one with nothing to copy, answers false. */
+  async canCopy(projectId: string): Promise<{ copies: boolean }> {
+    if (!this.allowed(projectId)) return { copies: false };
+    try {
+      return { copies: await projectCanBeCopied(this.git, this.d.projects.get(projectId).path) };
+    } catch {
+      return { copies: false };
+    }
+  }
+
   async start(p: CompareStartParams): Promise<CompareRun> {
     this.requireLab(p.projectId);
     const task = p.task.trim();
@@ -131,29 +142,35 @@ export class CompareService {
     try {
       try { await this.sweep(false); } catch (e) { this.d.log('try-n-ways cleanup before start', e); }
     const project = this.d.projects.get(p.projectId);
+    let copying = false;
     let baseSha: string | null = null;
     if (p.mode === 'code') {
-      try { await this.git(project.path, ['rev-parse', '--is-inside-work-tree']); } catch { throw err(T.copy.noGit); }
-      try { baseSha = (await this.git(project.path, ['rev-parse', 'HEAD'])).trim(); } catch { throw err(T.copy.needsCommit); }
+      copying = await projectCanBeCopied(this.git, project.path);
+      if (copying) {
+        try { baseSha = (await this.git(project.path, ['rev-parse', 'HEAD'])).trim(); } catch { baseSha = null; }
+        if (!baseSha) copying = false;
+      }
     }
+    const answersOnly = !copying;
+    const mode: 'code' | 'research' = answersOnly ? 'research' : 'code';
     const runId = randomUUID();
     const made: Array<{ n: number; dir: string; branch: string }> = [];
     try {
-      if (p.mode === 'code') {
+      if (!answersOnly && baseSha) {
         for (let n = 1; n <= total; n++) {
           const dir = join(this.d.root, T.folder, runId, `lane-${n}`);
           mkdirSync(join(this.d.root, T.folder, runId), { recursive: true });
           const branch = branchFor(runId, n);
-          await this.git(project.path, ['worktree', 'add', '-b', branch, dir, baseSha!]);
+          await this.git(project.path, ['worktree', 'add', '-b', branch, dir, baseSha]);
           made.push({ n, dir, branch });
         }
       }
-    } catch (e) {
+    } catch {
       await this.removeCopies(project.path, made, true);
-      throw err(`Could not make the copies: ${(e as Error).message}`);
+      throw err(T.copy.startFailed);
     }
     this.d.db.prepare('INSERT INTO compare_runs (id, project_id, mode, task, base_sha, test_command, kept_lane, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)')
-      .run(runId, project.id, p.mode, task, baseSha, p.testCommand?.trim().slice(0, T.command.maxChars) || null, this.d.now());
+      .run(runId, project.id, mode, task, answersOnly ? null : baseSha, p.testCommand?.trim().slice(0, T.command.maxChars) || null, this.d.now());
     const ins = this.d.db.prepare('INSERT INTO compare_lanes (run_id, n, session_id, worktree, branch, port, state) VALUES (?, ?, ?, ?, ?, ?, ?)');
     const created: Session[] = [];
     try {
@@ -162,11 +179,11 @@ export class CompareService {
         const copy = made.find((m) => m.n === n);
         const s = await this.d.sessions.create({
           projectId: project.id, kind: spec.kind ?? 'claude', profileId: spec.profileId, model: spec.model, meteredConsent: spec.meteredConsent,
-          title: laneTitle(n, total, task), permissionMode: p.mode === 'research' ? 'plan' : undefined, deferStart: true,
+          title: laneTitle(n, total, task), permissionMode: answersOnly ? 'plan' : undefined, deferStart: true,
         });
         created.push(s);
-        // The lane row is written before the first message so the chat's first launch already finds its worktree (`laneWorktreeOf`).
-        ins.run(runId, n, s.id, copy?.dir ?? null, copy?.branch ?? null, p.mode === 'code' ? portFor(n) : null, 'active');
+        // The lane row is written before the first message so the chat's first launch already finds its copy (`laneWorktreeOf`).
+        ins.run(runId, n, s.id, copy?.dir ?? null, copy?.branch ?? null, answersOnly ? null : portFor(n), 'active');
       }
     } catch (e) {
       for (const s of created) await this.d.sessions.archive(s.id).catch(() => undefined);

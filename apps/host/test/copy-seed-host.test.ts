@@ -60,7 +60,7 @@ describe('a host copies unsaved work into a new chat', { timeout: 60_000 }, () =
     app = createRpcClient(new WebSocket(host.url));
     await app.ready;
     const created = await app.call('project.create', { path: project });
-    const director = await app.call('session.create', { projectId: created.id, kind: 'claude' });
+    const director = await app.call('session.create', { projectId: created.id, kind: 'claude', ownCopy: true });
     const status = await app.call('git.status', { sessionId: director.id });
     expect(status.copy).toBe(true);
     const copy = worktreePath(project, status.branch);

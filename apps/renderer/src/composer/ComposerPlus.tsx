@@ -28,7 +28,7 @@ export function ComposerPlus({ disabled, onAttach, onTry, sessionId }: { disable
       <DropdownMenu label={COMPOSER.plusMenu} side="top" anchorRef={anchor as RefObject<HTMLElement | null>} entries={[
         { kind: 'item', id: 'attach', label: COMPOSER.attachFiles, icon: Paperclip, ...(disabled ? { disabled: true } : {}), onSelect: onAttach },
         ...(showHand ? [{ kind: 'item' as const, id: 'hand', label: CHAT_SURFACE.hand, ...(leadOff ? { disabled: true, description: LEAD.switchOff } : {}), onSelect: () => setHand(true) }] : []),
-        ...(onTry ? [{ kind: 'item' as const, id: 'try-ways', label: TRY_N_WAYS.copy.box, icon: Columns3, onSelect: onTry }] : []),
+        ...(onTry ? [{ kind: 'item' as const, id: 'try-ways', label: TRY_N_WAYS.copy.menu, icon: Columns3, onSelect: onTry }] : []),
         { kind: 'item', id: 'chat-settings', label: CHAT_SETTINGS.title, icon: SlidersHorizontal, onSelect: () => setSettings(true) },
       ]} trigger={(p) => (
         <Tooltip label={COMPOSER.plusMenu}>

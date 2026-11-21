@@ -80,6 +80,7 @@ export const WORKTREE_TASK = {
     behind: (n: number) => `${n} behind`,
     dirty: 'unsaved',
     clean: 'clean',
+    inProjectFolder: 'working in the project folder',
     setupRow: 'Setup',
     setupFailed: 'Setup failed. The chat still started.',
     resolveWith: (cli: string) => `Resolve with ${cli}`,
