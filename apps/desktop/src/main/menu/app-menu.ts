@@ -192,6 +192,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
       submenu: [
         sc('inbox.go'),
         sc('projects.go'),
+        sc('chats.go'),
         sc('activity.go'),
         sc('attention.next'),
         sep,
