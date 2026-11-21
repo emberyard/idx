@@ -1,3 +1,4 @@
+import { SMART_LINKS } from '#config';
 import { webUrl } from './classify';
 
 /*
@@ -16,7 +17,7 @@ export interface SmartLink {
   title: string;
 }
 
-const MAX_PAGE = 44;
+const MAX_PAGE = SMART_LINKS.pageMaxChars;
 const GITHUB = new Set(['github.com', 'www.github.com']);
 /** A Jira issue key: two or more capitals or digits starting with a letter, a dash, a number. */
 const JIRA_KEY = /^[A-Z][A-Z0-9]{1,9}-\d{1,7}$/;
@@ -48,7 +49,7 @@ function github(u: URL): SmartLink | null {
     const pr = kind === 'pull';
     return { kind: pr ? 'pr' : 'issue', label: `${repo}#${id}`, title: `${pr ? 'Pull request' : 'Issue'} ${id} in ${full}` };
   }
-  if (kind === 'commit' && id && /^[0-9a-f]{7,40}$/i.test(id)) return { kind: 'commit', label: `${repo}@${id.slice(0, 7)}`, title: `Commit ${id.slice(0, 12)} in ${full}` };
+  if (kind === 'commit' && id && /^[0-9a-f]{7,40}$/i.test(id)) return { kind: 'commit', label: `${repo}@${id.slice(0, SMART_LINKS.shortShaChars)}`, title: `Commit ${id.slice(0, SMART_LINKS.titleShaChars)} in ${full}` };
   if (kind === 'tree' && rest.length > 0) {
     const branch = rest.join('/');
     return { kind: 'branch', label: `${repo}:${branch}`, title: `Branch ${branch} in ${full}` };

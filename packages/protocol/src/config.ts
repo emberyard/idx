@@ -12851,6 +12851,19 @@ export const FOLDS = {
  * IDX-405: the closed work row's counts ("Worked for 1m · 5 steps · 1 failed · 2 retried · 2 files"). A failure that a later identical
  * step then passed is counted as retried, beside (not instead of) the failures nobody fixed.
  */
+/** Short forms of web addresses in answers (apps/renderer/src/links/smartLink.ts). */
+export const SMART_LINKS = {
+  /** Longest page name kept after "site ›". */
+  pageMaxChars: 44,
+  /** A commit is shown by this many characters of its id; the hover shows `titleShaChars`. */
+  shortShaChars: 7,
+  titleShaChars: 12,
+  /** A finished task's first line repeats its name when it holds this many of the name's first characters. */
+  repeatNameChars: 24,
+  /** A job note this short stays on the closed row; a longer one waits behind the arrow. */
+  inlineNoteMaxChars: 60,
+} as const;
+
 /** The floating control that takes the reader back to the newest output. */
 export const JUMP_LATEST = {
   /** What arrived since the reader scrolled away ("3 new"). */
