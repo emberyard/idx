@@ -5,8 +5,8 @@
 //   pnpm build && scripts/live/live-lock.sh rollup pnpm live:rollup [outDir] [--shots]
 //
 // Two projects open as tabs, "front" in front. A chat in "back" answers while you are in "front": its unread reply (the chat row's ink dot)
-// rolls up onto the "back" tab, onto its folded row under Open projects and onto the folded Open projects header. A chat in "back" that then
-// asks for approval wins: the tab keeps its quiet needs-you count (ticket 636) and the folded header shows the needs-you look; no dot beside
+// rolls up onto its folded row under Open projects and onto the folded Open projects header. A chat in "back" that then
+// asks for approval wins: the folded header shows the needs-you look; no dot beside
 // them. Answering it and opening the finished chat clears every mark, exactly when the chat's own dot clears. Nothing reorders.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -47,15 +47,15 @@ try {
   const done = await host.call('session.create', { projectId: back.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   const asker = await host.call('session.create', { projectId: back.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   const status = async (id) => (await host.call('session.list', { projectId: back.id })).find((x) => x.id === id)?.status;
-  await until('front tab', () => M.eval(`(() => { const t = [...document.querySelectorAll('[role=tab]')].find((x) => /front/.test(x.textContent)); t?.click(); return !!t; })()`), 15000);
+  // IDX-1259: the header has no project tabs; put "front" in front with the action ⌘1–9 and the sidebar row call.
+  await M.eval(`window.__idxTest.actions.openProject(${JSON.stringify(front.id)})`);
   await until('front chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${chatFront.id}"] button')`), 15000);
   await M.eval(`document.querySelector('[data-chat-row="${chatFront.id}"] button').click()`);
   await until('front in front', () => M.eval(`window.__idxTest.getState().activeProjectId === ${JSON.stringify(front.id)}`), 10000);
   await sleep(600);
 
-  /** What a person can see: the back tab's marks, the back row's marks, the Open projects header's marks, and the order of tabs / rows. */
+  /** What a person can see: the back row's marks, the Open projects header's marks, the order of rows, and whether the header draws a project tab strip (IDX-1259: it must not). */
   const read = () => M.eval(`(() => {
-    const tab = [...document.querySelectorAll('[role=tab]')].find((t) => /back/.test(t.textContent));
     const row = document.querySelector('[data-project-row="${back.id}"]');
     const head = document.querySelector('[data-sidebar-section="other-projects"] [data-fold-head]');
     const seen = (el) => { const m = el?.querySelector('[data-rollup] [role=img]'); if (!m) return null; const r = m.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false;
@@ -63,15 +63,15 @@ try {
         if (cs.overflow !== 'visible' || cs.overflowX !== 'visible') { const b = e.getBoundingClientRect(); if (r.left < b.left - 0.5 || r.right > b.right + 0.5 || r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5) { window.__clip = { mark: [r.left, r.top, r.width, r.height], by: e.tagName + '.' + e.className.toString().slice(0, 120), box: [b.left, b.top, b.width, b.height] }; return false; } } }
       return true; };
     const mark = (el) => el ? { visible: seen(el), rollup: el.querySelector('[data-rollup]')?.getAttribute('data-rollup') ?? null, words: el.querySelector('[data-rollup] [role=img]')?.getAttribute('aria-label') ?? null, count: el.querySelector('[data-needs-you-count]')?.getAttribute('data-needs-you-count') ?? null } : null;
-    return { tab: mark(tab), row: row ? mark(row) : null, head: mark(head), headOpen: head?.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded'),
-      tabs: [...document.querySelectorAll('[role=tab]')].map((t) => t.textContent.trim()), rows: [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-project-row]')].map((r) => r.getAttribute('data-project-row')),
+    return { strip: !!document.querySelector('header [data-strip-tab], header [role=tablist][aria-label=Projects]'), row: row ? mark(row) : null, head: mark(head), headOpen: head?.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded'),
+      rows: [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-project-row]')].map((r) => r.getAttribute('data-project-row')),
       chatDot: /new repl/i.test(document.querySelector('[data-chat-row="${done.id}"] [data-glyph]')?.getAttribute('aria-label') ?? '') };
   })()`);
   const shot = async (tag) => { if (!SHOTS) return; for (const t of ['dark', 'light']) { await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t }] }); await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`); await sleep(300); await M.shot(join(OUT, `${LABEL}-${tag}-${t}.png`)); } };
 
   facts.start = await read();
   await shot('0-start');
-  check('at rest: no roll-up anywhere', !facts.start.tab?.rollup && !facts.start.row?.rollup, facts.start);
+  check('at rest: no roll-up anywhere, and the header draws no project tab strip', !facts.start.strip && !facts.start.row?.rollup, facts.start);
 
   // 1. A reply lands in "back" while you are in "front".
   await host.call('session.send', { id: done.id, input: { text: 'hello there', attachments: [] } });
@@ -79,9 +79,9 @@ try {
   await sleep(500);
   facts.reply = await read();
   await shot('1-new-reply');
-  check('new reply: the back tab shows the ink dot (on screen), with words', facts.reply.tab?.visible === true && facts.reply.tab?.rollup === 'new_reply' && /new repl/.test(facts.reply.tab.words ?? ''), facts.reply.tab);
-  check('new reply: the folded back row shows the dot (on screen)', facts.reply.row?.rollup === 'new_reply' && facts.reply.row.visible === true, facts.reply.row);
-  check('new reply: nothing reordered (tabs and rows)', JSON.stringify(facts.reply.tabs) === JSON.stringify(facts.start.tabs) && JSON.stringify(facts.reply.rows) === JSON.stringify(facts.start.rows), { before: facts.start, after: facts.reply });
+  check('new reply: the folded back row shows the ink dot (on screen), with words', facts.reply.row?.rollup === 'new_reply' && facts.reply.row.visible === true && /new repl/.test(facts.reply.row.words ?? ''), facts.reply.row);
+  check('new reply: the header draws no project tab, so the dot lives on the sidebar row only (IDX-1259)', !facts.reply.strip, facts.reply);
+  check('new reply: nothing reordered (rows)', JSON.stringify(facts.reply.rows) === JSON.stringify(facts.start.rows), { before: facts.start, after: facts.reply });
   await M.eval(`[...document.querySelectorAll('[data-sidebar-section="other-projects"] button[aria-expanded="true"]')][0]?.click()`);
   await sleep(400);
   facts.folded = await read();
@@ -96,7 +96,7 @@ try {
   facts.needs = await read();
   await shot('3-needs-you');
   const needsRow = await M.eval(`document.querySelector('[data-needs-row="${asker.id}"]')?.getAttribute('data-needs-row') ?? null`);
-  check('needs you: the tab shows no amber dot; the Needs you row names the chat', !facts.needs.tab?.rollup && facts.needs.tab?.count == null && needsRow === asker.id, { tab: facts.needs.tab, needsRow });
+  check('needs you: the Needs you row names the chat; the header draws no project tab (IDX-1259)', !facts.needs.strip && needsRow === asker.id, { strip: facts.needs.strip, needsRow });
   check('needs you: the folded header shows the needs-you look (on screen), not the dot', facts.needs.head?.rollup === 'needs_you' && facts.needs.head.visible === true, facts.needs.head);
   await M.eval(`[...document.querySelectorAll('[data-sidebar-section="other-projects"] button[aria-expanded="false"]')][0]?.click()`);
   await sleep(300);
@@ -104,7 +104,7 @@ try {
   await until('asker no longer needs you', async () => (await status(asker.id)) !== 'needs_you', 20000).catch(() => undefined);
   await sleep(600);
   facts.afterAsk = await read();
-  check('after the approval is gone: back to the dot (the reply is still unread)', facts.afterAsk.tab?.rollup === 'new_reply', facts.afterAsk.tab);
+  check('after the approval is gone: back to the dot (the reply is still unread)', facts.afterAsk.row?.rollup === 'new_reply', facts.afterAsk.row);
 
   // 3. Reading the chat clears every mark at once.
   // The chevron is hover-only and the fold unmounts its rows, so open the section and the project through the same actions the row uses.
@@ -123,7 +123,7 @@ try {
   await sleep(500);
   facts.read = await read();
   await shot('4-read');
-  check('read: the tab mark clears together with the chat dot', !facts.read.tab?.rollup && !facts.read.chatDot, facts.read);
+  check('read: the project row mark clears together with the chat dot', !facts.read.row?.rollup && !facts.read.chatDot, facts.read);
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));

@@ -63,25 +63,25 @@ async function seed() {
 const notes = () => run.main.eval('JSON.stringify(globalThis.__idxNotifications ?? [])').then(JSON.parse);
 const dock = () => run.main.eval('JSON.stringify(globalThis.__idxDock ?? { badge: [], bounce: [] })').then(JSON.parse);
 let C;
-// IDX-1207 (#1146): with the sidebar shown the header has one project button and no tab strip; the strip is on screen only while the sidebar is hidden.
-// So everything that reads the tabs hides the sidebar first and shows it again after. The title alone is read without touching the sidebar.
-const STRIP_SEL = `[role=tablist][aria-label="Projects"]`;
+// IDX-1259: the header no longer draws project tabs (sidebar shown or hidden). A project's state is read from its sidebar row (`[data-project-row]`, its header line only,
+// not the chats listed under it), so everything that reads it opens the sidebar first. The title alone is read without touching the sidebar.
 const setSidebar = (open) => C.eval(`(() => { const s = window.__idxTest; if (s.getState().sidebarOpen !== ${open}) s.actions.toggleSidebar(); return s.getState().sidebarOpen; })()`);
-async function withStrip(fn) {
-  await setSidebar(false);
-  await until('project strip (sidebar hidden)', () => C.eval(`!!document.querySelector('${STRIP_SEL}')`), 6000).catch(() => null);
+async function withSidebar(fn) {
+  await setSidebar(true);
+  await until('project rows (sidebar shown)', () => C.eval(`!!document.querySelector('[data-project-row]')`), 6000).catch(() => null);
   await sleep(300);
-  try { return await fn(); } finally { await setSidebar(true); await sleep(300); }
+  return fn();
 }
 const titleNow = () => C.eval(`document.title.replace(/^DEV · /, '')`);
-const surfaces = () => withStrip(() => surfacesRaw());
+const surfaces = () => withSidebar(() => surfacesRaw());
 const surfacesRaw = () => C.eval(`(() => ({
   title: document.title.replace(/^DEV · /, ''),
-  // IDX-652: a tab may also carry the new-reply roll-up (the chat row's ink dot, never a spinner, check or count); it is read on its own.
-  marked: [...document.querySelectorAll('[data-strip-tab]')].filter((t) => t.querySelector('[data-glyph]:not([data-glyph="unread"])')).map((t) => t.getAttribute('data-strip-tab')),
-  tabGlyphs: [...document.querySelectorAll('[data-strip-tab] [data-glyph]:not([data-glyph="unread"])')].map((g) => g.getAttribute('data-glyph')),
-  dots: [...document.querySelectorAll('[data-strip-tab] [data-rollup="new_reply"] [data-glyph="unread"]')].length,
-  strayDots: [...document.querySelectorAll('[data-strip-tab] [data-glyph="unread"]')].filter((g) => !g.closest('[data-rollup="new_reply"]')).length,
+  // IDX-652 / IDX-1259: a project row may carry the new-reply roll-up (the ink dot, never a spinner, check or count); it is read on its own. Only the row's header line counts.
+  marked: [...document.querySelectorAll('[data-project-row]')].filter((r) => r.firstElementChild?.querySelector('[data-glyph]:not([data-glyph="unread"])')).map((r) => r.getAttribute('data-project-row')),
+  tabGlyphs: [...document.querySelectorAll('[data-project-row]')].flatMap((r) => [...(r.firstElementChild?.querySelectorAll('[data-glyph]:not([data-glyph="unread"])') ?? [])]).map((g) => g.getAttribute('data-glyph')),
+  dots: [...document.querySelectorAll('[data-project-row]')].flatMap((r) => [...(r.firstElementChild?.querySelectorAll('[data-rollup="new_reply"] [data-glyph="unread"]') ?? [])]).length,
+  strayDots: [...document.querySelectorAll('[data-project-row]')].flatMap((r) => [...(r.firstElementChild?.querySelectorAll('[data-glyph="unread"]') ?? [])]).filter((g) => !g.closest('[data-rollup="new_reply"]')).length,
+  stripInHeader: !!document.querySelector('header [data-strip-tab]'),
 }))()`);
 const lastBadge = async () => (await dock()).badge.at(-1) ?? '';
 
@@ -97,15 +97,15 @@ try {
   await until('seed on screen', () => C.eval(`(() => { const st = window.__idxTest.getState(); return Object.keys(st.projects).length >= 13 && Object.keys(st.sessions).length === 120 ? true : null; })()`), 8000).catch(() => null);
 
   // ---------- 1. calm ----------
-  const seen = await withStrip(() => C.eval(`(() => { const st = window.__idxTest.getState(); return { projects: Object.keys(st.projects).length, chats: Object.keys(st.sessions).length, unread: st.attention.filter((a) => a.kind === 'done').length, tabs: document.querySelectorAll('[data-strip-tab]').length }; })()`));
-  check('seeded: 13 projects (all tabs), 120 chats, 45 unread finished replies', seen.projects >= 13 && seen.chats === 120 && seen.unread === 45 && seen.tabs >= 13, seen);
+  const seen = await withSidebar(() => C.eval(`(() => { const st = window.__idxTest.getState(); return { projects: Object.keys(st.projects).length, open: st.windowProjectIds.length, chats: Object.keys(st.sessions).length, unread: st.attention.filter((a) => a.kind === 'done').length, strip: !!document.querySelector('header [data-strip-tab]') }; })()`));
+  check('seeded: 13 projects (all open), 120 chats, 45 unread finished replies, no project tab strip in the header (IDX-1259)', seen.projects >= 13 && seen.open >= 13 && seen.chats === 120 && seen.unread === 45 && !seen.strip, seen);
   const s1 = await surfaces();
   const d1 = await dock();
   const n1 = await notes();
   check('1 calm: Dock badge empty (45 finished replies never count)', (d1.badge.at(-1) ?? '') === '', d1.badge.slice(-5));
   check('1 calm: title has no "(N)"', !/^\(\d+\)/.test(s1.title), s1.title);
-  check('1 calm (IDX-652): the 45 unread replies roll up as the ink dot on their tabs, nothing else', s1.dots > 0 && s1.strayDots === 0, { dots: s1.dots, stray: s1.strayDots });
-  check('1 calm: no tab marked (no spinner, no check, no count)', s1.tabGlyphs.length === 0, s1);
+  check('1 calm (IDX-652): the 45 unread replies roll up as the ink dot on their sidebar rows, nothing else', s1.dots > 0 && s1.strayDots === 0, { dots: s1.dots, stray: s1.strayDots });
+  check('1 calm: no project row marked (no spinner, no check, no count)', s1.tabGlyphs.length === 0, s1);
   check('1 calm: no notification, no Dock bounce at launch', n1.length === 0 && d1.bounce.length === 0, { n1, bounce: d1.bounce });
 
   // ---------- 2. one approval ----------
@@ -121,9 +121,9 @@ try {
   const n2 = await notes();
   check('2 approval: Dock badge 1', d2.badge.at(-1) === '1', d2.badge.slice(-5));
   check('2 approval: title shows (1)', /^\(1\) /.test(s2.title), s2.title);
-  // Ticket 1183: the amber mark left the project tab. The Needs you group and the status strip count carry it (the Inbox nav row is gone, ticket 1259).
-  const attn = await C.eval(`(() => ({ row: document.querySelector('[data-needs-row]')?.getAttribute('data-needs-row') ?? null, inbox: (document.querySelector('[data-testid=status-strip] [data-status-counts]')?.textContent ?? '').match(/^(\\d+) needs? you/)?.[1] ?? null, tabs: [...document.querySelectorAll('[data-strip-tab] [data-glyph="needs-you-count"]')].length }))()`);
-  check('2 approval: the Needs you row and the status strip count carry it, and no project tab does', attn.row === ask.id && attn.inbox === '1' && attn.tabs === 0 && s2.marked.length === 0, { attn, s2 });
+  // Ticket 1183 / 1259: the amber mark left the project tab and the tabs left the header. The Needs you group and the status strip count carry it (the Inbox nav row is gone, ticket 1259).
+  const attn = await C.eval(`(() => ({ row: document.querySelector('[data-needs-row]')?.getAttribute('data-needs-row') ?? null, inbox: (document.querySelector('[data-testid=status-strip] [data-status-counts]')?.textContent ?? '').match(/^(\\d+) needs? you/)?.[1] ?? null, strip: !!document.querySelector('header [data-strip-tab]') }))()`);
+  check('2 approval: the Needs you row and the status strip count carry it, and the header draws no project tab (IDX-1259)', attn.row === ask.id && attn.inbox === '1' && !attn.strip && !s2.stripInHeader, { attn, s2 });
   check('2 approval: exactly one notification, for the approval', n2.length === 1 && /permission/i.test(n2[0]?.body ?? ''), n2);
   check('2 approval: one Dock bounce', d2.bounce.length === 1, d2.bounce);
 
@@ -157,7 +157,7 @@ try {
   await until('badge cleared', async () => (await lastBadge()) === '', 10000).catch(() => null);
   await until('title cleared', async () => !/^\(\d+\)/.test(await titleNow()) ? true : null, 8000).catch(() => null);
   const s5 = await surfaces();
-  check('5 approval answered: badge empty, no "(N)", no tab marked', (await lastBadge()) === '' && !/^\(\d+\)/.test(s5.title) && s5.tabGlyphs.length === 0, { pid, s5, badge: (await dock()).badge.slice(-4) });
+  check('5 approval answered: badge empty, no "(N)", no project row marked', (await lastBadge()) === '' && !/^\(\d+\)/.test(s5.title) && s5.tabGlyphs.length === 0, { pid, s5, badge: (await dock()).badge.slice(-4) });
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));

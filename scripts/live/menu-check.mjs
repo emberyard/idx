@@ -177,7 +177,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const setSize = async (id, s) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(id)}, {x:0,y:0,width:${s.width},height:${s.height}})`); await sleep(700); };
   const M = await rendererFor(PORTS, first.id);
-  // IDX-955: IDX-879 (#737) turned the project tab strip off by default; this suite checks the strip tab's menu, so it turns Project tabs on.
+  // IDX-955: IDX-879 (#737) turned the project tab strip off by default; the project tab strip is no longer drawn (IDX-1259); the pref stays set so the absence check below means something.
   await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.showProjectTabs = true; p.projectTabsChosen = true; localStorage.setItem('idx.prefs', JSON.stringify(p)); location.reload(); })()`);
   await until('window ready after reload', () => M.eval(`!!window.__idxTest`), 30000);
   await openAllProjects(M);
@@ -216,13 +216,12 @@ try {
     }
     await probe(M, ctx, 'sidebar project row (right-click)', rowContext('[data-project-row] [data-project-open]'));
     await probe(M, ctx, 'sidebar chat row (right-click)', rowContext('[data-chat-row="chat-a"] button'));
-    // IDX-1207 (#1146, lead ruling): the header's project tabs show only while the sidebar is hidden (the sidebar lists the projects). Hide it
-    // for the strip's menu, then bring it back. Under the wide threshold the sidebar is an icon rail and there is no strip at all.
+    // IDX-1259: the header no longer draws project tabs, so there is no strip-tab menu to probe; the project menu is the sidebar line's (probed above).
+    // With the sidebar hidden the header must carry no tab strip. Under the wide threshold the sidebar is an icon rail and there is no hidden state to test.
     const wideNow = await M.eval(`innerWidth >= ${LAYOUT.sidebar.narrowBelow}`);
     if (wideNow) {
-      await M.eval(`window.__idxTest.setState({ sidebarOpen: false })`);
-      await until('project strip', () => M.eval(`!!document.querySelector('[data-strip-tab], [data-project-tab]') || null`), 6000).catch(() => null);
-      await probe(M, ctx, 'project strip tab (right-click)', rowContext('[data-strip-tab], [data-project-tab]'));
+      await M.eval(`window.__idxTest.setState({ sidebarOpen: false })`); await sleep(500);
+      check(`${ctx.tag} sidebar hidden: the header draws no project tab strip (IDX-1259)`, await M.eval(`!document.querySelector('header [data-strip-tab], header [role=tablist][aria-label=Projects]')`));
       await M.eval(`window.__idxTest.setState({ sidebarOpen: true })`); await sleep(400);
     }
     // ticket 639: the menu model on the project and chat menus: at most 12 rows, nothing dimmed, one line per row, Close / Archive last.

@@ -40,11 +40,12 @@ const open = async (ids) => {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1600,height:900})`);
   const C = await rendererFor(PORTS, first.id);
-  await until('shell', () => C.eval(`!!document.querySelector('[role=tablist]') || !!document.querySelector('nav[aria-label=Sidebar]')`), 30000);
+  await until('shell', () => C.eval(`!!document.querySelector('nav[aria-label=Sidebar]')`), 30000);
   await skipIntro(C);
   await C.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
   for (const id of ids) await C.eval(`window.__idxTest.actions.openProject(${JSON.stringify(id)})`);
-  await until('tabs', () => C.eval(`document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]').length >= ${ids.length}`), 15000);
+  await C.eval(`window.__idxTest.actions.setNav({ otherOpen: true })`);
+  await until('open projects', () => C.eval(`window.__idxTest.getState().windowProjectIds.length >= ${ids.length}`), 15000);
   await sleep(600);
   return { first, C };
 };
@@ -56,16 +57,21 @@ const ICONS = `(() => {
   const read = (root) => [...root.querySelectorAll('svg[data-project-icon]')].map((e) => { const c = rgb(getComputedStyle(e).color); return { slot: e.dataset.projectColour ? Number(e.dataset.projectColour) : null, rgb: c, sat: +sat(c).toFixed(2), title: e.closest('[title]:not([role=tab])')?.getAttribute('title') ?? '' }; });
   return { read };
 })()`;
-const tabIcons = (C) => C.eval(`(() => { const I = ${ICONS}; return I.read(document.querySelector('[role=tablist][aria-label=Projects]')); })()`);
-const tabByName = (name) => `[...document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]')].find((x) => (x.querySelector('[data-tab-label]')?.textContent ?? '').trim() === ${JSON.stringify(name)})`;
-const tabSlot = (C, name) => C.eval(`(() => { const t = ${tabByName(name)}; return t?.querySelector('svg[data-project-colour]')?.dataset.projectColour ?? null; })()`);
+// IDX-1259: the header draws no project tabs, so the project icons are read from the sidebar (This project + Other projects, Other projects open).
+const tabIcons = (C) => C.eval(`(() => { const I = ${ICONS}; return I.read(document.querySelector('nav[aria-label=Sidebar]')); })()`);
+const idOf = (C, name) => C.eval(`Object.values(window.__idxTest.getState().projects).find((p) => p.name === ${JSON.stringify(name)})?.id ?? null`);
+const tabSlot = async (C, name) => rowSlot(C, await idOf(C, name));
 const rowSlot = (C, id) => C.eval(`document.querySelector('[data-project-row="${id}"] svg[data-project-colour], [data-this-project="${id}"] svg[data-project-colour]')?.dataset.projectColour ?? null`);
 const menuTexts = (C) => C.eval(`[...document.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
 const clickItem = (C, re) => C.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.replace(/\\s+/g, ' ').trim())); e?.click(); return !!e; })()`);
+// The project menu is the sidebar row's (right-click on its line). The project must not be in front (that one is the This project section), so put another one in front first.
 const openTabMenu = async (C, name) => {
-  await until(`tab ${name}`, () => C.eval(`!!(${tabByName(name)})`), 8000);
-  await C.eval(`(() => { const t = ${tabByName(name)}; if (!t) throw new Error('no project tab ' + ${JSON.stringify(name)}); t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const b = t.getBoundingClientRect(); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 })); })()`);
-  await until('tab menu', () => C.eval(`!!document.querySelector('[role=menuitem]')`), 5000);
+  const id = await idOf(C, name);
+  const other = await C.eval(`Object.keys(window.__idxTest.getState().projects).find((x) => x !== ${JSON.stringify(id)})`);
+  await C.eval(`window.__idxTest.actions.setNav({ otherOpen: true }); window.__idxTest.actions.openProject(${JSON.stringify(other)})`);
+  await until(`row ${name}`, () => C.eval(`!!document.querySelector('[data-project-row="${id}"] [data-project-open]')`), 8000);
+  await C.eval(`(() => { const t = document.querySelector('[data-project-row="${id}"] [data-project-open]'); t.scrollIntoView({ block: 'nearest' }); const b = t.getBoundingClientRect(); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 })); })()`);
+  await until('project menu', () => C.eval(`!!document.querySelector('[role=menuitem]')`), 5000);
 };
 const closeMenu = async (C) => { await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(250); };
 
@@ -78,8 +84,8 @@ try {
     await C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
     await sleep(300);
     const icons = await tabIcons(C);
-    check(`${theme}: IDX-424 every tab icon is the same calm colour (one value, saturation < .2), no slot, no Project colour hover text`,
-      icons.length >= 5 && new Set(icons.map((i) => i.rgb.join(','))).size === 1 && icons.every((i) => i.sat < 0.2 && i.slot === null && !/^Project colour/.test(i.title)), icons);
+    check(`${theme}: IDX-424 every project icon in the sidebar is the same calm colour (one value, saturation < .2), no slot, no Project colour hover text`,
+      icons.length >= 4 && new Set(icons.map((i) => i.rgb.join(','))).size === 1 && icons.every((i) => i.sat < 0.2 && i.slot === null && !/^Project colour/.test(i.title)), icons);
   }
   await C.eval(`document.documentElement.dataset.theme = 'dark'`);
   const prefs0 = await C.eval(`JSON.parse(localStorage.getItem('idx.prefs') || '{}')`);
@@ -100,8 +106,8 @@ try {
   await clickItem(C, '^Blue$');
   await sleep(500);
   const idRebel = ids[0];
-  check('choosing Blue changes the tab icon at once', (await tabSlot(C, 'rebel-lekhak')) === '5', await tabSlot(C, 'rebel-lekhak'));
-  const chosenTitle = await C.eval(`document.querySelector('[role=tablist][aria-label=Projects] svg[data-project-colour="5"]')?.closest('span[title]')?.getAttribute('title') ?? ''`);
+  check('choosing Blue changes the project icon in the sidebar at once', (await tabSlot(C, 'rebel-lekhak')) === '5', await tabSlot(C, 'rebel-lekhak'));
+  const chosenTitle = await C.eval(`document.querySelector('nav[aria-label=Sidebar] svg[data-project-colour="5"]')?.closest('span[title]')?.getAttribute('title') ?? ''`);
   check('...with a hover text that says it is the chosen project colour, not a status', /^Project colour: Blue\./.test(chosenTitle) && /not a status/.test(chosenTitle), chosenTitle);
   const others = (await tabIcons(C)).filter((i) => i.slot === null);
   check('...and the other projects keep the one calm colour', others.length === 4 && new Set(others.map((i) => i.rgb.join(','))).size === 1, others);
@@ -136,7 +142,8 @@ try {
   await run.close(); run = undefined;
   await until('port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
   ({ first, C } = await open([]));
-  await until('tabs back', () => C.eval(`document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]').length >= 3`), 15000).catch(() => undefined);
+  await C.eval(`window.__idxTest.actions.setNav({ otherOpen: true })`);
+  await until('open projects back', () => C.eval(`window.__idxTest.getState().windowProjectIds.length >= 3`), 15000).catch(() => undefined);
   check('after a relaunch the chosen colour is still there', (await tabSlot(C, 'rebel-lekhak')) === '5', await tabSlot(C, 'rebel-lekhak'));
 
   // Automatic resets
@@ -150,7 +157,7 @@ try {
   const prefs = await C.eval(`JSON.parse(localStorage.getItem('idx.prefs') || '{}').accentByProject ?? {}`);
   check('Default clears the choice (back to the shared calm colour)', prefs[idRebel] === undefined && (await tabSlot(C, 'rebel-lekhak')) === null, prefs);
 
-  // pictures: strip + sidebar, both themes, three sizes
+  // pictures: the top-left of the window (sidebar + header), both themes, three sizes
   for (const [w, h, dpr] of [[5120, 2880, 1], [2560, 1440, 2], [1280, 800, 2]]) {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
     await C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
