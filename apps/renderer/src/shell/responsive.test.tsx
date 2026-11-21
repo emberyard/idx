@@ -125,27 +125,23 @@ describe('shell: panel docks or floats by window width', () => {
   });
 });
 
-describe('composer: pickers go icon-only on a compact slab', () => {
-  it(`below ${LAYOUT.composerCompactMaxWidth}px the model and profile chips show only icons (names stay accessible)`, () => {
+describe('composer: the model chip keeps its name on a compact slab', () => {
+  it(`below ${LAYOUT.composerCompactMaxWidth}px the row is marked compact, and the model chip still shows its name (it truncates, never blank)`, () => {
     renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     const toolbar = screen.getByRole('group', { name: 'Message options' });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth - 1);
     expect(toolbar).toHaveAttribute('data-compact', 'true');
     const model = screen.getByRole('button', { name: /^Model:/ });
-    const profile = screen.getByRole('button', { name: 'Agent: Claude' });
-    expect(model.querySelector('.truncate')).toBeNull();
-    expect(profile).not.toHaveTextContent('Claude');
-    expect(profile.getAttribute('aria-description')).toMatch(/^Claude/); // the full name on hover
+    expect(model.querySelector('.truncate')).not.toBeNull();
+    expect(model.querySelector('.truncate')!.textContent).not.toBe('');
     // The mode chip keeps its label: it is the safety-relevant one.
     expect(screen.getByRole('button', { name: /^Mode:/ })).toHaveTextContent(/\w/);
   });
-  it('at the threshold and above, labels are back (a new session, whose profile can still change)', () => {
+  it('at the threshold and above the row is not compact, and the model chip shows its name the same way', () => {
     renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth);
     expect(screen.getByRole('group', { name: 'Message options' })).not.toHaveAttribute('data-compact');
-    // ticket 1266: the agent half is its mark (its name on hover); the model half shows its words again.
     expect(screen.getByRole('button', { name: /^Model:/ }).querySelector('.truncate')).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Agent: Claude' }).getAttribute('aria-description')).toMatch(/^Claude/);
   });
 });
 

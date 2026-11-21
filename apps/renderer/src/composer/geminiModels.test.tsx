@@ -103,7 +103,7 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
     expect(client.calls).toContainEqual({ method: 'account.update', params: { id: 'gk', config: { models: 'other-y' } } });
     expect(client.calls.some((c) => c.method === 'session.setModel')).toBe(false); // removing never picks the row
     // The menu stays open and the row is gone.
-    expect(await screen.findByRole('region', { name: MODEL_SWITCHER.copy.label })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: MODEL_SWITCHER.copy.label })).toBeInTheDocument();
     await vi.waitFor(() => expect(screen.queryByRole('option', { name: /my-new-model-x/ })).toBeNull());
     expect(screen.getByRole('option', { name: /other-y/ })).toBeInTheDocument();
   });
@@ -117,9 +117,8 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
       profiles: [makeProfile({ id: 'personal', label: 'Personal' }), gem],
       draft: { model: null, mode: 'ask' as const, profileId: 'personal' },
     } });
-    // ticket 1266: the agent half of the one model choice stays (another agent continues the chat); it is marked fixed for this chat.
-    await screen.findByRole('button', { name: /^Model: / });
-    expect(screen.getByRole('button', { name: /^Agent: / })).toHaveAttribute('data-locked', 'true');
+    // v5: one chip holds the agent's mark and the model's name; in a started chat it is marked fixed (another agent continues the chat from the panel).
+    expect(await screen.findByRole('button', { name: /^Model: / })).toHaveAttribute('data-locked', 'true');
   });
 
   it('Claude chats get no custom id item', async () => {
@@ -173,7 +172,7 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     await user.keyboard('{Escape}');
     // The Claude pick is not a Gemini model: back to Auto; Claude's "auto" mode has no Gemini twin: the draft takes the mode a Gemini chat starts in (nothing remembered: the Settings default).
     await vi.waitFor(() => expect(store.getState().draft).toMatchObject({ model: null, mode: 'accept-edits', profileId: 'gemini' })); // A new Gemini chat uses the remembered mode, or the Settings default when nothing is remembered.
-    const gtray = await openModelTray(user, 'Model: Default model');
+    const gtray = await openModelTray(user);
     expect(trayRow(gtray, /Gemini 3\.1 Pro · Preview/)).toBeInTheDocument();
     expect(within(gtray).queryByRole('option', { name: /Fam A/ })).toBeNull();
     expect(document.body.textContent).not.toMatch(/after start|once a chat starts/i);
@@ -195,7 +194,7 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
 
   it('plan is offered only when the agent reports it', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(() => ({ models: GEM_LIST, source: 'acp' as const, modes: ['default', 'autoEdit', 'yolo'] })), state: draftState('gemini') });
-    await screen.findByRole('button', { name: 'Model: Default model' });
+    await screen.findByRole('button', { name: /^Model: / });
     await vi.waitFor(() => expect(screen.getByRole('button', { name: /^Mode:/ })).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: /^Mode:/ }));
     await vi.waitFor(() => expect(modeLabels()).not.toContain(permissionModeInfo('plan').label));

@@ -21,10 +21,10 @@ describe('ticket 1259: New chat lists recent chats', () => {
     ].map((s) => [s.id, s]));
     const { user, store } = renderWithIdx(<RecentChats />, { state: { projects, sessions } });
     const list = screen.getByRole('region', { name: PROJECTS_PAGE.recentHeading });
-    const rows = within(list).getAllByRole('button');
+    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-recent-chat]'));
     expect(rows).toHaveLength(PROJECTS_PAGE.recentMax);
     expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining('Newest'), expect.stringContaining('Second'), expect.stringContaining('Third'), expect.stringContaining('Fourth'), expect.stringContaining('Oldest')]);
-    expect(rows[1]).toHaveTextContent('website');
+    expect(rows[1]).toHaveAccessibleName(/website/);
     expect(list).not.toHaveTextContent('Archived');
     await user.click(rows[0]!);
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
