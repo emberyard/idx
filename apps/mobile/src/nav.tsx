@@ -1,6 +1,4 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
-import { View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
@@ -20,8 +18,7 @@ import { ResultsScreen } from './screens/Results';
 import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
 import { InboxHeaderActions } from './shell';
-import { FloatingAction } from './kit';
-import { SPACE, useTheme } from './theme';
+import { useTheme } from './theme';
 
 /** Stack param list. `root` is the Inbox; everything else is pushed on top of it (there is no tab bar). */
 export type PhoneParams = {
@@ -110,17 +107,9 @@ function ProjectsNav() {
 function ChatScreenNav({ route }: { route: { params: PhoneParams['chat'] } }) {
   return <ChatV2 id={route.params.id} conn={useConn()} />;
 }
-/** A project's page, with the same New chat button as the Inbox, the project already chosen. */
+/** A project's page. It opens with its own "New chat in <project>" row, so it has no second floating New chat button. */
 function ProjectScreenNav({ route }: { route: { params: PhoneParams['project'] } }) {
-  const conn = useConn();
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={{ flex: 1 }}>
-      <ProjectDetail id={route.params.id} conn={conn} />
-      <FloatingAction label={PHONE_NATIVE.inbox.compose} icon="compose" testID="new-chat" bottom={insets.bottom + SPACE.md}
-        onPress={() => go({ name: 'new-chat', projectId: route.params.id })} />
-    </View>
-  );
+  return <ProjectDetail id={route.params.id} conn={useConn()} />;
 }
 function NewChatNav({ route }: { route: { params: PhoneParams['new-chat'] } }) {
   return <NewChatScreen conn={useConn()} projectId={route.params.projectId} />;

@@ -95,7 +95,8 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
               <View style={[st.meta, marked || kind ? st.metaInset : null]}>
                 {kind ? <CliMark kind={kind} /> : null}
                 {eyebrow ? <T style={[TYPE.secondary, detail ? st.eyebrow : st.grow, { color: c['ink-2'] }]} numberOfLines={1}>{detail ? `${eyebrow} \u00b7` : eyebrow}</T> : null}
-                {detail ? <T style={[TYPE.secondary, st.shrink, st.grow, { color: detailColor }]} numberOfLines={kind ? 1 : detailLines}>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
+                {/* A row's second line is a preview: it is cut on purpose, the chat or the result screen shows it whole. */}
+                {detail ? <T style={[TYPE.secondary, st.shrink, st.grow, { color: detailColor }]} numberOfLines={kind && detailLines <= 2 ? 1 : detailLines} cutOk>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
               </View>
             ) : null}
             {footer ? <View style={marked || kind ? st.metaInset : null}>{footer}</View> : null}
