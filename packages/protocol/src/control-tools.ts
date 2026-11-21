@@ -9,6 +9,7 @@ import { CONTROL_LIMITS as L, PROJECT_MEMORY as M, type ControlGroup } from './c
 import { LEAD } from './config-lead.js';
 import { CLI_BRIDGE } from './config.js';
 import { RECALL, RECALL_CLIS } from './config-recall.js';
+import { browserDriveTool } from './browser-drive.js';
 import { PermissionMode, PhoneAlertKinds, ProjectId, SessionKind } from './schemas/entities.js';
 
 const chatId = z.string().min(1).max(128).describe('A chat id from idx_chats_list.');
@@ -180,6 +181,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     message: z.string().max(2_000).optional().describe('Why (sent with a deny).'),
     answers: z.record(z.string().max(500), z.union([z.string().max(2_000), z.array(z.string().max(500)).max(20)])).optional().describe('For a question: question text -> chosen answer(s).'),
   }),
+  browserDriveTool,
 ];
 
 export const controlTool = (name: string): ControlTool | undefined => CONTROL_TOOLS.find((x) => x.name === name);

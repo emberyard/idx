@@ -497,6 +497,8 @@ export interface IdxBridge {
   onKeepAwake(cb: (note: { holding: boolean; chats: number; jobs: number }) => void): Unsubscribe;
   /** IDX-104: another window asked for a new chat in this window's project (held until the app subscribes). */
   onNewChatIn(cb: (target: { projectId: string }) => void): Unsubscribe;
+  /** The agent opened or drove a page in this project (held until the app subscribes). */
+  onBrowserShow(cb: (target: { projectId: string }) => void): Unsubscribe;
 }
 
 declare global {

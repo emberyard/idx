@@ -1,5 +1,6 @@
 import { ACTION_COPY, CHANGED_FILES, PANEL_MENU, PANES, keysFor } from '#config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
+import { PANES_ASK } from '@idx/protocol/config-panes';
 import { REVIEW } from '@idx/protocol/config-review';
 import { ChevronDown, ChevronUp, FileDiff } from 'lucide-react';
 import { type CSSProperties, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -336,6 +337,7 @@ function Changes({ projectId }: { projectId: string }) {
   const pickedLn = pickedLine && pickedLine.messageId === messageId ? pickedLine.pick : null;
   const readOnly = scope === 'chat';
   const abs = (p: string): string => (p.startsWith('/') ? p : joinPath(root, p));
+  const actions = useActions();
   const ctx: BodyCtx = {
     scope, readOnly, whitespaceHidden: ignoreWs, chatFiles, cursor, charPx, viewportW, contentW, mode, wrap,
     isFileAccepted: (fm) => review.fileAccepted(fm.path, fm.hunks.map((h) => h.hash)),
@@ -355,6 +357,9 @@ function Changes({ projectId }: { projectId: string }) {
       showAll: (p) => toggle(showAll, setShowAll, p),
       showGenerated: (p) => toggle(showGenerated, setShowGenerated, p),
       openEditor: (p) => editor.open(abs(p)),
+      askAbout: (fm, hunk) => {
+        actions.mentionInComposer(hunk ? PANES_ASK.hunk(fm.path, hunk.index + 1, fm.hunks.length, hunk.header) : PANES_ASK.file(fm.path));
+      },
       setCursor,
       pickLine: (p) => { if (pickable && messageId) setPickedLine({ messageId, pick: p }); },
       comment: (t) => startDraft(t.path, t.side, t.line, t.line),
@@ -421,7 +426,6 @@ function Changes({ projectId }: { projectId: string }) {
   const turnLabel = turnIndex === turns.length - 1 || turnIndex < 0 ? C.scopeLatestTurn : `Turn ${turnIndex + 1}`;
   const resolvedCount = review.comments.filter((c) => c.state === 'resolved').length;
   const currentFile = parsed.models[0]?.path ?? null;
-  const actions = useActions();
   const maximized = useIdx((s) => s.panelMaximized);
   const popOut = usePanelPopOut((s) => s.byTab.diff);
   const menu: MenuEntry[] = [

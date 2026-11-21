@@ -46,6 +46,7 @@ export interface BodyCtx {
     showAll: (path: string) => void;
     showGenerated: (path: string) => void;
     openEditor: (path: string) => void;
+    askAbout: (fm: FileModel, hunk?: HunkModel) => void;
     setCursor: (key: string) => void;
     pickLine: (p: PickedLine) => void;
     comment: (t: { path: string; side: 'old' | 'new'; line: number; hunkHash: string }) => void;

@@ -7,6 +7,8 @@ import {
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
 import { approvalAgentOf, pickWorkerAccount } from '@idx/protocol/config-approval-control';
+import { PANES_DRIVE } from '@idx/protocol/config-panes';
+import type { BrowserDriveAsk, BrowserDriveOp, BrowserDriveResult } from '@idx/protocol/browser-drive';
 import { CONTROL_TOOLS, controlTool, type ControlTool } from '@idx/protocol/control-tools';
 import { RECALL } from '@idx/protocol/config-recall';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -73,6 +75,8 @@ export interface CliBridgeDeps {
   } | undefined;
   /** IDX-1271: machine load for idx_swarm. */
   machine?: (() => { load1: number; cores: number }) | undefined;
+  /** Drive this project's browser in the app. Absent when the app is not listening. */
+  drive?: ((p: BrowserDriveAsk) => Promise<BrowserDriveResult>) | undefined;
   /** Toolbox tools answer here, even when the control switch is off. Absent = those names are unknown. */
   toolbox?: ((tool: string, args: Record<string, unknown>, chatId: string | undefined) => Promise<{ text: string; isError?: boolean | undefined }>) | undefined;
 }
@@ -299,6 +303,7 @@ export class CliBridge {
       case 'idx_chat_set': return this.setChat(s('chatId')!, s('model'), s('mode'), sw, claimed, caller);
       case 'idx_job_stop': return this.stopJob(s('chatId'), s('agentId'), claimed);
       case 'idx_approval_answer': return this.answer(a, claimed);
+      case PANES_DRIVE.tool: return this.driveBrowser(a, caller);
       case RECALL.tools.bridgeSearch: case RECALL.tools.bridgeRead: return this.pastChats(def.name, a, caller);
       case 'idx_search': return this.memoryCall((m) => m.search(caller, this.d.settings.get(), a));
       case 'idx_list_chats': return this.memoryCall((m) => m.listChats(caller, this.d.settings.get(), a));
@@ -920,6 +925,30 @@ export class CliBridge {
     if (!r.ok) return { workerId, merged: false, reason: r.reason, conflictFiles: r.reason === 'conflict' || r.reason === 'dirty' ? r.files : [], message: r.message, ...(r.offerUncommitted ? { offerUncommitted: true } : {}) };
     this.record({ key: 'idx_worker_bring_in', tool: 'idx_worker_bring_in', what: `Brought in a worker's changes (${r.files.length} ${r.files.length === 1 ? 'file' : 'files'})`, caller, group: 'orchestrate' });
     return { workerId, merged: true, branch: r.branch, files: r.files.slice(0, L.reviewFilesMax), filesTotal: r.files.length, copyRemoved: r.copyRemoved, message: r.message, ...(r.uncommitted ? { uncommitted: true } : {}) };
+  }
+
+  /** Open, move or read the project's browser. A refusal is the sentence the person reads. Nothing is written to the change log. */
+  private async driveBrowser(a: Record<string, unknown>, caller: string | undefined): Promise<Data> {
+    if (!this.d.drive) throw new ControlError('failed', PANES_DRIVE.copy.offline);
+    const op = a.op as BrowserDriveOp;
+    const url = typeof a.url === 'string' ? a.url : undefined;
+    const tabId = typeof a.tabId === 'string' ? a.tabId : undefined;
+    const selector = typeof a.selector === 'string' ? a.selector : undefined;
+    const text = typeof a.text === 'string' ? a.text : undefined;
+    const projectId = (typeof a.projectId === 'string' ? a.projectId : undefined) ?? await this.callerProject(caller);
+    if (!projectId) throw new ControlError('bad_input', PANES_DRIVE.copy.noProject);
+    if (op === 'open' && url === undefined) throw new ControlError('bad_input', PANES_DRIVE.copy.needUrl);
+    if ((op === 'click' || op === 'type') && selector === undefined) throw new ControlError('bad_input', PANES_DRIVE.copy.needSelector);
+    if (op === 'type' && text === undefined) throw new ControlError('bad_input', PANES_DRIVE.copy.needText);
+    const out = await this.d.drive({
+      projectId, op,
+      ...(url !== undefined ? { url } : {}),
+      ...(tabId !== undefined ? { tabId } : {}),
+      ...(selector !== undefined ? { selector } : {}),
+      ...(text !== undefined ? { text } : {}),
+    });
+    if (!out.ok) throw new ControlError('failed', out.error ?? PANES_DRIVE.copy.noAnswer);
+    return { tabId: out.tabId ?? null, url: out.url ?? null, title: out.title ?? null, ...(out.text ? { text: out.text } : {}) };
   }
 
   private async callerProject(caller: string | undefined): Promise<string | null> {

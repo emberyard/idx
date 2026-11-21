@@ -1328,5 +1328,63 @@
       ],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "idx_browser",
+    "group": "chats",
+    "effect": "change",
+    "idempotent": false,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "open",
+            "back",
+            "forward",
+            "reload",
+            "read",
+            "click",
+            "type"
+          ],
+          "description": "open, back, forward, reload, read, click or type."
+        },
+        "url": {
+          "description": "Address to open. http is added when it is missing.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "projectId": {
+          "description": "A project id. Empty means this chat's project.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "tabId": {
+          "description": "A tab from an earlier answer. Empty means the tab in front.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "selector": {
+          "description": "CSS selector for click or type.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "text": {
+          "description": "Text to put in the field. Replaces what is there.",
+          "type": "string",
+          "maxLength": 4000
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "additionalProperties": false
+    }
   }
 ]

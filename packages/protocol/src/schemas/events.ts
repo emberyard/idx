@@ -11,6 +11,7 @@ import { Lesson } from './lessons.js';
 import { ContextChanged } from './context.js';
 import { SupervisorFlag } from '../supervisor.js';
 import { PrEvent } from './review.js';
+import { BrowserDriveEvent } from '../browser-drive.js';
 
 /**
  * Payload of `session.event`. `message` is an upsert keyed by message id (streaming re-sends);
@@ -98,6 +99,8 @@ export const events = {
   'phone.changed': PhoneRemoteStatus,
   /** IDX-932: a CLI asked to show this chat (or project) on the Mac; desktop main opens it like a notification click. */
   'ui.openChat': z.object({ projectId: ProjectId, sessionId: Id.optional() }),
+  /** The host asks the app to open or drive this project's browser. */
+  'browser.drive': BrowserDriveEvent,
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof events;
