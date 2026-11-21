@@ -34,7 +34,8 @@ describe('ticket 517: first-run setup card', () => {
     expect(dlg.querySelector('[data-install-command]')).toBeNull();
     // one ready CLI = nothing to choose
     expect(within(dlg).queryByRole('radiogroup')).toBeNull();
-    expect(client.calls.map((c) => c.method).filter((m) => !m.endsWith('.check'))).toEqual([]);
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'toolbox.scan')).toBe(true));
+    expect(client.calls.map((c) => c.method).filter((m) => !m.endsWith('.check') && m !== 'toolbox.scan')).toEqual([]);
     await user.click(within(dlg).getByRole('button', { name: /^Add another agent/ }));
     expect(dlg.querySelector('[data-cli="grok"]')?.getAttribute('data-state')).toBe('missing');
     expect(dlg.querySelector('[data-cli="grok"]')).toHaveTextContent(FIRST_RUN.copy.state['missing']!);

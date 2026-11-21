@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { TOOLBOX, agentGetsGateway } from '../src/config-toolbox.js';
+import { TOOLBOX, TOOLBOX_AGENTS, agentGetsGateway } from '../src/config-toolbox.js';
+import { TOOLBOX_CAPABILITIES, TOOLBOX_COMPAT, cloudAccount, registryWarning, serverPowers, unpinnedWarning, worksWith } from '../src/config-toolbox-compat.js';
 import {
-  agentsForImport, assignSlugs, blockHasSecret, codexServerBlock, commandInserts, exposeTools, healthLine,
-  mergeIncoming, parseCodexConfig, parseMcpDocument, parseOpenCodeDocument, parseSkillText, planMarked, toggleAgent,
-  type ToolboxIncoming, type ToolboxItem,
+  agentsForImport, applyTrust, assignSlugs, blockHasSecret, codexServerBlock, commandInserts, exposeTools, healthLine,
+  maskSecrets, mergeIncoming, parseCodexConfig, parseMcpDocument, parseOpenCodeDocument, parseSkillText, planMarked,
+  refusalFor, storeArgv, toggleAgent, trustFingerprint, type ToolboxIncoming, type ToolboxItem,
 } from '../src/toolbox.js';
 
 const seal = (env: Record<string, string> | undefined) => ({ env: Object.fromEntries(Object.keys(env ?? {}).map((k) => [k, `ref:${k}`])), note: null as string | null });
@@ -26,10 +27,16 @@ describe('toolbox catalogue', () => {
   it('an imported server stays off for every agent that did not already have it on', () => {
     const { items, added } = mergeIncoming([], [incoming()], seal, () => 'a');
     expect(added).toBe(1);
-    expect(items[0]!.agents).toMatchObject({ claude: true, grok: false, cursor: false });
+    expect(items[0]!.enabled).toBe(false);
+    expect(items[0]!.trusted).toBe(false);
+    expect(items[0]!.agents).toMatchObject({ claude: false, grok: false, cursor: false });
+    expect(items[0]!.resume).toMatchObject({ claude: true, grok: false, cursor: false });
     expect(items[0]!.future).toBe(false);
     expect(items[0]!.env).toEqual({ TOKEN: 'ref:TOKEN' });
     expect(JSON.stringify(items)).not.toContain('super-secret-value');
+    const trusted = applyTrust(items[0]!, 'fp');
+    expect(trusted.enabled).toBe(true);
+    expect(trusted.agents).toMatchObject({ claude: true, grok: false, cursor: false });
   });
 
   it('a second import of the same server does not switch other agents on', () => {
@@ -37,7 +44,9 @@ describe('toolbox catalogue', () => {
     const second = mergeIncoming(first, [incoming({ fromAgent: 'grok', enabledThere: false })], seal, () => 'b');
     expect(second.merged).toBe(1);
     expect(second.items).toHaveLength(1);
-    expect(second.items[0]!.agents).toMatchObject({ claude: true, grok: false });
+    expect(second.items[0]!.enabled).toBe(false);
+    expect(second.items[0]!.resume).toMatchObject({ claude: true, grok: false });
+    expect(second.items[0]!.agents).toMatchObject({ claude: false, grok: false });
   });
 
   it('an item added here is on for a later agent, until one agent is switched off', () => {
@@ -95,6 +104,49 @@ describe('toolbox catalogue', () => {
     expect(agentGetsGateway('grok')).toBe(true);
     expect(agentGetsGateway('codex')).toBe(false);
     expect(agentGetsGateway('brand-new')).toBe(true);
+  });
+
+  it('a cloud connector and a memory file are not stored as a tool server', () => {
+    const cloud = incoming({ name: 'Gmail', url: 'https://gmail.mcp.claude.com/mcp', env: {}, cloud: true, cloudNote: 'stays there' });
+    const memory = incoming({ kind: 'memory', name: 'CLAUDE.md', env: {}, body: 'hello' });
+    const skill = incoming({ kind: 'skill', name: 'Ship', env: {}, body: 'Steps', enabledThere: true });
+    const out = mergeIncoming([], [cloud, memory, skill], seal, () => 'a');
+    expect(out.skipped).toBe(2);
+    expect(out.items.map((i) => i.kind)).toEqual(['skill']);
+    expect(out.items[0]!.enabled).toBe(true);
+    expect(out.items[0]!.trusted).toBeUndefined();
+  });
+
+  it('a changed command or package version is a different fingerprint, and an agent that cannot use a server is told why', () => {
+    const fp = trustFingerprint('npx', ['srv@1.2.3'], null);
+    expect(trustFingerprint('npx', ['srv@1.2.4'], null)).not.toBe(fp);
+    expect(trustFingerprint('/bin/tool', ['a'], '9:1')).not.toBe(trustFingerprint('/bin/tool', ['a'], '9:2'));
+    expect(refusalFor('antigravity', 'server')).toContain('terminal');
+    expect(refusalFor('claude', 'server')).toBeNull();
+    expect(refusalFor('codex', 'server')).toBeNull();
+    expect(exposeTools([item({ trusted: false, enabled: false })], 'claude', [])).toEqual([]);
+    expect(cloudAccount({ name: 'Gmail', url: 'https://gmail.mcp.claude.com/mcp' }).cloud).toBe(true);
+    expect(cloudAccount({ name: 'docs', url: 'https://example.com/mcp', command: 'npx' }).cloud).toBe(false);
+    expect(cloudAccount({ name: 'claude.ai Slack' }).note).toContain('Claude account');
+    expect(registryWarning('acme-runner')).toContain('not from npm');
+    expect(registryWarning('/usr/local/bin/tool')).toBeNull();
+    expect(registryWarning('npx')).toBeNull();
+    expect(unpinnedWarning('npx', ['srv'])).toContain('no version');
+    expect(unpinnedWarning('npx', ['srv@1.2.3'])).toBeNull();
+    expect(serverPowers({ command: 'npx', args: ['srv'], url: null })).toEqual(expect.arrayContaining(['Runs a local command', 'Reaches the network', 'Can read files you can read']));
+    expect(storeArgv('op read {name}', 'GITHUB_TOKEN')).toEqual(['op', 'read', 'GITHUB_TOKEN']);
+    expect(storeArgv('op read {name}', 'has space')).toBeNull();
+    expect(storeArgv('echo', 'NAME')).toBeNull();
+    expect(maskSecrets('token sk-' + 'a'.repeat(24))).not.toContain('sk-');
+    expect(worksWith('toolServers')).toContain('Claude');
+    expect(worksWith('toolServers')).not.toContain('Antigravity');
+    for (const cap of TOOLBOX_CAPABILITIES) {
+      for (const agent of TOOLBOX_AGENTS) {
+        const cell = TOOLBOX_COMPAT.cell(cap.id, agent.id);
+        expect(['Works natively', 'Works through the app', 'Not possible']).toContain(cell.how);
+        expect(cell.why.length).toBeGreaterThan(10);
+      }
+    }
   });
 
   it('health is a plain sentence', () => {

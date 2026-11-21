@@ -1,0 +1,316 @@
+import { TOOLBOX_AGENTS, agentGetsGateway } from './config-toolbox.js';
+
+/**
+ * What each agent can use. Filled from the vendor pages fetched on 21 Nov 2026.
+ * A cell says Works natively, Works through the app, or Not possible, and one line why.
+ * A path a page did not name is not scanned.
+ */
+
+export type ToolboxCapability =
+  | 'toolServers'
+  | 'skills'
+  | 'commands'
+  | 'plugins'
+  | 'hooks'
+  | 'browser'
+  | 'memory'
+  | 'secrets';
+
+export type ToolboxCompatHow = 'Works natively' | 'Works through the app' | 'Not possible';
+
+export interface ToolboxCompatCell {
+  how: ToolboxCompatHow;
+  why: string;
+  doc: string | null;
+}
+
+export const TOOLBOX_COMPAT_DOCS = {
+  claudeMcp: 'https://code.claude.com/docs/en/mcp',
+  claudeSkills: 'https://code.claude.com/docs/en/skills',
+  claudeChrome: 'https://code.claude.com/docs/en/chrome',
+  claudeErrors: 'https://code.claude.com/docs/en/errors',
+  codexMcp: 'https://developers.openai.com/codex/mcp',
+  codexSkills: 'https://developers.openai.com/codex/skills',
+  codexConfig: 'https://developers.openai.com/codex/config-basic',
+  cursorMcp: 'https://cursor.com/docs/cli/mcp',
+  cursorSkills: 'https://cursor.com/docs/context/skills',
+  cursorPlugins: 'https://cursor.com/docs/reference/plugins',
+  cursorCloud: 'https://cursor.com/docs/cloud-agent/capabilities',
+  cursorAcp: 'https://cursor.com/docs/cli/acp',
+  cursorHooks: 'https://cursor.com/docs/agent/hooks',
+  geminiMcp: 'https://geminicli.com/docs/cli/tutorials/mcp-setup/',
+  geminiExt: 'https://geminicli.com/docs/extensions/',
+  geminiMd: 'https://geminicli.com/docs/cli/gemini-md/',
+  opencodeMcp: 'https://opencode.ai/docs/mcp-servers/',
+  opencodePlugins: 'https://opencode.ai/docs/plugins/',
+  grokSkills: 'https://docs.x.ai/build/features/skills-plugins-marketplaces',
+  grokMcp: 'https://docs.x.ai/developers/docs-mcp',
+  grokCommands: 'https://docs.x.ai/build/modes-and-commands',
+  kimiMcp: 'https://moonshotai.github.io/kimi-code/en/customization/mcp',
+  kimiSkills: 'https://moonshotai.github.io/kimi-code/en/customization/skills.html',
+} as const;
+
+/** Program names probed with a path check only. Nothing is started. */
+export const TOOLBOX_PROBE_BINS: Record<string, string> = {
+  claude: 'claude',
+  gemini: 'gemini',
+  cursor: 'cursor-agent',
+  grok: 'grok',
+  kimi: 'kimi',
+  opencode: 'opencode',
+  dsh: 'dsh',
+  codex: 'codex',
+  antigravity: 'agy',
+};
+
+const D = TOOLBOX_COMPAT_DOCS;
+
+export const TOOLBOX_CAPABILITIES: readonly { id: ToolboxCapability; label: string }[] = [
+  { id: 'toolServers', label: 'Tool servers' },
+  { id: 'skills', label: 'Skills' },
+  { id: 'commands', label: 'Commands' },
+  { id: 'plugins', label: 'Plugins' },
+  { id: 'hooks', label: 'Hooks' },
+  { id: 'browser', label: 'Browser use' },
+  { id: 'memory', label: 'Memory and instructions' },
+  { id: 'secrets', label: 'Secrets' },
+];
+
+const native = (why: string, doc: string | null): ToolboxCompatCell => ({ how: 'Works natively', why, doc });
+const through = (why: string, doc: string | null): ToolboxCompatCell => ({ how: 'Works through the app', why, doc });
+const no = (why: string, doc: string | null = null): ToolboxCompatCell => ({ how: 'Not possible', why, doc });
+
+const MATRIX: Record<ToolboxCapability, Record<string, ToolboxCompatCell>> = {
+  toolServers: {
+    claude: through('The app hands its tool server to a Claude chat. A local command in ~/.claude.json can be copied in. A claude.ai connector stays in the account.', D.claudeMcp),
+    gemini: through('The app hands its tool server to a Gemini chat. Import reads mcpServers in ~/.gemini/settings.json and in a Gemini extension.', D.geminiMcp),
+    cursor: through('The app hands its tool server to a Cursor chat. Import reads ~/.cursor/mcp.json. A connector whose keys stay on the Cursor account is not copied.', D.cursorMcp),
+    grok: through('The app hands its tool server to a Grok chat. Import reads [mcp_servers] in ~/.grok/config.toml. A remote address is saved and not started.', D.grokMcp),
+    kimi: through('The app hands its tool server to a Kimi chat. Import reads ~/.kimi-code/mcp.json and ~/.kimi/mcp.json. An address with no command is not started.', D.kimiMcp),
+    opencode: through('The app hands its tool server to an OpenCode chat. Import reads the project opencode.json. Account tokens in the OpenCode auth file are not copied.', D.opencodeMcp),
+    dsh: through('The app can hand its tool server to a DeepSeek chat. No vendor page named a file to read, so nothing of DeepSeek is scanned or written.', null),
+    codex: native('Codex is not handed the app server. Apply writes a marked block in ~/.codex/config.toml. Key names can be written. Values are not.', D.codexMcp),
+    antigravity: no('An Antigravity chat is a terminal. The app does not inject a tool server, and no vendor page named a file to write.'),
+  },
+  skills: {
+    claude: through('A skill is loaded through the app. Apply can also link the folder into ~/.claude/skills, which Claude reads. A skill downloaded from the claude.ai account is not copied.', D.claudeSkills),
+    gemini: through('A skill is loaded through the app. Apply can also link the folder into ~/.gemini/skills. An extension can bundle a skill.', D.geminiExt),
+    cursor: through('A skill is loaded through the app. Cursor also reads ~/.cursor/skills and .cursor/skills, so those folders are scanned and not rewritten.', D.cursorSkills),
+    grok: through('A skill is loaded through the app. Grok reads ~/.grok/skills and .grok/skills, so those folders are scanned and not rewritten.', D.grokSkills),
+    kimi: through('A skill is loaded through the app. Kimi reads ~/.kimi-code/skills and ~/.kimi/skills, so those folders are scanned and not rewritten.', D.kimiSkills),
+    opencode: through('A skill is loaded through the app. No OpenCode page named a skill folder, so no OpenCode skill folder is scanned or written.', D.opencodeMcp),
+    dsh: through('A skill is loaded through the app. No vendor page named a DeepSeek skill folder, so none is scanned or written.', null),
+    codex: native('Apply adds a [[skills.config]] path inside a marked block. The skill text is also inserted from the message box, because Codex is not handed the app tools.', D.codexSkills),
+    antigravity: no('No vendor page named an Antigravity skill file. The skill text can still be inserted from the message box.'),
+  },
+  commands: {
+    claude: through('A command is inserted from the message box. Import reads .claude/commands. Claude still runs those files itself.', D.claudeSkills),
+    gemini: through('A command is inserted from the message box. A Gemini extension can bundle commands. No separate command folder was named, so none is scanned.', D.geminiExt),
+    cursor: through('A command is inserted from the message box. No Cursor page named a command folder to copy, so none is scanned.', D.cursorSkills),
+    grok: through('A command is inserted from the message box. Grok lists commands in its own session. No command file to copy was named.', D.grokCommands),
+    kimi: through('A command is inserted from the message box. No Kimi page named a command file, so none is scanned.', D.kimiMcp),
+    opencode: through('A command is inserted from the message box. No OpenCode page named a command file, so none is scanned.', D.opencodeMcp),
+    dsh: through('A command is inserted from the message box. No vendor page named a DeepSeek command file.', null),
+    codex: through('A command is inserted from the message box. Codex is not handed the app tools, so the text itself is inserted.', D.codexSkills),
+    antigravity: through('A command is inserted from the message box. No vendor page named a file to write.', null),
+  },
+  plugins: {
+    claude: through('Tool servers, skills and commands from a plugin can be unpacked into the catalogue. A hook inside a plugin stays in Claude.', D.claudeSkills),
+    gemini: native('A Gemini extension is a folder with gemini-extension.json. This app reads the tool servers and skills inside it and does not copy the extension program.', D.geminiExt),
+    cursor: native('A Cursor plugin can bundle skills, tool servers, rules, commands and hooks. Secret values stay in the Cursor dashboard and are not copied.', D.cursorPlugins),
+    grok: native('Grok reads .grok/plugins and ~/.grok/plugins. This app reads skills inside them and does not copy the plugin program.', D.grokSkills),
+    kimi: no('Kimi has a plugin command. No file to read was named, so nothing is scanned or written.', D.kimiMcp),
+    opencode: native('OpenCode reads .opencode/plugin and ~/.config/opencode/plugin. This app lists them and does not copy the program.', D.opencodePlugins),
+    dsh: no('No vendor page named a DeepSeek plugin file.'),
+    codex: native('A Codex plugin can bundle skills and tool servers. Hooks in that plugin stay in Codex.', D.codexConfig),
+    antigravity: no('No vendor page named an Antigravity plugin file.'),
+  },
+  hooks: {
+    claude: no('A hook runs inside Claude. This app lists that fact and does not copy the hook.', D.claudeSkills),
+    gemini: native('A Gemini extension can bundle hooks. This app does not copy a hook into another agent.', D.geminiExt),
+    cursor: native('Cursor writes hooks.json. The page did not name the folder, so this app does not guess a path and does not copy a hook.', D.cursorHooks),
+    grok: native('Grok reads ~/.grok/hooks and .grok/hooks when hooks are trusted. This app lists them and does not copy the hook program.', D.grokSkills),
+    kimi: no('No Kimi page named a hooks file.'),
+    opencode: no('No OpenCode page named a hooks file.'),
+    dsh: no('No vendor page named a DeepSeek hooks file.'),
+    codex: native('Codex reads hooks.json. This app lists that and does not copy a hook into another agent.', D.codexConfig),
+    antigravity: no('No vendor page named an Antigravity hooks file.'),
+  },
+  browser: {
+    claude: native('Claude can control Chrome with the signed-in browser. The app browser pane is separate and is also available in a Claude chat.', D.claudeChrome),
+    gemini: through('The app browser pane can be used from a Gemini chat. No Gemini page named a browser tool to copy.', D.geminiMcp),
+    cursor: native('Cursor documents a browser_use subagent. The app browser pane is separate.', D.cursorAcp),
+    grok: through('The app browser pane can be used from a Grok chat. Grok\'s own browser is a cloud computer and is not copied.', D.grokCommands),
+    kimi: through('The app browser pane can be used from a Kimi chat. A browser tool is a local server the person adds, not a built-in file to copy.', D.kimiMcp),
+    opencode: through('The app browser pane can be used from an OpenCode chat. No OpenCode page named a browser tool to copy.', D.opencodeMcp),
+    dsh: through('The app browser pane can be used from a DeepSeek chat. No vendor page named a browser of its own.', null),
+    codex: no('Codex is not handed the app browser pane. No page read here named a Codex browser tool to copy.', D.codexConfig),
+    antigravity: no('An Antigravity chat is a terminal. The app does not hand it the browser pane.'),
+  },
+  memory: {
+    claude: native('Claude reads CLAUDE.md. This app can copy that text into its own memory. The file is not changed.', D.claudeSkills),
+    gemini: native('Gemini reads GEMINI.md. This app can copy that text into its own memory. The file is not changed.', D.geminiMd),
+    cursor: native('Cursor reads rule files under .cursor/rules. This app can copy a rule it finds. The file is not changed.', D.cursorSkills),
+    grok: native('Grok reads the project CLAUDE.md, AGENTS.md and .grok/rules. This app can copy that text. The file is not changed.', D.grokCommands),
+    kimi: through('The app can give a note it stored. No Kimi page named a memory file, so none is written.', D.kimiSkills),
+    opencode: through('The app can give a note it stored. No OpenCode page named a memory file, so none is written.', D.opencodeMcp),
+    dsh: through('The app can give a note it stored. No vendor page named a DeepSeek memory file.', null),
+    codex: native('Codex has a memories switch, off unless the person turns it on. This app does not write that file. A note the app already stored can still be given.', D.codexConfig),
+    antigravity: no('No vendor page named an Antigravity memory file, and this chat is not handed the app tools.'),
+  },
+  secrets: {
+    claude: through('A key stays in the app and is passed to a tool server only when that server starts. A named secret is asked for, once per chat, always, or never.', D.claudeMcp),
+    gemini: through('A key stays in the app. Gemini\'s ${VAR} lines are not copied with a resolved value. A named secret is asked for before it is read.', D.geminiMcp),
+    cursor: through('A key stays in the app. A Cursor connector whose keys stay on the account is not copied. A named secret is asked for before it is read.', D.cursorCloud),
+    grok: through('A key stays in the app and is passed only when a tool server starts. A named secret is asked for before it is read.', D.grokMcp),
+    kimi: through('A key stays in the app. The Kimi auth cache is not copied. A named secret is asked for before it is read.', D.kimiMcp),
+    opencode: through('A key stays in the app. The OpenCode auth file is not copied. A named secret is asked for before it is read.', D.opencodeMcp),
+    dsh: through('A key stays in the app and is passed only when a tool server starts. No vendor page named a DeepSeek secret file.', null),
+    codex: native('Apply writes key names only into the Codex file. Values stay in the app and are never written there.', D.codexMcp),
+    antigravity: no('No vendor page named a place to put a key, and this chat is not handed the app tools.'),
+  },
+};
+
+export const TOOLBOX_COMPAT = {
+  secretTool: 'tb_secret',
+  secretName: /^[A-Za-z0-9._/-]{1,120}$/,
+  activityCap: 40,
+  docs: TOOLBOX_COMPAT_DOCS,
+  capabilities: TOOLBOX_CAPABILITIES,
+  /** Hosts that Anthropic says must be connected on claude.ai. There is no local package. */
+  claudeCloudHosts: ['microsoft365.mcp.claude.com', 'gmail.mcp.claude.com', 'gcal.mcp.claude.com'] as const,
+  copy: {
+    bringIn: 'Bring in what you already have',
+    trust: 'Trust this',
+    trustAll: 'I trust everything I already had',
+    confirmFirst: 'Confirm this tool server once before an agent can use it.',
+    cloudClaude: 'This lives in the Claude account, so it cannot be copied. Connect it in Claude. No local program is named for it.',
+    cloudCursor: 'This connector keeps its keys on the Cursor account, so it cannot be copied.',
+    cloudSdk: 'This runs inside that agent only, so it cannot be copied.',
+    cloudSkill: 'This skill is downloaded from the account, so it cannot be copied.',
+    unknownRegistry: 'This command is not from npm, PyPI, Docker, or a file path on this Mac.',
+    unpinned: 'This package has no version, so a later change cannot be seen. Confirm it again if you update it.',
+    worksWith: 'Works with:',
+    powersCommand: 'Runs a local command',
+    powersNetwork: 'Reaches the network',
+    powersFiles: 'Can read files you can read',
+    secretAsk: (agent: string, name: string): string => `${agent} is asking for the secret ${name}.`,
+    allowChat: 'Allow in this chat',
+    allowAlways: 'Always',
+    allowNever: 'Never',
+    secretRefused: 'Not allowed.',
+    secretEmpty: 'The secret store did not return a value.',
+    secretName: 'That secret name cannot be used.',
+    noStore: 'No secret store is confirmed.',
+    addStore: 'Add a secret store',
+    storeCommand: 'Command that prints one secret. Use {name}.',
+    storeNeedsName: 'The command needs {name} where the secret name goes.',
+    activityLine: (agent: string, tool: string): string => `${agent} called ${tool}`,
+    compatTitle: 'What each agent can use',
+    here: 'On this Mac',
+    cannot: (why: string): string => why,
+  },
+  cell(capability: ToolboxCapability, agentId: string): ToolboxCompatCell {
+    const found = MATRIX[capability][agentId];
+    if (found) return found;
+    if (agentGetsGateway(agentId)) {
+      return through('The app hands this to an agent it can reach.', null);
+    }
+    return no('This agent is not handed the app tools, and no vendor page named a file to write.');
+  },
+} as const;
+
+export function toolboxCompatRows(): { id: ToolboxCapability; label: string; cells: { agent: string; name: string; how: ToolboxCompatHow; why: string; doc: string | null }[] }[] {
+  return TOOLBOX_CAPABILITIES.map((cap) => ({
+    id: cap.id,
+    label: cap.label,
+    cells: TOOLBOX_AGENTS.map((agent) => {
+      const cell = TOOLBOX_COMPAT.cell(cap.id, agent.id);
+      return { agent: agent.id, name: agent.name, how: cell.how, why: cell.why, doc: cell.doc };
+    }),
+  }));
+}
+
+const KNOWN_LAUNCHERS = new Set(['npx', 'npm', 'pnpm', 'yarn', 'bunx', 'uvx', 'uv', 'pipx', 'pip', 'docker', 'podman', 'node', 'python', 'python3', 'bun', 'deno']);
+
+export function commandBase(command: string | null): string {
+  if (!command) return '';
+  const part = command.split(/[/\\]/).pop() ?? command;
+  return part.toLowerCase();
+}
+
+export function isLocalCommand(command: string | null): boolean {
+  if (!command) return false;
+  return command.startsWith('/') || command.startsWith('.') || command.startsWith('~') || command.includes('/') || command.includes('\\');
+}
+
+/** A launcher that is not npm, PyPI, Docker, a known runtime, or a file path. */
+export function registryWarning(command: string | null): string | null {
+  if (!command || isLocalCommand(command)) return null;
+  if (KNOWN_LAUNCHERS.has(commandBase(command))) return null;
+  return TOOLBOX_COMPAT.copy.unknownRegistry;
+}
+
+export function packagePin(command: string | null, args: readonly string[]): string | null {
+  const blob = [command, ...args].filter((x) => !!x).join(' ');
+  const npm = /@([0-9]+\.[0-9]+\.[0-9][\w.-]*)/.exec(blob);
+  if (npm?.[1]) return npm[1];
+  const py = /==([0-9]+\.[0-9]+\.[0-9][\w.]*)/.exec(blob);
+  if (py?.[1]) return py[1];
+  return null;
+}
+
+export function unpinnedWarning(command: string | null, args: readonly string[]): string | null {
+  const base = commandBase(command);
+  if (!['npx', 'npm', 'pnpm', 'yarn', 'bunx', 'uvx', 'uv', 'pipx', 'docker', 'podman'].includes(base)) return null;
+  if (packagePin(command, args)) return null;
+  return TOOLBOX_COMPAT.copy.unpinned;
+}
+
+export function serverPowers(input: { command: string | null; args: readonly string[]; url: string | null }): string[] {
+  const out: string[] = [];
+  if (input.command) out.push(TOOLBOX_COMPAT.copy.powersCommand);
+  const blob = `${input.command ?? ''} ${input.args.join(' ')} ${input.url ?? ''}`.toLowerCase();
+  const networked = !!input.url || /https?:\/\//.test(blob) || ['npx', 'npm', 'pnpm', 'yarn', 'bunx', 'uvx', 'uv', 'pipx', 'docker', 'podman', 'curl', 'wget'].includes(commandBase(input.command));
+  if (networked) out.push(TOOLBOX_COMPAT.copy.powersNetwork);
+  if (input.command) out.push(TOOLBOX_COMPAT.copy.powersFiles);
+  return out;
+}
+
+export function hostOf(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `https://${url}`;
+    return new URL(withScheme).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/** A connector that lives in one vendor account. It is shown and never copied. */
+export function cloudAccount(input: { name: string; command?: string | null | undefined; url?: string | null | undefined; type?: string | null | undefined; synced?: boolean | undefined }): { cloud: boolean; note: string | null } {
+  if (input.synced) return { cloud: true, note: TOOLBOX_COMPAT.copy.cloudSkill };
+  if (input.type === 'sdk') return { cloud: true, note: TOOLBOX_COMPAT.copy.cloudSdk };
+  if (input.name.trim().toLowerCase().startsWith('claude.ai ')) return { cloud: true, note: TOOLBOX_COMPAT.copy.cloudClaude };
+  const host = hostOf(input.url);
+  if (host && (host.endsWith('.mcp.claude.com') || (TOOLBOX_COMPAT.claudeCloudHosts as readonly string[]).includes(host))) {
+    return { cloud: true, note: TOOLBOX_COMPAT.copy.cloudClaude };
+  }
+  if (host && !input.command && (host === 'cursor.com' || host.endsWith('.cursor.com') || host === 'api2.cursor.sh')) {
+    return { cloud: true, note: TOOLBOX_COMPAT.copy.cloudCursor };
+  }
+  return { cloud: false, note: null };
+}
+
+export function worksWith(capability: ToolboxCapability): string {
+  const names = TOOLBOX_AGENTS.filter((agent) => TOOLBOX_COMPAT.cell(capability, agent.id).how !== 'Not possible').map((agent) => agent.name);
+  return `${TOOLBOX_COMPAT.copy.worksWith} ${names.join(', ')}`;
+}
+
+export function capabilityForKind(kind: string): ToolboxCapability {
+  if (kind === 'skill') return 'skills';
+  if (kind === 'command') return 'commands';
+  if (kind === 'plugin') return 'plugins';
+  if (kind === 'store' || kind === 'memory') return kind === 'memory' ? 'memory' : 'secrets';
+  return 'toolServers';
+}

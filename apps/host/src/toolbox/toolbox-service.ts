@@ -1,13 +1,18 @@
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DATA_PERMISSIONS } from '@idx/protocol/config';
 import { ORCH_MCP } from '@idx/protocol/config-control';
 import { TOOLBOX, TOOLBOX_AGENTS, agentGetsGateway, toolboxAgentName } from '@idx/protocol/config-toolbox';
+import {
+  TOOLBOX_COMPAT, TOOLBOX_PROBE_BINS, capabilityForKind, registryWarning, serverPowers, toolboxCompatRows, unpinnedWarning, worksWith,
+} from '@idx/protocol/config-toolbox-compat';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { SlashCommand, ToolboxBridgeTool, ToolboxPreview, ToolboxStatus } from '@idx/protocol/schemas';
 import {
-  agentOn, commandInserts, commandSlug, emptyCatalogue, exposeTools, healthLine, matchExposed, mergeIncoming, redact, setAllAgents, toggleAgent,
+  agentOn, applyTrust, commandInserts, commandSlug, emptyCatalogue, exposeTools, healthLine, maskSecrets, matchExposed, mergeIncoming,
+  pushActivity, redact, refusalFor, setAllAgents, storeArgv, toggleAgent, trustFingerprint,
   type ToolboxCatalogue, type ToolboxIncoming, type ToolboxItem,
 } from '@idx/protocol/toolbox';
 import type { QuietFiles } from '../trust/quiet-files.js';
@@ -27,6 +32,11 @@ export interface ToolboxDeps {
   now: () => number;
   log: (message: string, err?: unknown) => void;
   pool?: UpstreamPool | undefined;
+  /** Prints one secret. Tests pass a fake. The value is never logged. */
+  runStore?: ((command: string, args: string[]) => Promise<{ code: number; stdout: string }>) | undefined;
+  memory?: { save(input: { text: string; scope: 'you' | 'project'; projectId?: string; title?: string; agent?: string; origin: 'import'; kind: 'note' }): void } | undefined;
+  which?: ((bin: string) => boolean) | undefined;
+  secretWaitMs?: number | undefined;
 }
 
 interface AddInput {
@@ -41,7 +51,10 @@ interface AddInput {
   url?: string | undefined;
   body?: string | undefined;
   text?: string | undefined;
+  store?: boolean | undefined;
 }
+
+interface SecretAsk { id: string; agent: string; name: string; chatId: string }
 
 /**
  * The app's catalogue of tool servers, skills, commands and plugins. One file in the app's data folder.
@@ -51,6 +64,9 @@ export class ToolboxService {
   private pending: ToolboxIncoming[] = [];
   private problems: string[] = [];
   private readonly pool: UpstreamPool;
+  private asks: SecretAsk[] = [];
+  private readonly waiters = new Map<string, (decision: 'chat' | 'always' | 'never' | 'timeout') => void>();
+  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(private readonly d: ToolboxDeps) {
     this.pool = d.pool ?? new UpstreamPool();
@@ -59,7 +75,13 @@ export class ToolboxService {
     });
   }
 
-  stop(): void { this.pool.stop(); }
+  stop(): void {
+    this.pool.stop();
+    for (const timer of this.timers.values()) clearTimeout(timer);
+    this.timers.clear();
+    for (const wait of this.waiters.values()) wait('timeout');
+    this.waiters.clear();
+  }
 
   status(chatId?: string): ToolboxStatus { return this.view(this.load(), chatId); }
 
@@ -74,10 +96,24 @@ export class ToolboxService {
     const want = new Set(keys);
     const picked = this.pending.filter((row) => want.has(row.key));
     const cat = this.load();
-    const merged = mergeIncoming(cat.items, picked, (env) => this.seal(env), () => randomUUID());
+    const kept: ToolboxIncoming[] = [];
+    const done = new Set<string>();
+    for (const row of picked) {
+      if (row.cloud) {
+        this.problems = [...this.problems, row.cloudNote || TOOLBOX_COMPAT.copy.cloudClaude];
+        continue;
+      }
+      if (row.kind === 'memory') {
+        this.keepMemory(row);
+        done.add(row.key);
+        continue;
+      }
+      kept.push(row);
+      done.add(row.key);
+    }
+    const merged = mergeIncoming(cat.items, kept, (env) => this.seal(env), () => randomUUID());
     cat.items = merged.items;
     this.save(cat);
-    const done = new Set(picked.map((row) => row.key));
     this.pending = this.pending.filter((row) => !done.has(row.key));
     return this.view(cat);
   }
@@ -86,24 +122,29 @@ export class ToolboxService {
     const name = input.name.trim();
     if (!name) throw new RpcError(RpcErrorCode.InvalidParams, TOOLBOX.copy.missingName);
     if (input.scope === 'project' && !input.projectId) throw new RpcError(RpcErrorCode.InvalidParams, TOOLBOX.copy.missingProject);
-    if (input.kind === 'server' && !input.command?.trim() && !input.url?.trim()) throw new RpcError(RpcErrorCode.InvalidParams, TOOLBOX.copy.missingCommand);
+    if (input.kind === 'server' && !input.store && !input.command?.trim() && !input.url?.trim()) throw new RpcError(RpcErrorCode.InvalidParams, TOOLBOX.copy.missingCommand);
+    if (input.store && !input.command?.trim()) throw new RpcError(RpcErrorCode.InvalidParams, TOOLBOX.copy.missingCommand);
+    if (input.store && input.command && !input.command.includes('{name}')) throw new RpcError(RpcErrorCode.InvalidParams, TOOLBOX_COMPAT.copy.storeNeedsName);
+    if (input.store && input.command && maskSecrets(input.command) !== input.command) throw new RpcError(RpcErrorCode.InvalidParams, TOOLBOX_COMPAT.copy.secretEmpty);
     if (input.kind === 'skill' && !input.body?.trim()) throw new RpcError(RpcErrorCode.InvalidParams, TOOLBOX.copy.missingBody);
     if (input.kind === 'command' && !input.text?.trim()) throw new RpcError(RpcErrorCode.InvalidParams, TOOLBOX.copy.missingText);
     const sealed = this.seal(input.env);
+    const server = input.kind === 'server';
     const item: ToolboxItem = {
-      id: randomUUID(), kind: input.kind, name, about: (input.about ?? '').trim(), source: 'added', fromAgent: null,
+      id: randomUUID(), kind: input.kind, name, about: (input.about ?? '').trim() || (input.store ? TOOLBOX_COMPAT.copy.storeCommand : ''), source: 'added', fromAgent: null,
       scope: input.scope, projectId: input.scope === 'project' ? input.projectId ?? null : null,
-      agents: null, future: true, enabled: true,
-      transport: input.kind === 'server' ? (input.command?.trim() ? 'stdio' : 'remote') : null,
-      command: input.command?.trim() || null, args: input.args ?? [], env: sealed.env, url: input.url?.trim() || null,
+      agents: server ? Object.fromEntries(TOOLBOX_AGENTS.map((a) => [a.id, false])) : null,
+      future: true, enabled: !server,
+      ...(server ? { trusted: false, fingerprint: null, resume: null, ...(input.store ? { secretStore: true } : {}) } : {}),
+      transport: server ? (input.store ? null : input.command?.trim() ? 'stdio' : 'remote') : null,
+      command: input.command?.trim() || null, args: input.args ?? [], env: sealed.env, url: input.store ? null : input.url?.trim() || null,
       body: input.body ?? null, text: input.text ?? null, notPortable: [], keysNote: sealed.note,
-      health: input.url && !input.command ? { state: 'remote', tools: 0, error: null, at: null } : { state: 'unchecked', tools: 0, error: null, at: null },
+      health: server ? { state: 'off', tools: 0, error: null, at: null } : input.url && !input.command ? { state: 'remote', tools: 0, error: null, at: null } : { state: 'unchecked', tools: 0, error: null, at: null },
       toolsCache: [],
     };
     if (item.kind === 'skill') this.writeSkill(item);
     const cat = this.load();
     cat.items.push(item);
-    if (item.kind === 'server' && item.transport === 'stdio') await this.probeItem(item);
     this.save(cat);
     return this.view(cat);
   }
@@ -113,6 +154,9 @@ export class ToolboxService {
     const at = cat.items.findIndex((i) => i.id === p.id);
     if (at < 0) throw new RpcError(RpcErrorCode.NotFound, TOOLBOX.copy.notFound);
     let item = cat.items[at]!;
+    if (item.kind === 'server' && item.trusted !== true && (p.enabled === true || p.on === true || p.all === true)) {
+      throw new RpcError(RpcErrorCode.InvalidParams, TOOLBOX_COMPAT.copy.confirmFirst);
+    }
     if (p.all === true) item = setAllAgents(item);
     else if (p.agent && p.on !== undefined) item = toggleAgent(item, p.agent, p.on);
     if (p.enabled !== undefined && p.all !== true && !p.agent) item = { ...item, enabled: p.enabled };
@@ -143,8 +187,50 @@ export class ToolboxService {
     const cat = this.load();
     const item = cat.items.find((i) => i.id === id);
     if (!item || item.kind !== 'server') throw new RpcError(RpcErrorCode.NotFound, TOOLBOX.copy.notFound);
+    if (item.trusted !== true) throw new RpcError(RpcErrorCode.InvalidParams, TOOLBOX_COMPAT.copy.confirmFirst);
     await this.probeItem(item);
     this.save(cat);
+    return this.view(cat);
+  }
+
+  async trust(id: string): Promise<ToolboxStatus> {
+    const cat = this.load();
+    const at = cat.items.findIndex((i) => i.id === id);
+    const item = at >= 0 ? cat.items[at] : undefined;
+    if (!item || item.kind !== 'server') throw new RpcError(RpcErrorCode.NotFound, TOOLBOX.copy.notFound);
+    cat.items[at] = applyTrust(item, trustFingerprint(item.command, item.args, this.stamp(item)));
+    if (!cat.items[at]!.secretStore) await this.probeItem(cat.items[at]!);
+    else cat.items[at]!.health = { state: 'connected', tools: 0, error: null, at: this.d.now() };
+    this.save(cat);
+    return this.view(cat);
+  }
+
+  async trustImported(): Promise<ToolboxStatus> {
+    const cat = this.load();
+    for (let i = 0; i < cat.items.length; i++) {
+      const item = cat.items[i]!;
+      if (item.kind !== 'server' || item.source !== 'imported' || item.trusted === true) continue;
+      cat.items[i] = applyTrust(item, trustFingerprint(item.command, item.args, this.stamp(item)));
+      if (!cat.items[i]!.secretStore) await this.probeItem(cat.items[i]!);
+    }
+    this.save(cat);
+    return this.view(cat);
+  }
+
+  secretDecide(id: string, decision: 'chat' | 'always' | 'never'): ToolboxStatus {
+    const ask = this.asks.find((row) => row.id === id);
+    if (!ask) throw new RpcError(RpcErrorCode.NotFound, TOOLBOX.copy.notFound);
+    const cat = this.load();
+    cat.grants = { ...(cat.grants ?? {}) };
+    if (decision === 'chat') cat.grants[`${ask.chatId}\0${ask.agent}\0${ask.name}`] = 'chat';
+    else cat.grants[`${ask.agent}\0${ask.name}`] = decision;
+    this.save(cat);
+    this.asks = this.asks.filter((row) => row.id !== id);
+    const timer = this.timers.get(id);
+    if (timer) clearTimeout(timer);
+    this.timers.delete(id);
+    this.waiters.get(id)?.(decision);
+    this.waiters.delete(id);
     return this.view(cat);
   }
 
@@ -207,6 +293,7 @@ export class ToolboxService {
     if (!session) return { text: TOOLBOX.copy.noCaller, isError: true };
     const cat = this.load();
     const off = cat.chatOff[chatId] ?? [];
+    if (tool === TOOLBOX_COMPAT.secretTool) return this.readSecret(cat, session.kind, chatId, args);
     const exposed = exposeTools(cat.items, session.kind, off);
     const hit = matchExposed(exposed, tool);
     if (!hit) return { text: this.hiddenReason(cat, session.kind, off, tool), isError: true };
@@ -226,20 +313,109 @@ export class ToolboxService {
       const spec = this.spec(server);
       const result = await this.pool.call(spec, hit.upstream ?? hit.title, args);
       server.health = { state: 'connected', tools: server.toolsCache.length, error: null, at: this.d.now() };
-      this.save(cat);
+      this.note(cat, session.kind, tool, server.name);
       return result;
     } catch (err) {
       const message = redact(err instanceof Error ? err.message : String(err), this.plainSecrets(server));
       server.health = { state: 'failed', tools: 0, error: message, at: this.d.now() };
-      this.save(cat);
+      this.note(cat, session.kind, tool, server.name);
       return { text: message, isError: true };
     }
   }
 
   private hiddenReason(cat: ToolboxCatalogue, kind: string, off: readonly string[], tool: string): string {
+    const named = cat.items.find((item) => item.kind === 'server' && item.trusted === false && tool.includes(item.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 12)));
+    if (named) return TOOLBOX_COMPAT.copy.confirmFirst;
+    if (!agentGetsGateway(kind) && tool.startsWith(TOOLBOX.prefix) && tool !== TOOLBOX.skillsList && tool !== TOOLBOX.skillLoad && tool !== TOOLBOX_COMPAT.secretTool) {
+      return TOOLBOX_COMPAT.cell('toolServers', kind).why;
+    }
     const exposed = exposeTools(cat.items, kind, []);
     if (matchExposed(exposed, tool)) return TOOLBOX.copy.offForChat;
+    const why = refusalFor(kind, tool === TOOLBOX.skillLoad || tool === TOOLBOX.skillsList ? 'skill' : 'server');
+    if (why) return why;
     return TOOLBOX.copy.offForAgent;
+  }
+
+  private async readSecret(cat: ToolboxCatalogue, agent: string, chatId: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean }> {
+    const blocked = refusalFor(agent, 'store');
+    if (blocked) return { text: blocked, isError: true };
+    const name = typeof args.name === 'string' ? args.name : '';
+    if (!storeArgv('x {name}', name)) return { text: TOOLBOX_COMPAT.copy.secretName, isError: true };
+    const store = cat.items.find((item) => item.secretStore && item.trusted === true && agentOn(item, agent) && item.command);
+    if (!store) {
+      const waiting = cat.items.find((item) => item.secretStore && item.trusted !== true);
+      return { text: waiting ? TOOLBOX_COMPAT.copy.confirmFirst : TOOLBOX_COMPAT.copy.noStore, isError: true };
+    }
+    const grants = cat.grants ?? {};
+    const always = grants[`${agent}\0${name}`];
+    if (always === 'never') return { text: TOOLBOX_COMPAT.copy.secretRefused, isError: true };
+    const allowed = always === 'always' || grants[`${chatId}\0${agent}\0${name}`] === 'chat';
+    if (!allowed) {
+      const decision = await this.askSecret(agent, chatId, name);
+      if (decision !== 'chat' && decision !== 'always') return { text: TOOLBOX_COMPAT.copy.secretRefused, isError: true };
+    }
+    const argv = storeArgv(store.command!, name);
+    if (!argv) return { text: TOOLBOX_COMPAT.copy.secretName, isError: true };
+    const [command, ...rest] = argv;
+    let produced = '';
+    try {
+      const run = this.d.runStore ?? runStoreCommand;
+      const result = await run(command!, rest);
+      produced = result.stdout;
+      if (result.code !== 0 || result.stdout.trim() === '') return { text: TOOLBOX_COMPAT.copy.secretEmpty, isError: true };
+    } catch {
+      return { text: TOOLBOX_COMPAT.copy.secretEmpty, isError: true };
+    }
+    this.note(this.load(), agent, TOOLBOX_COMPAT.secretTool, store.name);
+    return { text: produced.replace(/\r?\n$/, ''), isError: false };
+  }
+
+  private askSecret(agent: string, chatId: string, name: string): Promise<'chat' | 'always' | 'never' | 'timeout'> {
+    const id = randomUUID();
+    return new Promise((resolve) => {
+      this.asks.push({ id, agent, name, chatId });
+      this.waiters.set(id, resolve);
+      const timer = setTimeout(() => {
+        this.asks = this.asks.filter((row) => row.id !== id);
+        this.waiters.delete(id);
+        this.timers.delete(id);
+        resolve('timeout');
+      }, this.d.secretWaitMs ?? 120_000);
+      timer.unref?.();
+      this.timers.set(id, timer);
+    });
+  }
+
+  private keepMemory(row: ToolboxIncoming): void {
+    const text = maskSecrets(row.body ?? '').trim().slice(0, 2000);
+    if (!text || !this.d.memory) {
+      this.problems = [...this.problems, TOOLBOX.copy.foundProblem(row.name)];
+      return;
+    }
+    try {
+      this.d.memory.save({
+        text, scope: row.scope === 'project' ? 'project' : 'you',
+        ...(row.projectId ? { projectId: row.projectId } : {}),
+        title: row.name, agent: row.fromAgent, origin: 'import', kind: 'note',
+      });
+    } catch {
+      this.problems = [...this.problems, TOOLBOX.copy.foundProblem(row.name)];
+    }
+  }
+
+  private note(cat: ToolboxCatalogue, agent: string, tool: string, item: string): void {
+    cat.activity = pushActivity(cat.activity, { at: this.d.now(), agent: toolboxAgentName(agent), tool, item });
+    this.save(cat);
+  }
+
+  private stamp(item: ToolboxItem): string | null {
+    if (!item.command || !item.command.startsWith('/')) return null;
+    try {
+      const st = statSync(item.command);
+      return `${st.size}:${Math.trunc(st.mtimeMs)}`;
+    } catch {
+      return 'missing';
+    }
   }
 
   private async warm(kind: string, chatId: string): Promise<void> {
@@ -252,7 +428,8 @@ export class ToolboxService {
   }
 
   private async probeItem(item: ToolboxItem): Promise<void> {
-    if (!item.enabled) { item.health = { state: 'off', tools: 0, error: null, at: this.d.now() }; return; }
+    if (item.trusted === false || !item.enabled) { item.health = { state: 'off', tools: 0, error: null, at: this.d.now() }; return; }
+    if (item.secretStore) { item.health = { state: 'connected', tools: 0, error: null, at: this.d.now() }; return; }
     if (item.transport === 'remote' || (item.url && !item.command)) {
       item.health = { state: 'remote', tools: 0, error: null, at: this.d.now() };
       return;
@@ -320,6 +497,15 @@ export class ToolboxService {
       health: healthLine(item), healthState: (!item.enabled ? 'off' : item.health.state) as ToolboxItem['health']['state'],
       tools: item.health.tools, notPortable: item.notPortable, keysNote: item.keysNote,
       chatOff: chatId ? (cat.chatOff[chatId] ?? []).includes(item.id) : false,
+      ...(item.kind === 'server' ? {
+        trusted: item.trusted === true,
+        powers: serverPowers(item),
+        worksWith: worksWith(item.secretStore ? 'secrets' : 'toolServers'),
+        registryWarning: registryWarning(item.command),
+        unpinned: unpinnedWarning(item.command, item.args),
+        confirm: item.trusted === true ? null : TOOLBOX_COMPAT.copy.confirmFirst,
+        ...(item.secretStore ? { secretStore: true } : {}),
+      } : { worksWith: worksWith(capabilityForKind(item.kind)) }),
     });
     const of = (kind: ToolboxItem['kind']) => cat.items.filter((i) => i.kind === kind).map(row);
     return {
@@ -329,9 +515,18 @@ export class ToolboxService {
         key: row.key, kind: row.kind, name: row.name, about: row.about, fromAgent: row.fromAgent,
         agentName: toolboxAgentName(row.fromAgent), scopeLabel: row.scope === 'project' ? TOOLBOX.copy.scopeProject : TOOLBOX.copy.scopeYou,
         enabledThere: row.enabledThere,
+        ...(row.cloud ? { cloud: true, cloudNote: row.cloudNote ?? null } : {}),
       })),
       problems: this.problems,
       agents: TOOLBOX_AGENTS.map((a) => ({ id: a.id, name: a.name, how: a.mcp.how, note: a.mcp.note })),
+      installed: this.installed(),
+      compat: toolboxCompatRows().map((row) => ({
+        ...row,
+        cells: row.cells.map((cell) => ({ ...cell, here: this.installed().includes(cell.agent) })),
+      })),
+      activity: cat.activity ?? [],
+      asks: this.asks.map((ask) => ({ id: ask.id, agent: ask.agent, agentName: toolboxAgentName(ask.agent), secret: ask.name, chatId: ask.chatId })),
+      canTrustImported: cat.items.some((item) => item.kind === 'server' && item.source === 'imported' && item.trusted !== true),
     };
   }
 
@@ -341,11 +536,49 @@ export class ToolboxService {
     try {
       const raw = JSON.parse(readFileSync(this.file(), 'utf8')) as Partial<ToolboxCatalogue>;
       if (!raw || raw.version !== 1 || !Array.isArray(raw.items)) return emptyCatalogue();
-      return { version: 1, items: raw.items.filter((i) => !!i && typeof i.id === 'string'), chatOff: raw.chatOff && typeof raw.chatOff === 'object' ? raw.chatOff : {} };
+      const cat: ToolboxCatalogue = {
+        version: 1,
+        items: raw.items.filter((i) => !!i && typeof i.id === 'string'),
+        chatOff: raw.chatOff && typeof raw.chatOff === 'object' ? raw.chatOff : {},
+        activity: Array.isArray(raw.activity) ? raw.activity.slice(-TOOLBOX_COMPAT.activityCap) : [],
+        grants: raw.grants && typeof raw.grants === 'object' ? raw.grants : {},
+      };
+      return this.settle(cat);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') this.d.log('toolbox catalogue could not be read', err);
       return emptyCatalogue();
     }
+  }
+
+  /** A server with no trust, or a command line that changed, stays off. */
+  private settle(cat: ToolboxCatalogue): ToolboxCatalogue {
+    let changed = false;
+    for (const item of cat.items) {
+      if (item.kind !== 'server') continue;
+      if (item.trusted !== true) {
+        if (item.enabled) { item.enabled = false; item.health = { state: 'off', tools: 0, error: null, at: this.d.now() }; changed = true; }
+        continue;
+      }
+      const next = trustFingerprint(item.command, item.args, this.stamp(item));
+      if (item.fingerprint && item.fingerprint !== next) {
+        item.trusted = false;
+        item.enabled = false;
+        item.fingerprint = null;
+        item.health = { state: 'off', tools: 0, error: null, at: this.d.now() };
+        changed = true;
+      }
+    }
+    if (changed) this.save(cat);
+    return cat;
+  }
+
+  private installed(): string[] {
+    const which = this.d.which ?? onPath;
+    return TOOLBOX_AGENTS.filter((agent) => {
+      const bin = TOOLBOX_PROBE_BINS[agent.id];
+      if (!bin) return false;
+      try { return which(bin); } catch { return false; }
+    }).map((agent) => agent.id);
   }
 
   private save(cat: ToolboxCatalogue): void {
@@ -355,4 +588,23 @@ export class ToolboxService {
     writeFileSync(tmp, JSON.stringify(cat), { mode: TOOLBOX.fileMode });
     renameSync(tmp, file);
   }
+}
+
+function onPath(bin: string): boolean {
+  for (const dir of (process.env.PATH ?? '').split(':')) {
+    if (!dir) continue;
+    try { accessSync(join(dir, bin), constants.X_OK); return true; } catch { /* the next directory */ }
+  }
+  return false;
+}
+
+/** The secret value stays in this result. Callers must not log it. */
+function runStoreCommand(command: string, args: string[]): Promise<{ code: number; stdout: string }> {
+  return new Promise((resolve) => {
+    execFile(command, args, { timeout: 8000, maxBuffer: 16_000, env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' } }, (err, stdout) => {
+      const coded = err as { code?: unknown } | null;
+      const code = coded && typeof coded.code === 'number' ? coded.code : err ? 1 : 0;
+      resolve({ code, stdout: String(stdout ?? '').slice(0, 4000) });
+    });
+  });
 }

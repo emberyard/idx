@@ -47,6 +47,11 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'git.undoCommit': {}, 'pr.checks': null, 'pr.failureReport': { text: '', failing: 0 }, 'pr.rerunFailed': {}, 'pr.shipHold': {},
   'yantra.detect': { found: false }, 'yantra.projects': { found: false, projects: [] },
   'toolbox.status': { intro: '', nextChat: '', servers: [], skills: [], commands: [], plugins: [], found: [], problems: [], agents: [] },
+  'toolbox.scan': { intro: '', nextChat: '', servers: [], skills: [], commands: [], plugins: [], found: [], problems: [], agents: [] },
+  'toolbox.import': { intro: '', nextChat: '', servers: [], skills: [], commands: [], plugins: [], found: [], problems: [], agents: [] },
+  'toolbox.trust': { intro: '', nextChat: '', servers: [], skills: [], commands: [], plugins: [], found: [], problems: [], agents: [] },
+  'toolbox.trustImported': { intro: '', nextChat: '', servers: [], skills: [], commands: [], plugins: [], found: [], problems: [], agents: [] },
+  'toolbox.secretDecide': { intro: '', nextChat: '', servers: [], skills: [], commands: [], plugins: [], found: [], problems: [], agents: [] },
 };
 
 /**

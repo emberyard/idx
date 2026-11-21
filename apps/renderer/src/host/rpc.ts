@@ -629,10 +629,13 @@ export interface RpcMap {
   'toolbox.status': { params: { chatId?: string }; result: ToolboxStatus };
   'toolbox.scan': { params: Record<string, never>; result: ToolboxStatus };
   'toolbox.import': { params: { keys: string[] }; result: ToolboxStatus };
-  'toolbox.add': { params: { kind: 'server' | 'skill' | 'command'; name: string; about?: string; scope: 'user' | 'project'; projectId?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; body?: string; text?: string }; result: ToolboxStatus };
+  'toolbox.add': { params: { kind: 'server' | 'skill' | 'command'; name: string; about?: string; scope: 'user' | 'project'; projectId?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; body?: string; text?: string; store?: boolean }; result: ToolboxStatus };
   'toolbox.set': { params: { id: string; enabled?: boolean; agent?: string; on?: boolean; all?: boolean; chatId?: string; chatOff?: boolean }; result: ToolboxStatus };
   'toolbox.remove': { params: { id: string }; result: ToolboxStatus };
   'toolbox.probe': { params: { id: string }; result: ToolboxStatus };
+  'toolbox.trust': { params: { id: string }; result: ToolboxStatus };
+  'toolbox.trustImported': { params: Record<string, never>; result: ToolboxStatus };
+  'toolbox.secretDecide': { params: { id: string; decision: 'chat' | 'always' | 'never' }; result: ToolboxStatus };
   'toolbox.preview': { params: { scope: 'user' | 'project'; projectId?: string; agent: string }; result: ToolboxPreview };
   'toolbox.apply': { params: { scope: 'user' | 'project'; projectId?: string; agent: string }; result: ToolboxStatus };
   'toolbox.bridge': { params: { caller?: string; callerToken?: string }; result: { control: boolean; tools: Array<{ name: string; title: string; description: string; readOnly: boolean; args: 'skill' | 'any' }> } };

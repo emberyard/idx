@@ -1197,6 +1197,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     dataDir: paths.root, home: homedir(), projects, secrets, quiet: quietFiles, now, log,
     controlOn: () => labs.allows(CLI_BRIDGE.labId), identity: callerIdentity,
     sessions: { get: (id) => { try { const s = sessions.get(id); return { id: s.id, kind: s.kind, projectId: s.projectId }; } catch { return undefined; } } },
+    memory: { save: (input) => { appMemory.save(input); } },
   });
   toolboxRef.current = toolbox;
   server.handle('toolbox.status', (p) => toolbox.status(p.chatId));
@@ -1206,6 +1207,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('toolbox.set', (p) => toolbox.set(p));
   server.handle('toolbox.remove', (p) => toolbox.remove(p.id));
   server.handle('toolbox.probe', (p) => toolbox.probe(p.id));
+  server.handle('toolbox.trust', (p) => toolbox.trust(p.id));
+  server.handle('toolbox.trustImported', () => toolbox.trustImported());
+  server.handle('toolbox.secretDecide', (p) => toolbox.secretDecide(p.id, p.decision));
   server.handle('toolbox.preview', (p) => toolbox.preview(p));
   server.handle('toolbox.apply', (p) => toolbox.apply(p));
   server.handle('toolbox.bridge', (p) => toolbox.bridge(p));

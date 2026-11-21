@@ -27,6 +27,25 @@ describe('Toolbox on Connections', () => {
     expect(screen.getByText(/Added here/)).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Ping for Claude' })).toBeChecked();
     expect(screen.getByRole('switch', { name: 'Ping for Grok' })).toBeChecked();
+    expect(screen.queryByText(TOOLBOX.copy.empty)).not.toBeInTheDocument();
+  });
+
+  it('ticks everything that can be copied and leaves an account connector unticked', async () => {
+    const found = [
+      { key: 'local', kind: 'server' as const, name: 'Local', about: 'A program', fromAgent: 'claude', agentName: 'Claude', scopeLabel: 'You', enabledThere: true },
+      { key: 'gmail', kind: 'server' as const, name: 'Gmail', about: 'Account', fromAgent: 'claude', agentName: 'Claude', scopeLabel: 'You', enabledThere: true, cloud: true, cloudNote: 'This lives in the Claude account, so it cannot be copied. Connect it in Claude. No local program is named for it.' },
+    ];
+    let imported: string[] = [];
+    const client = createFakeHost({
+      'toolbox.status': () => ({ ...empty, found }),
+      'toolbox.import': (p: { keys: string[] }) => { imported = p.keys; return { ...empty, found: [] }; },
+    });
+    const { user } = renderWithIdx(<ToolboxCard />, { client });
+    expect(await screen.findByRole('checkbox', { name: 'Bring in Local' })).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: 'Bring in Gmail' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Claude account/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Bring in what you already have' }));
+    expect(imported).toEqual(['local']);
   });
 
   it('shows a failed save in plain words and leaves the list unchanged', async () => {

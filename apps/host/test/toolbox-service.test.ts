@@ -12,7 +12,7 @@ let root: string;
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-function rig() {
+function rig(over: Partial<ConstructorParameters<typeof ToolboxService>[0]> = {}) {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'idx-tb-')));
   dirs.push(root);
   const home = join(root, 'home');
@@ -27,13 +27,14 @@ function rig() {
   const quiet = new QuietFiles({ dataDir: data, projects: { get: () => { throw new Error('none'); }, list: () => [] }, now: () => 1, log: () => undefined });
   const box = new ToolboxService({
     dataDir: data, home, projects: { list: () => [] }, secrets, quiet, now: () => 1, log: () => undefined, controlOn: () => false,
-    sessions: { get: (id) => ({ id, kind: id.startsWith('g') ? 'grok' : 'claude', projectId: 'p' }) },
+    sessions: { get: (id) => ({ id, kind: id.startsWith('anti') ? 'antigravity' : id.startsWith('g') ? 'grok' : 'claude', projectId: 'p' }) },
+    ...over,
   });
   return { home, data, box, quiet, sealed };
 }
 
 describe('toolbox catalogue', () => {
-  it('imports a server without changing the agent file or storing the key in plain text', () => {
+  it('imports a server without changing the agent file or storing the key in plain text', async () => {
     const { home, data, box, sealed } = rig();
     const file = join(home, '.claude.json');
     const original = JSON.stringify({ mcpServers: { demo: { command: 'echo', args: ['hi'], env: { TOKEN: 'supersecret-value' } } }, disabledMcpServers: ['asleep'] });
@@ -50,15 +51,30 @@ describe('toolbox catalogue', () => {
     expect([...sealed.values()]).toContain('supersecret-value');
     const again = box.status();
     const row = again.servers.find((s) => s.name === 'demo');
-    expect(row?.agents.find((a) => a.id === 'claude')?.on).toBe(true);
+    expect(row?.trusted).toBe(false);
+    expect(row?.agents.find((a) => a.id === 'claude')?.on).toBe(false);
     expect(row?.agents.find((a) => a.id === 'grok')?.on).toBe(false);
-    expect(row?.allAgents).toBe(false);
+    expect(row?.enabled).toBe(false);
+    const trusted = await box.trust(row!.id);
+    const on = trusted.servers.find((s) => s.name === 'demo');
+    expect(on?.agents.find((a) => a.id === 'claude')?.on).toBe(true);
+    expect(on?.agents.find((a) => a.id === 'grok')?.on).toBe(false);
+    expect(on?.allAgents).toBe(false);
+    expect(readFileSync(join(data, TOOLBOX.file), 'utf8')).not.toContain('supersecret-value');
   });
 
   it('a local fixture connects and answers ping, and a Codex preview has no key value', async () => {
     const { home, data, box } = rig();
     const added = await box.add({ kind: 'server', name: 'ping', about: 'pong', scope: 'user', command: process.execPath, args: [fixture], env: { TOKEN: 'supersecret-value' } });
-    const server = added.servers[0]!;
+    const held = added.servers[0]!;
+    expect(held.enabled).toBe(false);
+    expect(held.trusted).toBe(false);
+    expect(held.powers).toEqual(expect.arrayContaining(['Runs a local command', 'Can read files you can read']));
+    const hidden = box.preview({ agent: 'codex', scope: 'user' });
+    expect(hidden.files.flatMap((f) => f.added).join('\n')).not.toContain('supersecret-value');
+    expect(hidden.files.flatMap((f) => f.added).join('\n')).not.toContain(fixture);
+    const trusted = await box.trust(held.id);
+    const server = trusted.servers[0]!;
     expect(server.health).toMatch(/Connected/);
     expect(server.tools).toBe(1);
     const called = await box.handle('tb_ping__ping', {}, 'chat-1');
@@ -92,5 +108,114 @@ describe('toolbox catalogue', () => {
     const row = box.status().servers[0]!;
     expect(row.enabled).toBe(false);
     expect(row.agents.every((a) => a.on === false)).toBe(true);
+  });
+
+  it('does not copy an account connector, and it does not change the agent file', () => {
+    const { home, box } = rig();
+    const file = join(home, '.claude.json');
+    writeFileSync(file, JSON.stringify({ mcpServers: { Gmail: { url: 'https://gmail.mcp.claude.com/mcp' }, local: { command: 'echo', args: ['hi'] } } }));
+    const before = readFileSync(file);
+    const status = box.scan();
+    const gmail = status.found.find((f) => f.name === 'Gmail');
+    expect(gmail?.cloud).toBe(true);
+    expect(gmail?.cloudNote).toContain('Claude account');
+    box.import([gmail!.key, status.found.find((f) => f.name === 'local')!.key]);
+    expect(readFileSync(file).equals(before)).toBe(true);
+    expect(box.status().servers.find((s) => s.name === 'Gmail')).toBeUndefined();
+    expect(box.status().servers.find((s) => s.name === 'local')?.trusted).toBe(false);
+    expect(box.status().problems.some((p) => p.includes('Claude account'))).toBe(true);
+  });
+
+  it('reads a Grok tool server and does not write the file', () => {
+    const { home, box } = rig();
+    mkdirSync(join(home, '.grok'));
+    const file = join(home, '.grok', 'config.toml');
+    writeFileSync(file, '[mcp_servers.docs]\ncommand = "echo"\nargs = ["hi"]\n');
+    const before = readFileSync(file);
+    const status = box.scan();
+    const docs = status.found.find((f) => f.name === 'docs');
+    expect(docs?.fromAgent).toBe('grok');
+    box.import([docs!.key]);
+    expect(readFileSync(file).equals(before)).toBe(true);
+    expect(box.status().servers[0]?.name).toBe('docs');
+    expect(box.status().servers[0]?.trusted).toBe(false);
+  });
+
+  it('copies a memory file into app memory and masks a secret', () => {
+    const saved: string[] = [];
+    const { home, box } = rig({ memory: { save: (input) => { saved.push(input.text); } } });
+    mkdirSync(join(home, '.claude'), { recursive: true });
+    const file = join(home, '.claude', 'CLAUDE.md');
+    writeFileSync(file, `Remember sk-${'a'.repeat(24)} please`);
+    const before = readFileSync(file);
+    const status = box.scan();
+    const note = status.found.find((f) => f.kind === 'memory');
+    expect(note?.name).toBe('CLAUDE.md');
+    box.import([note!.key]);
+    expect(readFileSync(file).equals(before)).toBe(true);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).not.toContain('sk-');
+    expect(box.status().servers).toHaveLength(0);
+    expect(box.status().skills).toHaveLength(0);
+  });
+
+  it('asks which agent wants which secret, and the value is not stored or logged', async () => {
+    const logs: string[] = [];
+    const { data, box } = rig({
+      log: (message) => { logs.push(message); },
+      runStore: async () => ({ code: 0, stdout: 'supersecret-value\n' }),
+      secretWaitMs: 2000,
+    });
+    await box.add({ kind: 'server', name: 'Vault', scope: 'user', command: 'op read {name}', store: true });
+    const id = box.status().servers[0]!.id;
+    expect(box.status().servers[0]?.registryWarning).toContain('not from npm');
+    await box.trust(id);
+    const refused = box.handle('tb_secret', { name: 'GITHUB' }, 'chat-1');
+    const ask = box.status().asks?.find((a) => a.secret === 'GITHUB');
+    expect(ask?.agentName).toBe('Claude');
+    box.secretDecide(ask!.id, 'never');
+    expect(await refused).toEqual({ text: 'Not allowed.', isError: true });
+    const allowed = box.handle('tb_secret', { name: 'OTHER' }, 'chat-1');
+    const again = box.status().asks?.find((a) => a.secret === 'OTHER');
+    box.secretDecide(again!.id, 'chat');
+    expect(await allowed).toEqual({ text: 'supersecret-value', isError: false });
+    const stored = readFileSync(join(data, TOOLBOX.file), 'utf8');
+    expect(stored).not.toContain('supersecret-value');
+    expect(logs.join('\n')).not.toContain('supersecret-value');
+    const activity = JSON.stringify(box.status().activity ?? []);
+    expect(activity).toContain('tb_secret');
+    expect(activity).toContain('Claude');
+    expect(activity).not.toContain('supersecret-value');
+    expect(await box.handle('tb_secret', { name: 'OTHER' }, 'chat-1')).toEqual({ text: 'supersecret-value', isError: false });
+    expect(await box.handle('tb_secret', { name: 'GITHUB' }, 'chat-1')).toEqual({ text: 'Not allowed.', isError: true });
+  });
+
+  it('drops trust when the command line changes, and says so when an agent cannot use the server', async () => {
+    const { data, box } = rig();
+    const added = await box.add({ kind: 'server', name: 'ping', about: 'pong', scope: 'user', command: process.execPath, args: [fixture] });
+    await box.trust(added.servers[0]!.id);
+    const file = join(data, TOOLBOX.file);
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as { items: Array<{ args: string[] }> };
+    raw.items[0]!.args = ['other.mjs'];
+    writeFileSync(file, JSON.stringify(raw));
+    const again = box.status().servers[0]!;
+    expect(again.trusted).toBe(false);
+    expect(again.enabled).toBe(false);
+    await box.trust(again.id);
+    const told = await box.handle('tb_ping__ping', {}, 'anti-1');
+    expect(told.isError).toBe(true);
+    expect(told.text).toContain('terminal');
+    expect(told.text).not.toContain('supersecret');
+  });
+
+  it('trusts imported servers only, and leaves one the person pasted alone', async () => {
+    const { home, box } = rig();
+    writeFileSync(join(home, '.claude.json'), JSON.stringify({ mcpServers: { demo: { command: 'echo', args: ['hi'] } } }));
+    const scanned = box.scan();
+    box.import(scanned.found.map((f) => f.key));
+    await box.add({ kind: 'server', name: 'pasted', scope: 'user', command: 'echo', args: ['no'] });
+    const trusted = await box.trustImported();
+    expect(trusted.servers.find((s) => s.name === 'demo')?.trusted).toBe(true);
+    expect(trusted.servers.find((s) => s.name === 'pasted')?.trusted).toBe(false);
   });
 });
