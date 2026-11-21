@@ -5,7 +5,7 @@ import type { Message, Session } from '../host/rpc';
 import { sessionEntry } from '../archive/entries';
 import { useArchiveOps } from '../archive/useArchive';
 import { cn } from '../lib/cn';
-import { formatAge, formatShortcut } from '../lib/format';
+import { formatAge, formatShortcut, plainWhen } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { glyphFor } from '../sidebar/status';
 import { ChatMark } from '../sidebar/marks';
@@ -20,7 +20,7 @@ import { CliMark } from '../ui/CliMark';
 import { InlineEdit } from '../ui/InlineEdit';
 import { ChatRowMenu } from './RowMenus';
 import {
-  type AllChatItem, bulkPlan, EMPTY_SELECTION, filterCounts, keepShown, listChats, liveItems, NO_PROJECT, type Selection, selectAll, selectRange, toggleOne, toItem,
+  type AllChatItem, bulkPlan, plainPreview, EMPTY_SELECTION, filterCounts, keepShown, listChats, liveItems, NO_PROJECT, type Selection, selectAll, selectRange, toggleOne, toItem,
 } from './allChats';
 
 const C = ALL_CHATS.copy;
@@ -44,7 +44,7 @@ function usePreviewMessages(sessionId: string | null): { state: 'idle' | 'loadin
   return got.id === sessionId ? got : { state: sessionId ? 'loading' : 'idle', messages: [] };
 }
 
-const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+const textOf = (m: Message): string => plainPreview(m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'));
 
 /** Chats whose messages match the query (the search index; quiet when it is off or still building). */
 function useMessageHits(query: string): ReadonlyMap<string, string> {
@@ -137,7 +137,7 @@ const ChatRow = memo(function ChatRow({ asks, c, idx, domId, now, active, picked
         </span>
       </span>
       {/* Wide list: the project gets its own column, so the line under the title is all preview. */}
-      <span className="hidden w-48 shrink-0 truncate type-meta text-muted-foreground @5xl/list:block" title={c.projectName}>{c.projectName}</span>
+      <span className="hidden w-48 shrink-0 truncate type-meta text-muted-foreground @5xl/list:block @7xl/list:w-64" title={c.projectName}>{c.projectName}</span>
       <span className="hidden w-28 shrink-0 truncate type-meta text-muted-foreground @3xl/list:block">{statusWords(c)}</span>
       <CliMark session={c.session} always surface="panel" />
       <span className="w-14 shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatAge(now - c.lastAt)}</span>
@@ -163,7 +163,7 @@ function PreviewPane({ c, asks, now, onOpen }: { c: AllChatItem | null; asks: st
   const { state, messages } = usePreviewMessages(c && !c.archived ? c.id : null);
   if (!c) return <Card variant="raised" padded={false} aria-label={C.previewTitle} data-all-chats-preview="none" className="flex min-h-0 flex-1 flex-col items-center justify-center border-transparent p-6 text-center type-meta text-muted-foreground">{C.previewNone}</Card>;
   const shown = messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && textOf(m)).slice(-4);
-  const date = (ts: number) => new Date(ts).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const date = (ts: number) => plainWhen(ts, now);
   return (
     <Card variant="raised" padded={false} aria-label={C.previewTitle} data-all-chats-preview={c.id} className="flex min-h-0 flex-1 flex-col overflow-hidden border-transparent">
       <div className="flex flex-col gap-2 p-5 pb-3">
@@ -361,7 +361,7 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
         </span>
       </div>
       <div className="flex min-h-0 flex-1 gap-4">
-        <div className="@container/list flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="group/keys @container/list flex min-h-0 min-w-0 flex-1 flex-col">
           {/* One header line: the box that selects all shown, the count, and (with chats picked) the actions for all of them. Same height either way: nothing jumps. */}
           <div data-testid="all-chats-bar" data-selected={sel.ids.size || undefined}
             className={cn('flex h-10 shrink-0 items-center gap-2 pr-3 pl-1 transition-quick', selecting && 'rounded-md bg-accent-surface')}>
@@ -403,7 +403,8 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
                 )} />
             </div>
           )}
-          <footer className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-2 pt-2 type-caption text-muted-foreground">
+          {/* The key hints show while the list has the keyboard (Tab into it), not as a permanent strip. */}
+          <footer className="hidden shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-2 pt-2 type-caption text-muted-foreground group-focus-within/keys:flex">
             <span>↑↓ {C.keysHint.move}</span><span>↵ {C.keysHint.open}</span><span>{formatShortcut(keysFor('palette.openNewWindow'))} {C.openNewWindow}</span><span>Space {C.keysHint.select}</span>
             <span>⇧ click {C.keysHint.range}</span><span>{formatShortcut(ALL_CHATS.keys.selectAll)} {C.keysHint.all}</span><span>Esc {C.keysHint.clear}</span>
             {keysFor('chats.go') ? <span className="ml-auto">{formatShortcut(keysFor('chats.go')!)} {C.title}</span> : null}

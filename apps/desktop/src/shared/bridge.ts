@@ -2,7 +2,7 @@ import type { ABOUT, CHAT_STOP, PanelMenuCommand, ProjectMenuCommand, WHATS_NEW,
 import type { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 import type { GUIDE } from '@idx/protocol/config-guide';
 import type { TILES } from '@idx/protocol/config-tiles';
-import type { PermissionStatus } from '@idx/protocol/config';
+import type { NightlyAction, NightlyInfo, PermissionStatus } from '@idx/protocol/config';
 import type { OBSERVABILITY } from '@idx/protocol/config';
 import type { ErrorRecord } from '@idx/protocol/observability';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
@@ -421,6 +421,11 @@ export interface IdxBridge {
     readonly current: RecoveryReport | null;
     onChange(cb: (report: RecoveryReport | null) => void): Unsubscribe;
     run(action: RecoveryRun, name?: string): Promise<RecoveryResult>;
+  };
+  /** IDX-1113: the Nightly channel. Optional: only the Nightly app answers (others reject). */
+  readonly nightly?: {
+    info(): Promise<NightlyInfo>;
+    run(action: NightlyAction): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }>;
   };
   /** IDX-708: Settings ▸ About ▸ Install previous version. */
   readonly rollback: {

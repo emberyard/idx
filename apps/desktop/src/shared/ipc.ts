@@ -90,6 +90,9 @@ export const IPC = {
   updateSkip: 'idx:update:skip',
   updateGetStatus: 'idx:update:get-status',
   /** IDX-708: Install previous version. */
+  /** IDX-1113: the Nightly channel (build, previous, staged update, last copy from the stable app) and its actions. */
+  nightlyInfo: 'idx:nightly:info',
+  nightlyRun: 'idx:nightly:run',
   rollbackInfo: 'idx:rollback:info',
   rollbackInstall: 'idx:rollback:install',
   rollbackOpenDmg: 'idx:rollback:open-dmg',
