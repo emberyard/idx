@@ -181,7 +181,7 @@ export function Sidebar() {
         <UsageStrip place="sidebar" />
         {/* ticket 1165: the Archived entry is gone (Projects ▸ Archived replaces it); this keeps the per-project archive counts the project menu reads. */}
         <ArchiveCounts />
-        {/* ticket IDX-1113: the update centre. The progress line sits above the footer; the round button is in the footer row, only when something is ready. */}
+        {/* ticket 1113: the update centre. The progress line sits above the footer; the round button is in the footer row, only when something is ready. */}
         <UpdateCentreEngine />
         <UpdateProgress />
         {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}

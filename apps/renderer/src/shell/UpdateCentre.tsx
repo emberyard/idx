@@ -105,7 +105,7 @@ export function UpdatePopover({ view, anchor, open, now = Date.now() }: { view: 
   const { shown, more } = highlightsOf(view.app?.notes);
   const age = ageText(view.app?.checkedAt, now);
   return (
-    <Popover open={open} onOpenChange={(o) => setCentre({ popover: o })} anchorRef={anchor} label={P.title} side="top" align="end" className="w-[22rem] max-w-[calc(100vw-1rem)]">
+    <Popover open={open} onOpenChange={(o) => setCentre({ popover: o })} anchorRef={anchor} label={P.title} side="top" align="end" className="w-88 max-w-[calc(100vw-1rem)]">
       <div className="flex flex-col gap-3 p-4" data-testid="update-centre-popover">
         <div className="flex flex-col gap-0.5">
           <h2 className="section-title">{P.title}</h2>
@@ -203,11 +203,11 @@ export function UpdateProgress() {
   );
   switch (p.kind) {
     case 'agents': return row(<Loader className="size-icon-status" />, G.updating(p.name, p.done, p.total));
-    case 'waiting': return row(<RotateCw />, G.waitingIdle, <Button size="xs" variant="secondary" onClick={() => void preload().update.install()}>{G.restartNow}</Button>);
+    case 'waiting': return row(<RotateCw />, G.waitingIdle, <Button size="sm" variant="secondary" onClick={() => void preload().update.install()}>{G.restartNow}</Button>);
     case 'restarting': return row(<Loader className="size-icon-status" />, G.restarting);
     case 'done': return row(<Download />, G.updated(p.count));
     case 'failed': return row(<RotateCw />, p.row.status === 'blocked' ? G.blocked(p.row.name, p.row.error ?? '') : G.failed(p.row.name, p.row.error ?? ''),
-      <Button size="xs" variant="secondary" onClick={() => void startUpdate(client, [p.row.id], false)}>{G.retry}</Button>);
+      <Button size="sm" variant="secondary" onClick={() => void startUpdate(client, [p.row.id], false)}>{G.retry}</Button>);
     case 'downloading': return row(<Download />, G.downloading(p.version, p.percent), undefined,
       p.percent === undefined || !Number.isFinite(p.percent) ? null : <Meter label="Update download" value={Math.min(100, Math.max(0, p.percent))} valueText={`${Math.round(Math.min(100, Math.max(0, p.percent)))}% downloaded`} />);
   }

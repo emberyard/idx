@@ -3,7 +3,7 @@ import type { AgentUpdateRow, AgentUpdatesState } from '../host/rpc';
 import type { UpdateStatus } from '../host/preload';
 
 /**
- * IDX-1113: the update centre's shared state. The button, the popover, the dialog and the footer progress line are separate parts of the
+ * ticket 1113: the update centre's shared state. The button, the popover, the dialog and the footer progress line are separate parts of the
  * sidebar; they read ONE small store so they cannot disagree. The orchestration (agents first, the app last and only when no chat is
  * working) lives in `UpdateCentreEngine`; everything here is plain data and pure functions so it is unit-tested without a screen.
  */
@@ -47,10 +47,10 @@ export const appReady = (s: UpdateStatus): s is AppReady => s.state === 'ready' 
 
 export interface CentreView {
   app: AppReady | null;
-  /** Agents IDX can update itself, and agents it only shows (the person runs the command). */
+  /** Agents the app can update itself, and agents it only shows (the person runs the command). */
   auto: AgentUpdateRow[];
   manual: AgentUpdateRow[];
-  /** Something to offer: a ready app build or at least one agent IDX can update. */
+  /** Something to offer: a ready app build or at least one agent it can update. */
   ready: boolean;
 }
 

@@ -3531,9 +3531,9 @@ export const AGENT_UPDATES = {
   },
   /** Why an update is shown but not run. */
   why: {
-    needsPassword: 'It needs your password, so IDX leaves it to you.',
+    needsPassword: `It needs your password, so ${PRODUCT_NAME} leaves it to you.`,
     bigJump: 'It is a new major version that replaces the old one.',
-    unknownInstall: 'It was installed in a way IDX does not update.',
+    unknownInstall: `It was installed in a way ${PRODUCT_NAME} does not update.`,
     chatWorking: 'A chat is using it. Update when that chat finishes.',
   },
   failed: {
@@ -3550,9 +3550,9 @@ export const UPDATE_CENTRE = {
   popover: { title: 'Update ready', update: 'Update', notes: 'Release notes', agentsLead: (n: number): string => (n === 1 ? '1 agent has a newer version' : `${n} agents have a newer version`), more: (n: number): string => (n === 1 ? 'Plus 1 more fix.' : `Plus ${n} more fixes.`), versionLine: (version: string, age: string | undefined): string => (age ? `${version} · ${age}` : version) },
   dialog: {
     title: 'Update this Mac?',
-    lead: (app: boolean, agents: number): string => [app ? 'IDX' : '', agents === 0 ? '' : agents === 1 ? '1 agent' : `${agents} agents`].filter(Boolean).join(' and '),
+    lead: (app: boolean, agents: number): string => [app ? PRODUCT_NAME : '', agents === 0 ? '' : agents === 1 ? '1 agent' : `${agents} agents`].filter(Boolean).join(' and '),
     columns: { item: 'What', now: 'Now', next: 'Update to' },
-    appName: 'IDX',
+    appName: PRODUCT_NAME,
     appNote: 'Restarts last',
     appNoteBusy: 'Restarts when no chat is working',
     yourself: (command: string): string => `Update it yourself: ${command}`,

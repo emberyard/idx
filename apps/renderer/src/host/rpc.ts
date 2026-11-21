@@ -497,7 +497,7 @@ export interface RpcMap {
   'limitResume.list': { params: Empty; result: LimitResume[] };
   'limitResume.arm': { params: { sessionId: string; at: number }; result: LimitResume };
   'limitResume.clear': { params: { sessionId: string }; result: { ok: true } };
-  /** IDX-1113: the update centre's agent rows. */
+  /** Ticket 1113: the update centre's agent rows. */
   'agentUpdates.get': { params: { fresh?: boolean }; result: AgentUpdatesState };
   'agentUpdates.run': { params: { ids?: string[] }; result: AgentUpdatesState };
   'snooze.list': { params: Empty; result: Snooze[] };
