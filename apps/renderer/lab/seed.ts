@@ -241,14 +241,27 @@ function worldFor(scene: PageScene): World {
   }
 
   if (scene === 'projects-many') {
+    // ticket 1259 round 2: many projects with real-looking descriptions and branches, some waiting or working, and several chats in the first one (its page shows beside the list).
     const names = ['Repo', 'Website', 'API', 'Docs', 'Billing', 'Mobile', 'Search', 'Auth', 'Mail', 'Infra', 'Design', 'Support', 'Release', 'Labs', 'Notes', 'Charts', 'Admin', 'Onboarding'];
+    const about = ['The desktop app and its host', 'Marketing site and blog', 'Public HTTP API', 'Guides and reference', 'Invoices, plans and card payments', 'iPhone app', 'Search index and ranking', 'Sign-in and sessions', 'Transactional email', 'Servers, CI and deploys', 'Design tokens and kit', 'Help centre', 'Release scripts and notes', 'Experiments', 'Meeting notes', 'Charts for the reports', 'Internal admin tools', 'First-run flow'];
+    const branches = ['feat/home-board', 'main', 'fix/rate-limit-headers', 'docs/setup-guide', 'main', 'feat/offline-reading', 'main', 'main', 'main', 'ops/runner-cache', 'main', 'main', 'release/0.1.90', 'main', 'main', 'main', 'main', 'main'];
     const projects = names.map((name, i) => project(`m${i}`, name, { pinned: i < 2, lastOpenedAt: now - i * HOUR }));
-    const sessions = projects.flatMap((p, i) => [
-      session(`ms${i}`, p.id, `${p.name} notes`, i === 1 ? { status: 'working' } : i === 4 ? { status: 'needs_you' } : {}),
-    ]);
-    const attention: Attention[] = [{ sessionId: 'ms4', projectId: 'm4', kind: 'permission', since: now - CAPTURE_FIXTURE.fortyFiveSecMs }];
-    const cards = projects.map((p, i) => card(p.id, `${p.name} for the lab.`, i === 6 ? { state: 'quiet', unsaved: true, unsavedReasons: ['dirty'], dirty: 3 } : i === 9 ? { state: 'dormant', suggestArchive: true } : {}));
-    return listed(projects, sessions, { attention, cards, openIds: ['m0', 'm1'] });
+    const m = CAPTURE_FIXTURE.minuteMs;
+    const sessions = [
+      ...projects.flatMap((p, i) => [session(`ms${i}`, p.id, `${p.name} notes`, { lastEventAt: now - (i + 1) * HOUR, ...(i === 1 ? { status: 'working' } : i === 4 ? { status: 'needs_you' } : {}) })]),
+      session('mr1', 'm0', 'Rewrite the inbox layout', { status: 'working', lastEventAt: now - 2 * m }),
+      session('mr2', 'm0', 'Push the resize branch', { status: 'needs_you', lastEventAt: now - 4 * m }),
+      session('mr3', 'm0', 'Flatten the message box', { lastEventAt: now - 20 * m }),
+      session('mr4', 'm0', 'Screenshots of the settings pages', { lastEventAt: now - 3 * HOUR }),
+      session('mr5', 'm0', 'Release notes for 0.1.89', { lastEventAt: now - DAY, kind: 'grok' }),
+    ];
+    const attention: Attention[] = [
+      { sessionId: 'ms4', projectId: 'm4', kind: 'permission', since: now - CAPTURE_FIXTURE.fortyFiveSecMs },
+      { sessionId: 'mr2', projectId: 'm0', kind: 'permission', since: now - 4 * m },
+    ];
+    const permissions: Record<string, Permission[]> = { mr2: [makePermission({ id: 'pm-r2', sessionId: 'mr2', tool: 'Bash', input: { command: 'git push origin feat/resize' }, ts: now - 4 * m, risk: { level: 'caution', reason: 'Sends commits' } })] };
+    const cards = projects.map((p, i) => card(p.id, about[i]!, { branch: branches[i]!, ...(i === 6 ? { state: 'quiet' as const, unsaved: true, unsavedReasons: ['dirty' as const], dirty: 3 } : i === 9 ? { state: 'dormant' as const, suggestArchive: true } : {}) }));
+    return listed(projects, sessions, { attention, permissions, cards, openIds: ['m0', 'm1'] });
   }
 
   if (scene === 'projects-rows') {

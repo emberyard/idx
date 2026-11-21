@@ -3741,6 +3741,21 @@ export const PROJECTS_PAGE = {
     },
   },
   recentOpen: (title: string, place: string, age: string): string => `Open ${title}, ${place}, ${age}`,
+  /** IDX-1259 round 2: one project's page (beside the list on a big window, instead of it on a small one). */
+  page: {
+    chats: 'Chats',
+    chatsMax: 12,
+    noChats: 'No chats here yet. Start one above.',
+    allChats: (n: number): string => `All ${n} chats`,
+    about: 'What this project has',
+    rulesNote: 'What every chat here is told',
+    scheduledNone: 'Nothing scheduled',
+    scheduledCount: (n: number): string => `${n} scheduled`,
+    results: 'Finished today',
+    noResults: 'Nothing finished here today.',
+    open: 'Open',
+    pick: 'Pick a project to see its chats',
+  },
 } as const;
 
 /**

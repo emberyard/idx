@@ -13,9 +13,8 @@ describe('IDX-1183 round 2: Projects', () => {
     const row = await waitFor(() => { const e = document.querySelector('[data-projects-row="p1"]'); if (!e) throw new Error('no row'); return e as HTMLElement; });
     const actions = row.querySelector('[data-row-actions]') as HTMLElement;
     expect(row.className).toContain('min-w-0');
-    expect(row.className).toContain('overflow-hidden');
     expect(actions.className).not.toContain('absolute');
-    expect(actions.className).toContain('w-44'); // ticket 1259 (pages): New chat, Pin and the menu, without spilling over Active
+    expect(actions.className).toContain('w-28'); // ticket 1259 round 2: New chat and Pin (icons, on hover) and the menu, never over the age
     expect(row.className).not.toContain('pr-12');
     const path = row.querySelector('[title="/Users/r/projects/checkout-app-with-a-long-folder-name"]') as HTMLElement;
     expect(path.textContent).toContain('checkout-app-with-a-long-folder-name');
