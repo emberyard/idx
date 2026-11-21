@@ -1,5 +1,5 @@
 import type { AllChatsFilter } from '#config';
-import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, View as PoppedView, OutsideCli } from '../host/rpc';
+import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, LimitResume, View as PoppedView, OutsideCli } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT, type AgentChoice } from '#config';
@@ -123,8 +123,8 @@ export interface IdxState {
   attention: AttentionItem[];
   /** ticket 698: snoozed chats by chat id (the host's `chat_snoozes`, pushed by `snooze.changed`). */
   snoozes: Record<string, Snooze>;
-  /** Ticket 800: chats set to send Continue at a limit reset (ms). In memory on the host; gone when the app closes. */
-  resumeAt: Record<string, number>;
+  /** Tickets 800 and 897: chats set to continue at a limit reset, by chat id (the host's `limit_resumes`, pushed by `limitResume.changed`). */
+  resumeAt: Record<string, LimitResume>;
   profiles: Profile[];
   /** Last model list the host served (live session or its cache); names models in the picker and sidebar. */
   models: ModelInfo[];

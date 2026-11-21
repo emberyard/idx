@@ -9,6 +9,8 @@ export interface UsageWindow {
   readonly usedPct?: number;
   readonly used?: number;
   readonly limit?: number;
+  /** IDX-1267: money or credits left when there is no cap to measure against (a prepaid API balance). */
+  readonly left?: number;
   readonly resetsAt?: number;
 }
 

@@ -1548,11 +1548,13 @@ export const PHONE_REMOTE = {
     // IDX-1247: voice notes. Is the Mac ready, and one piece of a recorded note (the reply to the last piece is the text). The audio
     // stays in memory, is deleted after, and the Mac's engine key never reaches the phone. voice.config / voice.save stay on the Mac.
     'voice.status', 'voice.transcribe',
+    // IDX-897: read-only. Which chats wait for a usage limit to reset (and when they continue), for the chat list. Arm and Cancel stay on the Mac.
+    'limitResume.list',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe'] as const,
   /** Host events a phone receives. */
-  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'pr'] as const,
+  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'limitResume.changed', 'pr'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
   kinds: ['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as const,
   /** Modes a phone may name. IDX-1185: Bypass stays in the list so a switch back is a mode the guard understands, but `bypassFromPhone` refuses moving into it until Face ID. Don't ask and Auto stay on the Mac. */
@@ -6412,7 +6414,30 @@ export const USAGE_READERS = {
     command: 'codex',
     reason: 'Codex is not installed, so IDX cannot read a plan window.',
   },
-  /** No plan-usage reader yet (Kimi, OpenCode). */
+  /** IDX-1267: Kimi Code (`~/.kimi-code`): the subscription's `/usages`, or a Moonshot API key's balance. */
+  /** IDX-1267: Claude's usage answer: at most this many per-model weekly windows, each id slug at most this long. */
+  claude: { maxModelWindows: 8, modelSlugMaxChars: 40 },
+  kimi: {
+    /** The 5-hour bucket is the `limits[]` window nearest this many minutes; a week or longer is never it. */
+    sessionMinutes: 300,
+    weekMinutes: 7 * 24 * 60,
+    /** Seconds before a saved token's expiry that already count as expired (the request takes a moment). */
+    expirySlackS: 5,
+    source: 'kimi usages',
+    balanceSource: 'kimi balance',
+    weeklyName: 'Weekly limit',
+    sessionName: '5-hour window',
+    balanceName: (currency: string) => `API key balance (${currency})`,
+    signedOut: 'Kimi Code is not signed in. Run kimi login in a terminal.',
+    expired: 'Kimi sign-in has expired. Run kimi once in a terminal, then check again.',
+    unauthorized: 'Kimi refused the saved API key.',
+    otherProvider: 'Kimi uses a provider whose usage IDX cannot read.',
+    failed: 'Kimi usage could not be checked.',
+    badShape: 'Kimi usage was not the expected shape.',
+    http: (status: number) => `Kimi usage failed (HTTP ${status}).`,
+    reason: 'Kimi usage could not be checked.',
+  },
+  /** No plan-usage reader yet (OpenCode). */
   notRead: 'IDX does not read plan usage for this agent yet.',
   /** A timestamp above this is already in milliseconds; below it, seconds. */
   msThreshold: 1e12,
@@ -6477,6 +6502,18 @@ function modelGroupName(slug: string): string {
   }).join(' ');
 }
 
+/**
+ * IDX-1267: Claude's usage answer names a weekly window per model (`rate_limits.model_scoped[]`, e.g. display name "Fable") besides the fixed
+ * `seven_day_opus` / `seven_day_sonnet` ids. The host stores one as `seven_day_model_<slug>`. This is the model it binds (a lowercase
+ * substring of the chat's model id), or undefined for a window that binds every model.
+ */
+export const MODEL_WINDOW_PREFIX = 'seven_day_model_';
+export function modelScopeOf(id: string): string | undefined {
+  const fixed = ACCOUNTS.usage.modelScoped[id];
+  if (fixed !== undefined) return fixed;
+  return id.startsWith(MODEL_WINDOW_PREFIX) && id.length > MODEL_WINDOW_PREFIX.length ? id.slice(MODEL_WINDOW_PREFIX.length).replace(/_/g, ' ') : undefined;
+}
+
 /** Plain label for one window id. `resetsAt` (epoch ms) marks a dated credit bucket. The raw id stays for the tooltip. */
 export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLimitRole; label: string; short: string; tooltip: string; applies?: string } {
   const raw = id.replace(/_/g, ' ');
@@ -6494,6 +6531,11 @@ export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLim
     // Antigravity reports one 5-hour bucket per model group (`gemini_models_5h`, `claude_and_gpt_models_5h`). The group is the only way two rows stay distinct.
     const name = modelGroupName(id.slice(0, -'_5h'.length));
     return { role: 'session', label: `${name} · 5-hour`, short: name, tooltip: raw };
+  }
+  if (id.startsWith(MODEL_WINDOW_PREFIX)) {
+    // IDX-1267: a model's own weekly window ("Weekly · Fable"); the account-wide weekly window stays the headline.
+    const name = modelGroupName(id.slice(MODEL_WINDOW_PREFIX.length));
+    return { role: 'weekly', label: `${USAGE_LIMIT_LABELS.weekly} · ${name}`, short: name, tooltip: raw };
   }
   if (id.endsWith('_weekly') && id !== 'seven_day') {
     const name = id.slice(0, -'_weekly'.length).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -9939,6 +9981,11 @@ export const LIMIT_REACHED = {
  * Claude has its own `rate_limit_event` (a `limit` notice, ticket 314); Gemini and Grok report `quota`; Cursor `rate_limit` or
  * `plan_blocked`. Antigravity and a terminal chat show no signal IDX can read, so they are "not detected": no card, no guess.
  */
+/** IDX-897: how many times a continue at the reset may hit the limit again before it stops. */
+const LIMIT_RESUME_TRIES = 3;
+/** IDX-897: a reset that passed longer ago than this (the Mac was off) is not continued by itself. */
+const LIMIT_RESUME_OVERDUE_HOURS = 12;
+
 export const LIMIT_CARD = {
   labId: 'chats.limit-card',
   /** Failure codes that mean "a limit was reached", per chat kind (the host writes a `limit` notice for them). */
@@ -9951,19 +9998,47 @@ export const LIMIT_CARD = {
   /** The CLI's own words are kept this long in the notice's detail. */
   detailChars: 300,
   /**
-   * Ticket 800: one Continue at the reset, only after a tick on that chat. The timer is not saved.
-   * Further out than this is refused (a weekly limit fits; a year does not).
+   * Ticket 800, IDX-897: one Continue at the reset, kept in the host database (`limit_resumes`), so a closed app or a restart keeps it and
+   * the host re-arms it at start. Armed by itself when a turn hits the limit (Settings ▸ General ▸ `autoKey`, absent = on), except in a
+   * mode that runs tools without asking (Bypass, Auto): there only the person's tick arms it, the same rule as auto-continue after a
+   * restart. The person's tick works either way.
+   * - maxAheadMs: further out than this is refused (a weekly limit fits; a year does not).
+   * - graceMs: the continue goes this long after the reset (the account's clock and the Mac's differ a little).
+   * - checkMs: how often the host looks for a due continue. A timer that slept with the Mac fires on wake, so a reset passed asleep continues then.
+   * - maxOverdueMs: a reset that passed longer ago than this (the Mac was off for a day) is not continued by itself; the chat says so.
+   * - maxTries: a continue that hits the limit again waits for the new reset, at most this many times; then it stops and says why.
+   * - freshMs: only a limit notice written this recently arms a continue (an old notice read back from history never does).
+   * - tailRows: how many of the chat's last rows are read to find a prompt the CLI refused before answering.
    */
-  resume: { maxPending: 20, maxAheadMs: 8 * 24 * 3_600_000 },
+  resume: { autoKey: 'limitAutoContinue', maxPending: 50, maxAheadMs: 8 * 24 * 3_600_000, graceMs: 60_000, checkMs: 30_000, maxOverdueMs: LIMIT_RESUME_OVERDUE_HOURS * 3_600_000, maxTries: LIMIT_RESUME_TRIES, freshMs: 10 * 60_000, tailRows: 12 },
   copy: {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Switch agent',
     continueTip: 'Pick another agent or account. This chat goes on there; the conversation so far travels with your next message.',
     resumeTick: 'Continue this chat when the limit resets',
-    resumeArmed: (when: string) => `Will continue at ${when}`,
-    resumeUndo: 'Undo',
-    resumeClosed: `A closed ${PRODUCT_NAME} does not continue this chat.`,
+    resumeClosed: `If ${PRODUCT_NAME} is closed at the reset, the chat continues when it opens again, up to ${LIMIT_RESUME_OVERDUE_HOURS} hours later.`,
     resumeNoTime: 'This agent did not say when the limit resets, so this chat cannot continue on its own.',
+    /** IDX-897: the chat waits for the reset (thread banner, sidebar row hover, phone list). */
+    waiting: (cli: string, when: string) => `Waiting for ${cli} limit · resumes ${when}`,
+    waitingHint: 'Sends Continue once at the reset, in the same mode. Nothing else changes.',
+    /** IDX-897: the first choice on a limit is to carry on now elsewhere; waiting for the reset is the fallback. */
+    continueNowLead: 'Continue now on another account or agent. This chat and its work stay here.',
+    fallbackLead: 'Or wait:',
+    resumeCancel: 'Cancel',
+    stopped: {
+      approval: 'an approval is waiting for you',
+      tries: (n: number) => `still at the limit after ${n} tries`,
+      overdue: 'the reset passed long ago while the Mac was off',
+      noTime: (cli: string) => `${cli} did not say when the limit resets`,
+      sendFailed: 'the message could not be sent',
+      moved: 'this chat moved to another account',
+    },
+    stoppedLine: (reason: string) => `Did not continue: ${reason}.`,
+    setting: {
+      label: 'Continue chats when a usage limit resets',
+      help: 'Sends Continue once at the reset, even after a restart.',
+      more: `Chats in Run without asking or Auto continue only when you tick it on that chat. A chat waiting for an approval never continues by itself. At most ${LIMIT_RESUME_TRIES} tries per chat.`,
+    },
   },
 } as const;
 
@@ -10720,7 +10795,8 @@ export const ACCOUNT_CAPABILITIES = {
   // Antigravity opens in a terminal and shows its models there; no usage is reported to IDX (Google pages, design section 5.2).
   // ticket 472: not flat: the plan's own pool (Grok, Composer) is included, every other model bills per token, so billing 'varies' and the per-model confirm (BILLED_MODEL_CONFIRM) guards the billed ones.
   'cursor-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
-  'kimi-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
+  // IDX-1267: plan usage from the saved Kimi Code sign-in, or the Moonshot API key balance (usage-readers/kimi.ts).
+  'kimi-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
   'codex-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
   'opencode-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
   // IDX-971: a DeepSeek API key, billed per token by DeepSeek; the harness reports context only over ACP.
@@ -14209,7 +14285,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
   },
   copy: {
     button: (_section: string) => 'Reset this page',
