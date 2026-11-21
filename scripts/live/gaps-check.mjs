@@ -302,16 +302,16 @@ try {
   await sleep(800);
   const c = await chat();
   await openChat(c.id);
-  const effortChip = await until('effort chip', () => M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label') ?? null`), 15000).catch(() => null);
-  check('202: the effort chip shows for the model the CLI says supports it', effortChip === 'Thinking effort: Default', effortChip ?? await M.eval(`({ pickers: [...document.querySelectorAll('[data-picker]')].map((e) => e.dataset.picker + ':' + (e.getAttribute('aria-label') ?? '')), dialog: !!document.querySelector('[role=dialog]'), head: document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ') })`));
-  await M.eval(`document.querySelector('[data-picker=effort]').click()`);
-  await until('effort menu', () => M.eval(`!!document.querySelector('[role=menuitemcheckbox]')`), 4000);
-  const levels = await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].map((e) => e.innerText.split('\\n')[0].trim())`);
+  // IDX-1266: effort lives in the one model picker (the options column follows the model); the chip names the level once one is set.
+  await M.eval(`document.querySelector('[data-picker=model]').click()`);
+  const effortChip = await until('effort options', () => M.eval(`document.querySelectorAll('[data-model-tray] [data-switch-options] [data-effort]').length || null`), 15000).catch(() => null);
+  check('202: the picker shows effort for the model the CLI says supports it', !!effortChip, effortChip ?? await M.eval(`({ tray: !!document.querySelector('[data-model-tray]'), head: document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ') })`));
+  const levels = await M.eval(`[...document.querySelectorAll('[data-model-tray] [data-switch-options] [data-effort]')].map((e) => e.innerText.split('\\n')[0].trim())`);
   check('202: it lists Default and only the levels the CLI listed (no Extra high)', JSON.stringify(levels) === JSON.stringify(['Default', 'Low', 'Medium', 'High', 'Max']), levels);
-  await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].find((e) => /^High/.test(e.innerText.trim())).click()`);
+  await M.eval(`document.querySelector('[data-model-tray] [data-effort=high]').click()`);
   const applied = await until('apply_flag_settings', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.effortLevel === 'high'), 8000).catch(() => null);
   check('202: High went to the running CLI as apply_flag_settings effortLevel (session only)', !!applied, applied);
-  check('202: the chat keeps it and the chip says High', (await M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label')`)) === 'Thinking effort: High' && (await host.call('session.list', { projectId: project.id })).find((x) => x.id === c.id)?.chatOptions?.effort === 'high');
+  check('202: the chat keeps it and the chip says High', /High$/.test(await M.eval(`document.querySelector('[data-picker=model] [data-picker-label]')?.innerText ?? ''`)) && (await host.call('session.list', { projectId: project.id })).find((x) => x.id === c.id)?.chatOptions?.effort === 'high');
   await send(c, 'hello'); await calm(c); // IDX-310: an empty chat has no title or Chat menu yet; they appear with the first message
   // ticket 632 (menus audit): Fast mode and Output style left the chat menu; the composer's Chat settings carries them.
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
@@ -363,7 +363,7 @@ try {
   await M.eval(`document.querySelector('[data-testid=chat-setting-effort] button').click()`);
   await M.eval(`[...document.querySelectorAll('[data-testid=chat-setting-effort] [role=radio]')].find((e) => /^Medium/.test(e.innerText.trim()))?.click()`);
   check('504: Medium effort chosen in the popover reaches the CLI', !!(await until('apply medium', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.effortLevel === 'medium'), 8000).catch(() => null)));
-  check('504: the effort chip and the popover row agree', await until('row says Medium', () => M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label') === 'Thinking effort: Medium' && /Medium/.test(document.querySelector('[data-testid=chat-setting-effort]')?.innerText ?? '')`), 6000).catch(() => false));
+  check('504: the effort chip and the popover row agree', await until('row says Medium', () => M.eval(`/Medium$/.test(document.querySelector('[data-picker=model] [data-picker-label]')?.innerText ?? '') && /Medium/.test(document.querySelector('[data-testid=chat-setting-effort]')?.innerText ?? '')`), 6000).catch(() => false));
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   });
 
