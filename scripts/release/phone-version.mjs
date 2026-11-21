@@ -6,11 +6,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // apps/mobile/app.json and apps/mobile/src/appInfo.ts keep a placeholder in git; apps/mobile/scripts/testflight.sh stamps the release version into
 // both (and into the iOS marketing version) for the build and puts the files back afterwards. The build number stays the timestamp.
 
-const SEMVER = /^\d+\.\d+\.\d+$/;
+/** X.Y.Z and nothing else. `$` alone also matches before a trailing newline. */
+function isSemver(version) {
+  return typeof version === 'string' && /^\d+\.\d+\.\d+$/.exec(version)?.[0] === version;
+}
 
 /** Pure: app.json text with expo.version set to `version`. */
 export function stampAppJson(text, version) {
-  if (!SEMVER.test(version)) throw new Error(`"${version}" is not X.Y.Z`);
+  if (!isSemver(version)) throw new Error(`"${version}" is not X.Y.Z`);
   const json = JSON.parse(text);
   json.expo.version = version;
   return `${JSON.stringify(json, null, 2)}\n`;
@@ -18,7 +21,7 @@ export function stampAppJson(text, version) {
 
 /** Pure: appInfo.ts text with APP_VERSION set to `version`. Throws when the constant is not found. */
 export function stampAppInfo(text, version) {
-  if (!SEMVER.test(version)) throw new Error(`"${version}" is not X.Y.Z`);
+  if (!isSemver(version)) throw new Error(`"${version}" is not X.Y.Z`);
   const re = /(export const APP_VERSION = ')[^']*(')/;
   if (!re.test(text)) throw new Error('APP_VERSION not found in appInfo.ts');
   return text.replace(re, `$1${version}$2`);
@@ -27,15 +30,17 @@ export function stampAppInfo(text, version) {
 /** The release version a checkout stands for: apps/desktop/package.json. */
 export function releaseVersion(root) {
   const v = JSON.parse(readFileSync(join(root, 'apps/desktop/package.json'), 'utf8')).version;
-  if (!SEMVER.test(v)) throw new Error(`apps/desktop version "${v}" is not X.Y.Z`);
+  if (!isSemver(v)) throw new Error(`apps/desktop version "${v}" is not X.Y.Z`);
   return v;
 }
 
-/** Writes the stamp into a checkout (used by testflight.sh on its throwaway build tree). */
+/** Writes the stamp into a checkout (used by testflight.sh on its throwaway build tree). Both texts are built before either file is written. */
 export function stampCheckout(root, version = releaseVersion(root)) {
   const aj = join(root, 'apps/mobile/app.json'); const ai = join(root, 'apps/mobile/src/appInfo.ts');
-  writeFileSync(aj, stampAppJson(readFileSync(aj, 'utf8'), version));
-  writeFileSync(ai, stampAppInfo(readFileSync(ai, 'utf8'), version));
+  const nextJson = stampAppJson(readFileSync(aj, 'utf8'), version);
+  const nextInfo = stampAppInfo(readFileSync(ai, 'utf8'), version);
+  writeFileSync(aj, nextJson);
+  writeFileSync(ai, nextInfo);
   return version;
 }
 

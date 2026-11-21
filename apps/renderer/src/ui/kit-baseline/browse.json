@@ -1,4 +1,7 @@
 {
+  "browse/AllChatsPage.tsx": {
+    "hand-menu": 1
+  },
   "browse/Browser.tsx": {
     "hand-menu": 2,
     "raw-button": 2

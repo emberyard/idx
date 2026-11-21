@@ -203,6 +203,12 @@ export function registerCoreHandlers(
   const safety = (): SafetyPrefsService => { if (!s.safety) throw new RpcError(RpcErrorCode.Conflict, 'Safety settings are not available'); return s.safety; };
   // IDX-699: what keeps the Mac awake now; main asks once after it connects, then follows `power.keepAwake`.
   server.handle('power.keepAwake', () => s.keepAwake?.snapshot() ?? { chats: 0, jobs: 0, mode: 'never' as const });
+  // IDX-1265: "Keep this Mac awake for this chat". Without the service (old test wiring) nothing is held, and the answer says so.
+  server.handle('power.chatAwake', (p) => {
+    if (!s.keepAwake) return { ids: [] };
+    if (p.sessionId && p.on !== undefined) return { ids: s.keepAwake.setChat(p.sessionId, p.on) };
+    return { ids: s.keepAwake.heldIds() };
+  });
   server.handle('safety.get', () => ({ ...safety().get(), bypassHeld: s.settings.get().approvalBypassHeld ?? [] }));
   server.handle('safety.set', (p) => safety().set(p));
   server.handle('safety.import', (p) => safety().import(p));

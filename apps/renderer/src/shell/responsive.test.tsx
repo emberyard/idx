@@ -6,7 +6,8 @@ import { ChatView } from '../app/ChatView';
 import { Composer } from '../composer/Composer';
 import { RightPanel } from '../panel/RightPanel';
 import { SettingsView } from '../settings/SettingsView';
-import { makeProfile, makeSession } from '../test/fixtures';
+import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { usePaneStore } from '../panes/paneStore';
 import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
 import { installResizeObserver } from '../test/resizeObserver';
@@ -120,29 +121,35 @@ describe('composer: pickers go icon-only on a compact slab', () => {
   });
 });
 
-describe('right panel: a narrow panel keeps words, never bare icons (ticket 1247)', () => {
-  const views = { files: <div>files</div>, browser: <div>browser</div>, diff: <div>diff</div>, terminal: <div>terminal</div>, details: <div>details</div>, reports: <div>reports</div> };
-  const state = { ...ready, rightPanel: { open: true, tab: 'terminal' as const } };
-  it('tabs that do not fit go under More, in order; the tab in front always stays; every tab is a word', async () => {
-    const { user } = renderWithIdx(<RightPanel views={views} />, { state });
-    ro.resizeAll(400);
-    const tabs = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Changes', 'Files', 'Terminal']);
+describe('right panel (ticket 1265): the workspace fits its panes to the room it has; tabs stay words', () => {
+  const views = { files: <div>files</div>, browser: <div>browser</div>, diff: <div>diff</div>, terminal: <div>terminal</div>, details: <div>details</div>, reports: <div>reports</div>, info: <div>info</div> };
+  const project = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } };
+  const three = { columns: [
+    { id: 'a', size: 0.25, stacks: [{ id: 'sa', size: 1, tabs: ['info' as const], active: 'info' as const }] },
+    { id: 'b', size: 0.375, stacks: [{ id: 'sb', size: 1, tabs: ['diff' as const], active: 'diff' as const }] },
+    { id: 'c', size: 0.375, stacks: [{ id: 'sc', size: 0.5, tabs: ['terminal' as const], active: 'terminal' as const }, { id: 'sd', size: 0.5, tabs: ['files' as const], active: 'files' as const }] },
+  ] };
+  const state = { ...ready, ...project, rightPanel: { open: true, tab: 'terminal' as const } };
+  it('wide: three columns, each pane shown with its own header', () => {
+    usePaneStore.setState({ byChat: { 'project:p1': three } });
+    renderWithIdx(<RightPanel views={views} />, { state });
+    ro.resizeAll(1500);
+    expect(document.querySelector('[data-pane-workspace]')).toHaveAttribute('data-cols', '3');
+    expect(screen.getAllByRole('tabpanel').map((p) => p.textContent)).toEqual(['info', 'diff', 'terminal', 'files']);
+    // The columns share the width by their saved sizes (a broken flex value left an empty strip at the right edge).
+    const cols = [...document.querySelectorAll<HTMLElement>('[data-pane-column]')];
+    expect(cols.map((c) => c.style.flex)).toEqual(['0.25 1 0%', '0.375 1 0%', '0.375 1 0%']);
+  });
+  it('narrow: columns fold into rows, then rows into tabs; the panes in front stay in front; every tab is a word', () => {
+    usePaneStore.setState({ byChat: { 'project:p1': three } });
+    renderWithIdx(<RightPanel views={views} />, { state });
+    ro.resizeAll(420);
+    expect(document.querySelector('[data-pane-workspace]')).toHaveAttribute('data-cols', '1');
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual(['Details', 'Changes', 'Terminal', 'Files']);
     for (const t of tabs) expect(t).not.toHaveAttribute('aria-label');
-    await user.click(screen.getByRole('button', { name: /More/ }));
-    // ticket 1259 polish: Opened joins More only once something was opened from the chat.
-    expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual(['Browser', 'Reports']);
-  });
-  it('a very narrow panel keeps only the tab in front', () => {
-    renderWithIdx(<RightPanel views={views} />, { state });
-    ro.resizeAll(260);
-    expect(within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Terminal']);
-  });
-  it('roomy panel: every tab, as a word; with nothing opened from the chat there is no More button (ticket 1259 polish)', () => {
-    renderWithIdx(<RightPanel views={views} />, { state });
-    ro.resizeAll(700);
-    expect(within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Changes', 'Files', 'Browser', 'Reports', 'Terminal']);
-    expect(screen.queryByRole('button', { name: /More/ })).toBeNull();
+    // The saved arrangement is untouched, so a wider window gets it back.
+    expect(usePaneStore.getState().get('project:p1')).toEqual(three);
   });
 });
 

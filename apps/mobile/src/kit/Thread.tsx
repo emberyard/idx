@@ -68,10 +68,10 @@ export function CodeWell({ text, onCopy, copyLabel, lines, testID = 'code-well',
 }
 
 /** The raised card a request (or a pinned state) sits in. `stripe` is the 3 pt risk edge on the left. */
-export function StripeCard({ stripe, children, testID, flat }: { stripe?: string | undefined; children: ReactNode; testID?: string; /** Inside a sheet: no surface of its own. */ flat?: boolean }) {
+export function StripeCard({ stripe, children, testID, flat, borderless }: { stripe?: string | undefined; children: ReactNode; testID?: string; /** Inside a sheet: no surface of its own. */ flat?: boolean; /** A list card: the raised fill and the stripe carry it, no outline. */ borderless?: boolean }) {
   const { c } = useTheme();
   return (
-    <View style={[st.card, flat ? st.flat : { backgroundColor: c.raised, borderColor: c.hairline }]} testID={testID}>
+    <View style={[st.card, flat ? st.flat : { backgroundColor: c.raised, borderColor: c.hairline }, borderless ? st.borderless : null]} testID={testID}>
       {stripe && !flat ? <View style={[st.stripe, { backgroundColor: stripe }]} testID="risk-stripe" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}
       {children}
     </View>
@@ -98,6 +98,7 @@ const st = StyleSheet.create({
   wellText: { paddingRight: SPACE.xl },
   copy: { position: 'absolute', top: SPACE.sm, right: SPACE.sm, width: SPACE.xl + SPACE.xs, height: SPACE.xl + SPACE.xs, alignItems: 'center', justifyContent: 'center' },
   card: { padding: SPACE.lg, paddingLeft: SPACE.lg + SPACE.xs, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
+  borderless: { borderWidth: 0 },
   flat: { borderWidth: 0, padding: 0, paddingLeft: 0 },
   stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: HAIRLINE * 3 },
 });

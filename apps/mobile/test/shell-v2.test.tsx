@@ -6,8 +6,10 @@ import type { Connection } from '@idx/phone-core';
 import type { Attention, Permission, Session } from '@idx/protocol/schemas';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
-import { InboxV2 } from '../src/screens/InboxV2';
-import { TabBar } from '../src/tabs';
+import { InboxV2, safeBatchOf } from '../src/screens/InboxV2';
+import { filterGroups, moreGroups } from '../src/shell';
+import { runChoice } from '../src/kit';
+import { NO_FILTER } from '../src/store';
 import { allowFromInbox, laterFromInbox, loadLabs } from '../src/net';
 import { useApp } from '../src/store';
 import { clock } from '../src/ui';
@@ -41,11 +43,11 @@ describe('v2 Inbox', () => {
     expect(screen.getByTestId('needs-a')).toBeTruthy();
     expect(screen.getByTestId('chat-r')).toBeTruthy();
     expect(screen.getByTestId('chat-d')).toBeTruthy();
-    expect(screen.getByTestId('open-new-chat')).toBeTruthy();
+    expect(screen.getByTestId('new-chat')).toBeTruthy();
     expect(screen.getByTestId('open-results')).toBeTruthy();
     expect(screen.getByTestId('inbox-running')).toBeTruthy();
     expect(within(screen.getByTestId('inbox-running')).queryAllByText(PHONE_WORDS.groups.working, { exact: false }).length + screen.getAllByText(new RegExp(PHONE_WORDS.groups.working)).length).toBeGreaterThan(0);
-    expect(screen.getByText(new RegExp(PHONE_V2.copy.done))).toBeTruthy();
+    expect(screen.getByTestId('inbox-done')).toBeTruthy();
     // Round 2: the builder's rule line ("Nothing is approved by accident") is gone from the screen.
     expect(screen.queryByTestId('inbox-safety-rule')).toBeNull();
     // Connected: the Mac card is hidden. It shows when the Mac is offline or this phone was removed.
@@ -87,7 +89,7 @@ describe('v2 Inbox', () => {
     await render(wrap(<InboxV2 conn={conn} />));
     expect(screen.queryByTestId('allow-a')).toBeNull();
     expect(screen.getByTestId('review-a')).toHaveTextContent(PHONE_NATIVE.needs.review);
-    expect(screen.getByTestId('needs-command-a')).toHaveTextContent('git reset --hard && rm -rf ./build');
+    expect(screen.getByTestId('needs-command-a-text')).toHaveTextContent('git reset --hard && rm -rf ./build');
     await fireEvent.press(screen.getByTestId('review-a'));
     expect(useApp.getState().route).toEqual({ name: 'inbox' });
     expect(screen.getByTestId('allow-serious')).toBeTruthy();
@@ -96,11 +98,11 @@ describe('v2 Inbox', () => {
     useApp.setState({ waiting: { a: perm() } });
     await render(wrap(<InboxV2 />));
     expect(screen.getByTestId('allow-a')).toBeTruthy();
-    expect(screen.getByText(PHONE_V2.copy.risk.low)).toBeTruthy();
+    expect(screen.getByTestId('risk-a')).toHaveTextContent(PHONE_V2.copy.risk.low, { exact: false });
     await act(async () => { useApp.setState({ waiting: { a: perm({ risk: { level: 'serious', reason: 'x' } }) } }); });
     await waitFor(() => expect(screen.queryByTestId('allow-a')).toBeNull());
     expect(screen.queryByText(PHONE_NATIVE.needs.seriousHint)).toBeNull();
-    expect(screen.getByText(PHONE_V2.copy.risk.high)).toBeTruthy();
+    expect(screen.getByTestId('risk-a')).toHaveTextContent(PHONE_V2.copy.risk.high, { exact: false });
     expect(screen.getByTestId('review-a')).toBeTruthy();
   });
   it('Allow on a low risk row waits for Undo, then answers', async () => {
@@ -158,8 +160,9 @@ describe('v2 Inbox', () => {
     expect(screen.getByTestId('review-a')).toBeTruthy();
     await layoutLines('a', 2);
     expect(screen.getByTestId('allow-a')).toBeTruthy();
-    await layoutLines('a', 4);
+    await layoutLines('a', 7);
     expect(screen.queryByTestId('allow-a')).toBeNull();
+    expect(screen.getByTestId('needs-more-a')).toBeTruthy();
     expect(screen.getByTestId('review-a')).toBeTruthy();
     await layoutLines('a', 1);
     expect(screen.getByTestId('allow-a')).toBeTruthy();
@@ -263,15 +266,38 @@ describe('the switch', () => {
   });
 });
 
-describe('tabs', () => {
-  it('shows Inbox and Projects, the same pair as the phone web', async () => {
-    await render(wrap(<TabBar />));
-    expect(screen.getByTestId('tab-inbox')).toBeTruthy();
-    expect(screen.getByTestId('tab-projects')).toBeTruthy();
-    expect(screen.queryByTestId('tab-search')).toBeNull();
-    expect(screen.queryByTestId('tab-activity')).toBeNull();
-    await act(async () => { fireEvent.press(screen.getByTestId('tab-projects')); });
-    expect(useApp.getState().tab).toBe('projects');
-    expect(screen.getByTestId('tab-inbox-count')).toBeTruthy();
+describe('header menus', () => {
+  it('there is no tab bar; the More menu reaches Projects, Usage and Settings', () => {
+    const ids = moreGroups().flatMap((g) => g.items.map((i) => i.id));
+    expect(ids).toEqual(['projects', 'usage', 'settings']);
+    runChoice(moreGroups(), 'projects');
+    expect(useApp.getState().route).toEqual({ name: 'projects' });
+  });
+  it('the filter menu narrows by project and by CLI, and All clears it', async () => {
+    const set = (next: ReturnType<typeof useApp.getState>['inboxFilter']) => useApp.setState({ inboxFilter: next });
+    const projects = [{ id: 'p', name: 'Alpha' }, { id: 'q', name: 'Beta' }];
+    set(NO_FILTER);
+    await act(async () => { runChoice(filterGroups(NO_FILTER, projects, ['claude'], set), 'project:q'); });
+    expect(useApp.getState().inboxFilter).toEqual({ projectId: 'q', kind: null });
+    useApp.setState({ sessions: { a: session('a', { status: 'needs_you' }), d: session('d', { projectId: 'q' }) }, attention: [attn('a', 'permission', 1)] });
+    await render(wrap(<InboxV2 />));
+    expect(screen.queryByTestId('needs-a')).toBeNull();
+    expect(screen.getByTestId('chat-d')).toBeTruthy();
+    await act(async () => { runChoice(filterGroups(useApp.getState().inboxFilter, projects, ['claude'], set), 'all'); });
+    expect(useApp.getState().inboxFilter).toEqual(NO_FILTER);
+  });
+});
+
+describe('Allow all safe', () => {
+  it('never carries anything the phone rates above Low: medium, high, held, a risky command the Mac called safe, a question', () => {
+    const low = perm({ id: 'l', input: { command: 'ls' } });
+    const medium = perm({ id: 'm', risk: { level: 'caution', reason: 'x' } });
+    const high = perm({ id: 'h', risk: { level: 'serious', reason: 'x' } });
+    const held = perm({ id: 'k', held: { reason: 'r', label: 'l', key: 'k' } } as never);
+    const raised = perm({ id: 'r', input: { command: 'rm -rf /' }, risk: { level: 'safe', reason: 'x' } });
+    const question = perm({ id: 'q', isQuestion: true });
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const batch = safeBatchOf(ids, { a: low, b: medium, c: high, d: held, e: raised, f: question });
+    expect(batch.map((x) => x.requestId)).toEqual(['l']);
   });
 });

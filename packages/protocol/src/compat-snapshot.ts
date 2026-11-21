@@ -255,8 +255,15 @@ export function snapshotDiff(old: ProtocolSnapshot, cur: ProtocolSnapshot, list:
 
 const ISO = '2026-01-01T00:00:00.000Z';
 
-/** One character from a JSON Schema class such as `A-Za-z0-9_-`. */
+/** One character from a JSON Schema class such as `A-Za-z0-9_-`. A negated class must be a character the class accepts. */
 function classChar(cls: string): string {
+  if (cls.startsWith('^')) {
+    const re = new RegExp(`^[${cls}]$`);
+    for (const cand of 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-') {
+      if (re.test(cand)) return cand;
+    }
+    return 'x';
+  }
   const range = cls.match(/([A-Za-z0-9])-([A-Za-z0-9])/);
   if (range) return range[1]!;
   const lit = cls.replace(/\\(.)/g, '$1').replace(/-/g, '');

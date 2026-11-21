@@ -113,7 +113,7 @@ export const PHONE_NATIVE = {
     alertsSaveFailed: 'That change did not save. Try again.',
     alertsOffline: 'Alerts load when your Mac is reachable.',
     loading: 'Loading…',
-    removeRow: 'Remove this Mac',
+    removeRow: 'Forget this Mac',
     pasteLink: 'Paste the whole link from the Mac into Address. The code fills in.',
     oneMac: 'This iPhone keeps one Mac. Scanning a new code replaces it.',
     pairHow: 'On your Mac, open Settings, then Phone, and show the code.',

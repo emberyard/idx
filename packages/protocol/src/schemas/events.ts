@@ -42,7 +42,7 @@ export const SessionEvent = z.discriminatedUnion('type', [
 export type SessionEvent = z.infer<typeof SessionEvent>;
 
 /** IDX-699 */
-export const KeepAwakeWorkSchema = z.object({ chats: z.number().int().nonnegative(), jobs: z.number().int().nonnegative(), mode: z.enum(KEEP_AWAKE.modes) });
+export const KeepAwakeWorkSchema = z.object({ chats: z.number().int().nonnegative(), jobs: z.number().int().nonnegative(), mode: z.enum(KEEP_AWAKE.modes), held: z.number().int().nonnegative().optional() });
 
 export const events = {
   'session.event': z.object({ sessionId: Id, event: SessionEvent }),
