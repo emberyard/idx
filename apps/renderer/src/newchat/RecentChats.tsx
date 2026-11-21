@@ -1,4 +1,5 @@
 import { NEEDS_YOU, PROJECTS_PAGE, RENDERER } from '#config';
+import { skipLead } from '@idx/protocol/config-chatstd';
 import { useMemo } from 'react';
 import { askText, byUrgency, firstSentence, needsKind, singleQuestion } from '../inbox/inboxModel';
 import { liveStepOf } from '../inbox/liveStep';
@@ -63,7 +64,8 @@ export function RecentChats() {
       const at = x.lastActivityAt ?? x.lastEventAt;
       const r = results.get(x.id);
       const state: State = x.status === 'working' ? 'working' : x.status === 'error' || r?.outcome === 'failed' ? 'failed' : 'done';
-      const line = state === 'working' ? '' : firstSentence(x.status === 'error' ? x.lastError : r?.spokenSummary) ?? firstSentence(x.smart?.summary) ?? '';
+      const spoken = x.status === 'error' ? x.lastError : r?.spokenSummary;
+      const line = state === 'working' ? '' : firstSentence(spoken ? skipLead(spoken) : null) ?? firstSentence(x.smart?.summary ? skipLead(x.smart.summary) : null) ?? firstSentence(x.preview ? skipLead(x.preview) : null) ?? '';
       return { id: x.id, session: x, projectId: x.projectId, state, title: sessionLabel(x), place: placeOf(projects[x.projectId]), line, at: state === 'working' ? x.turnStartedAt ?? at : at };
     });
     // Needs you first (the inbox's own order, most urgent first), then working, failed and finished, each newest first.

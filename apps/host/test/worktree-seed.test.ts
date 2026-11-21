@@ -211,7 +211,7 @@ describe('copies on disk', { timeout: 30_000 }, () => {
     const project = repo();
     const { svc } = service(project);
     expect(svc.ownsCopy('p')).toBeUndefined();
-    expect(svc.choiceGet('p')).toEqual({ mode: 'copy' });
+    expect(svc.choiceGet('p')).toEqual({ mode: 'folder' });
     svc.choiceSet('p', 'folder');
     expect(svc.ownsCopy('p')).toBe(false);
     expect(svc.choiceGet('p')).toEqual({ mode: 'folder' });

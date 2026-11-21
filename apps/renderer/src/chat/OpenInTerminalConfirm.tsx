@@ -18,7 +18,7 @@ function skipHandoffConfirm(): void {
 
 /**
  * ticket 63: a short heads-up before a chat is handed to a terminal (one writer at a time). `confirm(run)` runs `run` at
- * once when the user chose Don't show again, else after "Open in terminal". Render `dialog` next to the trigger.
+ * once when the user chose to skip it, else after "Open in terminal". Render `dialog` next to the trigger.
  */
 export function useOpenInTerminalConfirm(): { confirm: (run: () => void) => void; dialog: ReactNode } {
   const [pending, setPending] = useState<(() => void) | null>(null);
@@ -42,7 +42,7 @@ export function useOpenInTerminalConfirm(): { confirm: (run: () => void) => void
       <div className="flex items-center gap-2 p-4">
         <div className="mr-auto flex items-center gap-1 text-sm text-muted-foreground">
           <Check id={dontShowId} checked={dontShow} onChange={(e) => setDontShow(e.target.checked)} />
-          <label htmlFor={dontShowId}>Don't show again</label>
+          <label htmlFor={dontShowId}>Skip next time</label>
         </div>
         <Button variant="secondary" onClick={close}>Cancel</Button>
         <Button ref={openBtn} onClick={proceed}>Open in terminal</Button>

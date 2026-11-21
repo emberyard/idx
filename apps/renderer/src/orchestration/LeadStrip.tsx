@@ -1,10 +1,9 @@
 import { LEAD } from '@idx/protocol/config-lead';
-import { ORCHESTRATION, boardCounts, type ChildState } from '@idx/protocol/config-orchestration';
+import { ORCHESTRATION, type ChildState } from '@idx/protocol/config-orchestration';
 import { useState } from 'react';
 import type { OrchRow } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
 import { Button, Input, StatusGlyph, Switch, toast, type GlyphKind } from '../ui';
-import { DelegateDialog } from './DelegateDialog';
 import { useOrchBoard, useOrchestrationOn } from './useBoard';
 
 const WORD = ORCHESTRATION.copy.state;
@@ -107,7 +106,7 @@ function WorkerList({ w }: { w: ReturnType<typeof useWorkers> }) {
   return (
     <>
       {w.error ? <p className="px-3 py-1 type-meta text-danger-text">{w.error}</p> : null}
-      {rows.length === 0 && !w.error ? <p className="px-3 py-1 type-meta text-muted-foreground">{LEAD.empty}</p> : null}
+      {null}
       {rows.map((r) => <WorkerRow key={r.childId} row={r} onStop={w.stop} onRerun={w.rerun} onBring={w.bringIn} onNote={w.note} />)}
       {live ? (
         <div className="flex justify-end px-3 py-1">
@@ -118,10 +117,11 @@ function WorkerList({ w }: { w: ReturnType<typeof useWorkers> }) {
   );
 }
 
-/** The workers of one chat, in the Agents list. Hidden until the board has loaded, and on a worker chat. */
+/** The workers of one chat, in the Agents list. Nothing when there are none. Hidden on a worker chat. */
 export function WorkerRows({ sessionId }: { sessionId: string }) {
   const w = useWorkers(sessionId);
-  if (!w.on || w.board?.child || (!w.board && !w.error)) return null;
+  const rows = w.board?.rows ?? [];
+  if (!w.on || w.board?.child || (!w.board && !w.error) || (rows.length === 0 && !w.error)) return null;
   return (
     <div data-testid="lead-workers" className="max-h-40 shrink-0 overflow-y-auto border-b border-border">
       <WorkerList w={w} />
@@ -129,37 +129,25 @@ export function WorkerRows({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** Above the message box: the per-chat switch, Hand to workers, and the live rows. Hidden on a worker chat. */
-export function LeadStrip({ sessionId }: { sessionId: string }) {
+/** Agents view, top: the switch, and the sentence when this agent cannot take the app's tools. One row. */
+export function LeadChoice({ sessionId }: { sessionId: string }) {
   const client = useClient();
   const w = useWorkers(sessionId);
-  const [dialog, setDialog] = useState(false);
-  if (!w.on || w.board?.child) return null;
-  if (!w.board && !w.error) return null;
+  if (!w.on || w.board?.child || (!w.board && !w.error)) return null;
   const leadOn = w.board?.leadOn !== false;
-  const counts = boardCounts((w.board?.rows ?? []).map((r) => r.state));
+  const cannot = w.board?.via === 'hand' && w.board.cannot ? w.board.cannot : null;
   const setLead = (on: boolean) => {
     void client.call('orchestration.setLead', { mainId: sessionId, on }).then(w.refresh, (e: unknown) => {
       toast({ title: LEAD.switchLabel, description: e instanceof Error ? e.message : String(e), tone: 'error' });
     });
   };
   return (
-    <section data-testid="lead-strip" data-lead-on={leadOn ? 'on' : 'off'} className="mx-3 mb-2 flex max-h-48 shrink-0 flex-col overflow-hidden rounded-lg border border-border">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5">
-        <span className="type-meta text-muted-foreground" title={LEAD.switchHelp}>{LEAD.workersTitle}</span>
-        <span className="min-w-0 flex-1 truncate type-meta text-muted-foreground">{ORCHESTRATION.copy.summary(counts.running, counts.needsYou, counts.queued)}</span>
-        <label className="flex items-center gap-2 type-meta text-foreground">
-          {LEAD.switchLabel}
-          <Switch checked={leadOn} aria-label={LEAD.switchLabel} data-testid="lead-switch" data-lead-switch="" onChange={(e) => setLead(e.target.checked)} />
-        </label>
-        <Button size="sm" data-testid="lead-hand" data-lead-hand="" disabled={!leadOn} title={leadOn ? LEAD.hand : LEAD.switchOff} onClick={() => setDialog(true)}>{LEAD.hand}</Button>
-      </div>
-      {!leadOn ? <p className="px-3 type-meta text-muted-foreground">{LEAD.switchOff}</p> : null}
-      {w.board?.via === 'hand' && w.board.cannot ? <p data-testid="lead-cannot" data-lead-cannot="" className="px-3 pb-1 type-meta text-muted-foreground">{w.board.cannot}</p> : null}
-      <div className="min-h-0 overflow-y-auto">
-        <WorkerList w={w} />
-      </div>
-      <DelegateDialog open={dialog} onOpenChange={setDialog} mainId={sessionId} onStarted={w.refresh} />
-    </section>
+    <div data-testid="lead-choice" data-lead-on={leadOn ? 'on' : 'off'} className="flex min-w-0 items-center gap-3 border-b border-border px-3 py-1.5">
+      <label className="flex shrink-0 items-center gap-2 type-meta text-foreground">
+        {LEAD.switchLabel}
+        <Switch checked={leadOn} aria-label={LEAD.switchLabel} data-testid="lead-switch" onChange={(e) => setLead(e.target.checked)} />
+      </label>
+      {cannot ? <span data-testid="lead-cannot" className="min-w-0 text-pretty type-meta text-muted-foreground">{cannot}</span> : null}
+    </div>
   );
 }

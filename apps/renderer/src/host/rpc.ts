@@ -622,6 +622,7 @@ export interface RpcMap {
   'worktree.reclaim': { params: { id: string; paths: string[] }; result: { freed: number } };
   'worktree.includeGet': { params: { projectId: string }; result: { text: string; saved: boolean; patterns: string[] } };
   'worktree.includeSet': { params: { projectId: string; text: string }; result: { text: string; patterns: string[] } };
+  'worktree.bringIn': { params: { id: string; asUncommitted?: boolean }; result: { ok: true; branch: string; files: string[]; alreadyIn: boolean; copyRemoved: boolean; message: string; uncommitted?: boolean } | { ok: false; reason: 'conflict' | 'dirty' | 'protected' | 'working' | 'nowork' | 'busy' | 'failed'; files: string[]; message: string; offerUncommitted?: boolean } };
   'worktree.choiceGet': { params: { projectId: string }; result: { mode: 'copy' | 'folder' } };
   'worktree.choiceSet': { params: { projectId: string; mode: 'copy' | 'folder' }; result: { mode: 'copy' | 'folder' } };
   'worktree.keepSet': { params: { days: number }; result: { days: number } };

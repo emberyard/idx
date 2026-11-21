@@ -1,5 +1,6 @@
 import { CLI_READINESS, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes , AGENT_FEATURES, APPROVAL_CONTROL, CLI_FEATURES } from '#config';
 import { BYPASS_ASKS_CHOOSE, BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { ChevronDown, Lock, Plus, Shield, ShieldAlert, UserRound } from 'lucide-react';
@@ -17,12 +18,11 @@ import { cn } from '../lib/cn';
 import { relativeAge } from '../lib/format';
 import { useHostSettings } from '../settings/row';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { bypassConfirmed, confirmBypass, resolveMode } from '../store/modes';
+import { confirmBypass, resolveMode } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
 import { useChatSessionId } from '../store/chatScope';
 import { Button, DropdownMenu, TextLink, Tooltip, type MenuEntry } from '../ui';
-import { BypassConfirm } from './BypassConfirm';
 import { BilledModelConfirm } from './BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from './billedModel';
 import { CustomModelDialog, nextCustomList } from './CustomModelDialog';
@@ -285,7 +285,8 @@ export function ModePicker() {
   const source = !hasChat && !antigravity ? resolveMode(projectId, agent).source : null;
   void rememberOn;
   const fromSettings = !hasChat && !alwaysBypass && source === 'claude-settings' ? claudeMode : null;
-  const [confirming, setConfirming] = useState(false);
+  const seen = usePrefs((p) => p.runWithoutAskingSeen);
+  const [arm, setArm] = useState(false);
   const held = useHostSettings().data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
   const describe = (id: PermissionMode) => permissionModeDescription(id, chatAgent, held);
   const allowed = useAllowedModes();
@@ -298,14 +299,22 @@ export function ModePicker() {
   const memo = source === 'project' || source === 'last' ? ` (${MODE_MEMORY.from[source]})` : '';
   const chooseHold = mode === 'bypass' && held.length === 0 ? ` ${BYPASS_ASKS_CHOOSE} is in this menu.` : '';
   const title = `Permission mode: ${info.label}. ${info.description}${chooseHold}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
-  // Bypass has no keyboard shortcut and asks once per project before it applies.
+  // The first time this install turns the mode on, the confirm stays inside this menu. After that it applies at once.
   const choose = (next: PermissionMode) => {
-    if (next === 'bypass' && next !== mode && !bypassConfirmed(projectId)) { setConfirming(true); return; }
+    if (next !== 'bypass') setArm(false);
+    if (next === 'bypass' && next !== mode && !usePrefs.getState().runWithoutAskingSeen && !usePrefs.getState().alwaysBypass) { setArm(true); return; }
     void actions.setMode(next);
+  };
+  const turnOn = () => {
+    usePrefs.getState().update({ runWithoutAskingSeen: true });
+    if (projectId) confirmBypass(projectId);
+    setArm(false);
+    void actions.setMode('bypass');
   };
   const modeRow = (m: (typeof PERMISSION_MODES)[number]): MenuEntry => ({
     kind: 'item', id: m.id, label: m.label, icon: modeIcon(m.icon),
     tooltip: m.id === fromSettings ? `${describe(m.id)} · ${FROM_CLAUDE_SETTINGS}` : describe(m.id),
+    ...(m.id === 'bypass' && !seen && !alwaysBypass && m.id !== mode ? { keepOpen: true } : {}),
     ...(m.id === 'bypass' ? { description: describe(m.id) } : {}),
     ...(m.id === 'bypass' && held.length === 0 ? { extra: <TextLink data-testid="bypass-choose-hold" onClick={(e) => { e.stopPropagation(); actions.openSettings('permissions', { reveal: { key: 'approvalBypassHeld' } }); }}>{BYPASS_ASKS_CHOOSE}</TextLink> } : {}),
     ...(MODE_RISK.caution.includes(m.id) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
@@ -317,6 +326,12 @@ export function ModePicker() {
     <>
       <DropdownMenu label="Permissions · this chat" side="top"
         entries={[
+          ...(arm ? [
+            { kind: 'item', id: 'bypass-confirm', label: CHAT_SURFACE.bypass.confirm, wrap: true, keepOpen: true, rest: true, onSelect: () => undefined } as MenuEntry,
+            { kind: 'item', id: 'bypass-on', label: CHAT_SURFACE.bypass.turnOn, onSelect: turnOn } as MenuEntry,
+            { kind: 'item', id: 'bypass-cancel', label: CHAT_SURFACE.bypass.cancel, onSelect: () => setArm(false) } as MenuEntry,
+            { kind: 'separator', id: 'bypass-sep' } as MenuEntry,
+          ] : []),
           { kind: 'label', id: 'perm-title', label: 'Permissions · this chat' },
           ...PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow),
           ...(extra.length > 0 ? [{ kind: 'item', id: 'more-modes', label: MODE_MENU.more, submenu: extra, onSelect: () => undefined } as MenuEntry] : []),
@@ -338,8 +353,6 @@ export function ModePicker() {
           </Button>
           </Tooltip>
         )} />
-      <BypassConfirm open={confirming} scope="thisProject" onCancel={() => setConfirming(false)}
-        onConfirm={() => { setConfirming(false); if (projectId) confirmBypass(projectId); void actions.setMode('bypass'); }} />
     </>
   );
 }

@@ -58,6 +58,7 @@
     "./config-capabilities": { "@idx/source": "./src/config-capabilities.ts", "types": "./dist/config-capabilities.d.ts", "default": "./dist/config-capabilities.js" },
     "./config-acp-agents": { "@idx/source": "./src/config-acp-agents.ts", "types": "./dist/config-acp-agents.d.ts", "default": "./dist/config-acp-agents.js" },
     "./config-worktree": { "@idx/source": "./src/config-worktree.ts", "types": "./dist/config-worktree.d.ts", "default": "./dist/config-worktree.js" },
+    "./config-chatstd": { "@idx/source": "./src/config-chatstd.ts", "types": "./dist/config-chatstd.d.ts", "default": "./dist/config-chatstd.js" },
     "./config-supervisor": { "@idx/source": "./src/config-supervisor.ts", "types": "./dist/config-supervisor.d.ts", "default": "./dist/config-supervisor.js" },
     "./supervisor": { "@idx/source": "./src/supervisor.ts", "types": "./dist/supervisor.d.ts", "default": "./dist/supervisor.js" },
     "./config-sync-check": { "@idx/source": "./src/config-sync-check.ts", "types": "./dist/config-sync-check.d.ts", "default": "./dist/config-sync-check.js" },

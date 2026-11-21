@@ -6,6 +6,7 @@ import { parseColumn } from '../util/tolerant.js';
 import { ChatLabels as ChatLabelsSchema, ChatOptions as ChatOptionsSchema, ChatSmart as ChatSmartSchema, Part } from '@idx/protocol/schemas';
 import { ACCOUNTS, LISTS, PROMPT_HISTORY, SCHEDULED_WORK, SMART_TITLES } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
+import { skipLead } from '@idx/protocol/config-chatstd';
 import { titleFromPrompt } from '../projects/sandbox.js';
 import type { Db } from '../db/database.js';
 import { ChatSearchIndex } from '../search/chat-search-index.js';
@@ -132,7 +133,7 @@ function toSession(r: SessionRow): Session {
 }
 
 /** IDX-76: a chat's preview from its first prompt (whitespace collapsed, cut to LISTS.previewChars at a word). */
-export const previewFromPrompt = (text: string): string => titleFromPrompt(text, LISTS.previewChars);
+export const previewFromPrompt = (text: string): string => titleFromPrompt(skipLead(text), LISTS.previewChars);
 
 /**
  * IDX-80: a stored part that no longer matches the wire schema (e.g. a context reading saved with missing numbers,

@@ -18,13 +18,13 @@ describe('OpenInTerminalButton', () => {
     expect(arg.terminalId).toMatch(/[0-9a-f-]{36}/)
     expect(arg.open).toMatchObject({ projectId: 'p', cwd: '/proj', launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: true } })
   })
-  it("Don't show again: the next click hands off at once (remembered in localStorage)", () => {
+  it('Skip next time: the next click hands off at once (remembered in localStorage)', () => {
     const onOpen = vi.fn()
     render(<OpenInTerminalButton session={{ id: 's1', projectId: 'p', providerSessionId: 'prov' }} projectPath="/proj" onOpen={onOpen} />)
     fireEvent.click(screen.getByRole('button', { name: /Open in terminal/ }))
     const dialog = screen.getByRole('dialog', { name: 'Open in terminal?' })
     expect(dialog).toHaveTextContent('one place at a time')
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: "Don't show again" }))
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Skip next time' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Open in terminal' }))
     expect(onOpen).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: /Open in terminal/ }))

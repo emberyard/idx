@@ -18,7 +18,7 @@ const state = (status: 'idle' | 'working', extra = {}) => ({
   ...extra,
 });
 // The model picker loads the chat's catalogue (account.models, then session.models). The mode menu reads settings for the live Bypass sentence. These tests are about turn control.
-const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models' && m !== 'account.models' && m !== 'prompt.history' && m !== 'settings.get' && m !== 'branch.badges' && m !== 'voice.status'); // branch.badges: the status row reads the chat's branch (ticket 1259)
+const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models' && m !== 'account.models' && m !== 'prompt.history' && m !== 'settings.get' && m !== 'branch.badges' && m !== 'voice.status' && m !== 'orchestration.board' && m !== 'project.cards'); // the status row, the workers line and the branch chip read these while the test watches the turn
 
 
 

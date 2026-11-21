@@ -26,7 +26,7 @@ describe('Antigravity is honest about its models', () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: { ...base, activeSessionByProject: { p1: null }, draft: { model: null, mode: 'ask' as const, profileId: 'agy' } } as never });
     const tray = await openModelTray(user);
     const names = trayRows(tray).map((r) => r.textContent ?? '');
-    expect(names.some((n) => /Gemini 3\.8 Flash \(High\)/.test(n))).toBe(true);
+    expect(names.some((n) => /Gemini 3\.8 Flash · High/.test(n))).toBe(true);
     expect(names.some((n) => /Neon|Early/.test(n))).toBe(false);
     expect(trayRows(tray).filter((r) => !/Default/.test(r.textContent ?? ''))).toHaveLength(AGY.length);
   });
@@ -42,8 +42,8 @@ describe('Antigravity is honest about its models', () => {
       sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'agy', model: asked, status: 'idle' }) } } as never;
     renderWithIdx(<div><Transcript sessionId="s1" /><Composer /></div>, { client: host(), state: st });
     const note = await screen.findByText(/is not available on this account/);
-    expect(note.textContent).toBe(MODELS.substituted('Gemini 4 Neon', 'Gemini 3.8 Flash (High)'));
-    expect(await screen.findByRole('button', { name: 'Model: Gemini 3.8 Flash (High)' })).toBeInTheDocument();
+    expect(note.textContent).toBe(MODELS.substituted('Gemini 4 Neon', 'Gemini 3.8 Flash · High'));
+    expect(await screen.findByRole('button', { name: 'Model: Gemini 3.8 Flash · High' })).toBeInTheDocument();
   });
 
   it('a started chat with no model on the record and no account default: the chip says Antigravity, never blank, and the mode chip has its words', async () => {

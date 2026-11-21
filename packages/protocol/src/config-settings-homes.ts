@@ -180,6 +180,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   showShortcutHints: set('shortcuts', 'Hints', 'Show shortcut hints', 'A short reminder of a key after you use the mouse.'),
   shortcutHintMode: set('shortcuts', 'Hints', 'Hint style', 'How often a hint repeats.'),
   bypassNoticeDismissed: state('Set when the first Run without asking notice is closed or Don\'t show again is pressed.'),
+  runWithoutAskingSeen: state('Set once when Run without asking is turned on from the mode menu.'),
   trustByProject: place('project-menu', 'Project ⋯ Trust…'),
   rememberModeChoice: set('permissions', 'New chats start in', 'New chats start in', 'Last used, or one fixed permission mode.'),
   permissionsIntroSeen: state('Set once when the permissions intro was shown.'),

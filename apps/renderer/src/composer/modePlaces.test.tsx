@@ -1,8 +1,8 @@
-import { GLOSSARY, MENU_DANGER, MODE_MENU, MODELS, PERMISSION_MODES, type PermissionModeId } from '#config';
+import { GLOSSARY, MODE_MENU, MODELS, PERMISSION_MODES, type PermissionModeId } from '#config';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it, afterEach } from 'vitest';
 import { ModeChip } from '../chat/ModeChip';
 import { modeForProject } from '../store/modes';
@@ -13,7 +13,7 @@ import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { ModeGlyph } from '../ui/ModeGlyph';
 import { ProjectName } from '../sidebar/ProjectRow';
 import { SessionRow } from '../sidebar/SessionRow';
-import { BypassConfirm, BypassNotice } from './BypassConfirm';
+import { BypassConfirm } from './BypassConfirm';
 import { Composer } from './Composer';
 import { ModePicker } from './Pickers';
 import { openChatOptions } from '../test/composerMenus';
@@ -86,16 +86,9 @@ describe('every mode in every place (ticket 1171)', () => {
       expect(chip.className).not.toMatch(/danger/);
       expect(chip).not.toHaveClass('bg-danger-surface');
       expect(chip.querySelector('[data-mode-bars]'), 'composer chip does not repeat the bars beside the word').toBeNull();
-      const line = document.querySelector('[data-bypass-notice]');
-      if (id === 'bypass') {
-        expect(line).not.toBeNull();
-        // Owner 21 Nov: the sentence sits ABOVE the box (attached to its top), never as a line under the status row; the chip keeps a caution glyph.
-        const box = document.querySelector('.composer-surface')!;
-        expect(line!.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(chip.querySelector('[data-mode-caution-glyph]')).not.toBeNull();
-        expect(line!.className).not.toMatch(/bg-danger/);
-        expect(line).toHaveTextContent(MENU_DANGER.bypass);
-      } else { expect(line).toBeNull(); expect(chip.querySelector('[data-mode-caution-glyph]')).toBeNull(); }
+      expect(document.querySelector('[data-bypass-notice]')).toBeNull();
+      if (id === 'bypass') expect(chip.querySelector('[data-mode-caution-glyph]')).not.toBeNull();
+      else expect(chip.querySelector('[data-mode-caution-glyph]')).toBeNull();
       // Chat settings: the row, then its options.
       await openChatOptions(user);
       const popover = screen.getByTestId('chat-settings-popover');
@@ -166,25 +159,12 @@ describe('every mode in every place (ticket 1171)', () => {
     });
   }
 
-  it('IDX-1190: Bypass is a once-only notice, not a red band, and the box keeps a neutral edge', async () => {
-    const { user, unmount } = renderWithIdx(<BypassNotice onGotIt={() => undefined} onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} />);
-    const line = document.querySelector('[data-bypass-notice]')!;
-    expect(line).toHaveAttribute('role', 'note'); // a notice attached to the top of the box, not a band
-    expect(line.className).not.toMatch(/bg-danger/);
-    expect(line).toHaveTextContent(MENU_DANGER.bypass);
-    expect(screen.getByRole('button', { name: 'Got it' })).toBeInTheDocument();
-    expect(screen.getByTestId('bypass-notice-off')).toHaveTextContent("Don't show again");
-    await user.click(screen.getByTestId('bypass-notice-off'));
-    expect(usePrefs.getState().bypassNoticeDismissed).toBe(true);
-    unmount();
+  it('a chat in Run without asking shows the caution on the chip and no notice above the box', async () => {
+    usePrefs.setState({ ...DEFAULT_PREFS, runWithoutAskingSeen: true });
     renderWithIdx(<Composer />, { client: host(), state: chat('bypass') });
     expect(await screen.findByRole('form', { name: 'Composer' })).not.toHaveAttribute('data-mode', 'bypass');
     expect(document.querySelector('[data-bypass-notice]')).toBeNull();
-    document.body.innerHTML = '';
-    usePrefs.setState({ ...DEFAULT_PREFS, bypassNoticeDismissed: false });
-    (await import('./Composer')).resetBypassNoticeForTests(); // a new app session
-    renderWithIdx(<Composer />, { client: host(), state: chat('bypass') });
-    expect(document.querySelector('[data-bypass-notice]')).not.toBeNull();
+    expect(document.querySelector('[data-picker="mode"] [data-mode-caution-glyph]')).not.toBeNull();
   });
   it('Bypass confirmation names the mode with its icon and word, not the bars', () => {
     renderWithIdx(<BypassConfirm open scope="thisProject" onCancel={() => {}} onConfirm={() => {}} />);
@@ -220,7 +200,7 @@ const MODE_PLACES: Record<string, string> = {
   'composer/switcher/ModelSwitcher.tsx': 'model tray footer names the mode; the carry confirm names the mode the new chat starts in (plain words, no colour)',
   'composer/switcher/switcherModel.ts': 'the modes an agent offers and the safe start mode of a carried chat (no drawing)',
   'composer/ChatSettings.tsx': 'chat settings row + options (this file)',
-  'composer/BypassConfirm.tsx': 'once-only notice + confirmation (this file)',
+  'composer/BypassConfirm.tsx': 'confirmation dialog for Settings and project Trust (this file)',
   'sidebar/marks.tsx': 'sidebar chat + project badge (this file)',
   'sidebar/rowDetail.ts': 'badge rule (this file, sidebar/previewLine.test.ts)',
   'chat/ModeChip.tsx': 'header chip (this file)',
@@ -230,7 +210,7 @@ const MODE_PLACES: Record<string, string> = {
   'ui/DropdownMenu.tsx': 'caution row = danger (this file)',
   'composer/modeIcons.ts': 'mode icon table (this file)',
   // These read a mode to do something else; they paint no mode colour of their own.
-  'composer/Composer.tsx': 'mounts BypassNotice once; Shift+Tab note is text',
+  'composer/Composer.tsx': 'Shift+Tab note is text; the box draws no notice',
   'store/cliSwitch.ts': 'a text note about a mode change',
   'store/modes.ts': 'mode memory (no drawing)',
   'sidebar/ProjectRow.tsx': 'mounts ModeBadge',
@@ -256,38 +236,12 @@ describe('drift guard: every source that draws a mode is a known place', () => {
   });
 });
 
-describe('Run without asking: the sentence shows once per chat in a session, then lives in the chip (owner 21 Nov)', () => {
-  it('Got it folds it; the same chat does not show it again; choosing the mode again re-arms it', async () => {
-    const { bypassNoticeDue, settleBypassNotice, rearmBypassNotice, resetBypassNoticeForTests } = await import('./Composer');
-    resetBypassNoticeForTests();
-    expect(bypassNoticeDue('s1')).toBe(true);
-    settleBypassNotice('s1');
-    expect(bypassNoticeDue('s1')).toBe(false);
-    expect(bypassNoticeDue('s2')).toBe(true);
-    rearmBypassNotice('s1');
-    expect(bypassNoticeDue('s1')).toBe(true);
-  });
-  it('IDX-1259: New chat opened in Run without asking shows no sentence; choosing the mode there shows it once', async () => {
-    const { resetBypassNoticeForTests } = await import('./Composer');
-    resetBypassNoticeForTests();
-    usePrefs.setState({ ...DEFAULT_PREFS, bypassNoticeDismissed: false });
-    const draft = { ...chat('bypass'), activeSessionByProject: {}, sessions: {}, messages: {}, live: {} };
-    const { store } = renderWithIdx(<Composer />, { client: host(), state: draft as never });
+describe('Run without asking lives on the chip', () => {
+  it('a chat opened in that mode shows the chip and no notice', async () => {
+    usePrefs.setState({ ...DEFAULT_PREFS, runWithoutAskingSeen: true });
+    renderWithIdx(<Composer />, { client: host(), state: chat('bypass') });
     await screen.findByRole('form', { name: 'Composer' });
     expect(document.querySelector('[data-bypass-notice]')).toBeNull();
-    act(() => store.setState((s) => ({ draft: { ...s.draft, mode: 'ask' } })));
-    act(() => store.setState((s) => ({ draft: { ...s.draft, mode: 'bypass' } })));
-    expect(document.querySelector('[data-bypass-notice]')).not.toBeNull();
-    document.body.innerHTML = '';
-  });
-  it('in the composer: Got it removes the notice and the chip keeps its caution', async () => {
-    const { resetBypassNoticeForTests } = await import('./Composer');
-    resetBypassNoticeForTests();
-    usePrefs.setState({ ...DEFAULT_PREFS, bypassNoticeDismissed: false });
-    const { user } = renderWithIdx(<Composer />, { client: host(), state: chat('bypass') });
-    await user.click(await screen.findByTestId('bypass-got-it'));
-    expect(document.querySelector('[data-bypass-notice]')).toBeNull();
     expect(document.querySelector('[data-picker="mode"] [data-mode-caution-glyph]')).not.toBeNull();
-    document.body.innerHTML = '';
   });
 });

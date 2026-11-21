@@ -42,7 +42,6 @@ import { ContextStrip } from './ContextStrip';
 
 import { ModePicker } from './Pickers';
 import { SwitchChip, SwitchTray, switcherScope, useSwitcher } from './switcher/ModelSwitcher';
-import { CarryChip } from './switcher/Carried';
 import { SwitchNote } from './SwitchNote';
 import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
@@ -74,8 +73,7 @@ import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSet
 import { applyVimKey, freshVim } from './vim';
 import { useVimSettings } from './vimSettings';
 import { useSimpler } from '../store/labs';
-import { BypassNotice } from './BypassConfirm';
-import { CopyChoice } from './CopyChoice';
+import { WorkersLine } from './WorkersLine';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
@@ -134,29 +132,12 @@ const ContextRingMemo = memo(ContextRing);
 const ModePickerMemo = memo(ModePicker);
 const SwitchChipMemo = memo(SwitchChip);
 const SwitchTrayMemo = memo(SwitchTray);
-const CarryChipMemo = memo(CarryChip);
 const ContextStripMemo = memo(ContextStrip);
 const ComposerPlusMemo = memo(ComposerPlus);
 const ChecklistChipMemo = memo(ChecklistChip);
 const RunningTrayMemo = memo(RunningTray);
 const ContextMeterMemo = memo(ContextMeter);
 const ChatWidthButtonMemo = memo(ChatWidthButton);
-
-/**
- * Run without asking: the full sentence shows ONCE per chat in an app session, above the message box, at the moment the chat is in that mode
- * (chosen, or the chat opened in it). Got it, Change mode or leaving the chat folds it into the mode chip, which keeps a caution glyph and the
- * sentence as its tooltip. Choosing the mode again shows it again. "Don't show again" (Settings) ends it for good; the chip never loses it.
- */
-const bypassNoticeSeen = new Set<string>();
-export function bypassNoticeDue(chatKey: string): boolean { return !bypassNoticeSeen.has(chatKey); }
-export function settleBypassNotice(chatKey: string): void { bypassNoticeSeen.add(chatKey); }
-export function rearmBypassNotice(chatKey: string): void { bypassNoticeSeen.delete(chatKey); }
-/**
- * (real-app sweep D02): New chat opens in the mode the person set as the default, so the page itself is no news. Its sentence
- * shows only after the mode is chosen there (the chip's glyph says the rest). A started chat shows it on first sight, as before.
- */
-const draftNoticeArmed = new Set<string>();
-export function resetBypassNoticeForTests(): void { bypassNoticeSeen.clear(); draftNoticeArmed.clear(); }
 
 export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
   const actions = useActions();
@@ -168,7 +149,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // The chat header carries the Running tray and context meter; a hidden header (main window only) moves them here.
   const simplerHeader = useSimpler();
   const headerShown = usePrefs((p) => p.sessionHeader) || simplerHeader;
-  const bypassNoticeOff = usePrefs((s) => s.bypassNoticeDismissed);
   const windowKind = useIdx((s) => s.windowKind);
   const statusHere = !headerShown && windowKind !== 'view';
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
@@ -233,16 +213,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const startingChat = useIdx((s) => s.startingChat);
   // Polish A: the draft belongs to the chat in front (else the project, '' = Home), and survives switching and relaunch.
   const key = sessionId ?? projectId ?? '';
-  // Run without asking: the one-time notice (see bypassNoticeDue). Choosing the mode in this chat shows it again; leaving the chat folds it.
-  const [, setBypassTick] = useState(0);
-  const bypassSeen = useRef<{ key: string; mode: string | null }>({ key, mode: mode ?? null });
-  useEffect(() => {
-    const prev = bypassSeen.current;
-    if (prev.key === key && prev.mode !== 'bypass' && mode === 'bypass') { rearmBypassNotice(key); if (!sessionId) draftNoticeArmed.add(key); setBypassTick((n) => n + 1); }
-    bypassSeen.current = { key, mode: mode ?? null };
-  }, [key, mode]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { if (bypassSeen.current.mode === 'bypass') settleBypassNotice(key); draftNoticeArmed.delete(key); }, [key]);
-  const showBypassNotice = mode === 'bypass' && !bypassNoticeOff && bypassNoticeDue(key) && (sessionId !== null && sessionId !== undefined || draftNoticeArmed.has(key));
   const draftKey = useRef(key);
   const initial = useRef<SavedDraft | null>(null);
   if (initial.current === null) initial.current = takeDraft(idxStoreForDraft, key);
@@ -941,14 +911,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       >
       {/* v5: the model panel floats, anchored to the model chip (it is never part of the page flow: opening or closing it moves nothing). */}
       <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={text} takeText={() => { setText(''); textRef.current = ''; }} focusComposer={() => box.current?.focus()} />
-      {sessionId ? <CarryChipMemo sessionId={sessionId} /> : null}
-      {/* The Run without asking sentence, once, attached to the top of the box (never a permanent line under it). */}
-      {showBypassNotice ? (
-        <BypassNotice
-          onGotIt={() => { settleBypassNotice(key); setBypassTick((n) => n + 1); }}
-          onChangeMode={() => { settleBypassNotice(key); setBypassTick((n) => n + 1); toolbar.current?.querySelector<HTMLElement>('[data-picker="mode"]')?.click(); }}
-          onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} />
-      ) : null}
+      {sessionId && !shell ? <WorkersLine sessionId={sessionId} /> : null}
       {/* v5: the strip (project, where it runs, branch) is attached above the box. */}
       {queuedCount === 0 && !shell ? <ContextStripMemo sessionId={sessionId} /> : null}
       <div
@@ -1053,13 +1016,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           className={cn('field-sizing-content min-h-[calc(var(--idx-size-spacing)*19.5)] w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'text-read ps-6 pe-3.5 pt-5')}
         />
         {/* v5: left, "+" (attach and chat options) and the mode; right, the context ring, the model chip, the mic and Send. The chips give way by shrinking, the model's name last of all and never to nothing. */}
-        {!sessionId && projectId && !shell ? <CopyChoice projectId={projectId} /> : null}
         <div ref={hintRow} role="group" aria-label="Message options" data-status-row data-composer-row data-compact={compact || undefined} className="relative mt-auto flex flex-nowrap items-center gap-1.5 px-3.5 pb-3">
           <div data-lead className="flex shrink-0 items-center gap-1">
             {/* With the chat header hidden, the running tray and the width button live here, before the plus. */}
             {statusHere ? <ChatWidthButtonMemo /> : null}
             {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChipMemo sessionId={sessionId} /><RunningTrayMemo sessionId={sessionId} /><ContextMeterMemo sessionId={sessionId} /></span> : null}
-            <ComposerPlusMemo disabled={blocked} onAttach={() => fileInput.current?.click()} onTry={projectId && !shell ? tryWays : undefined} />
+            <ComposerPlusMemo disabled={blocked} sessionId={sessionId} onAttach={() => fileInput.current?.click()} onTry={projectId && !shell ? tryWays : undefined} />
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
             <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-0 items-center"><ModePickerMemo /></div>
           </div>

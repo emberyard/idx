@@ -7,7 +7,7 @@ import type { OrchRow } from '../host/rpc';
 import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, EmptyState, Row, StatusGlyph, toast } from '../ui';
+import { Button, Row, StatusGlyph, toast } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { DelegateDialog } from './DelegateDialog';
 import { useOrchBoard, useOrchestrationOn } from './useBoard';
@@ -68,13 +68,11 @@ export function ChildrenBoard({ mainId }: { mainId: string }) {
       <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3">
         <GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
         <h3 className="min-w-16 flex-1 truncate group-label text-muted-foreground">{LEAD.workersTitle}</h3>
-        <span data-orch-summary className="shrink-0 type-meta tabular-nums text-muted-foreground">{C.summary(counts.running, counts.needsYou, counts.queued)}</span>
+        {counts.running + counts.needsYou + counts.queued > 0 ? <span data-orch-summary className="shrink-0 type-meta tabular-nums text-muted-foreground">{C.summary(counts.running, counts.needsYou, counts.queued)}</span> : null}
         <Button size="sm" variant="secondary" data-orch-delegate onClick={() => setDialog(true)}>{LEAD.hand}</Button>
       </header>
       {error ? <p className="px-3 type-meta text-danger-text">{error}</p> : null}
-      {rows.length === 0 ? (
-        <EmptyState compact icon={GitBranch} title={LEAD.empty} description={LEAD.emptyHint} />
-      ) : (
+      {rows.length === 0 ? null : (
         <>
           <div role="list" className="flex min-w-0 flex-col px-1">{rows.map((r) => <ChildRow key={r.childId} row={r} now={now} onStop={stop} />)}</div>
           <p data-orch-foot className="px-3 type-meta text-muted-foreground">

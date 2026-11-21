@@ -28,8 +28,8 @@ import type { PaneLayout } from '../src/panes/paneLayout';
 import type { Message, Part } from '@idx/protocol/schemas';
 
 /**
- * the bypass colour rule (D04): the bypass-notice story must paint in both themes. `usePrefs.setState` does not write localStorage, so a
- * later `update` merges the stored blob and puts "Don't show again" back. `update` writes the scene's own value, and the
+ * the bypass colour rule (D04): the bypass story must paint in both themes. `usePrefs.setState` does not write localStorage, so a
+ * later `update` merges the stored blob and puts the old dismissal back. `update` writes the scene's own value, and the
  * story calls this again once boot is ready so a capture cannot depend on leftover storage or theme order.
  */
 export function seedLabPrefs(scene: LabScene): void {
