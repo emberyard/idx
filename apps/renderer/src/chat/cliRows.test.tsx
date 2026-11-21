@@ -58,7 +58,7 @@ describe('ticket 144/145: rows v0.1.16 stored for /compact read as the CLI meant
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(rahul) });
     expect(document.body.textContent).not.toMatch(/local-command|Updated from terminal/);
     // IDX-735: ONE quiet row; the typed /compact and the SessionStart:compact hook lines are folded into it
-    expect(screen.getByText('Context compacted')).toBeInTheDocument();
+    expect(screen.getByText('Chat was shortened to free space')).toBeInTheDocument();
     expect(items.filter((i) => i.kind === 'notice' && i.part.kind === 'compact')).toHaveLength(1);
     expect(items.some((i) => i.kind === 'user' && i.text === '/compact')).toBe(false);
     expect(items.some((i) => i.kind === 'notice' && i.part.kind === 'hook' && /SessionStart:compact/.test(i.part.detail ?? ''))).toBe(false);

@@ -151,7 +151,12 @@ const bypassNoticeSeen = new Set<string>();
 export function bypassNoticeDue(chatKey: string): boolean { return !bypassNoticeSeen.has(chatKey); }
 export function settleBypassNotice(chatKey: string): void { bypassNoticeSeen.add(chatKey); }
 export function rearmBypassNotice(chatKey: string): void { bypassNoticeSeen.delete(chatKey); }
-export function resetBypassNoticeForTests(): void { bypassNoticeSeen.clear(); }
+/**
+ * IDX-1259 (real-app sweep D02): New chat opens in the mode the person set as the default, so the page itself is no news. Its sentence
+ * shows only after the mode is chosen there (the chip's glyph says the rest). A started chat shows it on first sight, as before.
+ */
+const draftNoticeArmed = new Set<string>();
+export function resetBypassNoticeForTests(): void { bypassNoticeSeen.clear(); draftNoticeArmed.clear(); }
 
 export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
   const actions = useActions();
@@ -233,11 +238,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const bypassSeen = useRef<{ key: string; mode: string | null }>({ key, mode: mode ?? null });
   useEffect(() => {
     const prev = bypassSeen.current;
-    if (prev.key === key && prev.mode !== 'bypass' && mode === 'bypass') { rearmBypassNotice(key); setBypassTick((n) => n + 1); }
+    if (prev.key === key && prev.mode !== 'bypass' && mode === 'bypass') { rearmBypassNotice(key); if (!sessionId) draftNoticeArmed.add(key); setBypassTick((n) => n + 1); }
     bypassSeen.current = { key, mode: mode ?? null };
-  }, [key, mode]);
-  useEffect(() => () => { if (bypassSeen.current.mode === 'bypass') settleBypassNotice(key); }, [key]);
-  const showBypassNotice = mode === 'bypass' && !bypassNoticeOff && bypassNoticeDue(key);
+  }, [key, mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (bypassSeen.current.mode === 'bypass') settleBypassNotice(key); draftNoticeArmed.delete(key); }, [key]);
+  const showBypassNotice = mode === 'bypass' && !bypassNoticeOff && bypassNoticeDue(key) && (sessionId !== null && sessionId !== undefined || draftNoticeArmed.has(key));
   const draftKey = useRef(key);
   const initial = useRef<SavedDraft | null>(null);
   if (initial.current === null) initial.current = takeDraft(idxStoreForDraft, key);

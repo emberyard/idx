@@ -174,8 +174,8 @@ describe('ticket 62 rendering', () => {
       makeMessage({ id: 'hook:1', role: 'system', parts: [{ type: 'notice', kind: 'hook', tone: 'warning', title: 'Blocked by PreToolUse hook', detail: 'PreToolUse:Bash\nrm -rf is not allowed' }], ts: 3 }),
     ];
     renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(msgs, 'working', { activity: { s1: { kind: 'retry', attempt: 2, maxRetries: 10, delayMs: 500 } } }) });
-    // IDX-735: one quiet row, "Context compacted · 91k→12k tokens"; the typed /compact folds into it
-    expect(document.querySelector('[data-notice="compact"]')).toHaveTextContent(/Context compacted\s*· 91k→12k tokens/);
+    // IDX-735: one quiet row, "Chat was shortened to free space · 91k→12k tokens"; the typed /compact folds into it
+    expect(document.querySelector('[data-notice="compact"]')).toHaveTextContent(/Chat was shortened to free space\s*· 91k→12k tokens/);
     expect(screen.queryByText('/compact')).toBeNull();
     const hook = document.querySelector('[data-notice="hook"]') as HTMLElement;
     // ticket 313: calm, in plain words, with the hook's own message beside it
@@ -196,13 +196,13 @@ describe('ticket 62 rendering', () => {
     ];
     const items = buildTimeline(msgs, false);
     expect(items.map((i) => i.kind)).toEqual(['notice', 'notice', 'notice']);
-    expect(items[0]).toMatchObject({ part: { title: 'Context compacted', detail: 'You ran /compact.\nBefore: 75.8k tokens\nAfter: 13.3k tokens\nHooks that ran after it: claude-mem status, Late-night session' } });
-    expect(items[1]).toMatchObject({ part: { title: 'Context compacted', detail: 'Claude Code compacted the conversation by itself because it was getting full.\nBefore: 160k tokens' } });
+    expect(items[0]).toMatchObject({ part: { title: 'Chat was shortened to free space', detail: 'You ran /compact.\nBefore: 75.8k tokens\nAfter: 13.3k tokens\nHooks that ran after it: claude-mem status, Late-night session' } });
+    expect(items[1]).toMatchObject({ part: { title: 'Chat was shortened to free space', detail: 'Claude Code compacted the conversation by itself because it was getting full.\nBefore: 160k tokens' } });
     expect(items[2]).toMatchObject({ part: { title: 'Compaction failed' } }); // a failure stays as it was
     expect(buildTimeline(msgs, false)[0]).toBe(items[0]); // same rows in = same row object out (the row memo holds)
     renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(msgs) });
     const row = document.querySelectorAll('[data-notice="compact"]')[0] as HTMLElement;
-    expect(row).toHaveTextContent(/Context compacted\s*· 75\.8k→13\.3k tokens/);
+    expect(row).toHaveTextContent(/Chat was shortened to free space\s*· 75\.8k→13\.3k tokens/);
     expect(row).not.toHaveTextContent('claude-mem');
     await userEvent.click(within(row).getByRole('button'));
     expect(row).toHaveTextContent('Hooks that ran after it: claude-mem status, Late-night session');

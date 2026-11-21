@@ -479,6 +479,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   border-width: var(--idx-size-hairline);
   border-style: solid;
   overflow: hidden;
+  /* The thread is a flex column and a card clips its content, so its minimum height is 0: in a short window it was squeezed to its two borders, a bright 2 px bar above the message box. */
+  flex-shrink: 0;
 }
 /* The transcript card keeps its hairline in both themes. */
 /* ticket 1259: an approval, question or form card. A raised card whose left edge carries a straight risk stripe (a pseudo-element that stops where

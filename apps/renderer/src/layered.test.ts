@@ -8,6 +8,14 @@ import { describe, expect, it } from 'vitest';
 const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const lineOf = (text: string, marker: string) => text.split('\n').find((l) => l.includes(marker)) ?? '';
 
+describe('a thread card never collapses to its borders', () => {
+  it('the card utility does not shrink in the thread column (a squeezed recap card drew a bright 2 px bar above the message box)', () => {
+    const css = src('./styles.css');
+    const block = css.slice(css.indexOf('@utility transcript-card'), css.indexOf('}', css.indexOf('@utility transcript-card')));
+    expect(block).toContain('flex-shrink: 0');
+  });
+});
+
 describe('one border per edge (design v4)', () => {
   it('an answer table has no outer box', () => {
     expect(lineOf(src('./chat/Markdown.tsx'), 'data-table')).not.toMatch(/\bborder(-border)?\b/);

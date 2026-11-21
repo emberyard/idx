@@ -84,6 +84,7 @@ export type LabScene =
   | 'files-binary'
   | 'thread'
   | 'thread-running'
+  | 'thread-bgjob'
   | 'panes-details'
   | 'panes-details-total'
   | 'panes-two'
@@ -302,7 +303,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const limitProfiles = [profile, makeProfile({ id: 'work', label: 'Work', provider: 'claude', kind: 'claude-subscription' }), makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-google' })];
   const limitAt = now + 3 * CAPTURE_FIXTURE.hourMs;
   const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running';
-  const thread = scene === 'thread' || scene === 'thread-running' || panes;
+  const thread = scene === 'thread' || scene === 'thread-running' || scene === 'thread-bgjob' || panes;
   const sidebar = scene === 'sidebar';
   const session = makeSession({
     id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : 'Composer',
@@ -364,7 +365,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(`${carriedPack('s0')}\nAdd a test for the 30 second cap.`)], ts: now - CAPTURE_FIXTURE.twoMinMs }),
     makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Added a test that drives five failed tries and checks the waits: 1, 2, 4, 8 and then 16 seconds, never above 30.')], ts: now - CAPTURE_FIXTURE.minuteMs }),
   ] : null;
-  const messages = scene === 'carry-draft' ? [] : carriedMessages ?? (fresh ? [] : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : [])] : limitWait ? [user, assistant, limitNote] : [user, assistant]);
+  const messages = scene === 'carry-draft' ? [] : carriedMessages ?? (fresh ? [] : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : []), ...(scene === 'thread-bgjob' ? [makeMessage({ id: 'task-done:b1:', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'task_done', taskId: 'b1', title: 'Background job ended: python serve.py', detail: 'Its exit code is not known: it ran in the background, so only its end can be seen.', tone: 'info' }] as never, ts: now - 1000 })] : [])] : limitWait ? [user, assistant, limitNote] : [user, assistant]);
   if (panes) seedPanes(scene, now);
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
   const command = approval ? COMMAND[approval] : null;
