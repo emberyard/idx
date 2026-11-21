@@ -35,8 +35,9 @@ describe('ticket 565: no inline open-in-new-window button', () => {
     const panel = all.find((f) => f.p.endsWith('panel/RightPanel.tsx'))!.text;
     expect(panel).not.toMatch(/data-panel-pop-out/);
     expect(panel).toMatch(/id: 'pop-out', label: ACTION_COPY\.popOut/);
-    const menuAt = panel.indexOf('<DropdownMenu label={PANEL_MENU.label}');
-    expect(menuAt).toBeGreaterThan(panel.indexOf('<Tabs label="Panel"'));
+    // ticket 1265: every pane has this header (its tabs, then ⋯ with Pop out, then expand and close).
+    const menuAt = panel.indexOf('<DropdownMenu label={PANES.copy.menu(name)}');
+    expect(menuAt).toBeGreaterThan(panel.indexOf('<Tabs label='));
     expect(menuAt).toBeLessThan(panel.indexOf('role="tabpanel"'));
   });
 
