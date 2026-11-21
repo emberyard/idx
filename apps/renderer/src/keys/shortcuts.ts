@@ -29,9 +29,9 @@ function promptJumpBlocked(s: { id: string; boxEmptyKeys?: readonly string[] }, 
 type KeyLike = Pick<KeyboardEvent, 'key' | 'metaKey' | 'shiftKey' | 'altKey' | 'ctrlKey'> & { code?: string };
 
 /** Keys whose `key` changes under Shift (⌘⇧[ reports `{` on US layouts); matched by physical `code` too. */
-const CODE_FOR: Record<string, string> = { '[': 'BracketLeft', ']': 'BracketRight' };
+const CODE_FOR: Record<string, string> = { '[': 'BracketLeft', ']': 'BracketRight', space: 'Space' };
 /** Table key names whose DOM `key` differs. */
-const DOM_KEY: Record<string, string> = { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright', esc: 'escape' };
+const DOM_KEY: Record<string, string> = { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright', esc: 'escape', space: ' ' };
 
 /** The app-scope shortcut a key event means (⌘1–9 included), or null. Used where no handlers are mounted yet. */
 export function shortcutForKey(e: KeyLike, platform = 'darwin'): { id: ShortcutId; index?: number } | null {
