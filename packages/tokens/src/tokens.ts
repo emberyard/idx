@@ -486,7 +486,7 @@ export const phoneType = {
 
 export const radius = {
   /* IDX-1259 r2: `dialog` 14 (dialogs, the settings box); xl 16 is the composer and the message bubble. */
-  xs: '4px', sm: '6px', md: '8px', lg: '12px', dialog: '14px', sheet: '14px', xl: '16px', full: '9999px',
+  sm: '6px', md: '8px', lg: '12px', dialog: '14px', sheet: '14px', xl: '16px', full: '9999px',
 } as const;
 
 export const size = {
