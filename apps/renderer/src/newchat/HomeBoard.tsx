@@ -1,5 +1,5 @@
 import { HOME_PAGE } from '@idx/protocol/config-home';
-import { APPROVALS, LAYOUT, NEEDS_YOU, PROJECTS_PAGE, RENDERER, USAGE_PAGE } from '#config';
+import { APPROVALS, NEEDS_YOU, PROJECTS_PAGE, RENDERER, USAGE_PAGE } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { CheckCheck, Gauge, Loader2, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -80,14 +80,14 @@ function NeedLine({ entry, fetched, disarmed }: { entry: NeedsYouEntry; fetched:
   const age = formatAge(Math.max(0, now - entry.since));
   return (
     <li data-home-need={entry.sessionId} data-kind={kind} data-safe={safe || undefined} data-risk={tier ?? undefined}
-      className="group/need flex min-w-0 items-start gap-3 border-t border-border py-3 first:border-t-0 first:pt-1">
+      className="group/need flex min-w-0 items-start gap-3 py-2.5 first:pt-1">
       <span className="mt-0.5 shrink-0"><ChatMark kind={glyph} label={NEEDS_YOU.cause[entry.waiting.cause]} /></span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <TextLink tone="inherit" onClick={open} className="min-w-0 truncate type-ui font-medium text-foreground no-underline hover:underline">{title}</TextLink>
         <p data-home-ask className={cn('min-w-0 text-muted-foreground', tool ? 'truncate font-mono type-meta' : 'line-clamp-2 type-meta')} title={ask}>{ask}</p>
         <p className="flex min-w-0 items-center gap-1.5 type-caption text-subtle-foreground">
           {tier === 'high' && request?.risk?.reason ? <><span className="min-w-0 truncate font-medium text-danger-text">{request.risk.reason}</span><span aria-hidden>·</span></> : null}
-          <span className="min-w-0 truncate">{placeOf(project)}</span>
+          <span className="max-w-32 shrink-0 truncate">{placeOf(project)}</span>
           <CliMark session={entry.session} surface="panel" />
           <span aria-hidden>·</span>
           <time className="shrink-0 tabular-nums" dateTime={new Date(entry.since).toISOString()}>{age}</time>
@@ -157,7 +157,7 @@ function NeedsArea({ list, fetched, offer, className }: { list: readonly NeedsYo
         <ul className="flex flex-col">
           {shown.map((e) => <NeedLine key={e.sessionId} entry={e} fetched={fetched} disarmed={disarmed} />)}
           {more > 0 ? (
-            <li className="border-t border-border pt-2">
+            <li className="pt-1">
               <Button size="sm" variant="quiet" data-deck-more onClick={() => actions.openHome()} className="-ml-3">{PROJECTS_PAGE.deckMore(more)}</Button>
             </li>
           ) : null}
@@ -194,7 +194,7 @@ function WorkingArea({ rows, limited, className }: { rows: readonly Working[]; l
               <li key={l.id} data-home-limited={l.id}>
                 <Row variant="list" size="md" title={sessionLabel(s)} leading={<StatusGlyph kind="limit" label={B.limitWait(clockText(l.at, now))} />}
                   onClick={() => void actions.openChat(l.projectId, l.id)} controlProps={{ 'aria-description': placeOf(projects[l.projectId]) }}
-                  meta={<span className="type-caption text-muted-foreground">{B.limitWait(clockText(l.at, now))}</span>} />
+                  meta={<span className="type-caption text-muted-foreground">{B.limitShort(clockText(l.at, now))}</span>} />
               </li>
             );
           })}
@@ -272,8 +272,8 @@ function Teach() {
   const [adding, setAdding] = useState(false);
   const T = B.teach;
   return (
-    <div data-home-teach className="@container mx-auto w-full px-page-gutter pt-14" style={{ maxWidth: LAYOUT.pageColumnWide }}>
-      <div className="grid grid-cols-1 items-center gap-12 border-t border-border pt-10 @4xl:grid-cols-2">
+    <div data-home-teach className="@container mx-auto w-full max-w-(--home-board-max) px-(--home-board-gutter) pt-12">
+      <div className="grid grid-cols-1 items-center gap-12 pt-6 @4xl:grid-cols-2">
         <div className="flex min-w-0 flex-col items-start gap-5">
           <h2 className="section-title text-pretty">{T.title}</h2>
           <ul className="flex flex-col gap-2.5">
@@ -291,11 +291,11 @@ function Teach() {
             <span className="flex items-center justify-between gap-3"><code className="truncate font-mono type-meta text-muted-foreground">{T.example.needs.ask}</code>
               <span className="flex shrink-0 gap-1.5"><span className="rounded-md px-2.5 py-1 type-meta text-muted-foreground">{B.deny}</span><span className="rounded-md bg-accent-solid px-2.5 py-1 type-meta text-accent-on">{B.allow}</span></span></span>
           </div>
-          <div className="flex flex-col gap-1 border-t border-border pt-4">
+          <div className="flex flex-col gap-1 pt-2">
             <span className="type-caption text-muted-foreground">{B.working}</span>
             <span className="flex items-center gap-2 type-ui"><Loader2 className="size-icon text-muted-foreground" />{T.example.working.title}<span className="ml-auto type-meta text-muted-foreground">{T.example.working.note}</span></span>
           </div>
-          <div className="flex flex-col gap-1 border-t border-border pt-4">
+          <div className="flex flex-col gap-1 pt-2">
             <span className="type-caption text-muted-foreground">{B.results}</span>
             <span className="flex items-center gap-2 type-ui"><CheckCheck className="size-icon text-success-foreground" />{T.example.done.title}<span className="ml-auto type-meta text-muted-foreground">{T.example.done.note}</span></span>
           </div>
@@ -349,8 +349,8 @@ export function HomeBoard() {
   const quiet = !offer.show && needs.length === 0 && working.length === 0 && limited.length === 0 && results.length === 0;
   const summary = B.summary(needs.length, working.length + limited.length, results.length);
   return (
-    <div data-home-board data-quiet={quiet || undefined} className="@container mx-auto w-full px-page-gutter pt-14 pb-12" style={{ maxWidth: quiet ? LAYOUT.pageColumnWide : LAYOUT.pageColumnSplit }}>
-      <div className="mb-5 flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border pb-3">
+    <div data-home-board data-quiet={quiet || undefined} className="@container mx-auto w-full max-w-(--home-board-max) px-(--home-board-gutter) pt-12 pb-12">
+      <div className="mb-4 flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <p className="type-meta text-muted-foreground">{quiet ? B.calm.all : summary}</p>
         <LimitsGlance />
       </div>
@@ -358,10 +358,10 @@ export function HomeBoard() {
         // Nothing waits, runs or finished today: the board is one calm line and the last chats, in two columns, not three empty headings.
         <section aria-label={B.recentChats} data-home-area="recent" className="-mx-2"><RecentChats bare columns heading={false} /></section>
       ) : (
-        <div className="grid grid-cols-1 items-start gap-y-10 @5xl:grid-cols-2 @7xl:grid-cols-3">
-          <NeedsArea list={needs} fetched={fetched} offer={offer} className="@5xl:row-span-2 @5xl:self-stretch @5xl:border-r @5xl:border-border @5xl:pr-10 @7xl:row-span-1" />
-          <WorkingArea rows={working} limited={limited} className="@5xl:pl-10 @7xl:self-stretch @7xl:border-r @7xl:border-border @7xl:pr-10" />
-          <ResultsArea rows={results} hasChats={hasChats} className="@5xl:pl-10" />
+        <div className="grid grid-cols-1 items-start gap-x-12 gap-y-10 @3xl:grid-cols-2 @5xl:grid-cols-3">
+          <NeedsArea list={needs} fetched={fetched} offer={offer} className="@3xl:row-span-2 @5xl:row-span-1" />
+          <WorkingArea rows={working} limited={limited} />
+          <ResultsArea rows={results} hasChats={hasChats} />
         </div>
       )}
     </div>
