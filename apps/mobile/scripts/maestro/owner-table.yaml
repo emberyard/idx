@@ -1,6 +1,6 @@
 appId: dev.emberyard.idx.phone
 # IDX-1113 item 6: a table wider than the screen scrolls sideways inside its own box. Fixture scene: chat (a three-column table in the reply).
-# The edge fade (md-table-fade) says "more to the right": it is there before the swipe and gone once the table has really scrolled to its end.
+# Proof the table really moves: the first column's cell "iPhone 17 Pro Max" is on screen before the swipes and is scrolled off the left edge after them.
 ---
 - extendedWaitUntil:
     visible:
@@ -11,8 +11,7 @@ appId: dev.emberyard.idx.phone
       id: md-table-scroll
     direction: UP
     timeout: 20000
-- assertVisible:
-    id: md-table-fade
+- assertVisible: ".*iPhone 17 Pro Max.*"
 - takeScreenshot: table-before
 - swipe:
     from:
@@ -25,6 +24,5 @@ appId: dev.emberyard.idx.phone
     direction: LEFT
     duration: 600
 - takeScreenshot: table-after
-- assertNotVisible:
-    id: md-table-fade
+- assertNotVisible: ".*iPhone 17 Pro Max.*"
 - assertVisible: ".*wider gutters.*"
