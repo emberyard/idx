@@ -27,7 +27,34 @@ function readHidden(): Record<string, true> {
   }
 }
 
+/** What the person dragged in one chat: the panes' width, and each divider's weights (see tiling.ts). */
+export interface PaneSizes { panel?: number; weights?: Record<string, number> }
+
+function readSizes(): Record<string, PaneSizes> {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(PANES.sizesKey) ?? '{}');
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+    const out: Record<string, PaneSizes> = {};
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof v !== 'object' || v === null) continue;
+      const { panel, weights } = v as { panel?: unknown; weights?: unknown };
+      const w: Record<string, number> = {};
+      if (typeof weights === 'object' && weights !== null) for (const [wk, wv] of Object.entries(weights as Record<string, unknown>)) if (typeof wv === 'number' && Number.isFinite(wv) && wv > 0) w[wk] = wv;
+      out[k] = { ...(typeof panel === 'number' && Number.isFinite(panel) && panel > 0 ? { panel } : {}), ...(Object.keys(w).length > 0 ? { weights: w } : {}) };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 interface PaneStore {
+  /** Sizes the person dragged, per chat (the same key as the layout). */
+  sizes: Record<string, PaneSizes>;
+  setPanelWidth(key: string, px: number | null): void;
+  setWeights(key: string, weights: Record<string, number>): void;
+  /** Forget one divider (double-click) or every divider of a chat. */
+  resetWeights(key: string, ids?: readonly string[]): void;
   byChat: Record<string, PaneLayout>;
   /** The pane the person last pressed in (a new pane with no room joins its stack). */
   focused: string | null;
@@ -42,7 +69,35 @@ interface PaneStore {
   setGroupsOn(on: boolean): void;
 }
 
+const saveSizes = (sizes: Record<string, PaneSizes>): void => {
+  try { localStorage.setItem(PANES.sizesKey, JSON.stringify(sizes)); } catch { /* not remembered */ }
+};
+
 export const usePaneStore = create<PaneStore>((set, get) => ({
+  sizes: readSizes(),
+  setPanelWidth: (key, px) => {
+    const cur = get().sizes[key] ?? {};
+    if ((cur.panel ?? null) === px) return;
+    const { panel: _drop, ...rest } = cur;
+    const next = { ...get().sizes, [key]: px === null ? rest : { ...rest, panel: Math.round(px) } };
+    set({ sizes: next });
+    saveSizes(next);
+  },
+  setWeights: (key, weights) => {
+    const cur = get().sizes[key] ?? {};
+    const next = { ...get().sizes, [key]: { ...cur, weights: { ...cur.weights, ...weights } } };
+    set({ sizes: next });
+    saveSizes(next);
+  },
+  resetWeights: (key, ids) => {
+    const cur = get().sizes[key];
+    if (!cur?.weights) return;
+    const weights = ids ? Object.fromEntries(Object.entries(cur.weights).filter(([k]) => !ids.includes(k))) : {};
+    const { weights: _w, ...rest } = cur;
+    const next = { ...get().sizes, [key]: Object.keys(weights).length > 0 ? { ...rest, weights } : rest };
+    set({ sizes: next });
+    saveSizes(next);
+  },
   byChat: read(),
   focused: null,
   get: (key) => (key ? get().byChat[key] ?? EMPTY_LAYOUT : EMPTY_LAYOUT),

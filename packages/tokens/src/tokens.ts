@@ -68,6 +68,7 @@ export const COLOR_ROLES = [
   'project-1', 'project-2', 'project-3', 'project-4', 'project-5', 'project-6', 'project-7',
   'cli-claude', 'cli-gemini', 'cli-antigravity', 'cli-grok', 'cli-cursor', 'cli-kimi', 'cli-codex', 'cli-opencode', 'cli-dsh',
   'chart-1', 'chart-2', 'chart-3', 'chart-4',
+  'context-messages', 'context-memory', 'context-servers', 'context-tools', 'context-other',
 ] as const;
 export type ColorRole = (typeof COLOR_ROLES)[number];
 
@@ -150,6 +151,13 @@ const cliBrandOthers = (t: 'light' | 'dark') => ({
  */
 export const CHART_HUES = [40, 145, 235, 190] as const;
 const chartSeries = (l: number, c: number) => Object.fromEntries(CHART_HUES.map((h, i) => [`chart-${i + 1}`, oklch(l, c, h)])) as Record<`chart-${1 | 2 | 3 | 4}`, string>;
+/**
+ * The context bar's five data colours (Details ▸ Context): messages, memory and instructions, tool servers, built-in tools, everything else.
+ * They colour that one bar and its rows and nothing else, so they are tokens of their own, not the accent, not a status colour and not a series.
+ */
+const contextSeries = (l: number, c: number) => ({
+  'context-messages': oklch(l, c, 255), 'context-memory': oklch(l, c, 48), 'context-servers': oklch(l, c, 160), 'context-tools': oklch(l + 0.04, c, 72),
+});
 const cliAccents = (l: number, c: number) => Object.fromEntries(Object.entries(CLI_MARK_HUES).map(([k, h]) => [`cli-${k}`, oklch(l, c, h)])) as Record<`cli-${keyof typeof CLI_MARK_HUES}`, string>;
 
 /**
@@ -262,6 +270,8 @@ const light: Table = {
   ...cliAccents(0.55, 0.13),
   ...cliBrandOthers('light'),
   ...chartSeries(0.55, 0.13),
+  ...contextSeries(0.56, 0.15),
+  'context-other': n(0.6, 0.01),
 };
 const dark: Table = {
   /* Dark is the primary theme. IDX-1259 foundations v2 (DESIGN-V3): a calm near-neutral charcoal (hue 85 at chroma .003-.004, not the old
@@ -322,6 +332,8 @@ const dark: Table = {
   ...cliAccents(0.78, 0.15),
   ...cliBrandOthers('dark'),
   ...chartSeries(0.76, 0.11),
+  ...contextSeries(0.7, 0.14),
+  'context-other': n(0.58, 0.01),
 };
 
 export const colors: Record<ThemeName, Record<ColorRole, string>> = {
@@ -493,7 +505,7 @@ export const size = {
   spacing: '4px',
   /** Separator / outline width, focus ring width and its offset. */
   hairline: '1px', 'focus-ring': '2px', 'focus-offset': '2px',
-  topbar: '44px', 'chat-header': '46px', 'result-chip': '34px', 'bar-thin': '3px', 'traffic-inset': '80px',
+  topbar: '44px', 'chat-header': '46px', 'group-header': '42px', 'details-col': '300px', 'result-chip': '34px', 'bar-thin': '3px', 'traffic-inset': '80px',
   sidebar: '268px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '32px',
   /* IDX-1183: ONE set of control heights, 28 (sm) and 32 (md). `control-xs` keeps its name so every `h-control-xs` still resolves, but it IS 28 now (the review measured 22, 24, 26 and 30 beside 28 and 32 on every screen). A chip is 20 (`chip`), a key cap 16 or 20 (`kbd-sm`, `kbd`). */
   control: '32px', 'control-sm': '28px', 'control-xs': '28px', input: '32px', 'input-sm': '28px', chip: '20px',

@@ -23,11 +23,60 @@ const NO_SERVERS = () => createFakeHost({ 'mcp.status': () => ({ sessionId: null
 describe('Details column (v5)', () => {
   it('a CLI that reports no breakdown or tool servers says so in words, never zeros', async () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { state: base('codex') });
+    expect(within(section('Context')).getByText(/first reading arrives with the first reply/)).toBeInTheDocument();
+    expect(within(section('Context')).queryByText(/0%/)).toBeNull();
+    // The breakdown fold under More only exists when there is something in it to open.
     await openMore(user);
-    await user.click(within(section('What fills the context')).getByRole('button', { name: /What fills the context/ }));
-    expect(within(section('What fills the context')).getByText(/first reading arrives with the first reply/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'What fills the context' })).toBeNull();
     expect(within(section('Tool servers')).getByText('Not reported by Codex.')).toBeInTheDocument();
-    expect(within(section('What fills the context')).queryByText(/0%/)).toBeNull();
+  });
+
+  const limit = (limitStatus: string, tone: string, title: string) => makeMessage({ id: 'lim', sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'notice', kind: 'limit', title, limitStatus, tone, resetsAt: Date.now() + 3_600_000 }] as never });
+  it('"Limit reached" is said only when the limit IS reached; a limit that is near is a sentence in the Limits block, in amber', () => {
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: [limit('allowed_warning', 'warn', 'Approaching your weekly limit · 77% used')] } }) });
+    expect(within(section('Status')).queryByText('Limit reached')).toBeNull();
+    expect(within(section('Status')).getByText('Ready')).toBeInTheDocument();
+    const near = document.querySelector('[data-limit-near]')!;
+    expect(near).toHaveTextContent('Approaching your weekly limit · 77% used.');
+    expect(near.className).toContain('text-attn-text');
+    expect(within(section('Limits')).getByText(/Approaching your weekly limit/)).toBeInTheDocument();
+  });
+  it('a blocked limit says "Limit reached" in the status and no amber sentence under the account', () => {
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: [limit('rejected', 'error', 'Usage limit reached · 5-hour limit')] } }) });
+    expect(within(section('Status')).getByText('Limit reached')).toBeInTheDocument();
+    expect(document.querySelector('[data-limit-near]')).toBeNull();
+  });
+
+  it('Context: "N% used" with used / window in mono at the label, ONE stacked bar, a row per plain-word bucket and the free space last', async () => {
+    const ctx = makeMessage({ id: 'c', sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'context', usedTokens: 134_500, maxTokens: 1_000_000, percentage: 13.5 }] as never });
+    const client = createFakeHost({
+      'mcp.status': () => ({ sessionId: null, servers: [] }) as never,
+      'session.contextMap': () => ({ sessionId: 's1', cli: 'claude', level: 'breakdown', takenAt: 1, usedTokens: 134_500, maxTokens: 1_000_000, slices: [
+        { key: 'messages', tokens: 41_200 }, { key: 'rules', tokens: 25_000 }, { key: 'mcp', tokens: 19_500 }, { key: 'tools', tokens: 18_100 },
+        { key: 'system', tokens: 20_000 }, { key: 'skills', tokens: 10_700 }, { key: 'buffer', tokens: 33_000 }, { key: 'free', tokens: 832_500 },
+      ] }) as never,
+    });
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client, state: base('claude', { messages: { s1: [ctx] } }) });
+    const block = section('Context');
+    expect(await within(block).findByText('Memory and instructions')).toBeInTheDocument();
+    expect(within(block).getByText('13% used')).toBeInTheDocument();
+    expect(block.querySelector('[data-context-window]')).toHaveTextContent('134.5k / 1M');
+    const rows = [...block.querySelectorAll('[data-bucket-row]')].map((r) => r.getAttribute('data-bucket-row'));
+    expect(rows).toEqual(['messages', 'memory', 'servers', 'tools', 'other', 'free']);
+    expect(within(block).getByText('Free')).toBeInTheDocument();
+    for (const name of ['Messages', 'Tool servers', 'Built-in tools', 'Everything else']) expect(within(block).getByText(name)).toBeInTheDocument();
+    // ONE bar: its segments are the five used buckets (the free space is the empty track).
+    expect(block.querySelectorAll('[role="img"]')).toHaveLength(1);
+    expect([...block.querySelectorAll('[data-bucket]')].map((s) => s.getAttribute('data-bucket'))).toEqual(['messages', 'memory', 'servers', 'tools', 'other']);
+  });
+  it('Context of an agent that reports only a total: the bar and "N% used", no rows and no explanation', () => {
+    const ctx = makeMessage({ id: 'c', sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'context', usedTokens: 200_000, maxTokens: 1_000_000, percentage: 20 }] as never });
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('codex', { messages: { s1: [ctx] } }) });
+    const block = section('Context');
+    expect(within(block).getByText('20% used')).toBeInTheDocument();
+    expect(block.querySelectorAll('[role="img"]')).toHaveLength(1);
+    expect(block.querySelector('[data-bucket-row]')).toBeNull();
+    expect(block.querySelectorAll('p')).toHaveLength(1);
   });
 
   it('leads with what the chat is doing, then limits, outputs, agents and the context in one line; everything else is under More', () => {

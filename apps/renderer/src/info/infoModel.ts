@@ -66,6 +66,30 @@ export function contextView(map: ContextMap | null, total: { usedTokens: number;
   return { level: 'breakdown', used, max, usedShare: CHAT_INFO.context.share(used, max), usedPercent: pctOf(used, max), rows, reserve, ...(map.deferredTokens ? { deferredTokens: map.deferredTokens } : {}), groups };
 }
 
+/** The five plain-word buckets of the Context block, in drawing order, and the one for the space that is left. */
+export type BucketId = 'messages' | 'memory' | 'servers' | 'tools' | 'other' | 'free';
+export const BUCKET_ORDER = ['messages', 'memory', 'servers', 'tools', 'other'] as const satisfies readonly BucketId[];
+const BUCKET_OF: Readonly<Record<SliceKey, BucketId>> = { messages: 'messages', rules: 'memory', mcp: 'servers', tools: 'tools', system: 'other', skills: 'other', agents: 'other', other: 'other', buffer: 'free', free: 'free' };
+export interface Bucket { id: BucketId; label: string; tokens: number; share: string; percent: number }
+
+/**
+ * What fills the window, in five words and the space left (only when the agent reports a breakdown). The compaction reserve is space not yet
+ * used, so it is counted in the free row. Shares come from the window; nothing is estimated.
+ */
+export function contextBuckets(view: ContextView): Bucket[] {
+  if (view.level !== 'breakdown' || !view.max || view.used === undefined) return [];
+  const max = view.max;
+  const sums = new Map<BucketId, number>();
+  for (const r of view.rows) sums.set(BUCKET_OF[r.slice], (sums.get(BUCKET_OF[r.slice]) ?? 0) + r.tokens);
+  const out: Bucket[] = BUCKET_ORDER.flatMap((id) => {
+    const tokens = sums.get(id) ?? 0;
+    return tokens > 0 ? [{ id, label: CHAT_INFO.context.buckets[id], tokens, share: CHAT_INFO.context.share(tokens, max), percent: pctOf(tokens, max) }] : [];
+  });
+  const free = Math.max(0, max - view.used);
+  out.push({ id: 'free', label: CHAT_INFO.context.buckets.free, tokens: free, share: CHAT_INFO.context.share(free, max), percent: pctOf(free, max) });
+  return out;
+}
+
 /** Bar segments in drawing order (largest first), each a width in percent of the window; free space is the empty track. */
 export function barSegments(view: ContextView): { key: string; tone: SliceTone; percent: number }[] {
   if (view.level === 'breakdown' && view.max) {

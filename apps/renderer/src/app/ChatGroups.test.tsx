@@ -62,8 +62,8 @@ describe('chat groups', () => {
     expect(usePaneStore.getState().groupsOn).toBe(true);
     const a = document.querySelector('[data-chat-column="0"]') as HTMLElement;
     const b = document.querySelector('[data-chat-column="1"]') as HTMLElement;
-    expect(within(a).getByRole('tabpanel')).toHaveTextContent('files of the chat');
-    expect(within(b).getByRole('tabpanel')).toHaveTextContent('diff of the chat');
+    expect(within(a).getByRole('region', { name: 'Files' })).toHaveTextContent('files of the chat');
+    expect(within(b).getByRole('region', { name: 'Changes' })).toHaveTextContent('diff of the chat');
     expect(within(a).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(a).getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'false');
     expect(within(b).getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'true');

@@ -1,4 +1,4 @@
-import { ACTION_COPY, CHANGED_FILES, PANEL_MENU, keysFor } from '#config';
+import { ACTION_COPY, CHANGED_FILES, PANEL_MENU, PANES, keysFor } from '#config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { REVIEW } from '@idx/protocol/config-review';
 import { ChevronDown, ChevronUp, FileDiff } from 'lucide-react';
@@ -26,6 +26,7 @@ import { FileList } from './FileList';
 import { type DraftTarget, type FileModel, type HunkModel, type Row, flatten, lineAnchor, revertKeyOf } from './flatten';
 import { Counts } from './HunkHeader';
 import { PendingComments } from './PendingComments';
+import { GroupTabs } from '../panel/GroupSlot';
 import { ScopeBar, type TurnChoice } from './ScopeBar';
 import { ShipBar } from '../ship/ShipBar';
 import { markReverted, refreshShip } from '../ship/shipStore';
@@ -486,6 +487,8 @@ function Changes({ projectId }: { projectId: string }) {
 
   return (
     <div ref={rootRef} data-testid="changes-view" data-state={state} data-scope={scope} data-layout={column ? 'column' : 'stacked'} data-mode={mode} data-fold-region="diff" className="flex min-h-0 flex-1 flex-col">
+      {/* The Changes group has one tab: how many files. */}
+      {showFiles ? <GroupTabs><span data-group-tab="changes" className="inline-flex h-7 items-center rounded-md bg-overlay-selected px-2.5 text-sm text-foreground">{PANES.copy.fileCount(fileCount)}</span></GroupTabs> : null}
       <ScopeBar scope={scope} onScope={pickScope} disabled={disabled} turns={turnChoices} turnLabel={turnLabel} onTurn={(id) => setPicked(id)}
         mode={mode} splitOff={splitOff} onMode={setModeChoice} wrap={wrap} onWrap={setWrap} whitespaceHidden={ignoreWs} onWhitespace={() => setIgnoreWs((v) => !v)} menu={menu} />
       {working && scope === 'turn' && state !== 'empty' ? <p data-testid="turn-running" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnRunning}</p> : null}

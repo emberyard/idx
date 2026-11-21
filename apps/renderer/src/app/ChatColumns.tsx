@@ -15,7 +15,8 @@ import { ChatView } from './ChatView';
 import { ErrorBoundary } from './ErrorBoundary';
 import { dragGroupWeights, type GroupNeed, planRow } from '../panes/groupBudget';
 import { groupKey, usePaneStore } from '../panes/paneStore';
-import type { PaneLayout } from '../panes/paneLayout';
+import { hasPane, type PaneLayout } from '../panes/paneLayout';
+import { groupKinds } from '../panes/tiling';
 import { GroupPanes, liveOwners } from '../panel/GroupPanes';
 
 /**
@@ -59,11 +60,12 @@ export function ChatColumns() {
     const on = i === cols.focus ? panelOpen : !!l && !(k && hidden[k]);
     return on ? (l && l.columns.length > 0 ? l : { columns: [{ id: 'asked', size: 1, stacks: [{ id: 'asked', size: 1, tabs: [tab], active: tab }] }] }) : { columns: [] };
   });
-  const needs: GroupNeed[] = layouts.map((l) => ({
-    // A column holding only Opened is usually empty and then not drawn (RightPanel), so it gets no width here.
-    cols: Math.min(l.columns.filter((c) => !c.stacks.every((st) => st.tabs.every((t) => t === 'details'))).length || (l.columns.length > 0 ? 1 : 0), PANES.maxCols),
-    infoFirst: l.columns[0]?.stacks.length === 1 && l.columns[0].stacks[0]!.tabs.length === 1 && l.columns[0].stacks[0]!.tabs[0] === 'info',
-  }));
+  // Pane columns a group asks for: Details is one (and narrower), the groups take one column, or two once there are two or more.
+  const needs: GroupNeed[] = layouts.map((l) => {
+    const info = hasPane(l, 'info');
+    const groups = groupKinds(l).length;
+    return { cols: Math.min((info ? 1 : 0) + (groups > 1 ? 2 : groups), PANES.maxCols), infoFirst: info };
+  });
   const opts = { chatMin: GROUPS.chatMin, paneMin: GROUPS.paneMin, chatIdeal: GROUPS.chatIdeal, colIdeal: PANES.colIdeal, infoIdeal: PANES.infoIdeal };
   const row = multi && width ? planRow(width, needs, cols.focus, opts, cols.weights) : null;
   const owners = liveOwners(layouts, cols.focus);
