@@ -53,24 +53,25 @@ describe('chat groups', () => {
 
   it('each group shows its own panes and lights only its own pane buttons; the window panel steps aside', () => {
     usePaneStore.setState({ byChat: {
-      'chat:a': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['diff'], active: 'diff' }] }] },
-      'chat:b': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['files'], active: 'files' }] }] },
+      'chat:a': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['files'], active: 'files' }] }] },
+      'chat:b': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['diff'], active: 'diff' }] }] },
     }, hidden: {} });
     const views = { diff: <p>diff of the chat</p>, files: <p>files of the chat</p>, info: <p>info</p> };
-    renderWithIdx(<PaneViewsContext.Provider value={() => views}><ChatColumns /></PaneViewsContext.Provider>, { state: two({ rightPanel: { open: true, tab: 'diff' } }) });
+    renderWithIdx(<PaneViewsContext.Provider value={() => views}><ChatColumns /></PaneViewsContext.Provider>, { state: two({ rightPanel: { open: true, tab: 'files' } }) });
     ro.resizeAll(2000);
     expect(usePaneStore.getState().groupsOn).toBe(true);
     const a = document.querySelector('[data-chat-column="0"]') as HTMLElement;
     const b = document.querySelector('[data-chat-column="1"]') as HTMLElement;
-    expect(within(a).getByRole('tabpanel')).toHaveTextContent('diff of the chat');
-    expect(within(b).getByRole('tabpanel')).toHaveTextContent('files of the chat');
-    expect(within(a).getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(a).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'false');
-    expect(within(b).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(b).getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(a).getByRole('tabpanel')).toHaveTextContent('files of the chat');
+    expect(within(b).getByRole('tabpanel')).toHaveTextContent('diff of the chat');
+    expect(within(a).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(a).getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(b).getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(b).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'false');
     // ids stay unique on the page: only the focused group carries the window panel's ids.
-    expect(document.querySelectorAll('[data-panel-toggle="diff"]')).toHaveLength(1);
-    expect(a.querySelector('[data-panel-toggle="diff"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-panel-toggle="files"]')).toHaveLength(1);
+    expect(a.querySelector('[data-panel-toggle="files"]')).not.toBeNull();
+    expect(document.querySelectorAll('[id="panel-tab-files"]').length).toBeLessThanOrEqual(1);
   });
 
   it('a chat already on the row is focused, never added twice; closing a group never stops its chat', () => {
@@ -81,6 +82,6 @@ describe('chat groups', () => {
     expect(store.getState().columns.p1?.focus).toBe(1);
     act(() => actions.closeColumn(1));
     expect(store.getState().columns.p1).toBeUndefined();
-    expect(client.calls.some((c) => c.method === 'session.stop' || c.method === 'session.interrupt')).toBe(false);
+    expect(client.calls.some((c) => /stop|interrupt|cancel/i.test(String(c.method)))).toBe(false);
   });
 });

@@ -39,12 +39,14 @@ describe('ticket 217 chat columns: the model', () => {
     expect(withChatInColumn({ slots: ['a', 'c'], focus: 0 }, 'b')).toEqual({ slots: ['a', 'b', 'c'], focus: 1 });
   });
   it('a full row gives up the column farthest from the focus', () => {
-    const r = withChatInColumn({ slots: ['a', 'b', 'c'], focus: 0 }, 'd');
+    // ticket 1273: the row holds LAYOUT.columns.max chats; a full row gives up the farthest one.
+    const full = ['a', 'b', 'c', 'x', 'y'].slice(0, LAYOUT.columns.max);
+    const r = withChatInColumn({ slots: full, focus: 0 }, 'd');
     expect(r.slots).toHaveLength(LAYOUT.columns.max);
     expect(r.slots).toContain('a');
     expect(r.slots).toContain('d');
     expect(r.slots[r.focus]).toBe('d');
-    expect(r.slots).not.toContain('c');
+    expect(r.slots).not.toContain(full.at(-1));
   });
   it('closing a column moves focus to its neighbour; the last column never closes', () => {
     expect(withoutColumn({ slots: ['a', 'b', 'c'], focus: 1 }, 1)).toEqual({ slots: ['a', 'c'], focus: 1 });
