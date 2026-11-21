@@ -39,19 +39,13 @@ describe('hintFits: profile → model → hint → mode', () => {
 });
 
 describe('Composer toolbar structure', () => {
-  it('shrink order and min label width are wired on the chips', () => {
+  it('the row never wraps, and the model chip keeps its name however little room it has (it truncates, it is never hidden)', () => {
     renderWithIdx(<Composer />, { state });
     const toolbar = screen.getByRole('group', { name: 'Message options' });
     expect(toolbar).toHaveClass('flex-nowrap');
-    expect(screen.getByRole('group', { name: 'Chat settings' })).toHaveClass('min-w-(--pickers-min)');
-    const order = { model: 'shrink-1000!', mode: 'shrink!' };
-    for (const [role, cls] of Object.entries(order)) {
-      const c = toolbar.querySelector(`[data-picker="${role}"]`);
-      expect(c).toHaveClass(cls);
-      expect(c).toHaveClass('min-w-(--picker-min)');
-    }
-    // ticket 1266: the agent half of the one model choice stays in a started chat (picking another agent continues the chat there).
-    expect(toolbar.querySelector('[data-picker="profile"]')).toHaveClass('shrink-1000000!');
+    const chip = toolbar.querySelector<HTMLElement>('[data-picker="model"]')!;
+    expect(chip.querySelector('[data-picker-label]')).toHaveClass('truncate');
+    expect(chip.querySelector('[data-picker-label]')!.textContent).not.toBe('');
   });
   it('a running turn keeps Stop in the send slot and does not put the mid-turn hint in the row', () => {
     renderWithIdx(<Composer />, { state });
@@ -108,17 +102,17 @@ describe('fittedLabelMin: the picker group never outgrows its container', () => 
 });
 
 describe('Composer toolbar at a narrow width (IDX-484)', () => {
-  it('keeps the bar to Model and Mode', () => {
+  it('v5: "+" and the mode at the left; the ring, the one model chip, the mic and Send at the right; every chip stays', () => {
     renderWithIdx(<Composer />, { state });
+    const row = screen.getByRole('group', { name: 'Message options' });
     const group = screen.getByRole('group', { name: 'Chat settings' });
-    const order = Array.from(group.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker);
-    expect(order).toEqual(['profile', 'model', 'mode']);
-    // v5: the Chat settings chip sits in the same row, after the place.
-    expect(screen.getByTestId('chat-settings-chip').closest('[data-composer-row]')).not.toBeNull();
-    // Every chip may shrink to its minimum and no further; none is ever removed or hidden by width.
-    for (const c of group.querySelectorAll<HTMLElement>('[data-picker]')) expect(c).toHaveClass('min-w-(--picker-min)');
-    expect(group).toHaveClass('min-w-(--pickers-min)');
-    expect(screen.getByRole('group', { name: 'Message options' })).toHaveClass('flex-nowrap');
+    expect(Array.from(group.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker)).toEqual(['mode']);
+    const trail = row.querySelector('[data-trail]')!;
+    expect(Array.from(trail.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker)).toEqual(['model']);
+    expect(row.querySelector('[data-lead] [data-plus]')).not.toBeNull();
+    // The sliders chip left the row: its settings are in the "+" menu.
+    expect(screen.queryByTestId('chat-settings-chip')).toBeNull();
+    expect(row).toHaveClass('flex-nowrap');
   });
 });
 

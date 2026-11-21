@@ -1,4 +1,4 @@
-import { START_OVER } from '#config';
+import { COMPOSER, START_OVER } from '#config';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,7 +89,7 @@ describe('new-chat placement (IDX-15)', () => {
     expect(screen.getByRole('textbox', { name: 'Message' })).toBe(box);
     expect(box).toHaveValue('draft');
     expect(screen.getByRole('group', { name: 'Chat settings' })).toBe(pickers);
-    expect(screen.getByRole('button', { name: 'Attach files' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COMPOSER.plusMenu })).toBeInTheDocument();
   });
 
   it('while the transcript is still loading it is not mistaken for an empty chat', async () => {

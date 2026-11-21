@@ -77,7 +77,7 @@ export function ContextRing({ sessionId: given }: { sessionId: string | null }) 
         aria-label={tip}
         onClick={() => setOpen(!open)}
         className={cn(
-          'inline-flex h-control min-w-control shrink-0 items-center justify-center gap-1 rounded-full px-1.5 hover:bg-overlay-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'inline-flex h-control min-w-control shrink-0 items-center justify-center gap-1 rounded-full px-1.5 hover:bg-overlay-hover focus:outline-none focus-visible:ring-1 focus-visible:ring-field-border',
           full ? 'text-danger' : near ? 'text-attn' : 'text-muted-foreground hover:text-foreground',
         )}
       >

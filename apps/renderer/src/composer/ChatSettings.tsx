@@ -1,7 +1,7 @@
 import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, TRUST, permissionModeInfo, permissionModeDescription } from '#config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { Brain, Check, ChevronDown, Cpu, Gauge, Palette, ShieldCheck, SlidersHorizontal, UserRound, Zap, type LucideIcon } from 'lucide-react';
-import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useCallback, useRef, useState } from 'react';
 import { AccountIcon } from '../accounts/parts';
 import { useAccountMeta, planOf, shortEmail } from '../accounts/meta';
 import { Popover } from '../chat/ChatStatus';
@@ -251,56 +251,67 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
   );
 }
 
-/** `toolbar` is the composer chip (measured by toolbarFit.ts); otherwise a quiet header chip (a chat with no composer, e.g. Antigravity). */
-export function ChatSettingsChip({ compact = true, toolbar = true }: { compact?: boolean; toolbar?: boolean }) {
+/**
+ * The panel of every setting of the chat, anchored to `anchor`. Opened from the "+" menu of the message box (v5: the sliders chip left the row) and from the
+ * header chip of a chat that has no message box. Mount it only while it is open: it reads the settings it lists.
+ */
+export function ChatSettingsPanel({ anchor, onClose, side = 'top', align = 'start' }: { anchor: RefObject<HTMLElement | null>; onClose: () => void; side?: 'top' | 'bottom'; align?: 'start' | 'end' }) {
   const view = useChatSettingsRows();
-  const [open, setOpen] = useState(false);
   const [row, setRow] = useState<string | null>(null);
-  const anchor = useRef<HTMLButtonElement>(null);
-  const close = useCallback(() => { setOpen(false); setRow(null); }, []);
   if (!view) return null;
   const tunable = view.rows.some((r) => ['effort', 'fast', 'style'].includes(r.id) && r.dimmed === undefined);
   const foot = !view.started ? CHAT_SETTINGS.footDraft : view.rows.some((r) => r.id === 'terminal') ? CHAT_SETTINGS.footOwnTerminal(CLI_FEATURES.names.antigravity) : tunable ? CHAT_SETTINGS.footStarted : null;
   const off = view.rows.filter((r) => r.dimmed !== undefined);
+  return (
+    <Popover anchor={anchor} open onClose={onClose} label={CHAT_SETTINGS.title} side={side} align={align}>
+      <div data-testid="chat-settings-popover" className="flex flex-col gap-1 p-1">
+        <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">{CHAT_SETTINGS.title}</p>
+        {(['who', 'how', 'limits'] as const).map((id) => {
+          const items = view.rows.filter((r) => r.section === id && r.dimmed === undefined);
+          if (items.length === 0) return null;
+          return (
+            <section key={id} aria-label={CHAT_SETTINGS.sections[id]} className="flex flex-col">
+              <h3 className="px-2 pt-2 group-label text-muted-foreground">{CHAT_SETTINGS.sections[id]}</h3>
+              <ul className="flex flex-col">
+                {items.map((r) => <SettingRow key={r.id} row={r} account={view.account} open={row === r.id} onToggle={() => setRow(row === r.id ? null : r.id)} onClose={onClose} />)}
+              </ul>
+            </section>
+          );
+        })}
+        {off.length > 0 ? (
+          <Fold data-testid="chat-settings-unavailable" retain className="px-2 pt-1" headerClassName="text-xs"
+            label={<span className="min-w-0 flex-1 truncate">{CHAT_SETTINGS.unavailable(off.map((r) => r.label.toLowerCase()))}</span>}>
+            <ul className="flex flex-col">
+              {off.map((r) => <SettingRow key={r.id} row={r} account={view.account} open={false} onToggle={() => undefined} onClose={onClose} />)}
+            </ul>
+          </Fold>
+        ) : null}
+        {foot ? <p data-testid="chat-settings-foot" className="px-2 pb-1 text-xs text-muted-foreground">{foot}</p> : null}
+      </div>
+    </Popover>
+  );
+}
+
+/** A quiet header chip (a chat with no message box, e.g. Antigravity). The message box has no such chip any more: its settings are in the "+" menu. */
+export function ChatSettingsChip({ compact = true }: { compact?: boolean; /** Kept so the header call site compiles. */ toolbar?: boolean }) {
+  const view = useChatSettingsRows();
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  if (!view) return null;
   const summary = view.rows.filter((r) => r.dimmed === undefined).map((r) => `${r.label}: ${r.value}`).join(' · ');
   const name = `${CHAT_SETTINGS.title}`;
   const title = `${CHAT_SETTINGS.title}. ${summary}`;
   return (
     <>
-      <Tooltip label={title} {...(toolbar ? { className: 'min-w-0 max-w-full shrink-1000000000!' } : {})}>
+      <Tooltip label={title}>
       <Button ref={anchor} type="button" variant="ghost" aria-label={name} aria-description={title} aria-haspopup="dialog" aria-expanded={open} data-testid="chat-settings-chip"
-        {...(toolbar ? { 'data-picker': 'settings' } : {})}
         onClick={() => (open ? close() : setOpen(true))}
-        className={toolbar ? 'h-control-sm shrink-1000000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min)' : 'h-control-xs gap-1 px-1.5 text-xs text-muted-foreground'}>
+        className="h-control-xs gap-1 px-1.5 text-xs text-muted-foreground">
         <SlidersHorizontal className={view.rows.some((r) => r.tone === 'danger') ? 'text-danger-text' : view.rows.some((r) => r.tone === 'attn') ? 'text-attn-text' : undefined} />{compact ? null : <span data-picker-label className="truncate">{CHAT_SETTINGS.chip}</span>}
       </Button>
       </Tooltip>
-      <Popover anchor={anchor} open={open} onClose={close} label={CHAT_SETTINGS.title} side="top" align="start">
-        <div data-testid="chat-settings-popover" className="flex flex-col gap-1 p-1">
-          <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">{CHAT_SETTINGS.title}</p>
-          {(['who', 'how', 'limits'] as const).map((id) => {
-            const items = view.rows.filter((r) => r.section === id && r.dimmed === undefined);
-            if (items.length === 0) return null;
-            return (
-              <section key={id} aria-label={CHAT_SETTINGS.sections[id]} className="flex flex-col">
-                <h3 className="px-2 pt-2 group-label text-muted-foreground">{CHAT_SETTINGS.sections[id]}</h3>
-                <ul className="flex flex-col">
-                  {items.map((r) => <SettingRow key={r.id} row={r} account={view.account} open={row === r.id} onToggle={() => setRow(row === r.id ? null : r.id)} onClose={close} />)}
-                </ul>
-              </section>
-            );
-          })}
-          {off.length > 0 ? (
-            <Fold data-testid="chat-settings-unavailable" retain className="px-2 pt-1" headerClassName="text-xs"
-              label={<span className="min-w-0 flex-1 truncate">{CHAT_SETTINGS.unavailable(off.map((r) => r.label.toLowerCase()))}</span>}>
-              <ul className="flex flex-col">
-                {off.map((r) => <SettingRow key={r.id} row={r} account={view.account} open={false} onToggle={() => undefined} onClose={close} />)}
-              </ul>
-            </Fold>
-          ) : null}
-          {foot ? <p data-testid="chat-settings-foot" className="px-2 pb-1 text-xs text-muted-foreground">{foot}</p> : null}
-        </div>
-      </Popover>
+      {open ? <ChatSettingsPanel anchor={anchor} onClose={close} side="bottom" align="end" /> : null}
     </>
   );
 }

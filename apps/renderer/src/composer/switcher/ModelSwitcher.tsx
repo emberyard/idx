@@ -3,7 +3,7 @@ import { relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
 import { Check, ChevronDown, Star } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { ModelInfo, PermissionMode, Profile } from '../../host/rpc';
 import { MeteredConfirm } from '../../accounts/parts';
@@ -18,14 +18,14 @@ import { agentOf, bypassConfirmed, resolveMode } from '../../store/modes';
 import { chatCli, consentedIn, setProjectDefaultAccount } from '../../store/profiles';
 import { usePrefs } from '../../theme/prefs';
 import { BrandIcon } from '../../ui/BrandIcon';
-import { Button, Dialog, IconButton, Kbd, Listbox, type ListboxOption, Loader, Meter, Row, SearchField, Segmented, Tooltip, toast } from '../../ui';
+import { Button, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, Row, SearchField, Segmented, Tooltip, toast } from '../../ui';
 import { BilledModelConfirm } from '../BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from '../billedModel';
 import { chipModel, isAutoChoice, modelChipLabel, savedCustomModels, splitLatest, useChatModels, useModelsSeen } from '../models';
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
-import { autoResolvedValue, concreteChipLabel, concreteModelLabel, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
+import { autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
 import { continueInAgent, withModels } from './carry';
 import { latestUsage } from '../../chat/usage';
 
@@ -37,6 +37,8 @@ import { latestUsage } from '../../chat/usage';
  */
 
 const C = MODEL_SWITCHER.copy;
+/** An agent with more rows than this opens its panel on its newest models. */
+const COMPACT_MAX = 6;
 type Start = 'search' | 'rail';
 export const useSwitcher = create<{
   scope: string | null; start: Start; nonce: number;
@@ -52,10 +54,8 @@ export const useSwitcher = create<{
 export const switcherScope = (sessionId: string | null, projectId: string | null): string => sessionId ?? `draft:${projectId ?? ''}`;
 const trayId = (scope: string): string => `model-tray-${scope.replace(/[^\w-]/g, '_')}`;
 
-const chipClass = 'h-control-sm gap-1.5 border-0 bg-transparent px-0 font-normal text-foreground shadow-none min-w-(--picker-min)';
-
-/** The status-row choice: the agent's mark (and account when it has several), then model and effort. Either half opens the tray. */
-export function SwitchChip({ scope, compact = false }: { scope: string; compact?: boolean }) {
+/** The status-row choice, v5: ONE chip: the agent's real mark, the model's name (weight 500), the effort in quiet ink and a small chevron. It opens the panel. */
+export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: RefObject<HTMLButtonElement | null> }) {
   const chatId = useChatSessionId();
   const session = useIdx((s) => (chatId ? s.sessions[chatId] : undefined));
   const profiles = useIdx((s) => s.profiles);
@@ -66,19 +66,17 @@ export function SwitchChip({ scope, compact = false }: { scope: string; compact?
   const current = useIdx((s) => chipModel(s, chatId));
   const { models, provider, custom, status } = useChatModels();
   const menu = useMemo(() => menuFor({ provider }, models, custom), [models, provider, custom]);
-  // The chip names the model the chat runs: when the agent's default has no name yet it says the agent, never "Default model".
+  // The chip names the model the chat runs: when the agent's default has no name yet it says the agent, never "Default model", a raw id or nothing.
   const answered = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? [])?.model ?? null : null));
-  const asLabel = modelChipLabel(current, menu, models);
-  const label = chatId !== null && asLabel === MODELS.autoLabel ? concreteChipLabel(current, menu, models, answered) : asLabel;
+  const label = chipNameOf({ current, menu, models, answered, agentName: cliName });
   // The chip names the effort only when one is set and this model lists it (the agent's default otherwise, never invented).
   const { cli: featureCli, model: info, options: chatOptions, loaded } = useChatOptionsState();
   const effort = effortShown(optionsFor(featureCli, info, loaded), chatOptions.effort);
   const open = useSwitcher((s) => s.scope === scope);
-  const start = useSwitcher((s) => s.start);
-  const toggle = (want: Start) => {
+  const toggle = () => {
     const st = useSwitcher.getState();
-    if (st.scope === scope && st.start === want) st.close();
-    else st.open(scope, want);
+    if (st.scope === scope) st.close();
+    else st.open(scope, 'search');
   };
   const locked = chatId !== null;
   const agentTitle = `${name}${locked ? `. ${CLI_CHIP.fixed(cliName)}` : ''}`;
@@ -93,26 +91,18 @@ export function SwitchChip({ scope, compact = false }: { scope: string; compact?
   // The hover says the model, its effort and the agent's own words about it (quoted from its list, never ours).
   const row = menu.rows.find((r) => r.value === current);
   const said = isAutoChoice(current, menu) ? menu.auto.description : row?.description && !row.unsourced ? row.description.trim() : undefined;
-  const modelTitle = [`Model: ${label}`, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, said].filter(Boolean).join('. ');
-  const modelText = effort ? `${label} ${effortWord(effort)}` : label;
+  const modelTitle = [`Model: ${label}`, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, said].filter(Boolean).join('. ');
   return (
-    <>
-      <Tooltip label={agentTitle} className="min-w-0 max-w-full shrink">
-        <Button variant="ghost" data-picker="profile" data-cli={cli} data-locked={locked || undefined} aria-label={`${CLI_CHIP.ariaPrefix}: ${name}`} aria-description={agentTitle}
-          aria-haspopup="dialog" aria-expanded={open && start === 'rail'} aria-controls={open ? trayId(scope) : undefined}
-          onClick={() => toggle('rail')} className={`${chipClass} shrink-1000000!`}>
-          {profile || locked ? <BrandIcon id={cli} size="icon" /> : null}
-          {!compact && profile && profiles.filter((p) => p.provider === profile.provider).length > 1 ? <span data-picker-label className="truncate">{profile.label}</span> : null}
-        </Button>
-      </Tooltip>
-      <Tooltip label={modelTitle} className="min-w-0 max-w-full shrink">
-        <Button variant="ghost" data-picker="model" aria-label={`Model: ${label}`} {...(modelTitle !== `Model: ${label}` ? { 'aria-description': modelTitle } : {})}
-          aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
-          onClick={() => toggle('search')} className={`${chipClass} shrink-1000!`}>
-          {compact ? null : <span data-picker-label className="truncate">{modelText}</span>}<ChevronDown />
-        </Button>
-      </Tooltip>
-    </>
+    <Tooltip label={modelTitle} className="min-w-0 max-w-full shrink">
+      <Button ref={anchorRef} variant="ghost" data-picker="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${label}`} {...(modelTitle !== `Model: ${label}` ? { 'aria-description': modelTitle } : {})}
+        aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
+        onClick={toggle} size="sm" className="min-w-0 shrink gap-2 border-0 font-normal text-muted-foreground shadow-none">
+        <BrandIcon id={cli} size="icon" />
+        <span data-picker-label className="min-w-0 truncate font-medium text-foreground">{label}</span>
+        {effort ? <span data-picker-effort className="shrink-0">{effortWord(effort)}</span> : null}
+        <ChevronDown />
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -127,16 +117,16 @@ interface ListState { models: ModelInfo[]; loaded: boolean; at?: number | undefi
  * The tray. `typed` is what the box holds now (it moves with a carried chat); `takeText` empties this box once it has moved;
  * `focusComposer` gives the keyboard back to the box (Esc, or after a pick).
  */
-export function SwitchTray({ scope, typed, takeText, focusComposer }: { scope: string; typed: string; takeText: () => void; focusComposer: () => void }) {
+export function SwitchTray({ scope, anchorRef, typed, takeText, focusComposer }: { scope: string; anchorRef: RefObject<HTMLElement | null>; typed: string; takeText: () => void; focusComposer: () => void }) {
   const open = useSwitcher((s) => s.scope === scope);
   // A composer that goes away (another chat in front, a closed column) takes its open tray with it.
   useEffect(() => () => { if (useSwitcher.getState().scope === scope) useSwitcher.getState().close(); }, [scope]);
   // The account move's warning outlives the tray (the tray closes as the move is asked).
   const flow = useSwitchFlow(useChatSessionId());
-  return <>{open ? <TrayBody scope={scope} typed={typed} takeText={takeText} focusComposer={focusComposer} askAccount={flow.ask} /> : null}{flow.dialogs}</>;
+  return <>{open ? <TrayBody scope={scope} anchorRef={anchorRef} typed={typed} takeText={takeText} focusComposer={focusComposer} askAccount={flow.ask} /> : null}{flow.dialogs}</>;
 }
 
-function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope: string; typed: string; takeText: () => void; focusComposer: () => void; askAccount: (p: Profile) => void }) {
+function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount }: { scope: string; anchorRef: RefObject<HTMLElement | null>; typed: string; takeText: () => void; focusComposer: () => void; askAccount: (p: Profile) => void }) {
   const client = useClient();
   const actions = useActions();
   const store = useIdxStore();
@@ -155,7 +145,6 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
   const live = { models: storeModels, status: seen?.status ?? 'loading', freshness: seen?.freshness ?? { stale: false, refreshing: false }, custom: savedCustomModels(currentProfile) };
   const usage = useAccountMeta((s) => s.usage);
   const notReady = useCliReadiness((r) => r.notSetUp);
-  const start = useSwitcher((s) => s.start);
   const nonce = useSwitcher((s) => s.nonce);
   const close = useSwitcher((s) => s.close);
   const [now] = useState(() => Date.now());
@@ -199,8 +188,8 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
     [accounts, lists, storeModels, seen, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
   const answeredModel = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? [])?.model ?? null : null));
   const currentMenu = currentId ? menus.get(currentId) : undefined;
-  const resolved = useMemo(() => (chatId !== null && currentMenu && isAutoChoice(current, currentMenu) ? autoResolvedValue(currentMenu, modelsOf(currentId ?? ''), answeredModel) : null),
-    [chatId, currentMenu, current, answeredModel, lists, storeModels, seen, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const resolved = useMemo(() => (currentMenu && isAutoChoice(current, currentMenu) ? autoResolvedValue(currentMenu, modelsOf(currentId ?? ''), answeredModel) : null),
+    [currentMenu, current, answeredModel, lists, storeModels, seen, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
   const isCur = (r: PickRow): boolean => isCurrentRow(r, currentId, current, menus.get(r.accountId), resolved);
   const rowsBy = useMemo(() => new Map(accounts.map((a) => [a.id, rowsOf(a, menus.get(a.id)!)] as const)), [accounts, menus]);
   const allRows = useMemo(() => accounts.flatMap((a) => rowsBy.get(a.id) ?? []), [accounts, rowsBy]);
@@ -213,29 +202,23 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
   const messages = useIdx((s) => s.messages);
   const stats = useMemo(() => tallyModelUse(sessions, messages, projectId), [sessions, messages, projectId]);
 
-  const [rail, setRail] = useState<string>(currentId ?? 'fav');
+  const [rail, setRail] = useState<string>(currentId ?? accounts[0]?.id ?? 'fav');
   const defaultHere = usePrefs((p) => (projectId ? p.defaultAccountByProject[projectId] : undefined));
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState(false);
   const railAccount = accounts.find((a) => a.id === rail);
+  const searching = query.trim() !== '';
+  /** v5: the agent's panel opens on its few newest models; "All <agent> models" opens the whole list in place (Recent, Most used, A–Z, Favourites). */
   const sections: RowSection[] = useMemo(() => {
-    if (query.trim() !== '') return groupResults(searchRows(allRows, query), multi);
+    if (searching) return groupResults(searchRows(allRows, query), multi);
     if (rail === 'fav' || !railAccount) return groupResults(favouriteRows(rowsBy, groups, pinned, currentId), multi);
-    return sectionsOf(railAccount, menus.get(railAccount.id)!, { latestFirst, stats, sort, pinned, recent });
-  }, [query, allRows, rail, railAccount, rowsBy, groups, pinned, currentId, menus, latestFirst, stats, sort, recent]); // eslint-disable-line react-hooks/exhaustive-deps
-  const total = sections.reduce((n, s) => n + s.rows.length, 0);
-  const capped = !expanded && query.trim() === '' && total > MODEL_SWITCHER.rowsShown;
-  const shownSections = useMemo(() => {
-    if (!capped) return sections;
-    let left = MODEL_SWITCHER.rowsShown;
-    const out: RowSection[] = [];
-    for (const s of sections) {
-      if (left <= 0) { const cur = s.rows.filter((r) => isCur(r)); if (cur.length) out.push({ ...s, rows: cur }); continue; }
-      out.push({ ...s, rows: s.rows.slice(0, left) });
-      left -= s.rows.length;
-    }
-    return out;
-  }, [capped, sections, currentId, current, menus, resolved]); // eslint-disable-line react-hooks/exhaustive-deps
+    const menu = menus.get(railAccount.id)!;
+    // A short list (up to COMPACT_MAX rows) is drawn whole, in its sections: there is nothing more behind "All <agent> models".
+    if (!expanded && (rowsBy.get(railAccount.id)?.length ?? 0) > COMPACT_MAX) return [{ id: 'compact', label: '', rows: compactRows(rowsBy.get(railAccount.id) ?? [], menu, isCur, COMPACT_MAX) }];
+    return sectionsOf(railAccount, menu, { latestFirst, stats, sort, pinned, recent });
+  }, [searching, query, allRows, rail, railAccount, rowsBy, groups, pinned, currentId, menus, latestFirst, stats, sort, recent, expanded, current, resolved]); // eslint-disable-line react-hooks/exhaustive-deps
+  const total = rowsBy.get(railAccount?.id ?? '')?.length ?? 0;
+  const shownSections = sections;
   const visible = useMemo(() => shownSections.flatMap((s) => s.rows), [shownSections]);
   const currentKey = visible.find((r) => isCur(r))?.key ?? null;
   const [active, setActive] = useState<string | null>(null);
@@ -245,11 +228,8 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
   const activeAccount = accounts.find((a) => a.id === activeRow?.accountId) ?? railAccount ?? accounts.find((a) => a.id === currentId);
 
   const search = useRef<HTMLInputElement>(null);
-  const railFirst = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (start === 'rail') railFirst.current?.querySelector<HTMLElement>('[data-selected] button, [data-selected], button')?.focus();
-    else search.current?.focus();
-  }, [start, nonce]);
+  // Focus lands in the search field when the panel opens (and again when it is asked to open while open).
+  useEffect(() => { search.current?.focus(); }, [nonce]);
 
   // ---------- picking ----------
   const [askBilled, setAskBilled] = useState<{ row: PickRow; effort: string | null } | null>(null);
@@ -288,7 +268,7 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
   };
   /** A rail row: in a new chat it picks that account at once (as the old agent menu did); in a chat it only shows that agent's models. */
   const pickRail = (a: SwitchAccount) => {
-    setRail(a.id); setQuery(''); setExpanded(false);
+    setRail(a.id); setQuery(''); setExpanded(false); search.current?.focus();
     // In a started chat, another account of the same agent moves the chat (whole history, after the warning), as the agent menu did.
     if (chatId !== null && a.id !== currentId && a.agent === currentAgent) { close(); askAccount(a.profile); return; }
     if (chatId !== null || a.id === currentId) return;
@@ -311,7 +291,7 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
     return () => setSlot(null);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const railIds = ['fav', ...accounts.map((a) => a.id)];
+  const railIds = [...(pinned.length > 0 ? ['fav'] : []), ...accounts.map((a) => a.id)];
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActive(moveHighlight(visible, active, e.key === 'ArrowDown' ? 1 : -1)); return; }
     if (e.key === 'Enter') { e.preventDefault(); if (activeRow) choose(activeRow); return; }
@@ -329,8 +309,6 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
 
   const railStatus = railAccount && query === '' ? statusLine(railAccount.id) : null;
   const railPlan = railAccount ? plan(railAccount) : null;
-  // A thin usage meter under each plan account's line (the owner compares it with the words alone; off with localStorage idx.lab.railMeter = '0').
-  const railMeter = (() => { try { return localStorage.getItem('idx.lab.railMeter') !== '0'; } catch { return true; } })();
   // A Gemini account can take a model id it does not list (checked by the agent, saved on the account); added and removed here.
   const customAccount = railAccount && railAccount.agent === 'gemini' ? railAccount.profile : undefined;
   const [customOpen, setCustomOpen] = useState(false);
@@ -348,148 +326,144 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
   // The chat's model when it is an older one of its family is tagged Older (it stays ticked, never hidden).
   const olderValues = useMemo(() => new Set(latestFirst && currentId && menus.get(currentId) ? splitLatest(menus.get(currentId)!).more.map((r) => r.value) : []), [latestFirst, currentId, menus]);
   const tagsOf = (r: PickRow): string[] => [...r.tags, ...(r.accountId === currentId && r.value === current && olderValues.has(r.value) ? [MODEL_MENU.copy.olderTag] : [])];
+  const across = searching || rail === 'fav';
+  const listId = `${trayId(scope)}-list`;
+  // The few models of the opening view are plain names (the chip names the one in use); the full list marks the one the agent's default runs.
+  const rowLabel = (r: PickRow, plain: boolean): string => (!plain && r.accountId === currentId && !r.auto && resolved !== null && r.value === resolved ? `${r.label} ${C.defaultSuffix}` : r.label);
+  const rowNote = (r: PickRow): string | undefined => (multi(r.agent) && across ? r.accountLabel : r.description ? r.description : !r.auto && r.label !== r.value ? r.value : undefined);
   const options: ListboxOption[] = visible.map((r, i) => {
-    const across = query.trim() !== '' || rail === 'fav';
-    const blocked = plan(accounts.find((a) => a.id === r.accountId)!);
-    const section = shownSections.find((s) => s.rows.includes(r));
+    const section = shownSections.find((sec) => sec.rows.includes(r));
     const keys = shortcutOf(i);
+    const tags = tagsOf(r);
+    const note = rowNote(r);
+    const starred = !r.auto && pinned.includes(r.value);
     return {
       id: r.key,
-      label: r.accountId === currentId && !r.auto && resolved !== null && r.value === resolved ? `${r.label} ${C.defaultSuffix}` : r.label,
+      label: rowLabel(r, section?.id === 'compact'),
       ...(section?.label ? { group: section.label } : {}),
       ...(across ? { icon: <BrandIcon id={r.agent} size="icon" /> } : {}),
-      ...(tagsOf(r).length > 0 ? { tag: tagsOf(r).join(' · ') } : {}),
-      // The second words: the account when several share the agent, else the agent's own words, else the raw id when the name differs.
-      ...(multi(r.agent) && across ? { description: r.accountLabel } : r.description ? { description: r.description } : !r.auto && r.label !== r.value ? { description: r.value } : {}),
+      ...(tags.length > 0 ? { tag: tags.join(' \u00b7 ') } : {}),
+      ...(note ? { description: note } : {}),
       trail: (
         <span className="flex shrink-0 items-center gap-1">
-          {isCur(r) ? <Check aria-label={C.current} className="text-foreground" /> : null}
-          {!r.auto && pinned.includes(r.value) ? <Star aria-hidden className="fill-current text-muted-foreground" /> : null}
+          {isCur(r) ? <Check aria-label={C.current} className={cn('size-icon-sm text-foreground', active === r.key && 'sr-only')} /> : null}
+          {!r.auto && (starred || active === r.key) ? (
+            <IconButton size="xs" variant="quiet" label={starred ? C.unstar : C.star} aria-pressed={starred} data-star tabIndex={-1} onClick={(e) => { e.stopPropagation(); toggleStar(r); }}>
+              <Star className={starred ? 'fill-current' : undefined} />
+            </IconButton>
+          ) : null}
         </span>
       ),
-      ...(blocked.kind === 'blocked' ? { disabled: true } : {}),
+      ...(plan(accounts.find((x) => x.id === r.accountId)!).kind === 'blocked' ? { disabled: true } : {}),
       ...(keys ? { keys } : {}),
     };
   });
-
-  // The side columns keep their size on a wide box and give way on a narrow one, so the model names keep most of the room.
-  const W = { rail: `min(calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.railUnits}), 27%)`, opts: `min(calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.optionsUnits}), 25%)`, h: `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.heightUnits})` };
-  const listId = `${trayId(scope)}-list`;
+  const dialogOpen = askBilled !== null || askMetered !== null || carry !== null || customOpen;
+  const panelW = `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.popoverUnits})`;
+  const colsW = `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.agentsUnits}) minmax(0, 1fr)`;
+  const scrollMax = `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.listMaxUnits})`;
+  const levels = activeOptions.kind === 'effort' ? activeOptions.levels : [];
   return (
-    <section id={trayId(scope)} data-model-tray aria-label={C.label} onKeyDown={onRootKey}
-      style={{ height: W.h }}
-      className="composer-surface mb-2 flex min-h-0 w-full animate-popup-in overflow-hidden text-foreground">
-      {/* Agents and accounts */}
-      <nav ref={railFirst} aria-label={C.agents} style={{ width: W.rail }} className="flex shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border p-1.5">
-        <Row variant="selectable" size="md" title={C.favourites} leading={<Star aria-hidden className="fill-current" />} selected={rail === 'fav' && query === ''}
-          onClick={() => { setRail('fav'); setQuery(''); }} controlProps={{ 'data-switch-rail': 'fav' }} />
-        {groups.map((g) => (
-          <div key={g.agent} data-switch-agent={g.agent} className="flex flex-col">
-            {g.accounts.length > 1 ? <div className="flex items-center gap-2 px-2 pb-0.5 pt-2 text-caption font-medium text-muted-foreground"><BrandIcon id={g.agent} size="icon" />{g.name}</div> : null}
-            {g.accounts.map((a) => {
-              const p = plan(a);
-              const blocked = p.kind === 'blocked' ? p.reason : null;
-              return (
-                <Tooltip key={a.id} className="w-full" label={[g.accounts.length > 1 ? `${g.name} · ${a.label}` : g.name, a.limit.text, blocked].filter(Boolean).join('. ')}>
-                  <Row variant="selectable" size={g.ready && !a.limit.text ? 'md' : 'lg'} className="w-full" title={g.accounts.length > 1 ? a.label : g.name}
-                    {...(!g.ready ? { description: C.notReady } : a.limit.text ? { description: a.limit.text } : {})}
-                    leading={g.accounts.length > 1 ? <LimitMark tone={a.limit.tone} /> : <BrandIcon id={g.agent} size="icon" />}
-                    {...(g.accounts.length > 1 ? {} : { meta: <LimitMark tone={a.limit.tone} /> })}
-                    note={railMeter && a.limit.percentUsed !== undefined && g.ready ? <Meter size="sm" value={a.limit.percentUsed} label={a.limit.text} tone={a.limit.tone === 'ok' ? 'neutral' : 'auto'} className="mt-1" /> : undefined}
-                    selected={rail === a.id && query === ''} accent={a.id === currentId && rail === a.id}
-                    onClick={() => pickRail(a)}
-                    controlProps={{ 'data-switch-account': a.id, 'data-limit': a.limit.tone, 'aria-label': [g.accounts.length > 1 ? `${g.name} · ${a.label}` : g.name, a.limit.text, !g.ready ? C.notReady : null, blocked].filter(Boolean).join(', ') }} />
-                </Tooltip>
-              );
-            })}
+    <>
+      <KitPopover open={!dialogOpen} onOpenChange={(o) => { if (!o) done(); }} anchorRef={anchorRef} label={C.label} side={chatId === null ? 'bottom' : 'top'} align="end"
+        initialFocusRef={search} className="overflow-y-hidden rounded-xl border-0 bg-composer p-0 shadow-menu ring-1 ring-border">
+        <div id={trayId(scope)} data-model-tray style={{ width: panelW, gridTemplateColumns: colsW }} className="grid max-w-full text-foreground">
+          {/* Agents and accounts */}
+          <nav aria-label={C.agents} style={{ maxHeight: scrollMax }} className="flex min-w-0 flex-col gap-0.5 overflow-y-auto border-r border-border p-2">
+            {pinned.length > 0 ? (
+              <Row variant="selectable" size="lg" title={C.favourites} leading={<Star aria-hidden className="fill-current" />} selected={rail === 'fav' && !searching}
+                onClick={() => { setRail('fav'); setQuery(''); search.current?.focus(); }} controlProps={{ 'data-switch-rail': 'fav' }} />
+            ) : null}
+            {groups.map((g) => (
+              <div key={g.agent} data-switch-agent={g.agent} className="flex flex-col gap-0.5">
+                {g.accounts.length > 1 ? <div className="flex items-center gap-2 px-2.5 pb-0.5 pt-2 type-caption font-medium text-muted-foreground"><BrandIcon id={g.agent} size="icon" />{g.name}</div> : null}
+                {g.accounts.map((a) => {
+                  const p = plan(a);
+                  const blocked = p.kind === 'blocked' ? p.reason : null;
+                  const short = limitShort(a.limit);
+                  const selected = rail === a.id && !searching;
+                  const tip = [g.accounts.length > 1 ? `${g.name} · ${a.label}` : g.name, a.limit.text, !g.ready ? C.notReady : null, blocked].filter(Boolean).join('. ');
+                  return (
+                    <Tooltip key={a.id} className="w-full" label={tip}>
+                      <Row variant="selectable" size="lg" className="w-full" title={g.accounts.length > 1 ? a.label : g.name} selected={selected}
+                        leading={g.accounts.length > 1 ? <LimitMark tone={a.limit.tone} /> : <BrandIcon id={g.agent} size="icon" />}
+                        meta={!g.ready ? <span className="type-caption text-subtle-foreground">{C.notReady}</span>
+                          : short.text ? <span data-limit-short className={cn('font-mono type-caption', short.hot ? 'text-attn-text' : 'text-subtle-foreground')}>{short.text}</span> : undefined}
+                        onClick={() => pickRail(a)}
+                        controlProps={{ 'data-switch-account': a.id, 'data-limit': a.limit.tone, 'aria-label': tip }} />
+                    </Tooltip>
+                  );
+                })}
+              </div>
+            ))}
+            {chatId === null && projectId && currentProfile ? (
+              <div className="mt-auto border-t border-border px-1 pt-1.5">
+                {currentProfile && (accounts.find((a) => a.id === currentId)?.metered ?? false)
+                  ? <p className="px-1 type-caption text-muted-foreground">{CAPABILITY_COPY.projectDefault.meteredNo}</p>
+                  : (
+                    <Tooltip label={CAPABILITY_COPY.projectDefault.hint} className="w-full">
+                      <Row variant="selectable" size="sm" className="w-full" title={defaultHere === currentId ? CAPABILITY_COPY.projectDefault.isDefault(currentProfile.label) : CAPABILITY_COPY.projectDefault.make(currentProfile.label)}
+                        selected={defaultHere === currentId} trailing={defaultHere === currentId ? <Check aria-hidden /> : undefined} trailingOnHover={false}
+                        onClick={() => setProjectDefaultAccount(projectId, defaultHere === currentId ? null : currentProfile.id)} controlProps={{ 'data-project-default': '' }} />
+                    </Tooltip>
+                  )}
+              </div>
+            ) : null}
+          </nav>
+          {/* Models */}
+          <div className="flex min-w-0 flex-col p-2">
+            <div className="shrink-0 border-b border-border px-0.5 pb-1.5">
+              <SearchField size="sm" value={query} onValueChange={(v) => { setQuery(v); setExpanded(false); }} label={C.searchLabel} placeholder={C.searchPlaceholder}
+                className="border-0 has-[:focus-visible]:outline-0" inputRef={search} onKeyDown={onKey} inputProps={{ 'data-model-search': '' } as never} listbox={{ expanded: true, controls: listId, activeId: active ? `${listId}-opt-${active}` : null, combobox: true }} />
+            </div>
+            <div style={{ maxHeight: scrollMax }} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-1.5">
+              {railAccount && (expanded || total <= COMPACT_MAX) && !searching && modelsOf(railAccount.id).length >= MODEL_MENU.sortMinModels ? (
+                <div className="px-0.5 pb-1.5">
+                  <Segmented label={MODEL_MENU.copy.sortLabel} value={sort} onValueChange={(modelListSort) => usePrefs.getState().update({ modelListSort })}
+                    options={[{ value: 'recent', label: MODEL_MENU.copy.sortRecent }, { value: 'most', label: MODEL_MENU.copy.sortMost }, { value: 'az', label: MODEL_MENU.copy.sortAz }]} />
+                </div>
+              ) : null}
+              {railAccount && !searching && railPlan?.kind === 'blocked' ? (
+                <div data-switch-blocked className="flex flex-wrap items-center gap-x-2 px-2.5 pb-1 pt-1 type-meta text-muted-foreground">
+                  <span>{railPlan.reason}</span>
+                  <Button size="sm" variant="quiet" onClick={() => { close(); actions.openSettings('profiles'); }}>{C.blockedFix}</Button>
+                </div>
+              ) : null}
+              <Listbox id={listId} label={C.searchLabel} options={options} activeId={active} onActiveChange={setActive}
+                onSelect={(id) => { const r = visible.find((x) => x.key === id); if (r) choose(r); }}
+                emptyText={rail === 'fav' && !searching ? C.noFavourites : C.noMatch} />
+              {railAccount && !searching && rail !== 'fav' && !expanded && total > visible.length ? (
+                <div className="px-1 pt-0.5"><Button variant="quiet" size="sm" data-switch-all onClick={() => { setExpanded(true); search.current?.focus(); }}>{C.allModels(railAccount.cliName)}</Button></div>
+              ) : null}
+              {railAccount && !searching && expanded && total > COMPACT_MAX ? (
+                <div className="px-1 pt-0.5"><Button variant="quiet" size="sm" data-switch-fewer onClick={() => { setExpanded(false); search.current?.focus(); }}>{C.fewerModels}</Button></div>
+              ) : null}
+              {railStatus ? <p role="status" data-models-status className="flex items-center gap-2 px-2.5 py-1.5 type-meta text-muted-foreground">{railStatus.busy ? <span data-busy className="inline-flex size-icon-sm shrink-0 items-center justify-center"><Loader /></span> : null}<span>{railStatus.text}</span></p> : null}
+              {customAccount && expanded ? <div className="px-1 pt-1"><Button size="sm" variant="quiet" onClick={() => setCustomOpen(true)}>{MODELS.custom.menuItem}</Button></div> : null}
+              {activeRow?.custom && customAccount && activeRow.accountId === customAccount.id ? (
+                <div className="px-1 pt-1"><Button size="sm" variant="quiet" onClick={() => { void actions.saveCustomModels(customAccount.id, nextCustomList(savedCustomModels(customAccount), { remove: activeRow.value })); }}>{`${MODELS.custom.remove} ${activeRow.value}`}</Button></div>
+              ) : null}
+              {activePlan?.kind === 'carry' ? <p className="px-2.5 pt-1 type-meta text-muted-foreground">{C.otherAgent(activeAccount!.cliName)}</p> : null}
+              {rail === currentId && !searching && expanded && usedLines.length > 0 ? (
+                <div data-used-models className="mt-1 flex flex-col gap-0.5 border-t border-border px-2.5 py-2 type-meta text-muted-foreground">
+                  {usedLines.map((l, i) => <span key={l} className={i === 0 ? 'font-medium' : undefined}>{l}</span>)}
+                </div>
+              ) : null}
+            </div>
           </div>
-        ))}
-        {chatId === null && projectId && currentProfile ? (
-          <div className="mt-auto border-t border-border px-1 pt-1.5">
-            {currentProfile && (accounts.find((a) => a.id === currentId)?.metered ?? false)
-              ? <p className="px-1 type-meta text-muted-foreground">{CAPABILITY_COPY.projectDefault.meteredNo}</p>
-              : (
-                <Tooltip label={CAPABILITY_COPY.projectDefault.hint} className="w-full">
-                  <Row variant="selectable" size="sm" className="w-full" title={defaultHere === currentId ? CAPABILITY_COPY.projectDefault.isDefault(currentProfile.label) : CAPABILITY_COPY.projectDefault.make(currentProfile.label)}
-                    selected={defaultHere === currentId} trailing={defaultHere === currentId ? <Check aria-hidden /> : undefined} trailingOnHover={false}
-                    onClick={() => setProjectDefaultAccount(projectId, defaultHere === currentId ? null : currentProfile.id)} controlProps={{ 'data-project-default': '' }} />
-                </Tooltip>
-              )}
-          </div>
-        ) : null}
-      </nav>
-      {/* Models */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="shrink-0 border-b border-border p-2">
-          <SearchField size="sm" value={query} onValueChange={(v) => { setQuery(v); setExpanded(false); }} label={C.searchLabel} placeholder={C.searchPlaceholder}
-            inputRef={search} onKeyDown={onKey} inputProps={{ 'data-model-search': '' } as never} listbox={{ expanded: true, controls: listId, activeId: active ? `${listId}-opt-${active}` : null, combobox: true }} />
-        </div>
-        {railAccount && query === '' && modelsOf(railAccount.id).length >= MODEL_MENU.sortMinModels ? (
-          <div className="shrink-0 px-2 pt-2">
-            <Segmented label={MODEL_MENU.copy.sortLabel} value={sort} onValueChange={(modelListSort) => usePrefs.getState().update({ modelListSort })}
-              options={[{ value: 'recent', label: MODEL_MENU.copy.sortRecent }, { value: 'most', label: MODEL_MENU.copy.sortMost }, { value: 'az', label: MODEL_MENU.copy.sortAz }]} />
-          </div>
-        ) : null}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          {railAccount && query === '' && railPlan?.kind === 'blocked' ? (
-            <div data-switch-blocked className="flex flex-wrap items-center gap-x-2 px-3 pb-1 pt-2 type-meta text-muted-foreground">
-              <span>{railPlan.reason}</span>
-              <Button size="sm" variant="quiet" onClick={() => { close(); actions.openSettings('profiles'); }}>{C.blockedFix}</Button>
+          {/* Effort of the highlighted model: only the levels it really has; no row when it has none. */}
+          {levels.length > 0 ? (
+            <div data-switch-options className="col-span-2 flex items-center gap-3 border-t border-border px-3 py-2 type-meta text-muted-foreground">
+              <span>{C.effort}</span>
+              <Segmented label={C.effort} size="xs" value={activeIsCurrent && shownEffort !== undefined ? shownEffort : null} onValueChange={(v) => { if (activeRow) choose(activeRow, v); }}
+                options={levels.map((l) => ({ value: l.id, label: l.label }))} />
+              {activeIsCurrent && shownEffort !== undefined ? (
+                <span className="ml-auto"><Button variant="quiet" size="xs" data-effort="default" onClick={() => { if (activeRow) choose(activeRow, 'default'); }}>{C.effortDefaultNow}</Button></span>
+              ) : null}
             </div>
           ) : null}
-          <Listbox id={listId} label={C.searchLabel} options={options} activeId={active} onActiveChange={setActive}
-            onSelect={(id) => { const r = visible.find((x) => x.key === id); if (r) choose(r); }}
-            emptyText={rail === 'fav' && query === '' ? C.noFavourites : C.noMatch} />
-          {capped ? <div className="px-2 pb-2"><Button size="sm" variant="quiet" onClick={() => setExpanded(true)}>{C.showAll(total)}</Button></div> : null}
-          {railStatus ? <p role="status" data-models-status className="flex items-center gap-2 px-3 pb-2 type-meta text-muted-foreground">{railStatus.busy ? <span data-busy className="inline-flex size-icon-sm shrink-0 items-center justify-center"><Loader /></span> : null}<span>{railStatus.text}</span></p> : null}
-          {customAccount ? <div className="px-2 pb-2"><Button size="sm" variant="quiet" onClick={() => setCustomOpen(true)}>{MODELS.custom.menuItem}</Button></div> : null}
-          {rail === currentId && query === '' && usedLines.length > 0 ? (
-            <div data-used-models className="flex flex-col gap-0.5 border-t border-border px-3 py-2 type-meta text-muted-foreground">
-              {usedLines.map((l, i) => <span key={l} className={i === 0 ? 'font-medium' : undefined}>{l}</span>)}
-            </div>
-          ) : null}
         </div>
-      </div>
-      {/* Options of the highlighted model */}
-      <aside aria-label={C.options} style={{ width: W.opts }} className="flex shrink-0 flex-col border-l border-border">
-        <div className="flex min-h-control items-center gap-2 border-b border-border px-3 py-2">
-          <span className="min-w-0 flex-1 truncate type-ui font-medium">{activeRow ? activeRow.label : C.options}</span>
-          {activeRow && !activeRow.auto ? (
-            <IconButton size="sm" variant="quiet" label={pinned.includes(activeRow.value) ? C.unstar : C.star} aria-pressed={pinned.includes(activeRow.value)} onClick={() => toggleStar(activeRow)}>
-              <Star className={pinned.includes(activeRow.value) ? 'fill-current' : undefined} />
-            </IconButton>
-          ) : null}
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-          {activeRow?.custom && customAccount && activeRow.accountId === customAccount.id ? (
-            <div className="px-2 pb-2"><Button size="sm" variant="quiet" onClick={() => { void actions.saveCustomModels(customAccount.id, nextCustomList(savedCustomModels(customAccount), { remove: activeRow.value })); }}>{`${MODELS.custom.remove} ${activeRow.value}`}</Button></div>
-          ) : null}
-          {activePlan?.kind === 'carry' ? <p className="px-2 pb-2 type-meta text-muted-foreground">{C.otherAgent(activeAccount!.cliName)}</p> : null}
-          {activeOptions.kind === 'effort' ? (
-            <div role="group" aria-label={C.effort} data-switch-options className="flex flex-col gap-0.5">
-              <div className="px-2 pb-1 pt-1 text-caption font-medium text-muted-foreground">{C.effort}</div>
-              <Row variant="selectable" size="sm" title={C.effortDefault} description={C.effortDefaultHelp} selected={activeIsCurrent && shownEffort === undefined}
-                trailing={activeIsCurrent && shownEffort === undefined ? <Check aria-hidden /> : undefined} trailingOnHover={false}
-                onClick={() => activeRow && choose(activeRow, 'default')} controlProps={{ 'data-effort': 'default' }} />
-              {activeOptions.levels.map((l) => (
-                <Row key={l.id} variant="selectable" size="sm" title={l.label} selected={activeIsCurrent && shownEffort === l.id}
-                  trailing={activeIsCurrent && shownEffort === l.id ? <Check aria-hidden /> : undefined} trailingOnHover={false}
-                  onClick={() => activeRow && choose(activeRow, l.id)} controlProps={{ 'data-effort': l.id }} />
-              ))}
-            </div>
-          ) : activeOptions.kind === 'unavailable' ? (
-            <p className="px-2 type-meta text-muted-foreground">{activeOptions.reason}</p>
-          ) : activeRow && !loadedOf(activeRow.accountId) ? (
-            <p className="px-2 type-meta text-muted-foreground">{C.optionsLater}</p>
-          ) : (
-            <p className="px-2 type-meta text-muted-foreground">{C.noOptions}</p>
-          )}
-        </div>
-        <div className="flex shrink-0 flex-col gap-1 border-t border-border px-3 py-2 type-meta text-muted-foreground">
-          <span data-switch-mode>{C.footerMode}: <span className="text-foreground">{permissionModeInfo(mode).label}</span></span>
-          <span className="flex flex-wrap items-center gap-1"><Kbd size="sm" keys="↑↓" /><Kbd size="sm" keys="↵" /><Kbd size="sm" keys="⌘1–9" /><Kbd size="sm" keys="Esc" /></span>
-        </div>
-      </aside>
+      </KitPopover>
       {customAccount ? (
         <CustomModelDialog open={customOpen} account={customAccount} saved={savedCustomModels(customAccount)} listed={modelsOf(customAccount.id).map((x) => x.value)}
           onClose={() => setCustomOpen(false)}
@@ -515,7 +489,7 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
           onCancel={() => setCarry(null)}
           onDone={() => { setCarry(null); close(); takeText(); }} />
       ) : null}
-    </section>
+    </>
   );
 }
 

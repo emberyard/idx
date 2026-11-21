@@ -4044,6 +4044,9 @@ export const PROJECTS_PAGE = {
   detailRules: 'Rules & memory',
   detailScheduled: 'Scheduled',
   recentHeading: 'Recent',
+  /** v5 New chat: the link at the right of the section label, and the line of a chat that works when its step is not read yet. */
+  recentAll: 'All chats',
+  recentWorking: 'Working',
   recentMax: 5,
   /** IDX-1259 (large display): with nothing waiting, a wide New chat page lists this many recent chats in two columns. */
   recentMaxWide: 6,
@@ -4974,6 +4977,16 @@ export const COMPOSER = {
   steerPlaceholder: 'Reply, or steer while it works…',
   dropToAttach: 'Drop to attach',
   attachFiles: 'Attach files',
+  /** v5: the "+" at the left of the box opens a menu (attach, chat options). */
+  plusMenu: 'Add to this message',
+  /** v5: the strip attached above the message box. */
+  strip: {
+    label: 'Where this chat runs',
+    thisMac: 'This Mac',
+    runsHere: 'Runs on this Mac',
+    project: 'Project',
+    branch: 'Branch',
+  },
   /** The composer control that ends the running turn. The square is the mark; this word shows on hover and focus. */
   stop: 'Stop',
   /**
@@ -14178,8 +14191,20 @@ export const MODEL_SWITCHER = {
   railUnits: 54,
   optionsUnits: 58,
   heightUnits: 92,
+  /** v5: the picker is one floating panel, 620 px wide (4 px units) with a 232 px column of agents; its lists scroll past `listMaxUnits`. */
+  popoverUnits: 155,
+  agentsUnits: 58,
+  listMaxUnits: 84,
+  /** v5: an agent's limit in the short form is amber when less than this much is left. */
+  amberUnderLeft: 30,
   copy: {
     label: 'Choose agent and model',
+    /** v5: the short limit at the right of an agent's row, and the row that opens the whole list of that agent. */
+    short: { left: (pct: number): string => `${pct}% left`, pay: 'pay per use', limited: 'limit hit' },
+    allModels: (agent: string): string => `All ${agent} models`,
+    fewerModels: 'Fewer models',
+    effortDefaultNow: 'Agent default',
+    effortAgain: 'Press the level again for the agent\'s default',
     chipAria: (cli: string, model: string, effort: string | null) => `Model: ${model}${effort ? ` ${effort}` : ''} on ${cli}`,
     agentAria: (cli: string) => `Agent: ${cli}`,
     favourites: 'Favourites',
@@ -14391,21 +14416,18 @@ const resetLabel = (key: string, labels: Readonly<Record<string, string>>) => (v
  * opens every account's windows. Below `compactBelowPx` of strip width only the focused account shows, with "+N".
  */
 export const STATUS_STRIP = {
-  label: 'Status',
-  needs: (n: number): string => `${n} need${n === 1 ? 's' : ''} you`,
-  working: (n: number): string => `${n} working`,
-  calm: 'All quiet',
   left: (pct: number): string => `${pct}% left`,
-  reached: 'Limit reached',
-  more: (n: number): string => `+${n}`,
-  meterAria: (account: string, state: string, reset: string): string => [account, state, reset].filter(Boolean).join(', '),
-  limits: 'Limits',
   nightly: 'Nightly',
-  compactBelowPx: 1100,
 } as const;
 
 /** IDX-1259 (owner, 08:02): the sidebar footer is one quiet icon row. */
-export const SIDEBAR_FOOTER = { settings: 'Settings', insights: 'Usage and activity' } as const;
+export const SIDEBAR_FOOTER = {
+  settings: 'Settings', insights: 'Usage and activity',
+  /** The settings tooltip names the build: "Settings · Nightly · 11:52". */
+  settingsWithBuild: (build: string): string => `Settings \u00b7 ${build}`,
+  /** The usage tooltip while an account is nearly out: "Claude · 20% left". */
+  lowest: (account: string, left: number): string => `${account} \u00b7 ${left}% left`,
+} as const;
 
 /** Design v5 (owner, 21 Nov): the bell in the sidebar footer lists every chat that waits on you; a request is answered from there with the same steps as its card. */
 export const ATTENTION_BELL = {
@@ -14429,6 +14451,8 @@ export const ATTENTION_BELL = {
 export const USAGE_STRIP = {
   /** A window at this percent is used up (the strip says Limit reached even before the agent reports it). */
   fullPercent: 100,
+  /** The usage icon in the sidebar footer shows an amber dot when any account has less than this share of its plan window left. */
+  dotBelowLeft: 30,
   /** Where the strip lives (Settings ▸ General ▸ Usage strip): the sidebar footer (default), the top bar, or nowhere. */
   places: ['sidebar', 'topbar', 'off'] as const,
   default: 'sidebar' as 'sidebar' | 'topbar' | 'off',

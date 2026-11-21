@@ -16,6 +16,7 @@ import { SessionRow } from '../sidebar/SessionRow';
 import { BypassConfirm, BypassNotice } from './BypassConfirm';
 import { Composer } from './Composer';
 import { ModePicker } from './Pickers';
+import { openChatOptions } from '../test/composerMenus';
 
 /**
  * Ticket 1171 (colour lane M): ONE mode scale, drawn the same in every place a mode is shown. This renders every mode in every place and
@@ -78,8 +79,9 @@ describe('every mode in every place (ticket 1171)', () => {
       // The chip.
       const chip = await screen.findByRole('button', { name: `Mode: ${info(id).label}` });
       expectTone(chip, id, 'composer chip');
-      expect(chip.querySelector('svg.lucide-chevron-down'), 'composer chip / the disclosure is a chevron, not a mode icon').not.toBeNull();
-      expect(chip.querySelector(`svg[class*="lucide-${info(id).icon}"]`), 'composer chip / the word stands alone').toBeNull();
+      // v5: a shield and the word, no chevron. Run without asking wears the alert shield (ink, the colour rule), every other mode the plain shield.
+      expect(chip.querySelector('svg.lucide-chevron-down'), 'composer chip / no chevron').toBeNull();
+      expect(chip.querySelector(id === 'bypass' ? 'svg.lucide-shield-alert' : 'svg.lucide-shield'), 'composer chip / the shield').not.toBeNull();
       expect(chip).toHaveTextContent(info(id).label);
       expect(chip.className).not.toMatch(/danger/);
       expect(chip).not.toHaveClass('bg-danger-surface');
@@ -95,7 +97,7 @@ describe('every mode in every place (ticket 1171)', () => {
         expect(line).toHaveTextContent(MENU_DANGER.bypass);
       } else { expect(line).toBeNull(); expect(chip.querySelector('[data-mode-caution-glyph]')).toBeNull(); }
       // Chat settings: the row, then its options.
-      await user.click(await screen.findByTestId('chat-settings-chip'));
+      await openChatOptions(user);
       const popover = screen.getByTestId('chat-settings-popover');
       const row = within(popover).getByTestId('chat-setting-mode');
       expectTone(row.querySelector('button, [role="group"]')!, id, 'chat settings row');
@@ -108,8 +110,6 @@ describe('every mode in every place (ticket 1171)', () => {
         expectTone(opt, oid, 'chat settings option');
         expectBars(opt, oid, 'chat settings option');
       }
-      // The sliders icon on the chip itself follows the worst row, and nothing else on this screen is red for a quiet mode.
-      expect(screen.getByTestId('chat-settings-chip').querySelector('svg')!.getAttribute('class')).not.toMatch(/danger|attn/);
     });
 
     it(`${id}: its row in the mode menu`, async () => {

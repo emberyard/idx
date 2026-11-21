@@ -33,13 +33,14 @@ function build(): { host: HostClient; store: IdxStore } {
     ['r0', 'p1', 'active-work', 'idle', 30, { pinned: true }],
     ['r1', 'p1', 'Reply drafts for warm leads', 'working', 1],
     ['r2', 'p1', 'Follow-up plan, 49 accepts', 'needs_you', 3, { profileId: 'gemini', kind: 'gemini' }],
-    ['r3', 'p1', 'Ledger sync is double counting', 'error', 9],
+    ['r3', 'p1', 'Ledger sync is double counting', 'error', 9, { profileId: 'grok', kind: 'grok' }],
     ['s1', 'p2', 'Identity pooling on 25 videos', 'working', 2],
     ['s2', 'p2', 'Why the scorer drifts after 40 min', 'idle', 40],
     ['g1', 'p3', 'Throughput on the new GPU box', 'idle', 70],
     ['u1', 'p4', 'Rename the shared wrapper', 'idle', 300],
     ['u2', 'p4', 'Fix the broken RSS feed', 'done', 500],
-    ...quickTitles.map((t, i): [string, string, string, St, number] => [`qq${i}`, `q${i}`, t, 'idle', 200 + i]),
+    // The recents run on different agents so the mark column shows five marks.
+    ...quickTitles.map((t, i): [string, string, string, St, number, Partial<Parameters<typeof makeSession>[0]>?] => [`qq${i}`, `q${i}`, t, 'idle', 200 + i, [{}, { kind: 'cursor' }, { kind: 'opencode' }, { kind: 'kimi' }, { profileId: 'gemini', kind: 'gemini' }, { profileId: 'grok', kind: 'grok' }][i] as never]),
     ...Array.from({ length: 76 }, (_, i): [string, string, string, St, number] => [`o${i}`, 'p9', `Old chat ${i + 1}`, 'done', 60 * 24 * (3 + i)]),
   ];
   const sessions = rows.map(([id, projectId, title, status, min, extra]) => makeSession({
@@ -81,7 +82,7 @@ function build(): { host: HostClient; store: IdxStore } {
   return { host, store };
 }
 
-export function V5Left({ bell = true }: { bell?: boolean }): ReactNode {
+export function V5Left({ bell = true, pane = false }: { bell?: boolean; pane?: boolean }): ReactNode {
   const [boot] = useState(build);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -89,7 +90,7 @@ export function V5Left({ bell = true }: { bell?: boolean }): ReactNode {
     const put = () => {
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
-      boot.store.setState({ view: 'chat', activeProjectId: 'p1' });
+      boot.store.setState({ view: 'chat', activeProjectId: 'p1', ...(pane ? { rightPanel: { open: true, tab: 'browser' } as never } : {}) });
       window.setTimeout(() => {
         if (bell) {
           // The bell, once it is mounted.
@@ -105,7 +106,7 @@ export function V5Left({ bell = true }: { bell?: boolean }): ReactNode {
     };
     put();
     return boot.store.subscribe(put);
-  }, [boot, bell]);
+  }, [boot, bell, pane]);
   return (
     <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene="v5-left" data-lab-ready={ready ? '1' : '0'}>
       <App client={boot.host} store={boot.store} />

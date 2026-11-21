@@ -1,4 +1,4 @@
-import { CLI_CHIP, MODELS, permissionModeInfo } from '#config';
+import { MODEL_SWITCHER, MODELS, permissionModeInfo } from '#config';
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
@@ -39,27 +39,23 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
       describe(`${phase} ${agent} chat`, () => {
         const modelLabel = agent === 'claude' ? 'Fam B 4.6' : 'Gemini 3.8 Flash';
         const accountLabel = agent === 'claude' ? 'Claude' : 'Gemini';
-        it('shows the real model, mode and account, never blank', async () => {
+        it('shows the real model, mode and agent, never blank', async () => {
           render(agent, phase);
-          expect(await screen.findByRole('button', { name: `Model: ${modelLabel}` })).toBeEnabled();
+          const chip = await screen.findByRole('button', { name: `Model: ${modelLabel}` });
+          expect(chip).toBeEnabled();
           expect(screen.getByRole('button', { name: `Mode: ${permissionModeInfo('plan').label}` })).toBeEnabled();
-          // ticket 1266: the agent half of the one model choice is there in both; a started chat's is marked fixed (another agent continues it).
-          const chip = screen.getByRole('button', { name: `${CLI_CHIP.ariaPrefix}: ${accountLabel}` });
+          // v5: the agent is the mark on the one model chip; a started chat's is marked fixed (another agent continues it from the panel).
+          expect(chip).toHaveAttribute('data-cli', agent);
+          expect(chip.getAttribute('aria-description')).toContain(accountLabel);
           if (phase === 'draft') expect(chip).not.toHaveAttribute('data-locked'); else expect(chip).toHaveAttribute('data-locked', 'true');
+          expect(chip.querySelector('[data-picker-label]')!.textContent).toBe(modelLabel);
         });
-        it('the model and mode chips are editable; the account chip is editable only before the first send, and says why when not', async () => {
-          render(agent, phase);
-          await screen.findByRole('button', { name: `Model: ${modelLabel}` });
-          if (phase !== 'draft') { expect(screen.getByRole('button', { name: `${CLI_CHIP.ariaPrefix}: ${accountLabel}` })).toBeEnabled(); return; }
-          const account = screen.getByRole('button', { name: `${CLI_CHIP.ariaPrefix}: ${accountLabel}` });
-          if (phase === 'draft') {
-            expect(account).toBeEnabled();
-            expect(account).not.toHaveAttribute('data-locked');
-          } else {
-            expect(account).toBeDisabled();
-            expect(account.getAttribute('aria-description')).toContain('Fixed for this chat');
-            expect(account.getAttribute('aria-description')).toContain('Start a new chat');
-          }
+        it('the model chip opens the panel in both; the agent changes before the first send, and in a started chat says why not', async () => {
+          const { user } = render(agent, phase);
+          const chip = await screen.findByRole('button', { name: `Model: ${modelLabel}` });
+          await user.click(chip);
+          expect(await screen.findByRole('dialog', { name: MODEL_SWITCHER.copy.label })).toBeInTheDocument();
+          if (phase !== 'draft') expect(chip.getAttribute('aria-description')).toContain('Fixed for this chat');
         });
       });
     }
@@ -72,7 +68,7 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
     expect(store.getState().draft.profileId).toBe('gem');
     expect(store.getState().draft.model).toBeNull(); // no Claude alias reaches Gemini
     await user.keyboard('{Escape}');
-    const rows = trayRows(await openModelTray(user, 'Model: Default model')).map((e) => e.textContent ?? '');
+    const rows = trayRows(await openModelTray(user)).map((e) => e.textContent ?? '');
     expect(rows.some((r) => r.includes('Fam'))).toBe(false);
     expect(rows.some((r) => r.includes('Gemini 3.8 Flash'))).toBe(true);
   });

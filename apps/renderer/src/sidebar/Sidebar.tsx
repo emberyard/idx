@@ -67,6 +67,7 @@ function NavItem({ icon, label, keys, current, onClick, count, title, testId, ro
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
 import { FooterUpdateSlot } from '../shell/FooterUpdateSlot';
+import { LimitDot, useBuildLabel, useLowestAccount } from '../usage/lowLimit';
 export function Sidebar() {
   useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
@@ -79,6 +80,8 @@ export function Sidebar() {
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
   const onActivity = useIdx((s) => s.view === 'activity');
+  const low = useLowestAccount();
+  const build = useBuildLabel();
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   // ticket 737 (Simpler layout): no Your turn filter; its stored switch is kept. (ticket 1163: the Watch list is gone; a stored 'watch' switch is ignored.)
   const simpler = useSimpler();
@@ -168,14 +171,15 @@ export function Sidebar() {
         {/* Design v5: the footer is one 44 px row of 32 px icon buttons: settings and usage, and at the right the update button (the bell is in the top band).
             Limits live in the window's status strip under the main area, not here. */}
         <footer data-testid="sidebar-footer" className="flex h-11 min-w-0 shrink-0 items-center gap-0.5 pr-2 pl-3.5">
-          <Tooltip label={SIDEBAR_FOOTER.settings} keys={keysFor('settings.open')}>
+          <Tooltip label={build ? SIDEBAR_FOOTER.settingsWithBuild(build) : SIDEBAR_FOOTER.settings} keys={keysFor('settings.open')}>
             <IconButton label={SIDEBAR_FOOTER.settings} size="md" variant="quiet" data-testid="settings-button" onClick={() => actions.openSettings()}>
               <Settings />
             </IconButton>
           </Tooltip>
-          <Tooltip label={SIDEBAR_FOOTER.insights} keys={keysFor('activity.go')}>
-            <IconButton label={SIDEBAR_FOOTER.insights} size="md" variant="quiet" data-testid="activity-button" aria-pressed={onActivity} onClick={() => actions.openActivity()}>
+          <Tooltip label={low ? SIDEBAR_FOOTER.lowest(low.label, low.left) : SIDEBAR_FOOTER.insights} keys={keysFor('activity.go')}>
+            <IconButton label={SIDEBAR_FOOTER.insights} size="md" variant="quiet" data-testid="activity-button" aria-pressed={onActivity} className="relative" onClick={() => actions.openActivity()}>
               <ChartNoAxesColumn />
+              {low ? <LimitDot /> : null}
             </IconButton>
           </Tooltip>
           <span className="ml-auto flex shrink-0 items-center"><FooterUpdateSlot /></span>

@@ -156,12 +156,12 @@ describe('Composer', () => {
     }
     expect(screen.queryByTestId('composer-send')).toBeNull(); // nothing typed: only the Stop slot
   });
-  it('IDX-1177 1b-23: Attach and the ring stay left with the chips; mid-turn typing only adds Send (and Send now) left of Stop', async () => {
+  it('IDX-1177 1b-23 (v5): the "+" stays left with the mode, the ring and the model chip sit at the right; mid-turn typing only adds Send (and Send now) left of Stop', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('working') });
     const bar = document.querySelector('.composer-surface') as HTMLElement;
     const actions = bar.querySelector('[data-actions]') as HTMLElement;
     const lead = bar.querySelector('[data-lead]') as HTMLElement;
-    const attach = screen.getByRole('button', { name: /attach/i });
+    const attach = screen.getByRole('button', { name: COMPOSER.plusMenu });
     expect(lead).toContainElement(attach);
     expect(actions).not.toContainElement(attach);
     expect(actions.querySelectorAll('button')).toHaveLength(1);
@@ -257,7 +257,7 @@ describe('Composer', () => {
     expect(screen.getByRole('form', { name: 'Composer' }).querySelector('.composer-surface')).not.toBeNull();
     // The slab's hairline firms to the input border while anything inside has focus (IDX-11: no 2-px halo; IDX-54: neutral, no accent).
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
-    expect(css).toMatch(/@utility composer-surface \{[^}]*outline: var\(--idx-size-hairline\) solid var\(--idx-border\);[^}]*&:focus-within \{ outline-color: var\(--idx-field-border\); \}/);
+    expect(css).toMatch(/@utility composer-surface \{[^}]*outline: var\(--idx-size-hairline\) solid var\(--idx-popover-border\);/);
   });
   it('IDX-1191: the resting slab is content height, within 19% of a 720 px window (32 px buttons, a 12 px pad and a 16 px foot, ticket 1259), with the attach row on the floor', () => {
     renderWithIdx(<Composer />, { state: state('idle') });
@@ -265,29 +265,28 @@ describe('Composer', () => {
     expect(form.className).toContain('gap-2');
     expect(form.className).not.toContain('gap-3');
     const surface = form.querySelector('.composer-surface') as HTMLElement;
-    // ticket 1259 (design v3): the message box is radius xl (16), the same as a bubble.
-    expect(surface.className).toContain('rounded-xl');
+    // v5: the message box is radius 18 (set by the surface rule below), not the card radius.
     expect(surface.className).not.toContain('rounded-lg');
     const box = screen.getByRole('textbox', { name: 'Message' });
     expect(box.className).toContain('placeholder:text-composer-placeholder');
-    expect(box.className).toContain('pt-3');
+    expect(box.className).toContain('pt-4');
     expect(box.className).toContain('text-read'); // the one reading size (the type guard owns its value)
-    expect(box.className).not.toContain('pt-4');
-    const tools = screen.getByRole('button', { name: 'Attach files' }).closest('.mt-auto') as HTMLElement;
+    const tools = screen.getByRole('button', { name: COMPOSER.plusMenu }).closest('.mt-auto') as HTMLElement;
     expect(tools).not.toBeNull();
-    expect(tools.className).toContain('pb-3'); // ticket 1259: 12 px under the 32 px buttons
+    expect(tools.className).toContain('pb-2.5'); // v5: 10 px under the 32 px buttons
     expect(form.parentElement?.className).toContain('pb-4'); // ticket 1259: 16 px above the window edge
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
     const rule = css.slice(css.indexOf('.composer-surface {'), css.indexOf('.composer-surface[data-queue-lid]'));
-    expect(rule).toContain('border-radius: var(--idx-radius-xl)');
+    expect(rule).toContain('border-radius: calc(var(--idx-size-spacing) * 4.5)');
     expect(rule).not.toMatch(/^\s*min-height:/m);
-    // ticket 1259: field is pt-3 (12) plus the reading line (24). Tools are the 32 px buttons plus pb-3 (12). Then the 8 px gap, the status row (28) and the 16 px foot.
-    const field = 12 + 24;
-    const toolRow = 32 + 12;
+    // v5 (the drawing): the field is 16 above two reading lines (76 min), the tools are the 32 px buttons plus 10 below; the strip (38) is attached above;
+    // then the status row (28) and the 16 px foot.
+    const field = 16 + 60;
+    const toolRow = 32 + 10;
     const slab = field + toolRow;
-    const area = slab + 8 + 28 + 16;
-    expect(slab).toBeLessThanOrEqual(80);
-    expect(area).toBeLessThanOrEqual(720 * 0.19);
-    expect(area).toBe(132);
+    const area = 38 + slab + 8 + 28 + 16;
+    expect(slab).toBe(118);
+    expect(area).toBeLessThanOrEqual(720 * 0.3);
+    expect(area).toBe(208);
   });
 });

@@ -41,14 +41,14 @@ const order = () => Array.from(document.querySelectorAll<HTMLElement>('[data-pic
 beforeEach(() => usePrefs.setState(sanitizePrefs({ latestModelsFirst: false })));
 
 describe('ticket 472: agent chip first, named by the agent', () => {
-  it('ticket 1259: the status row order is agent, Model, Effort, Mode (as on the Start card), then Chat options', async () => {
+  it('v5: the message box row is the mode at the left and the one model chip (agent mark, model, effort) at the right; no sliders chip', async () => {
     renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
     await waitFor(() => expect(document.querySelector('[data-picker=mode]')).not.toBeNull());
     const visible = Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).filter((e) => !e.closest('[data-composer-palette]')).map((e) => e.dataset.picker);
     // ticket 1266: effort is part of the one model choice (named on the model chip, set in its tray), not a chip of its own.
     const shown = Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).filter((e) => !e.closest('[data-composer-palette]')).map((e) => e.dataset.picker);
-    expect(shown).toEqual(['profile', 'model', 'mode', 'settings']);
-    expect(visible.slice(0, 2)).toEqual(['profile', 'model']);
+    expect(shown).toEqual(['mode', 'model']);
+    expect(visible.slice(0, 2)).toEqual(['mode', 'model']);
     expect(document.querySelector('[data-composer-palette] [data-picker=profile]')).toBeNull();
     expect(document.querySelector('[data-composer-palette] [data-picker=effort]')).toBeNull();
   });

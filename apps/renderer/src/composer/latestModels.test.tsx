@@ -156,13 +156,13 @@ describe('Searchable model list in the one picker (tickets 812, 1266)', () => {
     const client = host(list);
     const { user } = renderWithIdx(<Composer />, { client, state: state('fam-a') });
     const tray = await openModelTray(user, 'Model: Fam A 5.5');
-    const options = within(tray).getByRole('group', { name: MODEL_SWITCHER.copy.effort });
-    expect(within(options).getAllByRole('button').map((b) => b.textContent)).toEqual([`${MODEL_SWITCHER.copy.effortDefault}${MODEL_SWITCHER.copy.effortDefaultHelp}`, 'Low', 'Medium', 'High']);
-    // Another model without levels: the column follows it at once and offers none.
+    const options = within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort });
+    expect(within(options).getAllByRole('radio').map((b) => b.textContent)).toEqual(['Low', 'Medium', 'High']);
+    // Another model without levels: the row follows it at once and is gone.
     await user.hover(trayRow(tray, /^Fam F 5\.1/));
-    expect(within(tray).queryByRole('group', { name: MODEL_SWITCHER.copy.effort })).toBeNull();
+    expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull();
     await user.hover(trayRow(tray, /^Fam A 5\.5/));
-    await user.click(within(within(tray).getByRole('group', { name: MODEL_SWITCHER.copy.effort })).getByRole('button', { name: /^High/ }));
+    await user.click(within(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).getByRole('radio', { name: /^High/ }));
     await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.setChatOptions' && (c.params as { effort?: string }).effort === 'high')).toBe(true));
   });
   it('Cursor: billed rows keep their Billed tag; Included and Billed groups are in the same list', async () => {
@@ -179,7 +179,7 @@ describe('Searchable model list in the one picker (tickets 812, 1266)', () => {
     expect(trayRow(tray, /^composer-9/)).not.toHaveTextContent(MODELS.cursorGroups.billedTag);
     expect(within(tray).getByText(MODELS.cursorGroups.included)).toBeInTheDocument();
     expect(within(tray).getByText(MODELS.cursorGroups.billed)).toBeInTheDocument();
-    expect(names(tray)).toEqual(['Default model', 'composer-9', 'claude-opus-9-1', 'composer-8', 'claude-opus-9', 'zz-unfeatured-3']);
+    expect(names(tray)).toEqual(['Default model', 'composer-9', 'claude-opus-9-1', 'composer-8 (default)', 'claude-opus-9', 'zz-unfeatured-3']);
   });
 });
 

@@ -82,10 +82,10 @@ describe('chat identity row (ticket 599)', () => {
     renderWithIdx(<Sidebar />, { state: st });
     expect(rowOf(/Keep me/)).toHaveAttribute('aria-description', expect.stringContaining('fix the sidebar overflow'));
   });
-  it('ticket 1159: the CLI mark shows only when the chat\'s CLI differs from the default CLI', () => {
+  it('IDX-1259: every chat row shows the mark of its agent at the left, the default agent included', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    expect(within(btn('c').parentElement!).getByRole('img', { name: /Grok/ }).querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
-    expect(btn('e').parentElement!.querySelector('[data-cli-mark]')).toBeNull();
+    expect(btn('c').parentElement!.querySelector('[data-row-leading] [data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
+    expect(btn('e').parentElement!.querySelector('[data-row-leading] [data-cli-mark="claude"]')).not.toBeNull();
   });
   it('IDX-755 / design v5: a chat that waits is listed once, in its project, with one mark (the amber dot; no cause word, no rail)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
@@ -113,7 +113,7 @@ describe('chat identity row (ticket 599)', () => {
     expect(trail.className).toMatch(/(^|\s)shrink-0(\s|$)/);
     expect(trail.className).not.toMatch(/(^|\s)min-w-0(\s|$)/);
     expect(trail.querySelector('[data-turn-tag]')).toBeNull();
-    expect(trail.querySelector('[data-cli-mark]')).not.toBeNull();
+    expect(trail.querySelector('[data-cli-mark]')).toBeNull(); // IDX-1259: the agent mark leads the title now
     // IDX-1183: the age is its own element beside the trail, hidden until the row is hovered or focused (a waiting chat keeps its age in the Needs you group).
     const age = r.querySelector('[data-row-age]')!;
     expect(age.className).toContain('opacity-0');

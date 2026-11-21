@@ -11,7 +11,7 @@ import { topWindow } from '../../accounts/meta';
 import { chatCli, type ChatCli } from '../../chat/cliFeatures';
 import { isAntigravity, isAntigravityAgent, isMetered, kindInfo } from '../../store/profiles';
 import { effortControl } from '../ChatOptionsPickers';
-import { buildModelMenu, isAutoChoice, modelLabel, splitLatest, type ModelMenu, type ModelProvider, type ModelRow } from '../models';
+import { buildModelMenu, isAutoChoice, isUnresolvedModelId, modelChipLabel, modelLabel, splitLatest, type ModelMenu, type ModelProvider, type ModelRow } from '../models';
 import { modelSections, type ModelSort, type ModelStat } from '../modelUse';
 
 /*
@@ -305,4 +305,40 @@ export function concreteModelLabel(current: string | null | undefined, menu: Mod
   const started = models.find((m) => m.cliDefault === true && m.isDefault !== true);
   if (started) return modelLabel(started.value, models);
   return menu.providerLabel;
+}
+
+/**
+ * v5: the words of the model chip. Always a name a person knows, never blank and never a raw id: the model the chat runs (what answered last,
+ * or its pick), else the name the agent's default resolves to, else the agent's own name.
+ */
+export function chipNameOf(a: { current: string | null | undefined; menu: ModelMenu; models: readonly ModelInfo[]; answered?: string | null; agentName: string }): string {
+  const { current, menu, models, answered, agentName } = a;
+  const plain = modelChipLabel(current, menu, models);
+  let label = plain;
+  if (isAutoChoice(current, menu) || plain === MODELS.autoLabel) label = concreteChipLabel(current, menu, models, answered);
+  else if (isUnresolvedModelId(current, models)) label = answered ? modelLabel(answered, models) : concreteChipLabel(null, menu, models, null);
+  const text = label.trim();
+  // The agent's default with no name read yet says the agent, not "Auto" or "Default model".
+  if (text === '' || text === MODELS.unknownLabel || text === MODELS.autoLabel) return agentName;
+  return text;
+}
+
+/** v5: an agent's limit in the short form for its row ("22% left", "pay per use"); amber (`hot`) below `amberUnderLeft`. No reading, no text. */
+export function limitShort(l: LimitState): { text: string; hot: boolean } {
+  if (l.tone === 'pay') return { text: C.short.pay, hot: false };
+  if (l.tone === 'limited') return { text: C.short.limited, hot: true };
+  if (l.percentUsed === undefined) return { text: '', hot: false };
+  const left = Math.max(0, Math.round(100 - l.percentUsed));
+  return { text: C.short.left(left), hot: left < MODEL_SWITCHER.amberUnderLeft };
+}
+
+/**
+ * v5: the few models an agent's panel opens on: the newest of each family, in the agent's own order. An agent whose list has no families
+ * (or none read yet) opens on its first rows, Default first. The model in use is always among them.
+ */
+export function compactRows(all: readonly PickRow[], menu: ModelMenu, inUse: (r: PickRow) => boolean, max = 6): PickRow[] {
+  const latest = splitLatest(menu).latest.flatMap((m) => all.filter((r) => !r.auto && r.value === m.value));
+  const rows = latest.length > 0 ? latest : all.slice(0, max);
+  const cur = all.find(inUse);
+  return cur && !rows.includes(cur) ? [cur, ...rows] : rows;
 }
