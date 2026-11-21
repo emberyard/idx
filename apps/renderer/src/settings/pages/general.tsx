@@ -6,6 +6,7 @@ import { EditorRow, FileRows, LinkRows } from '../LinkSettings';
 import { SmartTitleRow } from '../SmartTitleSettings';
 import { TuningRows } from '../TuningSettings';
 import { VoiceNotesCard } from '../VoiceNotesCard';
+import { PlacedLabs } from '../LabsSettings';
 import { type Choice, AdvancedFold, NumberRow, Section, Sections, SegmentedRow, SelectRow, SwitchRow, useHomeValue } from '../row';
 import { advancedCount } from './count';
 import { nullableNumber, numberAsText } from './models';
@@ -61,6 +62,7 @@ export function General() {
         <SwitchRow k="recapOn" />
         {recapOn ? <NumberRow k="recapMinutes" enc={RECAP_MINUTES} unit="min" min={min} max={max} placeholder={String(RECAP.idleMinutes)} more={RECAP.copy.minutesHelp} /> : null}
         <SwitchRow k="newChatSuggest" more={SUGGEST.copy.settingHelp} />
+        <PlacedLabs home="general" />
       </Section>
       <VoiceNotesCard name={DICTATION.copy.settings.name} title={DICTATION.copy.settings.title} intro={DICTATION.copy.settings.intro} />
       <Section name="Links and files">

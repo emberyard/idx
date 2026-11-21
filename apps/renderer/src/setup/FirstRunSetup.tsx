@@ -8,6 +8,7 @@ import { copyText } from '../lib/clipboard';
 import { usePrefs } from '../theme/prefs';
 import { Check, Copy } from 'lucide-react';
 import { Button, Dialog, Fold, IconButton, Segmented } from '../ui';
+import { CapabilityCatalogue, markCapabilitiesSeen } from '../settings/pages/capabilities';
 import { type FirstRunChecks, type FirstRunCli, cliStates, isFreshInstall, readyClis } from './firstRun';
 
 const C = FIRST_RUN.copy;
@@ -85,7 +86,7 @@ export function FirstRunSetup() {
   const present = useMemo(() => (list ?? []).filter((c) => c.state !== 'missing' && c.state !== 'unknown'), [list]);
   const missing = useMemo(() => (list ?? []).filter((c) => c.state === 'missing' || c.state === 'unknown'), [list]);
   if (!pending) return null;
-  const close = (): void => usePrefs.getState().update({ firstRunSeen: true });
+  const close = (): void => { markCapabilitiesSeen(); usePrefs.getState().update({ firstRunSeen: true }); };
   const pick = (id: StartCliId): void => usePrefs.getState().update({ newChatCli: id });
   return (
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={C.title} description={C.intro} initialFocusRef={skip}>
@@ -105,6 +106,7 @@ export function FirstRunSetup() {
           )}
           <div className="pt-1"><Button size="sm" variant="quiet" onClick={check}>{C.checkAgain}</Button></div>
         </section>
+        <CapabilityCatalogue />
         {ready.length > 1 ? (
           <section aria-label={C.defaultHeading} className="flex flex-col gap-1">
             <h3 className="group-label text-muted-foreground">{C.defaultHeading}</h3>

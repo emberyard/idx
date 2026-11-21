@@ -1,4 +1,5 @@
 import { CHAT_LIST, CHAT_WIDTH, DETAIL_LEVEL, DISPLAY, FILE_OPEN, KEEP_AWAKE, LABS, OPEN_LINKS, OPEN_MODE, SETTING_HOMES, SETTINGS_NAV, SETTINGS_SEARCH, SIDEBAR_ITEMS, SMART_TITLES, type DisplaySizeId } from '#config';
+import { CAPABILITIES_PAGE, labAlreadyDrawn, labHome, labStaysInLabs } from '@idx/protocol/config-default-on';
 import { CONTROL_SETTINGS } from '@idx/protocol/config-control';
 import { DICTATION, VOICE_NOTES } from '@idx/protocol/config-voice';
 import type { Home } from '@idx/protocol/config-settings-homes';
@@ -119,10 +120,12 @@ const PAGE_WORDS: Partial<Record<SettingsSection, string>> = {
   labs: 'experiments beta features',
   diagnostics: 'health logs errors debug versions',
   about: 'version updates licence notices',
+  capabilities: 'features on off what it can do switches tools',
 };
 
-/** The Settings pages, 10 entries then the 3 of Advanced. */
+/** The capability list, then the 10 entries, then the 3 of Advanced. */
 export const PAGE_LIST: readonly { id: SettingsSection; label: string; icon: string; advanced: boolean }[] = [
+  { id: 'capabilities', label: CAPABILITIES_PAGE.label, icon: CAPABILITIES_PAGE.icon, advanced: false },
   ...SETTINGS_NAV.entries.map((e) => ({ id: e.id as SettingsSection, label: e.label, icon: e.icon, advanced: false })),
   ...SETTINGS_NAV.advanced.map((e) => ({ id: e.id as SettingsSection, label: e.label, icon: e.icon, advanced: true })),
 ];
@@ -163,8 +166,8 @@ function homeEntries(): SettingEntry[] {
 
 /** The Labs features (their rows are listed live, so each is found by its own name). */
 export function labEntries(features: ReadonlyArray<{ id: string; name: string; state: string; retired?: boolean | undefined }>): SettingEntry[] {
-  return features.filter((f) => !f.retired && f.id !== 'settings.cli-bridge').map((f) => ({
-    id: `lab:${f.id}`, page: 'labs' as const, title: f.name, lab: f.id, words: 'labs experiment',
+  return features.filter((f) => !f.retired && !labAlreadyDrawn(f.id)).map((f) => ({
+    id: `lab:${f.id}`, page: labHome(f.id), title: f.name, lab: f.id, words: labStaysInLabs(f.id) ? 'labs experiment' : 'feature',
     value: () => LABS.copy.stateLabels[f.state as keyof typeof LABS.copy.stateLabels] ?? null,
   }));
 }

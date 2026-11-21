@@ -19,7 +19,10 @@ function agentsState(long: boolean): CliBridgeState {
   const row = (id: number, ago: number, tool: string, outcome: string, extra: Partial<McpAuditRow> = {}): McpAuditRow => ({ id, at: t - ago * min, tool, group: CONTROL_TOOLS.find((x) => x.name === tool)?.group ?? 'read', ms: 4, target: null, count: 1, outcome, ...lead, ...extra });
   return {
     on: true, readTools: true, writeSettings: false, readChats: true, projectMemory: true,
-    groups: Object.entries(CONTROL_GROUPS).map(([id, g]) => ({ id, setting: g.setting, label: g.label, help: g.help, on: id === 'read' || id === 'chatText' || id === 'memory' || id === 'orchestrate', isDefault: id !== 'chatText' && id !== 'orchestrate' })),
+    groups: Object.entries(CONTROL_GROUPS).map(([id, g]) => {
+      const on = id === 'read' || id === 'chatText' || id === 'memory' || id === 'orchestrate';
+      return { id, setting: g.setting, label: g.label, help: g.help, on, isDefault: on === g.default };
+    }),
     command: 'claude mcp add idx --scope user -- /Applications/IDX.app/Contents/MacOS/IDX idx-mcp --data-dir ~/Library/Application Support/IDX',
     tools: CONTROL_TOOLS.map((x) => ({ name: x.name, kind: x.effect === 'read' ? 'read' as const : 'write' as const, help: x.help, group: x.group, title: x.title })), later: [], allowed: [], changes: [],
     audit: [
@@ -66,6 +69,7 @@ const NONE = 'zzzz-not-a-setting';
 
 /** A query that hits this page's own words. Keyboard uses its filter instead, because Settings search replaces the page. */
 const SEARCH_QUERY: Record<SettingsSection, string> = {
+  capabilities: 'features',
   general: 'keep awake',
   notifications: 'email',
   appearance: 'theme',
