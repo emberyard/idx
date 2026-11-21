@@ -301,7 +301,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   /* ticket 1259: a hairline you can see at rest (the input edge, not the faint divider), and it firms to the field ink on focus.
      Neutral like Claude's composer (the textarea has no outline of its own): no glow, no accent ring on a box that is focused most of the time. */
   /* The rim is the drawing's 10% hairline at rest and while focused: no brighter outline, no ring around the whole box (the controls inside keep their own keyboard focus). */
-  outline: var(--idx-size-hairline) solid var(--idx-popover-border);
+  outline: var(--idx-size-hairline) solid var(--idx-separator);
   /* ticket 357: shell mode (a `!` command runs on this Mac): a firmer ring, so the mode is never missed. */
   &[data-mode='shell'], &[data-mode='shell']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-ring); }
   /* ticket 1190: Bypass is the mode chip only. Focus stays the neutral input edge, never a red ring. */
@@ -738,12 +738,16 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 .composer-surface {
   /* ticket 1259 (design v3 + foundations r2): the message box is the one raised thing at the foot of the chat: radius xl (16), its own
      `composer` fill (raised in dark, white in light), one hairline (on the utility) and the one in-page shadow (`shadow-composer`). */
-  /* v5: radius 18 (the drawing), a little rounder than the cards. */
-  border-radius: calc(var(--idx-size-spacing) * 4.5);
+  /* Soft: radius 26 on New chat, 24 in a chat; the lifted fill, the faint hairline and one soft shadow, so the box reads as part of the background. */
+  border-radius: calc(var(--idx-size-spacing) * 6.5);
   background-color: var(--idx-composer);
   backdrop-filter: none;
   box-shadow: var(--idx-shadow-composer);
 }
+.composer-surface[data-in-chat] { border-radius: calc(var(--idx-size-spacing) * 6); }
+/* Typed text and placeholder: 17/26 on New chat, 16/26 in a chat. */
+.composer-surface textarea { font-size: calc(var(--idx-size-spacing) * 4.25); line-height: calc(var(--idx-size-spacing) * 6.5); }
+.composer-surface[data-in-chat] textarea { font-size: calc(var(--idx-size-spacing) * 4); padding-top: calc(var(--idx-size-spacing) * 4); padding-inline-start: calc(var(--idx-size-spacing) * 5.5); min-height: calc(var(--idx-size-spacing) * 12.5); }
 .composer-surface[data-queue-lid] {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
@@ -759,8 +763,8 @@ button[data-picker] {
   border: 0;
   background: transparent;
   box-shadow: none;
-  font-size: var(--idx-text-meta);
-  line-height: var(--idx-leading-meta);
+  font-size: var(--idx-text-ui);
+  line-height: var(--idx-leading-ui);
   font-weight: 400;
   /* ticket 1259: the status row is secondary ink that turns primary on hover, so it reads as one calm line and each item still says it is a menu. */
   color: var(--idx-muted-foreground);
@@ -778,6 +782,18 @@ button[data-picker] .lucide-chevron-down {
   color: currentColor;
 }
 /* ticket 1259: Send is a round button. With something to send it is the one primary action (solid ink fill); empty, it is a quiet disc that says "nothing yet". */
+.composer-surface [data-send], .composer-surface [data-stop] {
+  width: calc(var(--idx-size-spacing) * 10);
+  height: calc(var(--idx-size-spacing) * 10);
+  border: 0;
+  box-shadow: none;
+  outline: 0;
+  margin-inline-start: var(--idx-size-spacing);
+}
+/* Empty: white at 13%, the arrow in secondary ink. With text: primary ink, a dark arrow. Stop: primary ink with a dark rounded square. */
+.composer-surface [data-send] { background-color: color-mix(in oklab, var(--idx-foreground) 13%, transparent); color: var(--idx-muted-foreground); opacity: 1; }
+.composer-surface [data-send][data-ready], .composer-surface [data-stop] { background-color: var(--idx-foreground); color: var(--idx-background); }
+.composer-surface [data-send][data-ready]:hover, .composer-surface [data-stop]:hover { background-color: color-mix(in oklab, var(--idx-foreground) 88%, transparent); }
 .composer-surface [data-send] svg {
   width: var(--idx-size-icon);
   height: var(--idx-size-icon);
@@ -862,7 +878,9 @@ button[data-picker] .lucide-chevron-down {
   outline: var(--idx-size-focus-ring) solid var(--idx-focus);
   outline-offset: var(--idx-size-focus-offset);
 }
-.bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); }
+.bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); background-color: color-mix(in oklab, var(--idx-foreground) 5.5%, transparent); }
+[data-recent-chat] { border-radius: calc(var(--idx-size-spacing) * 2.5); }
+[data-bubble] { background-color: color-mix(in oklab, var(--idx-foreground) 6%, transparent); border-radius: calc(var(--idx-size-spacing) * 5); padding: calc(var(--idx-size-spacing) * 2.5) calc(var(--idx-size-spacing) * 4); }
 nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-settings-layout] { padding-top: 1.5rem; }
 /* ticket 1161 / ticket 1173: everything small in the transcript (steps, cards, notices, times) reads as meta, so the transcript keeps its quiet steps. The one other
@@ -888,12 +906,12 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-new-chat-page][data-placement='center']::before { content: ""; order: -2; flex: 0 0 max(calc(var(--idx-size-spacing) * 6), 16%); }
 [data-new-chat-page][data-placement='center'] > .relative { flex: 0 0 auto; }
 [data-new-chat-page][data-placement='center'] [data-transcript-scroller] { flex: 0 0 auto; padding-top: 0; }
-[data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 5); }
+[data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 3.5); }
 /* ticket 1259 round 2: with the board under it (what needs you, what runs, what finished) the greeting and box sit higher, at about a fifth of
    the height, so the board starts inside the first screen; the page scrolls when the board is taller than the window. */
 [data-new-chat-page][data-placement='center'] { overflow-y: auto; scrollbar-gutter: stable; }
 /* design v4 (home): the greeting is left-aligned with the box. */
-[data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; padding-inline-start: calc(var(--idx-size-gutter) + var(--idx-size-spacing)); }
+[data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; padding-inline-start: calc(var(--idx-size-gutter) + var(--idx-size-spacing) * 6); font-size: calc(var(--idx-size-spacing) * 7.5); line-height: calc(var(--idx-size-spacing) * 9.5); font-weight: 500; letter-spacing: -0.025em; }
 /* v5 (home): the greeting, the box and the Recent list share one measure of 860 px on every window that has the room (the box, its strip and the list line up). */
 [data-new-chat-page][data-placement='center'] > *,
 [data-new-chat-page][data-placement='center'] [data-home-board] { --chat-measure: min(calc(var(--idx-size-spacing) * 215), 100cqw - 2 * var(--idx-size-gutter)); }
@@ -958,7 +976,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-desk] [data-sidebar-edge] { border-right-color: transparent; }
 [data-desk] [data-sheet] {
   margin-block: var(--sheet-gap); margin-right: var(--sheet-gap); border-radius: var(--idx-radius-sheet);
-  background: var(--idx-background); box-shadow: var(--idx-shadow-sheet-focus); overflow: hidden;
+  background: var(--idx-background); box-shadow: none; overflow: hidden;
 }
 [data-desk] > [data-sheet]:first-child { margin-left: var(--sheet-gap); }
 [data-desk] [data-sheet] header[role="banner"] { border-bottom-color: transparent; }

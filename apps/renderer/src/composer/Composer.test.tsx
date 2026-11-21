@@ -257,7 +257,7 @@ describe('Composer', () => {
     expect(screen.getByRole('form', { name: 'Composer' }).querySelector('.composer-surface')).not.toBeNull();
     // The slab's hairline firms to the input border while anything inside has focus (IDX-11: no 2-px halo; IDX-54: neutral, no accent).
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
-    expect(css).toMatch(/@utility composer-surface \{[^}]*outline: var\(--idx-size-hairline\) solid var\(--idx-popover-border\);/);
+    expect(css).toMatch(/@utility composer-surface \{[^}]*outline: var\(--idx-size-hairline\) solid var\(--idx-separator\);/);
   });
   it('IDX-1191: the resting slab is content height, within 19% of a 720 px window (32 px buttons, a 12 px pad and a 16 px foot, ticket 1259), with the attach row on the floor', () => {
     renderWithIdx(<Composer />, { state: state('idle') });
@@ -269,24 +269,24 @@ describe('Composer', () => {
     expect(surface.className).not.toContain('rounded-lg');
     const box = screen.getByRole('textbox', { name: 'Message' });
     expect(box.className).toContain('placeholder:text-composer-placeholder');
-    expect(box.className).toContain('pt-4');
+    expect(box.className).toContain('pt-5');
     expect(box.className).toContain('text-read'); // the one reading size (the type guard owns its value)
     const tools = screen.getByRole('button', { name: COMPOSER.plusMenu }).closest('.mt-auto') as HTMLElement;
     expect(tools).not.toBeNull();
-    expect(tools.className).toContain('pb-2.5'); // v5: 10 px under the 32 px buttons
+    expect(tools.className).toContain('pb-3'); // 12 px under the 32 px buttons
     expect(form.parentElement?.className).toContain('pb-4'); // ticket 1259: 16 px above the window edge
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
     const rule = css.slice(css.indexOf('.composer-surface {'), css.indexOf('.composer-surface[data-queue-lid]'));
-    expect(rule).toContain('border-radius: calc(var(--idx-size-spacing) * 4.5)');
+    expect(rule).toContain('border-radius: calc(var(--idx-size-spacing) * 6.5)');
     expect(rule).not.toMatch(/^\s*min-height:/m);
     // v5 (the drawing): the field is 16 above two reading lines (76 min), the tools are the 32 px buttons plus 10 below; the strip (38) is attached above;
     // then the status row (28) and the 16 px foot.
-    const field = 16 + 60;
-    const toolRow = 32 + 10;
+    const field = 20 + 58;
+    const toolRow = 32 + 12;
     const slab = field + toolRow;
     const area = 38 + slab + 8 + 28 + 16;
-    expect(slab).toBe(118);
+    expect(slab).toBe(122);
     expect(area).toBeLessThanOrEqual(720 * 0.3);
-    expect(area).toBe(208);
+    expect(area).toBe(212);
   });
 });

@@ -22,10 +22,10 @@ const NH = 85;
 const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 /** Dark neutral chroma: effectively grey (the measured reference is chroma 0); the hue stays 85 so the family is one. */
 const DC = 0.0015;
-/** Design v5 greys (the owner's mock, converted from its hex to OKLCH): the dark surface ladder and ink, used by the dark table only. */
+/** Design v5 greys, warm (the owner's mock: desk #0c0b0b, sheet #161514, raised #1c1b1a, lifted #1f1e1d, ink #eceae6 / #a9a59e / #7d7972, converted to OKLCH): the dark surface ladder and ink, used by the dark table only. */
 const V5 = {
-  sheet: oklch(0.1995, 0.0025, 247), raised: oklch(0.2305, 0.0041, 262), lifted: oklch(0.2605, 0.0058, 271),
-  ink: oklch(0.9437, 0.0027, 286), ink2: oklch(0.7257, 0.0103, 273), ink3: oklch(0.5522, 0.0129, 269),
+  sheet: oklch(0.1965, 0.0026, 68), raised: oklch(0.2228, 0.0025, 68), lifted: oklch(0.2357, 0.0024, 68),
+  ink: oklch(0.9375, 0.0058, 85), ink2: oklch(0.7232, 0.0110, 82), ink3: oklch(0.5775, 0.0116, 82),
 } as const;
 
 /**
@@ -268,7 +268,7 @@ const dark: Table = {
      warm brown). Three levels: page (window, chat), panel (sidebar, right panel, settings nav, lighter, as Claude's sidebar sits above its
      page), raised (cards, composer, dialogs; a hairline carries the edge). A menu or popover floats a step above raised so it still separates
      over a card. Each touching step is >= 1.08:1 and >= .035 L, which this deep needs about .04 L (V3's .205 / .24 measured 1.06).
-     v5 ladder: sidebar .15 < well .163 < window .1995 < card .2305 < message .2605 < popover .2605 (no grain; painted = token; the sidebar
+     v5 ladder: sidebar .15 < well .163 < window .1965 < card .2228 < message .2357 < popover .2357 (no grain; painted = token; the sidebar
      is the desk and the well is recessed below the sheet, see design-v4/DESIGN-V4.md). Not pure black.
      Measured look (21 Nov): values follow the measured reference (judgement/MEASURED-REFERENCE-2026-11-21.md): its greys are exactly
      neutral and its page sits at L .209, so the page lifts from .175 to .205 and every neutral drops to chroma .0015 (the warm cast read as
@@ -276,9 +276,9 @@ const dark: Table = {
   /* Design v4 "Layered" (21 Nov, design-v4/DESIGN-V4.md): the desk recedes, the work comes forward. The sidebar IS the desk (.15), each
      chat group and pane is a sheet (`background` .218) lifted on it by `shadow-sheet`; raised things step up again from the sheet:
      card .255 (fill only) < bubble .278 < composer .302 <= popover .305. The code well is recessed BELOW the sheet (.176). */
-  /* Design v5 (21 Nov, design-v5/MOCK-CHAT.html, measured from the mock's hex): desk #0b0b0c (the sidebar, L .150), sheet #151617 (the window, .1995),
-     raised #1c1d1f (cards, .2305), lifted #232427 (popovers, the message box, the user bubble: .2605); ink #ececee / #a4a6ad / #6f727a. These take
-     the roles of the v4 ladder (.218 / .255 / .278 / .302 / .305). The steps are about .03 of lightness, as drawn in the mock. */
+  /* Design v5 (21 Nov, design-v5/MOCK-CHAT.html, measured from the mock's hex): desk #0c0b0b (the sidebar, L .151), sheet #161514 (the window, .1965),
+     raised #1c1b1a (cards, .2228), lifted #1f1e1d (popovers, the message box, the user bubble: .2357); ink #eceae6 / #a9a59e / #7d7972. Warm greys (hue 68-85),
+     as in the owner's references. These take the roles of the v4 ladder; the steps are about .02 and .013 of lightness, as drawn in the mock. */
   background: V5.sheet, foreground: V5.ink, 'foreground-strong': n(0.99, DC),
   card: V5.raised, popover: V5.lifted,
   /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
@@ -303,9 +303,9 @@ const dark: Table = {
   'field-border': n(0.95, 0.01, 0.46),
   'field-border-hover': n(0.95, 0.01, 0.72),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
-  sidebar: n(0.15, DC), 'sidebar-foreground': V5.ink, 'sidebar-muted-foreground': V5.ink2, 'sidebar-subtle-foreground': n(0.74, DC),
+  sidebar: oklch(0.15, 0.0017, 17), 'sidebar-foreground': V5.ink, 'sidebar-muted-foreground': V5.ink2, 'sidebar-subtle-foreground': n(0.74, DC),
   /* v5: the small caps header of a sidebar group (the mock's tertiary ink #6f727a, lifted to the 4.5:1 an 11 px label needs on the desk). A NEW role: `sidebar-subtle-foreground` keeps its value (hover glyphs on selected rows). */
-  'sidebar-header-foreground': oklch(0.6, 0.0129, 269),
+  'sidebar-header-foreground': oklch(0.6, 0.0116, 82),
   'sidebar-border': n(0.97, 0.004, 0.12),
   'sidebar-guide': n(0.95, 0.01, 0.12), 'project-icon': n(0.72, 0.02),
   'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
@@ -737,9 +737,9 @@ export const shadow: Record<ThemeName, Record<'menu' | 'dialog' | 'composer' | '
   dark: {
     menu: '0 1px 0 rgb(255 255 255 / 0.06) inset, 0 20px 48px -10px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.35)',
     dialog: '0 24px 72px -20px rgb(0 0 0 / 0.7)',
-    composer: '0 1px 0 rgb(255 255 255 / 0.06) inset, 0 16px 40px -12px rgb(0 0 0 / 0.75)',
-    sheet: '0 1px 0 rgb(255 255 255 / 0.055) inset, 0 0 0 1px rgb(255 255 255 / 0.05), 0 18px 40px -24px rgb(0 0 0 / 0.85)',
-    'sheet-focus': '0 1px 0 rgb(255 255 255 / 0.08) inset, 0 0 0 1px rgb(255 255 255 / 0.08), 0 18px 40px -20px rgb(0 0 0 / 0.9)',
+    composer: '0 10px 30px rgb(0 0 0 / 0.22)',
+    sheet: '0 0 0 0 rgb(0 0 0 / 0)',
+    'sheet-focus': '0 0 0 0 rgb(0 0 0 / 0)',
   },
 };
 

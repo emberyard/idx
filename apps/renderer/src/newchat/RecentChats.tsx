@@ -75,20 +75,20 @@ export function RecentChats() {
   if (typing || items.length === 0) return null;
   return (
     <section aria-label={PROJECTS_PAGE.recentHeading} data-recent-chats className={cn('mx-auto w-full px-gutter pt-7', width)}>
-      <div className="flex items-baseline justify-between px-1 pb-1.5">
+      <div className="flex items-baseline justify-between px-3 pb-1">
         <p data-recent-label className="type-caption font-medium text-subtle-foreground">{PROJECTS_PAGE.recentHeading}</p>
         <TextLink tone="inherit" data-recent-all onClick={() => actions.openAllChats()} className="type-caption text-subtle-foreground no-underline hover:text-foreground hover:underline">{PROJECTS_PAGE.recentAll}</TextLink>
       </div>
-      <ul className="flex flex-col px-1">
+      <ul className="flex flex-col">
         {items.map((x) => {
           const step = x.state === 'working' ? liveStepOf(store.getState(), x.id, now) ?? PROJECTS_PAGE.recentWorking : x.line;
           const age = formatAge(Math.max(0, now - x.at));
           const mark = MARK[x.state];
           return (
-            <li key={x.id} className="h-10 border-t border-separator">
+            <li key={x.id} className="h-10.5">
               <Button variant="ghost" size="sm" data-recent-chat={x.id} data-recent-state={x.state} aria-label={PROJECTS_PAGE.recentOpen(x.title, x.place, age)}
                 onClick={() => { void actions.openChat(x.projectId, x.id); }}
-                className={cn('grid min-h-10 w-full min-w-0 grid-cols-[calc(var(--idx-size-spacing)*4.5)_calc(var(--idx-size-spacing)*75)_minmax(0,1fr)_auto] items-center gap-3 ps-0 pe-0 text-left font-normal type-ui',
+                className={cn('grid min-h-10.5 w-full min-w-0 grid-cols-[calc(var(--idx-size-spacing)*4.5)_calc(var(--idx-size-spacing)*75)_minmax(0,1fr)_auto] items-center gap-3 ps-3 pe-3 text-left font-normal type-ui',
                   x.state === 'done' ? 'text-subtle-foreground' : 'text-foreground')}>
                 <span className="grid place-items-center">{mark ? <RowMark kind={mark} label={WORD[x.state]} /> : null}</span>
                 <span data-recent-title className="min-w-0 truncate">{x.title}</span>
