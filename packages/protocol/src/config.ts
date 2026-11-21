@@ -578,7 +578,7 @@ export const DATA_PAGE = {
     archiveMore: 'Archived chats, projects and sandboxes are listed in Projects ▸ Archived, where you can restore them.',
     sandboxHelp: 'Archived at startup, never deleted. Pinned sandboxes stay.',
     tidyHelp: 'Blank chats idle for 10 minutes are archived. You can restore them.',
-    tidyMore: 'They show in Projects ▸ Archived as "auto-archived: empty chat". Off by default.',
+    tidyMore: 'They show in Projects ▸ Archived as "auto-archived: empty chat". You can restore them.',
     backupsFolder: 'Open backups folder',
     chatsStay: 'Messages are never deleted. A large old tool result may be shortened after a backup. The newest tool result in each chat stays whole.',
     usageDeleteLabel: 'Delete usage ledger',
@@ -613,7 +613,7 @@ export const SANDBOX_CLEANUP_COPY = {
   neverHelp: 'Sandboxes stay until you archive or discard them.',
   daysHelp: (days: number) => `At startup, sandboxes idle for ${days} days are archived (pinned ones never). Their files are kept, and you can restore them from Archive.`,
   tidyLabel: 'Tidy up empty chats',
-  tidyHelp: 'Also archive blank chats that sit idle (no message after 10 minutes). Off by default. They show in Archive as "auto-archived: empty chat" and can be restored.',
+  tidyHelp: 'Also archive blank chats that sit idle (no message after 10 minutes). On until you turn it off. They show in Archive as "auto-archived: empty chat" and can be restored.',
 } as const;
 /**
  * IDX-108 Keep as project: the folder dialog starts in the first of these (relative to home) that exists, else home.
@@ -6233,7 +6233,7 @@ export const ATTENTION = {
     settingLabel: 'Notify when a chat needs me',
     settingHelp: 'A macOS notification and one Dock bounce when a chat needs you (approve, answer, error, stuck, failing), only while you are not looking at that chat. The Dock badge counts these chats. Do Not Disturb is honoured by macOS.',
     finishedLabel: 'Notify when a chat finishes',
-    finishedHelp: 'Off by default. A notification when a reply arrives in a chat you are not looking at. A finished reply never bounces the Dock or counts in the badge.',
+    finishedHelp: 'A notification when a reply arrives in a chat you are not looking at. A finished reply never bounces the Dock or counts in the badge.',
     finishedReset: 'Reset',
     soundLabel: 'Play a sound with notifications',
     soundHelp: 'Off by default. The sound belongs to the notification, so Do Not Disturb silences it.',
@@ -7440,7 +7440,7 @@ export const KIMI_CLI = {
   /** Settings: the switch that offers Kimi Code in the CLI picker (off until the user turns it on). */
   settings: {
     switchLabel: 'Kimi Code',
-    switchHint: 'Offer Kimi Code as an agent in the agent picker. Off until you turn it on. IDX never signs in for you: run `kimi login` in a terminal.',
+    switchHint: 'Offer Kimi Code as an agent in the agent picker. On until you turn it off. IDX never signs in for you: run `kimi login` in a terminal.',
     pathLabel: 'Kimi',
     pathHint: (cmd: string): string => `The ${cmd} command used for Kimi chats. Leave empty to find it automatically.`,
   },
@@ -7689,7 +7689,7 @@ export const OPENCODE_CLI = {
   /** Settings: the switch that offers OpenCode in the CLI picker (off until the user turns it on). */
   settings: {
     switchLabel: 'OpenCode',
-    switchHint: 'Offer OpenCode as an agent in the agent picker. Off until you turn it on. IDX never signs in for you: add a provider with `opencode auth` in a terminal, or use its free models.',
+    switchHint: 'Offer OpenCode as an agent in the agent picker. On until you turn it off. IDX never signs in for you: add a provider with `opencode auth` in a terminal, or use its free models.',
     pathLabel: 'OpenCode',
     pathHint: (cmd: string): string => `The ${cmd} command used for OpenCode chats. Leave empty to find it automatically.`,
   },
@@ -15288,7 +15288,7 @@ export const CLI_BRIDGE = {
     blurb: `Lets Claude Code or another agent read and run ${PRODUCT_NAME} on this Mac through a small local server. Each switch opens one kind of access. Keys and tokens are never shared, and every change is listed below with Undo.`,
     master: `Let agents talk to ${PRODUCT_NAME}`,
     masterOff: `Off. The same switch as in Labs. Turning it on lets an agent you add the command to talk to ${PRODUCT_NAME} on this Mac only.`,
-    switchesTitle: 'What an agent may do', resetSwitches: 'Reset switches', resetSwitchesHelp: 'Back to the defaults: only Read on.', switchesReset: 'Switches reset', actsAsYou: 'Acts as you:',
+    switchesTitle: 'What an agent may do', resetSwitches: 'Reset switches', resetSwitchesHelp: 'Back to the defaults. Run chats and Act for me stay off.', switchesReset: 'Switches reset', actsAsYou: 'Acts as you:',
     command: 'Add it to Claude Code', commandHelp: 'Run this in a terminal once. The same server works for any agent that supports MCP.',
     copyCommand: 'Copy command', copied: 'Command copied', copyFailed: 'Could not copy the command', saveFailed: 'Could not save that switch',
     toolsTitle: 'Tools an agent gets', toolsHint: 'Each needs the switch it is listed under.', laterTitle: 'Later', toolsByGroup: (n: number) => (n === 1 ? "1 tool" : `${n} tools`),
@@ -15313,7 +15313,7 @@ export const LABS = {
       id: 'chats.auto-park', name: 'Auto-archive old chats',
       what: 'Moves a chat to Archive on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed. Restore it from Archive.',
       writes: 'Archives the chat in IDX (the same as Archive in its menu). Nothing is stopped or deleted.',
-      since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.57', ships: 'on', limited: { kind: 'projects' },
     },
 {
       // IDX-1167: the Codex adapter has never run against a real Codex, so the whole agent ships Off (CODEX_CLI.labId).
@@ -15323,11 +15323,11 @@ export const LABS = {
       since: '0.1.82', ships: 'off', limited: { kind: 'projects' },
     },
 {
-      // IDX-238: starts processes on the Mac on the CLI's request, so it is a Labs feature (Off).
+      // Commands still wait for the usual approval. On when unset.
       id: 'chats.gemini-terminal', name: 'Gemini runs commands through IDX',
       what: 'Gemini chats let IDX run the shell commands Gemini asks for (instead of Gemini running them itself). A command that keeps running after the answer shows under Background work, with its end.',
       writes: 'Starts processes in the chat\'s folder when Gemini asks (after the usual approval). Keeps their output in memory only; nothing is written to disk. Ends them when the chat stops.',
-      since: '0.1.60', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.60', ships: 'on', limited: { kind: 'projects' },
     },
 {
       // IDX-786: the switch moved to Settings ▸ Trust (Answer for me). Retired so an old On does not keep a second control.
@@ -15384,17 +15384,17 @@ export const LABS = {
       since: '0.1.61', ships: 'on', limited: { kind: 'projects' },
     },
     {
-      // Ticket 831: a local server other programs can call, so it is a Labs feature (Off).
+      // A local hash on this Mac. On when unset. A stored off stays off.
       id: 'chats.memory-vectors', name: 'Project memory vectors',
       what: 'Re-ranks project-memory search with a small local hash on this Mac. It does not call a cloud model. Keyword search still works with this off.',
       writes: 'Nothing. It only changes the order of search hits inside an agent tool call.',
-      since: '0.1.78', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.78', ships: 'on', limited: { kind: 'projects' },
     },
     {
       id: 'settings.cli-bridge', name: `Let agents talk to ${PRODUCT_NAME}`,
       what: `Claude Code or another agent can read and run ${PRODUCT_NAME} through a local tool server: status, settings, chats, jobs, approvals and alerts. This is the same switch as in Settings > Connections, where five more switches decide what an agent may do and every change it made is listed with Undo.`,
       writes: 'Only what the switches in Connections allow: with Read alone it changes nothing. Changes settings, chats or answers approvals only when that switch is on; every change is logged. Never deletes a chat; never shows keys or tokens.',
-      since: '0.1.73', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.73', ships: 'on', limited: { kind: 'projects' },
     },
     {
       id: 'desktop.browser', name: 'Browser chat',
@@ -15418,7 +15418,7 @@ export const LABS = {
   idMaxChars: 64,
   maxProjects: 200,
   copy: {
-    intro: 'New features that write outside IDX, start processes or act on their own arrive here first. Off takes effect at once and keeps what the feature made.',
+    intro: 'Only features still being checked stay here. Working features live on their own Settings pages. Off takes effect at once and keeps what the feature made.',
     /** Said once at the top of the page, not on every row. */
     limitedNote: 'Limited means only the projects you pick.',
     /** The longest help line under a row's name. */

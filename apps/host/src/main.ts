@@ -97,8 +97,8 @@ let host!: Awaited<ReturnType<typeof startHost>>;
 try {
   host = await startHost({
     logRepeats: obs,
-    // IDX-742: a brand-new data folder starts new chats in Autonomous (IDX_AUTONOMOUS_DEFAULT=0 for tests that expect the old default).
-    autonomousDefault: process.env.IDX_AUTONOMOUS_DEFAULT !== '0',
+    // A fresh folder keeps Run without asking as a choice on each chat. IDX_AUTONOMOUS_DEFAULT=1 writes the old first-run choice.
+    autonomousDefault: process.env.IDX_AUTONOMOUS_DEFAULT === '1',
     drivers: ({ claudeCli, settings, paths, labs, shipHold }) => defaultDrivers(process.env, { saveImage: historyImageSaver(join(paths.root, COMPOSER.imageStoreDir)), claudeExecutable: () => claudeCli.currentPath(), macAutomationAllowed: () => settings.get().agentsControlMacApps === true, agentProgressSummaries: () => settings.get().agentProgressSummaries !== false, promptSuggestions: () => labs.state(NEXT_STEPS.labId) !== 'off', bypassPolicy: (sessionId) => ({ askSecrets: true, alwaysAsk: settings.get().approvalAlwaysAsk ?? [], heldCategories: settings.get().approvalBypassHeld ?? BYPASS_HELD.defaultHeld, shipHold: (tool, input) => shipHold(sessionId, tool, input) }) }),
     claudePreflight: process.env[ENV_FAKE_DRIVER] !== '1',
     // IDX-63: new chats start like a terminal `claude` (defaultMode, thinking summaries, Remote Control at startup).
@@ -107,6 +107,8 @@ try {
     accountProbe: ({ claudeCli, paths }) => defaultAccountProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
     // IDX-747: plan usage with no chat (the SDK's experimental usage call); absent under the fake driver.
     usageReader: ({ claudeCli, paths, resolveLaunch }) => defaultUsageReader(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root, resolveLaunch }),
+    // A fake-driver run lists nothing from a real agent. Those probes start the real binary.
+    ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : {
     geminiProbe: ({ geminiCli, paths }) => defaultGeminiProbe(process.env, { geminiPath: () => geminiCli.path(), dataRoot: paths.root }),
     // IDX-532: Grok and Cursor lists with no chat and no prompt (initialize + session/new in an empty folder, then killed).
     grokProbe: ({ grokCli, settings, paths }) => defaultGrokProbe(process.env, {
@@ -117,6 +119,7 @@ try {
     kimiProbe: ({ kimiCli, paths }) => defaultKimiProbe(process.env, { kimiPath: () => kimiCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
     opencodeProbe: ({ opencodeCli, paths }) => defaultOpenCodeProbe(process.env, { opencodePath: () => opencodeCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
     cursorProbe: ({ cursorCli, paths }) => defaultCursorProbe(process.env, { cursorPath: () => cursorCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
+    }),
     shellEnv, secretsProviderToken, ...(dataDir ? { dataDir } : {}),
     log: obs.log, errors: obs.errors,
     ...(headless ? {

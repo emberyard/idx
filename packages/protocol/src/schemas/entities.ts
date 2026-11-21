@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AWAY_ANSWER } from '../config-away.js';
+import { LEAD } from '../config-lead.js';
 import { SPEND_ALERTS } from '../config-spend.js';
 import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, CONNECTIONS, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CODEX_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES, SMART_TITLES } from '../config.js';
 
@@ -530,7 +531,7 @@ export const PhoneDevice = z.object({
   pairedAt: Timestamp,
   lastSeenAt: Timestamp.optional(),
   /** How it last connected: through Tailscale (or another HTTPS proxy on this Mac) or straight over home Wi-Fi. */
-  lastVia: z.enum(['tailscale', 'lan', 'away']).optional(),
+  lastVia: z.enum(['tailscale', 'lan', 'away', 'relay']).optional(),
   /** Phone sockets open now. */
   connected: z.number().int().nonnegative(),
   /** IDX-624 S2: this phone's alert settings (defaults filled in) and whether it has a push subscription. */
@@ -567,6 +568,10 @@ export const PhoneRemoteStatus = z.object({
   lanUrls: z.array(z.string()),
   /** IDX-1113: the away address the person entered (https), if any. */
   awayAddress: z.string().optional(),
+  /** Relay server base. Absent means the field is empty. */
+  relayAddress: z.string().optional(),
+  /** What the relay link is doing. Present while phone access is on. */
+  relayState: z.enum(['off', 'connecting', 'waiting', 'online', 'unreachable']).optional(),
   tailscale: PhoneTailscale,
   /** Too many wrong pairing codes: pairing is refused until a new code is shown (a new code starts a fresh budget). */
   pairingLocked: z.boolean().optional(),
@@ -1153,6 +1158,8 @@ export const SlashCommand = z.object({
   name: z.string().min(1), description: z.string(), argumentHint: z.string().optional(),
   /** IDX-45: bound to the CLI's own terminal UI (login, plugin, …); IDX opens a terminal for it. */
   terminalOnly: z.boolean().optional(),
+  /** When set, the message box inserts this text instead of `/name`. */
+  insert: z.string().optional(),
 });
 export type SlashCommand = z.infer<typeof SlashCommand>;
 /** Model picker entry, fed by the SDK's `supportedModels()`; never hardcoded (subsystem D). */
@@ -1344,8 +1351,10 @@ export const HostSettings = z.object({
   /** IDX-932: the "Run chats" and "Act for me" switches (CONTROL_GROUPS, config-control.ts). Absent = off. */
   mcpControlChats: z.boolean().optional(),
   mcpDangerous: z.boolean().optional(),
-  /** IDX-1271: Let a lead agent start workers (off by default). */
+  /** Kept so an old value still parses. The per-chat switch replaced it; a missing row there means on. */
   mcpOrchestrate: z.boolean().optional(),
+  /** How many workers one chat runs at once. Absent = the default. */
+  workersAtOnce: z.number().int().min(LEAD.capMin).max(LEAD.capMax).optional(),
   /** IDX-1271: Suggest memories (on by default; the person keeps or dismisses each). */
   mcpProposeMemory: z.boolean().optional(),
   /** IDX-920: Settings > Data, the past-chats index (absent = on), and Settings > Connections, its two read-only tools for chats (absent = on). */
@@ -1365,11 +1374,11 @@ export const HostSettings = z.object({
   codexEnabled: z.boolean().optional(),
   /** IDX-969: an explicit `kimi` path. Empty or absent = find it automatically. */
   kimiPath: z.string().max(KIMI_CLI.pathMaxLength).optional(),
-  /** IDX-969: Kimi Code is offered in the CLI picker only when this is on. Absent = off. */
+  /** Kimi is listed unless this is stored false. A missing value means listed. */
   kimiEnabled: z.boolean().optional(),
   /** IDX-970: an explicit `opencode` path. Empty or absent = find it automatically. */
   opencodePath: z.string().max(OPENCODE_CLI.pathMaxLength).optional(),
-  /** IDX-970: OpenCode is offered in the CLI picker only when this is on. Absent = off. */
+  /** OpenCode is listed unless this is stored false. A missing value means listed. */
   opencodeEnabled: z.boolean().optional(),
   /** IDX-971: an explicit `dsh` path. Empty or absent = find it automatically. */
   dshPath: z.string().max(DSH_CLI.pathMaxLength).optional(),
@@ -1418,7 +1427,7 @@ export const HostSettings = z.object({
   emailChatFailed: z.boolean().optional(),
   emailUsageLimit: z.boolean().optional(),
   emailRelease: z.boolean().optional(),
-  /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
+  /** Archive chats that never got a message after they sat idle. A missing value means on (the host default). A stored false stays off. */
   tidyEmptyChats: z.boolean().optional(),
   /** IDX-709: once a day, send one tiny prompt to each installed CLI and record whether it answers (Settings > Diagnostics). Absent = off. */
   dailyRealCliCheck: z.boolean().optional(),
@@ -1441,8 +1450,21 @@ export const HostSettings = z.object({
   notifyAttention: z.boolean().optional(),
   /** IDX-416: the notification plays a sound (macOS Do Not Disturb silences it). Absent = off. */
   notifySound: z.boolean().optional(),
-  /** IDX-636: also notify when a reply finishes in a chat he is not looking at. Absent = off (only Needs you notifies). */
+  /** Also notify when a reply finishes in a chat you are not looking at. A missing value means on. A stored false stays off. */
   notifyFinished: z.boolean().optional(),
+  /** Banners for an approval. Absent = on. The master switch still has to be on. */
+  notifyKindApproval: z.boolean().optional(),
+  /** Banners for a question. Absent = on. */
+  notifyKindQuestion: z.boolean().optional(),
+  /** Banners for a failure. Absent = on. */
+  notifyKindFailure: z.boolean().optional(),
+  /** Banners for a usage limit. Absent = on. */
+  notifyKindLimit: z.boolean().optional(),
+  /** Banners for a worker that is waiting. Absent = on. */
+  notifyKindWorker: z.boolean().optional(),
+  /** Quiet hours, local clock, 0–23. Absent or null = off. The same hour on both sides is off. */
+  notifyQuietStart: z.number().int().min(0).max(23).nullable().optional(),
+  notifyQuietEnd: z.number().int().min(0).max(23).nullable().optional(),
   /** IDX-699: keep the Mac awake while chats work. Absent = KEEP_AWAKE.defaultMode (On power adapter only). */
   keepAwake: z.enum(KEEP_AWAKE.modes).optional(),
   /** ticket 190: rule ids the user wants to be asked about every time ("Always ask for this kind"). */
@@ -1463,9 +1485,19 @@ export const HostSettings = z.object({
   shellModeExplained: z.boolean().optional(),
   /** IDX-422: after a restart, chats that were working carry on by themselves. Absent = off. */
   autoContinueInterrupted: z.boolean().optional(),
-  /** IDX-897: a chat that hits a usage limit continues once at the reset by itself (LIMIT_CARD.resume). Absent = on. */
+  /** IDX-897: a chat that hits a usage limit continues once at the reset by itself (LIMIT_CARD.resume). Absent = on. Kept so an old value still parses. The continue mode below decides; this switch no longer arms a wait. */
   limitAutoContinue: z.boolean().optional(),
-  /** IDX-422: per-project override of the above (true = on, false = off); a project not listed follows the setting. */
+  /** When a usage limit hits: ask, or follow the project's fallback order. Absent = ask. */
+  limitContinueMode: z.enum(['ask', 'auto']).optional(),
+  /** Per project, ask or automatic. A project not listed follows limitContinueMode. */
+  limitOnHitByProject: z.record(z.string().max(64), z.enum(['ask', 'auto'])).optional(),
+  /** Per project, the ordered fallback (wait, another account, another agent). At most eight steps. Empty = wait on this account when automatic. */
+  limitFallbackByProject: z.record(z.string().max(64), z.array(z.union([
+    z.object({ kind: z.literal('wait') }),
+    z.object({ kind: z.literal('account'), profileId: z.string().min(1).max(64) }),
+    z.object({ kind: z.literal('agent'), agent: z.string().min(1).max(32), profileId: z.string().min(1).max(64).optional() }),
+  ])).max(8)).optional(),
+  /** IDX-422: per-project override of autoContinueInterrupted (true = on, false = off); a project not listed follows the setting. */
   autoContinueByProject: z.record(z.string().max(64), z.boolean()).optional(),
   /** IDX-547: master switch for the Working rules pack. Absent or true = on; false sends nothing. */
   workingRulesEnabled: z.boolean().optional(),

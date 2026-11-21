@@ -1,4 +1,4 @@
-import { ACTION_COPY, ALL_CHATS, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
+import { ACTION_COPY, ALL_CHATS, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { openLastTheOtherWay } from '../links/openLink';
@@ -10,8 +10,9 @@ import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWi
 import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { keysFor, GUIDE, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE, LESSONS } from '#config';
+import { APP_MEMORY, keysFor, GUIDE, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE, LESSONS } from '#config';
 import { isGuideOn, labs } from '../store/labs';
+import { CAPABILITIES_PAGE } from '@idx/protocol/config-default-on';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { SCHEDULES } from '@idx/protocol/config-schedules';
 import { openCompare } from '../compare/CompareDialog';
@@ -60,6 +61,11 @@ import { TILES } from '@idx/protocol/config-tiles';
 import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
+const clipLine = (s: string | undefined): string => {
+  if (!s) return '';
+  const one = s.replace(/\s+/g, ' ').trim();
+  return one.length > 40 ? `${one.slice(0, 40)}…` : one;
+};
 /** The Inbox's old name: typing it still finds it. */
 const INBOX_ALIASES = 'home';
 /** D1: how ⌘K labels a quick chat (it has no strip tab). */
@@ -239,6 +245,7 @@ export function CommandPalette() {
       // ticket 114 (temporary): only when Yantra data is on this Mac.
       ...(yantra ? [cmd('yantra-pick', YANTRA_IMPORT.copy.command, openYantraPicker)] : []),
       sc('chats.go', ALL_CHATS.copy.title, () => actions.openAllChats()),
+      cmd('outputs', OUTPUTS.copy.command, () => actions.openOutputs(active?.id ?? null)),
       cmd('all-quick-chats', 'All chats with no project…', () => actions.openBrowser({ kind: 'chats', projectId: null })),
       ...(active ? [cmd('all-chats', `All chats in ${projectLabel(active)}…`, () => actions.openBrowser({ kind: 'chats', projectId: active.id }))] : []),
       // ticket 294: the link last opened, the other way (built-in browser <-> your browser).
@@ -269,8 +276,10 @@ export function CommandPalette() {
       // ticket 529: pop out / dock back, rename, fork, pin, retry, rewind, stop, archive, show terminal and the copy actions: one builder (chat/chatActions.ts).
       ...chatItems,
       sc('settings.open', 'Open settings', () => actions.openSettings()),
+      cmd('capabilities', CAPABILITIES_PAGE.palette, () => actions.openSettings('capabilities')),
       // ticket 1165: Activity (limits, cost, scheduled work, time) and Past chats are places; "Usage", "Time ledger" and "Archive" below open them too.
       sc('activity.go', 'Activity', () => actions.openActivity()),
+      cmd('memory', APP_MEMORY.copy.pageTitle, () => actions.openMemory()),
       cmd('scheduled', SCHEDULES.copy.palette, () => actions.openScheduled()),
       cmd('past-chats', 'Past chats', () => actions.openProjects('past')),
       // ticket 522: the lessons ledger (Labs ▸ Lessons), on demand only.
@@ -371,18 +380,54 @@ export function CommandPalette() {
   useEffect(() => {
     if (!open || query.trim().length < SEARCH.minQueryChars) { setIndexNote(null); return; }
     let live = true;
-    client.call('search.status', {}).then((st) => { if (live) setIndexNote(st.state === 'building' ? SEARCH.copy.paletteBuilding(st.indexed, st.total) : null); }, () => { if (live) setIndexNote(null); });
+    Promise.all([
+      client.call('search.status', {}).catch(() => null),
+      client.call('recall.status', {}).catch(() => null),
+    ]).then(([search, recall]) => {
+      if (!live) return;
+      if (search?.state === 'building') setIndexNote(SEARCH.copy.paletteBuilding(search.indexed, search.total));
+      else if (recall && recall.enabled === false) setIndexNote(LIBRARY.copy.indexOff);
+      else if (recall && recall.state === 'building') setIndexNote(LIBRARY.copy.recallBuilding);
+      else setIndexNote(null);
+    });
     return () => { live = false; };
   }, [client, open, query]);
   const messageItems = useMemo(() => hits.flatMap((h): PaletteItem[] => {
+    const around = [clipLine(h.before), clipLine(h.after)].filter(Boolean).join(' · ');
+    const marks = h.matches.length > 0 ? h.matches : [[h.matchStart, h.matchLength] as [number, number]];
     // ticket 716: a hit in a chat started elsewhere (not a chat of this app yet): Enter opens Started elsewhere with that chat's preview.
     if (h.outside) {
       const o = h.outside;
       return [{
-        id: `outside:${h.messageId}`, group: 'Messages', label: h.snippet, marks: h.matches.length > 0 ? h.matches : [[h.matchStart, h.matchLength]],
+        id: `outside:${h.messageId}`, group: 'Messages', label: h.snippet, marks,
         tag: OUTSIDE_CHATS.copy.paletteHit(CLI_MARK.names[o.cli]),
-        hint: `${o.title || OUTSIDE_CHATS.copy.untitled} · ${placeOf(projects[h.projectId])}`, meta: formatAge(Date.now() - h.ts),
+        hint: [o.title || OUTSIDE_CHATS.copy.untitled, placeOf(projects[h.projectId]), around].filter(Boolean).join(' · '), meta: formatAge(Date.now() - h.ts),
         recency: h.ts, running: false, run: () => actions.openImport(h.projectId, { cli: o.cli, nativeId: o.nativeId }),
+      }];
+    }
+    if (h.source === 'memory' || h.memoryId) {
+      return [{
+        id: `memory:${h.memoryId ?? h.messageId}`, group: 'Messages', label: h.snippet, marks, tag: LIBRARY.copy.memoryTag,
+        hint: [h.title, around].filter(Boolean).join(' · '), meta: formatAge(Date.now() - h.ts), recency: h.ts, running: false,
+        run: () => {
+          if (projects[h.projectId]) void actions.openProject(h.projectId);
+          else { toast({ title: LIBRARY.copy.memoryMissing }); actions.openSettings('connections'); }
+        },
+      }];
+    }
+    if (h.source === 'output' || h.outputId) {
+      return [{
+        id: `output:${h.outputId ?? h.messageId}`, group: 'Messages', label: h.snippet, marks, tag: LIBRARY.copy.outputTag,
+        hint: [h.title, around].filter(Boolean).join(' · '), meta: formatAge(Date.now() - h.ts), recency: h.ts, running: false,
+        run: () => actions.openOutputs(h.projectId === LIBRARY.noProject ? null : h.projectId, h.outputId ?? null),
+      }];
+    }
+    if (h.past) {
+      const pastHit = h.past;
+      return [{
+        id: `past-line:${pastHit.id}:${pastHit.seq}`, group: 'Messages', label: h.snippet, marks,
+        hint: [h.title, around].filter(Boolean).join(' · '), meta: formatAge(Date.now() - h.ts), recency: h.ts, running: false,
+        run: () => openPastChat(pastHit.id, pastHit.seq, parsed.text),
       }];
     }
     const session = sessions[h.sessionId];
@@ -394,9 +439,9 @@ export function CommandPalette() {
     const projectName = projects[h.projectId] ? projectLabel(projects[h.projectId]) : where;
     const reveal = () => actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts, term: parsed.text });
     return [{
-      // ticket 935: the chat it is in (and its project) is the hint; the CLI name on every row said nothing the chat's own mark does not.
-      id: `message:${h.messageId}`, group: 'Messages', label: h.snippet, marks: h.matches.length > 0 ? h.matches : [[h.matchStart, h.matchLength]], ...(archivedEntry ? { tag: GLOSSARY.archive } : {}),
-      hint: [chatName, projectName !== chatName ? projectName : where !== chatName ? where : ''].filter(Boolean).join(' · '), meta: formatAge(Date.now() - h.ts),
+      // ticket 935: the chat it is in (and its project) is the hint; the agent name on every row said nothing the chat's own mark does not.
+      id: `message:${h.messageId}`, group: 'Messages', label: h.snippet, marks, ...(archivedEntry ? { tag: GLOSSARY.archive } : {}),
+      hint: [chatName, around || (projectName !== chatName ? projectName : where !== chatName ? where : '')].filter(Boolean).join(' · '), meta: formatAge(Date.now() - h.ts),
       ...(session ? { sessionId: session.id } : {}),
       recency: h.ts, running: false,
       run: archivedEntry ? () => void archiveOps.restore([archivedEntry]).then((done) => { if (done.length > 0) return reveal(); return undefined; }) : () => void reveal(),
@@ -404,9 +449,13 @@ export function CommandPalette() {
   }), [hits, sessions, projects, actions, archive, archiveOps, parsed.text]);
   const pastItems = useMemo(() => {
     const now = Date.now();
-    // A chat already listed under Messages (a chat of this app) is not repeated here.
-    const shown = new Set(hits.map((h) => h.sessionId));
-    return past.filter((p) => !(p.held && shown.has(p.held.sessionId))).map((p): PaletteItem => ({
+    // A line already shown under Messages covers that chat, so the folded row is left out.
+    const shown = new Set<string>();
+    for (const h of hits) {
+      shown.add(h.sessionId);
+      if (h.past) shown.add(h.past.id);
+    }
+    return past.filter((p) => !(shown.has(p.id) || (p.held && shown.has(p.held.sessionId)))).map((p): PaletteItem => ({
       id: `past:${p.id}`, group: 'Past chats', label: p.snippet, ...(p.matches.length > 0 ? { marks: p.matches } : {}),
       tag: [RECALL_CLI_NAMES[p.cli], p.agent ? RECALL.copy.agentTag : '', p.repeats.length ? RECALL.copy.repeats(p.repeats.length) : ''].filter(Boolean).join(' · '),
       // When and where first (they survive a narrow row), then the title (left out when it is just the snippet's start). Repeats ride in the tag.
@@ -456,10 +505,8 @@ export function CommandPalette() {
   // ticket 935: in the order drawn (each heading once), so the arrow keys walk the list top to bottom.
   const results = useMemo(() => {
     const top = rankPalette(ranked, rankQuery, Date.now(), tuned('paletteResults'), { ...LIST_CAPS.palette, 'Needs you': Number.POSITIVE_INFINITY });
-    // ticket 935: a message in a chat already listed above is left out (the chat row opens it); the same chat twice was most of the noise.
-    const listedChats = new Set(top.flatMap((r) => (r.group === 'Chats' && r.sessionId ? [r.sessionId] : [])));
-    const messages = messageItems.filter((m) => !(m.sessionId && listedChats.has(m.sessionId)));
-    return inDrawnOrder(dropLoneHeadings([...top, ...messages.slice(0, LIST_CAPS.palette.Messages), ...pastItems.slice(0, LIST_CAPS.palette['Past chats'])]));
+    // A matching line stays even when the chat row is already listed: the line opens that message.
+    return inDrawnOrder(dropLoneHeadings([...top, ...messageItems.slice(0, LIST_CAPS.palette.Messages), ...pastItems.slice(0, LIST_CAPS.palette['Past chats'])]));
   }, [ranked, rankQuery, messageItems, pastItems]);
   // ticket 935: Enter with nothing to open says so again (the empty note flashes) instead of doing nothing at all.
   const [nudge, setNudge] = useState(0);

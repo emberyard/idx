@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { CLI_BRIDGE, MCP, CONNECTIONS } from '#config';
+import { LEAD } from '@idx/protocol/config-lead';
 import { useLabsStore } from '../store/labs';
 import { createFakeHost } from '../test/fakeHost';
 import { makeSession } from '../test/fixtures';
@@ -18,12 +19,12 @@ const servers = [
 describe('Settings ▸ Connections (audit Later)', () => {
   it('lists the MCP servers of the active session with status, scope, tools and errors; refreshes', async () => {
     const client = createFakeHost({ 'mcp.status': () => ({ sessionId: 's1', servers }) });
-    const { user } = renderWithIdx(ui, { client, state: {
+    const { user, store } = renderWithIdx(ui, { client, state: {
       view: 'settings', activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) },
     } });
-    await user.click(screen.getByRole('button', { name: 'Connections' }));
+    act(() => store.setState({ settingsSection: 'connections' }));
     expect(screen.getByRole('heading', { name: 'Connections' })).toBeInTheDocument();
-    const list = await screen.findByRole('list', { name: 'MCP servers' });
+    const list = await screen.findByRole('list', { name: 'Connected tools' });
     const rows = list.querySelectorAll(':scope > li');
     expect([...rows].map((r) => r.textContent)).toEqual([
       expect.stringMatching(/github.*Connected.*user · 12 tools · v1\.2\.0/),
@@ -51,11 +52,11 @@ describe('Settings ▸ Connections (audit Later)', () => {
       'mcp.toggle': () => ({ sessionId: 's1', servers }),
       'mcp.reconnect': () => ({ sessionId: 's1', servers }),
     } as never);
-    const { user } = renderWithIdx(ui, { client, state: {
+    const { user, store } = renderWithIdx(ui, { client, state: {
       view: 'settings', activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) },
     } });
-    await user.click(screen.getByRole('button', { name: 'Connections' }));
-    await screen.findByRole('list', { name: 'MCP servers' });
+    act(() => store.setState({ settingsSection: 'connections' }));
+    await screen.findByRole('list', { name: 'Connected tools' });
     await user.click(screen.getByRole('switch', { name: 'Turn off github' }));
     expect(client.calls.filter((c) => c.method === 'mcp.toggle').map((c) => c.params)).toEqual([{ sessionId: 's1', name: 'github', enabled: false }]);
     await user.click(screen.getByRole('button', { name: 'figma: more' }));
@@ -84,9 +85,10 @@ describe('Settings ▸ Connections (audit Later)', () => {
     } as never);
     renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'connections' } });
     await screen.findByRole('switch', { name: 'Act for me' });
-    for (const k of ['mcpReadTools', 'mcpReadChats', 'mcpWriteSettings', 'mcpControlChats', 'mcpDangerous', 'projectMemory', 'recallTools']) {
+    for (const k of ['mcpReadTools', 'mcpReadChats', 'mcpWriteSettings', 'mcpControlChats', 'mcpDangerous', 'projectMemory', 'recallTools', 'workersAtOnce']) {
       expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
     }
+    expect(document.querySelector('[data-settings-section="Workers"]')).toHaveTextContent(LEAD.capLabel);
     const titles = [...document.querySelectorAll('[data-settings-section]')].map((e) => (e as HTMLElement).dataset.settingsSection);
     expect(titles.slice(0, 4)).toEqual([MCP.copy.title, 'Jira', CLI_BRIDGE.copy.section, CLI_BRIDGE.copy.changesTitle]);
     expect(titles.at(-1)).toBe('Past chats tools');

@@ -43,7 +43,7 @@ describe('phone store (IDX-624)', () => {
     expect(s.sessions.s1?.status).toBe('working');
   });
 
-  it('Needs you: one row per live chat with an urgent item, oldest first; done and archived chats never count', () => {
+  it('Needs you: one row per live chat with an urgent item, newest first; done and archived chats never count', () => {
     const items: Attention[] = [
       { sessionId: 's2', projectId: 'p1', kind: 'question', since: 5 },
       { sessionId: 's1', projectId: 'p1', kind: 'permission', since: 3 },
@@ -52,7 +52,7 @@ describe('phone store (IDX-624)', () => {
       { sessionId: 's4', projectId: 'p1', kind: 'permission', since: 2 },
     ];
     const sessions = { s1: session(), s2: session({ id: 's2' }), s3: session({ id: 's3' }), s4: session({ id: 's4', archived: true }) };
-    expect(needsYou({ attention: items, sessions, projects: [], snoozes: [] }).map((r) => r.session.id)).toEqual(['s1', 's2']);
+    expect(needsYou({ attention: items, sessions, projects: [], snoozes: [] }).map((r) => r.session.id)).toEqual(['s2', 's1']);
     expect(chatsOf({ sessions }, 'p1').map((x) => x.id)).not.toContain('s4');
   });
 });

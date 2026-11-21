@@ -647,10 +647,10 @@
           "description": "Which CLI runs the chat."
         },
         "task": {
+          "description": "The brief: what to do and what done looks like.",
           "type": "string",
           "minLength": 1,
-          "maxLength": 4000,
-          "description": "The brief: what to do and what done looks like."
+          "maxLength": 4000
         },
         "accountId": {
           "description": "An account id from idx_accounts_list; empty = that agent's first account.",
@@ -668,12 +668,53 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128
+        },
+        "workers": {
+          "description": "Several workers in one call. One approval covers them.",
+          "minItems": 1,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "cli": {
+                "type": "string",
+                "enum": [
+                  "claude",
+                  "codex",
+                  "gemini",
+                  "grok",
+                  "cursor",
+                  "kimi",
+                  "opencode",
+                  "dsh"
+                ],
+                "description": "Which CLI runs the chat."
+              },
+              "task": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "accountId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "cli",
+              "task"
+            ],
+            "additionalProperties": false
+          }
         }
       },
-      "required": [
-        "cli",
-        "task"
-      ],
       "additionalProperties": false
     }
   },
@@ -707,6 +748,35 @@
       },
       "required": [
         "workerId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_worker_note",
+    "group": "orchestrate",
+    "effect": "change",
+    "idempotent": false,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "workerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A workerId from idx_workers or idx_worker_start."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "What to tell the worker."
+        }
+      },
+      "required": [
+        "workerId",
+        "text"
       ],
       "additionalProperties": false
     }

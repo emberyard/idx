@@ -21,14 +21,13 @@ describe('Settings', () => {
     renderWithIdx(ui, { state: { view: 'settings' } });
     const h1 = screen.getAllByRole('heading', { level: 1 });
     expect(h1).toHaveLength(1);
-    expect(h1[0]).toHaveTextContent('General');
+    expect(h1[0]).toHaveTextContent('Chats');
   });
   it('navigates sections and goes back', async () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'settings' } });
-    expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Chats' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
-    await user.click(screen.getByRole('button', { name: 'Keyboard' }));
-    expect(screen.getByRole('heading', { name: 'Keyboard' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument();
     expect(screen.getByText('⌘K')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back to chats' }));
     expect(store.getState().view).toBe('chat');
@@ -38,7 +37,7 @@ describe('Settings', () => {
     const { EMPTY_LEARN } = await import('../keys/hintEngine');
     useLearn.setState({ state: { ...EMPTY_LEARN, muted: { 'sidebar.toggle': true } } });
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Keyboard' }));
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
     const list = screen.getByTestId('muted-hints');
     expect(list).toHaveTextContent('Toggle sidebar');
     await user.click(within(list).getByRole('button', { name: 'Remind me again' }));
@@ -49,7 +48,7 @@ describe('Settings', () => {
   it('Shortcuts lists every row of the shared table, grouped: app, composer, permission cards, ⌘K', async () => {
     const { SHORTCUTS } = await import('#config');
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Keyboard' }));
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
     for (const g of ['Everywhere', 'Composer', 'Permission cards', 'In the ⌘K palette']) expect(screen.getByRole('heading', { name: g })).toBeInTheDocument();
     for (const s of SHORTCUTS) expect(screen.getByRole('group', { name: s.label })).toBeInTheDocument();
     for (const l of ['Redirect: stop the reply, even a running tool, and send', 'New line', 'Previous / next prompt', 'Allow once', 'Stop the running reply']) expect(screen.getByText(l)).toBeInTheDocument();
@@ -91,7 +90,7 @@ describe('Settings', () => {
   });
   it('IDX-786 S1: new chats start in one control, with no second mode switch or dropdown', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Trust' }));
+    await user.click(screen.getByRole('button', { name: 'Data and privacy' }));
     expect(screen.queryByRole('switch', { name: 'Start new chats in the mode I used last' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
     const group = screen.getByRole('tablist', { name: 'Trust level' });
@@ -120,16 +119,16 @@ describe('Settings', () => {
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ sandboxCleanupDays: 30 });
     await screen.findByRole('button', { name: 'Archive idle sandboxes after: 30 days' });
   });
-  it('tidy up empty chats (IDX-192): off by default, can be turned on', async () => {
+  it('tidy up empty chats: on when unset, and an explicit off is saved', async () => {
     let on: boolean | undefined;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }), 'settings.set': (p) => { on = p.tidyEmptyChats ?? on; return { sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'data' } });
     const box = await screen.findByRole('switch', { name: 'Archive empty chats' });
     await waitFor(() => expect(box).toBeEnabled());
-    expect(box).not.toBeChecked();
+    expect(box).toBeChecked();
     await user.click(box);
-    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ tidyEmptyChats: true });
-    await waitFor(() => expect(box).toBeChecked());
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ tidyEmptyChats: false });
+    await waitFor(() => expect(box).not.toBeChecked());
   });
   it('auto-continue after restart (ticket 422): off by default; the per-project choice is in the project menu, not here', async () => {
     let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
@@ -175,7 +174,7 @@ describe('Settings', () => {
         : { id: p.id, state: 'signed-in', detail: 'Claude Max', checkedAt: 1 }),
     });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
-    expect(await screen.findByRole('heading', { name: 'Accounts & agents' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Agents and accounts' })).toBeInTheDocument();
     const bedrock = await screen.findByText('Bedrock', { selector: '[data-testid="account-name"]' }); // the at-a-glance strip names it too
     const row = bedrock.closest('[data-account]') as HTMLElement;
     expect(within(row).getByText('Metered')).toBeInTheDocument();

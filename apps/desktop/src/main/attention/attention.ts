@@ -77,4 +77,4 @@ export function dockEntries(items: readonly AttentionItem[], projectName: (id: s
   });
 }
 
-export const NOTIFY_ACTION = { allowOnce: 'Allow once', open: 'Open' } as const;
+export const NOTIFY_ACTION = { allow: 'Allow', deny: 'Deny', open: 'Open' } as const;

@@ -1,0 +1,10 @@
+{
+  // Entry file only. Do not deploy. The Node process in src/node-server.ts is what tests run.
+  "name": "idx-phone-relay",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": {
+    "bindings": [{ "name": "PHONE_ROOM", "class_name": "PhoneRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_classes": ["PhoneRoom"] }]
+}

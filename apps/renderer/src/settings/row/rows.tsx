@@ -1,8 +1,9 @@
-import { ChevronDown, Ellipsis, Info, RotateCcw, X } from 'lucide-react';
+import { ChevronDown, Ellipsis, Info, X } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
-import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, type SettingsEntryId } from '#config';
+import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, settingsOf, type SettingsEntryId } from '#config';
+import { SETTINGS_LOOK } from '@idx/protocol/config-settings-look';
 import { cn } from '../../lib/cn';
-import { Button, Card as KitCard, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, TextLink, Tooltip, type MenuEntry } from '../../ui';
+import { Button, Card as KitCard, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, type MenuEntry } from '../../ui';
 import { StackContext } from './context';
 import { useFoldWanted } from '../reveal';
 import { type Encoding, type HomeValue, useHomeValue } from './homeValue';
@@ -19,18 +20,21 @@ function wordsOf(k: string | undefined, label?: string, help?: string, more?: st
 /** The page a row is on, so a search result can open its Advanced fold. */
 export const PageContext = createContext<SettingsEntryId | null>(null);
 
-/** The slot between the label and the control: empty at rest, a Reset icon while the row is hovered or has focus and its value differs from the default. */
+/** The title above the groups. A group with the same words does not say them again. */
+export const PageTitleContext = createContext<string | null>(null);
+
+/** Which titled blocks a list row keeps. Null shows the stored page whole. */
+export interface SettingsFilter { only?: readonly string[]; except?: readonly string[] }
+export const SettingsFilterContext = createContext<SettingsFilter | null>(null);
+
+/** The slot between the label and the control. When the value differs, the words sit in the row. */
 export function ResetSlot({ changed, label, onReset }: { changed: boolean; label: string; onReset(): void }) {
+  if (!changed) return <span data-reset-slot />;
   return (
-    <span data-reset-slot className="flex size-control-xs shrink-0 items-center justify-center">
-      {changed ? (
-        <Tooltip label={C.reset} side="top">
-          <IconButton label={`${C.reset}: ${label}`} size="xs" variant="quiet" data-testid="setting-reset" onClick={onReset}
-            className="opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 [&_svg]:size-icon-sm">
-            <RotateCcw aria-hidden />
-          </IconButton>
-        </Tooltip>
-      ) : null}
+    <span data-reset-slot className="shrink-0">
+      <Button size="xs" variant="quiet" data-testid="setting-reset" aria-label={`${C.reset}: ${label}`} onClick={(e) => { e.stopPropagation(); onReset(); }}>
+        {C.reset}
+      </Button>
     </span>
   );
 }
@@ -66,6 +70,8 @@ export interface SettingRowProps {
   stack?: boolean | undefined;
   /** Extra `data-*` attributes (a row of a collection names its item: `data-setting-item`, and the testids the row had before it was converted). */
   attrs?: Readonly<Record<`data-${string}`, string | undefined>> | undefined;
+  /** Marks a control that can spend money, delete data, or forget a secret. */
+  danger?: boolean;
   children?: ReactNode;
 }
 
@@ -74,19 +80,23 @@ export interface SettingRowProps {
  * Help is one muted line in the row at rest. It is never inserted on hover, so the row does not change height under the pointer.
  * An error replaces that line. Every row keeps the same bottom hairline, including a section that has only one row.
  */
-export function SettingRow({ k, label, help, more, changed = false, defaultLabel = '', onReset, error, onActivate, below, disabled, legacyHelp, stack: stackProp, attrs, children }: SettingRowProps) {
+const marked = (k: string | undefined, danger: boolean | undefined): boolean => danger === true || (k !== undefined && (SETTINGS_LOOK.dangerKeys as readonly string[]).includes(k));
+
+export function SettingRow({ k, label, help, more, changed = false, defaultLabel = '', onReset, error, onActivate, below, disabled, legacyHelp, stack: stackProp, attrs, danger, children }: SettingRowProps) {
   const w = wordsOf(k, label, help);
   const stack = useContext(StackContext) || Boolean(stackProp);
   const [open, setOpen] = useState(false);
   const moreId = useId();
   const hasHelp = Boolean(w.help) || Boolean(error) || Boolean(legacyHelp);
+  const dangerOn = marked(k, danger);
   return (
-    <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined}
+    <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined} data-danger={dangerOn || undefined}
       onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
       className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-border px-4 last:border-b-0', hasHelp ? 'min-h-13 py-2' : 'min-h-11 py-1.5',
-        stack ? 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)]' : 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)_auto]', onActivate && !disabled && 'cursor-pointer')}>
+        stack ? 'grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto_auto]', onActivate && !disabled && 'cursor-pointer')}>
       <div className="min-w-0 type-ui text-foreground">
         <span>{w.label}</span>
+        {dangerOn ? <span data-danger-mark className="ml-2 type-meta text-danger-text">{SETTINGS_LOOK.copy.danger}</span> : null}
         {changed ? <ChangedDot def={defaultLabel} /> : null}
       </div>
       {onReset ? <ResetSlot changed={changed} label={w.label} onReset={onReset} /> : <span />}
@@ -337,10 +347,16 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
  * for blocks that are already their own cards.
  */
 export function Section({ name, title, menu, menuKey, more, bare = false, heading = true, children }: { name: string; title?: string; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no extra group around them. */ bare?: boolean; /** False when the only row already names the setting, so the page does not say it twice. */ heading?: boolean; children: ReactNode }) {
+  const filter = useContext(SettingsFilterContext);
+  const pageTitle = useContext(PageTitleContext);
+  if (filter?.only && !filter.only.includes(name)) return null;
+  if (filter?.except?.includes(name)) return null;
+  const label = title ?? name;
+  const showHeading = heading && label !== pageTitle;
   return (
-    <section data-settings-section={name} aria-label={title ?? name} className="flex flex-col gap-2">
-      <div className={cn('flex h-7 items-center justify-between gap-2', !heading && !menu?.length && 'hidden')}>
-        {heading ? <h2 data-settings-section-title className="group-label text-muted-foreground">{title ?? name}</h2> : <span />}
+    <section data-settings-section={name} aria-label={label} className="flex flex-col gap-2">
+      <div className={cn('flex h-7 items-center justify-between gap-2', !showHeading && !menu?.length && 'hidden')}>
+        {showHeading ? <h2 data-settings-section-title className="group-label text-muted-foreground">{label}</h2> : <span />}
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
             trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="sm" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
@@ -359,9 +375,15 @@ export function Section({ name, title, menu, menuKey, more, bare = false, headin
 export function AdvancedFold({ count, children }: { count: number; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const page = useContext(PageContext);
+  const filter = useContext(SettingsFilterContext);
   const wanted = useFoldWanted(page ?? '');
   useEffect(() => { if (wanted) setOpen(true); }, [wanted]);
   const id = useId();
+  if (filter && page) {
+    const names = [...new Set(settingsOf(page).filter((row) => row.home.advanced).map((row) => row.home.section))];
+    if (filter.only && !names.some((name) => filter.only!.includes(name))) return null;
+    if (filter.except && names.length > 0 && names.every((name) => filter.except!.includes(name))) return null;
+  }
   return (
     <div data-advanced={page ?? 'page'} className="flex flex-col gap-8">
       <FoldToggle open={open} controls={id} data-advanced-toggle={page ?? 'page'} onToggle={() => setOpen(!open)} className="w-full text-left">

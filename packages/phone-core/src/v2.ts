@@ -77,7 +77,7 @@ export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'project
 }
 
 /**
- * IDX-916: after one chat's last request is answered, the next chat that waits on the person (oldest first), and how many others
+ * After one chat's last request is answered, the next chat that waits (newest by project, the inbox order), and how many others
  * wait behind it. A chat put away with Later is not offered. Null when nothing else waits.
  */
 export function nextWaiting(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, exceptSessionId: string): { row: NeedsYouRow; others: number } | null {

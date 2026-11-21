@@ -30,7 +30,7 @@ const MIN: Record<string, Record<string, unknown>> = {
   idx_browser: { op: 'read' },
   idx_chats_search: { query: 'rotis' }, idx_chats_read: { id: '12' },
   idx_search: { query: 'certificate' }, idx_read_chat: { chatId: 'c1' },
-  idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'gemini', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_bring_in: { workerId: 'w1' }, idx_worker_review: { chatId: 'c1' },
+  idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'gemini', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_note: { workerId: 'w1', text: 'look left' }, idx_worker_bring_in: { workerId: 'w1' }, idx_worker_review: { chatId: 'c1' },
 };
 
 describe('IDX-932 CLI server (fake transport)', () => {

@@ -67,12 +67,12 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(screen.getByTestId('home-start-chat')).toBeInTheDocument();
   });
 
-  it('Needs you lists every waiting chat, oldest first, never capped; the count line says the same number', () => {
+  it('Needs you lists every waiting chat, newest first, never capped; the count line says the same number', () => {
     const sessions = Array.from({ length: 25 }, (_, i) => waiting(`w${i}`, 100 - i));
     seed({ sessions, permissions: sessions.map((s, i) => ask(s.id, 100 - i)), attention: sessions.map((s, i) => item(s.id, 100 - i)) });
     const rows = screen.getAllByTestId('inbox-row');
     expect(rows).toHaveLength(25);
-    expect(rows.map((r) => r.getAttribute('data-session'))).toEqual(sessions.map((s) => s.id));
+    expect(rows.map((r) => r.getAttribute('data-session'))).toEqual([...sessions].reverse().map((s) => s.id));
     expect(screen.getByTestId('inbox-counts')).toHaveTextContent('25 need you');
   });
 
@@ -103,7 +103,7 @@ describe('the Inbox page (IDX-1163)', () => {
       ],
       attention: [item('a', 5), item('b', 4)],
     });
-    // ticket 1259 (pages): Needs you reads by urgency, so the serious request is listed first; rows are found by their chat.
+    // Newest first: the serious request is also the newer one. Rows are found by their chat.
     const [a, b] = ['a', 'b'].map(rowOf);
     expect(screen.getAllByTestId('inbox-row').map((r) => r.getAttribute('data-session'))).toEqual(['b', 'a']);
     expect(within(a!).getByTestId('approval-allow')).toBeInTheDocument();
@@ -120,13 +120,14 @@ describe('the Inbox page (IDX-1163)', () => {
       permissions: [ask('a', 5, { risk: { level: 'serious', reason: 'Deletes files' } }), ask('b', 4, { risk: { level: 'safe', reason: 'x' }, held: { reason: 'it publishes', label: 'Publish', key: 'publish' } })],
       attention: [item('a', 5), item('b', 4)],
     });
-    const [a, b] = screen.getAllByTestId('inbox-row');
-    expect(within(a!).getByTestId('approval-review')).toBeInTheDocument();
-    expect(within(a!).queryByTestId('approval-allow')).toBeNull();
+    const a = rowOf('a');
+    const b = rowOf('b');
+    expect(within(a).getByTestId('approval-review')).toBeInTheDocument();
+    expect(within(a).queryByTestId('approval-allow')).toBeNull();
     expect(b).toHaveAttribute('data-risk', 'high');
-    expect(b!.querySelector('[data-bypass-held]')).toBeNull();
-    fireEvent.click(within(b!).getByTestId('approval-show-all'));
-    expect(b!.querySelector('[data-bypass-held]')).toHaveTextContent('it publishes');
+    expect(b.querySelector('[data-bypass-held]')).toBeNull();
+    fireEvent.click(within(b).getByTestId('approval-show-all'));
+    expect(b.querySelector('[data-bypass-held]')).toHaveTextContent('it publishes');
   });
 
   it('a waiting chat whose request is not loaded shows a skeleton row, fetches it with one message, and never shows Allow before it is there', async () => {
@@ -195,7 +196,7 @@ describe('the Inbox page (IDX-1163)', () => {
     };
     it('(a) a click aimed at the old row, inside the arming window, answers nothing; the moved row is visibly off', async () => {
       const { user, store } = await setup();
-      const oldAllow = within(screen.getAllByTestId('inbox-row')[0]!).getByTestId('approval-allow');
+      const oldAllow = within(rowOf('a')).getByTestId('approval-allow');
       leave(store, 'a'); // it left without an answer from here: no ghost, row b moves up under the pointer
       const row = screen.getByTestId('inbox-row');
       expect(row).toHaveAttribute('data-session', 'b');
@@ -267,22 +268,24 @@ describe('the Inbox page (IDX-1163)', () => {
       sessions: [waiting('a', 9, { status: 'error', lastError: 'The CLI exited with code 1' }), waiting('b', 7, { lastEventAt: NOW - 7 * MIN }), waiting('c', 1)],
       permissions: [plan], attention: [item('a', 9, 'error')],
     });
-    const rows = screen.getAllByTestId('inbox-row');
-    expect(rows.map((r) => r.getAttribute('data-kind'))).toEqual(['terminal', 'plan', 'error']);
-    expect(screen.getByTestId('inbox-col-needs')).toContainElement(rows[2]!);
-    expect(within(rows[2]!).getByTestId('risk-chip')).toHaveTextContent('Failed');
-    expect(within(rows[2]!).getByTestId('row-ask')).toHaveTextContent('The CLI exited with code 1');
-    expect(within(rows[2]!).getByTestId('row-ask').className).not.toMatch(/danger|error/);
-    expect(within(rows[0]!).queryByTestId('risk-chip')).toBeNull();
-    expect(within(rows[0]!).getByTestId('inbox-reply')).toHaveAttribute('placeholder', 'Reply…');
-    expect(within(rows[0]!).getByTestId('inbox-reply-send')).toHaveTextContent('Send');
-    expect(within(rows[1]!).getByTestId('risk-chip')).toHaveTextContent('Plan');
-    const replyRow = rows.find((r) => r.getAttribute('data-kind') === 'terminal')!;
+    const kindOf = (kind: string) => screen.getAllByTestId('inbox-row').find((r) => r.getAttribute('data-kind') === kind)!;
+    expect(screen.getAllByTestId('inbox-row').map((r) => r.getAttribute('data-kind'))).toEqual(['plan', 'terminal', 'error']);
+    const failed = kindOf('error');
+    const replyRow = kindOf('terminal');
+    const planRow = kindOf('plan');
+    expect(screen.getByTestId('inbox-col-needs')).toContainElement(failed);
+    expect(within(failed).getByTestId('risk-chip')).toHaveTextContent('Failed');
+    expect(within(failed).getByTestId('row-ask')).toHaveTextContent('The CLI exited with code 1');
+    expect(within(failed).getByTestId('row-ask').className).not.toMatch(/danger|error/);
+    expect(within(replyRow).queryByTestId('risk-chip')).toBeNull();
+    expect(within(replyRow).getByTestId('inbox-reply')).toHaveAttribute('placeholder', 'Reply…');
+    expect(within(replyRow).getByTestId('inbox-reply-send')).toHaveTextContent('Send');
+    expect(within(planRow).getByTestId('risk-chip')).toHaveTextContent('Plan');
     await user.type(within(replyRow).getByTestId('inbox-reply'), 'Go ahead');
     expect(document.activeElement).toBe(within(replyRow).getByTestId('inbox-reply'));
     await user.keyboard('{Enter}');
     expect(client.calls.find((c) => c.method === 'session.send')?.params).toEqual({ sessionId: 'b', text: 'Go ahead', attachments: [] });
-    await user.click(within(rows[1]!).getByTestId('inbox-open'));
+    await user.click(within(planRow).getByTestId('inbox-open'));
     expect(store.getState().view).toBe('chat');
   });
 
@@ -291,7 +294,7 @@ describe('the Inbox page (IDX-1163)', () => {
     const safe = { risk: { level: 'safe' as const, reason: 'Reads files' } };
     const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5, safe), ask('b', 2, safe)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': answered as never } });
     await arm();
-    const first = screen.getAllByTestId('inbox-row')[0]!;
+    const first = rowOf('a');
     await user.click(within(first).getByTestId('approval-allow'));
     // Low risk: the answer is held for the undo window; Send now sends at once.
     expect(answered).not.toHaveBeenCalled();
@@ -317,7 +320,7 @@ describe('the Inbox page (IDX-1163)', () => {
         sessions: { ...s.sessions, z: waiting('z', 60) }, permissions: { ...s.permissions, z: [ask('z', 60)] }, attention: [...s.attention, item('z', 60)],
       }));
     });
-    expect(screen.getAllByTestId('inbox-row').map((r) => r.getAttribute('data-session'))).toEqual(['a', 'b', 'z']);
+    expect(screen.getAllByTestId('inbox-row').map((r) => r.getAttribute('data-session'))).toEqual(['b', 'a', 'z']);
   });
 
   it('keyboard: J and K move between rows across columns, Enter opens the chat, 1 allows and 3 denies the active row', async () => {
@@ -339,12 +342,37 @@ describe('the Inbox page (IDX-1163)', () => {
     // Low risk: key 1 starts the undo window; nothing is sent yet. Send now sends.
     expect(answered).not.toHaveBeenCalled();
     act(() => { within(screen.getAllByTestId('inbox-row')[1]!).getByTestId('approval-send-now').click(); });
-    await waitFor(() => expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'b', decision: 'allow' })));
+    await waitFor(() => expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', decision: 'allow' })));
     key('k');
     key('3');
-    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', decision: 'deny' }));
+    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'b', decision: 'deny' }));
     key('Enter');
     await waitFor(() => expect(store.getState().view).toBe('chat'));
+  });
+
+  it('a allows the focused row and d denies it; a long run is its own line and leaves Done', async () => {
+    const answered = vi.fn(() => ({}));
+    const long = result('long', { workedMs: 11 * 60_000, spokenSummary: 'A long edit.', finishedAt: NOW - 2 * MIN });
+    // Low risk holds the answer for undo, and Deny stays on the row, so a then d is one card.
+    const safe = { risk: { level: 'safe' as const, reason: 'Reads files' } };
+    seed({
+      sessions: [waiting('a', 5), makeSession({ id: 'long', projectId: 'p1', title: 'Long' })],
+      permissions: [ask('a', 5, safe)],
+      attention: [item('a', 5)],
+      results: [long],
+      handlers: { 'session.answerPermission': answered as never },
+    });
+    await arm();
+    const key = (k: string) => act(() => { fireEvent.keyDown(window, { key: k }); });
+    key('j');
+    key('a');
+    expect(answered).not.toHaveBeenCalled();
+    expect(within(rowOf('a')).getByTestId('approval-undo')).toBeInTheDocument();
+    key('d');
+    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', decision: 'deny' }));
+    await waitFor(() => expect(screen.getByTestId('inbox-extra')).toHaveAttribute('data-kind', 'longRun'));
+    expect(screen.getByTestId('inbox-extra')).toHaveTextContent('A long edit.');
+    expect(screen.queryByTestId('inbox-done-row')).toBeNull();
   });
 
   it('keys do nothing while typing in a field', async () => {
@@ -522,7 +550,7 @@ describe('polish: card and Inbox (IDX-1179)', () => {
     const safe = { risk: { level: 'safe' as const, reason: 'Reads files' } };
     const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5, safe), ask('b', 2, safe)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': (() => ({})) as never } });
     await arm();
-    const first = screen.getAllByTestId('inbox-row')[0]!;
+    const first = rowOf('a');
     await user.click(within(first).getByTestId('approval-deny'));
     const answeredAt = Date.now();
     act(() => { store.setState((s) => ({ permissions: { ...s.permissions, a: [] }, attention: s.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })); });
@@ -616,7 +644,7 @@ describe('IDX-1183 UXC: answered cards never move under the pointer', () => {
     const safe = { risk: { level: 'safe' as const, reason: 'Reads files' } };
     const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5, safe), ask('b', 2, safe)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': (() => ({})) as never } });
     await arm();
-    const first = screen.getAllByTestId('inbox-row')[0]!;
+    const first = rowOf('a');
     await user.click(within(first).getByTestId('approval-deny'));
     gone(store, 'a');
     await screen.findByTestId('inbox-row-answered');
@@ -637,7 +665,7 @@ describe('IDX-1183 UXC: answered cards never move under the pointer', () => {
     try {
       const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5), ask('b', 2)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': (() => ({})) as never } });
       await arm();
-      const first = screen.getAllByTestId('inbox-row')[0]!;
+      const first = rowOf('a');
       await user.click(within(first).getByTestId('approval-allow'));
       await user.click(within(first).getByTestId('approval-allow'));
       gone(store, 'a');
@@ -651,23 +679,23 @@ describe('IDX-1183 UXC: answered cards never move under the pointer', () => {
     const safe = { risk: { level: 'safe' as const, reason: 'x' } };
     const { user } = seed({ sessions: [waiting('a', 5), waiting('b', 3)], permissions: [ask('a', 5, safe), ask('b', 3, safe)], attention: [item('a', 5), item('b', 3)], handlers: { 'session.answerPermission': answered as never } });
     await arm();
-    const [a, b] = screen.getAllByTestId('inbox-row');
+    const [newer, older] = screen.getAllByTestId('inbox-row');
     // Nothing is selected yet: a number acts on nothing.
     await user.keyboard('3');
     expect(answered).not.toHaveBeenCalled();
-    expect(a!.querySelector('[data-selected]')).toBeNull();
+    expect(newer!.querySelector('[data-selected]')).toBeNull();
     // Focus sits on a button of the page (the row's menu), then the arrow keys select the second card.
-    within(a!).getByRole('button', { name: HOME_PAGE.copy.menu }).focus();
+    within(newer!).getByRole('button', { name: HOME_PAGE.copy.menu }).focus();
     await user.keyboard('{ArrowDown}{ArrowDown}');
-    expect(b).toHaveAttribute('data-active');
-    expect(b!.querySelector('[data-selected]')).not.toBeNull();
-    expect(a!.querySelector('[data-selected]')).toBeNull();
-    expect(b!.className).not.toMatch(/outline-none/); // the ring of the selected card is drawn (outline-none used to cancel it)
-    expect(b!.className).toMatch(/row-current/);
+    expect(older).toHaveAttribute('data-active');
+    expect(older!.querySelector('[data-selected]')).not.toBeNull();
+    expect(newer!.querySelector('[data-selected]')).toBeNull();
+    expect(older!.className).not.toMatch(/outline-none/); // the ring of the selected card is drawn (outline-none used to cancel it)
+    expect(older!.className).toMatch(/row-current/);
     await arm();
     await user.keyboard('3');
     expect(answered).toHaveBeenCalledTimes(1);
-    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'b', decision: 'deny' }));
+    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', decision: 'deny' }));
   });
 
   it('R3-11: a keyboard answer keeps that card through the settle, then selects the next card and does not arm it', async () => {

@@ -1,6 +1,8 @@
 import type { IntelService } from './intel/intel-service.js';
 import { emptyActivity } from './usage/usage-activity.js';
 import type { RulesService } from './rules/rules-service.js';
+import type { AppMemoryService } from './memory/app-memory-service.js';
+import { APP_MEMORY } from '@idx/protocol/config-memory';
 import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
 import { ACCOUNTS, AGY_CHAT, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
@@ -72,6 +74,8 @@ import { join } from 'node:path';
 import { children } from '@idx/protocol/proc';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import type { RecallService } from './recall/recall-service.js';
+import type { LibrarySearch } from './search/library-search.js';
+import type { OutputsService } from './outputs/outputs-service.js';
 import { invalid } from './errors.js';
 import { cloneGitRepo } from './projects/clone.js';
 import { listChildListenPorts } from './preview/ports.js';
@@ -92,6 +96,8 @@ export interface HostServices {
   settings: SettingsService;
   /** IDX-547 (optional so older test wiring keeps compiling; startHost always passes it). */
   rules?: RulesService | undefined;
+  /** Notes the app keeps for every agent. Optional so older test wiring keeps compiling. */
+  appMemory?: AppMemoryService | undefined;
   layered?: LayeredDefaultsService | undefined;
   /** Ticket 487 (optional so older test wiring keeps compiling; startHost always passes it). */
   intel?: IntelService | undefined;
@@ -175,6 +181,10 @@ export interface HostServices {
   outside?: OutsideChatsService | undefined;
   /** IDX-920 Past chats (optional so older test wiring keeps compiling; startHost always passes it). */
   recall?: RecallService | undefined;
+  /** Full-text across every chat, plus memory notes and output files. Absent: session.search stays the older path. */
+  library?: LibrarySearch | undefined;
+  /** Copies of files a chat wrote. Absent: the output calls say they are not available. */
+  outputs?: OutputsService | undefined;
   /** IDX-460 (optional so older test wiring keeps compiling; startHost always passes it). */
   memory?: ContextLedger | undefined;
   /** Ticket 757 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -264,6 +274,11 @@ export function registerCoreHandlers(
   server.handle('orchestration.stop', async (p) => { await orch().stop(p.childId); return ok; });
   server.handle('orchestration.collect', (p) => orch().collect(p.childId));
   server.handle('orchestration.bringIn', (p) => orch().bringIn(p.childId, p.asUncommitted));
+  server.handle('orchestration.note', async (p) => { await orch().note(p.childId, p.text); return ok; });
+  server.handle('orchestration.stopAll', async (p) => { await orch().stopAll(p.mainId); return ok; });
+  server.handle('orchestration.rerun', (p) => orch().rerun(p.childId));
+  server.handle('orchestration.setLead', (p) => { orch().setLead(p.mainId, p.on); return { on: orch().leadOn(p.mainId) }; });
+  server.handle('orchestration.waiting', () => orch().waiting());
   // IDX-522: the lessons ledger. Without the service (old test wiring) the RPC is a Conflict; with Labs ▸ Lessons Off the service says so.
   const lessons = (): LessonsService => { if (!s.lessons) throw new RpcError(RpcErrorCode.Conflict, 'Lessons is not available'); return s.lessons; };
   server.handle('lesson.search', (p) => lessons().search(p));
@@ -709,7 +724,17 @@ export function registerCoreHandlers(
   server.handle('prompt.history', (p) => s.sessions.promptHistory(p.projectId, p.limit));
   // IDX-716: hits in chats started elsewhere (Labs-allowed projects) join IDX's own.
   // IDX-920: while Past chats is on, those chats come from its own index (its own ⌘K group), so they are not added here twice.
-  server.handle('session.search', (p) => { const base = s.sessions.search(p.query, p.limit); return s.outside && !s.recall?.enabled() ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base; });
+  server.handle('session.search', (p) => {
+    if (s.library) return s.library.search(p);
+    const base = s.sessions.search(p.query, p.limit);
+    return s.outside && !s.recall?.enabled() ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base;
+  });
+  const outputs = (): OutputsService => { if (!s.outputs) throw new RpcError(RpcErrorCode.Conflict, 'Outputs are not available'); return s.outputs; };
+  server.handle('output.list', (p) => outputs().list(p.projectId));
+  server.handle('output.preview', (p) => outputs().preview(p.id));
+  server.handle('output.reveal', (p) => outputs().reveal(p.id));
+  server.handle('output.open', (p) => outputs().open(p.id));
+  server.handle('output.continue', (p) => outputs().continue(p.id));
   const recall = (): RecallService => { if (!s.recall) throw new RpcError(RpcErrorCode.Conflict, 'Past chats are not available'); return s.recall; };
   server.handle('recall.search', (p) => recall().search(p));
   server.handle('recall.recent', (p) => recall().recent(p));
@@ -765,6 +790,19 @@ export function registerCoreHandlers(
     const session = s.sessions.get(p.sessionId);
     return s.rules.forChat(session.id, session.kind, session.projectId);
   });
+  const appMemory = (): AppMemoryService => {
+    if (!s.appMemory) throw new RpcError(RpcErrorCode.InternalError, APP_MEMORY.copy.unavailable);
+    return s.appMemory;
+  };
+  server.handle('memory.page', (p) => appMemory().page(p.scope, p.projectId, p.query));
+  server.handle('memory.save', (p) => appMemory().save(p));
+  server.handle('memory.update', (p) => appMemory().update(p.id, p));
+  server.handle('memory.remove', (p) => { appMemory().remove(p.id); return ok; });
+  server.handle('memory.setEnabled', (p) => appMemory().setEnabled(p.id, p.enabled));
+  server.handle('memory.given', (p) => appMemory().given(p.sessionId));
+  server.handle('memory.pending', (p) => appMemory().pending(p.sessionId));
+  server.handle('memory.decide', (p) => appMemory().decide(p.sessionId, p.accept, p.reject, p.scope ?? 'project'));
+  server.handle('memory.importCopy', (p) => appMemory().importCopy(p.id, p.scope, p.projectId));
   // Ticket 487: opt-in context pointer files (preview, write for one project, take back).
   const intel = (): IntelService => { if (!s.intel) throw new Error('Context pointers are not available'); return s.intel; };
   server.handle('intel.preview', (p) => intel().preview(p.projectId));

@@ -3,6 +3,7 @@ import { ArchiveRules, ImportRows, RemovalSection, Storage, useDataPlan } from '
 import { BackupRetention, BackupsSection, useBackupStatus } from '../BackupsCard';
 import { RecordedActivity } from '../RecordedActivity';
 import { SearchIndexRow } from '../SearchIndexCard';
+import { PlacedLabs } from '../LabsSettings';
 import { AdvancedFold, Section, Sections } from '../row';
 import { DATA_PAGE } from '#config';
 
@@ -17,6 +18,7 @@ export function Data() {
     <Sections>
       <BackupsSection status={backups} />
       <ArchiveRules />
+      <PlacedLabs home="data" name="Kept chats" />
       <Section name={DATA_PAGE.copy.sections.search}>
         <SearchIndexRow />
         <PastChatsIndexRow />

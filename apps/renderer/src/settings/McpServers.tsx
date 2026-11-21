@@ -1,4 +1,5 @@
 import { MCP } from '#config';
+import { SETTINGS_LOOK } from '@idx/protocol/config-settings-look';
 import { CircleAlert, Ellipsis, Plug, Power, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { McpServer } from '../host/rpc';
@@ -62,12 +63,12 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
   };
   // A raw program error (e.g. "Cannot read properties of undefined") is not for the person; the host log keeps it.
   if (error) return <EmptyState compact centered icon={Plug} title={MCP.copy.statusFailedTitle} description={MCP.copy.statusFailed} />;
-  if (servers === null) return <SkeletonList rows={3} label="Loading MCP servers" />;
+  if (servers === null) return <SkeletonList rows={3} label={SETTINGS_LOOK.copy.toolsLoading} />;
   if (!target) return <EmptyState compact centered icon={Plug} title="No chat is running" description={MCP.copy.emptyRunning} />;
   if (servers.length === 0) return <EmptyState compact centered icon={Plug} title={MCP.copy.none} />;
   if (variant === 'rows') {
     return (
-      <ul aria-label="MCP servers" className="flex flex-col">
+      <ul aria-label={SETTINGS_LOOK.copy.toolsList} className="flex flex-col">
         {servers.map((s) => {
           const off = s.status === 'disabled';
           const pending = busy === s.name;
@@ -98,7 +99,7 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
     );
   }
   return (
-    <ul aria-label="MCP servers" className="flex flex-col">
+    <ul aria-label={SETTINGS_LOOK.copy.toolsList} className="flex flex-col">
       {servers.map((s) => {
         const off = s.status === 'disabled';
         const pending = busy === s.name;

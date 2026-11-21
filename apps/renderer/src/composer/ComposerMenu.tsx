@@ -100,7 +100,11 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
           options={options}
           activeId={activeId}
           onActiveChange={onActiveChange}
-          onSelect={(id) => onSelect(isAt ? `@${id}` : `/${id}`)}
+          onSelect={(id) => {
+            if (isAt) { onSelect(`@${id}`); return; }
+            const command = (withRewind ?? []).find((c) => c.name === id);
+            onSelect(command?.insert ?? `/${id}`);
+          }}
           emptyText={emptyText}
         />
       )}

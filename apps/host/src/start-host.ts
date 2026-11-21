@@ -36,6 +36,8 @@ import { loadInsecureKey } from './secrets/insecure-key.js';
 import { SecretStore, type SecretsProvision } from './secrets/secret-store.js';
 import { loadHostId } from './headless/host-id.js';
 import { registerCoreHandlers } from './router.js';
+import { OutputsService } from './outputs/outputs-service.js';
+import { LibrarySearch } from './search/library-search.js';
 import { registerYantraImport } from './yantra-import/index.js';
 import { DraftEdit } from './composer/draft-edit.js';
 import { BrowserDriveHub } from './browser-drive.js';
@@ -46,6 +48,8 @@ import type { PushTransport } from './phone/web-push.js';
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { registerTrust } from './trust/index.js';
 import { SharedInstructionsService } from './instructions/shared-instructions-service.js';
+import { ToolboxService } from './toolbox/toolbox-service.js';
+import { agentGetsGateway } from '@idx/protocol/config-toolbox';
 import { ApprovalService } from './approvals/approval-service.js';
 import { BypassNotifier, type EmailTransport } from './approvals/bypass-notifier.js';
 import { EventMailer } from './approvals/event-mailer.js';
@@ -109,12 +113,15 @@ import { LabsService, rollbackLosses } from './labs/labs-service.js';
 import { CliBridge } from './cli-bridge/cli-bridge-service.js';
 import { cliBridgeCommand, idxServerSpec } from './cli-bridge/command.js';
 import { CallerIdentity, McpAudit, MemoryItems } from './cli-bridge/orchestrate.js';
+import { AppMemoryService } from './memory/app-memory-service.js';
+import { APP_MEMORY } from '@idx/protocol/config-memory';
 import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
 import { ContextLedger } from './context/context-ledger.js';
 import { ContextChanges } from './context/context-changes.js';
 import { answerContextReview } from './context/context-review.js';
 import { ContextIntelService } from './sync/context-intel-service.js';
 import { SnoozeService } from './snooze/snooze-service.js';
+import { LimitContinueService } from './sessions/limit-continue.js';
 import { LimitResumeService } from './sessions/resume-at-reset.js';
 import { AgentUpdatesService } from './agent-updates/agent-updates-service.js';
 import { HealthService } from './health/health-service.js';
@@ -123,8 +130,10 @@ import type { RepeatNotice } from '@idx/protocol/log-dedupe';
 import { AnnotationService } from './annotations/annotation-service.js';
 import { OrchestrationService } from './orchestration/orchestration-service.js';
 import { ScheduleService } from './schedules/schedule-service.js';
-import { labCap } from '@idx/protocol/labs';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
+import { workersCap } from '@idx/protocol/config-lead';
+import { leadBrief, type BriefTurn } from '@idx/protocol/lead-brief';
+import type { Message } from '@idx/protocol/schemas';
 import { FrecencyService } from './frecency/frecency-service.js';
 import { LessonsService } from './lessons/lessons-service.js';
 import { OutsideChatsService, providerIds as outsideProviderIds } from './outside/outside-service.js';
@@ -413,7 +422,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     selfProvide: options.secretsSelfProvide,
   });
   let accountsRef: AccountService | null = null;
-  const profiles = new ProfileService(deps, secrets, { prepareFolder: async (a) => { await accountsRef?.prepareFolder(a); }, codexOffered: () => labs.state(CODEX_CLI.labId) !== 'off' }); // IDX-1167: Codex is listed only while its Labs switch is not Off
+  let settingsRef: SettingsService | null = null;
+  const offered = (read: (() => boolean | undefined) | undefined): boolean => read == null || read() !== false;
+  const profiles = new ProfileService(deps, secrets, {
+    prepareFolder: async (a) => { await accountsRef?.prepareFolder(a); },
+    codexOffered: () => labs.state(CODEX_CLI.labId) !== 'off',
+    kimiEnabled: () => offered(() => settingsRef?.get().kimiEnabled),
+    opencodeEnabled: () => offered(() => settingsRef?.get().opencodeEnabled),
+  });
   profilesRef = profiles;
   secrets.onUnlock(() => {
     const moved = profiles.encryptPlaintext();
@@ -433,6 +449,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); usage.recordEvent('switch', 'project.switch'); });
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
+  settingsRef = settings;
   profiles.syncKimi(true);
   profiles.syncOpenCode(true);
   // IDX-698: snoozed chats (kept in idx.db; a time that passed while closed wakes at start()).
@@ -444,12 +461,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-897: continue at the limit reset, kept in idx.db; re-armed at start() (a reset that passed while closed continues then).
   let sendForResume: ((sessionId: string, text: string) => Promise<unknown>) | null = null;
   let resetForResume: ((profileId: string) => number | undefined) | null = null;
+  // A wait is armed only when the continue policy chooses to wait. The old switch no longer arms one by itself.
+  const arming = { current: false };
   const limitResume = new LimitResumeService({
     db, now, log: (m) => log(m),
     session: (id) => snoozeStore.getSession(id),
     pendingApprovals: (id) => snoozeStore.pendingPermissions(id).length,
     send: (sessionId, text) => (sendForResume ? sendForResume(sessionId, text) : Promise.reject(new Error('chats are not ready'))),
-    autoOn: () => settings.get().limitAutoContinue !== false,
+    autoOn: () => arming.current,
     resetFor: (profileId) => resetForResume?.(profileId),
     changed: (items) => deps.broadcast('limitResume.changed', { items }),
   });
@@ -643,15 +662,55 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-1271: every agent program the app starts learns which chat it is (id + token); the agents in ORCH_MCP.serverAgents also get the app's own server.
   const callerIdentity = new CallerIdentity(db);
   const readToolNames = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
+  const toolboxRef: { current: ToolboxService | null } = { current: null };
+  // Reassigned once orchestration exists. A call happens at launch, so the later function is the one that runs.
+  let leadEnabled = (_id: string): boolean => true;
   const chatLaunch = (session: { id: string; kind: string }) => {
-    if (!labs.allows(CLI_BRIDGE.labId)) return null;
+    const lab = labs.allows(CLI_BRIDGE.labId);
+    const box = toolboxRef.current;
+    const want = !!box && agentGetsGateway(session.kind) && box.hasGatewayWork(session.kind, session.id);
+    const lead = leadEnabled(session.id);
+    if (!lab && !want && !lead) return null;
     const token = callerIdentity.token(session.id);
     const env = { [ENV_CONTROL_CALLER]: session.id, [ENV_CONTROL_TOKEN]: token };
-    // The session service decides which agents take the server (ORCH_MCP.serverAgents).
-    return { env, idxServer: { ...idxServerSpec({ dataDir: paths.root, chatId: session.id, token }), readTools: readToolNames } };
+    const read = [...(lab || lead ? readToolNames : []), ...(box?.readNames(session.id, session.kind) ?? [])];
+    const seen = new Set<string>();
+    const readTools = read.filter((name) => (seen.has(name) ? false : (seen.add(name), true)));
+    return { env, idxServer: { ...idxServerSpec({ dataDir: paths.root, chatId: session.id, token }), readTools } };
   };
-  const sessions = new SessionService({
+  // Notes the app keeps. Kept suggestions from the agent connection are handed out too, once that list exists.
+  let keptMemory: MemoryItems | undefined;
+  const appMemory = new AppMemoryService({
+    root: paths.root,
+    home: homedir(),
+    now,
+    log,
+    projectPath: (id) => { try { return projects.get(id).path; } catch { return undefined; } },
+    extraNotes: (projectId) => (keptMemory?.search({ user: true, projectId, limit: APP_MEMORY.prefaceItemMax }) ?? []).map((i) => ({
+      id: `kept:${i.id}`,
+      scope: i.scope === 'user' ? 'you' as const : 'project' as const,
+      text: i.text,
+    })),
+  });
+  let sessions!: SessionService;
+  const limitContinue = new LimitContinueService({
+    db, now, log: (m) => log(m),
+    settings: () => settings.get(),
+    session: (id) => snoozeStore.getSession(id),
+    messages: (id) => snoozeStore.listMessages(id, { limit: 80 }),
+    profiles: () => profiles.list(),
+    setAccount: (id, profileId) => sessions.setAccount(id, profileId),
+    send: (id, text) => sessions.send(id, { text }),
+    create: (input) => sessions.create(input),
+    addRow: (id, message) => sessions.addRow(id, message),
+    limitHit: (id, hit) => { arming.current = true; try { limitResume.limitHit(id, hit); } finally { arming.current = false; } },
+    parentOf: (id) => { const row = orchestrationRef?.mainOf(id); return row ? { mainId: row.mainId, task: row.task } : undefined; },
+  });
+  sessions = new SessionService({
+    appMemory,
     chatLaunch,
+    toolboxHandsServer: (kind) => toolboxRef.current?.handsServer(kind) === true,
+    toolboxCommands: (kind, projectId) => toolboxRef.current?.commands(kind, projectId) ?? [],
     ship: shipStore,
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
@@ -669,7 +728,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, limitResume, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -708,12 +767,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   copies.startSweep();
   // IDX-729: Orchestration (Labs, Limited by a cap). Constructing it reads nothing; a child starts only when the person presses Start child.
+  const memoryItems = new MemoryItems(db, now);
   const orchestration = new OrchestrationService({
     db, now, log,
-    lab: () => { const row = labs.row(ORCHESTRATION.labId); return { on: labs.allows(ORCHESTRATION.labId, { count: 0 }), cap: row ? Math.min(ORCHESTRATION.perMainMax, labCap(row) || ORCHESTRATION.perMainDefault) : ORCHESTRATION.perMainDefault }; },
+    lab: () => ({ on: labs.allows(ORCHESTRATION.labId, { count: 0 }), cap: workersCap(settings.get().workersAtOnce) }),
     session: (id) => { try { return sessions.get(id); } catch { return undefined; } },
     recent: (id, limit) => sessions.messages(id, { limit }).messages,
-    createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent, copyFromSessionId: p.fromSessionId, ownCopy: true }),
+    createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent, copyFromSessionId: p.fromSessionId, ownCopy: true, worker: true }),
     send: (id, text) => sessions.send(id, { text }),
     interrupt: (id) => sessions.interrupt(id),
     accounts: () => {
@@ -725,12 +785,25 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     },
     post: (mainId, message) => { sessions.addRow(mainId, message); },
     changed: (mainId) => deps.broadcast('orchestration.changed', { mainId }),
+    antigravity: (mainId) => {
+      try { return ACCOUNT_KIND_INFO[profiles.kind(sessions.get(mainId).profileId)].agent === 'antigravity'; } catch { return false; }
+    },
+    brief: (mainId) => {
+      try {
+        const session = sessions.get(mainId);
+        const messages = sessions.messages(mainId, { limit: 80 }).messages;
+        const pack = rules.pack(session.projectId);
+        const notes = memoryItems.search({ user: false, projectId: session.projectId, limit: 50 });
+        return leadBrief({ messages: briefTurns(messages), instructions: pack.text, memory: notes.map((n) => n.text), memoryCount: notes.length });
+      } catch (e) { log(`lead brief failed: ${(e as Error).message}`); return ''; }
+    },
     work: {
       leadFolder: (mainId) => sessions.cwdFor(sessions.get(mainId)),
       seal: (id, lead) => copies!.seal(id, lead),
       bringIn: (id, lead, opts) => copies!.bringIn(id, lead, opts),
     },
   });
+  leadEnabled = (id) => orchestration.leadOn(id);
   orchestrationRef = orchestration;
   // Try N ways. Constructing it does nothing. A winner comes back through the same bring-in a worker uses.
   const compare = new CompareService({
@@ -848,6 +921,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   sessions.pastChatsOn = () => recall.toolsOn();
   sessions.pastChats = (sessionId) => recall.toolsFor(sessionId, () => { try { return sessions.get(sessionId).providerSessionId ?? undefined; } catch { return undefined; } });
+  const outputs = new OutputsService({ db, dataDir: paths.root, now, log });
+  const library = new LibrarySearch({ db, sessions, recall, outputs, outside, log });
+  sessions.whenChatText = () => { recall.poke(); };
+  sessions.keepOutputs = (sessionId, projectId, title, roots, files) => { outputs.keep(sessionId, projectId, title, roots, files); };
+  outputs.backfill((id) => sessions.folderOf(id));
   // IDX-732: the time ledger (your focus, agent working, waiting on you, review, gaps). Same switch as the usage ledger.
   const usageTimeline = new UsageTimelineService({ db, now, log, on: () => labs.allows(USAGE_TIMELINE.labId), recording: () => usage.enabled() });
   const time = new TimeLedger({
@@ -932,7 +1010,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     },
   });
   const browserDrive = new BrowserDriveHub({ broadcast: (event) => deps.broadcast('browser.drive', event) });
-  registerCoreHandlers(server, { browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
+  registerCoreHandlers(server, { browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -1047,6 +1125,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.configure', (p) => phone.configure(p));
   server.handle('phone.startPairing', (p) => phone.startPairing(p.via));
   server.handle('phone.revoke', (p) => phone.revoke(p.deviceId));
+  server.handle('phone.unpairAll', () => phone.unpairAll());
   server.handle('phone.folders', () => phone.folders());
   // IDX-747 P6: the phone's Usage glance. Read-only, from what each CLI last reported; labels, never ids; empty and `enabled: false` while the Lab is Off.
   server.handle('phone.usage', () => {
@@ -1080,6 +1159,22 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('instructions.status', (p) => sharedInstructions.status(p));
   server.handle('instructions.preview', (p) => sharedInstructions.preview(p));
   server.handle('instructions.apply', (p) => sharedInstructions.apply(p));
+  const toolbox = new ToolboxService({
+    dataDir: paths.root, home: homedir(), projects, secrets, quiet: quietFiles, now, log,
+    controlOn: () => labs.allows(CLI_BRIDGE.labId), identity: callerIdentity,
+    sessions: { get: (id) => { try { const s = sessions.get(id); return { id: s.id, kind: s.kind, projectId: s.projectId }; } catch { return undefined; } } },
+  });
+  toolboxRef.current = toolbox;
+  server.handle('toolbox.status', (p) => toolbox.status(p.chatId));
+  server.handle('toolbox.scan', () => toolbox.scan());
+  server.handle('toolbox.import', (p) => toolbox.import(p.keys));
+  server.handle('toolbox.add', (p) => toolbox.add(p));
+  server.handle('toolbox.set', (p) => toolbox.set(p));
+  server.handle('toolbox.remove', (p) => toolbox.remove(p.id));
+  server.handle('toolbox.probe', (p) => toolbox.probe(p.id));
+  server.handle('toolbox.preview', (p) => toolbox.preview(p));
+  server.handle('toolbox.apply', (p) => toolbox.apply(p));
+  server.handle('toolbox.bridge', (p) => toolbox.bridge(p));
   // Ticket 831: the CLI server's one door. The Labs switch, the three switches and the allow-list are all checked inside CliBridge.
   const projectMemory = new ProjectMemory({ db, search: sessions.searchIndex(), embeddingsOn: () => labs.allows(PROJECT_MEMORY.labId) });
   const cliBridge = new CliBridge({
@@ -1089,14 +1184,17 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,
     // IDX-1271: verified callers, the audit, app-owned memory and the orchestration queue for lead agents.
-    identity: callerIdentity, audit: new McpAudit(db, now), memoryItems: new MemoryItems(db, now),
+    identity: callerIdentity, audit: new McpAudit(db, now), memoryItems: (keptMemory = memoryItems),
     orchestration: {
       on: () => labs.allows(ORCHESTRATION.labId, { count: 0 }),
+      leadOn: (id) => orchestration.leadOn(id),
       delegate: (p) => orchestration.delegate(p), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id),
-      stop: (id) => orchestration.stop(id), bringIn: (id, asUncommitted) => orchestration.bringIn(id, asUncommitted), mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
+      stop: (id) => orchestration.stop(id), bringIn: (id, asUncommitted) => orchestration.bringIn(id, asUncommitted), note: (id, text) => orchestration.note(id, text),
+      mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
     },
     machine: () => ({ load1: loadavg()[0] ?? 0, cores: cpus().length }),
     drive: (p) => browserDrive.ask(p),
+    toolbox: (tool, args, chatId) => toolbox.handle(tool, args, chatId),
   });
   server.handle('mcp.call', (p) => cliBridge.call(p.tool, p.args, p.caller, p.callerToken));
   server.handle('mcp.memory.decide', (p) => {
@@ -1159,6 +1257,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)
     recall.start(); // IDX-920: first pass after RECALL.schedule.firstMs, then only new bytes every few minutes
   } catch (err) {
+    toolbox.stop();
     await subsystemE.dispose();
     await server.close();
     db.close();
@@ -1246,6 +1345,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         orchestration.stop_();
         outside.stop();
         recall.stop();
+        toolbox.stop();
         time.close();
         macPresence.stop();
         await phone.close();
@@ -1290,6 +1390,24 @@ function chatLifecycle(settings: SettingsService, budget: ResourceBudget): ChatL
       return { automatic: chosen() === undefined, pressure: b.pressure, totalBytes: b.totalBytes, availableBytes: b.availableBytes, perChatBytes: b.perChatBytes, maxBytes: b.maxBytes };
     },
   };
+}
+
+/** Paths already named in a turn: a tool's file_path or path, and files the turn changed. */
+function briefTurns(messages: readonly Message[]): BriefTurn[] {
+  return messages.map((m) => {
+    const paths: string[] = [];
+    let text = '';
+    for (const p of m.parts) {
+      if (p.type === 'text') text += (text ? '\n' : '') + p.text;
+      if (p.type === 'files_changed') for (const f of p.files) paths.push(f.path);
+      if (p.type === 'tool_use' && p.input && typeof p.input === 'object') {
+        const input = p.input as Record<string, unknown>;
+        if (typeof input.file_path === 'string') paths.push(input.file_path);
+        if (typeof input.path === 'string') paths.push(input.path);
+      }
+    }
+    return { role: m.role, text, ...(paths.length > 0 ? { paths } : {}) };
+  });
 }
 
 /** The real path of an absolute path; a path that does not exist yet resolves through its nearest existing folder. */

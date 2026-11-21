@@ -1,5 +1,7 @@
 import { CHAT_LIST, CHAT_WIDTH, DETAIL_LEVEL, DISPLAY, FILE_OPEN, KEEP_AWAKE, LABS, OPEN_LINKS, OPEN_MODE, SETTING_HOMES, SETTINGS_NAV, SETTINGS_SEARCH, SIDEBAR_ITEMS, SMART_TITLES, type DisplaySizeId } from '#config';
+import { CAPABILITIES_PAGE, labAlreadyDrawn, labHome, labStaysInLabs } from '@idx/protocol/config-default-on';
 import { CONTROL_SETTINGS } from '@idx/protocol/config-control';
+import { SETTINGS_LOOK, type LookId } from '@idx/protocol/config-settings-look';
 import { DICTATION, VOICE_NOTES } from '@idx/protocol/config-voice';
 import type { Home } from '@idx/protocol/config-settings-homes';
 import type { HostSettings } from '../host/rpc';
@@ -7,6 +9,7 @@ import { matchScore } from '../palette/palette';
 import type { SettingsSection } from '../store/store';
 import type { Prefs } from '../theme/prefs';
 import type { ThemePreference } from '../theme/theme';
+import { lookById, lookForHome } from './look';
 import { slotOf } from './row/homeValue';
 import type { SettingsRoute } from './routes';
 
@@ -42,6 +45,8 @@ export interface SettingEntry {
   lab?: string;
   /** A place: choosing it opens Activity or Projects, not a Settings page. */
   place?: { route: SettingsRoute; name: string };
+  /** The list row to show when this result is chosen. */
+  lens?: LookId;
 }
 
 /** What a value is read from: this window's preferences, the colour scheme and the host's settings (null until they load). */
@@ -119,10 +124,12 @@ const PAGE_WORDS: Partial<Record<SettingsSection, string>> = {
   labs: 'experiments beta features',
   diagnostics: 'health logs errors debug versions',
   about: 'version updates licence notices',
+  capabilities: 'features on off what it can do switches tools',
 };
 
-/** The Settings pages, 10 entries then the 3 of Advanced. */
+/** The capability list, then the 10 entries, then the 3 of Advanced. */
 export const PAGE_LIST: readonly { id: SettingsSection; label: string; icon: string; advanced: boolean }[] = [
+  { id: 'capabilities', label: CAPABILITIES_PAGE.label, icon: CAPABILITIES_PAGE.icon, advanced: false },
   ...SETTINGS_NAV.entries.map((e) => ({ id: e.id as SettingsSection, label: e.label, icon: e.icon, advanced: false })),
   ...SETTINGS_NAV.advanced.map((e) => ({ id: e.id as SettingsSection, label: e.label, icon: e.icon, advanced: true })),
 ];
@@ -130,7 +137,11 @@ export const PAGE_LIST: readonly { id: SettingsSection; label: string; icon: str
 export const pageLabel = (id: SettingsSection): string => PAGE_LIST.find((p) => p.id === id)?.label ?? id;
 
 function pageEntries(): SettingEntry[] {
-  return PAGE_LIST.map((p) => ({ id: `page:${p.id}`, page: p.id, title: p.label, isPage: true as const, ...(PAGE_WORDS[p.id] ? { words: PAGE_WORDS[p.id]! } : {}) }));
+  const stored = PAGE_LIST.map((p) => ({ id: `page:${p.id}`, page: p.id, title: p.label, isPage: true as const, ...(PAGE_WORDS[p.id] ? { words: PAGE_WORDS[p.id]! } : {}) }));
+  const renamed = SETTINGS_LOOK.items.filter((item) => item.label !== pageLabel(item.section)).map((item) => ({
+    id: `look:${item.id}`, page: item.section, title: item.label, isPage: true as const, lens: item.id, words: item.words,
+  }));
+  return [...stored, ...renamed];
 }
 
 /** Places that left Settings: a result that opens Activity or Projects. */
@@ -163,8 +174,8 @@ function homeEntries(): SettingEntry[] {
 
 /** The Labs features (their rows are listed live, so each is found by its own name). */
 export function labEntries(features: ReadonlyArray<{ id: string; name: string; state: string; retired?: boolean | undefined }>): SettingEntry[] {
-  return features.filter((f) => !f.retired && f.id !== 'settings.cli-bridge').map((f) => ({
-    id: `lab:${f.id}`, page: 'labs' as const, title: f.name, lab: f.id, words: 'labs experiment',
+  return features.filter((f) => !f.retired && !labAlreadyDrawn(f.id)).map((f) => ({
+    id: `lab:${f.id}`, page: labHome(f.id), title: f.name, lab: f.id, words: labStaysInLabs(f.id) ? 'labs experiment' : 'feature',
     value: () => LABS.copy.stateLabels[f.state as keyof typeof LABS.copy.stateLabels] ?? null,
   }));
 }
@@ -179,9 +190,10 @@ export const iconNameOf = (e: SettingEntry): string => (e.place ? 'ArrowUpRight'
 /** The breadcrumb of an entry: the entry, then the section, then Advanced when it is folded away. A place says where it opens. */
 export function whereOf(e: SettingEntry): string {
   if (e.place) return SETTINGS_NAV.copy.placeResult(e.place.name);
-  const page = pageLabel(e.page);
+  const id = e.lens ?? (e.isPage ? null : lookForHome(e.page, e.section));
+  const page = id ? lookById(id).label : pageLabel(e.page);
   if (e.isPage) return '';
-  const parts = [page, ...(e.section ? [e.section] : []), ...(e.fold ? [SETTINGS_NAV.copy.advanced] : [])];
+  const parts = [page, ...(e.section && e.section !== page ? [e.section] : []), ...(e.fold ? [SETTINGS_NAV.copy.advanced] : [])];
   return parts.join(' › ');
 }
 

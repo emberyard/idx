@@ -1,7 +1,9 @@
 import { useAgentsMemory } from '../agentruns/agentsMemory';
+import { CLI_MARK, LIMIT_CONTINUE_COPY, LIMIT_REACHED } from '#config';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { whenText } from '../accounts/limit';
 import type { Message, Part } from '../host/rpc';
 import { applySessionEvent } from '../store/reduce';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -243,7 +245,7 @@ describe('ticket 62 rendering', () => {
     const soon = Date.now() + 3_600_000;
     const msgs = [makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached · 5-hour limit', limitStatus: 'rejected', resetsAt: soon, tone: 'error' }] })];
     const { unmount } = renderWithIdx(<LimitBanner sessionId="s1" />, { state: chatState(msgs) });
-    expect(screen.getByTestId('limit-banner')).toHaveTextContent(/5-hour limit reached · resets/);
+    expect(screen.getByTestId('limit-title')).toHaveTextContent(LIMIT_CONTINUE_COPY.cardTitle(CLI_MARK.names.claude, LIMIT_REACHED.fallbackAccount, whenText(soon)));
     unmount();
     const past = [makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'x', limitStatus: 'rejected', resetsAt: Date.now() - 1 }] })];
     renderWithIdx(<LimitBanner sessionId="s1" />, { state: chatState(past) });

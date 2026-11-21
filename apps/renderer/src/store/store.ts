@@ -30,13 +30,24 @@ export const failed = (e: unknown): Load => ({ status: 'error', error: errorMess
 /** ticket 456: 'projects' is the Projects page (the launch page); 'chat' with no project is the New chat page. */
 /** ticket 727: 'home' is Home, where a main window lands with nothing in front (Projects stays one click / ⌘0 away). */
 /** ticket 1165: 'activity' is the Activity place (limits, cost, scheduled work, time). 'archive' is kept as a view id and shows Projects ▸ Archived. */
-export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'activity' | 'projects' | 'home' | 'tiles' | 'scheduled';
+export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'activity' | 'projects' | 'home' | 'tiles' | 'outputs' | 'memory' | 'scheduled';
+/** A note the person is about to save. The dialog stays closed while this is null. */
+export interface RememberDraft {
+  text: string;
+  sessionId: string;
+  messageId: string | null;
+  projectId: string | null;
+  agent: string | null;
+  title: string | null;
+  /** The level the page was on when Add a note was used. A message leaves this unset. */
+  scope?: 'you' | 'project';
+}
 /** ticket 1165: Projects · Past chats · Archived. A stored 'noProject' or 'found' reads as 'projects' (`normalizeProjectsTab`). */
 export type ProjectsTab = 'projects' | 'idx' | 'past' | 'archived';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
 /** ticket 1165: the 10 entries and the 3 of Advanced (`SETTINGS_NAV`). Older ids (chats, instructions, context, usage, time, archive, notices) are aliases: see `SETTINGS_ROUTES`. */
-export type SettingsSection = 'general' | 'notifications' | 'appearance' | 'shortcuts' | 'profiles' | 'connections' | 'phone' | 'rules' | 'permissions' | 'data' | 'labs' | 'diagnostics' | 'about';
+export type SettingsSection = 'capabilities' | 'general' | 'notifications' | 'appearance' | 'shortcuts' | 'profiles' | 'connections' | 'phone' | 'rules' | 'permissions' | 'data' | 'labs' | 'diagnostics' | 'about';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
 /** ticket 1166: `scope` opens the view on that scope (default This turn), `messageId` picks the turn (default the latest), `line` scrolls to a new-side line of `path`. */
@@ -168,6 +179,12 @@ export interface IdxState {
   settingsReturn: View | null;
   /** ticket 1165: the part of Activity a link asked to scroll to. */
   activityRegion: 'time' | null;
+  /** Which level of the memory page is showing. */
+  memoryScope: 'you' | 'project';
+  /** The note dialog. Null while it is closed. */
+  remember: RememberDraft | null;
+  /** Bumped after a save so the memory page reads again. */
+  memoryTick: number;
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
   composerFocus: number;
@@ -247,6 +264,12 @@ export interface IdxState {
   chatsOpened: number;
   /** ticket 1264: the filter the page starts on (a door can open straight on Settled, Pinned…); null = All. */
   chatsStartFilter: AllChatsFilter | null;
+  /** The Outputs page's project, or null for every project. */
+  outputsFor: string | null;
+  /** The file to show when the page opens. */
+  outputsFocus: string | null;
+  /** Bumped each time the page is opened, so a new door reloads. */
+  outputsOpened: number;
   /** ticket 63 / ticket 113: the project whose terminal chats the Import dialog lists (any place's menu opens it). */
   importFor: string | null;
   /** ticket 716: the chat started elsewhere to show expanded when the dialog opens (a ⌘K hit), else null. */
@@ -320,6 +343,9 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     settingsSub: null,
     settingsReturn: null,
     activityRegion: null,
+    memoryScope: 'you',
+    remember: null,
+    memoryTick: 0,
     paletteOpen: false,
     composerFocus: 0,
     claudeCheckNonce: 0,
@@ -353,6 +379,9 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     chatsFor: null,
     chatsOpened: 0,
     chatsStartFilter: null,
+    outputsFor: null,
+    outputsFocus: null,
+    outputsOpened: 0,
     importFor: null,
     importFocus: null,
     outsideRev: 0,

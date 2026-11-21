@@ -110,6 +110,28 @@ describe('AttentionNotifier', () => {
     await n.refresh();
     expect(deps.notify).toHaveBeenCalledWith({ title: 'One', body: 'Fix the login bug: Finished' }, expect.any(Function), expect.anything(), expect.anything());
   });
+  it('quiet hours and a switched-off kind silence the banner and the bounce, not the badge', async () => {
+    const quiet = setup([[], [a('s1', 'permission')]], null, { enabled: true, sound: false, quietStart: 22, quietEnd: 7 });
+    const n = new AttentionNotifier({ ...quiet.deps, hour: () => 23 });
+    await n.refresh();
+    await n.refresh();
+    expect(quiet.deps.notify).not.toHaveBeenCalled();
+    expect(quiet.deps.bounce).not.toHaveBeenCalled();
+    expect(quiet.deps.setBadge).toHaveBeenLastCalledWith('1');
+    const questionsOff = setup([[], [a('s1', 'question'), a('s2', 'permission')]], null, { enabled: true, sound: false, question: false });
+    await questionsOff.n.refresh();
+    await questionsOff.n.refresh();
+    expect(questionsOff.deps.notify).toHaveBeenCalledTimes(1);
+    expect(questionsOff.deps.bounce).toHaveBeenCalledTimes(1);
+  });
+  it('a snoozed chat keeps its badge and skips the banner', async () => {
+    const { n, deps } = setup([[], [a('s1', 'permission')]]);
+    const snoozed = new AttentionNotifier({ ...deps, snoozedIds: async () => ['s1'] });
+    await snoozed.refresh();
+    await snoozed.refresh();
+    expect(deps.notify).not.toHaveBeenCalled();
+    expect(deps.setBadge).toHaveBeenLastCalledWith('1');
+  });
   it('coalesces overlapping refreshes', async () => {
     const { n, deps } = setup([[], [], []]);
     await Promise.all([n.refresh(), n.refresh(), n.refresh()]);
