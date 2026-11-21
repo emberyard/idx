@@ -55,6 +55,8 @@ export function makeSessionEnv(opts: {
   rulesSettings?: HostSettings;
   /** IDX-699 */
   workChanged?: () => void;
+  /** IDX-1271 */
+  chatLaunch?: SessionServiceDeps['chatLaunch'];
   /** IDX-707: the env `!` commands start from; never the developer's real one. */
   shellBaseEnv?: NodeJS.ProcessEnv;
   /** IDX-702: the branch the label rules see (default: none, so a test never shells out to git). */
@@ -102,6 +104,7 @@ export function makeSessionEnv(opts: {
     ...(opts.labs ? { labs: opts.labs } : {}),
     ...(opts.spendGate ? { spendGate: opts.spendGate } : {}),
     ...(opts.workChanged ? { workChanged: opts.workChanged } : {}),
+    ...(opts.chatLaunch ? { chatLaunch: opts.chatLaunch } : {}),
     ...(opts.shellBaseEnv ? { shellBaseEnv: opts.shellBaseEnv } : {}),
     ...(opts.usage ? { usage: opts.usage } : {}),
     ...(opts.accountSignals ? { accountSignals: opts.accountSignals } : {}),
