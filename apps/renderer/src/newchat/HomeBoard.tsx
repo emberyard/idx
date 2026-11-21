@@ -87,7 +87,7 @@ function NeedLine({ entry, fetched, disarmed }: { entry: NeedsYouEntry; fetched:
         <p data-home-ask className={cn('min-w-0 text-muted-foreground', tool ? 'truncate font-mono type-meta' : 'line-clamp-2 type-meta')} title={ask}>{ask}</p>
         <p className="flex min-w-0 items-center gap-1.5 type-caption text-subtle-foreground">
           {tier === 'high' && request?.risk?.reason ? <><span className="min-w-0 truncate font-medium text-danger-text">{request.risk.reason}</span><span aria-hidden>·</span></> : null}
-          <span className="min-w-0 truncate">{placeOf(project)}</span>
+          <span className="max-w-32 shrink-0 truncate">{placeOf(project)}</span>
           <CliMark session={entry.session} surface="panel" />
           <span aria-hidden>·</span>
           <time className="shrink-0 tabular-nums" dateTime={new Date(entry.since).toISOString()}>{age}</time>
@@ -194,7 +194,7 @@ function WorkingArea({ rows, limited, className }: { rows: readonly Working[]; l
               <li key={l.id} data-home-limited={l.id}>
                 <Row variant="list" size="md" title={sessionLabel(s)} leading={<StatusGlyph kind="limit" label={B.limitWait(clockText(l.at, now))} />}
                   onClick={() => void actions.openChat(l.projectId, l.id)} controlProps={{ 'aria-description': placeOf(projects[l.projectId]) }}
-                  meta={<span className="type-caption text-muted-foreground">{B.limitWait(clockText(l.at, now))}</span>} />
+                  meta={<span className="type-caption text-muted-foreground">{B.limitShort(clockText(l.at, now))}</span>} />
               </li>
             );
           })}
