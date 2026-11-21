@@ -15,6 +15,7 @@ import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { voiceMethods } from './voice.js';
 import { phoneAttachMethods } from './phone-attach.js';
+import { toolboxMethods } from './toolbox.js';
 import { memoryMethods } from './app-memory.js';
 import { scheduleMethods } from './schedules.js';
 import { KeepAwakeWorkSchema } from './events.js';
@@ -1266,6 +1267,8 @@ export const methods = {
   ...voiceMethods,
   /** IDX-1113: pictures from a phone (`phone.attachment.put`, `session.image`). */
   ...phoneAttachMethods,
+  /** One Toolbox for every agent: tool servers, skills, commands and plugins. */
+  ...toolboxMethods,
   /** One memory for every agent. The app keeps it. A chat is handed it with no extra step. */
   ...memoryMethods,
   /** Host-owned schedules (a prompt on a cadence). Not `schedule.list`, which reads jobs a chat made inside itself. */

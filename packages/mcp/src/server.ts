@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CLI_BRIDGE, PRODUCT_NAME } from '@idx/protocol/config';
 import { CONTROL_TOOLS, type ControlTool } from '@idx/protocol/control-tools';
+import { z } from 'zod';
 
 /** A refusal from the app: plain words, plus a stable code an agent can branch on (IDX-932). */
 export type BridgeRefusal = { ok: false; error: string; code?: string | undefined; retryAfterMs?: number | undefined };
@@ -16,7 +17,13 @@ const asObject = (v: unknown): Record<string, unknown> => (v && typeof v === 'ob
  * text (for clients that read only text). A refusal is `isError` with `{ error: { code, message } }`.
  * A tool another feature registers itself goes below the loop (see CLI_BRIDGE.tools).
  */
-export function createBridgeServer(call: BridgeCall, version: string): McpServer {
+/** A tool the app adds beside the control catalogue (Toolbox). `args: skill` takes `{ name }`; `any` takes the upstream arguments. */
+export interface BridgeExtra { name: string; title: string; description: string; readOnly: boolean; args: 'skill' | 'any' }
+
+const skillArgs = z.object({ name: z.string().min(1).max(80) }).strict();
+const anyArgs = z.looseObject({});
+
+export function createBridgeServer(call: BridgeCall, version: string, extra: readonly BridgeExtra[] = [], opts?: { control?: boolean | undefined }): McpServer {
   const server = new McpServer({ name: CLI_BRIDGE.serverName, version, title: PRODUCT_NAME });
   const run = async (tool: string, args: Record<string, unknown>): Promise<Content> => {
     try {
@@ -32,7 +39,15 @@ export function createBridgeServer(call: BridgeCall, version: string): McpServer
       return { isError: true, content: [{ type: 'text', text: message }], structuredContent: { error: { code: 'not_running', message } } };
     }
   };
-  for (const t of CONTROL_TOOLS) registerControlTool(server, t, run);
+  if (opts?.control !== false) for (const t of CONTROL_TOOLS) registerControlTool(server, t, run);
+  for (const t of extra) {
+    server.registerTool(t.name, {
+      title: t.title,
+      description: t.description,
+      inputSchema: t.args === 'skill' ? skillArgs : anyArgs,
+      annotations: { title: t.title, readOnlyHint: t.readOnly, destructiveHint: false, idempotentHint: t.readOnly, openWorldHint: false },
+    }, async (args: Record<string, unknown>) => run(t.name, args));
+  }
   return server;
 }
 
