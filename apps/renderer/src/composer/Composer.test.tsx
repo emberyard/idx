@@ -290,3 +290,15 @@ describe('Composer', () => {
     expect(area).toBe(212);
   });
 });
+
+describe('send and stop are true circles', () => {
+  it('one rule sets equal fixed width and height, flex none: 40 on New chat, 36 in a chat; nothing else sets the stop width', () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
+    const base = css.match(/\.composer-surface \[data-send\], \.composer-surface \[data-stop\] \{[^}]*\}/)![0];
+    expect(base).toMatch(/width: calc\(var\(--idx-size-spacing\) \* 10\);\s*height: calc\(var\(--idx-size-spacing\) \* 10\);/);
+    expect(base).toContain('flex: none');
+    const chat = css.match(/\.composer-surface\[data-in-chat\] \[data-send\], \.composer-surface\[data-in-chat\] \[data-stop\] \{[^}]*\}/)![0];
+    expect(chat).toMatch(/width: calc\(var\(--idx-size-spacing\) \* 9\); height: calc\(var\(--idx-size-spacing\) \* 9\);/);
+    expect(css).not.toMatch(/\[data-stop\][^{]*\{[^}]*\bwidth: (auto|var\(--idx-size-control\))/);
+  });
+});

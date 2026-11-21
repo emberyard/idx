@@ -787,14 +787,19 @@ button[data-picker] .lucide-chevron-down {
 }
 /* ticket 1259: Send is a round button. With something to send it is the one primary action (solid ink fill); empty, it is a quiet disc that says "nothing yet". */
 .composer-surface [data-send], .composer-surface [data-stop] {
+  /* A true circle, never stretched by the row: 40 on New chat, 36 in a chat (fixed width and height, flex none). */
   width: calc(var(--idx-size-spacing) * 10);
   height: calc(var(--idx-size-spacing) * 10);
+  min-width: calc(var(--idx-size-spacing) * 10);
+  flex: none;
+  border-radius: 9999px;
   border: 0;
   box-shadow: none;
   outline: 0;
   margin-inline-start: var(--idx-size-spacing);
 }
 /* Empty: white at 13%, the arrow in secondary ink. With text: primary ink, a dark arrow. Stop: primary ink with a dark rounded square. */
+.composer-surface[data-in-chat] [data-send], .composer-surface[data-in-chat] [data-stop] { width: calc(var(--idx-size-spacing) * 9); height: calc(var(--idx-size-spacing) * 9); min-width: calc(var(--idx-size-spacing) * 9); }
 .composer-surface [data-send] { background-color: var(--idx-overlay-selected); color: var(--idx-muted-foreground); opacity: 1; }
 .composer-surface [data-send][data-ready], .composer-surface [data-stop] { background-color: var(--idx-foreground); color: var(--idx-background); }
 .composer-surface [data-send][data-ready]:hover, .composer-surface [data-stop]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
@@ -803,20 +808,10 @@ button[data-picker] .lucide-chevron-down {
   height: var(--idx-size-icon);
 }
 /* Stop is a round primary button. The word stays clipped until hover or keyboard focus, then the button widens. Fill comes from the button variant. */
-.composer-surface [data-stop] {
-  width: var(--idx-size-control);
-  padding-inline: 0;
-  overflow: hidden;
-}
+.composer-surface [data-stop] { padding: 0; overflow: hidden; }
 .composer-surface [data-stop]:hover,
-.composer-surface [data-stop]:focus-visible {
-  width: auto;
-  padding-inline: calc(var(--idx-size-spacing) * 2.5);
-}
-.composer-surface [data-stop] [data-stop-word] {
-  max-width: 0;
-  opacity: 0;
-}
+.composer-surface [data-stop]:focus-visible { padding: 0; }
+.composer-surface [data-stop] [data-stop-word] { display: none; }
 .composer-surface [data-stop]:hover [data-stop-word],
 .composer-surface [data-stop]:focus-visible [data-stop-word] {
   max-width: calc(var(--idx-size-spacing) * 12);
