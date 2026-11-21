@@ -338,9 +338,10 @@ export function runtimeFlavor(o: { isPackaged: boolean; bundleId: string | undef
 export const APP_ICON = {
   prod: { bundle: 'build/icon.icon', icns: 'build/icon.icns' },
   dev: { bundle: 'build/icon-dev.icon', icns: 'build/icon-dev.icns', dockPng: 'build/icon-dev.png' },
-  // Nightly reuses the non-prod glyph (a second Icon Composer bundle is about 4 MB and says the same thing).
-  // The Dock name and the NIGHTLY title prefix are what a person sees. A painted nightly band is a later ticket.
-  nightly: { bundle: 'build/icon-dev.icon', icns: 'build/icon-dev.icns', dockPng: 'build/icon-dev.png' },
+  // IDX-1259 (21 Nov): Nightly has its own icon, the same bubble on a midnight-blue field with a crescent moon tucked
+  // behind it, so the silhouette (not only the colour) tells it from stable and from the DEV band. The layer image is a
+  // full-bleed 1024 square without transparency; it is also the iPhone Nightly app icon (`iosIcon`).
+  nightly: { bundle: 'build/icon-nightly.icon', icns: 'build/icon-nightly.icns', dockPng: 'build/icon-nightly.png', iosIcon: 'build/icon-nightly.icon/Assets/nightly.png' },
 } as const;
 
 /**
