@@ -1063,7 +1063,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           {/* The right cluster: the ring, the model chip, the mic (its recorder takes the free space) and the send family. Typing mid-turn only changes the right end, so nothing else moves. */}
           <div data-trail className="ml-auto flex min-w-0 shrink items-center gap-1.5">
-            {!shell && !compact && text === '' && !working ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{COMPOSER.hint}</span> : null}
+            {!shell && !compact && !sessionId && text === '' && !working ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{COMPOSER.hint}</span> : null}
             {!ringYields ? <ContextRingMemo sessionId={sessionId} /> : null}
             {shell ? null : <SwitchChipMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} />}
             {shell ? null : <DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); }); }} />}
