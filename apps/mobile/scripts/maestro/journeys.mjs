@@ -108,6 +108,7 @@ try {
     await ask(port, '/perf-read');
     const r = spawnSync(maestro, ['--udid', udid, 'test', join(here, 'scroll-long.yaml')], { encoding: 'utf8', env: { ...process.env, MAESTRO_CLI_NO_ANALYTICS: '1' } });
     const samples = await ask(port, '/perf-read');
+    writeFileSync(join(outDir, 'scroll-samples.json'), JSON.stringify(samples, null, 1));
     const frames = samples.reduce((a, x) => a + x.frames, 0);
     const ms = samples.reduce((a, x) => a + x.ms, 0);
     timings.scroll = { ok: r.status === 0, seconds: Math.round(ms / 100) / 10, fps: ms ? Math.round((frames * 10000) / ms) / 10 : null, longGaps: samples.reduce((a, x) => a + x.long, 0), maxGapMs: samples.reduce((a, x) => Math.max(a, x.max), 0), screenRenders: samples.reduce((a, x) => a + (x.screen ?? 0), 0), rowRenders: samples.reduce((a, x) => a + (x.rows ?? 0), 0), proseRenders: samples.reduce((a, x) => a + (x.prose ?? 0), 0), over50: samples.filter((x) => x.max > 50).length };

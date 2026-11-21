@@ -346,7 +346,7 @@ const sameRow = (a: { item: ThreadItem; fresh?: boolean }, b: { item: ThreadItem
 /** Rows mounted per batch while scrolling, the gap between batches (ms), and the list window in screens. */
 const LIST_BATCH = 3;
 const LIST_BATCH_MS = 32;
-const LIST_WINDOW = 11;
+const LIST_WINDOW = 21;
 
 const ThreadRow = memo(function ThreadRow({ item, fresh = false }: { item: ThreadItem; fresh?: boolean }) {
   if (PERF_ON) perfCount.rows += 1;
