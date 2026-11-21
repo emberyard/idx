@@ -26,6 +26,7 @@ import { putPr, usePrs } from './ship';
 import { useApp, type AppState } from './store';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
+import { setCutReporting } from './truncation';
 
 /**
  * Layout inventory only. Compiled in when EXPO_PUBLIC_PHONE_SHOTS=1; a normal build never enters this. Data is made up.
@@ -315,6 +316,8 @@ const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
  */
 function PerfProbe() {
   useEffect(() => {
+    // Measure what a normal build does: no per-text cut check while the scroll runs (turned back on when the scene goes).
+    setCutReporting(false);
     let raf = 0;
     let last = 0;
     let start = 0;
@@ -337,7 +340,7 @@ function PerfProbe() {
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); setCutReporting(true); };
   }, []);
   return null;
 }
