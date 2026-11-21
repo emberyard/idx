@@ -140,6 +140,10 @@ export function stricterMode(a: string, b: string): ModeId {
 
 /** IDX-1271: words for the orchestration tools, the audit list and memory proposals. */
 export const ORCH_MCP = {
+  startTool: 'idx_worker_start',
+  /** Agents whose approval path the app does not fully control in every mode (IDX-1272: Grok ran `rm` in Ask first without a card). */
+  approvalsNotControlled: ['grok'] as readonly string[],
+  uncontrolledCaution: 'This agent may run commands without asking.',
   notVerified: 'This tool works only from a chat the app started (its id and token come from the app). Run it from a chat in the app.',
   notYourWorker: 'That worker belongs to another lead chat.',
   workerCannotLead: 'A worker chat cannot start workers of its own.',

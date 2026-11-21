@@ -563,6 +563,7 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(await err(as('s1', 'idx_worker_stop', { workerId: 'w1' }), 'not_allowed')).toBe(ORCH_MCP.notYourWorker);
     expect(await err(as('s2', 'idx_worker_start', { cli: 'claude', task: 'more' }), 'not_allowed')).toBe(ORCH_MCP.workerCannotLead);
     expect(await ok(as('s3', 'idx_worker_stop', { workerId: 'w1' }))).toMatchObject({ stopped: true });
+    expect(await ok(as('s3', 'idx_worker_start', { cli: 'grok', task: 'Write ok' }))).toMatchObject({ caution: ORCH_MCP.uncontrolledCaution });
   });
 
   it('a lead never answers its own worker\'s request, even with "Act for me"', async () => {

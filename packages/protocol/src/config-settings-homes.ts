@@ -54,6 +54,8 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   mcpWriteSettings: set('connections', 'Let agents talk to IDX', 'Change settings', 'Let an agent change settings. Changes can be undone.'),
   mcpControlChats: set('connections', 'Let agents talk to IDX', 'Run chats', 'Let an agent start and steer chats.'),
   mcpDangerous: set('connections', 'Let agents talk to IDX', 'Act for me', 'Let an agent do things that cannot be undone.'),
+  mcpProposeMemory: set('connections', 'Let agents talk to IDX', 'Suggest memories', 'An agent may suggest something to remember; nothing is kept until you keep it.'),
+  mcpOrchestrate: set('connections', 'Let agents talk to IDX', 'Let a lead agent start workers', 'A chat may start and stop workers, never with more permission than itself.'),
   projectMemory: set('connections', 'Let agents talk to IDX', 'Project memory', 'A chat may search its own project’s chats and text files.'),
   recallTools: set('connections', 'Past chats tools', 'Chats can look up past chats', 'Gives a chat two read-only tools for past chats.'),
   recallIndex: set('data', 'Search', 'Search all past chats on this Mac', 'Reads other agents’ saved chats so they can be found.'),

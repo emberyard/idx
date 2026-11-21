@@ -796,7 +796,7 @@ export class CliBridge {
     });
     if (r.status === 'ask') throw new ControlError('needs_person', ORCH_MCP.quotaAsk(r.message));
     this.record({ key: 'idx_worker_start', tool: 'idx_worker_start', what: `Started a ${AGENT_CHOICE_LABEL[a.cli as AgentChoice] ?? (a.cli as string)} worker`, caller, group: 'orchestrate' });
-    return { status: r.status, ...this.workerRow(r.row) };
+    return { status: r.status, ...this.workerRow(r.row), ...(ORCH_MCP.approvalsNotControlled.includes(a.cli as string) ? { caution: ORCH_MCP.uncontrolledCaution } : {}) };
   }
 
   private workers(caller: string | undefined): Data {
