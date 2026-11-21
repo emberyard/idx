@@ -3,7 +3,7 @@ import { Alert, FlatList, Share, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
-import { PHONE_CHAT_LAB_ID, PHONE_CHAT_V2 } from '@idx/protocol/config';
+import { PHONE_CHAT_LAB_ID, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message, Permission, Session } from '@idx/protocol/schemas';
 import { ChatV2 } from '../src/screens/ChatV2';
@@ -149,7 +149,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.queryByText(/## Shipped/)).toBeNull();
     expect(screen.getAllByTestId('code-block').length).toBeGreaterThan(0);
     expect(screen.getByText('echo hi')).toBeTruthy();
-    await act(async () => { fireEvent(screen.getByTestId('msg-agent'), 'longPress'); });
+    await act(async () => { fireEvent(screen.getAllByTestId('msg-agent-text')[0]!, 'longPress'); });
     await fireEvent.press(screen.getByTestId('menu-share'));
     expect(share).toHaveBeenCalledWith({ message: answer });
     await fireEvent.press(screen.getByTestId('tool-fold-toggle'));
@@ -287,11 +287,20 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.queryByTestId('mode-dont-ask')).toBeNull();
     await act(async () => { await fireEvent.press(screen.getByTestId('mode-plan')); });
     expect(calls.filter(([k]) => k === 'session.setMode').at(-1)).toEqual(['session.setMode', { id: 's', mode: 'plan' }]);
+    // IDX-1113: Run without asking is listed with the desktop's words. While the Mac refuses it from a phone (IDX-1185) the row is dimmed and says why.
+    expect(screen.getByTestId('mode-bypass')).toHaveTextContent(/Run without asking/);
+    expect(screen.getByTestId('mode-bypass').props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByTestId('mode-bypass')).toHaveTextContent(/Change to Run without asking on the Mac/);
+    // The Face ID lane (confirm on the phone) turns it back on: the desktop's confirm, then the call with `confirmBypass`.
+    (PHONE_REMOTE as { bypassFromPhone: string }).bypassFromPhone = 'face-id';
+    await fireEvent.press(screen.getByTestId('settings-done'));
+    await fireEvent.press(screen.getByTestId('chip-mode'));
     await fireEvent.press(screen.getByTestId('mode-bypass'));
     expect(screen.getByTestId('bypass-confirm')).toBeTruthy();
     expect(calls.filter(([k]) => k === 'session.setMode')).toHaveLength(1);
     await act(async () => { await fireEvent.press(screen.getByTestId('bypass-ok')); });
     expect(calls.filter(([k]) => k === 'session.setMode').at(-1)).toEqual(['session.setMode', { id: 's', mode: 'bypass', confirmBypass: true }]);
+    (PHONE_REMOTE as { bypassFromPhone: string }).bypassFromPhone = 'mac-only';
   });
 
   it('the settings sheet has no Stop or Continue; Stop stays on the composer while the chat works', async () => {

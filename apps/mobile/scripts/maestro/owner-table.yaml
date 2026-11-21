@@ -1,0 +1,30 @@
+appId: dev.emberyard.idx.phone
+# IDX-1113 item 6: a table wider than the screen scrolls sideways inside its own box. Fixture scene: chat (a three-column table in the reply).
+# The edge fade (md-table-fade) says "more to the right": it is there before the swipe and gone once the table has really scrolled to its end.
+---
+- extendedWaitUntil:
+    visible:
+      id: chat-thread
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: md-table-scroll
+    direction: UP
+    timeout: 20000
+- assertVisible:
+    id: md-table-fade
+- takeScreenshot: table-before
+- swipe:
+    from:
+      id: md-table-scroll
+    direction: LEFT
+    duration: 600
+- swipe:
+    from:
+      id: md-table-scroll
+    direction: LEFT
+    duration: 600
+- takeScreenshot: table-after
+- assertNotVisible:
+    id: md-table-fade
+- assertVisible: ".*wider gutters.*"

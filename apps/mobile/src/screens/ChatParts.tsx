@@ -5,7 +5,7 @@ import { parseMarkdown, splitFences, type Inline, type ListItem } from '@idx/pho
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { Press, T, TextButton } from '../kit';
+import { MenuArea, Press, T, TextButton } from '../kit';
 import { Sheet } from '../chat/Sheet';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 
@@ -153,7 +153,11 @@ const TABLE_COL = { min: 72, max: 280, perChar: 10 } as const;
  */
 function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
   const { c } = useTheme();
-  const frame = useWindowDimensions().width - SPACE.lg * 2;
+  // IDX-1113: the frame is the width the table really has (measured), not the screen minus 32: inside a list item or a narrower column the screen-based
+  // width was wider than the room, so the right of the table was clipped by its parent and the part that was cut could not be scrolled to.
+  const room = useWindowDimensions().width - SPACE.lg * 2;
+  const [measured, setMeasured] = useState<number | null>(null);
+  const frame = measured !== null ? Math.min(measured, room) : room;
   const widths = columnWidths(head, rows);
   const line = (cells: Inline[][], header: boolean, key: string, last = false) => (
     <View key={key} style={[st.tr, { borderBottomColor: c.hairline, borderBottomWidth: last ? 0 : HAIRLINE, backgroundColor: header ? c.fill : 'transparent' }]}>
@@ -170,10 +174,11 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
   // Columns hidden at the right edge: a soft fade says there is more to scroll to.
   const more = content - frame - x > SPACE.xs;
   return (
+    <View style={st.tableOuter} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); setMeasured((cur) => (cur === w ? cur : w)); }}>
     <View style={[st.table, { borderColor: c.hairline, width: frame }]} testID="md-table-grid">
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: frame }} scrollEventThrottle={32}
+      <ScrollView horizontal nestedScrollEnabled directionalLockEnabled showsHorizontalScrollIndicator style={{ width: frame }} contentContainerStyle={{ width: total }} scrollEventThrottle={32} testID="md-table-scroll"
         onScroll={(e) => setX(e.nativeEvent.contentOffset.x)} onContentSizeChange={(w) => setContent(w)}>
-        <View>
+        <View style={{ width: total }}>
           {line(head, true, 'h')}
           {rows.map((row, r) => line(row, false, `r${r}`, r === rows.length - 1))}
         </View>
@@ -183,6 +188,7 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
           {Array.from({ length: FADE_STEPS }, (_, i) => <View key={i} style={{ width: FADE_STEP_PT, backgroundColor: c.background, opacity: (i + 1) / FADE_STEPS }} />)}
         </View>
       ) : null}
+    </View>
     </View>
   );
 }
@@ -202,7 +208,7 @@ export function parsedMarkdown(text: string): ReturnType<typeof parseMarkdown> {
   return blocks;
 }
 
-export function Prose({ text, color }: { text: string; color?: string }) {
+export function Prose({ text, color, onMenu }: { text: string; color?: string; /** Long-press on a paragraph, list or heading (not a table or code block, which scroll and press on their own). */ onMenu?: () => void }) {
   if (PERF_ON) perfCount.prose += 1;
   const { c } = useTheme();
   const ink = color ?? c.foreground;
@@ -210,6 +216,13 @@ export function Prose({ text, color }: { text: string; color?: string }) {
   return (
     <View style={st.prose}>
       {blocks.map((b, i) => {
+        const node = block(b, i);
+        if (!onMenu || b.t === 'code' || b.t === 'table') return node;
+        return <MenuArea key={i} onMenu={onMenu}>{node}</MenuArea>;
+      })}
+    </View>
+  );
+  function block(b: (typeof blocks)[number], i: number) {
         if (b.t === 'code') return <CodeBlock key={i} text={b.text} lang={b.lang} open={b.open} />;
         if (b.t === 'h') {
           // Headings 20/26 semibold for the two big levels, then the card-title weight; never larger than that inside a message.
@@ -224,9 +237,7 @@ export function Prose({ text, color }: { text: string; color?: string }) {
         if (b.t === 'list') return <Items key={i} items={b.items} depth={0} />;
         if (b.t === 'table') return <Table key={i} head={b.head} rows={b.rows} />;
         return <Inlines key={i} items={b.in} color={ink} />;
-      })}
-    </View>
-  );
+  }
 }
 
 const sFill = { flexGrow: 1, flexShrink: 1 } as const;
@@ -242,6 +253,7 @@ const st = StyleSheet.create({
   codeHead: { minHeight: HIT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.md, paddingHorizontal: SPACE.md, borderBottomWidth: HAIRLINE },
   codeInner: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
   hint: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
+  tableOuter: { alignSelf: 'stretch' },
   table: { borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
   fade: { position: 'absolute', top: 0, bottom: 0, right: 0, flexDirection: 'row' },
   tr: { flexDirection: 'row', borderBottomWidth: HAIRLINE, minHeight: HIT - SPACE.sm },

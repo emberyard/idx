@@ -34,6 +34,11 @@ const JOURNEYS = [
   { id: 'deny', scene: 'chat-medium', flow: 'deny.yaml', what: 'Answer a medium request: Deny' },
   { id: 'send', scene: 'chat', flow: 'journey-send.yaml', what: 'Send a message from the composer' },
   { id: 'voice', scene: 'chat-voice-recording', flow: 'journey-voice.yaml', what: 'Voice note: the recording row shows time and Done; Cancel returns to the message box' },
+  { id: 'nochat', scene: 'new', flow: 'owner-start-no-project.yaml', what: 'IDX-1113: start a chat with no project, no error' },
+  { id: 'mode', scene: 'chat', flow: 'owner-mode.yaml', what: 'IDX-1113: change a chat\'s mode to Plan only and back; Run without asking is listed' },
+  { id: 'sheets-chat', scene: 'chat', flow: 'owner-sheets-chat.yaml', what: 'IDX-1113: chat details, model and mode sheets keep their controls in reach' },
+  { id: 'sheets-new', scene: 'new', flow: 'owner-sheets-new.yaml', what: 'IDX-1113: every New chat picker opens and closes' },
+  { id: 'table', scene: 'chat', flow: 'owner-table.yaml', what: 'IDX-1113: a wide table scrolls sideways in its own box' },
   { id: 'start', scene: 'new', flow: 'journey-start.yaml', what: 'Start a chat: type what to do, Start is enabled' },
 ];
 

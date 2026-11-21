@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message } from '@idx/protocol/schemas';
-import { continuePieceKey, foldLabel, friendlyRpc, isReachabilityError, longChatFixture, modelLabel, piecesOf, pxFromEnd, queueSend, sticksToEnd, threadItems, toolCardsOf } from '../src/index.ts';
+import { continuePieceKey, foldLabel, friendlyRpc, rpcReason, isReachabilityError, longChatFixture, modelLabel, piecesOf, pxFromEnd, queueSend, sticksToEnd, threadItems, toolCardsOf } from '../src/index.ts';
 
 const msg = (id: string, parts: Message['parts']): Message => ({ id, sessionId: 's', role: 'assistant', parts, ts: 1 } as Message);
 
@@ -39,6 +39,11 @@ describe('IDX-807 phone chat behaviour', () => {
     expect(friendlyRpc('Forbidden').detail).toBe('Forbidden');
     expect(friendlyRpc('something odd').text).toBe(PHONE_CHAT_V2.copy.errorGeneric);
     expect(isReachabilityError('socket hang up')).toBe(true);
+    // IDX-1113: the Mac's own plain refusal is shown as written; machine output stays generic (the raw text is behind Details).
+    expect(rpcReason('Change to Run without asking on the Mac').text).toBe('Change to Run without asking on the Mac');
+    expect(rpcReason('[{"code":"invalid_type","path":["firstPrompt"]}]').text).toBe(PHONE_CHAT_V2.copy.errorGeneric);
+    expect(rpcReason('Forbidden').text).toBe('This phone cannot do that.');
+    expect(rpcReason('').text).toBe(PHONE_CHAT_V2.copy.errorGeneric);
     expect(queueSend(['a'], '  b ')).toEqual(['a', 'b']);
     expect(queueSend([], '  ')).toEqual([]);
   });

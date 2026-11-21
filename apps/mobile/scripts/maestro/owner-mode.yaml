@@ -1,0 +1,26 @@
+appId: dev.emberyard.idx.phone
+# IDX-1113 item 2: change the mode of an existing chat and back; Run without asking is listed with the desktop's words. Fixture scene: chat (Ask first).
+# Run without asking itself stays dimmed while the Mac refuses it from a phone (PHONE_REMOTE.bypassFromPhone); the row shows the Mac's reason.
+---
+- extendedWaitUntil:
+    visible:
+      id: chip-mode
+    timeout: 15000
+- tapOn:
+    id: chip-mode
+- assertVisible:
+    id: mode-bypass
+- assertVisible: ".*Run without asking.*"
+- assertVisible: ".*Change to Run without asking on the Mac.*"
+- tapOn:
+    id: mode-plan
+- tapOn:
+    id: settings-done
+- assertVisible: ".*Plan only.*"
+- tapOn:
+    id: chip-mode
+- tapOn:
+    id: mode-ask
+- tapOn:
+    id: settings-done
+- assertVisible: ".*Ask first.*"

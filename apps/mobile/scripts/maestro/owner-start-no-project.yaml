@@ -1,0 +1,17 @@
+appId: dev.emberyard.idx.phone
+# IDX-1113 item 1: start a chat with no project. Fixture scene: new (Project reads "No project"). Sending must not show an error.
+---
+- extendedWaitUntil:
+    visible:
+      id: screen-new-chat
+    timeout: 15000
+- assertVisible: ".*No project.*"
+- tapOn:
+    id: composer
+- inputText: "Sketch the release notes"
+- tapOn:
+    id: send
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertNotVisible:
+    id: new-chat-error
