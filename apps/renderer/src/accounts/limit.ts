@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGENT_ACTIVITY, LIMIT_REACHED } from '#config';
+import { ACCOUNTS, AGENT_ACTIVITY, CLI_MARK, LIMIT_CARD, LIMIT_REACHED } from '#config';
 import { create } from 'zustand';
 import { latestLimit } from '../chat/timeline';
 import type { AccountUsage, Message, Profile } from '../host/rpc';
@@ -138,9 +138,12 @@ export function useChatLimit(sessionId: string | null): { reach: LimitReach | nu
 }
 
 /** The quiet sidebar tooltip for a chat's dot when its account has reached a limit; undefined otherwise. */
-export function useLimitTip(profileId: string | null | undefined, model?: string | null): string | undefined {
+export function useLimitTip(profileId: string | null | undefined, model?: string | null, sessionId?: string | null): string | undefined {
   const usage = useAccountMeta((s) => (profileId ? s.usage[profileId] : undefined));
   const now = useNow(AGENT_ACTIVITY.limitTickMs);
+  // ticket 897: a chat the host will continue at the reset says so ("Waiting for Claude limit · resumes 3:30 PM").
+  const wait = useIdx((s) => (sessionId ? s.resumeAt[sessionId] : undefined));
+  if (wait?.state === 'waiting') return LIMIT_CARD.copy.waiting(CLI_MARK.names[wait.kind as keyof typeof CLI_MARK.names] ?? wait.kind, whenText(wait.at, now));
   const reach = reachFromUsage(usage, now, model);
   return reach ? LIMIT_REACHED.copy.dotTip(reach.name, reach.resetsAt !== undefined ? whenText(reach.resetsAt, now) : null) : undefined;
 }

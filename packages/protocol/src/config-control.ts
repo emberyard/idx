@@ -148,9 +148,11 @@ export function stricterMode(a: string, b: string): ModeId {
 /** IDX-1271: words for the orchestration tools, the audit list and memory proposals. */
 export const ORCH_MCP = {
   startTool: 'idx_worker_start',
-  /** Agents whose approval path the app does not fully control in every mode (IDX-1272: Grok ran `rm` in Ask first without a card). */
-  approvalsNotControlled: ['grok'] as readonly string[],
+  /** Phase 2: a worker only on an agent whose approvals the app controls (config-approval-control.ts). */
   uncontrolledCaution: 'This agent may run commands without asking.',
+  notControlled: (agent: string, state: string) => state === 'not_controlled'
+    ? `Workers cannot run on ${agent}: it runs commands without the app's approval card.`
+    : `Workers cannot run on ${agent} yet: the app has not checked that its commands come to the person for approval. Pick another agent.`,
   notVerified: 'This tool works only from a chat the app started (its id and token come from the app). Run it from a chat in the app.',
   notYourWorker: 'That worker belongs to another lead chat.',
   workerCannotLead: 'A worker chat cannot start workers of its own.',
@@ -221,6 +223,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   readAgyUsage: { access: 'change', default: true, help: 'Read Antigravity plan usage.' },
   readGrokUsage: { access: 'change', default: true, help: 'Read Grok plan usage from its saved sign-in.' },
   readCursorUsage: { access: 'change', default: true, help: 'Read Cursor plan usage from its saved sign-in.' },
+  readKimiUsage: { access: 'change', default: true, help: 'Read Kimi plan usage, or the API key balance, from what kimi saved.' },
   phoneAccessDefault: { access: 'change', default: PHONE_ACCESS.defaultChoice, help: 'Whether new chats can be reached from the phone.' },
   chatIdleStopMinutes: { access: 'change', default: CHAT_PROCESSES.idleStopAutomatic, help: 'A chat\'s agent stops after this many idle minutes. 0 = never, -1 = automatic.' },
   approvalTimeoutSec: { access: 'dangerous', default: null, help: 'Seconds before a safe request is allowed for you (0 = never).' },
@@ -262,6 +265,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   shellModeExplained: { access: 'hidden', default: false, help: '' },
   autoContinueInterrupted: { access: 'change', default: false, help: 'After a restart, chats that were working carry on by themselves.' },
   autoContinueByProject: { access: 'change', default: null, help: 'Per project (id), override of autoContinueInterrupted.' },
+  limitAutoContinue: { access: 'change', default: true, help: 'A chat that hits a usage limit continues once by itself at the reset (not in Run without asking or Auto).' },
   workingRulesEnabled: { access: 'change', default: true, help: 'Send the working rules pack to chats.' },
   workingRules: { access: 'dangerous', default: null, help: 'Your edits to the working rules (rule id -> on, text). Sent to every chat.' },
   workingRulesByProject: { access: 'dangerous', default: null, help: 'Per project edits to the working rules.' },

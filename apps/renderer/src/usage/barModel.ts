@@ -1,9 +1,9 @@
-import { ACCOUNTS, UNITS, USAGE_BAR, USAGE_SAMPLES } from '#config';
+import { ACCOUNTS, UNITS, USAGE_BAR, USAGE_SAMPLES, modelScopeOf } from '#config';
 import { whenText } from '../accounts/meta';
 import { CREDIT_ROLES, PLAN_ROLES, type StripAccount, type StripWindow } from './stripModel';
 
 /** The windows that decide whether an account can take a new chat: every general window (a model's own weekly one and extra usage do not). */
-const general = (w: StripWindow): boolean => !(w.id in ACCOUNTS.usage.modelScoped) && !ACCOUNTS.usage.infoOnly.includes(w.id);
+const general = (w: StripWindow): boolean => modelScopeOf(w.id) === undefined && !ACCOUNTS.usage.infoOnly.includes(w.id);
 
 /**
  * Ticket 798: the plan windows beside a chat title. Weekly first, then the 5-hour window when it was reported.
@@ -32,7 +32,8 @@ export function tightestWindow(a: StripAccount): StripWindow | undefined {
 
 /** The line on the bar: the weekly limit, else the 5-hour window, else the one plan-like window. Never a credit. */
 export function headlineWindow(a: StripAccount): StripWindow | undefined {
-  const weekly = a.windows.find((w) => w.role === 'weekly');
+  // ticket 1267: the account-wide weekly window leads; a model's own weekly window only when it is the only one.
+  const weekly = a.windows.find((w) => w.role === 'weekly' && general(w)) ?? a.windows.find((w) => w.role === 'weekly');
   if (weekly) return weekly;
   const session = a.windows.find((w) => w.role === 'session');
   if (session) return session;

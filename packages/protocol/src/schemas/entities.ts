@@ -1373,6 +1373,8 @@ export const HostSettings = z.object({
   readAgyUsage: z.boolean().optional(),
   /** Ticket 795: Grok plan usage from the saved sign-in. Absent = on. */
   readGrokUsage: z.boolean().optional(),
+  /** IDX-1267: read Kimi plan usage (or the API key balance) from what kimi saved. Absent = on. */
+  readKimiUsage: z.boolean().optional(),
   /** Ticket 795: Cursor plan usage from the saved sign-in. Absent = on. */
   readCursorUsage: z.boolean().optional(),
   /** IDX-63: phone access for new chats; absent = follow-claude. */
@@ -1455,6 +1457,8 @@ export const HostSettings = z.object({
   shellModeExplained: z.boolean().optional(),
   /** IDX-422: after a restart, chats that were working carry on by themselves. Absent = off. */
   autoContinueInterrupted: z.boolean().optional(),
+  /** IDX-897: a chat that hits a usage limit continues once at the reset by itself (LIMIT_CARD.resume). Absent = on. */
+  limitAutoContinue: z.boolean().optional(),
   /** IDX-422: per-project override of the above (true = on, false = off); a project not listed follows the setting. */
   autoContinueByProject: z.record(z.string().max(64), z.boolean()).optional(),
   /** IDX-547: master switch for the Working rules pack. Absent or true = on; false sends nothing. */

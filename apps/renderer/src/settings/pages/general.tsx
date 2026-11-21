@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, CHAT_PROCESSES, RESTART_RESUME, KEEP_AWAKE, MODEL_MENU, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, OPEN_MODE, RECAP, SUGGEST, TERMINAL, TERMINAL_COPY_ON_SELECT, UNITS, type KeepAwakeMode, type OpenModeId } from '#config';
+import { AGENT_ACTIVITY, CHAT_PROCESSES, LIMIT_CARD, RESTART_RESUME, KEEP_AWAKE, MODEL_MENU, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, OPEN_MODE, RECAP, SUGGEST, TERMINAL, TERMINAL_COPY_ON_SELECT, UNITS, type KeepAwakeMode, type OpenModeId } from '#config';
 import { DICTATION } from '@idx/protocol/config-voice';
 import { BrowserRows } from '../BrowserSettings';
 import { TurnSummaryRows } from '../EndOfTurnSettings';
@@ -79,6 +79,7 @@ export function General() {
         <Section name="Browser"><BrowserRows /></Section>
         <Section name="Reply summary"><TurnSummaryRows /></Section>
         <Section name="Fine tuning"><TuningRows /></Section>
+        <Section name="Usage limits"><SwitchRow k="limitAutoContinue" more={LIMIT_CARD.copy.setting.more} /></Section>
         <Section name="Sub-agent progress lines"><SwitchRow k="agentProgressSummaries" more={AGENT_ACTIVITY.progressSummaries.description} /></Section>
       </AdvancedFold>
     </Sections>
