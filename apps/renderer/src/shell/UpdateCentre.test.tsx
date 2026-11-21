@@ -7,7 +7,9 @@ import type { UpdateStatus } from '../host/preload';
 import { getPreloadMock as preloadMock } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { UpdateCentreButton, UpdateCentreEngine, UpdateProgress } from './UpdateCentre';
+import { UpdateCentreEngine } from './UpdateCentre';
+import { UpdateButton } from './UpdateButton';
+import { UpdateProgress } from './UpdateProgress';
 import { ageText, centreView, highlightsOf, progressOf, resetCentre, setCentre, NO_AGENTS, centreState } from './updateCentreState';
 
 const G = UPDATE_CENTRE.progress;
@@ -52,7 +54,7 @@ function setup(initial: UpdateStatus, hostAgents: AgentUpdatesState, working = f
   vi.mocked(p.update.onStatus).mockImplementation((cb) => { push = cb; return () => {}; });
   const host = createFakeHost({ 'agentUpdates.get': () => hostAgents });
   host.handlers['agentUpdates.run'] = vi.fn(async () => agents(hostAgents.rows.map((r) => ({ ...r, status: 'updating' as const })), { running: true, done: 0, total: hostAgents.rows.length, current: hostAgents.rows[0]!.name }));
-  const ui = renderWithIdx(<><UpdateCentreEngine /><UpdateCentreButton /><UpdateProgress /></>, { client: host, ...(working ? { state: { sessions: { s1: { id: 's1', status: 'working' } as never } } } : {}) });
+  const ui = renderWithIdx(<><UpdateCentreEngine /><UpdateButton /><UpdateProgress /></>, { client: host, ...(working ? { state: { sessions: { s1: { id: 's1', status: 'working' } as never } } } : {}) });
   return { p, host, ui, push: (s: UpdateStatus) => act(() => { push(s); }) };
 }
 

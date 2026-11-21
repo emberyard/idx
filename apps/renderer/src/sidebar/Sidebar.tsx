@@ -40,7 +40,9 @@ import { usePutAwayArchiveMigration } from '../store/putAway';
 import { sectionOrder, sidebarItem, useItemShown } from './layout';
 import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
-import { UpdateCentreButton, UpdateCentreEngine, UpdateProgress } from '../shell/UpdateCentre';
+import { UpdateButton } from '../shell/UpdateButton';
+import { UpdateCentreEngine } from '../shell/UpdateCentre';
+import { UpdateProgress } from '../shell/UpdateProgress';
 
 function NavItem({ icon, label, keys, current, onClick, count, title, testId, roving, failedDot, countTone = 'attn' }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; title?: string | undefined; testId?: string; roving?: boolean; failedDot?: boolean; countTone?: 'attn' | 'danger' }) {
   // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The count and the key hint share the right edge; the hint takes the count's place on hover (no shift).
@@ -191,7 +193,7 @@ export function Sidebar() {
           <SidebarUsage />
           {/* ticket 1165: Activity moved into the nav list above (ticket 1183). The pair is pushed right with ml-auto. */}
           <span className="ml-auto flex shrink-0 items-center gap-1">
-          <UpdateCentreButton />
+          <UpdateButton />
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="quiet" data-testid="settings-button" onClick={() => actions.openSettings()}>
               <Settings />
