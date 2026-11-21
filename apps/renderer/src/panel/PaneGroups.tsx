@@ -126,9 +126,9 @@ function Group({ kind, view, enlarged, onEnlarge, onClose, style, idBase }: {
   const value = useMemo(() => ({ kind, slot, closeGroup: onClose }), [kind, slot, onClose]);
   return (
     <GroupContext.Provider value={value}>
-      <section data-pane={kind} data-stack-id={kind} aria-label={PANEL_MENU.tabLabel[kind]} style={style} className="flex min-h-0 min-w-0 flex-col">
+      <section data-pane={kind} data-stack-id={kind} aria-label={PANEL_MENU.tabLabel[kind]} style={style} className="flex min-h-40 min-w-60 flex-col">
         <GroupHeader kind={kind} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose} onSlot={setSlot} />
-        <div id={`${idBase}-panel-${kind}`} className="flex min-h-0 flex-1 flex-col">{view}</div>
+        <div id={`${idBase}-panel-${kind}`} data-pane-body className="flex min-h-0 flex-1 flex-col">{view}</div>
       </section>
     </GroupContext.Provider>
   );
@@ -148,10 +148,10 @@ export function PaneTiles({ kinds, width, chatKey, views, enlarged, setEnlarged,
   const reset = (ids: readonly string[]) => { if (chatKey) usePaneStore.getState().resetWeights(chatKey, ids); };
   const name = (k: GroupKind): string => PANEL_MENU.tabLabel[k];
   return (
-    <div data-pane-tiles data-plan={plan.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div data-pane-tiles data-plan={plan.id} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
       {resolved.rows.map((row, ri) => (
         <Fragment key={row.key}>
-          <div data-pane-row={ri} className="flex min-h-0 min-w-0" style={{ flex: `${row.weight} 1 0%` }}>
+          <div data-pane-row={ri} className="flex min-h-40 min-w-0" style={{ flex: `${row.weight} 1 0%` }}>
             {row.cells.map((cell, ci) => (
               <Fragment key={cell.kind}>
                 <Group kind={cell.kind} view={views[cell.kind] ?? null} enlarged={enlarged === cell.kind} idBase={idBase}

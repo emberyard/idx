@@ -60,13 +60,9 @@ export function ChatColumns() {
     const on = i === cols.focus ? panelOpen : !!l && !(k && hidden[k]);
     return on ? (l && l.columns.length > 0 ? l : { columns: [{ id: 'asked', size: 1, stacks: [{ id: 'asked', size: 1, tabs: [tab], active: tab }] }] }) : { columns: [] };
   });
-  // Pane columns a group asks for: Details is one (and narrower), the groups take one column, or two once there are two or more.
-  const needs: GroupNeed[] = layouts.map((l) => {
-    const info = hasPane(l, 'info');
-    const groups = groupKinds(l).length;
-    return { cols: Math.min((info ? 1 : 0) + (groups > 1 ? 2 : groups), PANES.maxCols), infoFirst: info };
-  });
-  const opts = { chatMin: GROUPS.chatMin, paneMin: GROUPS.paneMin, chatIdeal: GROUPS.chatIdeal, colIdeal: PANES.colIdeal, infoIdeal: PANES.infoIdeal };
+  // What each group has open: Details (a fixed column) and the pane area (any group of tools).
+  const needs: GroupNeed[] = layouts.map((l) => ({ details: hasPane(l, 'info'), panes: groupKinds(l).length > 0 }));
+  const opts = { chatMin: GROUPS.chatMin, detailsPx: PANES.detailsWidth, paneMin: GROUPS.paneMin, chatIdeal: GROUPS.chatIdeal, colIdeal: PANES.colIdeal };
   const row = multi && width ? planRow(width, needs, cols.focus, opts, cols.weights) : null;
   const owners = liveOwners(layouts, cols.focus);
   const chatTitles = useIdx(useShallow((s) => cols.slots.map((c) => (c ? s.sessions[c]?.title ?? '' : ''))));
@@ -75,7 +71,7 @@ export function ChatColumns() {
   const frozen = useRef<number[]>([]);
   const onDividerDrag = useCallback((i: number, leftPx: number) => {
     if (!row) return;
-    const mins = row.groups.map((g) => GROUPS.chatMin + g.cols * GROUPS.paneMin);
+    const mins = row.groups.map((g) => g.min);
     actions.setColumnWeights(dragGroupWeights(frozen.current, mins, i, leftPx));
   }, [actions, row]);
 
@@ -132,7 +128,7 @@ function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, p
   const multi = count > 1;
   const el = useRef<HTMLElement>(null);
   // A group that takes focus (a click, ⌥⌘← / ⌥⌘→, Open beside) is brought into view when the row scrolls sideways.
-  useEffect(() => { if (focused && multi) el.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [focused, multi]);
+  useEffect(() => { if (focused && multi) el.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }, [focused, multi]);
   const scope = useMemo(() => ({ sessionId: chat, focused, column: slot, columns: count, rail: false }), [chat, focused, slot, count]);
   return (
     <section ref={el} aria-label={multi ? `Chat ${slot + 1}` : 'Chat'} data-chat-column={slot} data-focused={focused || undefined} data-columns={count}
@@ -140,13 +136,11 @@ function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, p
       style={multi && width !== null ? { width } : undefined}
       className={cn('relative flex min-h-0 min-w-0', multi ? 'shrink-0 snap-start not-first:border-l not-first:border-border' : 'flex-1')}>
       <ChatScopeProvider value={scope}>
-        <div data-group-chat className="flex min-h-0 min-w-0 flex-col" style={multi && chatWidth !== null ? { width: chatWidth } : { flex: '1 1 0%' }}>
+        <div data-group-chat className="flex min-h-0 min-w-0 shrink-0 flex-col" style={multi && chatWidth !== null ? { width: chatWidth } : { flex: '1 1 0%' }}>
           <ChatView />
         </div>
         {multi && panesWidth > 0 ? <GroupPanes slot={slot} chat={chat} focused={focused} width={panesWidth} maxCols={paneCols} owners={owners} chatTitles={chatTitles} /> : null}
       </ChatScopeProvider>
-      {/* The focus bar sits over the group's top edge, chat and panes; nothing else lives there. */}
-      {multi ? <span aria-hidden data-focus-bar className={cn('pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 transition-quick', focused ? 'bg-ring' : 'bg-transparent')} /> : null}
       {divider}
     </section>
   );
@@ -181,7 +175,7 @@ function ColumnsDropZone({ enabled, boxRef, overflow, children }: { enabled: boo
       {overflow && edges.left ? <RowEdge side="left" onStep={() => step(-1)} /> : null}
       {overflow && edges.right ? <RowEdge side="right" onStep={() => step(1)} /> : null}
       <div ref={boxRef} data-chat-columns data-overflow={overflow || undefined} onScroll={overflow ? readEdges : undefined}
-        className={cn('relative flex min-h-0 min-w-0 flex-1', overflow ? 'snap-x snap-proximity overflow-x-auto overflow-y-hidden' : 'overflow-hidden')}
+        className={cn('relative flex min-h-0 min-w-0 flex-1', overflow ? 'scroll-smooth snap-x snap-proximity overflow-x-auto overflow-y-hidden' : 'overflow-hidden')}
         onDragEnter={(e) => { if (enabled && isChat(e)) { over.current += 1; show(true); } }}
         onDragLeave={(e) => { if (enabled && isChat(e)) { over.current = Math.max(0, over.current - 1); if (over.current === 0) show(false); } }}
         onDragOver={(e) => { if (enabled && isChat(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}

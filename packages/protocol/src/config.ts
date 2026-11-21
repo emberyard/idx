@@ -2557,7 +2557,7 @@ export const PANES = {
  * one first), then the row scrolls sideways; nothing is crushed.
  */
 export const GROUPS = {
-  chatMin: 430,
+  chatMin: 480,
   paneMin: 360,
   /** Beside tool panes a chat aims for this much and gives the rest to its panes (Details alone leaves the chat the rest). */
   chatIdeal: 620,

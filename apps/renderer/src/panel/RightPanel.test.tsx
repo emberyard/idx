@@ -330,3 +330,13 @@ it('a chat whose saved layout is Opened alone and empty comes back with the pane
   act(() => store.setState({ activeSessionByProject: { p1: 's2' } }));
   expect(store.getState().rightPanel.open).toBe(false);
 });
+
+it('minimums: groups are never under 240 x 160, a narrow pane area stacks them in ONE column that scrolls vertically, and each body can answer to its width', () => {
+  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'terminal', 'diff', 'files'])] }] }) } });
+  renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'browser' } } });
+  const tiles = document.querySelector<HTMLElement>('[data-pane-tiles]')!;
+  expect(tiles.className).toContain('overflow-y-auto');
+  for (const g of document.querySelectorAll<HTMLElement>('section[data-pane]')) expect(g.className).toMatch(/min-h-40.*min-w-60|min-w-60.*min-h-40/);
+  for (const r of document.querySelectorAll<HTMLElement>('[data-pane-row]')) expect(r.className).toContain('min-h-40');
+  expect(document.querySelectorAll('[data-pane-body]')).toHaveLength(4);
+});

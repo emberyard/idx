@@ -96,14 +96,14 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const said = isAutoChoice(current, menu) ? menu.auto.description : row?.description && !row.unsourced ? row.description.trim() : undefined;
   const modelTitle = [`Model: ${label}`, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, said].filter(Boolean).join('. ');
   return (
-    <Tooltip label={modelTitle} className="shrink-0">
+    <Tooltip label={modelTitle} className="min-w-0 shrink">
       <Button ref={anchorRef} variant="ghost" data-picker="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${label}`} {...(modelTitle !== `Model: ${label}` ? { 'aria-description': modelTitle } : {})}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
-        onClick={toggle} size="sm" className="shrink-0 gap-2 border-0 font-normal text-muted-foreground shadow-none">
-        <BrandIcon id={cli} size="icon" />
-        <span data-picker-label className="max-w-56 shrink-0 truncate font-medium text-foreground">{label}</span>
-        {effort ? <span data-picker-effort className="min-w-0 truncate">{effortWord(effort)}</span> : null}
-        <ChevronDown />
+        onClick={toggle} size="sm" className="min-w-0 max-w-full shrink gap-2 border-0 font-normal text-muted-foreground shadow-none">
+        <BrandIcon id={cli} size="icon" className="shrink-0" />
+        <span data-picker-label className="min-w-14 max-w-56 shrink truncate font-medium text-foreground">{label}</span>
+        {effort ? <span data-picker-effort className="shrink-0 truncate">{effortWord(effort)}</span> : null}
+        <ChevronDown className="shrink-0" />
       </Button>
     </Tooltip>
   );
