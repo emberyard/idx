@@ -83,14 +83,14 @@ describe('IDX-563 / ticket 617 chat list sections (pure)', () => {
 });
 
 describe('IDX-563 sidebar chat list', () => {
-  it('shows 10, then the chats an older build parked (listed, no put-away fold), then one Show all link', async () => {
+  it('shows 10, then the chats an older build parked (listed, no put-away fold), then one Show more link', async () => {
     usePrefs.getState().update({ parked: { c14: 1, c15: 1, c16: 1, c17: 1, c18: 1, c19: 1 } });
     const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
     expect(rows().slice(0, 10)).toEqual(Array.from({ length: 10 }, (_, i) => `c${i}`));
     expect(screen.queryByRole('button', { name: /^See .* more$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: PUT_AWAY.copy.row(6) })).toBeNull();
     expect(rows().slice(10)).toEqual(['c14', 'c15', 'c16', 'c17', 'c18', 'c19']);
-    await user.click(screen.getByRole('button', { name: 'Show all 20' }));
+    await user.click(screen.getByRole('button', { name: 'Show more' }));
     expect(store.getState().view).toBe('chat');
     expect(rows().length).toBeGreaterThan(10);
   });
