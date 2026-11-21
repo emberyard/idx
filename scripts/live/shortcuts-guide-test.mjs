@@ -159,10 +159,12 @@ try {
   await press('Toggle sidebar', 1);
   const t1 = await tips();
   check('the 3rd click shows one bottom tip with ⌘B', t1.length === 1 && t1[0].includes('⌘B') && t1[0].startsWith('Tip:'), t1);
-  // The 3rd click collapses the sidebar, and the tip lives in the sidebar's hint slot (Toast.tsx useHintSlot): it must still be on screen.
-  const tipShown = await c.eval(`!!document.querySelector(':is([data-hint-slot], [data-toast-region="bottom"]) [role=status]')`);
-  check('the tip is on screen right after the click that taught it (the 3rd click collapses the sidebar that holds the hint slot)', tipShown);
-  if (!tipShown) await c.eval(`window.__idxTest.setState({ sidebarOpen: true })`); // reopen it so the rest of the hint checks can run
+  // A tip is passive: it lives in the sidebar's hint slot and is not drawn while the sidebar is hidden (the 3rd click hid it). IDX-1207: when
+  // the sidebar comes back the tip is there at once (the sidebar registers its slot); it is never a floating card over the chat.
+  const floating = await c.eval(`!!document.querySelector('[data-toast-region="bottom"] [role=status]')`);
+  if (!(await c.eval(`window.__idxTest.getState().sidebarOpen`))) await c.eval(`window.__idxTest.setState({ sidebarOpen: true })`);
+  const tipShown = await until('tip in the sidebar', () => c.eval(`!!document.querySelector('[data-hint-slot] [role=status]') || null`), 3000).then(() => true).catch(() => false);
+  check('the tip shows in the sidebar as soon as the sidebar is back, and never floats over the chat', tipShown && !floating, { tipShown, floating });
   await sleep(400);
   if (tipShown) {
     check('the tip is one line: close and an overflow, no stacked buttons', await c.eval(`(() => { const t = document.querySelector(':is([data-hint-slot], [data-toast-region="bottom"]) [role=status]'); if (!t) return false; const labels = [...t.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim()); return labels.includes('Dismiss') && labels.includes('Hint options') && !labels.includes("Don't remind me about this"); })()`));
@@ -348,6 +350,7 @@ try {
   // IDX-602 Relentless, now driven by the header Files button (panel.files, learned by its key in 5a, 2 clicks since; the cooldown was cleared before this launch):
   // the next click brings the reminder; inside the 60 s cooldown more clicks are counted but do not stack a second one.
   await inChat();
+  await c.eval(`window.__idxTest.setState({ sidebarOpen: true })`); await sleep(400); // the strip checks above hid the sidebar; tips live in it
   await c.eval(`window.__tips = []; true`);
   await press(PANEL_BTN, 1);
   const t4 = await tips();
