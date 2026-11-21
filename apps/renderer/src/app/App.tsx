@@ -85,6 +85,7 @@ function useHostDown(status: string): { show: boolean; trying: boolean } {
 
 const ActivityPage = lazy(() => import('../activity/ActivityPage').then((m) => ({ default: m.ActivityPage })));
 const MemoryPage = lazy(() => import('../memory/MemoryPage').then((m) => ({ default: m.MemoryPage })));
+const ScheduledPage = lazy(() => import('../schedules/ScheduledPage').then((m) => ({ default: m.ScheduledPage })));
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
 const ChatsPage = lazy(() => import('../browse/AllChatsPage').then((m) => ({ default: m.AllChatsPage })));
 const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
@@ -281,7 +282,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar />}
         sidebar={<Sidebar />}
-        main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'memory' ? <Suspense fallback={<LazyFallback />}><MemoryPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
+        main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'memory' ? <Suspense fallback={<LazyFallback />}><MemoryPage /></Suspense> : shown === 'scheduled' ? <Suspense fallback={<LazyFallback />}><ScheduledPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
         panel={projectId ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={paneViews(projectId)} />

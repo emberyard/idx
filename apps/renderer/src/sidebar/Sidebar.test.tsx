@@ -255,7 +255,7 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
     expect(screen.queryByRole('button', { name: /^Activity/ })).toBeNull();
     const footer = screen.getByTestId('sidebar-footer');
     expect(footer).toHaveClass('h-11');
-    expect([...footer.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'))).toEqual(['memory-button', 'settings-button', 'activity-button']);
+    expect([...footer.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'))).toEqual(['memory-button', 'settings-button', 'activity-button', 'scheduled-button']);
     expect(document.querySelector('[data-testid="attention-bell"]')).toBeNull();
   });
 });

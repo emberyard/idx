@@ -16,6 +16,7 @@ import { trustMethods } from './trust.js';
 import { voiceMethods } from './voice.js';
 import { phoneAttachMethods } from './phone-attach.js';
 import { memoryMethods } from './app-memory.js';
+import { scheduleMethods } from './schedules.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
@@ -1255,6 +1256,8 @@ export const methods = {
   ...phoneAttachMethods,
   /** One memory for every agent. The app keeps it. A chat is handed it with no extra step. */
   ...memoryMethods,
+  /** Host-owned schedules (a prompt on a cadence). Not `schedule.list`, which reads jobs a chat made inside itself. */
+  ...scheduleMethods,
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

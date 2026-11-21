@@ -336,6 +336,8 @@ export interface Actions {
   closeRemember(): void;
   /** A note changed. The page reads again and the dialog closes. */
   touchMemory(): void;
+  /** The Scheduled place: a prompt the host starts on a cadence while it is open. */
+  openScheduled(): void;
   /** ticket 1165: Projects ▸ Archived (the toast's View archived, the project menu, ⌘K ▸ Show archived). */
   openArchive(opts?: { query?: string }): void;
   /** ticket 174: archived chats in a project (for its menu). */
@@ -2397,6 +2399,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openRemember: (remember) => set({ remember }),
     closeRemember: () => set({ remember: null }),
     touchMemory: () => set((s) => ({ memoryTick: s.memoryTick + 1, remember: null })),
+    openScheduled: () => set((s) => ({ view: 'scheduled', paletteOpen: false, settingsReturn: s.view === 'settings' ? s.settingsReturn : s.settingsReturn })),
     archivedCount: (projectId) => get().archiveByProject[projectId] ?? 0,
     openArchive(opts) {
       // A chat still inside its Undo window is archived on the host now, so the page lists it.

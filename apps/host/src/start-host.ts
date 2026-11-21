@@ -123,6 +123,7 @@ import { chatTimeline } from './health/chat-timeline.js';
 import type { RepeatNotice } from '@idx/protocol/log-dedupe';
 import { AnnotationService } from './annotations/annotation-service.js';
 import { OrchestrationService } from './orchestration/orchestration-service.js';
+import { ScheduleService } from './schedules/schedule-service.js';
 import { labCap } from '@idx/protocol/labs';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { FrecencyService } from './frecency/frecency-service.js';
@@ -911,6 +912,27 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     raised: (flag) => { deps.broadcast('supervisor.flag', flag); phone.push.supervisorFlag(flag.sessionId); },
   });
   supervisor.start();
+  const schedules = new ScheduleService({
+    db, now, log,
+    tryN: (projectId) => labs.allows(TRY_N_WAYS.labId, { projectId }),
+    lead: () => labs.allows(ORCHESTRATION.labId),
+    accounts: () => {
+      const usageByAccount = new Map(accounts.usage().map((u) => [u.accountId, u]));
+      return profiles.listPublic().map((pr) => ({
+        id: pr.id, label: pr.label, provider: pr.provider, kind: pr.kind, metered: pr.metered === true,
+        windows: (usageByAccount.get(pr.id)?.windows ?? []).map((w) => ({ id: w.id, ...(w.percent !== undefined ? { percent: w.percent } : {}) })),
+      }));
+    },
+    project: (id) => { try { const p = projects.get(id); return { id: p.id, name: p.name }; } catch { return undefined; } },
+    profile: (id) => { try { const p = profiles.get(id); return { id: p.id, provider: p.provider, label: p.label }; } catch { return undefined; } },
+    profilesFor: (kind) => profiles.listPublic().filter((p) => p.provider === kind).map((p) => ({ id: p.id, provider: p.provider, label: p.label })),
+    session: (id) => { try { const s = sessions.get(id); return { id: s.id, status: s.status, archived: s.archived, projectId: s.projectId, lastError: s.lastError }; } catch { return undefined; } },
+    create: (p) => sessions.create(p),
+    send: (id, text) => sessions.send(id, { text }),
+    interrupt: (id) => sessions.interrupt(id),
+    compare: (p) => compare.start(p),
+    delegate: (p) => orchestration.delegate(p),
+  });
   const contextIntel = new ContextIntelService({
     now, allowed: (projectId) => labs.allows(CONTEXT_INTEL.labId, { projectId }),
     memory, forks: (chatId) => memory.forks(chatId),
@@ -929,7 +951,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try { lines = memory.read({ chatId: p.chatId }).entries.map((e) => ({ kind: e.kind, text: e.text, at: e.writtenAt })); } catch { lines = []; }
     }
     return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
-  }, keepAwake, snooze, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv }, {
+  }, keepAwake, snooze, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv, schedules }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind, name: macDisplayName() },
   });
@@ -1166,6 +1188,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phase('chat lifecycle', () => { sessions.startLifecycle(envNumber(CHAT_PROCESSES.envCheckIntervalMs) ?? CHAT_PROCESSES.checkIntervalMs); }, undefined);
   phase('working watchdog', () => { sessions.startWorkingWatchdog(); }, undefined); // IDX-561
   phase('orchestration', () => { orchestration.start_(); }, undefined); // IDX-729: starts queued children that fit, notices Stuck
+  phase('schedules', () => { schedules.start(); }, undefined);
   phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
   // IDX-897: the reset time from the account's own usage report when a CLI's limit failure gave none (a rejected window, latest reset).
   resetForResume = (profileId) => {

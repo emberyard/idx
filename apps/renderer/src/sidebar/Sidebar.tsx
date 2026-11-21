@@ -3,7 +3,8 @@ import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
 import { APP_MEMORY, keysFor, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
 
-import { BookOpen, ChartNoAxesColumn, ChevronDown, CircleAlert, LayoutList, Plus, Search, Settings, SquarePen } from 'lucide-react';
+import { SCHEDULES } from '@idx/protocol/config-schedules';
+import { BookOpen, CalendarClock, ChartNoAxesColumn, ChevronDown, CircleAlert, LayoutList, Plus, Search, Settings, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -79,6 +80,7 @@ export function Sidebar() {
   const onProjects = useIdx((s) => s.view === 'projects');
   const onActivity = useIdx((s) => s.view === 'activity');
   const onMemory = useIdx((s) => s.view === 'memory');
+  const onScheduled = useIdx((s) => s.view === 'scheduled');
   const low = useLowestAccount();
   const build = useBuildLabel();
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
@@ -175,6 +177,11 @@ export function Sidebar() {
             <IconButton label={SIDEBAR_FOOTER.insights} size="md" variant="quiet" data-testid="activity-button" aria-pressed={onActivity} className="relative" onClick={() => actions.openActivity()}>
               <ChartNoAxesColumn />
               {low ? <LimitDot /> : null}
+            </IconButton>
+          </Tooltip>
+          <Tooltip label={SCHEDULES.copy.title}>
+            <IconButton label={SCHEDULES.copy.title} size="md" variant="quiet" data-testid="scheduled-button" aria-pressed={onScheduled} onClick={() => actions.openScheduled()}>
+              <CalendarClock />
             </IconButton>
           </Tooltip>
           <span className="ml-auto flex shrink-0 items-center"><FooterUpdateSlot /></span>
