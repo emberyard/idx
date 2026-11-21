@@ -61,7 +61,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
   const open = (a: NeedsYouEntry) => { void actions.openChat(a.projectId, a.sessionId); if (a.waiting.cause === 'permission') focusWaitingCardSoon(); }; // ticket 1183 (UX-11): 1 / 2 / 3 work at once
   return (
     <section aria-label={SIDEBAR_NAV.copy.needsYou} data-testid="needs-you-group" data-sidebar-section="needs-you" data-count={items.length}
-      className={cn('sticky top-0 z-10 -mx-2 mb-2 flex flex-col gap-0 bg-sidebar px-2 pb-1', enter)}>
+      className={cn('sticky -top-2 z-10 -mx-2 -mt-2 mb-2 flex flex-col gap-0 bg-sidebar px-2 pt-2 pb-1', enter)}>
       {/* ticket 1259: Needs you reads first by its place, its amber dot and its count, not by a coloured box (the amber border and tint were the
           loudest thing in the app). Light and dark alike: the rows sit on the sidebar fill like every other group. */}
       <div data-needs-card className="flex flex-col">

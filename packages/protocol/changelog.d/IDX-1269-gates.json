@@ -1,0 +1,11 @@
+{
+  "headline": "More agents get thinking effort, fork and the context meter",
+  "new": [
+    "Codex, OpenCode and DeepSeek Harness chats now have a thinking effort in Chat options, like Claude.",
+    "Codex chats can be forked from the chat menu.",
+    "Kimi chats now show how full their context is."
+  ],
+  "fixed": [
+    "Kimi's thinking switch stays dimmed with the reason: with thinking off, Kimi sends empty replies."
+  ]
+}

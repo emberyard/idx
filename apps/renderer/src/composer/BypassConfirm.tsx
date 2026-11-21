@@ -2,8 +2,8 @@ import { DANGER_DIALOGS, permissionModeInfo } from '#config';
 import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
 import { useRef } from 'react';
 import { useHostSettings } from '../settings/row';
-import { Button, Dialog, IconButton, TextLink } from '../ui';
-import { Info, X } from 'lucide-react';
+import { Button, Dialog, TextLink } from '../ui';
+import { TriangleAlert } from 'lucide-react';
 import { modeIcon } from './modeIcons';
 
 export type BypassScope = keyof typeof DANGER_DIALOGS.bypass.scope;
@@ -16,22 +16,24 @@ function BypassMark() {
 }
 
 /**
- * ticket 1190: the Bypass sentence, once. A quiet note under the status row the first time a chat is in Bypass, with a close
- * and "Don't show again". Both store the dismissal (the default is to show it once). Never a permanent red band.
+ * The Run without asking sentence, once (ticket 1190, owner 21 Nov): a notice attached to the TOP of the message box, the box's width, shown
+ * the first time a chat is in that mode in this app session or when the mode is chosen. Got it and Change mode fold it into the mode chip
+ * (which keeps a caution glyph and the sentence as its tooltip); "Don't show again" ends it in every chat. Never a permanent line.
  */
-export function BypassNotice({ onDismiss }: { onDismiss: () => void }) {
+export function BypassNotice({ onGotIt, onChangeMode, onDismiss }: { onGotIt: () => void; onChangeMode?: () => void; onDismiss: () => void }) {
   const host = useHostSettings();
   const held = host.data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
   const sentence = bypassAsksSentence(held);
-  // ticket 1259 round 2: one quiet line under the status row, at the mode chip's side: the full sentence (never shortened), the mark, and the
-  // two ways to put it away. It is not a bar between the greeting and the box any more.
   return (
-    <p role="note" data-bypass-notice className="flex min-w-0 items-start gap-2 px-1 pt-1.5 type-caption text-muted-foreground">
-      <Info aria-hidden className="mt-0.5 size-icon-sm shrink-0" />
-      <span data-testid="bypass-asks" className="min-w-0 text-pretty">{sentence}</span>
-      <TextLink data-testid="bypass-notice-off" onClick={onDismiss} className="shrink-0 type-caption">Don't show again</TextLink>
-      <IconButton size="xs" variant="quiet" label="Close" onClick={onDismiss} className="-my-0.5 shrink-0"><X aria-hidden /></IconButton>
-    </p>
+    <div role="note" data-bypass-notice className="flex min-w-0 items-start gap-2 rounded-xl bg-composer px-3 py-2 type-meta text-muted-foreground shadow-composer">
+      <TriangleAlert aria-hidden className="mt-0.5 size-icon-sm shrink-0 text-foreground" />
+      <span data-testid="bypass-asks" className="min-w-0 flex-1 text-pretty text-foreground">{sentence}</span>
+      <span className="flex shrink-0 items-center gap-1">
+        <TextLink data-testid="bypass-notice-off" onClick={onDismiss} className="type-meta">Don't show again</TextLink>
+        {onChangeMode ? <Button size="sm" variant="quiet" data-testid="bypass-change-mode" onClick={onChangeMode}>Change mode</Button> : null}
+        <Button size="sm" variant="secondary" data-testid="bypass-got-it" onClick={onGotIt}>Got it</Button>
+      </span>
+    </div>
   );
 }
 

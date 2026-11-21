@@ -402,7 +402,8 @@ try {
     // ticket 755: the wake turn names its steps. The clock is the header, so the row is "Worked · 1 step".
     const wakeRow = await until('5a work row', () => M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.innerText.trim()).at(-1) ?? null`), 8000).catch(() => null);
     // DESIGN-V3 / IDX-1247 (#1144): the finished row reads "Worked for 42s · 6 steps" (one collapsed line per turn); ticket 755's clock-free row is superseded.
-    check('5a (755): the wake turn names its steps on one Worked line', /^Worked(?: for [^·]+)? · 1 step\b/.test(wakeRow ?? ''), wakeRow);
+    // The finished line now says what the turn did in verbs ("Ran 1 command · 4s"); a lone unknown tool says "1 step".
+    check('5a (755): the wake turn names its one step on one work line', /^(?:[A-Z][a-z]+(?: up)? 1 [a-z]+|1 step)\b/.test(wakeRow ?? ''), wakeRow);
     check('5a: nothing was sent and Grok was not restarted (same process; its timers live on)', events().filter((e) => e.event === 'prompt').length === promptsBefore && events().filter((e) => e.event === 'spawn').length === spawnsBefore && JSON.stringify(acpProcs5a()) === JSON.stringify(pidsBefore), { pidsBefore, now: acpProcs5a() });
     check('5a: calm: the chat does not ask for attention', (await host.call('session.list', {})).find((x) => x.id === s.id)?.status !== 'needs_you');
     rmSync(join(GROK_HOME, 'sessions'), { recursive: true, force: true }); // 5b checks the "not shown here" note of a chat with no store

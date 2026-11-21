@@ -1,5 +1,5 @@
 import { CAPTURE_FIXTURE, CLI_BRIDGE, HEALTH, LABS, LESSONS, PHONE_REMOTE, RENDERER, type LabFeature } from '#config';
-import type { LabRow } from '@idx/protocol/schemas';
+import type { CliBridgeState, LabRow, McpAuditRow } from '@idx/protocol/schemas';
 import { resolveRules } from '@idx/protocol/working-rules';
 import { useEffect, useState, type ReactNode } from 'react';
 import { App } from '../src/app/App';
@@ -8,6 +8,42 @@ import type { HostClient, HostSettings } from '../src/host/rpc';
 import { preload, setPreloadForTests, type MainDiagnostics, type UpdateStatus } from '../src/host/preload';
 import type { DataPlan } from '@idx/desktop/bridge';
 import { EMPTY_LEARN } from '../src/keys/hintEngine';
+import { CONTROL_GROUPS } from '@idx/protocol/config-control';
+import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
+
+/** IDX-1271 phase 2: a lead agent's morning, real-shaped: what Settings > Connections shows under Agent activity and Memory waiting for you. */
+function agentsState(long: boolean): CliBridgeState {
+  const t = Date.now();
+  const min = 60_000;
+  const lead = { caller: 'c-lead', verified: true, callerTitle: long ? 'Lead: overhaul the Details column and the pane workspace for the 2560 window, then review every worker picture' : 'Lead: ship the pane workspace', callerCli: 'claude' };
+  const row = (id: number, ago: number, tool: string, outcome: string, extra: Partial<McpAuditRow> = {}): McpAuditRow => ({ id, at: t - ago * min, tool, group: CONTROL_TOOLS.find((x) => x.name === tool)?.group ?? 'read', ms: 4, target: null, count: 1, outcome, ...lead, ...extra });
+  return {
+    on: true, readTools: true, writeSettings: false, readChats: true, projectMemory: true,
+    groups: Object.entries(CONTROL_GROUPS).map(([id, g]) => ({ id, setting: g.setting, label: g.label, help: g.help, on: id === 'read' || id === 'chatText' || id === 'memory' || id === 'orchestrate', isDefault: id !== 'chatText' && id !== 'orchestrate' })),
+    command: 'claude mcp add idx --scope user -- /Applications/IDX.app/Contents/MacOS/IDX idx-mcp --data-dir ~/Library/Application Support/IDX',
+    tools: CONTROL_TOOLS.map((x) => ({ name: x.name, kind: x.effect === 'read' ? 'read' as const : 'write' as const, help: x.help, group: x.group, title: x.title })), later: [], allowed: [], changes: [],
+    audit: [
+      row(12, 1, 'idx_worker_stop', 'ok'),
+      row(11, 2, 'idx_workers', 'ok', { count: 6 }),
+      row(10, 3, 'idx_chat_wait', 'ok', { count: 3 }),
+      row(9, 6, 'idx_worker_start', 'ok', { callerTitle: lead.callerTitle }),
+      row(8, 7, 'idx_worker_start', 'not_allowed'),
+      row(7, 8, 'idx_memory_propose', 'ok', { caller: 'c-cur', callerTitle: 'Fix the Cursor usage meter', callerCli: 'cursor' }),
+      row(6, 9, 'idx_swarm', 'ok', { count: 14 }),
+      row(5, 12, 'idx_worker_start', 'needs_person'),
+      (({ callerTitle: _t, callerCli: _c, ...r }) => r)(row(4, 15, 'idx_worker_start', 'not_verified', { caller: 'c-term', verified: false })),
+      row(3, 18, 'idx_accounts_list', 'ok', { caller: 'c-kimi', callerTitle: 'Kimi limits reader', callerCli: 'kimi' }),
+      row(2, 21, 'idx_memory_search', 'ok', { caller: 'c-gem', callerTitle: 'Gemini: live check of the phone pairing', callerCli: 'gemini' }),
+      row(1, 26, 'idx_swarm', 'rate_limited'),
+      row(0, 40, 'idx_about', 'ok'),
+    ],
+    memoryPending: [
+      { id: 'm1', scope: 'project', projectId: 'p1', project: 'idx', text: long ? 'Before every push run slot.sh pnpm check:pr in the worktree; never push to find out whether CI passes, because a failed run costs nine minutes and CI minutes are billed now.' : 'Before every push run check:pr in the worktree; never push to find out.', why: 'The lead was told twice tonight', state: 'pending', caller: 'c-lead', cli: 'claude', createdAt: t - 4 * min, decidedAt: null, expiresAt: null },
+      { id: 'm2', scope: 'user', projectId: null, project: null, text: 'Judge screens in the dark theme first, at 2560×1440.', why: 'Said in the 05:41 voice note', state: 'pending', caller: 'c-lead', cli: 'claude', createdAt: t - 11 * min, decidedAt: null, expiresAt: null },
+      { id: 'm3', scope: 'project', projectId: 'p1', project: 'idx', text: 'Grok workers need IDX-1272 on the machine before they start.', why: null, state: 'pending', caller: 'c-cur', cli: 'cursor', createdAt: t - 50 * min, decidedAt: null, expiresAt: null },
+    ],
+  };
+}
 import { useLearn } from '../src/keys/learnStore';
 import { useSettingsSearch } from '../src/settings/searchStore';
 import { foldMemory } from '../src/store/foldMemory';
@@ -438,7 +474,7 @@ function build(page: SettingsLabPage, mode: SettingsLabMode): { host: HostClient
         ],
       };
     },
-    'mcp.state': () => ({
+    'mcp.state': () => (page === 'connections' && rich(mode) ? agentsState(long) : {
       on: rich(mode) && (page === 'connections' || page === 'labs'),
       readTools: true, writeSettings: false, readChats: false, projectMemory: true, groups: [],
       command: 'claude mcp add idx -- idx-mcp', tools: [], later: [], allowed: [], changes: [],

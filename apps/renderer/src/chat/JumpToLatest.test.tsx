@@ -53,6 +53,25 @@ describe('Jump to latest', () => {
     expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
     } finally { ro.restore(); }
   });
+  it('the control counts the replies and messages that arrived since the reader scrolled away (steps alone do not count)', async () => {
+    const ro = installResizeObserver();
+    try {
+      const { store, user } = renderWithIdx(<ChatView />, { state: state('working') });
+      const el = scroller();
+      const geo = { scroll: 2000, client: 500 };
+      fakeGeometry(el, geo);
+      scrollTo(el, 1500);
+      scrollTo(el, 300);
+      expect(screen.getByRole('button', { name: 'Jump to latest' }).querySelector('[data-jump-count]')).toBeNull();
+      geo.scroll = 2800;
+      const step = makeMessage({ id: 'a2s', sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'ls' } }] as never });
+      act(() => store.setState((s) => ({ messages: { s1: [...(s.messages.s1 ?? []), step, msg('a3', 'assistant', 'One'), msg('a4', 'assistant', 'Two')] } })));
+      ro.resizeAll(800);
+      expect(screen.getByRole('button', { name: 'Jump to latest' }).querySelector('[data-jump-count]')).toHaveTextContent('2 new');
+      await user.click(screen.getByRole('button', { name: 'Jump to latest' }));
+      expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+    } finally { ro.restore(); }
+  });
   it('sending from the composer while scrolled up jumps to the bottom and follows again (the CLI does the same)', async () => {
     const { store } = renderWithIdx(<ChatView />, { state: state('idle') });
     const el = scroller();
