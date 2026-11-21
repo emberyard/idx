@@ -1,7 +1,9 @@
 import { COMPOSER, PROJECTS_PAGE } from '#config';
+import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
+import { ToastViewport } from '../ui';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
@@ -64,14 +66,53 @@ describe('design v5: the context strip attached above the message box', () => {
     expect(within(strip()).getByRole('button', { name: /Outreach console/ })).toBeInTheDocument();
   });
 
-  it('an app-made copy shows "Own working copy" and no raw id chip; the id is only in the menu', async () => {
-    const raw = 'idx/e7d3a1b2c3d40cb8';
-    const client = createFakeHost({ 'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: raw, worktree: true, dirty: false, ahead: null, behind: null, copy: true }] }) } as never);
+  it('a started chat in the project folder shows the tick unticked, and offers no way to move it', async () => {
+    const client = createFakeHost({ 'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: 'main', worktree: false, dirty: false, ahead: null, behind: null, copy: false }] }) } as never);
     const { user } = renderWithIdx(<Composer />, { client, state: draft({ activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } }) });
-    const where = await within(strip()).findByRole('button', { name: new RegExp(COMPOSER.ownCopy) });
-    expect(strip().querySelector('[data-strip="branch"]')).toBeNull();
+    await user.click(await within(strip()).findByRole('button', { name: new RegExp(COMPOSER.branchOnly('main')) }));
+    const tick = await screen.findByRole('menuitemcheckbox', { name: CHAT_SURFACE.copy.tick });
+    expect(tick).toHaveAttribute('aria-checked', 'false');
+    expect(tick).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('menuitem', { name: CHAT_SURFACE.copy.bring })).toBeNull();
+  });
+
+  it('a copy keeps the project branch on the chip and offers bring-in, with no raw id', async () => {
+    const raw = 'idx/e7d3a1b2c3d40cb8';
+    const client = createFakeHost({
+      'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: raw, worktree: true, dirty: false, ahead: null, behind: null, copy: true }] }),
+      'worktree.bringIn': () => ({ ok: true, branch: raw, files: ['a.ts'], alreadyIn: false, copyRemoved: true, message: `Brought ${raw}` }),
+    } as never);
+    const { user } = renderWithIdx(<><Composer /><ToastViewport /></>, { client, state: draft({ activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } }) });
+    const branch = await within(strip()).findByRole('button', { name: new RegExp(branchChipText('main', true).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) });
+    expect(within(strip()).getByRole('button', { name: new RegExp(COMPOSER.strip.thisMac) })).toBeInTheDocument();
     expect(strip().textContent).not.toMatch(/e7d3/);
-    await user.click(where);
-    expect(await screen.findByRole('menuitem', { name: new RegExp(COMPOSER.copyBranch) })).toBeInTheDocument();
+    await user.click(branch);
+    const tick = await screen.findByRole('menuitemcheckbox', { name: CHAT_SURFACE.copy.tick });
+    expect(tick).toHaveAttribute('aria-checked', 'true');
+    expect(tick).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText(CHAT_SURFACE.copy.hint)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/e7d3/);
+    await user.click(screen.getByRole('menuitem', { name: CHAT_SURFACE.copy.bring }));
+    expect(client.calls.find((c) => c.method === 'worktree.bringIn')?.params).toEqual({ id: 's1' });
+    expect(await screen.findByText(CHAT_SURFACE.copy.brought(1))).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/e7d3/);
+  });
+
+  it('a new chat defaults to the project folder, and ticking the branch menu marks the chip', async () => {
+    const client = createFakeHost({
+      'worktree.choiceGet': () => ({ mode: 'folder' as const }),
+      'worktree.choiceSet': (p: { mode: 'copy' | 'folder' }) => ({ mode: p.mode }),
+    });
+    const { user } = renderWithIdx(<Composer />, { client, state: draft() });
+    const branch = within(strip()).getByRole('button', { name: new RegExp(`${COMPOSER.strip.branch}: main`) });
+    expect(branch).toHaveTextContent('main');
+    expect(branch).not.toHaveTextContent(CHAT_SURFACE.copy.suffix);
+    await user.click(branch);
+    const tick = await screen.findByRole('menuitemcheckbox', { name: CHAT_SURFACE.copy.tick });
+    expect(tick).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText(CHAT_SURFACE.copy.hint)).toBeInTheDocument();
+    await user.click(tick);
+    expect(within(strip()).getByRole('button', { name: new RegExp(branchChipText('main', true).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) })).toBeInTheDocument();
+    expect(client.calls).toContainEqual({ method: 'worktree.choiceSet', params: { projectId: 'p1', mode: 'copy' } });
   });
 });

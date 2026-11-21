@@ -2,6 +2,7 @@
  * Ticket 625: a copy of the project per chat (a git worktree), the branch badge, the one setup command, and safe delete.
  * Words and numbers live here. The Labs row is `WORKTREE_TASK.labId` in config.ts (`chats.worktree-per-task`), ships On.
  */
+import { CHAT_SURFACE } from './config-chatstd.js';
 
 export const WORKTREE_TASK = {
   labId: 'chats.worktree-per-task',
@@ -183,13 +184,14 @@ export function branchBadgeText(b: { branch: string; dirty: boolean; ahead: numb
 }
 
 /**
- * Whether this chat should get a copy. A worker always does (the lab switch is checked separately).
- * Unset matches today: a copy when the lab allows it. `false` stays in the project folder.
+ * Whether this chat should get a copy. A worker always does. A chat the person starts stays in the
+ * project folder until they choose a copy (`CHAT_SURFACE.defaultOwnCopy`). An explicit choice wins.
  */
 export function copyWanted(p: { ownCopy?: boolean | undefined; remembered?: boolean | undefined; worker: boolean }): boolean {
   if (p.worker) return true;
   const own = p.ownCopy ?? p.remembered;
-  return own !== false;
+  if (own === undefined) return CHAT_SURFACE.defaultOwnCopy;
+  return own;
 }
 
 /** One pattern per line. `#` comments and blank lines are skipped. `..`, absolute paths and `.git` are refused. */

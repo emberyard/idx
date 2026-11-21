@@ -1,4 +1,5 @@
 import { ACCOUNTS, CHAT_IDENTITY, CURSOR_CLI, MODELS, MODEL_MENU, OPENCODE_CLI, parseModelIds, type EarlyModel } from '#config';
+import { effortParenToDot } from '@idx/protocol/config-chatstd';
 import { geminiModelName, isAutoModel, type GeminiName } from '@idx/protocol/model-names';
 import type { ModelInfo, Profile } from '../host/rpc';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -117,10 +118,10 @@ export function tierHint(id: string): string | null {
 // ticket 155: the Gemini name shape moved to the protocol package so the host names models the same way.
 export { geminiModelName, type GeminiName } from '@idx/protocol/model-names';
 
-/** The name a row shows: the CLI's own name, unless it is just the raw id and the id has a known shape (ticket 92). */
+/** The one name a model has: the picker's row, the reply header, and a switch line. An effort in parentheses matches the dotted form. */
 export function displayNameOf(m: Pick<ModelInfo, 'value' | 'displayName'>): string {
-  if (m.displayName !== '' && m.displayName !== m.value) return m.displayName;
-  return geminiModelName(m.value)?.label ?? m.value;
+  const raw = m.displayName !== '' && m.displayName !== m.value ? m.displayName : (geminiModelName(m.value)?.label ?? m.value);
+  return effortParenToDot(raw);
 }
 
 /**
@@ -178,15 +179,15 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
       const description = said.unsourced
         ? [idBit, said.description].filter(Boolean).join(MODELS.gemini.separator)
         : [said.description, idBit].filter(Boolean).join(MODELS.gemini.separator);
-      return { value: m.value, label: m.displayName, ...fam(m), billing, description, ...(said.unsourced ? { unsourced: true } : {}) };
+      return { value: m.value, label: displayNameOf(m), ...fam(m), billing, description, ...(said.unsourced ? { unsourced: true } : {}) };
     }
     const said = cliDescription(provider, m.description);
     if (provider === 'opencode') {
       const idBit = `\`${m.value}\``;
       const description = said.unsourced ? idBit : [said.description, idBit].filter(Boolean).join(MODELS.gemini.separator);
-      return { value: m.value, label: m.displayName, ...fam(m), description, ...(said.unsourced ? { unsourced: true } : {}) };
+      return { value: m.value, label: displayNameOf(m), ...fam(m), description, ...(said.unsourced ? { unsourced: true } : {}) };
     }
-    return { value: m.value, label: m.displayName, ...fam(m), description: said.description, ...(said.unsourced ? { unsourced: true } : {}) };
+    return { value: m.value, label: displayNameOf(m), ...fam(m), description: said.description, ...(said.unsourced ? { unsourced: true } : {}) };
   });
   // ticket 97: ids the user typed for this account that the CLI does not list (yet), after the listed ones.
   const listed = new Set(models.map((m) => m.value));
@@ -201,7 +202,7 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
   for (const id of custom) {
     if (listed.has(id) || id === auto.value) continue;
     listed.add(id);
-    rows.push({ value: id, label: geminiModelName(id)?.label ?? id, description: `${MODELS.custom.rowHint}${sep}\`${id}\``, custom: true });
+    rows.push({ value: id, label: effortParenToDot(geminiModelName(id)?.label ?? id), description: `${MODELS.custom.rowHint}${sep}\`${id}\``, custom: true });
   }
   return { provider, providerLabel: MODELS.providerLabel[provider], auto, rows, ...(autoTarget ? { autoTarget } : {}) };
 }
@@ -289,7 +290,7 @@ export function modelChipLabel(current: string | null | undefined, menu: ModelMe
   // The mode menu also has a row named Auto. The chip names the model this choice resolves to, or "Default model".
   if (menu.autoTarget) {
     const named = models.find((m) => m.value === menu.autoTarget)?.displayName;
-    if (named) return named;
+    if (named) return effortParenToDot(named);
   }
   const resolved = defaultName(models);
   return resolved && resolved !== 'Auto' && resolved !== MODELS.autoLabel && !isBareDefault(resolved) ? resolved : menu.auto.label;
@@ -299,9 +300,9 @@ export function modelChipLabel(current: string | null | undefined, menu: ModelMe
 function defaultName(models: readonly ModelInfo[]): string | null {
   const def = models.find(isDefaultModel);
   if (!def) return null;
-  if (def.value === MODELS.autoAlias) return def.displayName;
+  if (def.value === MODELS.autoAlias) return effortParenToDot(def.displayName);
   const twin = def.resolvedModel ? models.find((m) => m !== def && m.resolvedModel === def.resolvedModel) : undefined;
-  return twin?.displayName ?? (def.description || def.displayName);
+  return effortParenToDot(twin?.displayName ?? (def.description || def.displayName));
 }
 
 /**
@@ -353,10 +354,10 @@ export function modelLabel(model: string | null | undefined, models: readonly Mo
   if (!model || model === MODELS.defaultAlias) { const n = defaultName(models); return n === null ? MODELS.unknownLabel : isBareDefault(n) ? MODELS.autoLabel : n; }
   const hit = models.find((m) => m.value === model) ?? models.find((m) => !isDefaultModel(m) && m.resolvedModel === model);
   // ticket 92: a raw Gemini id reads as its friendly name; a custom id (ticket 97) too when it has that shape.
-  if (hit) return isDefaultModel(hit) ? (isBareDefault(hit.displayName) ? MODELS.autoLabel : hit.displayName) : displayNameOf(hit);
+  if (hit) return isDefaultModel(hit) ? (isBareDefault(hit.displayName) ? MODELS.autoLabel : effortParenToDot(hit.displayName)) : displayNameOf(hit);
   // Gemini's Auto reads "Auto" even before its list has loaded; a bare alias never shows in lower case (ticket 176).
   if (model === MODELS.autoAlias) return MODELS.autoLabel;
-  return geminiModelName(model)?.label ?? humanModelId(model);
+  return effortParenToDot(geminiModelName(model)?.label ?? humanModelId(model));
 }
 
 /**

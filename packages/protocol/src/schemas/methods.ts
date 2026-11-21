@@ -1334,7 +1334,9 @@ export const methods = {
     params: z.object({ projectId: ProjectId, text: z.string().max(20_000) }),
     result: z.object({ text: z.string(), patterns: z.array(z.string()).max(WORKTREE_TASK.seed.maxPatterns) }),
   },
-  /** Where the next chat in this project works. Unset reads as an own copy (the lab still decides). */
+  /** Merge this chat's copy into the project folder. Nothing is pushed, and the reply names no copy path. */
+  'worktree.bringIn': { params: z.object({ id: Id, asUncommitted: z.boolean().optional() }), result: OrchBringIn },
+  /** Where the next chat in this project works. Unset reads as the project folder. */
   'worktree.choiceGet': { params: z.object({ projectId: ProjectId }), result: z.object({ mode: z.enum(['copy', 'folder']) }) },
   'worktree.choiceSet': { params: z.object({ projectId: ProjectId, mode: z.enum(['copy', 'folder']) }), result: z.object({ mode: z.enum(['copy', 'folder']) }) },
   /** How many days a finished copy is kept. 0 keeps them. */

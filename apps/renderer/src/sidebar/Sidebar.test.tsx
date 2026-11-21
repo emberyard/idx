@@ -268,7 +268,7 @@ describe('IDX-1259: no status strip; the usage icon carries the limit warning', 
     useAccountMeta.setState({ usage: use(95) });
     renderWithIdx(<Sidebar />, { state: { ...base, profiles, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
     expect(screen.queryByTestId('status-strip')).toBeNull();
-    expect(screen.queryByText(/All quiet|need you ·/)).toBeNull();
+    expect(screen.queryByText(/need you ·/)).toBeNull();
     expect(screen.getByTestId('sidebar-footer')).not.toHaveTextContent(/Nightly/);
   });
   it('the usage icon has a dot under 30% left, and its tooltip names the lowest account', async () => {

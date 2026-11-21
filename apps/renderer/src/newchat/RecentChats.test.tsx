@@ -36,6 +36,15 @@ describe('ticket 1259: New chat lists recent chats', () => {
     act(() => useNewChatText.setState({ key: null, text: '', attachments: 0 }));
   });
 
+  it('skips a first line that is only a path or starts with Directory', () => {
+    const s = makeSession({ id: 'c', projectId: 'p1', title: 'Login', titleSource: 'user', lastEventAt: now, lastActivityAt: now, preview: 'Directory: /work/app\nShip the login fix.' });
+    renderWithIdx(<RecentChats />, { state: { projects, sessions: { c: s } } });
+    const row = screen.getByRole('button', { name: /Login/ });
+    expect(row).toHaveTextContent('Ship the login fix.');
+    expect(row).not.toHaveTextContent('Directory:');
+    expect(row).not.toHaveTextContent('/work/app');
+  });
+
   it('shows nothing when there are no chats yet', () => {
     renderWithIdx(<RecentChats />, { state: { projects, sessions: {} } });
     expect(screen.queryByRole('region', { name: PROJECTS_PAGE.recentHeading })).toBeNull();
