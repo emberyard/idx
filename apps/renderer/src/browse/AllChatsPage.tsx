@@ -1,5 +1,5 @@
-import { type AgentChoice, ALL_CHATS, LISTS, type AllChatsFilter, type AllChatsSort, CLI_MARK, keysFor, RENDERER, SEARCH } from '#config';
-import { Archive, ArchiveRestore, ArrowUpRight, MessagesSquare, Pin, PinOff, SearchX, X } from 'lucide-react';
+import { type AgentChoice, ALL_CHATS, CHAT_SECTIONS, LISTS, type AllChatsFilter, type AllChatsSort, CLI_MARK, keysFor, RENDERER, SEARCH } from '#config';
+import { FolderInput, Archive, ArchiveRestore, ArrowUpRight, MessagesSquare, Pin, PinOff, SearchX, X } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Message, Session } from '../host/rpc';
 import { sessionEntry } from '../archive/entries';
@@ -14,7 +14,8 @@ import { loadAllSessions } from '../store/hydrate';
 import { archiveMany } from '../store/putAway';
 import { useWaitingChats } from '../store/useWaiting';
 import { useSettledIds } from '../sidebar/settled';
-import { Button, Card, Check, Dialog, DialogFooter, EmptyState, IconButton, SearchField, Segmented, Select, Tooltip, Truncate, VirtualList, type VirtualListHandle, toast } from '../ui';
+import { sectionMenuEntry } from '../sidebar/sections';
+import { Button, Card, Check, Dialog, DropdownMenu, DialogFooter, EmptyState, IconButton, SearchField, Segmented, Select, Tooltip, Truncate, VirtualList, type VirtualListHandle, toast } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { InlineEdit } from '../ui/InlineEdit';
 import { ChatRowMenu } from './RowMenus';
@@ -373,6 +374,7 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
                   {plan.pin.length > 0 ? <Button size="sm" variant="secondary" data-bulk="pin" onClick={() => pinAll(plan.pin, true)}><Pin aria-hidden />{C.pin(plan.pin.length)}</Button> : null}
                   {plan.unpin.length > 0 ? <Button size="sm" variant="secondary" data-bulk="unpin" onClick={() => pinAll(plan.unpin, false)}><PinOff aria-hidden />{C.unpin(plan.unpin.length)}</Button> : null}
                   {plan.archive.length > 0 ? <Button size="sm" variant="secondary" data-bulk="archive" onClick={() => archiveAll(plan.archive)}><Archive aria-hidden />{C.archive(plan.archive.length)}</Button> : null}
+                  {plan.pin.length + plan.unpin.length > 0 ? <BulkSectionMenu ids={[...plan.pin, ...plan.unpin]} onDone={() => setSel(EMPTY_SELECTION)} /> : null}
                   {plan.restore.length > 0 ? <Button size="sm" variant="secondary" data-bulk="restore" onClick={() => restoreAll(plan.restore)}><ArchiveRestore aria-hidden />{C.restore(plan.restore.length)}</Button> : null}
                 </span>
                 <Tooltip label={C.clearSelection} keys="escape">
@@ -421,6 +423,16 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
           }} />
       ) : null}
     </section>
+  );
+}
+
+/** ticket 1264 (part 2): the picked chats into a section the person made (or a new one), from the bulk bar. */
+function BulkSectionMenu({ ids, onDone }: { ids: string[]; onDone(): void }) {
+  const [open, setOpen] = useState(false);
+  const entry = open ? sectionMenuEntry(ids, onDone) : null;
+  return (
+    <DropdownMenu label={CHAT_SECTIONS.copy.moveTo} open={open} onOpenChange={setOpen} entries={entry?.submenu ?? []}
+      trigger={(p) => <Button {...p} size="sm" variant="secondary" data-bulk="section"><FolderInput aria-hidden />{CHAT_SECTIONS.copy.moveTo}</Button>} />
   );
 }
 

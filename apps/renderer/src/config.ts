@@ -72,7 +72,7 @@ export { TURN } from '@idx/protocol/config';
 export type { TurnId, TurnCause, TurnSignal, ObserverRuleId } from '@idx/protocol/config';
 export { OBSERVER, observerRuleOn, resolveObserverLimit } from '@idx/protocol/config';
 export { CHAT_IDENTITY, CHAT_LIST, resolveAboutChars, resolveChatListPerProject } from '@idx/protocol/config';
-export { ALL_CHATS } from '@idx/protocol/config';
+export { ALL_CHATS, CHAT_SECTIONS } from '@idx/protocol/config';
 export type { AllChatsFilter, AllChatsSort } from '@idx/protocol/config';
 export { END_OF_TURN, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveEndOfTurnLimits } from '@idx/protocol/config';
 export { STUCK_JOBS, resolveStuckMinutes } from '@idx/protocol/config';
