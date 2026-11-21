@@ -65,7 +65,7 @@ try {
   const port = await freePort();
   server = spawn(process.execPath, [join(here, 'scene-server.mjs'), 'inbox'], { env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
   await sleep(500);
-  udid = run('xcrun', ['simctl', 'create', `IDX journeys ${Date.now()}`, 'com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro', runtime.identifier]);
+  udid = run('xcrun', ['simctl', 'create', `IDX journeys ${Date.now()}`, 'com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max', runtime.identifier]);
   run('xcrun', ['simctl', 'boot', udid]);
   run('xcrun', ['simctl', 'bootstatus', udid, '-b']);
   await sleep(Number(process.env.IDX_SHOTS_SETTLE_MS ?? 25_000));
@@ -103,7 +103,7 @@ try {
   if (udid) { spawnSync('xcrun', ['simctl', 'shutdown', udid]); spawnSync('xcrun', ['simctl', 'delete', udid]); }
 }
 const lines = [
-  '# Phone journeys (Maestro, fixture build, iPhone 17 Pro simulator, dark)', '',
+  '# Phone journeys (Maestro, fixture build, iPhone 17 Pro Max simulator, dark)', '',
   '| Journey | Result | Notes |', '|---|---|---|',
   ...results.map((r) => `| ${r.what} | ${r.ok ? 'PASS' : 'FAIL'} | ${r.why.replaceAll('|', '/')} |`), '',
   `Cold start to first drawn Inbox: ${timings.coldStartMs ?? 'not measured'} ms (simulator, Release build, shared busy Mac).`,

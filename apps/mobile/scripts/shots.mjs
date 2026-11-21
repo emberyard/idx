@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Headless shots of the native phone app on an iPhone SE (3rd generation) and an iPhone 17 Pro.
+// Headless shots of the native phone app on an iPhone 17 Pro Max and an iPhone SE (3rd generation) (iPhone 17 Pro on request).
 // Dark and light. Uses xcrun simctl only (Simulator.app stays closed) and the existing Maestro binary
 // when a flow is asked for. The app must already be a simulator build with EXPO_PUBLIC_PHONE_SHOTS=1
 // so src/shots.tsx is the root (apps/mobile/index.ts). This script does not run expo prebuild or xcodebuild.
@@ -35,11 +35,13 @@ if (unknown.length > 0 && !args.includes('--allow-unknown')) {
   process.exit(2);
 }
 const runScenes = only ?? scenes;
+// The owner's own phone is the largest Pro Max, so it comes first; the small SE checks nothing breaks; the Pro is there on request (--phone Pro).
 const allPhones = [
+  { name: 'iPhone 17 Pro Max', short: 'Max', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max' },
   { name: 'iPhone SE', short: 'SE', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation' },
   { name: 'iPhone 17 Pro', short: 'Pro', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro' },
 ];
-const phones = allPhones.filter((p) => !flag('phone') || p.short === flag('phone'));
+const phones = allPhones.filter((p) => (flag('phone') ? p.short === flag('phone') : p.short !== 'Pro'));
 const themes = ['dark', 'light'].filter((t) => !flag('theme') || t === flag('theme'));
 // --content-size accessibility-extra-extra-large (and the other iOS sizes): the picture of large Dynamic Type; the file name says the size.
 const contentSize = flag('content-size');

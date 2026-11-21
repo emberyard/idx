@@ -122,7 +122,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
         </ScrollView>
         <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm), backgroundColor: c.background }}>
           <Composer key={focused ? 'focused' : 'idle'} value={text} onChangeText={setText} placeholder={A.firstMessagePlaceholder} onSend={() => void start()} sendEnabled={canStart} sendLabel={busy ? A.starting : A.start}
-            working={false} onStop={noop} optionsLabel={GLOSSARY.newChat} onOptions={noop} chips={NO_CHIPS}
+            working={false} onStop={noop} optionsLabel={GLOSSARY.newChat} onOptions={noop} chips={NO_CHIPS} autoFocus={focused}
             notice={why ? <T style={[TYPE.meta, st.why, { color: c['ink-2'] }]} testID="start-why">{why}</T> : undefined} />
         </View>
       </KeyboardAvoidingView>
