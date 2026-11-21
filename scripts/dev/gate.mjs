@@ -6,8 +6,9 @@
 //   3. a changelog fragment for the ticket exists (no naming or shape check: that question is open, see docs/DEVELOPING.md),
 //   4. typecheck of the changed packages and every package that depends on them, incremental and without test files
 //      (scripts/dev/typecheck-fast.mjs),
-//   5. the tests related to the changed files (vitest `related` / jest `--findRelatedTests`; a changed file outside the packages pulls in
-//      the tests that name it), minus the daily-only tests of scripts/ci/test-tiers.json, plus the SAFETY entries whose paths changed.
+//   5. the tests related to the changed files: one hop, the tests that import a changed file directly or are named after it (GATE_RELATED=deep:
+//      vitest `related` / jest `--findRelatedTests`, the whole import graph); a changed file outside the packages pulls in the tests that
+//      name it; minus the daily-only tests of scripts/ci/test-tiers.json; plus the SAFETY entries whose paths changed.
 //      A failed package group runs once more on its own (timing tests fail falsely on a loaded Mac); it fails only if both runs fail.
 // Everything else (full suites, guards, look and wording checks, meta-tests, drift, live suites) is daily or pre-stable.
 //   node scripts/dev/gate.mjs [--base origin/dev] [--title T] [--branch B] [--files <name-status file>] [--plan]
@@ -56,22 +57,73 @@ export function typecheckSet(files, deps) {
   return withDependents(changed, deps);
 }
 
+/** Pure: "src/a/B.tsx" / "./B.js" / "src/a/index.ts" -> "src/a/B" / "src/a". Used to compare an import with a changed file. */
+export function stem(p) {
+  return p.replace(/\.(d\.ts|ts|tsx|mts|cts|js|jsx|mjs|cjs)$/, '').replace(/\/index$/, '');
+}
+
+const SPEC = /\bfrom\s+['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\bimport\s+['"]([^'"]+)['"]|\bvi\.mock\(\s*['"]([^'"]+)['"]/g;
+
+/** Pure: package-relative module stems a test file imports (relative paths and the package's own "#alias" imports). */
+export function importsOf(testRel, text, aliases = {}) {
+  const dir = testRel.split('/').slice(0, -1);
+  const out = new Set();
+  for (const m of String(text).matchAll(SPEC)) {
+    let s = m[1] ?? m[2] ?? m[3] ?? m[4];
+    if (aliases[s]) s = aliases[s].replace(/^\.\//, '');
+    else if (s.startsWith('.')) {
+      const parts = [...dir];
+      for (const seg of s.split('/')) { if (seg === '..') parts.pop(); else if (seg !== '.') parts.push(seg); }
+      s = parts.join('/');
+    } else continue;
+    out.add(stem(s));
+  }
+  return out;
+}
+
+/**
+ * Pure. One hop: the test files of one package that import a changed file directly, the test named after it (B.tsx -> B.test.tsx,
+ * B.anything.test.tsx), and changed test files themselves. changed / tests: package-relative.
+ */
+export function directTests(changed, tests, aliases = {}) {
+  const want = new Set(changed.map(stem));
+  const names = new Set(changed.map((c) => stem(c).split('/').pop()));
+  const out = new Set(changed.filter((c) => /\.test\.(ts|tsx|mts|mjs|js|jsx)$/.test(c)));
+  for (const [t, text] of Object.entries(tests)) {
+    const base = t.split('/').pop().replace(/\.test\.[a-z]+$/, '');
+    if (names.has(base.split('.')[0]) && changed.some((c) => c.split('/').slice(0, -1).join('/') === t.split('/').slice(0, -1).join('/'))) { out.add(t); continue; }
+    for (const s of importsOf(t, text, aliases)) if (want.has(s)) { out.add(t); break; }
+  }
+  return [...out].sort();
+}
+
 /**
  * Pure. The test groups for a change: one per package dir.
- *   files: changed repo paths that exist; tests: { repoPath: text } of every test file; tiers; safety: entries to run.
- * Result: [{ dir, targets: [package-relative paths], exclude: [package-relative daily tests], why: [...] }]
+ *   files: changed repo paths that exist; tests: { repoPath: text } of every test file; tiers; safety: entries to run;
+ *   aliases: (dir) => the package's "#name" imports; deep: true = vitest `related` (the whole import graph) instead of one hop.
+ * One hop (the default): the tests that import a changed file directly or are named after it. `vitest related` follows every import,
+ * so 7 changed renderer files selected 392 of 613 renderer test files (PR 1195, about 3 minutes); one hop selected 6.
+ * Result: [{ dir, targets: [package-relative paths], exclude: [package-relative daily tests], deep, why: [...] }]
  */
-export function planTests({ files, tests, tiers, safety }) {
+export function planTests({ files, tests, tiers, safety, aliases = () => ({}), deep = false }) {
   const daily = new Set(tiers.daily.flatMap((g) => g.tests));
   const changedSet = new Set(files);
   const groups = new Map();
-  const get = (dir) => { if (!groups.has(dir)) groups.set(dir, { dir, targets: new Set(), why: new Set() }); return groups.get(dir); };
+  const get = (dir) => { if (!groups.has(dir)) groups.set(dir, { dir, targets: new Set(), sources: [], why: new Set() }); return groups.get(dir); };
   for (const f of files) {
     const p = inPackage(f);
     if (!p || f.includes('/changelog.d/') || !CODE.test(f)) continue;
     if (!/^(src|test|tests|__tests__|lab)\//.test(p.rel) && !TEST.test(p.rel)) { get(p.dir).why.add(`config or manifest changed (${p.rel}): no related tests, the daily run covers the suite`); continue; }
-    get(p.dir).targets.add(p.rel);
-    get(p.dir).why.add('related to changed files');
+    get(p.dir).sources.push(p.rel);
+  }
+  for (const g of groups.values()) {
+    if (!g.sources.length) continue;
+    if (deep) { for (const r of g.sources) g.targets.add(r); g.why.add('related to changed files (whole import graph)'); continue; }
+    const own = {};
+    for (const [t, text] of Object.entries(tests)) if (t.startsWith(`${g.dir}/`) && (!daily.has(t) || changedSet.has(t))) own[t.slice(g.dir.length + 1)] = text;
+    const hit = directTests(g.sources, own, aliases(g.dir));
+    for (const t of hit) g.targets.add(t);
+    g.why.add(`${hit.length} test(s) import or are named after the ${g.sources.length} changed file(s)`);
   }
   // A fragment is not a code change: its shape is not checked per change (open question), so 'changelog.d' pulls in nothing.
   const needles = [...new Set(files.map(outsideNeedle).filter((n) => n && n !== 'changelog.d'))];
@@ -92,12 +144,17 @@ export function planTests({ files, tests, tiers, safety }) {
     targets: [...g.targets].sort(),
     // Daily-only tests never run per change, unless the change edits that test file itself.
     exclude: [...daily].filter((t) => t.startsWith(`${g.dir}/`) && !changedSet.has(t)).map((t) => t.slice(g.dir.length + 1)).sort(),
+    deep,
     why: [...g.why],
   })).sort((a, b) => b.targets.length - a.targets.length);
 }
 
-/** Pure: the command for one test group. */
+/** Pure: the command for one test group. One hop names test files; deep mode asks the runner for everything that imports the targets. */
 export function testCommand(g, kind) {
+  if (!g.deep) {
+    if (kind === 'jest') return ['pnpm', ['exec', 'jest', '--ci', '--passWithNoTests', '--runTestsByPath', ...g.targets]];
+    return ['pnpm', ['exec', 'vitest', 'run', '--passWithNoTests', ...g.targets]];
+  }
   if (kind === 'jest') return ['pnpm', ['exec', 'jest', '--ci', '--passWithNoTests', ...g.exclude.flatMap((e) => ['--testPathIgnorePatterns', esc(e)]), '--findRelatedTests', ...g.targets]];
   return ['pnpm', ['exec', 'vitest', 'related', '--run', '--passWithNoTests', ...g.exclude.flatMap((e) => ['--exclude', e]), ...g.targets]];
 }
@@ -184,7 +241,8 @@ async function main(argv) {
     if (tc.length) await step(`typecheck (incremental, no test files): ${tc.length} package(s)`, () => sh('node', [join(root, 'scripts/dev/typecheck-fast.mjs'), ...tc], root));
   }
   console.log(`safety: ${safety.map((e) => e.name).join(', ') || '-'}`);
-  const groups = planTests({ files, tests: only ? {} : readTests(root), tiers, safety });
+  const aliases = (dir) => { try { return JSON.parse(readFileSync(join(root, dir, 'package.json'), 'utf8')).imports ?? {}; } catch { return {}; } };
+  const groups = planTests({ files, tests: only ? {} : readTests(root), tiers, safety, aliases, deep: process.env.GATE_RELATED === 'deep' });
   for (const g of groups) console.log(`tests ${g.dir}: ${g.targets.length} target(s), ${g.exclude.length} daily-only excluded (${g.why.join('; ')})`);
   if (dryRun) for (const g of groups) { const [c, a] = testCommand(g, runnerOf(root, g.dir)); console.log(`   (cd ${g.dir} && ${c} ${a.join(' ')})`); }
   const limit = Math.max(1, Number(process.env.RELATED_JOBS) || 2);

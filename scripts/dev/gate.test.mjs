@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { fragmentExists, loadTiers, patternRe, planTests, safetyFor, testCommand, typecheckSet } from './gate.mjs';
+import { directTests, fragmentExists, importsOf, loadTiers, patternRe, planTests, safetyFor, testCommand, typecheckSet } from './gate.mjs';
 import { configsOf, fastConfig } from './typecheck-fast.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -33,10 +33,15 @@ test('a renderer-only change: renderer typecheck, renderer related tests, the so
   assert.deepEqual(typecheckSet(files, deps), ['@idx/renderer']);
   const safety = safetyFor(files, tiers).map((e) => e.name);
   assert.ok(safety.includes('answer-paths') && !safety.includes('phone-core-contract') && !safety.includes('protocol-compat'));
-  const groups = planTests({ files, tests: {}, tiers, safety: safetyFor(files, tiers) });
+  const tests = {
+    'apps/renderer/src/chat/ThreadMarker.test.tsx': "import { ThreadMarker } from './ThreadMarker';",
+    'apps/renderer/src/chat/Transcript.test.tsx': "import { Transcript } from './Transcript';",
+    'apps/renderer/src/lib/tokenGuard.test.ts': "import { ThreadMarker } from '../chat/ThreadMarker'; readFileSync('x')",
+  };
+  const groups = planTests({ files, tests, tiers, safety: safetyFor(files, tiers) });
   const r = groups.find((g) => g.dir === 'apps/renderer');
-  assert.ok(r.targets.includes('src/chat/ThreadMarker.tsx'));
-  assert.ok(r.exclude.includes('src/lib/tokenGuard.test.ts'), 'look guards never run per change');
+  assert.ok(r.targets.includes('src/chat/ThreadMarker.test.tsx') && !r.targets.includes('src/chat/Transcript.test.tsx'));
+  assert.ok(!r.targets.includes('src/lib/tokenGuard.test.ts'), 'look guards never run per change');
   assert.ok(!groups.some((g) => g.dir === 'apps/phone' || g.dir === 'apps/mobile'));
 });
 
@@ -50,14 +55,24 @@ test('a protocol change: dependents typechecked, compat snapshot and phone-core 
 
 test('a daily-only test runs per change only when the change edits it', () => {
   const files = ['apps/renderer/src/lib/tokenGuard.test.ts'];
-  const g = planTests({ files, tests: {}, tiers, safety: [] }).find((x) => x.dir === 'apps/renderer');
+  const tests = { 'apps/renderer/src/lib/tokenGuard.test.ts': 'scan()' };
+  const g = planTests({ files, tests, tiers, safety: [] }).find((x) => x.dir === 'apps/renderer');
   assert.ok(g.targets.includes('src/lib/tokenGuard.test.ts') && !g.exclude.includes('src/lib/tokenGuard.test.ts'));
 });
 
-test('commands: vitest related with excludes, jest with ignore patterns', () => {
-  const g = { dir: 'apps/mobile', targets: ['test/compat.test.tsx'], exclude: ['test/kitGuard.test.ts'] };
-  assert.deepEqual(testCommand(g, 'jest')[1].slice(-2), ['--findRelatedTests', 'test/compat.test.tsx']);
-  assert.ok(testCommand({ ...g, dir: 'apps/renderer' }, 'vitest')[1].includes('--exclude'));
+test('commands: one hop names test files; deep mode is vitest related with excludes / jest findRelatedTests', () => {
+  const g = { dir: 'apps/mobile', targets: ['test/compat.test.tsx'], exclude: ['test/kitGuard.test.ts'], deep: false };
+  assert.deepEqual(testCommand(g, 'jest')[1].slice(-2), ['--runTestsByPath', 'test/compat.test.tsx']);
+  assert.deepEqual(testCommand(g, 'vitest')[1], ['exec', 'vitest', 'run', '--passWithNoTests', 'test/compat.test.tsx']);
+  assert.deepEqual(testCommand({ ...g, deep: true }, 'jest')[1].slice(-2), ['--findRelatedTests', 'test/compat.test.tsx']);
+  assert.ok(testCommand({ ...g, deep: true }, 'vitest')[1].includes('--exclude'));
+});
+
+test('one hop: relative imports, the package alias, a test named after the file, mocks', () => {
+  assert.deepEqual([...importsOf('src/chat/a.test.tsx', "import x from './Row'; import y from '../ui/Button.js'; import c from '#config'; vi.mock('../store/store'); import z from 'react';", { '#config': './src/config.ts' })].sort(),
+    ['src/chat/Row', 'src/config', 'src/store/store', 'src/ui/Button']);
+  const tests = { 'src/chat/Row.test.tsx': '', 'src/chat/Row.keys.test.tsx': '', 'src/chat/Other.test.tsx': "import { a } from './Row';", 'src/x/Far.test.tsx': "import { b } from '../chat/Shell';", 'src/ui/index.test.ts': "import k from '.';" };
+  assert.deepEqual(directTests(['src/chat/Row.tsx'], tests), ['src/chat/Other.test.tsx', 'src/chat/Row.keys.test.tsx', 'src/chat/Row.test.tsx']);
 });
 
 test('fragment: exists is enough; no key fails; a release bump is exempt', () => {
