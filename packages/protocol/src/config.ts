@@ -4064,6 +4064,8 @@ export const PROJECTS_PAGE = {
     resultsMax: 6,
     /** A chat that stopped at a plan limit and continues by itself at the reset. */
     limitWait: (when: string): string => `Waits for the limit · continues ${when}`,
+    /** The same, short enough for the row's right side in a narrow column (the glyph's label keeps the full sentence). */
+    limitShort: (when: string): string => `Limit · back ${when}`,
     openActivity: 'Open Activity',
     openInbox: 'Open Inbox',
     summary: (needs: number, working: number, done: number): string =>
