@@ -22,24 +22,18 @@ const ui = <SettingsShell />;
 const Place = () => { const v = useIdx((s) => s.view); return v === 'activity' ? <ActivityPage /> : v === 'settings' ? <SettingsView /> : <p>elsewhere</p>; };
 
 describe('IDX-1165: the frame', () => {
-  it('settings-nav has the 10 entries in order, then one closed Advanced group; no group tabs anywhere', async () => {
-    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    const entries = SETTINGS_NAV.entries.map((e) => screen.getByTestId(`settings-nav-${e.id}`));
-    expect(entries.map((e) => e.textContent)).toEqual(SETTINGS_NAV.entries.map((e) => e.label));
+  it('settings-nav lists the sections for someone directing many agents, with no folded Advanced group', () => {
+    renderWithIdx(ui, { state: { view: 'settings' } });
     const nav = screen.getByTestId('settings-nav');
     const order = [...nav.querySelectorAll('[data-testid^="settings-nav-"]')].map((e) => e.getAttribute('data-testid'));
-    expect(order[0]).toBe('settings-nav-capabilities');
-    expect(order.slice(1, 12)).toEqual([...SETTINGS_NAV.entries.map((e) => `settings-nav-${e.id}`), 'settings-nav-advanced']);
-    expect(screen.getByTestId('settings-nav-advanced')).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByTestId('settings-nav-labs')).toBeNull();
-    await user.click(screen.getByTestId('settings-nav-advanced'));
-    expect(SETTINGS_NAV.advanced.map((a) => screen.getByTestId(`settings-nav-${a.id}`).textContent)).toEqual(['Labs', 'Diagnostics', 'About']);
+    expect(order).toEqual(['settings-nav-capabilities', 'settings-nav-agents', 'settings-nav-limits', 'settings-nav-chats', 'settings-nav-memory', 'settings-nav-toolbox', 'settings-nav-phone', 'settings-nav-voice', 'settings-nav-notifications', 'settings-nav-appearance', 'settings-nav-privacy', 'settings-nav-labs', 'settings-nav-updates']);
+    expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
     expect(document.querySelector('[data-testid="settings-group-tabs"]')).toBeNull();
   });
-  it('Advanced opens itself when one of its pages is shown', () => {
+  it('About and updates is current when Diagnostics is the stored page', () => {
     renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'diagnostics' } });
-    expect(screen.getByTestId('settings-nav-advanced')).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('settings-nav-diagnostics')).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByTestId('settings-nav-updates')).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('heading', { name: 'About and updates' })).toBeInTheDocument();
   });
   it('Esc from Settings opened from the Inbox returns to the Inbox; Back says where it goes', async () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'home' } });
@@ -52,7 +46,12 @@ describe('IDX-1165: the frame', () => {
   });
   it('the nav and every row are reachable by keyboard: a switch takes Space, and a changed row\'s reset is a real button in the tab order', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
-    for (const row of document.querySelectorAll('[data-setting-key]')) expect(row.querySelector('button, input, [role=switch], [role=radio]'), row.getAttribute('data-setting-key') ?? undefined).not.toBeNull();
+    for (const row of document.querySelectorAll('[data-settings-row][data-setting-key]')) {
+      const key = row.getAttribute('data-setting-key');
+      // Empty muted hints are a status line. A muted hint's way back is a button, covered when one is muted.
+      if (key === 'mutedShortcuts') continue;
+      expect(row.querySelector('button, input, [role=switch], [role=radio]'), key ?? undefined).not.toBeNull();
+    }
     const sw = screen.getByRole('switch', { name: 'Chat columns' });
     sw.focus();
     await user.keyboard(' ');
