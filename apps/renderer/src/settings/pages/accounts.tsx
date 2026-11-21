@@ -1,8 +1,9 @@
-import { AGENT_CHOICE_LABEL } from '#config';
+import { AGENT_CHOICE_LABEL, AGENT_FEATURES } from '#config';
 import { useState } from 'react';
 import { useClient } from '../../store/context';
 import { Button, Fold, toast } from '../../ui';
 import { AccountList, AccountsController, AccountsIntro, AddAccountButton, RetiredAccountFolders, ShareSetupList, useAccountsRefresh } from '../Accounts';
+import { CapabilityTable } from '../CapabilityTable';
 import { CliCard } from '../CliCard';
 import { CLAUDE_SPEC } from '../ClaudeCodePath';
 import { type AnyCliSpec, CliRefreshContext, detectAllClis, useCliPath } from '../CliPathField';
@@ -98,6 +99,7 @@ function Body() {
           </Fold>
         ) : null}
       </div>
+      <Fold id="what-works-with-each-agent" label={AGENT_FEATURES.title}><div className="pt-2"><CapabilityTable /></div></Fold>
       <RetiredAccountFolders />
       <AdvancedFold count={advancedCount('profiles')}>
         <PathOnlyCard spec={DSH_SPEC} title="DeepSeek Harness" />

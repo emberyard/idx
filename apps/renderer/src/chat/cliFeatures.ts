@@ -16,9 +16,6 @@ export function chatCli(kind: string | undefined, antigravity: boolean): ChatCli
 
 export type FeatureState = { supported: true } | { supported: false; reason: string };
 
-/** The CLIs the app can set a thinking effort on (each lists its own levels). */
-const EFFORT_CLIS: readonly ChatCli[] = ['claude', 'grok', 'antigravity', 'codex', 'opencode', 'dsh'];
-
 const isClaudeOnly = (c: FeatureControl): c is (typeof CLI_FEATURES.claudeOnly)[number] => (CLI_FEATURES.claudeOnly as readonly string[]).includes(c);
 
 /** CLI-level support (the model- and chat-level limits of a Claude chat are added by the callers). */
@@ -26,7 +23,7 @@ export function featureState(cli: ChatCli, control: FeatureControl): FeatureStat
   const name = CLI_FEATURES.names[cli];
   // ticket 499: Grok takes an effort level over ACP (session/set_config_option); the per-model levels are checked by the caller.
   // Codex reads its levels from the model list; OpenCode and DeepSeek Harness from a fixed select (CLI_FEATURES.fixedEffortLevels).
-  if (control === 'effort') return EFFORT_CLIS.includes(cli) ? { supported: true } : { supported: false, reason: CLI_FEATURES.effort[cli] ?? '' };
+  if (control === 'effort') return (CLI_FEATURES.effortFrom as readonly string[]).includes(cli) ? { supported: true } : { supported: false, reason: CLI_FEATURES.effort[cli] ?? '' };
   if (control === 'context') return (CLI_FEATURES.contextFrom as readonly string[]).includes(cli) ? { supported: true } : { supported: false, reason: CLI_FEATURES.contextNotReportedHelp(name) };
   if (cli === 'codex' && (CLI_FEATURES.codexAlso as readonly string[]).includes(control)) return { supported: true };
   if (isClaudeOnly(control) && cli !== 'claude') return { supported: false, reason: CLI_FEATURES.claudeOnlyReason[control](name) };

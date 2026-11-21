@@ -8764,6 +8764,8 @@ export const CLI_FEATURES = {
    * Phone access stays Claude-only here: that control is Remote Control, which Codex has none of (the phone app starts Codex chats on its own).
    */
   codexAlso: ['fork'] as const,
+  /** IDX-1269: the CLIs the app can set a thinking effort on (each lists its own levels). Read by the composer and the capability table. */
+  effortFrom: ['claude', 'grok', 'antigravity', 'codex', 'opencode', 'dsh'] as const,
   /** IDX-1269: CLIs whose effort levels are a fixed select (an ACP config option), not per model. The others read levels from the model list. */
   /**
    * IDX-1269: levels a CLI lists but the app leaves out. Codex at Low (codex 0.171.0, gpt-6-luna, 21 Nov 2026, 2 of 2 runs) took the

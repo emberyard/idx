@@ -32,6 +32,7 @@ export * from './config-settings-search.js';
 export * from './config-bg-agents.js';
 export * from './config-try-n-ways.js';
 export * from './config-worktree.js';
+export * from './config-capabilities.js';
 export * from './config-jira.js';
 export * from './config-supervisor.js';
 export * from './config-sync-check.js';
