@@ -16,7 +16,7 @@ import type {
 } from '../types.js'
 import type { AcpHarnessConfig, HarnessUsage } from './config.js'
 import {
-  aggregateChanges, allowKey, autoApproves, classifySetup, fileChanges, isEditKind, nativeMode, permissionOutcome, presentTool, resolvedChangePath, toModelOptions, toolOutput,
+  aggregateChanges, allowKey, autoApproves, classifySetup, effortLevelsOf, fileChanges, isEditKind, nativeMode, permissionOutcome, presentTool, resolvedChangePath, toModelOptions, toolOutput,
   type HarnessSetup,
 } from './map.js'
 
@@ -240,7 +240,7 @@ export class AcpHarnessDriver implements SessionDriver {
 
   async #applyEffort(level: EffortId): Promise<void> {
     const cfg = this.#cfg.effort
-    if (!cfg || !this.#conn || !cfg.levels.includes(level)) return
+    if (!cfg || !this.#conn || !effortLevelsOf(this.#cfg, this.#setup.effortLevels).includes(level)) return
     try {
       await this.#conn.request('session/set_config_option', { sessionId: this.#acpSessionId, configId: cfg.configId, value: level }, this.#handshakeMs())
     } catch (e) {
@@ -271,7 +271,7 @@ export class AcpHarnessDriver implements SessionDriver {
     }
   }
 
-  async supportedModels(): Promise<ModelOption[]> { return toModelOptions(this.#cfg, this.#setup.models) }
+  async supportedModels(): Promise<ModelOption[]> { return toModelOptions(this.#cfg, this.#setup.models, this.#setup.effortLevels) }
   /** The CLI's own mode ids (what it reported). */
   async supportedModes(): Promise<string[]> { return [...this.#setup.modes] }
   async supportedCommands(): Promise<CommandInfo[]> { return this.#commands }
@@ -474,6 +474,8 @@ export class AcpHarnessDriver implements SessionDriver {
     // A CLI may send the full model list after session/new (OpenCode 2.2.5: 8 cached rows first, then every provider the user has).
     if (next.models.length > 0) this.#setup = { ...this.#setup, models: next.models, modelConfigId: next.modelConfigId ?? this.#setup.modelConfigId, modelMethods: next.modelMethods }
     if (next.currentMode !== undefined) this.#setup = { ...this.#setup, currentMode: next.currentMode }
+    // IDX-1270: a model switch can change the levels on offer (agy: XHigh only on some models).
+    if (next.effortLevels !== undefined) this.#setup = { ...this.#setup, effortLevels: next.effortLevels }
   }
 
   #appendText(turn: Turn, kind: 'text' | 'thinking', text: string): void {
