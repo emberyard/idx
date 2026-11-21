@@ -322,6 +322,7 @@ export interface RpcMap {
   'frecency.record': { params: { kind: 'project' | 'chat' | 'file' | 'url'; key: string; projectId?: string }; result: { ok: true } };
   'frecency.scores': { params: { kind: 'project' | 'chat' | 'file' | 'url'; limit?: number }; result: { scores: Array<{ key: string; score: number }>; total: number } };
   'frecency.forget': { params: Empty; result: { removed: number } };
+  'compare.canCopy': { params: { projectId: string }; result: { copies: boolean } };
   'compare.list': { params: { projectId?: string; includeArchived?: boolean }; result: CompareListResult };
   'compare.start': { params: CompareStartParams; result: CompareRun };
   'compare.get': { params: { id: string }; result: CompareRun };

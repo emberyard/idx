@@ -7,6 +7,7 @@ import { WORKTREE_TASK, copyIsIdle, effectivePatterns, parseIncludeText, resolve
 import type { OrchBringIn, OrchWorkFile, Session } from '@idx/protocol/schemas';
 import { isProtectedBranch } from '../git/git-allow.js';
 import type { Db } from '../db/database.js';
+import { projectCanBeCopied } from './can-copy.js';
 import { cloneFile, seedCopy } from './copy-seed.js';
 
 const W = WORKTREE_TASK;
@@ -92,6 +93,8 @@ export class WorktreeService {
   private readonly undos = new Map<string, UndoRow>();
   /** Set only for the remove that already checked the copy is idle. */
   private allowRemove = false;
+  /** Chats that asked for a copy and could not have one. They work in the project folder. Lost when the host restarts. */
+  private readonly inFolder = new Set<string>();
   private sweepTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(private readonly d: WorktreeDeps) {
@@ -99,6 +102,11 @@ export class WorktreeService {
       assertGitAllowed(args, allowRemove || this.allowRemove);
       return (d.git ?? realGit)(cwd, args, true);
     };
+  }
+
+  /** True when a copy was wanted and could not be made, so this chat works in the project folder. */
+  inProjectFolder(sessionId: string): boolean {
+    return this.inFolder.has(sessionId);
   }
 
   /** The live copy for this chat, or null. */
@@ -148,12 +156,15 @@ export class WorktreeService {
         if ((await this.git(opt.fromDir, ['rev-parse', '--is-inside-work-tree'])).trim() === 'true') source = opt.fromDir;
       } catch { /* the director folder is not a work tree: use the project */ }
     }
-    let sha = '';
-    try {
-      if ((await this.git(source, ['rev-parse', '--is-inside-work-tree'])).trim() !== 'true') return;
-      sha = (await this.git(source, ['rev-parse', '--verify', 'HEAD'])).trim();
-    } catch { return; }
-    if (!sha) return;
+    if (!(await projectCanBeCopied((cwd, args) => this.git(cwd, args), source))) {
+      this.inFolder.add(session.id);
+      return;
+    }
+    const sha = (await this.git(source, ['rev-parse', '--verify', 'HEAD'])).trim();
+    if (!sha) {
+      this.inFolder.add(session.id);
+      return;
+    }
     const dir = join(this.d.root, W.folder, session.id);
     const branch = `${W.branchPrefix}${session.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, W.branchSlugChars)}`;
     mkdirSync(join(this.d.root, W.folder), { recursive: true });
