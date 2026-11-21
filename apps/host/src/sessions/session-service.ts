@@ -3649,12 +3649,6 @@ export class SessionService {
       void this.answerPermission(sessionId, permission.id, 'allow', { rule: ownRead }).catch((err) => this.deps.log(`own read tool allow failed for ${sessionId}`, err));
       return;
     }
-    // IDX-1271 phase 2: the app's own read tools only read (every call is in Agent activity): no card, as for Claude, whose SDK pre-allows them.
-    const idxRead = permission.elicitation === undefined ? this.idxReadTool(sessionId, permission.tool) : null;
-    if (idxRead) {
-      void this.answerPermission(sessionId, permission.id, 'allow', { rule: `${CLI_BRIDGE.serverName}: ${idxRead}` }).catch((err) => this.deps.log(`idx read allow failed for ${sessionId}`, err));
-      return;
-    }
     // IDX-660 / IDX-739: a Bypass chat's request is answered Allow once here, with no card, unless it is on the held list (then the
     // card below waits for the person and says why). A quiet line in the turn names what was allowed (not for plain reads and edits).
     let bypass: false | 'quiet' | 'noted' = false;
