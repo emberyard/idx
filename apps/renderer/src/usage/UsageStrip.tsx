@@ -103,32 +103,41 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
       </button>
       </Tooltip>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={C.popoverTitle}>
-        <div data-testid="usage-strip-panel" className="flex flex-col gap-3 p-2">
-          <p className="text-sm font-medium text-foreground">{C.popoverTitle}</p>
-          {accounts.map((a) => (
-            <section key={a.id} data-strip-detail={a.id} className="flex flex-col gap-1.5">
-              <p className="flex items-baseline justify-between gap-2 text-xs"><span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">{(() => { const mark = iconOf(profiles, a.id); return mark ? <BrandIcon id={mark} size="icon-sm" /> : null; })()}<span className="truncate">{a.label}</span></span><span className="shrink-0 text-muted-foreground">{a.cli}</span></p>
-              {!a.reported ? <p className="text-xs text-muted-foreground" data-testid="strip-not-reported">{a.planWindows ? C.notReported : C.notReportedBy(a.cli)}</p> : (
-                <ul className="flex flex-col gap-2">
-                  {a.windows.map((w) => (
-                    <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
-                      <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground">{w.label}</span>
-                        <span className="shrink-0 tabular-nums text-muted-foreground">{w.reached ? 'Limit reached' : w.percent !== undefined ? C.used(w.percent) : C.notReported}</span></span>
-                      <Bar w={w} />
-                      <span className="text-xs text-muted-foreground">
-                        {w.resetsAt !== undefined ? `${C.resets} ${whenText(w.resetsAt, now)}` : `${C.resets}: ${C.notReported.toLowerCase()}`}
-                        {` · ${paceText(w)}`}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {a.asOf !== undefined ? <p className="text-xs text-muted-foreground">{C.asOf(asOfText(a.asOf, now))}</p> : null}
-            </section>
-          ))}
-          <p className="text-xs text-muted-foreground">{C.asOfNote} {top ? '' : C.nothingYetHelp}</p>
-        </div>
+        <UsageDetails accounts={accounts} now={now} />
       </Popover>
+    </div>
+  );
+}
+
+/** Every account and every window it reported: the one panel the usage strip and the status strip open. */
+export function UsageDetails({ accounts, now }: { accounts: readonly StripAccount[]; now: number }) {
+  const profiles = useIdx((s) => s.profiles);
+  const top = accounts[0] ? headlineWindow(accounts[0]) : undefined;
+  return (
+    <div data-testid="usage-strip-panel" className="flex flex-col gap-3 p-2">
+      <p className="text-sm font-medium text-foreground">{C.popoverTitle}</p>
+      {accounts.map((a) => (
+        <section key={a.id} data-strip-detail={a.id} className="flex flex-col gap-1.5">
+          <p className="flex items-baseline justify-between gap-2 text-xs"><span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">{(() => { const mark = iconOf(profiles, a.id); return mark ? <BrandIcon id={mark} size="icon-sm" /> : null; })()}<span className="truncate">{a.label}</span></span><span className="shrink-0 text-muted-foreground">{a.cli}</span></p>
+          {!a.reported ? <p className="text-xs text-muted-foreground" data-testid="strip-not-reported">{a.planWindows ? C.notReported : C.notReportedBy(a.cli)}</p> : (
+            <ul className="flex flex-col gap-2">
+              {a.windows.map((w) => (
+                <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
+                  <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground">{w.label}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">{w.reached ? 'Limit reached' : w.percent !== undefined ? C.used(w.percent) : C.notReported}</span></span>
+                  <Bar w={w} />
+                  <span className="text-xs text-muted-foreground">
+                    {w.resetsAt !== undefined ? `${C.resets} ${whenText(w.resetsAt, now)}` : `${C.resets}: ${C.notReported.toLowerCase()}`}
+                    {` · ${paceText(w)}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {a.asOf !== undefined ? <p className="text-xs text-muted-foreground">{C.asOf(asOfText(a.asOf, now))}</p> : null}
+        </section>
+      ))}
+      <p className="text-xs text-muted-foreground">{C.asOfNote} {top ? '' : C.nothingYetHelp}</p>
     </div>
   );
 }

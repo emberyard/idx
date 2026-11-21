@@ -14,7 +14,7 @@ export function useElementWidth(ref: RefObject<HTMLElement | null>): number | nu
     apply(el.clientWidth);
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver((entries) => {
-      const box = entries[0]?.contentRect.width;
+      const box = entries?.[0]?.contentRect.width;
       apply(box && box > 0 ? box : el.clientWidth);
     });
     ro.observe(el);

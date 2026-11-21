@@ -14131,7 +14131,30 @@ const resetLabel = (key: string, labels: Readonly<Record<string, string>>) => (v
  * IDX-626: the always-visible usage strip (each account's current window, its reset time and an "even pace" tick) and the
  * prompt-cache countdown. Only what the CLI or the meters actually report is shown; unknown is "Not reported", never 0.
  */
+/**
+ * IDX-1259 (owner, 08:02): the window's status strip along the bottom of the main area. Left: what waits on you and what is working (a click opens
+ * the Inbox). Right: one small meter per account with plan limits (pay-per-use accounts are left out), the focused chat's account first; a click
+ * opens every account's windows. Below `compactBelowPx` of strip width only the focused account shows, with "+N".
+ */
+export const STATUS_STRIP = {
+  label: 'Status',
+  needs: (n: number): string => `${n} need${n === 1 ? 's' : ''} you`,
+  working: (n: number): string => `${n} working`,
+  calm: 'All quiet',
+  left: (pct: number): string => `${pct}% left`,
+  reached: 'Limit reached',
+  more: (n: number): string => `+${n}`,
+  meterAria: (account: string, state: string, reset: string): string => [account, state, reset].filter(Boolean).join(', '),
+  limits: 'Limits',
+  compactBelowPx: 1100,
+} as const;
+
+/** IDX-1259 (owner, 08:02): the sidebar footer is one quiet icon row. */
+export const SIDEBAR_FOOTER = { settings: 'Settings', insights: 'Usage and activity' } as const;
+
 export const USAGE_STRIP = {
+  /** A window at this percent is used up (the strip says Limit reached even before the agent reports it). */
+  fullPercent: 100,
   /** Where the strip lives (Settings ▸ General ▸ Usage strip): the sidebar footer (default), the top bar, or nowhere. */
   places: ['sidebar', 'topbar', 'off'] as const,
   default: 'sidebar' as 'sidebar' | 'topbar' | 'off',

@@ -1,12 +1,10 @@
 import { HOME_PAGE } from '@idx/protocol/config-home';
-import { APPROVALS, NEEDS_YOU, PROJECTS_PAGE, RENDERER, USAGE_PAGE } from '#config';
-import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
+import { APPROVALS, NEEDS_YOU, PROJECTS_PAGE, RENDERER } from '#config';
 import { CheckCheck, Gauge, Loader2, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStopChat } from '../chat/stopChat';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { focusWaitingCardSoon } from '../app/regions';
-import { resetText, useAccountMeta } from '../accounts/meta';
 import { clockText } from '../activity/limitsModel';
 import { isSafePermission } from '../approval/allowAllSafe';
 import { useAnswerFlow } from '../approval/useAnswerFlow';
@@ -27,12 +25,8 @@ import { useActions, useIdx } from '../store/context';
 import { lastSignal } from '../store/liveSignal';
 import { isListedProject, placeOf, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { Button, type GlyphKind, Row, StatusGlyph, TextLink, Tooltip } from '../ui';
-import { BrandIcon } from '../ui/BrandIcon';
+import { Button, type GlyphKind, Row, StatusGlyph, TextLink } from '../ui';
 import { CliMark } from '../ui/CliMark';
-import { Bar } from '../usage/UsageStrip';
-import { headlineWindow } from '../usage/barModel';
-import { stripAccounts } from '../usage/stripModel';
 import { RecentChats } from './RecentChats';
 import { PermissionsOffer, usePermissionsOffer } from '../settings/Permissions';
 
@@ -231,40 +225,6 @@ function ResultsArea({ rows, hasChats, className }: { rows: ReturnType<typeof do
   );
 }
 
-/* ── Limits ────────────────────────────────────────────────────────────────────────────────────────────── */
-
-/** The headline limit of every account the agents reported on, on one thin line; a click opens Activity (all windows, per account). */
-function LimitsGlance() {
-  const actions = useActions();
-  const profiles = useIdx((s) => s.profiles);
-  const usage = useAccountMeta((s) => s.usage);
-  const details = useAccountMeta((s) => s.details);
-  const now = useNow(USAGE_PAGE.tickMs);
-  const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
-  const lines = accounts.flatMap((a) => { const w = headlineWindow(a); return w ? [{ a, w }] : []; });
-  if (lines.length === 0) return null;
-  return (
-    <div data-home-limits className="flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-1">
-      <span className="type-caption text-subtle-foreground">{B.limits}</span>
-      {lines.map(({ a, w }) => {
-        const p = profiles.find((x) => x.id === a.id);
-        const icon = brandIconForAccountKind(p?.kind ?? p?.provider);
-        const reset = resetText(w.resetsAt, now);
-        return (
-          <Tooltip key={a.id} label={B.openActivity}><Button size="sm" variant="quiet" data-home-limit={a.id} onClick={() => actions.openActivity()}
-            className="min-w-0 gap-2 type-meta font-normal text-muted-foreground hover:text-foreground">
-            {icon ? <BrandIcon id={icon} size="icon-sm" /> : null}
-            <span className="max-w-40 truncate text-foreground">{a.label}</span>
-            <Bar w={w} className="w-16" />
-            <span className={cn('tabular-nums', w.reached && 'font-medium text-foreground')}>{w.reached ? 'Limit reached' : w.percent !== undefined ? `${w.percent}%` : '—'}</span>
-            {reset ? <span className="truncate text-subtle-foreground">{reset}</span> : null}
-          </Button></Tooltip>
-        );
-      })}
-    </div>
-  );
-}
-
 /* ── First run ─────────────────────────────────────────────────────────────────────────────────────────── */
 
 /** No project and nothing running: what the page is for, one step, and beside it a small inert picture of the page in use. */
@@ -352,7 +312,6 @@ export function HomeBoard() {
     <div data-home-board data-quiet={quiet || undefined} className="@container mx-auto w-full max-w-(--home-board-max) px-(--home-board-gutter) pt-12 pb-12">
       <div className="mb-4 flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <p className="type-meta text-muted-foreground">{quiet ? B.calm.all : summary}</p>
-        <LimitsGlance />
       </div>
       {quiet ? (
         // Nothing waits, runs or finished today: the board is one calm line and the last chats, in two columns, not three empty headings.
