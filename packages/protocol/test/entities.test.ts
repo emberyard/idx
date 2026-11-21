@@ -36,6 +36,12 @@ describe('entities', () => {
     expect(Session.safeParse({ ...session, turnStartedAt: 'now' }).success).toBe(false);
   });
 
+  it('activity is optional (an older host sends none) and carries a step with its start', () => {
+    expect(Session.safeParse(session).success).toBe(true);
+    expect(Session.parse({ ...session, status: 'working', activity: { step: 'Running pnpm test', since: 9 } }).activity).toEqual({ step: 'Running pnpm test', since: 9 });
+    expect(Session.safeParse({ ...session, activity: { step: 4, since: 9 } }).success).toBe(false);
+  });
+
   it('discriminates every Part variant', () => {
     const parts = [
       { type: 'text', text: 'hi' },

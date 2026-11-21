@@ -1,3 +1,4 @@
+import { requestTier } from '@idx/protocol/approval-tier';
 import { PHONE_V2, type PhoneRiskWord } from '@idx/protocol/config-phone-v2';
 import type { Attention, Permission, Project, Session } from '@idx/protocol/schemas';
 import { inboxOf, needsYou, type CoreState, type Inbox, type NeedsYouFacts, type NeedsYouRow } from './state.ts';
@@ -32,6 +33,21 @@ export function swipeApprovable(p: Permission | undefined): boolean {
 export function swipeDecision(dx: number, threshold: number): 'later' | null {
   if (dx >= threshold && threshold > 0) return 'later';
   return null;
+}
+
+/** What a swipe right on a needs-you card does. Only a request that BOTH the Mac and the phone's own rating call Low (and is not held, and whose command is not cut) is allowed, and then only through the Undo window; Medium opens the confirm sheet; everything else is reviewed or opened. Never a direct send. */
+export type NeedsSwipeRight = 'allow' | 'confirm' | 'review' | 'answer' | 'open' | null;
+export function needsSwipeRight(p: Permission | undefined, button: 'allow' | 'review' | 'answer' | 'open' | 'checking'): NeedsSwipeRight {
+  if (button === 'checking') return null;
+  if (button === 'answer' || button === 'open') return button;
+  if (button === 'allow' && p && swipeApprovable(p)) return riskKind(p) === 'low' && requestTier(p) === 'low' ? 'allow' : 'confirm';
+  return 'review';
+}
+
+/** What a swipe left does: Deny, for a plain tool request only (a question, a plan or a form is answered in the chat). The caller puts it behind Undo. */
+export function needsSwipeLeft(p: Permission | undefined): 'deny' | null {
+  if (!p || p.resolvedAs || p.isQuestion || p.elicitation || p.tool === 'ExitPlanMode') return null;
+  return 'deny';
 }
 
 /** The waiting request a chat shows first (oldest unresolved). */

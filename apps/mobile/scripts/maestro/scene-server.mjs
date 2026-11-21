@@ -21,7 +21,7 @@ const server = createServer((req, res) => {
   if (u.pathname === '/scene') return json({ id, n });
   if (u.pathname === '/set') { id = u.searchParams.get('id') ?? id; n += 1; acked = null; failed = null; truncated = []; return json({ id, n }); }
   // Frame samples from the pictures build's probe (one per second); /perf-read returns them and starts a new list.
-  if (u.pathname === '/perf') { perf.push({ frames: Number(u.searchParams.get('frames')), ms: Number(u.searchParams.get('ms')), long: Number(u.searchParams.get('long')), max: Number(u.searchParams.get('max')) }); res.end('ok'); return undefined; }
+  if (u.pathname === '/perf') { perf.push({ frames: Number(u.searchParams.get('frames')), ms: Number(u.searchParams.get('ms')), long: Number(u.searchParams.get('long')), max: Number(u.searchParams.get('max')), screen: Number(u.searchParams.get('screen') ?? 0), rows: Number(u.searchParams.get('rows') ?? 0), prose: Number(u.searchParams.get('prose') ?? 0) }); res.end('ok'); return undefined; }
   if (u.pathname === '/perf-read') { const out = perf; perf = []; return json(out); }
   if (u.pathname === '/ack') { acked = u.searchParams.get('id'); res.end('ok'); return undefined; }
   if (u.pathname === '/fail') { failed = { id: u.searchParams.get('id'), why: u.searchParams.get('why') ?? '' }; res.end('ok'); return undefined; }
