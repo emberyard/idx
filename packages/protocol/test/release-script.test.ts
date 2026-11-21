@@ -172,8 +172,15 @@ describe('release.mjs pure parts (IDX-544)', () => {
     }
   });
 
+  it('no NEXT marker and no fragments still releases: one behind-the-scenes line', () => {
+    const out = lib.rewriteChangelogNext(log(''), '0.1.60', '2026-11-08');
+    expect(out).toContain("version: '0.1.60', date: '2026-11-08'");
+    expect(out).toContain("'Internal changes only.'");
+    expect(out.indexOf("'0.1.60'")).toBeLessThan(out.indexOf("'0.1.59'"));
+    expect(lib.releaseChangelog(log(''), '0.1.60', '2026-11-08', []).delete).toEqual([]);
+  });
+
   it('refuses a changelog it cannot rewrite safely', () => {
-    expect(() => lib.rewriteChangelogNext(log(''), '0.1.60', '2026-11-08')).toThrow(/no "\/\/ NEXT/);
     expect(() => lib.rewriteChangelogNext(log(nextEntry + nextEntry), '0.1.60', '2026-11-08')).toThrow(/more than one/);
     expect(() => lib.rewriteChangelogNext(log(nextEntry), '0.1.59', '2026-11-08')).toThrow(/already has an entry/);
     expect(() => lib.rewriteChangelogNext(log("  // NEXT (not yet released)\n  { version: '0.1.60' },\n"), '0.1.60', '2026-11-08')).toThrow(/"\{" line/);

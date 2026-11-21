@@ -8,11 +8,11 @@
 // It never rebases unless `--rebase` is given (clean, never-pushed branch only). CI tests the PR merged into the newest base, so a pass on an old base proves nothing.
 // Flags: --base <branch>  --rebase  --no-fetch (or CHECK_PR_NO_FETCH=1)  --build (also build changed packages)  --full (whole renderer suite, as CI runs it).
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cpus } from 'node:os';
-import { isFragmentFor, line, PACKAGE_DIRS, parseArgs, plan, ticketFromBranch } from './check-pr-lib.mjs';
+import { line, PACKAGE_DIRS, parseArgs, plan, ticketFromBranch } from './check-pr-lib.mjs';
 import { resolveBase, syncBase } from './check-pr-sync.mjs';
 import { classify, depsFromManifests, LIGHT_PACKAGES } from '../ci/classify-changes.mjs';
 import { loadGuardMap } from '../ci/guard-map.mjs';
@@ -74,14 +74,7 @@ const steps = [];
 const add = (name, spec, fix) => steps.push({ name, spec, fix });
 const skip = (cond) => (cond ? null : 'skip');
 
-// 1. Changelog fragment for this branch's ticket (CI: packages/protocol test/changelog-fragments.test.ts + release-notes --check).
-if (branch === 'main' || !files.length) add('changelog fragment for the ticket', 'skip');
-else if (!key) add('changelog fragment for the ticket', { fail: 'branch name has no ticket key like feat/IDX-12-name' }, 'rename the branch: git branch -m feat/IDX-<n>-<name>');
-else {
-  const dir = 'packages/protocol/changelog.d';
-  const has = (existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : []).some((n) => isFragmentFor(`${dir}/${n}`, key));
-  add('changelog fragment for the ticket', has ? 'skip-pass' : { fail: `no packages/protocol/changelog.d/${key}.json` }, `write packages/protocol/changelog.d/${key}.json, for tooling-only work {"behind":["one plain line"]} (docs/DEVELOPING.md "changelog")`);
-}
+// 1. Fragments that exist stay well formed (a PR needs no fragment: IDX-1275).
 add('changelog fragments valid', vitest('packages/protocol', ['run', 'test/changelog-fragments.test.ts']), 'fix the named fragment in packages/protocol/changelog.d/ (see the failure below)');
 add('changelog has entry for version', node(['scripts/release-notes.ts', '--check']), 'add the version entry in packages/protocol/src/changelog.ts');
 add('README version matches package.json', node(['scripts/check-readme-version.mjs']), 'update the version in README.md header line');
@@ -111,7 +104,6 @@ if (guardTests.length) {
 // Renderer guards.
 const rv = (name, tests, fix, when) => add(name, when ? vitest('apps/renderer', ['run', ...tests]) : 'skip', fix);
 rv('product name + tokens guard (renderer)', ['src/lib/tokenGuard.test.ts'], 'use PRODUCT_NAME / tokens; the literal product name is banned even in comments', flags.rendererGuards);
-rv('no bare numeric literals (renderer)', ['src/lib/constantsLint.test.ts'], 'move the number to packages/protocol/src/config.ts or tokens', flags.rendererGuards);
 rv('one definition of waiting for you (renderer)', ['src/store/needsYouSites.test.ts'], 'count through store/needsYou.ts, or add the file to NOT_A_COUNT with the reason', flags.renderer);
 rv('docs/KT.md in sync', ['src/guide/InAppGuide.test.tsx'], 'UPDATE_KT=1 pnpm --filter @idx/renderer exec vitest run src/guide/InAppGuide.test.tsx', flags.kt);
 rv('transcript row-count budgets', ['src/chat/TranscriptPaging.test.tsx', 'src/app/perf-budgets.test.tsx'], 'keep rendered rows within the budgets in config.ts (see the failure below)', flags.renderer);

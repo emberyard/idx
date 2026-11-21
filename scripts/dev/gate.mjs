@@ -3,10 +3,9 @@
 // local-gate.sh calls it through the heavy-job slot, then squash-merges on PASS). It runs ONLY:
 //   1. the PR title has a ticket key (when --title is given),
 //   2. (a note, not a check) whether the branch contains the dev tip: local-gate.sh runs this on a local merge with the current dev,
-//   3. a changelog fragment for the ticket exists (no naming or shape check: that question is open, see docs/DEVELOPING.md),
-//   4. typecheck of the changed packages and every package that depends on them, incremental and without test files
+//   3. typecheck of the changed packages and every package that depends on them, incremental and without test files
 //      (scripts/dev/typecheck-fast.mjs),
-//   5. the tests related to the changed files: one hop, the tests that import a changed file directly or are named after it (GATE_RELATED=deep:
+//   4. the tests related to the changed files: one hop, the tests that import a changed file directly or are named after it (GATE_RELATED=deep:
 //      vitest `related` / jest `--findRelatedTests`, the whole import graph); a changed file outside the packages pulls in the tests that
 //      name it; minus the daily-only tests of scripts/ci/test-tiers.json; plus the SAFETY entries whose paths changed.
 //      A failed package group runs once more on its own (timing tests fail falsely on a loaded Mac); it fails only if both runs fail.
@@ -15,7 +14,7 @@
 //   node scripts/dev/gate.mjs --safety <name|all> [--plan]       one safety entry by name (or all), whatever changed
 // Output: one "PASS|FAIL <secs>s  <step>" line per step, then the step logs. Exit 0 pass, 1 fail, 2 usage.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BRANCH_RE, LIGHT_PACKAGES, depsFromManifests, outsideNeedle, withDependents } from '../ci/classify-changes.mjs';
@@ -159,15 +158,6 @@ export function testCommand(g, kind) {
   return ['pnpm', ['exec', 'vitest', 'related', '--run', '--passWithNoTests', ...g.exclude.flatMap((e) => ['--exclude', e]), ...g.targets]];
 }
 
-/** Pure: the fragment step. names = files in packages/protocol/changelog.d. */
-export function fragmentExists({ title = '', branch = '', names = [] }) {
-  if (BRANCH_RE.test(branch)) return { ok: true, reason: 'release version bump: it removes fragments' };
-  const key = KEY.exec(title)?.[1] ?? KEY.exec(branch)?.[1] ?? '';
-  if (!key) return { ok: false, reason: 'no ticket key in the PR title or the branch name' };
-  const hit = names.find((n) => n.endsWith('.json') && (n === `${key}.json` || n.startsWith(`${key}-`) || n.startsWith(`${key}.`)));
-  return hit ? { ok: true, reason: hit } : { ok: false, reason: `no packages/protocol/changelog.d/${key}*.json; tooling-only work: {"behind":["one plain line"]}` };
-}
-
 export function loadTiers(root) { return JSON.parse(readFileSync(join(root, TIERS_FILE), 'utf8')); }
 
 function workspaceDeps(root) {
@@ -233,9 +223,6 @@ async function main(argv) {
     // Not a refusal: the merge script (local-gate.sh) checks a local merge of the PR head onto the current dev, so a branch behind dev is fine.
     try { execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', base, 'HEAD']); console.log('note: the branch contains the dev tip'); }
     catch { console.log(`note: the branch is behind ${base}; these checks see the branch alone (local-gate.sh checks the merge with the current dev)`); }
-    const fdir = join(root, 'packages/protocol/changelog.d');
-    const v = fragmentExists({ title, branch, names: existsSync(fdir) ? readdirSync(fdir) : [] });
-    await step('changelog fragment exists', async () => ({ ok: v.ok, out: v.reason }));
     const tc = typecheckSet(all, workspaceDeps(root));
     console.log(`typecheck: ${tc.join(',') || '-'}`);
     if (tc.length) await step(`typecheck (incremental, no test files): ${tc.length} package(s)`, () => sh('node', [join(root, 'scripts/dev/typecheck-fast.mjs'), ...tc], root));
