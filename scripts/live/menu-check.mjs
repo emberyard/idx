@@ -220,8 +220,9 @@ try {
     // With the sidebar hidden the header must carry no tab strip. Under the wide threshold the sidebar is an icon rail and there is no hidden state to test.
     const wideNow = await M.eval(`innerWidth >= ${LAYOUT.sidebar.narrowBelow}`);
     if (wideNow) {
-      await M.eval(`window.__idxTest.setState({ sidebarOpen: false })`); await sleep(500);
-      check(`${ctx.tag} sidebar hidden: the header draws no project tab strip (IDX-1259)`, await M.eval(`!document.querySelector('header [data-strip-tab], header [role=tablist][aria-label=Projects]')`));
+      await M.eval(`window.__idxTest.setState({ sidebarOpen: false })`);
+      const noTabs = await until('no project tabs in the header', () => M.eval(`!document.querySelector('header [data-strip-tab], header [role=tablist][aria-label=Projects]')`), 4000);
+      check(`${ctx.tag} sidebar hidden: the header draws no project tab strip (IDX-1259)`, noTabs);
       await M.eval(`window.__idxTest.setState({ sidebarOpen: true })`); await sleep(400);
     }
     // ticket 639: the menu model on the project and chat menus: at most 12 rows, nothing dimmed, one line per row, Close / Archive last.
