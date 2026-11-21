@@ -30,10 +30,10 @@ describe('ThreadMarker', () => {
     expect(screen.getByRole('button', { name: 'Show raw transcript' })).toBeInTheDocument();
   });
 
-  it('a limit that stopped the chat is attention ink, never red', () => {
+  it('a limit that stopped the chat is stronger ink, never amber or red', () => {
     const { container } = renderWithIdx(<ThreadMarker kind="limit" tone="attention" label="Usage limit reached" />);
-    expect(container.innerHTML).not.toMatch(/danger/);
-    expect(container.querySelector('.text-attn-text')).not.toBeNull();
+    expect(container.innerHTML).not.toMatch(/danger|attn/);
+    expect(container.querySelector('.text-foreground')).not.toBeNull();
   });
 
   it('plain words for a one-sided change', () => {
