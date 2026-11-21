@@ -59,18 +59,19 @@ const control: readonly ColorRole[] = ['popover', 'field-border', 'foreground', 
 
 /** The five Button variants. Old names (`outline`, `ghost-muted`, `destructive`) are aliases for one release and are not part of the contract. */
 const BUTTON_ROLES = {
-  primary: { rest: 'primary', hover: 'primary-hover', pressed: 'primary-pressed', selected: 'primary-pressed', disabled: 'overlay-hover' },
-  secondary: { rest: 'popover', hover: 'overlay-hover', pressed: 'overlay-pressed', selected: 'overlay-selected', disabled: 'popover' },
+  // One button system: primary is the ink fill (hover and pressed are the same fill at 92% and 84%); secondary and danger sit on the faint fill; no border; no blue fill.
+  primary: { rest: 'primary', hover: 'primary', pressed: 'primary', selected: 'primary', disabled: 'overlay-selected' },
+  secondary: { rest: 'overlay-hover', hover: 'overlay-pressed', pressed: 'overlay-selected', selected: 'overlay-selected', disabled: 'overlay-hover' },
   ghost: { hover: 'overlay-hover', pressed: 'overlay-pressed', selected: 'overlay-selected' },
   quiet: { hover: 'overlay-hover', pressed: 'overlay-pressed', selected: 'overlay-selected' },
-  danger: { rest: 'danger-solid', hover: 'danger-solid', pressed: 'danger-solid', disabled: 'overlay-hover' },
+  danger: { rest: 'overlay-hover', hover: 'overlay-pressed', pressed: 'overlay-selected', disabled: 'overlay-selected' },
 } as const satisfies KitSpec['roles'];
 const BUTTON_INK = {
-  primary: { rest: 'primary-foreground', disabled: 'subtle-foreground' },
-  secondary: { rest: 'foreground', disabled: 'subtle-foreground' },
+  primary: { rest: 'primary-foreground', disabled: 'muted-foreground' },
+  secondary: { rest: 'foreground', disabled: 'muted-foreground' },
   ghost: { rest: 'foreground', selected: 'foreground-strong' },
   quiet: { rest: 'muted-foreground', hover: 'foreground', selected: 'foreground-strong' },
-  danger: { rest: 'on-danger', disabled: 'subtle-foreground' },
+  danger: { rest: 'danger-text', disabled: 'muted-foreground' },
 } as const satisfies KitSpec['ink'];
 const BUTTON_TOKENS: readonly ColorRole[] = ['input', 'primary', 'primary-foreground', 'primary-hover', 'primary-pressed', 'popover', 'field-border', 'foreground', 'foreground-strong', 'muted-foreground', ...overlay, 'danger-surface', 'danger-text', 'danger-solid', 'on-danger', 'subtle-foreground', 'focus'];
 

@@ -158,18 +158,7 @@ function ActivityTeach() {
   return (
     <div data-testid="activity-teach">
       <EmptyShowcase icon={Gauge} title={T.title} meaning={T.meaning} benefits={T.benefits.map((text, i) => ({ icon: TEACH_ICONS[i] ?? Gauge, text }))}
-        action={<Button data-testid="activity-start-chat" onClick={() => void actions.newChat()}><MessageSquarePlus aria-hidden />{T.action}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>}
-        example={(
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-0.5"><span className="type-stat tabular-nums text-foreground">{T.example.cost}</span><span className="type-meta text-muted-foreground">{T.example.costLabel}</span></div>
-            <ul className="flex flex-col border-t border-border">
-              {T.example.rows.map((r) => <li key={r.name} className="flex items-center justify-between border-b border-border py-2 type-ui"><span>{r.name}</span><span className="tabular-nums text-muted-foreground">{r.value}</span></li>)}
-            </ul>
-            <div className="flex items-center gap-3 type-meta text-muted-foreground"><span className="text-foreground">{T.example.limit}</span>
-              <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-overlay-hover"><span className="block h-full rounded-full bg-foreground/70" style={{ width: `${T.example.limitPct}%` }} /></span>
-              <span className="tabular-nums">{T.example.limitPct}%</span></div>
-          </div>
-        )} />
+        action={<Button data-testid="activity-start-chat" onClick={() => void actions.newChat()}><MessageSquarePlus aria-hidden />{T.action}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>} />
     </div>
   );
 }

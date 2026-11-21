@@ -512,7 +512,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
         description={ACCOUNTS.folder.copy.removeBody}>
         <div className="flex justify-end gap-2 p-4">
           <Button ref={cancelRemove} variant="secondary" onClick={() => setRemoving(false)}>Cancel</Button>
-          <Button variant="danger" onClick={() => void remove()}>Remove from {PRODUCT_NAME}</Button>
+          <Button variant="danger" solid onClick={() => void remove()}>Remove from {PRODUCT_NAME}</Button>
         </div>
       </Dialog>
     </div>

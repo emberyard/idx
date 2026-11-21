@@ -243,18 +243,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
             action={<div className="flex items-center gap-2" data-testid="projects-empty-actions">
               <Button onClick={onAdd}><FolderPlus aria-hidden />{ACTION_COPY.addFolder}</Button>
               <Button variant="secondary" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{ACTION_COPY.newSandbox}</Button>
-            </div>}
-            example={(
-              <Card padded={false} className="flex flex-col overflow-hidden">
-                {PROJECTS_PAGE.emptyExample.map((r, i) => (
-                  <div key={r.name} className={cn('flex items-center gap-3 px-4 py-3', i > 0 && 'border-t border-border')}>
-                    <Folder className="size-icon shrink-0 text-muted-foreground" />
-                    <span className="flex min-w-0 flex-col"><span className="type-ui font-medium text-foreground">{r.name}</span><span className="type-caption text-subtle-foreground">{r.path}</span></span>
-                    <span className={cn('ml-auto type-meta', r.attn ? 'text-foreground' : 'text-muted-foreground')}>{r.state}</span>
-                  </div>
-                ))}
-              </Card>
-            )} />
+            </div>} />
         ) : <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{ACTION_COPY.noMatch('projects', query)}</p>
       ) : (
         // ticket 1259 round 2: no box around the list: rows sit on the page with a hairline under each; the list is as tall as its rows and scrolls inside once the page is full.

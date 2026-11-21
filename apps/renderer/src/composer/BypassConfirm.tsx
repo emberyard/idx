@@ -51,7 +51,7 @@ export function BypassConfirm({ open, onCancel, onConfirm, scope }: { open: bool
       <div data-bypass-mark className={"flex items-center gap-1.5 px-4 pt-3 text-sm"}><BypassMark /></div>
       <div className="flex justify-end gap-2 p-4">
         <Button ref={cancel} variant="secondary" onClick={onCancel}>{C.cancel}</Button>
-        <Button variant="danger" onClick={onConfirm}>{C.bypass.confirm}</Button>
+        <Button variant="danger" solid onClick={onConfirm}>{C.bypass.confirm}</Button>
       </div>
     </Dialog>
   );

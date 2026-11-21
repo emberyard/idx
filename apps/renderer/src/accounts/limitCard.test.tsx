@@ -84,7 +84,7 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     expect(now).toHaveTextContent(L.continueNowLead);
     expect(now.compareDocumentPosition(screen.getByTestId('limit-fallback')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId('limit-fallback')).toHaveTextContent(L.fallbackLead);
-    expect(screen.getByTestId('limit-handoff').className).toMatch(/bg-accent-solid/);
+    expect(screen.getByTestId('limit-handoff').className).toMatch(/bg-primary/);
     await user.click(screen.getByTestId('limit-resume-undo'));
     expect(client.calls.filter((c) => c.method === 'limitResume.clear').map((c) => c.params)).toEqual([{ sessionId: 's1' }]);
     expect(store.getState().resumeAt.s1).toBeUndefined();

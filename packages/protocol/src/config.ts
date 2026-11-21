@@ -4095,13 +4095,8 @@ export const PROJECTS_PAGE = {
   /** IDX-1178 (polish E1): first launch. */
   emptyTitle: 'Add your first project',
   emptyHint: 'Pick a folder to work in (or drop one here), or start a sandbox to try it with no setup.',
-  /** IDX-1259 (large display): the first-run Projects page: what a project gives you (one line each) and a small invented table beside it. */
+  /** What a project gives you, one line each (the first-run Projects page). */
   emptyBenefits: ['Every chat about a folder stays together, in the sidebar and here', 'Chats see the branch and the changes in that folder', 'A sandbox is a throwaway folder to try something safely'],
-  emptyExample: [
-    { name: 'docs-site', path: '~/code/docs-site', state: '1 needs you', attn: true },
-    { name: 'billing-api', path: '~/code/billing-api', state: '2 working', attn: false },
-    { name: 'mobile-app', path: '~/code/mobile-app', state: 'Yesterday', attn: false },
-  ],
   noChatsEmpty: 'No chats without a project yet. Use New chat and leave it on No project.',
   /** The New chat page: where the chat goes (no visible label: the choice speaks for itself, R2-16). */
   noProject: GLOSSARY.noProject,
@@ -12142,7 +12137,6 @@ export const ACTIVITY_TEACH = {
     'Scheduled work, and when it runs next',
   ],
   action: 'Start a chat',
-  example: { cost: '$4.80', costLabel: 'This week', rows: [{ name: 'Checkout tests', value: '$1.90' }, { name: 'Release notes', value: '$1.20' }, { name: 'Login redirect', value: '$0.70' }], limit: 'Personal', limitPct: 62 },
 } as const;
 
 export const USAGE_ACTIVITY = {
