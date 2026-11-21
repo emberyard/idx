@@ -36,10 +36,16 @@ function lane(over: Partial<CompareLane> & Pick<CompareLane, 'n' | 'sessionId' |
   };
 }
 
-type Kind = 'working' | 'needs' | 'done' | 'kept';
+type Kind = 'working' | 'needs' | 'done' | 'kept' | 'mixed';
 
 function world(kind: Kind) {
-  const lanes: CompareLane[] = kind === 'kept'
+  const lanes: CompareLane[] = kind === 'mixed'
+    ? [
+      lane({ n: 1, sessionId: 's1', label: 'Claude', kind: 'claude', status: 'done', answer: ANSWER, ms: 12_000, costUsd: 0.29 }),
+      lane({ n: 2, sessionId: 's2', label: 'Gemini', kind: 'gemini', status: 'working' }),
+      lane({ n: 3, sessionId: 's3', label: 'Cursor', kind: 'cursor', status: 'working' }),
+    ]
+    : kind === 'kept'
     ? [lane({ n: 1, sessionId: 's1', label: 'Claude', state: 'kept', status: 'done', answer: ANSWER, ms: 12_000, costUsd: 0.29 })]
     : [
       lane({
@@ -103,6 +109,7 @@ function Frame({ kind, sidebar = false }: { kind: Kind; sidebar?: boolean }) {
   );
 }
 
+export const Mixed: Story = { render: () => <Frame kind="mixed" /> };
 export const Working: Story = { render: () => <Frame kind="working" /> };
 export const NeedsYou: Story = { render: () => <Frame kind="needs" /> };
 export const Done: Story = { render: () => <Frame kind="done" /> };

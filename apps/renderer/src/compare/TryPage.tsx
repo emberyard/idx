@@ -99,7 +99,7 @@ function LaneColumn({ run, lane, session, messages, pending, busy, onKeep, onSto
         </div>
       </div>
       <footer className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-3">
-        {run.keptLane === null && lane.state === 'active' ? <Button size="sm" variant="primary" disabled={busy} onClick={onKeep}>{C.keep}</Button> : null}
+        {run.keptLane === null && lane.state === 'active' ? <Button size="sm" variant={state.word === STATUS_RULE.done.label ? 'primary' : 'quiet'} disabled={busy} onClick={onKeep}>{C.keep}</Button> : null}
         <Button size="sm" variant="quiet" onClick={onOpen}>{C.open_chat}</Button>
         {state.working ? <Button size="sm" variant="quiet" disabled={busy} onClick={onStop}>{C.stopLane}</Button> : null}
       </footer>
