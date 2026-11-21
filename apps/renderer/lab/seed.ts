@@ -2,7 +2,7 @@ import { CAPTURE_FIXTURE, RENDERER, USAGE_ACTIVITY } from '#config';
 import { TILES } from '@idx/protocol/config-tiles';
 import type { ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import { summarizeSpans } from '@idx/protocol/time-ledger';
-import type { AccountUsage, Attention, HostClient, Message, Permission, Profile, Project, ProjectCard, Session } from '../src/host/rpc';
+import type { AccountUsage, Attention, HostClient, Message, Permission, Profile, Project, ProjectCard, Session, LimitResume } from '../src/host/rpc';
 import type { IdxState, IdxStore } from '../src/store/store';
 import { createIdxStore } from '../src/store/store';
 import { createFakeHost } from '../src/test/fakeHost';
@@ -496,7 +496,7 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
     ] : [],
     'profile.list': () => world.profiles,
     'gemini.check': () => ({ found: true, auth: 'oauth', version: '0.9.0', path: '/usr/local/bin/gemini', agyFound: true, agy: { path: '/usr/local/bin/agy', version: '1.5.12', where: 'terminal', signedIn: true } }) as never,
-    'limitResume.list': () => Object.entries(world.resumeAt ?? {}).map(([sessionId, at]) => ({ sessionId, at })),
+    'limitResume.list': () => Object.values(limitWaits(world.resumeAt)),
     'attention.list': () => world.attention,
     'project.cards': () => ({ cards: world.cards, refreshing: 0 }),
     'window.list': () => [windowRecord(world) as never],
@@ -580,7 +580,7 @@ export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore
     messages: world.messages,
     permissions: world.permissions,
     attention: world.attention as never,
-    ...(world.resumeAt ? { resumeAt: world.resumeAt } : {}),
+    ...(world.resumeAt ? { resumeAt: limitWaits(world.resumeAt) } : {}),
     projectCards: Object.fromEntries(world.cards.map((c) => [c.projectId, c])),
     sidebarOpen: true,
     view: place.view ?? 'chat',
@@ -591,4 +591,9 @@ export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore
     draft: { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
   });
   return { host, store };
+}
+
+/** The host's wait rows for chats set to continue at a limit reset (chat id -> reset time). */
+function limitWaits(at: Record<string, number> | undefined): Record<string, LimitResume> {
+  return Object.fromEntries(Object.entries(at ?? {}).map(([sessionId, t]) => [sessionId, { sessionId, projectId: 'p1', profileId: 'personal', kind: 'claude', at: t, state: 'waiting' as const, source: 'auto' as const, tries: 0, since: 0 }]));
 }

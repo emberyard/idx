@@ -157,7 +157,7 @@ export interface Actions {
   /** Back to the chat with the composer focused (⌘L). */
   focusComposer(): void;
   /** ticket 217: open a chat of the front project in a new column beside the focused one (a chat already in a column is just focused). Without room for two columns it opens as usual. */
-  openInColumn(sessionId: string): void;
+  openInColumn(sessionId: string, alsoSessionId?: string): void;
   /** ticket 217: bring a chat of the front project into view: focus its column, else open it in a new column when there is room, else open it as usual. */
   showChat(sessionId: string): void;
   /** ticket 217 ⌥⌘C: a new (draft) chat in a new column, composer focused. Without room for columns it is New chat. */
@@ -1876,7 +1876,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     // Settings is a dialog over the page. Focusing the composer under it must not close the dialog.
     focusComposer: () => set((s) => ({ view: s.view === 'settings' ? 'settings' : 'chat', composerFocus: s.composerFocus + 1 })),
-    openInColumn(sessionId) {
+    openInColumn(first, second) {
+      // ticket 1274: also callable as (projectId, sessionId), the shape a script reaching for it guessed (real-app sweep); the chat id decides.
+      const sessionId = second ?? first;
       const s = get();
       const pid = s.activeProjectId;
       const sess = s.sessions[sessionId];

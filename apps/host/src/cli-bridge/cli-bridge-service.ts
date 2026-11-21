@@ -5,6 +5,7 @@ import {
   type ControlGroup, type SettingRow,
 } from '@idx/protocol/config-control';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
+import { approvalAgentOf, approvalControlOf } from '@idx/protocol/config-approval-control';
 import { CONTROL_TOOLS, controlTool, type ControlTool } from '@idx/protocol/control-tools';
 import { RECALL } from '@idx/protocol/config-recall';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -789,6 +790,14 @@ export class CliBridge {
     if (o.isChild(caller!)) throw new ControlError('not_allowed', ORCH_MCP.workerCannotLead);
     const wait = this.rate.take(`worker:${caller}`, L.workerStartsPerMinute);
     if (wait !== null) throw new ControlError('rate_limited', CONTROL_COPY.rateLimited(Math.ceil(wait / UNITS.secondMs)), wait);
+    // Phase 2: only on an agent whose commands reach the person's approval card (APPROVAL_CONTROL); the account decides Antigravity.
+    const profiles = await this.rpc()('profile.list', {}).catch(() => []);
+    const account = typeof a.accountId === 'string' ? profiles.find((p) => p.id === a.accountId) : profiles.find((p) => p.provider === a.cli);
+    const control = approvalControlOf(a.cli as string, account?.kind ?? null);
+    if (control !== 'controlled') {
+      const agent = approvalAgentOf(a.cli as string, account?.kind ?? null);
+      throw new ControlError('not_allowed', ORCH_MCP.notControlled(agent ? AGENT_CHOICE_LABEL[agent as AgentChoice] ?? agent : (a.cli as string), control));
+    }
     this.brake('create');
     const r = await o.delegate({
       mainId: caller!, task: a.task as string, cli: a.cli as 'claude',
@@ -796,7 +805,7 @@ export class CliBridge {
     });
     if (r.status === 'ask') throw new ControlError('needs_person', ORCH_MCP.quotaAsk(r.message));
     this.record({ key: 'idx_worker_start', tool: 'idx_worker_start', what: `Started a ${AGENT_CHOICE_LABEL[a.cli as AgentChoice] ?? (a.cli as string)} worker`, caller, group: 'orchestrate' });
-    return { status: r.status, ...this.workerRow(r.row), ...(ORCH_MCP.approvalsNotControlled.includes(a.cli as string) ? { caution: ORCH_MCP.uncontrolledCaution } : {}) };
+    return { status: r.status, ...this.workerRow(r.row) };
   }
 
   private workers(caller: string | undefined): Data {

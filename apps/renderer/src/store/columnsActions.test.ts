@@ -23,6 +23,11 @@ describe('ticket 217 chat columns: actions', () => {
     expect(store.getState().columns.p1).toEqual({ slots: ['a', 'b'], focus: 1 });
     expect(store.getState().activeSessionByProject.p1).toBe('b');
   });
+  it('ticket 1274: also takes (projectId, sessionId), the shape a script reaching for it used; the chat id decides', () => {
+    const { store, actions } = setup();
+    actions.openInColumn('p1', 'b');
+    expect(store.getState().columns.p1).toEqual({ slots: ['a', 'b'], focus: 1 });
+  });
   it('without room for two columns it opens like a normal click', () => {
     const { store, actions } = setup(1);
     actions.openInColumn('b');

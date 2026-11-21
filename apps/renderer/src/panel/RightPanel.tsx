@@ -12,6 +12,8 @@ import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { menuModel } from '../ui/menuModel';
 import { activate, closePane, drawnShares, type DropZone, effectiveZone, MIN_SHARE, EMPTY_LAYOUT, fitLayout, hasPane, type Limits, limitsFor, movePane, openPane, type PaneLayout, resizeColumns, resizeStacks, type Stack } from '../panes/paneLayout';
 import { paneKey, usePaneStore } from '../panes/paneStore';
+import { useChatDetails } from '../details/detailsMemory';
+import { useSubagentBoard } from '../subagents/boardStore';
 
 /**
  * ticket 1265 (owner, 21 Nov): the right side is a workspace of panes, not one panel with one tab in front. Every tool is a pane with a 44 px
@@ -23,6 +25,8 @@ import { paneKey, usePaneStore } from '../panes/paneStore';
  * pane comes to the front of its stack (or takes a place of its own).
  */
 const MAX: Limits = { cols: PANES.maxCols, rows: PANES.maxRows };
+/** What asking for a pane may do to the layout: no new column, no new row (only the first pane makes its own place). */
+const ASK_INTO_TABS: Limits = { cols: 1, rows: 1 };
 const label = (t: PanelTab): string => PANEL_MENU.tabLabel[t];
 
 /** The project's saved layout and the commands that change it (shared by the panes and the header buttons). */
@@ -113,19 +117,32 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
   // brings its own panes (PanesFollowChat), so only a change of `open` or `tab` for the same chat adds one.
   const paneOwner = useIdx(paneKey);
   const asked = useRef<{ key: string | null; open: boolean; tab: PanelTab } | null>(null);
+  // ticket 1274: Opened was asked for in this run (a click, a key), not brought back by a restore.
+  const [openedAsked, setOpenedAsked] = useState(false);
   useLayoutEffect(() => {
     const was = asked.current;
     asked.current = { key: paneOwner, open, tab };
+    const asks = was !== null && open && tab === 'details' && (was.tab !== tab || !was.open || was.key !== paneOwner);
+    if (asks) setOpenedAsked(true); else if (tab !== 'details') setOpenedAsked(false);
     if (!open || !paneOwner || (was && was.key !== paneOwner)) return;
     const l = usePaneStore.getState().get(paneOwner);
-    const next = openPane(l, tab, MAX);
+    // ticket 1274 (real-app sweep D33): a header button, a key or a click in the chat brings ITS pane forward. A pane not open yet joins the
+    // pane in front as a tab; it never adds a column (four clicks left the chat 270 px wide). Side by side is a drag of the pane's header.
+    const next = openPane(l, tab, ASK_INTO_TABS, was?.tab);
     if (next !== l) usePaneStore.getState().set(paneOwner, next);
   }, [open, tab, paneOwner]);
 
   const area = useRef<HTMLDivElement>(null);
   const size = useAreaSize(area);
   const lim = size ? limitsFor(size.w, size.h, PANES) : { cols: 1, rows: PANES.maxRows };
-  const shown = useMemo(() => fitLayout(saved.columns.length > 0 ? saved : openPane(EMPTY_LAYOUT, tab, MAX), lim), [saved, lim.cols, lim.rows, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ticket 1274 (real-app sweep 16): Opened with nothing in it never holds a place of its own beside other panes. It comes back where it was
+  // as soon as something is opened in it, or when it is asked for.
+  const details = useChatDetails(sessionId);
+  const board = useSubagentBoard((s) => s.open);
+  const openedEmpty = details.active === null && !board && !openedAsked;
+  const base = useMemo(() => (saved.columns.length > 0 ? saved : openPane(EMPTY_LAYOUT, tab, MAX)), [saved, tab]);
+  const visible = useMemo(() => (openedEmpty ? withoutEmptyOpened(base) : base), [base, openedEmpty]);
+  const shown = useMemo(() => fitLayout(visible, lim), [visible, lim.cols, lim.rows]); // eslint-disable-line react-hooks/exhaustive-deps
   const docked = !panelReplaces && !maximized;
 
   // ---- drag a pane by its header
@@ -315,6 +332,12 @@ function PaneStack({ stack, views, focused, topRow, docked, corner, back, draggi
       </div>
     </div>
   );
+}
+
+/** Opened left out of what is drawn, when other panes are there to show (the saved layout keeps its place). */
+export function withoutEmptyOpened(l: PaneLayout): PaneLayout {
+  const kinds = l.columns.flatMap((c) => c.stacks.flatMap((s) => s.tabs));
+  return kinds.includes('details') && kinds.length > 1 ? closePane(l, 'details') : l;
 }
 
 /** Kept for callers that ask whether a pane is open in the project in front (the header buttons). */
