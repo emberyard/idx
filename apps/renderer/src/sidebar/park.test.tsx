@@ -50,7 +50,7 @@ const state = (sessions: Record<string, ReturnType<typeof makeSession>>, extra: 
   projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx' }) },
   sessions, activeProjectId: 'p1', windowProjectIds: ['p1'], sessionsLoad: { p1: { status: 'ready' as const, error: null } }, ...extra,
 });
-const rows = (): string[] => [...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
+const rows = (): string[] => [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
 
 describe('park in the sidebar', () => {
   it('a chat parked by an older build is listed like any other (no put-away fold) and Bring back clears its flag; no menu offers Put away', async () => {

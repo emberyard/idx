@@ -1,6 +1,6 @@
 import { useWaitingChats } from '../store/useWaiting';
 import { hintSwitch } from '../keys/hints';
-import { CHAT_LIST, GLOSSARY, RENDERER, STATUS_HINTS } from '#config';
+import { ALL_CHATS, CHAT_LIST, GLOSSARY, RENDERER, STATUS_HINTS } from '#config';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { compactTime } from '../lib/format';
@@ -37,7 +37,7 @@ import { keepIds } from './listKeep';
 import { usePrefs } from '../theme/prefs';
 import { glyphFor } from './status';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { Age, RowMark, rowMarkKind, SectionLabel } from './marks';
+import { Age, RowMark, rowMarkKind, SectionHead, SectionLabel } from './marks';
 import { LABEL_PAD, SECTION_HEAD } from './geometry';
 import { distinctPreview } from './rowDetail';
 
@@ -129,12 +129,13 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
  * open, it shows the last `RENDERER.nav.quickChatsVisible` until "Show all". A quick chat waiting on you is always
  * listed, collapsed or not, and counted on the header. Open/closed and "Show all" persist per window.
  */
-export function ChatsList() {
+export function ChatsList({ labelled = false }: { /** Design v5: the "Recents" list: always open, under its own label, ending in the "All chats · N" row (no fold, no Show more, no Earlier). */ labelled?: boolean } = {}) {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const hidden = useIdx((s) => s.pendingArchive);
   const activeId = useIdx((s) => s.activeProjectId);
-  const open = useIdx((s) => s.nav.quickOpen);
+  const storedOpen = useIdx((s) => s.nav.quickOpen);
+  const open = labelled || storedOpen;
   const waitingAll = useWaitingChats();
   const actions = useActions();
   const client = useClient();
@@ -191,6 +192,23 @@ export function ChatsList() {
   const listRef = useRef<HTMLUListElement | null>(null);
   useRowFlip(listRef, quickGroup.visible.join('\n'), 'quickChat');
   const titleCount = useMemo(() => { const m = new Map<string, number>(); for (const r of rows) { const t = chatTitle(r); m.set(t, (m.get(t) ?? 0) + 1); } return m; }, [rows]);
+  const total = useIdx((s) => Object.values(s.sessions).filter((x) => !x.archived && x.kind !== 'shell').length);
+  if (labelled) {
+    if (shown.length === 0 && total === 0) return null;
+    return (
+      <section aria-label={ALL_CHATS.copy.recentsGroup} data-sidebar-section="quick-chats" className="flex flex-col">
+        {shown.length > 0 ? <SectionHead label={ALL_CHATS.copy.recentsGroup} testId="recents-head" /> : <div aria-hidden className="mt-3" />}
+        <ul ref={listRef} aria-label={ALL_CHATS.copy.recentsGroup} className="flex flex-col gap-0">
+          {shown.map((row) => (
+            <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
+              onOpen={() => void actions.openChat(row.project.id)} />
+          ))}
+        </ul>
+        <Row variant="list" size="md" title={ALL_CHATS.copy.allChatsRow(total)} onClick={() => actions.openAllChats()}
+          controlProps={{ 'data-testid': 'sidebar-view-all-chats', 'data-roving': 'chat', className: '[&_[data-row-title]]:text-sidebar-subtle-foreground' }} />
+      </section>
+    );
+  }
   return (
     <section aria-label={GLOSSARY.chats} className="flex flex-col gap-0.5">
       <Fold memory={{ value: open, set: (v) => actions.setNav({ quickOpen: v }) }} defaultOpen={false} data-sidebar-section="quick-chats"

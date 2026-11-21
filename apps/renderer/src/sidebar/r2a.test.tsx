@@ -25,7 +25,7 @@ const world = (sessions: Record<string, ReturnType<typeof makeSession>>, extra: 
   nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] },
   ...extra,
 });
-const rows = (): string[] => [...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
+const rows = (): string[] => [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
 const base = () => ({ a: chat('a', 'Alpha', 5), b: chat('b', 'Beta', 10), c: chat('c', 'Gamma', 20) });
 
 beforeEach(() => { resetKept(); usePrefs.getState().update({ parked: {}, chatListPerProject: null }); });

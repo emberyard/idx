@@ -13,8 +13,8 @@ import { usePrefs } from '../src/theme/prefs';
 let preloadReady = false;
 
 /**
- * The left side of the window, as the people who use it see it: three projects, chats that run, wait, failed and rest, two plan accounts and one
- * pay-per-use account, and the bell open with two requests (one low-risk approval that needs care to answer, one stopped chat).
+ * The left side of the window, as the people who use it see it: four projects (one open, the others folded), a pinned chat, chats that run, wait, failed and rest,
+ * chats with no project, and the bell open with two requests (one low-risk approval that needs care to answer, one stopped chat).
  */
 function build(): { host: HostClient; store: IdxStore } {
   if (!preloadReady) { installCapturePreload(); preloadReady = true; }
@@ -22,22 +22,25 @@ function build(): { host: HostClient; store: IdxStore } {
   const now = Date.now();
   const ago = (min: number) => now - min * CAPTURE_FIXTURE.minuteMs;
   const proj = (id: string, name: string, opened: number) => makeProject({ id, name, path: `/private/tmp/idx-lab/${name.toLowerCase().replace(/\W+/g, '-')}`, kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: ago(opened) });
-  const projects = { p1: proj('p1', 'Outreach console', 1), p2: proj('p2', 'Stenograph', 20), p3: proj('p3', 'Notes site', 90) };
+  const projects: Record<string, ReturnType<typeof proj>> = { p1: proj('p1', 'Outreach console', 1), p2: proj('p2', 'Stenograph', 20), p3: proj('p3', 'gpu-inference-testings', 90), p4: proj('p4', 'Universal tool', 120), p9: proj('p9', 'Old experiments', 9000) };
+  const quickTitles = ['Jungley animals group sticker spam', 'AirPods Max 2 voice distortion', 'Can you control my browser and click through the form', 'System hanging investigation', 'Plan the Lisbon trip', 'Shell alias for git worktrees'];
+  quickTitles.forEach((t, i) => { projects[`q${i}`] = makeProject({ id: `q${i}`, name: t, path: `/private/tmp/idx-lab/quick-${i}`, kind: 'sandbox', createdAt: now - (i + 1) * 3 * CAPTURE_FIXTURE.hourMs, lastOpenedAt: ago(200 + i) }); });
   const claude = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
   const gemini = makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' });
   const grok = makeProfile({ id: 'grok', label: 'Grok', provider: 'grok' as never, kind: 'grok-default' as never });
   type St = 'working' | 'needs_you' | 'error' | 'done' | 'idle';
   const rows: Array<[string, string, string, St, number, Partial<Parameters<typeof makeSession>[0]>?]> = [
-    ['r0', 'p1', 'Release notes for Friday', 'idle', 30, { pinned: true }],
+    ['r0', 'p1', 'active-work', 'idle', 30, { pinned: true }],
     ['r1', 'p1', 'Reply drafts for warm leads', 'working', 1],
     ['r2', 'p1', 'Follow-up plan, 49 accepts', 'needs_you', 3, { profileId: 'gemini', kind: 'gemini' }],
     ['r3', 'p1', 'Ledger sync is double counting', 'error', 9],
     ['s1', 'p2', 'Identity pooling on 25 videos', 'working', 2],
     ['s2', 'p2', 'Why the scorer drifts after 40 min', 'idle', 40],
-    ['s3', 'p2', 'Batch plan for the rubric pass', 'idle', 70],
-    ['n1', 'p3', 'Footer links on the about page', 'idle', 300],
-    ['n2', 'p3', 'Fix the broken RSS feed', 'done', 500],
-    ...Array.from({ length: 12 }, (_, i): [string, string, string, St, number] => [`o${i}`, i % 2 ? 'p2' : 'p3', `Old chat ${i + 1}`, 'done', 60 * 24 * (3 + i)]),
+    ['g1', 'p3', 'Throughput on the new GPU box', 'idle', 70],
+    ['u1', 'p4', 'Rename the shared wrapper', 'idle', 300],
+    ['u2', 'p4', 'Fix the broken RSS feed', 'done', 500],
+    ...quickTitles.map((t, i): [string, string, string, St, number] => [`qq${i}`, `q${i}`, t, 'idle', 200 + i]),
+    ...Array.from({ length: 76 }, (_, i): [string, string, string, St, number] => [`o${i}`, 'p9', `Old chat ${i + 1}`, 'done', 60 * 24 * (3 + i)]),
   ];
   const sessions = rows.map(([id, projectId, title, status, min, extra]) => makeSession({
     id, projectId, title, status, profileId: 'personal', kind: 'claude', titleSource: 'user',
@@ -56,9 +59,9 @@ function build(): { host: HostClient; store: IdxStore } {
     details: { personal: { plan: 'Max' }, grok: { plan: 'SuperGrok' } },
     usage: { personal: limit('personal', 74), grok: limit('grok', 1) },
   });
-  const ids = ['p1', 'p2', 'p3'];
-  const active = { p1: 'r1', p2: 's1', p3: 'n1' };
-  const nav = { ...DEFAULT_NAV, expanded: ids, otherOpen: true };
+  const ids = ['p1', 'p2', 'p3', 'p4'];
+  const active = { p1: 'r1', p2: 's1', p3: 'g1', p4: 'u1' };
+  const nav = { ...DEFAULT_NAV, expanded: ['p1'], otherOpen: true };
   const host = createFakeHost({
     'project.list': () => Object.values(projects),
     'profile.list': () => [claude, gemini, grok],

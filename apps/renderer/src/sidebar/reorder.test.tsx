@@ -107,7 +107,7 @@ describe('ticket 298 reordering', () => {
     st.projects.p2 = { ...st.projects.p2, lastOpenedAt: now } as never;
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...st, windowProjectIds: ['p1', 'p2', 'p3'] } });
     const before = rows('projects:active');
-    expect(before.sort()).toEqual(['p2', 'p3']);
+    expect(before.sort()).toEqual(['p1', 'p2', 'p3']);
     const last = rows('projects:active').at(-1)!;
     const row = document.querySelector(`[data-project-row="${last}"] .group`) as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: 'Project actions' }));

@@ -37,18 +37,18 @@ describe('ticket 1264 Pinned group', () => {
   it('pinned chats from every project, newest activity first, in one group above the projects, with the project name; not repeated in the project', () => {
     renderWithIdx(<Sidebar />, { state });
     const sections = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
-    expect(sections.indexOf('pinned')).toBeLessThan(sections.indexOf('this-project'));
+    expect(sections.indexOf('pinned')).toBeLessThan(sections.indexOf('other-projects'));
     const pinned = screen.getByRole('region', { name: 'Pinned' });
     expect([...pinned.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))).toEqual(['c', 'b']);
     expect([...pinned.querySelectorAll('[data-row-place]')].map((e) => e.textContent)).toEqual(['website', 'idx']);
-    expect(document.querySelector('[data-sidebar-section="this-project"] [data-chat-row="b"]')).toBeNull();
+    expect(document.querySelector('[data-sidebar-section="other-projects"] [data-chat-row="b"]')).toBeNull();
   });
-  it('folds, and the fold is remembered', async () => {
-    const user = userEvent.setup();
+  it('design v5: Pinned is a plain label over its rows; it has no fold button', () => {
     renderWithIdx(<Sidebar />, { state });
-    await user.click(screen.getByTestId('pinned-fold'));
-    expect(screen.getByRole('region', { name: 'Pinned' }).querySelector('[data-chat-row]')).toBeNull();
-    expect(usePrefs.getState().sidebarFolds.pinned).toBe(false);
+    expect(screen.queryByTestId('pinned-fold')).toBeNull();
+    const group = screen.getByRole('region', { name: 'Pinned' });
+    expect(group.querySelector('[data-section-head="pinned"]')).toHaveTextContent('Pinned');
+    expect(group.querySelectorAll('[data-chat-row]').length).toBeGreaterThan(0);
   });
   it('a pinned chat that waits on you is in Needs you only; a project window lists only its own pinned chats', () => {
     expect(pinnedChatIds({ sessions, projects, pendingArchive: {} }, new Set(['c']))).toEqual(['b']);
@@ -73,22 +73,14 @@ describe('ticket 1264 Settled', () => {
     expect(isSettled(merged, facts({ merged: new Map([['m', now - 3 * 60 * 60_000]]) }))).toBe(true);
     expect(isSettled(merged, facts({ merged: new Map([['m', now - 3 * 60 * 60_000]]), now: now - 90 * 60_000 }))).toBe(false); // not quiet an hour yet
   });
-  it('settled chats leave their project group for one folded "Settled N" group at the end; activity brings one back', async () => {
-    const user = userEvent.setup();
-    const { store } = renderWithIdx(<Sidebar />, { state });
-    const group = screen.getByRole('region', { name: ALL_CHATS.copy.settledGroup });
-    expect(group).toHaveAttribute('data-count', '1');
-    expect(group.querySelector('[data-chat-row]')).toBeNull(); // folded by default
-    expect(document.querySelector('[data-sidebar-section="this-project"] [data-chat-row="d"]')).toBeNull();
-    expect(document.querySelector('[data-sidebar-section="this-project"] [data-chat-row="e"]')).not.toBeNull(); // working: never settled
-    await user.click(screen.getByTestId('settled-fold'));
-    expect(group.querySelector('[data-chat-row="d"]')).not.toBeNull();
-    act(() => store.setState((s) => ({ sessions: { ...s.sessions, d: { ...s.sessions.d!, lastActivityAt: Date.now() } } })));
+  it('design v5: the sidebar has no Earlier group; a settled chat is listed in its project like any other', () => {
+    renderWithIdx(<Sidebar />, { state });
     expect(screen.queryByRole('region', { name: ALL_CHATS.copy.settledGroup })).toBeNull();
-    expect(document.querySelector('[data-sidebar-section="this-project"] [data-chat-row="d"]')).not.toBeNull();
-    expect(usePrefs.getState().sidebarFolds.settled).toBe(true);
+    expect(screen.queryByTestId('settled-fold')).toBeNull();
+    expect(document.querySelector('[data-sidebar-section="other-projects"] [data-chat-row="d"]')).not.toBeNull();
+    expect(document.querySelector('[data-sidebar-section="other-projects"] [data-chat-row="e"]')).not.toBeNull();
   });
-  it('the list ends with View all chats, which opens the All chats page', async () => {
+  it('the list ends with the All chats row, which opens the All chats page', async () => {
     const user = userEvent.setup();
     const { store } = renderWithIdx(<Sidebar />, { state });
     await user.click(screen.getByTestId('sidebar-view-all-chats'));
