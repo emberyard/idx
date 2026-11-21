@@ -127,6 +127,15 @@ export const CONTROL_LIMITS = {
   /** IDX-1271: idx_swarm reads this many newest rows of each working chat to say what it is doing. */
   swarmScanRows: 12,
   swarmLineChars: 160,
+  /** Phase 2: idx_worker_review steps per page, text per step, files listed; idx_brief size (characters, about 4 per token). */
+  reviewStepsDefault: 20,
+  reviewStepsMax: 80,
+  reviewScanRows: 200,
+  reviewStepChars: 240,
+  reviewFilesMax: 50,
+  briefMinChars: 1_000,
+  briefDefaultChars: 6_000,
+  briefMaxChars: 24_000,
   /** IDX-1271: bytes of the identity secret; lessons quoted by idx_memory_search; suggestions listed in Settings; load shown to one decimal. */
   secretBytes: 32,
   memoryLessonsMax: 10,
@@ -172,6 +181,9 @@ export const ORCH_MCP = {
     : `Workers cannot run on ${agent} yet: the app has not checked that its commands come to the person for approval. Pick another agent.`,
   notVerified: 'This tool works only from a chat the app started (its id and token come from the app). Run it from a chat in the app.',
   notYourWorker: 'That worker belongs to another lead chat.',
+  giveOne: 'Give chatId or workerId.',
+  otherProject: 'That chat is in another project.',
+  briefCut: 'Cut to fit maxChars: ask for more with a bigger maxChars or fetch detail by id.',
   workerCannotLead: 'A worker chat cannot start workers of its own.',
   ownApproval: 'A lead cannot answer requests of its own workers. They come to the person.',
   orchestrationOff: 'Orchestration is off in Labs. Ask the person to turn it on.',
