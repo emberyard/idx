@@ -32,7 +32,7 @@ export function tightestWindow(a: StripAccount): StripWindow | undefined {
 
 /** The line on the bar: the weekly limit, else the 5-hour window, else the one plan-like window. Never a credit. */
 export function headlineWindow(a: StripAccount): StripWindow | undefined {
-  // IDX-1267: the account-wide weekly window leads; a model's own weekly window only when it is the only one.
+  // ticket 1267: the account-wide weekly window leads; a model's own weekly window only when it is the only one.
   const weekly = a.windows.find((w) => w.role === 'weekly' && general(w)) ?? a.windows.find((w) => w.role === 'weekly');
   if (weekly) return weekly;
   const session = a.windows.find((w) => w.role === 'session');

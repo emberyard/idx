@@ -1,7 +1,6 @@
-import { ACCOUNTS, MODEL_WINDOW_PREFIX, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, MODEL_WINDOW_PREFIX, UNITS, USAGE_READERS } from '@idx/protocol/config';
 
-/** IDX-1267: at most this many model windows are read from one answer. */
-const MAX_MODEL_WINDOWS = 8;
+const { maxModelWindows: MAX_MODEL_WINDOWS, modelSlugMaxChars } = USAGE_READERS.claude;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const WINDOW_ID = /^[a-z0-9_]{1,60}$/;
@@ -39,7 +38,7 @@ export function parseUsageReport(raw: unknown): ParsedReport {
   const scoped = Array.isArray(rateLimits.model_scoped) ? rateLimits.model_scoped : [];
   for (const m of scoped.slice(0, MAX_MODEL_WINDOWS)) {
     if (!isObj(m) || typeof m.display_name !== 'string') continue;
-    const slug = m.display_name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+    const slug = m.display_name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, modelSlugMaxChars);
     if (!slug) continue;
     const id = slug === 'opus' || slug === 'sonnet' ? `seven_day_${slug}` : `${MODEL_WINDOW_PREFIX}${slug}`;
     if (unifiedWindows[id]) continue;

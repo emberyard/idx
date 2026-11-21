@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { USAGE_READERS } from '@idx/protocol/config';
+import { UNITS, USAGE_READERS } from '@idx/protocol/config';
 import type { UsageReadResult, UsageReading, UsageWindow } from './types.js';
 
 /**
@@ -22,10 +22,8 @@ import type { UsageReadResult, UsageReading, UsageWindow } from './types.js';
 
 const DEFAULT_BASE = 'https://api.kimi.com/coding/v1';
 const MANAGED = 'managed:kimi-code';
-const SESSION_MINUTES = 300;
-const WEEK_MINUTES = 7 * 24 * 60;
-/** Leeway before a saved token's expiry counts as expired (the request takes a moment). */
-const EXPIRY_SLACK_S = 5;
+const { sessionMinutes: SESSION_MINUTES, weekMinutes: WEEK_MINUTES, expirySlackS: EXPIRY_SLACK_S } = USAGE_READERS.kimi;
+const MIN_PER_HOUR = UNITS.minutesPerHour;
 
 export interface KimiHttp {
   (url: string, token: string): Promise<{ status: number; body: unknown }>;
@@ -60,7 +58,7 @@ export async function read(opts: KimiReadOpts = {}): Promise<UsageReadResult> {
   let creds: unknown;
   try { creds = JSON.parse(readFile(join(home, 'credentials', 'kimi-code.json'))); } catch { return { error: C.signedOut }; }
   if (!isObj(creds) || typeof creds.access_token !== 'string' || creds.access_token === '') return { error: C.signedOut };
-  if (typeof creds.expires_at === 'number' && creds.expires_at - now / 1000 <= EXPIRY_SLACK_S) return { error: C.expired };
+  if (typeof creds.expires_at === 'number' && creds.expires_at - now / UNITS.secondMs <= EXPIRY_SLACK_S) return { error: C.expired };
   const base = (route.kind === 'managed' && route.baseUrl ? route.baseUrl : DEFAULT_BASE).replace(/\/+$/, '');
   if (!/^https:\/\//.test(base)) return { error: C.otherProvider };
   let res: { status: number; body: unknown };
@@ -111,7 +109,7 @@ function bucket(o: Record<string, unknown>): { usedPct: number; resetsAt?: numbe
   if (limit === undefined || limit <= 0 || used === undefined) return undefined;
   const pct = Math.min(100, Math.max(0, (used / limit) * 100));
   const raw = o.resetTime ?? o.resetAt ?? o.reset_time ?? o.reset_at;
-  const at = typeof raw === 'string' ? Date.parse(raw) : typeof raw === 'number' ? (raw < USAGE_READERS.msThreshold ? raw * 1000 : raw) : NaN;
+  const at = typeof raw === 'string' ? Date.parse(raw) : typeof raw === 'number' ? (raw < USAGE_READERS.msThreshold ? raw * UNITS.secondMs : raw) : NaN;
   return { usedPct: Math.round(pct * USAGE_READERS.pctScale) / USAGE_READERS.pctScale, ...(Number.isFinite(at) && at > 0 ? { resetsAt: at } : {}) };
 }
 
@@ -119,10 +117,10 @@ function windowMinutes(w: Record<string, unknown>): number | undefined {
   const d = num(w.duration);
   const unit = typeof w.timeUnit === 'string' ? w.timeUnit.toUpperCase() : typeof w.time_unit === 'string' ? w.time_unit.toUpperCase() : '';
   if (d === undefined) return undefined;
-  if (unit.includes('SECOND')) return d / 60;
+  if (unit.includes('SECOND')) return d / UNITS.secondsPerMinute;
   if (unit.includes('MINUTE')) return d;
-  if (unit.includes('HOUR')) return d * 60;
-  if (unit.includes('DAY')) return d * 24 * 60;
+  if (unit.includes('HOUR')) return d * MIN_PER_HOUR;
+  if (unit.includes('DAY')) return d * UNITS.hoursPerDay * MIN_PER_HOUR;
   return undefined;
 }
 

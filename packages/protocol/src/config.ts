@@ -6053,7 +6053,14 @@ export const USAGE_READERS = {
     reason: 'Codex is not installed, so IDX cannot read a plan window.',
   },
   /** IDX-1267: Kimi Code (`~/.kimi-code`): the subscription's `/usages`, or a Moonshot API key's balance. */
+  /** IDX-1267: Claude's usage answer: at most this many per-model weekly windows, each id slug at most this long. */
+  claude: { maxModelWindows: 8, modelSlugMaxChars: 40 },
   kimi: {
+    /** The 5-hour bucket is the `limits[]` window nearest this many minutes; a week or longer is never it. */
+    sessionMinutes: 300,
+    weekMinutes: 7 * 24 * 60,
+    /** Seconds before a saved token's expiry that already count as expired (the request takes a moment). */
+    expirySlackS: 5,
     source: 'kimi usages',
     balanceSource: 'kimi balance',
     weeklyName: 'Weekly limit',
