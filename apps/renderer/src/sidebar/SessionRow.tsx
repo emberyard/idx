@@ -22,14 +22,14 @@ import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { Chip, type GlyphKind, type MenuEntry, Row, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
-import { agentOfSession, CliMark, cliMarkLabel } from '../ui/CliMark';
+import { agentOfSession, cliMarkLabel } from '../ui/CliMark';
 import { rowDot } from './rowDot';
 import { usePreferredModel } from '../composer/modelPrefs';
 import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
 import { distinctPreview, modeBadge, modeHoverLabel, previewLine, rowDetail } from './rowDetail';
-import { Age, ModeBadge, RowMark, rowMarkKind, STATE_WORD } from './marks';
+import { Age, LEADING, ModeBadge, RowAgentMark, RowMark, rowMarkKind, STATE_WORD } from './marks';
 import { itemShown } from './layout';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -215,6 +215,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         variant="list" size="md" selected={active || onScreen} onClick={onSelect} trailingOnHover={false}
         rootRef={rowBtn}
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, title: yieldLevel >= 2 && chipText ? chipText : undefined, ...target } as never}
+        leading={<RowAgentMark session={session} />}
         trailing={
           <RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
                   entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
@@ -243,8 +244,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
               {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
               {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
               {!slim && yieldLevel < 2 ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
-              {/* ticket 609: one place for the CLI mark on every row: in the trail. Only when no other chip is there. */}
-              {!(pr !== null && pr !== undefined && pr.state === 'OPEN') ? <CliMark session={session} /> : null}
               {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
             </span>
             {slim ? null : (
@@ -257,7 +256,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         }
         controlProps={{
           // Design v5: ink2 at rest, ink when selected or unread; the selected row is the raised fill with a hairline inside it.
-          className: cn(nested && ROW_NESTED, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen) && 'bg-card inset-ring-1 inset-ring-separator [&_[data-row-title]]:text-sidebar-foreground', unread && !(active || onScreen) && '[&_[data-row-title]]:text-sidebar-foreground'),
+          className: cn(nested && ROW_NESTED, LEADING, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen) && 'bg-card inset-ring-1 inset-ring-separator [&_[data-row-title]]:text-sidebar-foreground', unread && !(active || onScreen) && '[&_[data-row-title]]:text-sidebar-foreground'),
           // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
           'data-roving': 'chat',
           'aria-description': slim ? undefined : hoverText,

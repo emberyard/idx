@@ -1,4 +1,9 @@
 import type { ReactNode } from 'react';
+import { SquareTerminal } from 'lucide-react';
+import { type AgentChoice, CLI_MARK } from '#config';
+import type { Session } from '../host/rpc';
+import { useIdx } from '../store/context';
+import { agentOfSession, CliMark } from '../ui/CliMark';
 import { STATUS_RULE } from '@idx/tokens';
 import { cn } from '../lib/cn';
 import { StatusGlyph, TextLink, Tooltip, type GlyphKind } from '../ui';
@@ -149,3 +154,21 @@ export function StateWord({ kind, stopped = false }: { kind: GlyphKind; stopped?
   const always = w.tone === 'text-attn-text';
   return <span data-state-word={w.word} className={cn('shrink-0 whitespace-nowrap text-xs', always ? 'inline' : 'hidden @3xs:inline', w.tone)}>{w.word}</span>;
 }
+
+/** The leading slot of a chat row (control class): a 14 px mark and an 8 px gap, so the title starts 22 px in. */
+export const LEADING = '[&_[data-row-leading]]:w-5.5 [&_[data-row-leading]]:justify-items-start [&_[data-row-leading]]:pr-2';
+
+/**
+ * The agent the chat runs on now, at the left of the title: 14 px, always shown (the default agent too). A terminal-only chat has no agent and
+ * shows the terminal icon in the same slot. Quiet at rest, full strength on a hovered or selected row.
+ */
+export function RowAgentMark({ session }: { session: Session }) {
+  const cls = 'size-3.5 opacity-80 transition-quick group-hover/row:opacity-100 in-data-[selected]:opacity-100';
+  // Decorative to a screen reader: the row's own description already names the agent, and the mark must not prefix the chat's name.
+  if (session.kind === 'shell') return <SquareTerminal aria-hidden data-row-agent="terminal" className={cn(cls, 'text-sidebar-subtle-foreground')} />;
+  const profiles = useIdx((st) => st.profiles);
+  // Codex and DeepSeek chats are not one of the five the mark helper names; their own kind still has a mark.
+  const own = agentOfSession(session, profiles) ?? (session.kind in CLI_MARK.names ? (session.kind as AgentChoice) : undefined);
+  return <span aria-hidden className="inline-flex"><CliMark session={session} {...(own ? { agent: own } : {})} always className={cn(cls, '[&_svg]:size-3.5')} /></span>;
+}
+
