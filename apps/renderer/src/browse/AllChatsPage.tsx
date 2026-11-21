@@ -1,7 +1,8 @@
-import { type AgentChoice, ALL_CHATS, CHAT_SECTIONS, LISTS, NEEDS_YOU, type AllChatsFilter, type AllChatsSort, CLI_MARK, keysFor, RENDERER, SEARCH } from '#config';
+import { type AgentChoice, ALL_CHATS, CHAT_SECTIONS, LIBRARY, LISTS, NEEDS_YOU, OUTPUTS, type AllChatsFilter, type AllChatsSort, type LibraryDatePreset, CLI_MARK, keysFor, libraryDateSince, RENDERER, SEARCH } from '#config';
 import { ChevronDown, FolderInput, Archive, ArchiveRestore, ArrowUpRight, MessagesSquare, Pin, PinOff, SearchX, X } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { Message, Session } from '../host/rpc';
+import type { Message, Session, SessionSearchHit } from '../host/rpc';
+import { openPastChat } from '../recall/pastChat';
 import { sessionEntry } from '../archive/entries';
 import { useArchiveOps } from '../archive/useArchive';
 import { cn } from '../lib/cn';
@@ -45,24 +46,53 @@ function usePreviewMessages(sessionId: string | null): { state: 'idle' | 'loadin
 
 const textOf = (m: Message): string => plainPreview(m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'));
 
-/** Chats whose messages match the query (the search index; quiet when it is off or still building). */
-function useMessageHits(query: string): ReadonlyMap<string, string> {
+const DATE_PRESETS: readonly LibraryDatePreset[] = ['any', 'today', '7', '30'];
+
+interface HitSpec {
+  query: string;
+  projectId: string | null;
+  agent: string | null;
+  accountId: string | null;
+  since: number | undefined;
+  hasFiles: boolean;
+  needsYou: boolean;
+}
+
+/** Chats whose messages match the query, plus every matching line (memory notes and output files included). */
+function useMessageHits(spec: HitSpec): { map: ReadonlyMap<string, string>; lines: readonly SessionSearchHit[] } {
   const client = useClient();
-  const [hits, setHits] = useState<{ q: string; map: ReadonlyMap<string, string> }>({ q: '', map: new Map() });
-  const q = query.trim();
+  const q = spec.query.trim();
+  const key = `${q}\n${spec.projectId ?? ''}\n${spec.agent ?? ''}\n${spec.accountId ?? ''}\n${spec.since ?? ''}\n${spec.hasFiles ? 1 : 0}\n${spec.needsYou ? 1 : 0}`;
+  const [hits, setHits] = useState<{ key: string; map: ReadonlyMap<string, string>; lines: readonly SessionSearchHit[] }>({ key: '', map: EMPTY_HITS, lines: EMPTY_LINES });
   useEffect(() => {
     if (q.length < SEARCH.minQueryChars) return;
     let live = true;
     const t = setTimeout(() => {
-      client.call('session.search', { query: q, limit: ALL_CHATS.contentSearchLimit })
-        .then((r) => { if (!live) return; const m = new Map<string, string>(); for (const h of r) if (!m.has(h.sessionId)) m.set(h.sessionId, h.snippet); setHits({ q, map: m }); })
+      const params: { query: string; limit: number; projectId?: string; agent?: string; accountId?: string; since?: number; hasFiles?: boolean; needsYou?: boolean } = { query: q, limit: ALL_CHATS.contentSearchLimit };
+      if (spec.projectId && spec.projectId !== NO_PROJECT) params.projectId = spec.projectId;
+      if (spec.agent) params.agent = spec.agent;
+      if (spec.accountId) params.accountId = spec.accountId;
+      if (spec.since !== undefined) params.since = spec.since;
+      if (spec.hasFiles) params.hasFiles = true;
+      if (spec.needsYou) params.needsYou = true;
+      client.call('session.search', params)
+        .then((r) => {
+          if (!live) return;
+          const m = new Map<string, string>();
+          for (const h of r) {
+            if (h.source === 'memory' || h.source === 'output' || h.past || h.sessionId.startsWith('memory:') || h.sessionId.startsWith('past:') || h.sessionId.startsWith('output:')) continue;
+            if (!m.has(h.sessionId)) m.set(h.sessionId, h.snippet);
+          }
+          setHits({ key, map: m, lines: r });
+        })
         .catch(() => undefined);
     }, ALL_CHATS.contentSearchDelayMs);
     return () => { live = false; clearTimeout(t); };
-  }, [client, q]);
-  return hits.q === q ? hits.map : EMPTY_HITS;
+  }, [client, key, q, spec.projectId, spec.agent, spec.accountId, spec.since, spec.hasFiles, spec.needsYou]);
+  return hits.key === key ? { map: hits.map, lines: hits.lines } : { map: EMPTY_HITS, lines: EMPTY_LINES };
 }
 const EMPTY_HITS: ReadonlyMap<string, string> = new Map();
+const EMPTY_LINES: readonly SessionSearchHit[] = [];
 
 /** Archived chats come from the host on demand (the store keeps only listed ones). */
 function useArchivedItems(on: boolean, waiting: ReadonlySet<string>): AllChatItem[] | null {
@@ -239,6 +269,10 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
   const [sort, setSort] = useState<AllChatsSort>('recent');
   const [projectId, setProjectId] = useState<string | null>(startProject && projects[startProject] ? startProject : null);
   const [agent, setAgent] = useState<AgentChoice | null>(null);
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const [datePreset, setDatePreset] = useState<LibraryDatePreset>('any');
+  const [hasFiles, setHasFiles] = useState(false);
+  const since = useMemo(() => libraryDateSince(datePreset, Date.now()), [datePreset]);
   const [sel, setSel] = useState<Selection>(EMPTY_SELECTION);
   const [active, setActive] = useState(0);
   const [confirm, setConfirm] = useState<string[] | null>(null);
@@ -250,7 +284,9 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
   const settled = useSettledIds();
   const live = useMemo(() => liveItems({ sessions, projects, pendingArchive, profiles }, waiting, settled), [sessions, projects, pendingArchive, profiles, waiting, settled]);
   const archived = useArchivedItems(filter === 'archived', waiting);
-  const hits = useMessageHits(query);
+  const found = useMessageHits({ query, projectId, agent, accountId, since, hasFiles, needsYou: filter === 'needsYou' });
+  const hits = found.map;
+  const lines = found.lines;
   const pool = filter === 'archived' ? archived ?? [] : live;
   const list = useMemo(() => listChats(pool, { filter, projectId, agent, query, hits }, sort), [pool, filter, projectId, agent, query, hits, sort]);
   const order = useMemo(() => list.map((c) => c.id), [list]);
@@ -333,8 +369,19 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
   const listId = useId();
   const rowId = (i: number) => `${listId}-${order[i] ?? i}`;
   const filterWord = C.filters[filter];
-  const anyNarrowing = query.trim() !== '' || projectId !== null || agent !== null || filter !== 'all';
-  const clearAll = () => { setQuery(''); setProjectId(null); setAgent(null); setFilter('all'); searchEl.current?.focus(); };
+  const anyNarrowing = query.trim() !== '' || projectId !== null || agent !== null || accountId !== null || datePreset !== 'any' || hasFiles || filter !== 'all';
+  const clearAll = () => { setQuery(''); setProjectId(null); setAgent(null); setAccountId(null); setDatePreset('any'); setHasFiles(false); setFilter('all'); searchEl.current?.focus(); };
+  const openLine = (h: SessionSearchHit) => {
+    if (h.outside) { actions.openImport(h.projectId, { cli: h.outside.cli, nativeId: h.outside.nativeId }); return; }
+    if (h.past) { openPastChat(h.past.id, h.past.seq, query.trim()); return; }
+    if ((h.source === 'output' || h.outputId) && h.outputId) { actions.openOutputs(h.projectId === LIBRARY.noProject ? null : h.projectId, h.outputId); return; }
+    if (h.source === 'memory' || h.memoryId) {
+      if (projects[h.projectId]) void actions.openProject(h.projectId);
+      else { toast({ title: LIBRARY.copy.memoryMissing }); actions.openSettings('connections'); }
+      return;
+    }
+    void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts, term: query.trim() });
+  };
   const summary = C.summary(counts.all, counts.needsYou, live.filter((c) => c.working && (projectId === null || (projectId === NO_PROJECT ? c.quick : c.project.id === projectId))).length);
 
   return (
@@ -358,8 +405,30 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
           <TextMenu label={C.projectLabel} testId="all-chats-project" value={projectId ?? ''} options={projectOptions} onPick={(v) => setProjectId(v || null)} />
           <TextMenu label={C.cliLabel} testId="all-chats-cli" value={agent ?? ''} options={agentOptions} onPick={(v) => setAgent((v || null) as AgentChoice | null)} />
           <TextMenu label={C.sortLabel} testId="all-chats-sort" prefix={`${C.sortBy}: `} value={sort} options={ALL_CHATS.sorts.map((v) => ({ id: v, label: C.sorts[v] }))} onPick={(v) => setSort(v as AllChatsSort)} />
+          <TextMenu label={LIBRARY.copy.anyAccount} testId="all-chats-account" value={accountId ?? ''} options={[{ id: '', label: LIBRARY.copy.anyAccount }, ...profiles.map((p) => ({ id: p.id, label: p.label }))]} onPick={(v) => setAccountId(v || null)} />
+          <TextMenu label={LIBRARY.copy.anyTime} testId="all-chats-date" value={datePreset} options={DATE_PRESETS.map((id) => ({ id, label: LIBRARY.copy.dates[id] }))} onPick={(v) => setDatePreset(v as LibraryDatePreset)} />
+          <Button size="sm" variant="quiet" aria-pressed={hasFiles} data-testid="all-chats-files" onClick={() => setHasFiles((v) => !v)}>{LIBRARY.copy.hasFiles}</Button>
+          <Button size="sm" variant="quiet" data-testid="all-chats-outputs" onClick={() => actions.openOutputs(projectId && projectId !== NO_PROJECT ? projectId : null)}>{OUTPUTS.copy.command}</Button>
         </span>
       </div>
+      {accountId || hasFiles || filter === 'needsYou' ? <p className="type-caption text-muted-foreground">{LIBRARY.copy.filtersPast}</p> : null}
+      {query.trim().length >= SEARCH.minQueryChars ? (
+        <div data-testid="all-chats-matches" className="max-h-40 shrink-0 overflow-y-auto rounded-lg border border-border bg-card">
+          <p className="px-3 pt-2 type-caption text-muted-foreground">{LIBRARY.copy.matches}</p>
+          {lines.length === 0 ? <p className="px-3 pb-2 type-meta text-muted-foreground">{LIBRARY.copy.noMatches}</p> : (
+            <ul>
+              {lines.map((h) => (
+                <li key={`${h.source ?? 'chat'}:${h.messageId}`}>
+                  <button type="button" className="flex w-full flex-col px-3 py-1.5 text-left hover:bg-accent-surface" onClick={() => openLine(h)}>
+                    <span className="truncate type-ui text-foreground">{h.snippet}</span>
+                    <span className="truncate type-caption text-muted-foreground">{[h.title, h.before, h.after].filter(Boolean).join(' · ')}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
       <div className="flex min-h-0 flex-1 gap-4">
         <div className="group/keys @container/list flex min-h-0 min-w-0 flex-1 flex-col">
           {/* One header line: the box that selects all shown, the count, and (with chats picked) the actions for all of them. Same height either way: nothing jumps. */}

@@ -14,14 +14,14 @@ import { CHAT_PROCESSES, KEEP_AWAKE, PHONE_ACCESS, PRODUCT_NAME, QUIET_FILES, SA
  */
 export const CONTROL_GROUPS = {
   read: { setting: 'mcpReadTools', default: true, label: 'Read', help: `Status, settings, projects, chats (no titles), jobs, approvals waiting, alerts and accounts (never keys).` },
-  chatText: { setting: 'mcpReadChats', default: false, label: 'Chat titles and text', help: 'Adds chat titles, the last answer and what an approval asks for to what an agent reads.' },
-  settings: { setting: 'mcpWriteSettings', default: false, label: 'Change settings', help: 'Change, reset and undo ordinary settings and alert choices. Every change shows below, with Undo.' },
+  chatText: { setting: 'mcpReadChats', default: true, label: 'Chat titles and text', help: 'Adds chat titles, the last answer and what an approval asks for to what an agent reads.' },
+  settings: { setting: 'mcpWriteSettings', default: true, label: 'Change settings', help: 'Change, reset and undo ordinary settings and alert choices. Every change shows below, with Undo.' },
   chats: { setting: 'mcpControlChats', default: false, label: 'Run chats', help: 'Start, message, stop, rename and archive chats, change their model or mode, stop jobs. Never deletes a chat.' },
   dangerous: { setting: 'mcpDangerous', default: false, label: 'Act for me', help: 'Answer approvals and questions, use Run without asking, and change approval, trust and program-path settings.' },
   // IDX-1271: suggestions only; nothing is remembered until the person keeps it, so it can ship on.
   memory: { setting: 'mcpProposeMemory', default: true, label: 'Suggest memories', help: 'An agent may suggest something for the app to remember. Nothing is kept until you keep it below.' },
-  // IDX-1271: a lead chat may hand tasks to worker chats through the orchestration queue (its caps, quota check and mode ceiling). Off until the person turns it on.
-  orchestrate: { setting: 'mcpOrchestrate', default: false, label: 'Let a lead agent start workers', help: 'A chat inside the app may start worker chats on any agent, message and stop its own workers. Workers never get more permission than the lead, and their requests still come to you.' },
+  // A lead chat may hand tasks to worker chats through the orchestration queue (its caps, quota check and mode ceiling). On when unset.
+  orchestrate: { setting: 'mcpOrchestrate', default: true, label: 'Let a lead agent start workers', help: 'A chat inside the app may start worker chats on any agent, message and stop its own workers. Workers never get more permission than the lead, and their requests still come to you.' },
 } as const;
 export type ControlGroup = keyof typeof CONTROL_GROUPS;
 export const CONTROL_GROUP_IDS = Object.keys(CONTROL_GROUPS) as ControlGroup[];
@@ -34,7 +34,7 @@ export const ENV_CONTROL_TOKEN = 'IDX_CHAT_TOKEN';
 /**
  * IDX-1127: a chat can search and read its own project's chats and text files.
  * Keyword search over the existing chat full-text index, plus a live file scan. On by default.
- * Vectors stay behind a Labs switch that ships off.
+ * Vectors ship on (a local hash). A stored off stays off.
  */
 export const PROJECT_MEMORY = {
   setting: 'projectMemory',
@@ -244,10 +244,10 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   codexPath: { access: 'dangerous', default: '', help: 'The codex program to run. Empty = find it automatically.' },
   codexEnabled: { access: 'hidden', default: false, help: '' },
   kimiPath: { access: 'dangerous', default: '', help: 'The kimi program to run. Empty = find it automatically.' },
-  kimiEnabled: { access: 'hidden', default: false, help: '' },
+  kimiEnabled: { access: 'hidden', default: true, help: '' },
   cursorPath: { access: 'dangerous', default: '', help: 'The cursor-agent program to run. Empty = find it automatically.' },
   opencodePath: { access: 'dangerous', default: '', help: 'The opencode program to run. Empty = find it automatically.' },
-  opencodeEnabled: { access: 'change', default: false, help: 'Offer OpenCode as an agent in the agent picker. Off until turned on.' },
+  opencodeEnabled: { access: 'change', default: true, help: 'Offer OpenCode as an agent in the agent picker.' },
   dshPath: { access: 'dangerous', default: '', help: 'The dsh program (DeepSeek Harness, preview) to run. Empty = find it automatically.' },
   dshEnabled: { access: 'change', default: false, help: 'Offer DeepSeek Harness (preview) as an agent for new chats. Needs a DeepSeek API key that you add yourself.' },
   mcpReadTools: { access: 'hidden', default: CONTROL_GROUPS.read.default, help: '' },
@@ -289,7 +289,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   emailChatFailed: { access: 'change', default: true, help: 'Email when a chat you left running stops with an error.' },
   emailUsageLimit: { access: 'change', default: true, help: 'Email when an account reaches a usage limit.' },
   emailRelease: { access: 'change', default: true, help: 'Email what is new the first time this Mac runs a new version.' },
-  tidyEmptyChats: { access: 'change', default: false, help: 'Archive chats that never got a message after they sat idle.' },
+  tidyEmptyChats: { access: 'change', default: true, help: 'Archive chats that never got a message after they sat idle.' },
   dailyRealCliCheck: { access: 'change', default: false, help: 'Once a day, send one tiny prompt to each installed agent to see that it answers.' },
   usageTracking: { access: 'change', default: true, help: 'Record each reply\'s usage on this Mac.' },
   spendAlerts: { access: 'change', default: null, help: 'Alert lines in dollars for accounts billed per token (dayUsd, monthUsd, chatUsd; 0 = off) and atMonthLimit: warn or stop.' },
@@ -298,7 +298,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   supervisorLimits: { access: 'change', default: null, help: 'Supervisor thresholds per rule (whole numbers).' },
   notifyAttention: { access: 'change', default: true, help: 'Notify when a chat needs you and you are not looking at it.' },
   notifySound: { access: 'change', default: false, help: 'The notification plays a sound.' },
-  notifyFinished: { access: 'change', default: false, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
+  notifyFinished: { access: 'change', default: true, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
   keepAwake: { access: 'change', default: KEEP_AWAKE.defaultMode, help: 'Keep the Mac awake while chats work: always, ac (on power adapter only) or never.' },
   approvalAlwaysAsk: { access: 'dangerous', default: [], help: 'Kinds of request you are always asked about.' },
   approvalBypassAllowed: { access: 'dangerous', default: null, help: 'Per project, the held kinds Run without asking stopped asking about.' },
@@ -311,6 +311,9 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   autoContinueInterrupted: { access: 'change', default: false, help: 'After a restart, chats that were working carry on by themselves.' },
   autoContinueByProject: { access: 'change', default: null, help: 'Per project (id), override of autoContinueInterrupted.' },
   limitAutoContinue: { access: 'change', default: true, help: 'A chat that hits a usage limit continues once by itself at the reset (not in Run without asking or Auto).' },
+  limitContinueMode: { access: 'change', default: 'ask', help: 'Ask me first, unless you choose automatic.' },
+  limitOnHitByProject: { access: 'change', default: null, help: 'Per project, ask or automatic when a usage limit hits. Absent follows the setting.' },
+  limitFallbackByProject: { access: 'change', default: null, help: 'Per project, the order of waits, accounts and agents after a usage limit.' },
   workingRulesEnabled: { access: 'change', default: true, help: 'Send the working rules pack to chats.' },
   workingRules: { access: 'dangerous', default: null, help: 'Your edits to the working rules (rule id -> on, text). Sent to every chat.' },
   workingRulesByProject: { access: 'dangerous', default: null, help: 'Per project edits to the working rules.' },

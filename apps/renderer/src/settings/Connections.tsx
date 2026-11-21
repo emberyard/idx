@@ -6,12 +6,14 @@ import { useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
 import { Button } from '../ui';
 import { CliBridge } from './CliBridge';
+import { PlacedLabs } from './LabsSettings';
 import { ConnectionsOverview } from './ConnectionsOverview';
 import { JiraCard } from './JiraCard';
 import { McpServers } from './McpServers';
 import { PageActions } from './pages/headSlot';
 import { PastChatsToolsCard } from './RecallToolsRow';
 import { NumberRow, Section, Sections } from './row';
+import { ToolboxCard } from './Toolbox';
 
 /**
  * Settings ▸ Connections (audit Later, ticket 201; rows, ticket 1165): the MCP servers a running Claude chat sees (a switch and ⋯ Reconnect per server),
@@ -33,9 +35,11 @@ export function Connections() {
       </Section>
       <JiraCard />
       <CliBridge />
+      <ToolboxCard />
       <Section name={LEAD.workersTitle} title={LEAD.workersTitle}>
         <NumberRow k="workersAtOnce" min={LEAD.capMin} max={LEAD.capMax} />
       </Section>
+      <PlacedLabs home="connections" name="Project search" />
       <PastChatsToolsCard />
     </Sections>
   );

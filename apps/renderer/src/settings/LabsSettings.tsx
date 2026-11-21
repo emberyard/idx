@@ -1,5 +1,6 @@
 import { FlaskConical, TriangleAlert } from 'lucide-react';
-import { AUTO_PARK, CLI_BRIDGE, LABS, type LabState } from '#config';
+import { AUTO_PARK, LABS, type LabState } from '#config';
+import { labAlreadyDrawn, labHome, labStaysInLabs, type LabHome } from '@idx/protocol/config-default-on';
 import type { LabRow } from '@idx/protocol/schemas';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { LAB_EXTRAS, useAutoParkPreview } from './labExtras';
@@ -17,7 +18,7 @@ import { Section, Sections, SettingRow } from './row';
 export function LabsSettings() {
   const snapshot = useLabsStore((s) => s.snapshot);
   const load = useLabsStore((s) => s.load);
-  const rows = (snapshot?.features ?? []).filter((f) => !f.retired && f.id !== CLI_BRIDGE.labId);
+  const rows = (snapshot?.features ?? []).filter((f) => !f.retired && labStaysInLabs(f.id));
   return (
     <Sections>
       {load === 'unreachable' ? <p role="status" className="type-meta text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{LABS.copy.unreachable}</p> : null}
@@ -40,6 +41,15 @@ export function labLine(row: LabRow): string {
   if (first.length <= LABS.copy.lineMax) return first;
   const cut = first.slice(0, LABS.copy.lineMax - 1);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 1))}…`;
+}
+
+/** Working labs on the settings page that owns them. Empty until the host has answered, and empty when none live here. */
+export function PlacedLabs({ home, name }: { home: LabHome; name?: string }) {
+  const snapshot = useLabsStore((s) => s.snapshot);
+  const rows = (snapshot?.features ?? []).filter((f) => !f.retired && !labAlreadyDrawn(f.id) && labHome(f.id) === home);
+  if (rows.length === 0) return null;
+  const list = <ul aria-label={name ?? LABS.section}>{rows.map((r) => <LabItem key={r.id} row={r} />)}</ul>;
+  return name ? <Section name={name}>{list}</Section> : list;
 }
 
 function LabItem({ row }: { row: LabRow }) {

@@ -220,10 +220,11 @@ export class ChatSearchIndex {
    * Ranked hits (bm25, best first), with a snippet around the match and every match inside it marked. Filters: `in:` (project
    * name contains) and `cli:` (chat kind). Archived chats are included (a thing you said is yours).
    */
-  search(rawQuery: string, opts: { limit: number; projectId?: string }): SessionSearchHit[] {
+  search(rawQuery: string, opts: { limit: number; projectId?: string; since?: number; until?: number; sessionIds?: readonly string[] }): SessionSearchHit[] {
     const q = parseSearchQuery(rawQuery);
     const match = matchExpression(q.text);
     if (!match) return [];
+    if (opts.sessionIds && opts.sessionIds.length === 0) return [];
     const where: string[] = ['chat_fts MATCH @match'];
     const args: Record<string, string | number> = { match, limit: opts.limit, tokens: SEARCH.index.snippetTokens };
     q.projects.forEach((p, i) => { where.push(`p.name LIKE @p${i} ESCAPE '\\'`); args[`p${i}`] = `%${p.replace(/[\\%_]/g, (c) => `\\${c}`)}%`; });
@@ -232,6 +233,15 @@ export class ChatSearchIndex {
       q.clis.forEach((c, i) => { args[`c${i}`] = c; });
     }
     if (opts.projectId) { where.push('s.project_id = @projectId'); args.projectId = opts.projectId; }
+    if (opts.since !== undefined) { where.push('chat_fts.ts >= @since'); args.since = opts.since; }
+    if (opts.until !== undefined) { where.push('chat_fts.ts <= @until'); args.until = opts.until; }
+    if (opts.sessionIds && opts.sessionIds.length > 0) {
+      this.db.exec('CREATE TEMP TABLE IF NOT EXISTS library_allow (id TEXT PRIMARY KEY)');
+      this.db.exec('DELETE FROM library_allow');
+      const ins = this.db.prepare('INSERT OR IGNORE INTO library_allow (id) VALUES (?)');
+      this.db.transaction((ids: readonly string[]) => { for (const id of ids) ins.run(id); })(opts.sessionIds);
+      where.push('s.id IN (SELECT id FROM library_allow)');
+    }
     const rows = this.db.prepare(`SELECT chat_fts.message_id, chat_fts.session_id, chat_fts.role, chat_fts.ts, s.project_id, s.kind,
         snippet(chat_fts, 0, char(1), char(2), '…', @tokens) AS snip
       FROM chat_fts JOIN sessions s ON s.id = chat_fts.session_id JOIN projects p ON p.id = s.project_id

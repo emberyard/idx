@@ -1,4 +1,4 @@
-import { appIdentity } from '#config';
+import { CAPABILITIES_PAGE } from '@idx/protocol/config-default-on';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
@@ -17,20 +17,13 @@ afterEach(() => {
 });
 
 describe('Settings list', () => {
-  it('orders the sections and hides Toolbox on the ordinary flavour', () => {
+  it('orders the sections a person directing agents uses', () => {
     renderWithIdx(ui, { state: { view: 'settings' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Agents and accounts', 'Limits', 'Chats', 'Memory and instructions', 'Phone', 'Voice', 'Notifications', 'Appearance', 'Data and privacy', 'Labs', 'About and updates',
+      CAPABILITIES_PAGE.label, 'Agents and accounts', 'Limits', 'Chats', 'Memory and instructions', 'Toolbox', 'Phone', 'Voice', 'Notifications', 'Appearance', 'Data and privacy', 'Labs', 'About and updates',
     ]);
     expect(nav.textContent ?? '').not.toMatch(/\b(MCP|CLI|bypass)\b/);
-    expect(screen.queryByTestId('settings-nav-toolbox')).toBeNull();
-  });
-
-  it('shows Toolbox on the dev flavour', () => {
-    getPreloadMock().productName = appIdentity('dev').productName;
-    renderWithIdx(ui, { state: { view: 'settings' } });
-    expect(screen.getByTestId('settings-nav-toolbox')).toHaveTextContent('Toolbox');
   });
 
   it('search by plain words opens Limits and rings the row', async () => {

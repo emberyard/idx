@@ -1,3 +1,4 @@
+import { detectLimitMessage, LIMIT_CONTINUE_COPY } from '@idx/protocol/config-limit-continue';
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { stepTitleNow } from '@idx/protocol/step-line';
 import { channelFor } from '@idx/protocol/working-rules';
@@ -65,9 +66,6 @@ import { isRecallTool, RECALL } from '@idx/protocol/config-recall';
 import { idxReadToolOf, ORCH_MCP } from '@idx/protocol/config-control';
 import { LEAD, isWorkerStartTool } from '@idx/protocol/config-lead';
 import { WorkerBatch } from './worker-batch.js';
-import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
-
-const IDX_READ_TOOLS = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
 
 /** Driver `CommandInfo` → protocol `SlashCommand` (empty hints dropped; the terminal-only flag kept for the menu). */
 const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.map((c) => ({
@@ -103,6 +101,7 @@ import { RestartService } from './restart-service.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
+import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
 import { APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 
@@ -138,6 +137,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
   /** IDX-897: continue at the limit reset. Hears every fresh limit notice and every turn start; an archived chat's wait goes. Absent in tests that do not use it. */
   readonly limitResume?: Pick<LimitResumeService, 'limitHit' | 'turnStarted' | 'forget'> | undefined;
+  /** A usage limit can wait, move to another account, or hand the chat to another agent. When set, it owns the notice; the resume service is only armed for a wait. */
+  readonly limitContinue?: { onNotice(sessionId: string): void } | undefined;
   /** IDX-729: Orchestration hears every status change, so a child chat's turn ending becomes its result. Absent in tests that do not use it. */
   readonly orchestration?: {
     statusChanged(sessionId: string, status: SessionStatus): void;
@@ -185,10 +186,23 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-547: the Working rules pack (project > user > built-in) and the record of what each chat was handed. Absent in tests that do not use it. */
   readonly rules?: Pick<RulesService, 'pack' | 'recordSent'> | undefined;
   /**
+   * Notes the app keeps, handed to every agent with no extra step. Claude gets them in the system prompt; the others get them
+   * once, ahead of the first message. Absent in tests that do not use it, so a chat starts exactly as before.
+   */
+  readonly appMemory?: {
+    delivery(projectId: string, agent: string): MemoryDelivery;
+    record(sessionId: string, agent: string, delivery: MemoryDelivery): void;
+    consider(input: { sessionId: string; projectId: string; agent: string; title: string; userText: string; assistantText: string }): void;
+  } | undefined;
+  /**
    * IDX-1271: what the app adds to a chat's launch so its agent can talk to the app as itself: env (the chat's id and token, for every
    * agent) and, for Claude, the app's own server. Absent or null = nothing added (the agent connection is off).
    */
   readonly chatLaunch?: ((session: Session) => { env: Record<string, string>; idxServer?: IdxServerSpec | undefined } | null) | undefined;
+  /** True when this agent should take the app server because the Toolbox has something for it, and it is not already on the server list. */
+  readonly toolboxHandsServer?: ((kind: string) => boolean) | undefined;
+  /** Slash commands and skill text from the Toolbox, merged under the agent's own commands. */
+  readonly toolboxCommands?: ((kind: string | null, projectId: string | undefined) => SlashCommand[]) | undefined;
   /** IDX-63: Claude transcript access (terminal chats, history, change marks); the real SDK functions when absent. */
   readonly claudeSessions?: SessionStoreFns | undefined;
   /** IDX-67: per-day aggregate usage counters (never content). Absent in tests that don't check them. */
@@ -455,6 +469,10 @@ export class SessionService {
   /** IDX-920: the two read-only past-chat tools for one chat (Claude chats get them built in), and whether they are on (Settings > Connections). Set by the host. */
   pastChats: ((sessionId: string) => PastChatTools) | undefined;
   pastChatsOn: (() => boolean) | undefined;
+  /** A stored user or assistant line: the past-chats index reads new bytes. */
+  whenChatText: ((sessionId: string) => void) | undefined;
+  /** Files a turn wrote: copy the ones that count as outputs. */
+  keepOutputs: ((sessionId: string, projectId: string, title: string, roots: readonly string[], files: readonly { path: string }[]) => void) | undefined;
   private readonly store: SessionStore;
   /** One approval covers the workers a lead starts in the same reply. */
   private readonly workerBatch = new WorkerBatch();
@@ -558,6 +576,7 @@ export class SessionService {
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
+    this.store.onChatText = (id) => { try { this.whenChatText?.(id); } catch (err) { this.deps.log('chat index note failed', err); } };
     this.jobLedger = new JobLedger(deps.db);
     this.recapReader = new ChatRecapReader(deps.db);
     this.resultReader = new ChatResultReader(deps.db);
@@ -1104,15 +1123,22 @@ export class SessionService {
       // IDX-547: CLIs without a system-prompt channel get the Working rules once, hidden, ahead of the first message.
       const rules = first && channelFor(session.kind) === 'first-turn' && driver.acceptsContext === true ? this.deps.rules?.pack(session.projectId) : undefined;
       const rulesText = rules && rules.text !== '' ? rules.text : undefined;
+      // Notes the app keeps. Claude already has them in the system prompt. Everyone else who can take context gets them once, here.
+      const mem = first ? this.memoryFor(session) : null;
+      const memText = mem && mem.channel === 'preface' && driver.acceptsContext === true && mem.text !== '' ? mem.text : undefined;
       const measured = this.measuredLine(id, driver); // IDX-662: what IDX measured since the person last wrote
       // IDX-1166: after a revert the agent hears of it once, in front of the owner's next message (section 4.4); never on its own.
       const note = this.review.pendingNote(id);
       const noteInContext = note !== null && driver.acceptsContext === true;
-      const context = [rulesText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+      const context = [rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
       const toSend = toSendInput(input);
       const sent = await driver.send({ ...(note !== null && !noteInContext ? { ...toSend, text: `${note.text}\n\n${toSend.text}` } : toSend), ...(context !== '' ? { context } : {}) });
       if (note !== null) this.noteSpent(id, sent.messageId, note.text, noteInContext ? undefined : toSend.text);
       if (rules && rulesText !== undefined) this.deps.rules?.recordSent(id, rulesText, rules.ruleIds);
+      if (mem && mem.channel !== 'system-prompt') {
+        const handed = mem.channel === 'preface' && driver.acceptsContext !== true ? { ...mem, channel: 'none' as const, text: '', itemIds: [] as string[] } : mem;
+        this.rememberGiven(id, session.kind, handed);
+      }
       shellContext?.commit();
       this.restart.clear(id); // IDX-422: a new message ends the interruption mark
       this.deps.metrics?.count(`prompts.${session.kind}`);
@@ -1746,19 +1772,53 @@ export class SessionService {
     }
   }
 
+  /** A rejected limit notice already in the last few rows: a second one in the same turn would run the policy twice. */
+  private recentRejectedLimit(sessionId: string): boolean {
+    return this.store.listMessages(sessionId, { limit: 3 }).some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected'));
+  }
+
+  /**
+   * An assistant line that is a real usage-limit sentence (the words the agent prints), not a 429 and not a warning.
+   * The notice keeps the sentence. A reset time is attached only when the sentence states one.
+   */
+  private noteSpokenLimit(sessionId: string, message: Message): void {
+    try {
+      if (!this.deps.labs?.allows(LIMIT_CARD.labId)) return;
+      const text = message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+      const hit = detectLimitMessage(text, this.deps.now());
+      if (!hit) return;
+      if (this.recentRejectedLimit(sessionId)) return;
+      const title = hit.kind === 'extra' ? LIMIT_CONTINUE_COPY.extraTitle : LIMIT_CARD.noticeTitle;
+      const notice: Message = {
+        id: `limit:${randomUUID()}`, sessionId, role: 'system', ts: this.deps.now(),
+        parts: [{
+          type: 'notice', kind: 'limit', title, detail: (hit.excerpt || text).slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected',
+          ...(hit.kind === 'plan' && typeof hit.resetsAt === 'number' ? { resetsAt: hit.resetsAt } : {}),
+        }],
+      };
+      this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(notice) });
+    } catch (e) { this.deps.log(`session ${sessionId}: spoken limit note failed: ${(e as Error).message}`); }
+  }
+
   /**
    * IDX-728: a driver failure whose code means "a limit was reached" (`LIMIT_CARD.codes`, as each driver classifies it) leaves a quiet
    * `limit` notice row, the one the limit card reads (Claude writes its own from `rate_limit_event`). Only while Labs ▸ Limit card is on.
-   * No reset time is invented: none of these CLIs reports one in the failure. Fault-isolated: a failure here is logged and dropped.
+   * No reset time is invented: a clock is kept only when the failure's own words state one. Fault-isolated: a failure here is logged and dropped.
    */
   private noteCliLimit(sessionId: string, f: { message: string; code?: string | undefined }): void {
     try {
       const kind = this.store.getSession(sessionId)?.kind;
       if (!kind || !f.code || !LIMIT_CARD.codes[kind]?.includes(f.code)) return;
       if (!this.deps.labs?.allows(LIMIT_CARD.labId)) return;
+      if (this.recentRejectedLimit(sessionId)) return;
+      const hit = detectLimitMessage(f.message, this.deps.now());
+      const title = hit?.kind === 'extra' ? LIMIT_CONTINUE_COPY.extraTitle : LIMIT_CARD.noticeTitle;
       const message: Message = {
         id: `limit:${randomUUID()}`, sessionId, role: 'system', ts: this.deps.now(),
-        parts: [{ type: 'notice', kind: 'limit', title: LIMIT_CARD.noticeTitle, detail: f.message.slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected' }],
+        parts: [{
+          type: 'notice', kind: 'limit', title, detail: f.message.slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected',
+          ...(hit?.kind === 'plan' && typeof hit.resetsAt === 'number' ? { resetsAt: hit.resetsAt } : {}),
+        }],
       };
       this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
     } catch (e) { this.deps.log(`session ${sessionId}: limit note failed: ${(e as Error).message}`); }
@@ -1975,14 +2035,18 @@ export class SessionService {
     const session = id ? this.get(id) : undefined;
     const project = session?.projectId ?? projectId;
     const driver = id ? this.usableDriver(id) : undefined;
-    if (driver && !isClaude(driver) && hasCatalog(driver)) return toSlashCommands(await driver.supportedCommands());
-    if (session && session.kind !== 'claude') return []; // the cache holds Claude's commands
-    if (driver && isClaude(driver) && project) {
+    let list: SlashCommand[];
+    if (driver && !isClaude(driver) && hasCatalog(driver)) list = toSlashCommands(await driver.supportedCommands());
+    else if (session && session.kind !== 'claude') list = []; // the cache holds Claude's commands
+    else if (driver && isClaude(driver) && project) {
       const live = toSlashCommands(await driver.supportedCommands());
       this.commandCache.write(project, live);
-      if (live.length > 0) return live;
-    }
-    return this.commandCache.read(project);
+      list = live.length > 0 ? live : this.commandCache.read(project);
+    } else list = this.commandCache.read(project);
+    const extra = this.deps.toolboxCommands?.(session?.kind ?? null, project) ?? [];
+    if (extra.length === 0) return list;
+    const taken = new Set(list.map((c) => c.name));
+    return [...list, ...extra.filter((c) => !taken.has(c.name))];
   }
 
   /**
@@ -2053,6 +2117,24 @@ export class SessionService {
   /** `workspaceFor(session).path`: the chat's working directory. */
   cwdFor(session: Pick<Session, 'projectId'> & { id?: string | undefined }): string {
     return this.workspaceFor(session).path;
+  }
+
+  /** Where a chat's files live, for the outputs copy. Undefined when the chat is gone. */
+  folderOf(sessionId: string): { projectId: string; title: string; roots: string[] } | undefined {
+    const s = this.store.getSession(sessionId);
+    if (!s) return undefined;
+    const roots = new Set<string>();
+    try { roots.add(this.cwdFor(s)); } catch { /* the project is gone */ }
+    try { const p = this.deps.projects.get(s.projectId).path; if (p) roots.add(p); } catch { /* the project is gone */ }
+    return { projectId: s.projectId, title: s.title, roots: [...roots] };
+  }
+
+  private noteOutputs(sessionId: string, files: readonly { path: string }[]): void {
+    if (!this.keepOutputs || files.length === 0) return;
+    const where = this.folderOf(sessionId);
+    if (!where) return;
+    try { this.keepOutputs(sessionId, where.projectId, where.title, where.roots, files); }
+    catch (err) { this.deps.log('output copy failed', err); }
   }
 
   /** Per-turn unified diffs; `messageId` is the turn summary carrying `files_changed`. */
@@ -3362,6 +3444,39 @@ export class SessionService {
     }
   }
 
+  /** Notes for this chat. A broken store must not stop the chat. */
+  private memoryFor(session: Session): MemoryDelivery | null {
+    if (!this.deps.appMemory) return null;
+    try { return this.deps.appMemory.delivery(session.projectId, session.kind); }
+    catch (err) { this.deps.log(`memory for ${session.id} dropped`, err); return null; }
+  }
+
+  private rememberGiven(sessionId: string, agent: string, delivery: MemoryDelivery): void {
+    try { this.deps.appMemory?.record(sessionId, agent, delivery); }
+    catch (err) { this.deps.log(`memory record for ${sessionId} dropped`, err); }
+  }
+
+  /** The last thing said in the chat, as lines the person can choose to keep. Never writes a note by itself. */
+  private considerMemory(sessionId: string): void {
+    const app = this.deps.appMemory;
+    if (!app) return;
+    const session = this.store.getSession(sessionId);
+    if (!session) return;
+    const msgs = this.store.listMessages(sessionId, { limit: 30 });
+    let userText = '';
+    let assistantText = '';
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const m = msgs[i]!;
+      if (m.parentToolUseId) continue;
+      const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+      if (text === '') continue;
+      if (assistantText === '' && m.role === 'assistant') assistantText = text;
+      else if (userText === '' && m.role === 'user') userText = text;
+      if (userText !== '' && assistantText !== '') break;
+    }
+    app.consider({ sessionId, projectId: session.projectId, agent: session.kind, title: session.title, userText, assistantText });
+  }
+
   private async launchOnce(session: Session, from: LaunchFrom): Promise<void> {
     if (session.kind === 'codex') this.requireCodex(session.projectId); // IDX-1167: no Codex process while the switch is Off
     await loginEnvReady(); // IDX-96: every driver (Claude, Gemini ACP, agy) spawns with the merged login env
@@ -3387,7 +3502,10 @@ export class SessionService {
     if (session.kind === 'claude' && this.pastChats && (this.pastChatsOn?.() ?? false)) opts.pastChats = this.pastChats(session.id);
     // IDX-547: Claude Code takes the Working rules through its system prompt (append), at every launch; the other CLIs get them with the first message (send).
     const claudeRules = session.kind === 'claude' ? this.deps.rules?.pack(session.projectId) : undefined;
-    if (claudeRules && claudeRules.text !== '') opts.rulesAppend = claudeRules.text;
+    // The same channel carries the notes the app keeps. Rules stay first, so a rules-only launch is unchanged.
+    const mem = this.memoryFor(session);
+    const append = [claudeRules?.text ?? '', mem?.channel === 'system-prompt' ? mem.text : ''].filter((t) => t !== '').join('\n\n');
+    if (append !== '') opts.rulesAppend = append;
     try {
       // IDX-68 defence in depth: every launch (start, resume, fork, eager) re-checks a metered account's confirm.
       this.deps.profiles.requireConsent(session.profileId, session.projectId, false);
@@ -3399,9 +3517,11 @@ export class SessionService {
       const own = this.deps.chatLaunch?.(session) ?? null;
       if (own) {
         opts.profileEnv = { ...opts.profileEnv, ...own.env };
-        // The agents that take the server at chat start. A worker never does: it would ask to start workers of its own. Antigravity never does (terminal by default).
+        // The agents on the server list, plus any other agent the Toolbox has something for.
+        // A worker never gets the server: it would ask to start workers of its own. Antigravity never does (terminal by default).
         const worker = this.workerSessions.has(session.id) || this.deps.orchestration?.isChild?.(session.id) === true;
-        if (own.idxServer && !worker && ORCH_MCP.serverAgents.includes(session.kind) && !this.agyAgent(session)) opts.idxServer = own.idxServer;
+        const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind) === true;
+        if (own.idxServer && !worker && hand && !this.agyAgent(session)) opts.idxServer = own.idxServer;
       }
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
@@ -3410,6 +3530,7 @@ export class SessionService {
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
       if (claudeRules && claudeRules.text !== '') this.deps.rules?.recordSent(session.id, claudeRules.text, claudeRules.ruleIds);
+      if (mem?.channel === 'system-prompt') this.rememberGiven(session.id, session.kind, mem);
       this.touch(session.id);
       try { this.turnSnaps.baseline(this.turnOwner(session)); } catch (err) { this.deps.log('baseline snapshot failed', err); } // IDX-625
       this.captureModels(entry.driver, session.projectId, session.profileId);
@@ -3466,6 +3587,7 @@ export class SessionService {
           void this.recordMark(sessionId, st.status !== 'error');
           this.scheduleCliTitle(sessionId);
           try { this.deps.memory?.schedule(sessionId); } catch (err) { this.deps.log(`memory record for ${sessionId} dropped`, err); } // IDX-460: after the turn, never in its way
+          try { this.considerMemory(sessionId); } catch (err) { this.deps.log(`memory suggestions for ${sessionId} dropped`, err); }
           try { this.deps.contextChanges?.schedule(sessionId, 'turn'); } catch (err) { this.deps.log(`context snapshot for ${sessionId} dropped`, err); }
         }
       }),
@@ -3555,6 +3677,7 @@ export class SessionService {
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
+    if (!m.partial && !m.queued && m.role === 'assistant' && m.parentToolUseId === undefined) this.noteSpokenLimit(sessionId, out);
     this.noteStep(sessionId, m);
     // IDX-653: a message you sent or a reply with text is real activity (the sidebar's Activity order); a stream delta, a queued line or a tool step is not.
     if (!m.partial && !m.queued && isActivityMessage(out)) this.update(sessionId, { lastActivityAt: this.deps.now() });
@@ -3682,6 +3805,7 @@ export class SessionService {
     const summary = this.store.listMessages(sessionId, { limit: REVIEW.host.summaryScanMessages }).filter((m) => m.role === 'system' && m.ts >= since && !m.parentToolUseId && m.parts.some((p) => p.type === 'worked' || p.type === 'usage') && !m.parts.some((p) => p.type === 'files_changed')).at(-1);
     const message: Message = summary ? { ...summary, parts: [...summary.parts, part] } : { id: `turn:snap:${promptId}`, sessionId, role: 'system', parts: [part], ts: this.deps.now() };
     this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+    this.noteOutputs(sessionId, files.map((f) => ({ path: f.path })));
   }
 
   /**
@@ -3708,6 +3832,7 @@ export class SessionService {
     if (message.role === 'assistant' && message.parts.some((p) => p.type === 'tool_use' && SNAPSHOTS.editTools.includes(p.name))) this.noteEdit(sessionId);
     const part = message.parts.find((p) => p.type === 'files_changed');
     if (!part || part.type !== 'files_changed' || part.diff === true) return;
+    this.noteOutputs(sessionId, part.files.map((f) => ({ path: f.path })));
     void this.snapshots.finishTurn(sessionId, message.id, part.files.map((f) => f.path)).then((ok) => {
       if (!ok) return;
       const parts = message.parts.map((p) => (p.type === 'files_changed' ? { ...p, diff: true } : p));
@@ -3721,8 +3846,12 @@ export class SessionService {
     if (!this.deps.chatLaunch) return null;
     let session: Session;
     try { session = this.get(sessionId); } catch { return null; }
-    if (!ORCH_MCP.serverAgents.includes(session.kind) || this.agyAgent(session)) return null;
-    return idxReadToolOf(tool, CLI_BRIDGE.serverName, IDX_READ_TOOLS);
+    const worker = this.workerSessions.has(session.id) || this.deps.orchestration?.isChild?.(session.id) === true;
+    const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind) === true;
+    if (worker || !hand || this.agyAgent(session)) return null;
+    const spec = this.deps.chatLaunch(session);
+    if (!spec?.idxServer) return null;
+    return idxReadToolOf(tool, CLI_BRIDGE.serverName, spec.idxServer.readTools);
   }
 
   private onPermission(sessionId: string, p: DriverPermission): void {
@@ -4579,7 +4708,7 @@ export class SessionService {
   private emit(sessionId: string, event: SessionEvent): void {
     this.live.get(sessionId)?.deltas.flush();
     this.deps.broadcast('session.event', { sessionId, event });
-    if (event.type === 'message' && this.deps.limitResume) this.noteLimitForResume(sessionId, event.message);
+    if (event.type === 'message' && (this.deps.limitResume || this.deps.limitContinue)) this.noteLimitForResume(sessionId, event.message);
   }
 
   /**
@@ -4592,6 +4721,7 @@ export class SessionService {
     try {
       const n = message.parts.find((p): p is Extract<Message['parts'][number], { type: 'notice' }> => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected');
       if (!n || /extra usage|overage/i.test(n.title)) return;
+      if (this.deps.limitContinue) { this.deps.limitContinue.onNotice(sessionId); return; }
       const kind = this.store.getSession(sessionId)?.kind;
       let text: string | undefined;
       if (kind && kind !== 'claude') {

@@ -119,16 +119,16 @@ describe('Settings', () => {
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ sandboxCleanupDays: 30 });
     await screen.findByRole('button', { name: 'Archive idle sandboxes after: 30 days' });
   });
-  it('tidy up empty chats (IDX-192): off by default, can be turned on', async () => {
+  it('tidy up empty chats: on when unset, and an explicit off is saved', async () => {
     let on: boolean | undefined;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }), 'settings.set': (p) => { on = p.tidyEmptyChats ?? on; return { sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'data' } });
     const box = await screen.findByRole('switch', { name: 'Archive empty chats' });
     await waitFor(() => expect(box).toBeEnabled());
-    expect(box).not.toBeChecked();
+    expect(box).toBeChecked();
     await user.click(box);
-    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ tidyEmptyChats: true });
-    await waitFor(() => expect(box).toBeChecked());
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ tidyEmptyChats: false });
+    await waitFor(() => expect(box).not.toBeChecked());
   });
   it('auto-continue after restart (ticket 422): off by default; the per-project choice is in the project menu, not here', async () => {
     let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };

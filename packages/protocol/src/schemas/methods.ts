@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
+import { OUTPUT_KINDS } from '../config-search.js';
 import { ActivityExportParams, ActivityQuery, ActivityResult, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { SupervisorList } from '../supervisor.js';
@@ -15,6 +16,8 @@ import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { voiceMethods } from './voice.js';
 import { phoneAttachMethods } from './phone-attach.js';
+import { toolboxMethods } from './toolbox.js';
+import { memoryMethods } from './app-memory.js';
 import { scheduleMethods } from './schedules.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
@@ -58,11 +61,48 @@ export const SessionSearchHit = z.object({
   /** IDX-700: every match inside `snippet` as [start, length] (the index highlights all of them). */
   matches: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().positive()])).default([]),
   /** IDX-700: the CLI of the chat (the ⌘K row shows its mark). */
-  cli: z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'shell']).default('claude'),
+  cli: z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'shell', 'antigravity']).default('claude'),
   /** IDX-716: the hit is in a chat started elsewhere (not an IDX chat): `sessionId` / `messageId` are index keys, open it through `outside.*`. */
   outside: z.object({ cli: OutsideCli, nativeId: Id, title: z.string() }).optional(),
+  /** The message before the match, one line. Absent when there is none. */
+  before: z.string().optional(),
+  /** The message after the match, one line. Absent when there is none. */
+  after: z.string().optional(),
+  /** Where the hit came from. Absent means a chat message. */
+  source: z.enum(['chat', 'memory', 'output']).optional(),
+  outputId: Id.optional(),
+  memoryId: Id.optional(),
+  /** A title when the chat itself is not loaded (a past chat, a memory note, a file). */
+  title: z.string().optional(),
+  /** A past chat that is not held here. Open it read-only at `seq`. */
+  past: z.object({ id: Id, seq: z.number().int().nonnegative() }).optional(),
 });
 export type SessionSearchHit = z.output<typeof SessionSearchHit>;
+
+export const OutputKindSchema = z.enum(OUTPUT_KINDS);
+export const OutputFile = z.object({
+  id: Id,
+  sessionId: Id,
+  projectId: ProjectId,
+  chatTitle: z.string(),
+  name: z.string(),
+  kind: OutputKindSchema,
+  bytes: z.number().int().nonnegative(),
+  createdAt: Timestamp,
+  sourceGone: z.boolean(),
+});
+export type OutputFile = z.output<typeof OutputFile>;
+export const OutputPreview = z.object({
+  id: Id,
+  kind: OutputKindSchema,
+  name: z.string(),
+  text: z.string().optional(),
+  dataUrl: z.string().optional(),
+  missing: z.boolean().optional(),
+  sourceGone: z.boolean(),
+  note: z.string().optional(),
+});
+export type OutputPreview = z.output<typeof OutputPreview>;
 
 /** IDX-700: the search index: `off` (switch off), `building` (first fill, or a rebuild) or `ready`. */
 export const SearchIndexStatus = z.object({
@@ -882,8 +922,37 @@ export const methods = {
     params: z.object({
       query: z.string().trim().min(SEARCH.minQueryChars).max(SEARCH.maxQueryChars),
       limit: z.number().int().positive().max(SEARCH.maxLimit).optional(),
+      /** Explicit filters win over the same prefix typed in `query`. All optional, so an older caller still parses. */
+      projectId: ProjectId.optional(),
+      agent: z.string().trim().min(1).max(40).optional(),
+      accountId: Id.optional(),
+      since: z.number().int().nonnegative().optional(),
+      until: z.number().int().nonnegative().optional(),
+      hasFiles: z.boolean().optional(),
+      needsYou: z.boolean().optional(),
     }),
     result: z.array(SessionSearchHit),
+  },
+  /** Files a chat wrote (reports, pictures, pages, documents), including the copy kept after the original is removed. */
+  'output.list': {
+    params: z.object({ projectId: ProjectId.optional() }),
+    result: z.array(OutputFile),
+  },
+  'output.preview': {
+    params: z.object({ id: Id }),
+    result: OutputPreview,
+  },
+  'output.reveal': {
+    params: z.object({ id: Id }),
+    result: z.object({ ok: z.boolean(), path: z.string().optional() }),
+  },
+  'output.open': {
+    params: z.object({ id: Id }),
+    result: z.object({ ok: z.boolean() }),
+  },
+  'output.continue': {
+    params: z.object({ id: Id }),
+    result: z.object({ projectId: ProjectId, text: z.string(), name: z.string() }),
   },
   /** IDX-700: the search index's state (Settings > Data, ⌘K). */
   'search.status': { params: z.object({}), result: SearchIndexStatus },
@@ -1265,6 +1334,10 @@ export const methods = {
   ...voiceMethods,
   /** IDX-1113: pictures from a phone (`phone.attachment.put`, `session.image`). */
   ...phoneAttachMethods,
+  /** One Toolbox for every agent: tool servers, skills, commands and plugins. */
+  ...toolboxMethods,
+  /** One memory for every agent. The app keeps it. A chat is handed it with no extra step. */
+  ...memoryMethods,
   /** Host-owned schedules (a prompt on a cadence). Not `schedule.list`, which reads jobs a chat made inside itself. */
   ...scheduleMethods,
 } as const satisfies Record<string, MethodSpec>;

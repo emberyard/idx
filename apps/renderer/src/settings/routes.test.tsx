@@ -10,6 +10,7 @@ import { normalizeProjectsTab, resolveSettingsTarget, SETTINGS_PAGE_IDS, SETTING
  * `actions.openSettings` reads it, so a call site that compiled before still lands on the right entry.
  */
 const EXPECTED: Record<SettingsTarget, unknown> = {
+  capabilities: { view: 'settings', section: 'capabilities' },
   general: { view: 'settings', section: 'general' },
   notifications: { view: 'settings', section: 'notifications' },
   appearance: { view: 'settings', section: 'appearance' },
@@ -38,7 +39,7 @@ describe('IDX-1165: SETTINGS_ROUTES', () => {
     for (const [id, route] of Object.entries(EXPECTED)) expect(resolveSettingsTarget(id), id).toEqual(route);
   });
   it('the 13 pages are the 10 entries and the 3 of Advanced; an unknown id lands on General', () => {
-    expect(SETTINGS_PAGE_IDS).toEqual([...SETTINGS_NAV.entries, ...SETTINGS_NAV.advanced].map((e) => e.id));
+    expect(SETTINGS_PAGE_IDS).toEqual(['capabilities', ...[...SETTINGS_NAV.entries, ...SETTINGS_NAV.advanced].map((e) => e.id)]);
     expect(resolveSettingsTarget('nope')).toEqual({ view: 'settings', section: 'general' });
     expect(resolveSettingsTarget(undefined)).toEqual({ view: 'settings', section: 'general' });
   });

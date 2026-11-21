@@ -22,11 +22,12 @@ export const useSettingsLook = create<LookState>((set) => ({
 
 const byId = new Map<LookId, SettingsLookItem>(SETTINGS_LOOK.items.map((item) => [item.id, item]));
 
-export const lookById = (id: LookId): SettingsLookItem => byId.get(id) ?? SETTINGS_LOOK.items[2]!;
+export const lookById = (id: LookId): SettingsLookItem => byId.get(id) ?? byId.get('chats')!;
 
 export const visibleLooks = (dev: boolean): readonly SettingsLookItem[] => SETTINGS_LOOK.items.filter((item) => !item.devOnly || dev);
 
 const DEFAULTS: Partial<Record<SettingsSection, LookId>> = {
+  capabilities: 'capabilities',
   general: 'chats', notifications: 'notifications', appearance: 'appearance', shortcuts: 'appearance',
   profiles: 'agents', connections: 'toolbox', phone: 'phone', rules: 'memory', permissions: 'privacy',
   data: 'privacy', labs: 'labs', diagnostics: 'updates', about: 'updates',

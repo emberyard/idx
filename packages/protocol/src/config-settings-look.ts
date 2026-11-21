@@ -1,11 +1,12 @@
+import { CAPABILITIES_PAGE } from './config-default-on';
 import type { SettingsEntryId } from './config-settings-homes';
 
 /**
  * The Settings list a person sees. Stored pages keep their ids; this catalogue only names, orders and filters them.
- * Toolbox is the dev flavour. Search words are not shown.
+ * Search words are not shown. Toolbox stays in the list on every flavour: the page holds the shared tools.
  */
 export type LookId =
-  | 'agents' | 'limits' | 'chats' | 'memory' | 'toolbox' | 'phone' | 'voice'
+  | 'capabilities' | 'agents' | 'limits' | 'chats' | 'memory' | 'toolbox' | 'phone' | 'voice'
   | 'notifications' | 'appearance' | 'privacy' | 'labs' | 'updates';
 
 export interface SettingsLookItem {
@@ -43,11 +44,12 @@ export const SETTINGS_LOOK = {
   /** Held groups that can spend money or cannot be undone. */
   dangerGroups: ['money', 'undo'] as const,
   items: [
+    { id: 'capabilities', label: CAPABILITIES_PAGE.label, section: 'capabilities', words: 'features on off what it can do switches tools', icon: CAPABILITIES_PAGE.icon },
     { id: 'agents', label: 'Agents and accounts', section: 'profiles', words: 'accounts logins sign in claude gemini grok cursor kimi codex agents', icon: 'UserRound' },
     { id: 'limits', label: 'Limits', section: 'notifications', words: 'spend money budget usage cap alerts dollars limits', icon: 'Gauge' },
     { id: 'chats', label: 'Chats', section: 'general', only: CHATS_SECTIONS, words: 'new chats links files restart terminals browser general', icon: 'MessageSquare' },
     { id: 'memory', label: 'Memory and instructions', section: 'rules', words: 'memory instructions rules lessons context', icon: 'ListChecks' },
-    { id: 'toolbox', label: 'Toolbox', section: 'connections', devOnly: true, words: 'connections tools jira integrations mcp', icon: 'Plug' },
+    { id: 'toolbox', label: 'Toolbox', section: 'connections', words: 'connections tools jira integrations mcp', icon: 'Plug' },
     { id: 'phone', label: 'Phone', section: 'phone', words: 'mobile iphone remote pair', icon: 'Smartphone' },
     { id: 'voice', label: 'Voice', section: 'general', only: ['Dictation'], words: 'dictation microphone speech talk voice', icon: 'Mic' },
     { id: 'notifications', label: 'Notifications', section: 'notifications', except: ['Spend alerts'], words: 'alerts sound banner email watch phone', icon: 'Bell' },

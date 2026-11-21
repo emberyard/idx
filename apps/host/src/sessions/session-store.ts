@@ -166,6 +166,8 @@ function toPermission(r: PermissionRow): Permission {
 export class SessionStore {
   /** IDX-700: the full-text index over chat text (its triggers live in the database; this object fills and queries it). */
   readonly search: ChatSearchIndex;
+  /** A stored user or assistant line with text: the past-chats index can read the new bytes. */
+  onChatText: ((sessionId: string) => void) | undefined;
   constructor(private readonly db: Db) { this.search = new ChatSearchIndex(db); }
 
   insertSession(s: Session): void {
@@ -315,7 +317,11 @@ export class SessionStore {
       .run(m.id, m.sessionId, m.role, JSON.stringify(m.parts), m.ts, m.checkpointId ?? null, m.parentToolUseId ?? null, m.delivered ? 1 : null);
     const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(m.id) as MessageRow | undefined;
     if (!row || row.session_id !== m.sessionId) throw new Error(`Message id collision: ${m.id}`);
-    return toMessage(row);
+    const saved = toMessage(row);
+    if ((saved.role === 'user' || saved.role === 'assistant') && saved.parts.some((p) => p.type === 'text' && p.text.trim() !== '')) {
+      try { this.onChatText?.(saved.sessionId); } catch { /* a listener must not fail the write */ }
+    }
+    return saved;
   }
 
   /**
