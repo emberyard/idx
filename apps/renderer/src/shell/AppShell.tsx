@@ -24,8 +24,10 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   // ticket 1183 (R2-22, UX-58): under LAYOUT.sidebar.narrowBelow (1100) the sidebar leaves the layout (the overlay behind its toggle) instead of staying 150-224 px wide with chat titles cut to 3-8 characters.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.sidebar.narrowBelow}px)`);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
-  const panelOpen = useIdx(selectPanelOpen);
-  const maximized = useIdx((s) => s.panelMaximized && selectPanelOpen(s));
+  // ticket 1273: with two or more chats side by side each chat group draws its own panes, so the window's panel steps aside.
+  const groupsOn = usePaneStore((s) => s.groupsOn);
+  const panelOpen = useIdx(selectPanelOpen) && !groupsOn;
+  const maximized = useIdx((s) => s.panelMaximized && selectPanelOpen(s)) && !groupsOn;
   // ticket 1178 RP4: the panel leaves with the same 120 ms fade and 12 px slide it arrives with, not a cut.
   const { mounted: panelMounted, closing: panelClosing } = usePresence(panelOpen && !!panel, 'panel');
   const sizes = useIdx((s) => s.sizes);

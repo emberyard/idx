@@ -6,7 +6,7 @@ import { reorderDrag } from './reorder';
 import { dragSlop } from '../lib/clickSlop';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
 
-export const OPEN_NEW_COLUMN = 'Open in new column';
+export const OPEN_NEW_COLUMN = 'Open beside';
 
 /**
  * ticket 66: a sidebar / home row's hover actions: a project's "+" (new chat) and the ⋯ menu (also the row's right-click menu).
@@ -85,7 +85,7 @@ export function dragOutProps(title: string, onOut: () => void, chatId?: string, 
       dragSlop.begin(e);
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', title);
-      // ticket 217: dropped on the chat area of a wide window, the chat opens in a new column.
+      // ticket 217, ticket 1273: dropped on the chat area of a wide window, the chat opens beside the focused one.
       if (chatId) e.dataTransfer.setData(CHAT_DRAG_MIME, chatId);
       if (reorder) reorderDrag.start(reorder.list, reorder.id);
       document.addEventListener('dragleave', onLeave);

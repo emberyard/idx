@@ -3,7 +3,9 @@ import { FileDiff, FolderTree, Globe, ListChecks, type LucideIcon, SquareTermina
 import { useActions, useIdx } from '../store/context';
 import { selectPanelOpen } from '../store/selectors';
 import { hasPane } from '../panes/paneLayout';
-import { usePaneCommands } from '../panel/RightPanel';
+import { usePaneCommands, useScopedPaneKey } from '../panel/RightPanel';
+import { usePaneStore } from '../panes/paneStore';
+import { useChatScope } from '../store/chatScope';
 import { IconButton, Tooltip } from '../ui';
 
 type ToggleTab = (typeof TOP_BAR.panelToggles)[number];
@@ -19,10 +21,18 @@ const KEY = { info: 'panel.info', diff: 'panel.diff', files: 'panel.files', brow
  */
 export function PanelToggles() {
   const actions = useActions();
-  const open = useIdx(selectPanelOpen);
   const panes = usePaneCommands();
+  // ticket 1273: in a chat group the buttons light for THAT chat's panes; a group that is not focused shows its panes unless put away.
+  const scope = useChatScope();
+  const grouped = !!scope && scope.columns > 1;
+  const passive = grouped && !scope.focused;
+  const key = useScopedPaneKey();
+  const hidden = usePaneStore((s) => (key ? s.hidden[key] === true : false));
+  const windowOpen = useIdx(selectPanelOpen);
+  const open = passive ? !hidden : windowOpen;
   // ticket 1274 (real-app sweep 18): several panes can be open, but only the one in front reads as pressed; the others are marked open by their ink.
-  const front = useIdx((s) => s.rightPanel.tab);
+  const windowFront = useIdx((s) => s.rightPanel.tab);
+  const front = passive ? panes.layout.columns[0]?.stacks[0]?.active : windowFront;
   return (
     <div data-testid="panel-toggles" className="app-no-drag flex shrink-0 items-center gap-0.5">
       {TOP_BAR.panelToggles.map((t) => {
@@ -32,7 +42,7 @@ export function PanelToggles() {
         const mark = on && front !== t ? OPEN_NOT_FRONT : undefined;
         return (
           <Tooltip key={t} label={name} keys={keysFor(KEY[t])} side="bottom">
-            <IconButton size="sm" variant="quiet" selectedTone="accent" label={name} aria-pressed={on} data-panel-toggle={t} data-front={(on && front === t) || undefined} className={mark} onClick={() => (on ? panes.close(t) : actions.openPanel(t))}>
+            <IconButton size="sm" variant="quiet" selectedTone="accent" label={name} aria-pressed={on} {...(passive ? { 'data-pane-toggle': t } : { 'data-panel-toggle': t })} data-front={(on && front === t) || undefined} className={mark} onClick={() => (on ? panes.close(t) : actions.openPanel(t))}>
               <Icon aria-hidden />
             </IconButton>
           </Tooltip>
