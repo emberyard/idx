@@ -566,7 +566,8 @@ describe('IDX-1271 orchestration over the agent server', () => {
     // Phase 2: only agents whose approvals the app controls (Grok since IDX-1272); others are refused, nothing starts.
     expect(await ok(as('s3', 'idx_worker_start', { cli: 'grok', task: 'Write ok' }))).toMatchObject({ status: 'started' });
     const before = delegated.length;
-    expect(await err(as('s3', 'idx_worker_start', { cli: 'cursor', task: 'Write ok' }), 'not_allowed')).toBe(ORCH_MCP.notControlled('Cursor', 'unverified'));
+    // IDX-1269: Cursor moved to controlled after a real Ask-first rm run; DeepSeek Harness has none yet.
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'dsh', task: 'Write ok' }), 'not_allowed')).toBe(ORCH_MCP.notControlled('DeepSeek Harness', 'unverified'));
     expect(delegated.length).toBe(before);
   });
 

@@ -1,6 +1,7 @@
 import { AGENT_FEATURES, CLI_FEATURES, agentFeatureMatrix, type AgentFeatureState } from '#config';
 import { Table, Td, Th, Tooltip, Tr } from '../ui';
 import { cn } from '../lib/cn';
+import { useClaudeDefaults } from '../store/claudeDefaults';
 
 /** How each state reads: a plain word; "No" is quieter so the table is not a wall of warnings. */
 const TONE: Record<AgentFeatureState, string> = { yes: 'text-foreground', app: 'text-foreground', no: 'text-muted-foreground' };
@@ -12,6 +13,7 @@ const TONE: Record<AgentFeatureState, string> = { yes: 'text-foreground', app: '
  */
 export function CapabilityTable() {
   const rows = agentFeatureMatrix();
+  const claudeAllowRules = useClaudeDefaults((d) => d.defaults?.allowRuleCount ?? 0);
   return (
     <div data-testid="capability-table" className="flex flex-col gap-2">
       <p className="type-meta text-muted-foreground">{AGENT_FEATURES.intro}</p>
@@ -27,7 +29,9 @@ export function CapabilityTable() {
             <Tr key={a} data-agent-row={a}>
               <Td sticky className="whitespace-nowrap font-medium text-foreground">{CLI_FEATURES.names[a]}</Td>
               {rows.map((r) => {
-                const c = r.cells[a];
+                const base = r.cells[a];
+                // The person's own Claude allow rules: how many, said plainly (never the rules).
+                const c = a === 'claude' && r.id === 'askFirst' && claudeAllowRules > 0 ? { ...base, note: `${base.note} ${AGENT_FEATURES.copy.claudeAllowRules(claudeAllowRules)}` } : base;
                 const word = AGENT_FEATURES.states[c.state];
                 return (
                   <Td key={r.id} data-capability={r.id} data-agent={a} data-state={c.state}>

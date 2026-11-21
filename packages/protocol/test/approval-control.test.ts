@@ -9,12 +9,14 @@ describe('IDX-1271 phase 2: which agents\' approvals the app controls', () => {
     for (const r of Object.values(APPROVAL_CONTROL)) expect(r.evidence.length).toBeGreaterThan(20);
     expect(approvalControlOf('claude')).toBe('controlled');
     expect(approvalControlOf('grok')).toBe('controlled');
-    expect(approvalControlOf('gemini')).toBe('unverified');
+    // IDX-1269: real Ask-first rm runs on 21 Nov moved these to controlled; DeepSeek Harness is still unchecked.
+    for (const a of ['codex', 'gemini', 'cursor', 'kimi', 'opencode'] as const) expect(approvalControlOf(a), a).toBe('controlled');
+    expect(approvalControlOf('dsh')).toBe('unverified');
   });
   it('an Antigravity account on the Gemini kind is Antigravity; unknown kinds are unverified', () => {
     expect(approvalAgentOf('gemini', 'antigravity-google')).toBe('antigravity');
     expect(approvalControlOf('gemini', 'antigravity-default')).toBe('not_controlled');
-    expect(approvalControlOf('gemini', 'gemini-default')).toBe('unverified');
+    expect(approvalControlOf('gemini', 'gemini-default')).toBe('controlled');
     expect(approvalControlOf('shell')).toBe('unverified');
   });
 });

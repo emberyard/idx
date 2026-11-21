@@ -600,6 +600,8 @@ export const ClaudeDefaults = z.object({
   permissionMode: PermissionMode.nullable(),
   remoteControlAtStartup: z.boolean(),
   showThinkingSummaries: z.boolean(),
+  /** IDX-1269: how many `permissions.allow` rules the user's Claude settings hold (count only; the rules never leave the host). They run without a card in Ask first. */
+  allowRuleCount: z.number().int().nonnegative().optional(),
 });
 export type ClaudeDefaults = z.infer<typeof ClaudeDefaults>;
 

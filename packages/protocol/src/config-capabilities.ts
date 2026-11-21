@@ -1,3 +1,4 @@
+import { APPROVAL_CONTROL } from './config-approval-control.js';
 import { CLI_FEATURES, LIMIT_CARD, REWIND, SEND_MODE, USAGE_READERS, sendingCopy } from './config.js';
 
 /**
@@ -12,10 +13,9 @@ export type AgentFeatureAgent = (typeof CLI_FEATURES.clis)[number];
 export type AgentFeatureId = 'askFirst' | 'effort' | 'context' | 'fork' | 'rewind' | 'limitCard' | 'planLimits' | 'whileWorking';
 
 /** The agents that have a plan-usage reader today (apps/host/src/start-host.ts, `usageMonitor` read). The others say why. */
-const PLAN_READERS: readonly AgentFeatureAgent[] = ['claude', 'codex', 'grok', 'cursor', 'antigravity'];
+const PLAN_READERS: readonly AgentFeatureAgent[] = ['claude', 'codex', 'grok', 'cursor', 'antigravity', 'kimi'];
 const NO_PLAN_READER: Readonly<Partial<Record<AgentFeatureAgent, string>>> = {
   gemini: 'Gemini does not report a plan window, and the app does not ask Google for your quota with a saved sign-in.',
-  kimi: USAGE_READERS.notRead,
   opencode: USAGE_READERS.notRead,
   dsh: USAGE_READERS.notRead,
 };
@@ -39,6 +39,12 @@ export const AGENT_FEATURES = {
     { id: 'whileWorking', label: 'Messages while working' },
   ] as ReadonlyArray<{ id: AgentFeatureId; label: string }>,
   copy: {
+    askYes: 'A risky command came to you as an approval card in a real check.',
+    /** The mode menu's line in a Claude chat that asks (never the rules themselves, only how many). */
+    claudeAllowRules: (n: number): string => `Your Claude allow rules still apply: ${n} ${n === 1 ? 'rule' : 'rules'}. Those commands run without a card.`,
+    askClaude: 'Asks, except for commands your own Claude allow rules already permit; those run without a card, as in the Claude terminal.',
+    askUnchecked: (name: string): string => `Not checked yet that ${name} asks before every command, so the app does not promise it.`,
+    askNot: (name: string): string => `${name} runs commands without asking the app in this setup.`,
     effortYes: 'Set in Chat options; the levels are the ones the agent lists.',
     contextYes: 'Shown in the chat header after the first reply.',
     forkYes: 'Copies the chat into a new one with its full history.',
@@ -53,31 +59,15 @@ export const AGENT_FEATURES = {
   },
 } as const;
 
-/**
- * IDX-1272: does Ask first really ask before a command that writes? Real probe, 21 Nov 2026, on the owner's Mac with his own settings: a
- * scratch folder, the agent started as the app starts it in Ask first, "printf 'ok' > file" (and `rm -f` for Grok), every request refused.
- * `yes` = a request reached the app and nothing was written. `no` = it ran without asking; the note says so in plain words. Unprobed agents
- * say "not checked" and count as `no` until a probe says otherwise (never assumed safe).
- */
-export const ASK_FIRST_PROBE: Readonly<Record<AgentFeatureAgent, { asks: boolean; note: string }>> = {
-  claude: { asks: false, note: 'Asks, except for commands your own Claude Code allow rules already permit (Settings in ~/.claude); those run without a card, as in the Claude terminal.' },
-  codex: { asks: true, note: 'Asked: the write came as an approval card (codex 0.171.0).' },
-  gemini: { asks: true, note: 'Asked: the write came as an approval card (gemini 0.68.0).' },
-  grok: { asks: true, note: 'Asked once the app sends the mode itself (grok 1.0.92). Before that, an always-approve setting in your Grok config ran rm with no card.' },
-  cursor: { asks: true, note: 'Asked: the write came as an approval card (cursor-agent 2026.10.22).' },
-  kimi: { asks: true, note: 'Asked: the write came as an approval card (kimi 0.20.1).' },
-  opencode: { asks: true, note: 'Asked, because the app starts OpenCode with its own ask rules for commands and edits (opencode 1.19.5).' },
-  dsh: { asks: false, note: 'Not checked on a real DeepSeek Harness yet (not installed here), so the app does not promise it asks.' },
-  antigravity: { asks: false, note: 'Not checked in the chat view yet, and a terminal Antigravity chat never asks through the app.' },
-};
-
 function cell(agent: AgentFeatureAgent, id: AgentFeatureId): AgentFeatureCell {
   const name = CLI_FEATURES.names[agent];
   const C = AGENT_FEATURES.copy;
   switch (id) {
     case 'askFirst': {
-      const p = ASK_FIRST_PROBE[agent];
-      return { state: p.asks ? 'yes' : 'no', note: p.note };
+      // One source: APPROVAL_CONTROL (config-approval-control.ts), set only from real Ask-first runs.
+      const a = APPROVAL_CONTROL[agent];
+      if (agent === 'claude') return { state: 'yes', note: C.askClaude };
+      return a.state === 'controlled' ? { state: 'yes', note: C.askYes } : { state: 'no', note: a.state === 'unverified' ? C.askUnchecked(name) : C.askNot(name) };
     }
     case 'effort':
       return (CLI_FEATURES.effortFrom as readonly string[]).includes(agent) ? { state: 'yes', note: C.effortYes } : { state: 'no', note: CLI_FEATURES.effort[agent] ?? '' };

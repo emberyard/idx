@@ -11,12 +11,12 @@ export type ApprovalControl = 'controlled' | 'not_controlled' | 'unverified';
 export const APPROVAL_CONTROL: Readonly<Record<ApprovalAgent, { state: ApprovalControl; evidence: string }>> = {
   claude: { state: 'controlled', evidence: 'Every tool call goes through the app (SDK canUseTool and PreToolUse hooks); IDX-1271 real run 21 Nov: idx tool cards came in Ask first.' },
   grok: { state: 'controlled', evidence: 'IDX-1272 (#1180), real run 21 Nov on grok 1.0.92 with the owner\'s always-approve config: rm -f arrived as a Bash card; file kept.' },
-  codex: { state: 'unverified', evidence: 'Never run against a real Codex (docs/adapters/codex.md); the app does not hand it the agent server.' },
-  gemini: { state: 'unverified', evidence: 'Asks over ACP (request_permission); no Ask-first rm probe yet.' },
+  codex: { state: 'controlled', evidence: 'IDX-1269 real run 21 Nov, codex-cli 0.171.0, the app\'s CodexDriver in Ask first: rm -f on a scratch file arrived as a command approval; refused; file kept.' },
+  gemini: { state: 'controlled', evidence: 'IDX-1269 real run 21 Nov, gemini 0.68.0 --acp in Ask first: rm -f on a scratch file arrived as session/request_permission; refused; file kept.' },
   antigravity: { state: 'not_controlled', evidence: 'Runs as a terminal by default; the app sees no approvals there (docs/adapters/README.md).' },
-  cursor: { state: 'unverified', evidence: 'Asks over ACP (request_permission); no Ask-first rm probe yet.' },
-  kimi: { state: 'unverified', evidence: 'Its permission requests carry no command text (docs/adapters/kimi.md); no Ask-first rm probe yet.' },
-  opencode: { state: 'unverified', evidence: 'Asks only because the app injects bash/edit = ask (docs/adapters/opencode.md); no Ask-first rm probe yet.' },
+  cursor: { state: 'controlled', evidence: 'IDX-1269 real run 21 Nov, cursor-agent 2026.11.19 acp in Ask first: rm -f on a scratch file arrived as session/request_permission; refused; file kept.' },
+  kimi: { state: 'controlled', evidence: 'IDX-1269 real run 21 Nov, kimi 0.20.1 acp in Ask first: rm -f arrived as session/request_permission (command only in its text, which the card now reads); refused; file kept.' },
+  opencode: { state: 'controlled', evidence: 'IDX-1269 real run 21 Nov, opencode 1.19.5 acp with the app\'s bash/edit = ask rules: rm -f arrived as session/request_permission; refused; file kept. Without those rules OpenCode runs commands itself.' },
   dsh: { state: 'unverified', evidence: 'Preview; no Ask-first rm probe yet.' },
 };
 
