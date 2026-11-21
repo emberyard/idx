@@ -1,0 +1,207 @@
+#!/usr/bin/env node
+// IDX-1275: the per-change merge gate for a branch into dev. GitHub Actions is off for good; this runs on our own Mac (the scratchpad
+// local-gate.sh calls it through the heavy-job slot, then squash-merges on PASS). It runs ONLY:
+//   1. the PR title has a ticket key (when --title is given),
+//   2. the branch contains the dev tip,
+//   3. a changelog fragment for the ticket exists (no naming or shape check: that question is open, see docs/DEVELOPING.md),
+//   4. typecheck of the changed packages and every package that depends on them, incremental and without test files
+//      (scripts/dev/typecheck-fast.mjs),
+//   5. the tests related to the changed files (vitest `related` / jest `--findRelatedTests`; a changed file outside the packages pulls in
+//      the tests that name it), minus the daily-only tests of scripts/ci/test-tiers.json, plus the SAFETY entries whose paths changed.
+//      A failed package group runs once more on its own (timing tests fail falsely on a loaded Mac); it fails only if both runs fail.
+// Everything else (full suites, guards, look and wording checks, meta-tests, drift, live suites) is daily or pre-stable.
+//   node scripts/dev/gate.mjs [--base origin/dev] [--title T] [--branch B] [--files <name-status file>] [--plan]
+//   node scripts/dev/gate.mjs --safety <name|all> [--plan]       one safety entry by name (or all), whatever changed
+// Output: one "PASS|FAIL <secs>s  <step>" line per step, then the step logs. Exit 0 pass, 1 fail, 2 usage.
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { BRANCH_RE, LIGHT_PACKAGES, depsFromManifests, outsideNeedle, withDependents } from '../ci/classify-changes.mjs';
+import { existingFromNameStatus, packageOfPath, readTests, runnerOf } from '../ci/related-tests.mjs';
+
+export const TIERS_FILE = 'scripts/ci/test-tiers.json';
+const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs|jsx|css|json)$/;
+const TEST = /\.test\.(ts|tsx|mts|mjs|js|jsx)$/;
+/** Root files every package reads: a change types-checks everything (tests: daily). */
+const ROOT_WIDE = new Set(['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json']);
+const KEY = /\b([A-Z][A-Z0-9]+-\d+)\b/;
+
+/** Pure: a tiers path pattern -> RegExp. "dir/" = everything under it, "*" = inside one folder, "**" = across folders, else exact. */
+export function patternRe(p) {
+  if (p.endsWith('/')) return new RegExp(`^${esc(p)}`);
+  let re = '';
+  for (let i = 0; i < p.length; i++) {
+    if (p[i] === '*' && p[i + 1] === '*') { re += '.*'; i++; if (p[i + 1] === '/') i++; }
+    else if (p[i] === '*') re += '[^/]*';
+    else re += esc(p[i]);
+  }
+  return new RegExp(`^${re}$`);
+}
+const esc = (s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+
+/** Pure: safety entries a set of changed paths touches. */
+export function safetyFor(files, tiers) {
+  return tiers.safety.filter((e) => e.paths.some((p) => { const re = patternRe(p); return files.some((f) => re.test(f)); }));
+}
+
+/** Pure: the package dir and package-relative path of a repo path, or null outside the packages. */
+const inPackage = (f) => { const dir = packageOfPath(f); return dir ? { dir, rel: f.slice(dir.length + 1) } : null; };
+
+/** Pure: package names (typecheck set) for changed paths. */
+export function typecheckSet(files, deps) {
+  if (files.some((f) => ROOT_WIDE.has(f))) return Object.keys(deps).sort();
+  // A changelog fragment sits in packages/protocol but is not code: it does not make the change a protocol change.
+  const changed = [...new Set(files.filter((f) => !f.includes('/changelog.d/')).map((f) => LIGHT_PACKAGES.find(([p]) => f.startsWith(p))?.[1]).filter(Boolean))];
+  return withDependents(changed, deps);
+}
+
+/**
+ * Pure. The test groups for a change: one per package dir.
+ *   files: changed repo paths that exist; tests: { repoPath: text } of every test file; tiers; safety: entries to run.
+ * Result: [{ dir, targets: [package-relative paths], exclude: [package-relative daily tests], why: [...] }]
+ */
+export function planTests({ files, tests, tiers, safety }) {
+  const daily = new Set(tiers.daily.flatMap((g) => g.tests));
+  const changedSet = new Set(files);
+  const groups = new Map();
+  const get = (dir) => { if (!groups.has(dir)) groups.set(dir, { dir, targets: new Set(), why: new Set() }); return groups.get(dir); };
+  for (const f of files) {
+    const p = inPackage(f);
+    if (!p || f.includes('/changelog.d/') || !CODE.test(f)) continue;
+    if (!/^(src|test|tests|__tests__|lab)\//.test(p.rel) && !TEST.test(p.rel)) { get(p.dir).why.add(`config or manifest changed (${p.rel}): no related tests, the daily run covers the suite`); continue; }
+    get(p.dir).targets.add(p.rel);
+    get(p.dir).why.add('related to changed files');
+  }
+  // A fragment is not a code change: its shape is not checked per change (open question), so 'changelog.d' pulls in nothing.
+  const needles = [...new Set(files.map(outsideNeedle).filter((n) => n && n !== 'changelog.d'))];
+  for (const [t, text] of Object.entries(tests)) {
+    const p = inPackage(t);
+    if (!p || daily.has(t)) continue;
+    const hit = needles.filter((n) => text.includes(n));
+    if (hit.length) { get(p.dir).targets.add(p.rel); get(p.dir).why.add(`names ${hit.join(', ')}`); }
+  }
+  for (const e of safety) for (const t of e.tests) {
+    const p = inPackage(t);
+    if (!p) continue;
+    get(p.dir).targets.add(p.rel);
+    get(p.dir).why.add(`safety: ${e.name}`);
+  }
+  return [...groups.values()].filter((g) => g.targets.size).map((g) => ({
+    dir: g.dir,
+    targets: [...g.targets].sort(),
+    // Daily-only tests never run per change, unless the change edits that test file itself.
+    exclude: [...daily].filter((t) => t.startsWith(`${g.dir}/`) && !changedSet.has(t)).map((t) => t.slice(g.dir.length + 1)).sort(),
+    why: [...g.why],
+  })).sort((a, b) => b.targets.length - a.targets.length);
+}
+
+/** Pure: the command for one test group. */
+export function testCommand(g, kind) {
+  if (kind === 'jest') return ['pnpm', ['exec', 'jest', '--ci', '--passWithNoTests', ...g.exclude.flatMap((e) => ['--testPathIgnorePatterns', esc(e)]), '--findRelatedTests', ...g.targets]];
+  return ['pnpm', ['exec', 'vitest', 'related', '--run', '--passWithNoTests', ...g.exclude.flatMap((e) => ['--exclude', e]), ...g.targets]];
+}
+
+/** Pure: the fragment step. names = files in packages/protocol/changelog.d. */
+export function fragmentExists({ title = '', branch = '', names = [] }) {
+  if (BRANCH_RE.test(branch)) return { ok: true, reason: 'release version bump: it removes fragments' };
+  const key = KEY.exec(title)?.[1] ?? KEY.exec(branch)?.[1] ?? '';
+  if (!key) return { ok: false, reason: 'no ticket key in the PR title or the branch name' };
+  const hit = names.find((n) => n.endsWith('.json') && (n === `${key}.json` || n.startsWith(`${key}-`) || n.startsWith(`${key}.`)));
+  return hit ? { ok: true, reason: hit } : { ok: false, reason: `no packages/protocol/changelog.d/${key}*.json; tooling-only work: {"behind":["one plain line"]}` };
+}
+
+export function loadTiers(root) { return JSON.parse(readFileSync(join(root, TIERS_FILE), 'utf8')); }
+
+function workspaceDeps(root) {
+  const manifests = [];
+  for (const [prefix, fallback] of LIGHT_PACKAGES) {
+    try { const j = JSON.parse(readFileSync(join(root, prefix, 'package.json'), 'utf8')); manifests.push({ name: j.name || fallback, dependencies: j.dependencies, devDependencies: j.devDependencies }); } catch { /* not in this checkout */ }
+  }
+  return depsFromManifests(manifests);
+}
+
+function sh(cmd, args, cwd) {
+  return new Promise((done) => {
+    const out = [];
+    const child = spawn(cmd, args, { cwd, env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' } });
+    child.stdout.on('data', (d) => out.push(String(d)));
+    child.stderr.on('data', (d) => out.push(String(d)));
+    child.on('error', (e) => out.push(`${e.message}\n`));
+    child.on('close', (code) => done({ ok: code === 0, out: out.join('') }));
+  });
+}
+
+async function pool(items, limit, fn) {
+  const res = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => { while (next < items.length) { const i = next++; res[i] = await fn(items[i]); } }));
+  return res;
+}
+
+function arg(argv, name) { const i = argv.indexOf(name); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : ''; }
+
+async function main(argv) {
+  const root = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
+  const tiers = loadTiers(root);
+  const dryRun = argv.includes('--plan');
+  const steps = [];
+  const logs = [];
+  const step = async (name, fn) => {
+    const t0 = Date.now();
+    const r = dryRun ? { ok: true, out: '' } : await fn();
+    const line = `${dryRun ? 'PLAN' : r.ok ? 'PASS' : 'FAIL'} ${String(Math.round((Date.now() - t0) / 1000)).padStart(4)}s  ${name}`;
+    console.log(line);
+    steps.push({ name, ok: r.ok });
+    if (r.out) logs.push(`----- ${name} -----\n${r.out.trimEnd()}\n`);
+  };
+
+  const only = arg(argv, '--safety');
+  let files;
+  let safety;
+  if (only) {
+    safety = only === 'all' ? tiers.safety : tiers.safety.filter((e) => e.name === only);
+    if (!safety.length) { console.error(`no safety entry "${only}"; names: ${tiers.safety.map((e) => e.name).join(', ')}`); return 2; }
+    files = [];
+  } else {
+    const base = arg(argv, '--base') || 'origin/dev';
+    const title = arg(argv, '--title');
+    const branch = arg(argv, '--branch') || execFileSync('git', ['-C', root, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim();
+    const ns = arg(argv, '--files') ? readFileSync(arg(argv, '--files'), 'utf8') : execFileSync('git', ['-C', root, 'diff', '--name-status', '--no-renames', base, 'HEAD'], { encoding: 'utf8' });
+    files = existingFromNameStatus(ns);
+    const all = ns.split('\n').map((l) => l.split('\t')[1]).filter(Boolean); // deleted ones too: typecheck and safety paths see them
+    safety = safetyFor(all, tiers);
+    console.log(`gate: ${all.length} changed file(s) against ${base}`);
+    if (title) await step('PR title has a ticket key', async () => ({ ok: KEY.test(title), out: KEY.test(title) ? '' : `no key like IDX-12 in: ${title}` }));
+    await step('branch contains the dev tip', async () => {
+      try { execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', base, 'HEAD']); return { ok: true, out: '' }; } catch { return { ok: false, out: `git merge ${base}, push, run again` }; }
+    });
+    const fdir = join(root, 'packages/protocol/changelog.d');
+    const v = fragmentExists({ title, branch, names: existsSync(fdir) ? readdirSync(fdir) : [] });
+    await step('changelog fragment exists', async () => ({ ok: v.ok, out: v.reason }));
+    const tc = typecheckSet(all, workspaceDeps(root));
+    console.log(`typecheck: ${tc.join(',') || '-'}`);
+    if (tc.length) await step(`typecheck (incremental, no test files): ${tc.length} package(s)`, () => sh('node', [join(root, 'scripts/dev/typecheck-fast.mjs'), ...tc], root));
+  }
+  console.log(`safety: ${safety.map((e) => e.name).join(', ') || '-'}`);
+  const groups = planTests({ files, tests: only ? {} : readTests(root), tiers, safety });
+  for (const g of groups) console.log(`tests ${g.dir}: ${g.targets.length} target(s), ${g.exclude.length} daily-only excluded (${g.why.join('; ')})`);
+  if (dryRun) for (const g of groups) { const [c, a] = testCommand(g, runnerOf(root, g.dir)); console.log(`   (cd ${g.dir} && ${c} ${a.join(' ')})`); }
+  const limit = Math.max(1, Number(process.env.RELATED_JOBS) || 2);
+  await pool(groups, limit, async (g) => {
+    const [c, a] = testCommand(g, runnerOf(root, g.dir));
+    await step(`tests ${g.dir}`, async () => {
+      const r1 = await sh(c, a, join(root, g.dir));
+      if (r1.ok) return r1;
+      const r2 = await sh(c, a, join(root, g.dir));
+      return { ok: r2.ok, out: `attempt 1 failed:\n${r1.out}\n${r2.ok ? 'attempt 2 passed (attempt 1 was a flake)' : 'attempt 2 failed too:'}\n${r2.ok ? '' : r2.out}` };
+    });
+  });
+  for (const e of safety) for (const cmd of e.commands ?? []) await step(`safety ${e.name}: ${cmd.join(' ')}`, () => sh(cmd[0], cmd.slice(1), root));
+  if (logs.length) console.log(`\n${logs.join('\n')}`);
+  const failed = steps.filter((s) => !s.ok);
+  console.log(`\ngate: ${failed.length ? `FAILED (${failed.map((s) => s.name).join('; ')})` : 'PASSED'}`);
+  return failed.length ? 1 : 0;
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) process.exit(await main(process.argv.slice(2)));

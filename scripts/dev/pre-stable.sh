@@ -1,0 +1,17 @@
+#!/bin/bash
+# IDX-1275: what to run before a stable release (on demand, not per change, not daily). It only LISTS; nothing here starts a suite.
+#   scripts/dev/pre-stable.sh
+# 1. The daily run on the release commit, green:      scripts/dev/daily.sh <report> --sweep
+# 2. A build:                                         pnpm build
+# 3. The live suites below (scratch IDX Dev, fake CLIs), one at a time behind the live lock:  pnpm live:affected --full
+# 4. The release script and its own checks:           node scripts/release/release.mjs <version> --ticket IDX-n (docs/DEVELOPING.md "Release")
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+echo "Before a stable release:"
+echo "  1. scripts/dev/daily.sh <report> --sweep        (must be GREEN on the release commit)"
+echo "  2. pnpm build"
+echo "  3. pnpm live:affected --full                     (the live suites listed below)"
+echo "  4. node scripts/release/release.mjs <version> --ticket IDX-n"
+echo ""
+echo "Live suites (scripts/live/select-suites.mjs --full):"
+node "$ROOT/scripts/live/select-suites.mjs" --full --no-worktree 2>/dev/null | sed 's/^/  live:/'

@@ -1,0 +1,75 @@
+// IDX-1275: the per-change gate's planning (scripts/dev/gate.mjs) and the tiers file it reads. Runs daily (node --test), not per change.
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { fragmentExists, loadTiers, patternRe, planTests, safetyFor, testCommand, typecheckSet } from './gate.mjs';
+import { configsOf, fastConfig } from './typecheck-fast.mjs';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const tiers = loadTiers(root);
+
+test('path patterns: folder prefix, one-folder star, any-depth star, exact', () => {
+  assert.ok(patternRe('apps/host/src/db/').test('apps/host/src/db/migrations.ts'));
+  assert.ok(patternRe('apps/*/src/**').test('apps/renderer/src/chat/a.tsx'));
+  assert.ok(!patternRe('apps/*/src/**').test('apps/renderer/lab/a.tsx'));
+  assert.ok(patternRe('apps/phone/src/**/*pprov*').test('apps/phone/src/screens/approvals.tsx'));
+  assert.ok(patternRe('package.json').test('package.json'));
+  assert.ok(!patternRe('package.json').test('apps/desktop/package.json'));
+});
+
+test('every test the tiers name exists, and no test is both safety and daily-only', () => {
+  const safety = tiers.safety.flatMap((e) => e.tests);
+  const daily = tiers.daily.flatMap((g) => g.tests);
+  for (const t of [...safety, ...daily]) assert.ok(existsSync(join(root, t)), t);
+  assert.deepEqual(safety.filter((t) => daily.includes(t)), []);
+  assert.equal(new Set(tiers.safety.map((e) => e.name)).size, tiers.safety.length);
+});
+
+test('a renderer-only change: renderer typecheck, renderer related tests, the source-wide safety scans, no phone suites', () => {
+  const files = ['apps/renderer/src/chat/ThreadMarker.tsx', 'packages/protocol/changelog.d/IDX-1-x.json'];
+  const deps = { '@idx/renderer': ['@idx/protocol'], '@idx/protocol': [], '@idx/phone': ['@idx/protocol'] };
+  assert.deepEqual(typecheckSet(files, deps), ['@idx/renderer']);
+  const safety = safetyFor(files, tiers).map((e) => e.name);
+  assert.ok(safety.includes('answer-paths') && !safety.includes('phone-core-contract') && !safety.includes('protocol-compat'));
+  const groups = planTests({ files, tests: {}, tiers, safety: safetyFor(files, tiers) });
+  const r = groups.find((g) => g.dir === 'apps/renderer');
+  assert.ok(r.targets.includes('src/chat/ThreadMarker.tsx'));
+  assert.ok(r.exclude.includes('src/lib/tokenGuard.test.ts'), 'look guards never run per change');
+  assert.ok(!groups.some((g) => g.dir === 'apps/phone' || g.dir === 'apps/mobile'));
+});
+
+test('a protocol change: dependents typechecked, compat snapshot and phone-core contract instead of whole phone suites', () => {
+  const files = ['packages/protocol/src/schemas/methods.ts'];
+  const safety = safetyFor(files, tiers).map((e) => e.name);
+  assert.ok(safety.includes('protocol-compat') && safety.includes('phone-core-contract'));
+  const groups = planTests({ files, tests: {}, tiers, safety: safetyFor(files, tiers) });
+  assert.deepEqual(groups.find((g) => g.dir === 'packages/phone-core').targets, ['test/compat.test.ts', 'test/contract.test.ts']);
+});
+
+test('a daily-only test runs per change only when the change edits it', () => {
+  const files = ['apps/renderer/src/lib/tokenGuard.test.ts'];
+  const g = planTests({ files, tests: {}, tiers, safety: [] }).find((x) => x.dir === 'apps/renderer');
+  assert.ok(g.targets.includes('src/lib/tokenGuard.test.ts') && !g.exclude.includes('src/lib/tokenGuard.test.ts'));
+});
+
+test('commands: vitest related with excludes, jest with ignore patterns', () => {
+  const g = { dir: 'apps/mobile', targets: ['test/compat.test.tsx'], exclude: ['test/kitGuard.test.ts'] };
+  assert.deepEqual(testCommand(g, 'jest')[1].slice(-2), ['--findRelatedTests', 'test/compat.test.tsx']);
+  assert.ok(testCommand({ ...g, dir: 'apps/renderer' }, 'vitest')[1].includes('--exclude'));
+});
+
+test('fragment: exists is enough; no key fails; a release bump is exempt', () => {
+  assert.equal(fragmentExists({ title: 'IDX-12 x', names: ['IDX-12-anything-at-all.json'] }).ok, true);
+  assert.equal(fragmentExists({ title: 'IDX-12 x', names: ['IDX-120.json'] }).ok, false);
+  assert.equal(fragmentExists({ title: 'no key', branch: 'feat/x', names: [] }).ok, false);
+  assert.equal(fragmentExists({ branch: 'feat/IDX-9-release-v1.2.3', names: [] }).ok, true);
+});
+
+test('fast typecheck: reads every tsc -p config, leaves tests out, is incremental', () => {
+  assert.deepEqual(configsOf('tsc -p tsconfig.json --noEmit && tsc -p tsconfig.sw.json --noEmit'), ['tsconfig.json', 'tsconfig.sw.json']);
+  const c = fastConfig({ pkgDir: '/r/apps/x', config: 'tsconfig.json', exclude: ['/r/apps/x/src/sw.ts'], buildInfo: '/r/b.tsbuildinfo' });
+  assert.equal(c.compilerOptions.incremental, true);
+  assert.ok(c.exclude.includes('/r/apps/x/src/sw.ts') && c.exclude.includes('/r/apps/x/**/*.test.tsx'));
+});
