@@ -9,6 +9,7 @@ import { cut } from './context-extract.js';
  */
 
 const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+const PICS = CHAT_FORK.copy.pack.pictures;
 const len = (s: string): number => Array.from(s).length;
 
 const SOURCE: Record<string, string> = { user: 'your message', assistant: 'a reply', tool: 'a tool result', system: 'a system row' };
@@ -49,7 +50,9 @@ export function turnsOf(messages: readonly Message[]): Array<{ ask: string; repl
   const out: Array<{ ask: string; replies: string[] }> = [];
   for (const m of messages) {
     if (m.parentToolUseId !== undefined) continue;
-    const t = m.role === 'user' ? askOf(textOf(m)) : textOf(m);
+    const images = m.parts.filter((p) => p.type === 'image').length;
+    const pictured = images > 0 ? `${PICS(images)}` : '';
+    const t = m.role === 'user' ? [askOf(textOf(m)), pictured].filter(Boolean).join(' ') : textOf(m);
     if (m.role === 'user' && t !== '') out.push({ ask: t, replies: [] });
     else if (m.role === 'assistant' && t !== '' && out.length > 0) out[out.length - 1]!.replies.push(t);
   }

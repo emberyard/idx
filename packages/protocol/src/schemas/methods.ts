@@ -521,6 +521,8 @@ export const methods = {
       asPicked: z.boolean().optional(),
       /** IDX-1113: set by the phone gateway from the paired device when a phone starts a chat in Run without asking, never trusted from the client. */
       phoneName: z.string().min(1).max(60).optional(),
+      /** Hand-over: this chat continues in that chat's folder. */
+      continueFrom: Id.optional(),
     }),
     result: Session,
   },

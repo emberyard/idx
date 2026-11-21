@@ -28,7 +28,7 @@ function HandOverLine({ id, from, fromAgent, to, toAgent, parts, trailing }: { i
     <ThreadMarker kind="handoff" label={C.marker.label} foldId={`${id}:handoff`}
       from={{ agent: fromAgent ?? undefined, label: from }} to={{ agent: toAgent ?? undefined, label: to }}
       detail={parts ? C.marker.sizes(parts.exchanges, parts.listed) : undefined} action={trailing}
-      data={{ 'data-carried-marker': '', 'data-continued': `${C.marker.label}: ${from} → ${to}` }}>
+      data={{ 'data-carried-marker': '', 'data-continued': `${C.marker.label} ${from} to ${to}` }}>
       {parts ? (
         <div className="flex w-full flex-col gap-2">
           <div className="flex flex-wrap items-center justify-center gap-x-3">
