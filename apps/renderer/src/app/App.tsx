@@ -83,7 +83,7 @@ function useHostDown(status: string): { show: boolean; trying: boolean } {
 
 const ActivityPage = lazy(() => import('../activity/ActivityPage').then((m) => ({ default: m.ActivityPage })));
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
-const ChatsPage = lazy(() => import('../browse/Browser').then((m) => ({ default: m.ChatsPage })));
+const ChatsPage = lazy(() => import('../browse/AllChatsPage').then((m) => ({ default: m.AllChatsPage })));
 const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { InboxPage } from '../inbox/InboxPage';
