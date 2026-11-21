@@ -621,6 +621,13 @@ describe('models, effort, images, mode, perf', () => {
     expect((await d.supportedModels())[0]).toMatchObject({ value: 'm1', supportsEffort: true, effortLevels: ['low', 'high'], cliDefault: true })
   })
 
+  it('IDX-1269: an effort chosen before the chat ran (on the chat) rides on the first turn', async () => {
+    const { server, d } = make({ models: [MODEL('m1', { isDefault: true })] })
+    await d.start({ cwd: CWD, mode: 'ask', profileEnv: {}, model: 'm1', chatOptions: { effort: 'low' } })
+    await turn(d, server, (id) => { server.turnStarted(id); server.turnCompleted(id) })
+    expect(server.sent('turn/start')[0]!.params).toMatchObject({ model: 'm1', effort: 'low' })
+  })
+
   it('a model that reports no efforts offers none (the effort control is dimmed)', async () => {
     const { d } = make({ models: [MODEL('m1', { supportedReasoningEfforts: [] })] })
     await start(d)

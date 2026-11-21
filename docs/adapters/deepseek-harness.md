@@ -34,3 +34,7 @@ Chat view over `dsh acp` on the shared ACP base (`packages/adapter-dsh`, config 
 
 ## Fake and checks
 `scripts/live/fake-dsh.mjs` answers the captured bytes and rejects wrong shapes (relative `cwd`, missing `mcpServers`, unknown method, image block, a second prompt while one runs, unlisted model). `packages/adapter-dsh/src/dsh.test.ts` drives the real `AcpHarnessDriver` against it; `pnpm live:dsh` checks the fake itself over stdio. Not captured (needs a key): a real prompt, the real permission request, the real missing-key error text, `usage_update` bytes, `dsh headless --json` output.
+
+## Thinking effort (IDX-1269)
+
+The composer offers Low, High and Max and sends `session/set_config_option {configId: reasoning_effort}`, like the model pick. The levels are the ones the recorded `session/new` listed (Off is left out: it is not an effort level in the app). The set call has not run on a real dsh yet (no dsh on the build Mac).

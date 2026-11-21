@@ -33,6 +33,8 @@ export const DSH_HARNESS: AcpHarnessConfig = {
     from: 'config-option',
     switchWith: ['session/set_config_option'],
   },
+  // IDX-1269 (C, set call U): the `reasoning_effort` select of the recorded session/new; set like the model, with session/set_config_option.
+  effort: { configId: DSH_CLI.effortConfigId, levels: DSH_CLI.effortLevels },
   modes: {
     // C: `session/new` has no modes block and no mode option. IDX answers permission requests itself.
     via: 'none',
