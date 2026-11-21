@@ -43,12 +43,11 @@ export function effortControl(cli: ChatCli | null, model: ModelInfo | undefined,
   if (cli === null) return { kind: 'none' };
   const s = featureState(cli, 'effort');
   if (!s.supported) return { kind: 'dimmed', reason: s.reason };
-  if (cli === 'antigravity') {
-    const levels = CHAT_OPTIONS.effortLevels.filter((l) => l.id === 'low' || l.id === 'medium' || l.id === 'high');
-    return { kind: 'menu', levels };
-  }
+  const fixed = CLI_FEATURES.fixedEffortLevels[cli];
+  if (fixed !== undefined) return { kind: 'menu', levels: CHAT_OPTIONS.effortLevels.filter((l) => fixed.includes(l.id)) };
   if (model === undefined) return { kind: 'dimmed', reason: !loaded ? CLI_FEATURES.effortLoading : cli === 'grok' ? CLI_FEATURES.effortGrokNotListed : CLI_FEATURES.effortNoLevels };
-  const levels = model.supportsEffort === true ? CHAT_OPTIONS.effortLevels.filter((l) => model.effortLevels === undefined || model.effortLevels.includes(l.id)) : [];
+  const out = CLI_FEATURES.effortLeftOut[cli] ?? [];
+  const levels = model.supportsEffort === true ? CHAT_OPTIONS.effortLevels.filter((l) => (model.effortLevels === undefined || model.effortLevels.includes(l.id)) && !out.includes(l.id)) : [];
   // ticket 793: a model with no effort setting hides the chip. A CLI that cannot do effort at all stays dimmed (ticket 473).
   return levels.length === 0 ? { kind: 'none' } : { kind: 'menu', levels };
 }

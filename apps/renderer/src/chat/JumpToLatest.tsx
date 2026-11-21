@@ -1,4 +1,4 @@
-import { keysFor, RENDERER } from '#config';
+import { JUMP_LATEST, keysFor, RENDERER } from '#config';
 import { Tooltip } from '../ui/Tooltip';
 import { ArrowDown } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -20,8 +20,13 @@ const nearBottom = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clie
 export interface ScrollMemory { get(key: string): number | null; set(key: string, fromBottom: number | null): void }
 
 export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: readonly unknown[], resetKey: unknown, working: boolean, olderOnly = false,
-  memory?: { store: ScrollMemory; ready: boolean }) {
+  memory?: { store: ScrollMemory; ready: boolean },
+  /** How many replies and messages the chat holds now: the jump control counts the ones that arrived since the reader scrolled away. */
+  arrivals = 0) {
   const following = useRef(true);
+  /** `arrivals` when the reader last stood at the bottom. */
+  const seenArrivals = useRef(arrivals);
+  if (following.current) seenArrivals.current = arrivals;
   /** A saved position waiting for the chat's first page (applied once, then the reader owns the scroll). */
   const restoreTo = useRef<number | null>(null);
   const memRef = useRef(memory);
@@ -221,18 +226,32 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     setUnseen(false);
   }, [ref, pin]);
 
-  return { showJump: !atBottom && (working || unseen), jump };
+  // A chat switch starts the count again (the new chat's own total is its baseline).
+  const countKey = useRef(resetKey);
+  if (countKey.current !== resetKey) { countKey.current = resetKey; seenArrivals.current = arrivals; }
+  return { showJump: !atBottom && (working || unseen), jump, newCount: atBottom ? 0 : Math.max(0, arrivals - seenArrivals.current) };
 }
 
 /** "↓ Latest": pinned to the bottom edge of the scroller without taking any room in the transcript. */
-export function JumpToLatest({ onJump }: { onJump: () => void }) {
+export function JumpToLatest({ onJump, count = 0 }: { onJump: () => void; /** Messages that arrived since the reader scrolled away. */ count?: number }) {
   return (
     <div className="pointer-events-none sticky bottom-0 h-0">
       <div className="absolute inset-x-0 bottom-3 flex justify-center">
         <Tooltip label="Jump to latest" keys={keysFor('transcript.jumpLatest')}><Button variant="secondary" size="sm" aria-label="Jump to latest" onClick={onJump} className="pointer-events-auto animate-popup-in shadow-menu">
           <ArrowDown aria-hidden />Latest
+          {count > 0 ? <span data-jump-count className="tabular-nums text-muted-foreground">{`\u00b7 ${JUMP_LATEST.newCount(count)}`}</span> : null}
         </Button></Tooltip>
       </div>
     </div>
   );
+}
+
+/** Messages the reader would call new: each of their own messages and each agent message that says something (steps alone do not count). */
+export function countArrivals(messages: readonly { role: string; parts: readonly { type: string; text?: string }[] }[]): number {
+  let n = 0;
+  for (const m of messages) {
+    if (m.role === 'user') n += 1;
+    else if (m.role === 'assistant' && m.parts.some((p) => p.type === 'text' && (p.text ?? '').trim() !== '')) n += 1;
+  }
+  return n;
 }

@@ -1,0 +1,9 @@
+{
+  "headline": "The phone Inbox shows what a working chat is doing",
+  "new": [
+    "On the iPhone, a Working row says what the chat is doing right now (\"Running pnpm test\") with the time ticking, and a row's colour bar and symbol show at a glance whether it needs you, is working or failed."
+  ],
+  "behind": [
+    "Session gains an optional activity field (step in present tense, since). The Mac fills it from the running turn's newest tool step; an older Mac omits it and the row says Working with the time since the turn began."
+  ]
+}

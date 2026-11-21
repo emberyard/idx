@@ -13,7 +13,7 @@
 //      IDX-686: a later send that finishes a normal turn clears that item.
 //   C  "Notify when a chat finishes" on: a job that finishes notifies once ("Finished"), still not Needs you.
 //   D  a detached job (`nohup node upload.mjs > upload.log 2>&1 & echo $!`, no SDK task at all): listed in Background work, its log tailed,
-//      the "Started with &" note on hover; when its process is gone it reads "Background job ended … Exit code not reported", quiet mark.
+//      the "Started with &" note on hover; when its process is gone it reads "Background job ended … its exit code is not known", quiet mark.
 //   E  Stop on a detached job ends its process (SIGTERM to that pid) after the inline confirm.
 //   F  IDX-732 P5: the job history (time.insights + the Settings > Diagnostics "Background jobs" card) holds all five jobs with their outcomes.
 // Exit 0 only when every check passes.
@@ -172,7 +172,7 @@ try {
     const ended = await until('detached job ended', async () => { const m = (await msgs()).find((x) => x.id === job.id); return m?.parts[0]?.status === 'completed' ? m.parts[0] : null; }, 25000).catch(() => null);
     check('D: when its process is gone it is ended with the exit code unknown (never "Done")', ended?.exitUnknown === true, ended);
     const notice = (await msgs()).find((m) => m.id === `job-ended:${job.id}`)?.parts[0];
-    check('D: the quiet row names the job and says the exit code is not reported', notice?.title === 'Background job ended: node upload.mjs' && /Exit code not reported/.test(notice?.detail ?? '') && notice?.tone === 'info', notice);
+    check('D: the quiet row names the job and says the exit code is not known', notice?.title === 'Background job ended: node upload.mjs' && /exit code is not known/.test(notice?.detail ?? '') && notice?.tone === 'info', notice);
     check('D: the quiet New reply mark, not Needs you', (await attn(d))?.kind === 'done' && (await needsRow(d)) === null, await attn(d));
   });
 

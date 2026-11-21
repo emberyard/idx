@@ -96,6 +96,8 @@ export const PHONE_V2 = {
     undoAllow: 'Allowing in 5 s',
     runNow: 'Run now',
     undoLater: 'Moved to Later. Undo to put it back.',
+    /** After a swipe left on a request: nothing is sent until the time is up. */
+    undoDeny: 'Denying. Undo to keep it waiting.',
     confirmTitle: 'Allow this?',
     confirmAllow: 'Allow',
     confirmCancel: 'Not now',

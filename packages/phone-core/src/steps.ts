@@ -1,43 +1,8 @@
-import { PHONE_REMOTE } from '@idx/protocol/config';
+import { stepField, stepTitle, stepTitleNow } from '@idx/protocol/step-line';
 
-const field = (input: unknown, ...keys: string[]): string | undefined => {
-  if (typeof input !== 'object' || input === null) return undefined;
-  for (const k of keys) {
-    const v = (input as Record<string, unknown>)[k];
-    if (typeof v === 'string' && v.trim()) return v.trim();
-  }
-  return undefined;
-};
-const base = (p: string): string => p.split('/').filter(Boolean).pop() ?? p;
-const firstLine = (t: string, max = 80): string => {
-  const line = t.split('\n')[0] ?? '';
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
-};
+const field = stepField;
 
-function stepWhat(name: string, input: unknown): string | undefined {
-  const path = field(input, 'file_path', 'notebook_path', 'path');
-  return name === 'Bash' ? field(input, 'command')
-    : name === 'Grep' || name === 'Glob' ? field(input, 'pattern')
-      : name === 'WebFetch' ? field(input, 'url')
-        : name === 'WebSearch' ? field(input, 'query')
-          : name === 'Task' || name === 'Agent' ? field(input, 'description', 'prompt')
-            : path ? base(path) : undefined;
-}
-
-const line = (verb: string | undefined, name: string, what: string | undefined): string => {
-  if (!verb) return what ? `${name} ${firstLine(what)}` : name;
-  return what ? `${verb} ${firstLine(what)}` : verb;
-};
-
-/** IDX-624: one plain line for a tool step ("Read app.ts", "Ran npm test"); the tool's own name when it is unknown. */
-export function stepTitle(name: string, input: unknown): string {
-  return line(PHONE_REMOTE.app.steps[name], name, stepWhat(name, input));
-}
-
-/** The same step while it runs, in present tense ("Running npm test"): a step that has not finished must not read as done. */
-export function stepTitleNow(name: string, input: unknown): string {
-  return line(PHONE_REMOTE.app.stepsNow[name] ?? PHONE_REMOTE.app.steps[name], name, stepWhat(name, input));
-}
+export { stepTitle, stepTitleNow };
 
 /** The text a permission card shows under its title: the command, file or URL it asks about. */
 export function requestDetail(input: unknown): string | undefined {

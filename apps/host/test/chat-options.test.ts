@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
+import { CODEX_CLI } from '@idx/protocol/config';
+import { FakeDriver } from '../src/sessions/fake-driver.js';
 
 let env: SessionEnv;
 afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
@@ -40,9 +42,22 @@ describe('ticket 202: effort, fast mode and output style of a Claude chat', () =
   it('Gemini chats have none of this; the turn record carries what the chat had', async () => {
     env = makeSessionEnv({ gemini: true });
     const g = await env.sessions.create({ projectId: env.projectId, kind: 'gemini' });
-    await expect(env.sessions.setChatOptions(g.id, { effort: 'high' })).rejects.toThrow(/Only Claude/);
+    await expect(env.sessions.setChatOptions(g.id, { effort: 'high' })).rejects.toThrow(/no thinking effort/);
     const ig = await env.sessions.create({ projectId: env.projectId, kind: 'gemini', chatOptions: { effort: 'high' } });
     expect(ig.chatOptions).toBeUndefined();
+  });
+
+  it('IDX-1269: a Codex chat takes a thinking effort like Claude: kept on the chat, passed to every launch, applied when it runs', async () => {
+    const made: FakeDriver[] = [];
+    env = makeSessionEnv({ labs: { allows: (id: string) => id === CODEX_CLI.labId }, codex: (id: string) => { const d = new FakeDriver(id, { kind: 'codex', now: () => 1 }); made.push(d); return d; } } as never);
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', profileId: 'codex', permissionMode: 'ask', chatOptions: { effort: 'high', fastMode: true } });
+    // Only the effort is kept: fast mode and output style are Claude's.
+    expect(s.chatOptions).toEqual({ effort: 'high' });
+    expect((made.at(-1)!.calls.find((c) => c.method === 'start')?.args[0] as { chatOptions?: unknown }).chatOptions).toEqual({ effort: 'high' });
+    const a = await env.sessions.setChatOptions(s.id, { effort: 'low' });
+    expect(a.chatOptions).toEqual({ effort: 'low' });
+    expect(made.at(-1)!.calls.filter((c) => c.method === 'setChatOptions').map((c) => c.args[0])).toEqual([{ effort: 'low' }]);
+    await expect(env.sessions.setChatOptions(s.id, { fastMode: true })).rejects.toThrow(/thinking effort only/);
   });
 
   it('a finished turn records the effort, fast mode and style the chat had (only what was chosen)', async () => {

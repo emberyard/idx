@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Animated, Pressable, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { BIG, HIT, RADIUS, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { Icon, T, type IconName } from './base';
+import { usePressFx } from './Motion';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /**
  * IDX-1164 (wave 3, lane K5): the native Button and IconButton on the shared contract (`KIT.Button`, `KIT.IconButton`). The variant and size tables below
@@ -34,12 +37,14 @@ export function Button({ label, onPress, onLongPress, variant = 'secondary', siz
   const { bg, fg } = disabled && variant === 'primary' ? { bg: c.fill, fg: c['ink-3'] } : buttonColors(variant, c);
   const big = size === 'big';
   const bare = variant === 'ghost' || variant === 'quiet';
+  // Press: scale .98 and a dip in opacity over 120 ms on the native driver (the dip only with Reduce Motion).
+  const fx = usePressFx();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} {...(accessibilityHint ? { accessibilityHint } : {})} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} testID={testID}
-      style={({ pressed }) => [st.btn, big ? st.big : null, bare ? st.bare : null, { backgroundColor: bg, opacity: disabled ? (variant === 'primary' ? 1 : 0.38) : pressed ? 0.7 : 1, transform: [{ scale: pressed && !disabled && !bare ? 0.98 : 1 }] }, style]}>
+    <AnimatedPressable onPressIn={fx.onPressIn} onPressOut={fx.onPressOut} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} {...(accessibilityHint ? { accessibilityHint } : {})} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} testID={testID}
+      style={[st.btn, big ? st.big : null, bare ? st.bare : null, { backgroundColor: bg }, disabled ? { opacity: variant === 'primary' ? 1 : 0.38 } : fx.style, style]}>
       {icon}
       <T style={[TYPE.button, st.label, { color: fg }, labelStyle]}>{label}</T>
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 

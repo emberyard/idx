@@ -3,7 +3,8 @@ import { Animated, Easing, LayoutAnimation, Modal, PanResponder, Pressable, Scro
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { HAIRLINE, MOTION, RADIUS, SPACE, reduceMotionNow, useReduceMotion, useTheme } from '../theme';
+import { HAIRLINE, MOTION, RADIUS, SPACE, reduceMotionNow, shadowFor, useReduceMotion, useTheme } from '../theme';
+import { TopLight } from './Surfaces';
 
 /**
  * IDX-1164 (wave 3, lane K5): the native Sheet on the shared contract (`KIT.Sheet`).
@@ -32,7 +33,7 @@ export type SheetDetent = 'medium' | 'large';
  * the room); menus and pickers at `medium`.
  */
 export function Sheet({ visible, onClose, children, footer, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm', detent = 'large', label }: { visible: boolean; onClose: () => void; children: ReactNode; /** Buttons pinned above the home indicator, outside the scrolling body. */ footer?: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant; /** The detent it opens at. */ detent?: SheetDetent; /** What VoiceOver calls the sheet. */ label?: string }) {
-  const { c } = useTheme();
+  const { c, name } = useTheme();
   const reduce = useReduceMotion();
   // Read without throwing: a sheet opened from a part rendered on its own (a test, a picture) still lays out.
   const insets = useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
@@ -95,12 +96,13 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
           <Pressable accessibilityRole="button" accessibilityLabel={PHONE_CHAT_V2.copy.close} style={[st.scrim, { backgroundColor: c.scrim }]} onPress={onClose} testID={`${testID}-scrim`} />
         </Animated.View>
         <Animated.View
-          style={[st.sheet, { backgroundColor: c.background, borderColor: c.separator, maxHeight: cap, opacity: reduce ? enter : 1, transform: [{ translateY }] }]}
+          style={[st.sheet, shadowFor(name, 'lift'), { shadowOffset: { width: 0, height: -SPACE.sm }, backgroundColor: c.lift, borderColor: c.rim, maxHeight: cap, opacity: reduce ? enter : 1, transform: [{ translateY }] }]}
           testID={testID}
           accessibilityViewIsModal
           onAccessibilityEscape={onClose}
           {...(label ? { accessibilityLabel: label } : {})}
         >
+          <TopLight radius={RADIUS.bubble} />
           <View style={st.grabHit} testID={`${testID}-grab`} {...pan.panHandlers}
             accessible accessibilityRole="adjustable" accessibilityLabel={PHONE_CHAT_V2.copy.close}
             accessibilityValue={{ text: size }}

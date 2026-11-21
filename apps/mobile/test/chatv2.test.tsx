@@ -361,7 +361,8 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     }) } as unknown as Connection;
     await view(conn);
     await act(async () => { await Promise.resolve(); });
-    expect(screen.getByTestId('chip-model')).toHaveTextContent('Claude · Opus 4.5');
+    // The agent is the chip's mark, the model its words; VoiceOver hears both.
+    expect(screen.getByTestId('chip-model')).toHaveTextContent('Opus 4.5');
     await fireEvent.press(screen.getByTestId('chip-model'));
     expect(screen.getByTestId(`sheet-model-${id}`)).toHaveTextContent('Opus 4.5');
   });

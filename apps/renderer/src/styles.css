@@ -640,17 +640,15 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
      inside its own box. Room = column width minus the prose's left offset minus a margin; pure CSS, no measuring. */
   /* ticket 801: a wide table or code block scrolls inside this box. width max-content (and a cap wider than the prose) made the prose's
      scroll width the table's, so the answer pushed the column at 1440. The box is the prose's width; the table scrolls inside it. */
-  /* ticket 1259: a code block, table or diff that needs more room than the column grows the same amount each side of the column's centre, up to
-     the chat width's block cap (`--chat-block`: 1100 Standard, 1400 Wide, the chat area in Full) or the chat column less its gutters. The shift
-     is measured (`useWideBlockCentre` sets `--wide-shift`); a block that fits keeps the prose's left edge. Past the cap it scrolls in its box.
-     `cqw` is the chat column (`@container` in ChatView), which already excludes a docked right panel. */
   & > [data-wide-block] {
-    --wide-w: max(100%, min(var(--chat-block, var(--idx-size-chat-wide-block)), 100cqw - 2 * var(--idx-size-gutter)));
+    /* Real-app sweep 21 Nov: a centred breakout pushed tables LEFT of the reading edge and past the message box. A wide block now keeps the
+       prose's left edge and may grow right only to the message box's right edge (the reading column, `--chat-measure`); past that it
+       scrolls inside its own box, with the edge fade. */
+    --wide-w: max(100%, min(var(--chat-measure), 100cqw - 2 * var(--idx-size-gutter)));
     /* max-content, not fit-content: fit-content stops at the column, so a table wrapped its cells while the breakout room sat empty. */
     width: max-content;
     min-width: 100%;
     max-width: var(--wide-w);
-    margin-left: calc(-1 * var(--wide-shift, 0));
   }
   /* A table is only as wide as its content (it may be narrower than the column). */
   & > [data-table] { width: max-content; }
@@ -678,7 +676,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   /* ticket 926: a numbered list nested in a numbered list counts a, b, c, then i, ii, iii, so its depth reads at a glance. */
   & ol ol { list-style: lower-alpha; }
   & ol ol ol { list-style: lower-roman; }
-  & li + li { margin-top: var(--idx-size-spacing); }
+  /* Measured 21 Nov: list items sat loose against the reference; half a step between items, a full step between nested levels. */
+  & li + li { margin-top: calc(var(--idx-size-spacing) / 2); }
   & li > ul, & li > ol { margin-top: var(--idx-size-spacing); }
   & .contains-task-list { list-style: none; padding-left: 0.15em; }
   & .task-list-item { list-style: none; }
@@ -693,6 +692,10 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & tbody tr:last-child > td { border-bottom: 0; }
   & td.num, & th.num { text-align: end; font-variant-numeric: tabular-nums; }
   & th:first-child, & td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--idx-background); }
+  /* Real-app sweep D42: a narrow chat squeezed a column to one word per line. Every column keeps a readable width and a long cell wraps at a
+     readable measure; anything wider scrolls sideways inside the table's own box. */
+  & th, & td { min-width: 7em; }
+  & td { max-width: 32em; }
   & th:first-child { z-index: 2; }
   /* ticket 944: the first column names the row (a model id, a file, a name): one line, never broken at its hyphens ("gemini-/x-pro-0"). */
   & td:first-child { white-space: nowrap; }

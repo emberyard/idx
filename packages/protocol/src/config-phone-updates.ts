@@ -63,7 +63,6 @@ export const PHONE_UPDATES = {
     changesLabel: 'What changed',
     noChanges: 'No list of changes for this update.',
     builtIn: 'built into the app',
-    otherMac: 'This Nightly is paired with a Mac that is not on Nightly, so it gets no phone updates from it.',
   },
 } as const;
 

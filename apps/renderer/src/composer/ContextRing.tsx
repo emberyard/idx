@@ -11,6 +11,7 @@ import type { ContextMap } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { Meter, Tooltip } from '../ui';
+import { CacheWarmChip } from '../chat/CacheWarmChip';
 import { formatTokens } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useClient, useIdx } from '../store/context';
@@ -100,6 +101,8 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
             </p>
           )}
           {known ? (cli ? <RingBreakdown sessionId={sessionId} cli={cli} open={open} /> : <p className="text-xs text-muted-foreground">{CONTEXT_MAP.summary(used, max, Math.round(pct))}</p>) : null}
+          {/* Owner 21 Nov: how long a resend stays fast is a context fact, so it lives here, not beside the attach button. */}
+          <div data-ring-cache className="empty:hidden"><CacheWarmChip sessionId={sessionId} /></div>
           {facts.length > 0 ? (
             <section aria-label={CONTEXT_RING.known} data-testid="context-ring-facts" className="flex flex-col gap-1 border-t border-border pt-2">
               <p className="text-xs font-medium text-muted-foreground">{CONTEXT_RING.known}</p>

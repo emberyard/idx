@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Linking, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { PERF_ON, perfCount } from '../perfCount';
 import { parseMarkdown, splitFences, type Inline, type ListItem } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
@@ -186,10 +187,26 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
   );
 }
 
+/**
+ * Markdown parsed once per text: a row that scrolls back into view (or the same reply in two places) reuses the blocks instead of parsing again.
+ * Bounded so a very long session does not keep every old reply's blocks.
+ */
+const PARSED = new Map<string, ReturnType<typeof parseMarkdown>>();
+const PARSED_MAX = 400;
+export function parsedMarkdown(text: string): ReturnType<typeof parseMarkdown> {
+  const hit = PARSED.get(text);
+  if (hit) return hit;
+  const blocks = parseMarkdown(text);
+  if (PARSED.size >= PARSED_MAX) { const oldest = PARSED.keys().next().value; if (oldest !== undefined) PARSED.delete(oldest); }
+  PARSED.set(text, blocks);
+  return blocks;
+}
+
 export function Prose({ text, color }: { text: string; color?: string }) {
+  if (PERF_ON) perfCount.prose += 1;
   const { c } = useTheme();
   const ink = color ?? c.foreground;
-  const blocks = parseMarkdown(text);
+  const blocks = parsedMarkdown(text);
   return (
     <View style={st.prose}>
       {blocks.map((b, i) => {
