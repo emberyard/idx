@@ -4,8 +4,8 @@ import { latestResult, unreadIds, type Connection, type ResultCard } from '@idx/
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { back, go, useApp } from '../store';
 import { SPACE } from '../theme';
-import { Bar, Group, Screen, ago } from '../ui';
-import { EmptyState, Row } from '../kit';
+import { ConnectionLine, Screen, ago } from '../ui';
+import { EmptyState, NavBar, Row, Section } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -41,10 +41,11 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
   const projectOf = (pid: string) => projects.find((p) => p.id === pid);
   return (
     <Screen testID="screen-results">
-      <Bar title={N.results} onBack={back} />
+      <NavBar title={N.results} onBack={back} backLabel={A.back} />
+      <ConnectionLine />
       <ScrollView testID="results-list" contentContainerStyle={st.list}>
         {shown.length === 0 ? <EmptyState title={N.noResults} hint={N.resultsEmpty} testID="results-empty" /> : (
-          <Group>
+          <Section first>
             {shown.map((x, i) => {
               const card = cards[x.id]!;
               const files = card.files.length > 0 ? `${A.changedFiles(card.files.length)}: ${card.files.slice(0, 3).map((f) => f.path.split('/').pop()).join(', ')}` : null;
@@ -56,11 +57,11 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
                   flag={isNew ? A.newReply : undefined} detail={[card.summary ?? N.summaryMissing, files].filter(Boolean).join('\n')} onPress={() => go({ name: 'result', id: x.id })} />
               );
             })}
-          </Group>
+          </Section>
         )}
       </ScrollView>
     </Screen>
   );
 }
 
-const st = StyleSheet.create({ list: { flexGrow: 1, paddingTop: SPACE.lg, paddingBottom: SPACE.xl } });
+const st = StyleSheet.create({ list: { flexGrow: 1, paddingTop: SPACE.sm, paddingBottom: SPACE.xl } });
