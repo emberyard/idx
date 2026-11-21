@@ -214,7 +214,7 @@ describe('IDX-1170 stated rules match what the tokens file exports', () => {
     }
   });
   it('the type scale in the comment is `text`', () => {
-    for (const [role, size, line] of [['caption', 12, 16], ['meta', 13, 18], ['ui', 14, 20], ['read', 16, 26], ['title-card', 17, 24], ['title-section', 20, 28], ['title-page', 28, 34], ['stat', 22, 28], ['code', 13, 20], ['code-inline', 13, 18]] as const) {
+    for (const [role, size, line] of [['caption', 12, 16], ['meta', 13, 18], ['ui', 14, 20], ['read', 16, 24], ['title-card', 17, 24], ['title-section', 20, 28], ['title-page', 28, 34], ['stat', 22, 28], ['code', 13, 20], ['code-inline', 13, 18]] as const) {
       expect(tokensSrc, role).toContain(`\`${role}\` ${size}/${line}`);
       expect(text[role], role).toEqual([`${size}px`, `${line}px`]);
     }

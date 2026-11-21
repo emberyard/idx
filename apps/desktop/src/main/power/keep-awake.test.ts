@@ -196,3 +196,17 @@ describe('KeepAwakeController (IDX-699)', () => {
     expect(KEEP_AWAKE.defaultMode).toBe('ac');
   });
 });
+
+describe('KeepAwakeController (IDX-1265): a chat kept awake on purpose', () => {
+  it('holds while a chat is held, even idle, on battery and with Never; lets go when it is released or the host goes', () => {
+    const t = make({ battery: true });
+    t.ctl.update({ chats: 0, jobs: 0, mode: 'never', held: 1 });
+    expect(t.started.size).toBe(1);
+    t.ctl.update({ chats: 0, jobs: 0, mode: 'never' });
+    expect(t.started.size).toBe(0);
+    t.ctl.update({ chats: 0, jobs: 0, mode: 'ac', held: 1 });
+    expect(t.started.size).toBe(1);
+    t.ctl.hostGone();
+    expect(t.started.size).toBe(0);
+  });
+});
