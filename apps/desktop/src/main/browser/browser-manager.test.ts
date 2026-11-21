@@ -668,11 +668,12 @@ describe('drive', () => {
     expect(views).toHaveLength(1);
     // A refused address is its own tab in front. The click names the page that opened.
     views[0]!.runAnswer = '{"ok":true,"text":"Go"}';
-    const clicked = await bm.drive(ask({ op: 'click', tabId: opened.tabId, selector: '");alert(1);//' }));
+    const openedTab = opened.tabId;
+    const clicked = await bm.drive(ask({ op: 'click', ...(openedTab !== undefined ? { tabId: openedTab } : {}), selector: '");alert(1);//' }));
     expect(clicked).toMatchObject({ ok: true, text: 'Go' });
     expect(views[0]!.runs.at(-1)).toContain(JSON.stringify('");alert(1);//'));
     views[0]!.runAnswer = '{"ok":false,"error":"No element matches that selector."}';
-    const missed = await bm.drive(ask({ op: 'click', tabId: opened.tabId, selector: '#missing' }));
+    const missed = await bm.drive(ask({ op: 'click', ...(openedTab !== undefined ? { tabId: openedTab } : {}), selector: '#missing' }));
     expect(missed.ok).toBe(false);
     expect(missed.error).toContain('No element');
   });

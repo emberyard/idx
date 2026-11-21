@@ -4,7 +4,7 @@ import { AttentionNotifier, type NotifierDeps } from './notifier';
 
 const a = (sessionId: string, kind: AttentionItem['kind'] = 'permission'): AttentionItem => ({ sessionId, projectId: 'p1', kind, since: 1 });
 
-function setup(lists: AttentionItem[][], viewing: { projectId: string; sessionId: string | null } | null = null, prefs: { enabled: boolean; sound: boolean; finished?: boolean } = { enabled: true, sound: false }, windowIds?: string[]) {
+function setup(lists: AttentionItem[][], viewing: { projectId: string; sessionId: string | null } | null = null, prefs: Awaited<ReturnType<NotifierDeps['prefs']>> = { enabled: true, sound: false }, windowIds?: string[]) {
   const clicks: Array<() => void> = [];
   const deps: NotifierDeps = {
     list: vi.fn(async () => lists.shift() ?? []),
