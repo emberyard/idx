@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Linking, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { PERF_ON, perfCount } from '../perfCount';
 import { parseMarkdown, splitFences, type Inline, type ListItem } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
@@ -187,6 +188,7 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
 }
 
 export function Prose({ text, color }: { text: string; color?: string }) {
+  if (PERF_ON) perfCount.prose += 1;
   const { c } = useTheme();
   const ink = color ?? c.foreground;
   const blocks = parseMarkdown(text);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { memo } from 'react';
+import { PERF_ON, perfCount } from '../perfCount';
 import { Animated, FlatList, KeyboardAvoidingView, Platform, RefreshControl, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
@@ -68,6 +69,7 @@ export function workingLine(messages: readonly { role: string; ts: number }[], c
  * Stop in place of Send while it works. The thread stays where the reader is, folds finished tool steps, and virtualises long chats.
  */
 export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
+  if (PERF_ON) perfCount.screen += 1;
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardUp = useKeyboardUp();
@@ -327,6 +329,7 @@ const sameRow = (a: { item: ThreadItem }, b: { item: ThreadItem }): boolean =>
   a.item === b.item || (a.item.kind === 'stream' && b.item.kind === 'stream' && a.item.key === b.item.key && a.item.text === b.item.text);
 
 const ThreadRow = memo(function ThreadRow({ item }: { item: ThreadItem }) {
+  if (PERF_ON) perfCount.rows += 1;
   const { c } = useTheme();
   if (item.kind === 'user') {
     // Line comments sent from the Mac are one "Review comments (n)" bubble; the note put in front of a message after a revert is a muted line.

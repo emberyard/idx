@@ -25,6 +25,7 @@ import { Gallery } from './screens/Gallery';
 import { putPr, usePrs } from './ship';
 import { useApp, type AppState } from './store';
 import { useTheme } from './theme';
+import { perfCount } from './perfCount';
 
 /**
  * Layout inventory only. Compiled in when EXPO_PUBLIC_PHONE_SHOTS=1; a normal build never enters this. Data is made up.
@@ -329,7 +330,8 @@ function PerfProbe() {
       } else start = t;
       last = t;
       if (t - start >= 1000) {
-        void fetch(`${sceneUrl()}/perf?frames=${frames}&ms=${Math.round(t - start)}&long=${longGaps}&max=${Math.round(maxGap)}`).catch(() => undefined);
+        void fetch(`${sceneUrl()}/perf?frames=${frames}&ms=${Math.round(t - start)}&long=${longGaps}&max=${Math.round(maxGap)}&screen=${perfCount.screen}&rows=${perfCount.rows}&prose=${perfCount.prose}`).catch(() => undefined);
+        perfCount.screen = 0; perfCount.rows = 0; perfCount.prose = 0;
         start = t; frames = 0; longGaps = 0; maxGap = 0;
       }
       raf = requestAnimationFrame(tick);

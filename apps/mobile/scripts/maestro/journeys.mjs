@@ -110,7 +110,7 @@ try {
     const samples = await ask(port, '/perf-read');
     const frames = samples.reduce((a, x) => a + x.frames, 0);
     const ms = samples.reduce((a, x) => a + x.ms, 0);
-    timings.scroll = { ok: r.status === 0, seconds: Math.round(ms / 100) / 10, fps: ms ? Math.round((frames * 10000) / ms) / 10 : null, longGaps: samples.reduce((a, x) => a + x.long, 0), maxGapMs: samples.reduce((a, x) => Math.max(a, x.max), 0) };
+    timings.scroll = { ok: r.status === 0, seconds: Math.round(ms / 100) / 10, fps: ms ? Math.round((frames * 10000) / ms) / 10 : null, longGaps: samples.reduce((a, x) => a + x.long, 0), maxGapMs: samples.reduce((a, x) => Math.max(a, x.max), 0), screenRenders: samples.reduce((a, x) => a + (x.screen ?? 0), 0), rowRenders: samples.reduce((a, x) => a + (x.rows ?? 0), 0), proseRenders: samples.reduce((a, x) => a + (x.prose ?? 0), 0), over50: samples.filter((x) => x.max > 50).length };
   }
 } finally {
   server?.kill();
@@ -121,7 +121,7 @@ const lines = [
   '| Journey | Result | Notes |', '|---|---|---|',
   ...results.map((r) => `| ${r.what} | ${r.ok ? 'PASS' : 'FAIL'} | ${r.why.replaceAll('|', '/')} |`), '',
   `Cold start to first drawn Inbox: ${timings.coldStartMs ?? 'not measured'} ms (simulator, Release build, shared busy Mac).`,
-  `Long chat scroll (300 turns, 12 swipes): ${timings.scroll ? `${timings.scroll.fps} JS frames/s over ${timings.scroll.seconds} s, ${timings.scroll.longGaps} gaps over 25 ms, longest ${timings.scroll.maxGapMs} ms${timings.scroll.ok ? '' : ' (swipe flow failed)'}` : 'not measured'}.`,
+  `Long chat scroll (300 turns, 12 swipes): ${timings.scroll ? `${timings.scroll.fps} JS frames/s over ${timings.scroll.seconds} s, ${timings.scroll.longGaps} gaps over 25 ms, longest ${timings.scroll.maxGapMs} ms, ${timings.scroll.over50} of ${Math.round(timings.scroll.seconds)} seconds had a pause over 50 ms; renders: chat ${timings.scroll.screenRenders}, rows ${timings.scroll.rowRenders}, markdown ${timings.scroll.proseRenders}${timings.scroll.ok ? '' : ' (swipe flow failed)'}` : 'not measured'}.`,
   `Chat drawn after it was asked for (median of 5, includes the fixture's poll interval): ${timings.chatOpenMs ?? 'not measured'} ms.`, '',
 ];
 writeFileSync(join(outDir, 'RESULTS.md'), lines.join('\n'));
