@@ -13965,14 +13965,19 @@ export const MODEL_SWITCHER = {
     otherAgent: (cli: string) => `Pick a model to continue this chat in ${cli}.`,
     footerMode: 'Mode',
     footerKeys: '↑↓ move · ←→ column · Enter choose · Esc back',
+    /**
+     * IDX-1266 (owner 08:02): the rail says something useful or nothing. A plan account: the tightest window's room and when it resets.
+     * A pay-per-use account: "Pay per use". Nothing known: no line. A mark only for a state that matters (near the limit, at the limit).
+     */
     limit: {
-      ok: 'Has room',
-      near: (left: number) => `Near limit · ${left}% left`,
-      limited: (when: string) => `Limited until ${when}`,
-      limitedNoTime: 'Limited',
-      payPerToken: 'Pay per token',
-      none: 'Limits not reported',
+      left: (pct: number, span: string, when: string | null) => `${pct}% of ${span} left${when ? ` \u00B7 resets ${when}` : ''}`,
+      limited: (when: string) => `Limit hit \u00B7 resets ${when}`,
+      limitedNoTime: 'Limit hit',
+      payPerUse: 'Pay per use',
+      spans: { weekly: 'week', session: '5 hours', monthly: 'month' } as Readonly<Record<string, string>>,
     },
+    /** Shown once above an agent's models when it cannot take this chat, with the way to fix it when there is one. */
+    blockedFix: 'Open its account settings',
     cannot: {
       terminalOnly: (cli: string) => `${cli} runs in a terminal here, so it cannot take this chat over`,
       notReady: (cli: string) => `${cli} is not set up on this Mac`,

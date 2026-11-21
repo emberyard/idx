@@ -37,10 +37,12 @@ const NEXT_LINE = `\n${CHAT_FORK.copy.pack.next}\n`;
  * repeated hand-offs (A → B → C) quote each chat's own words, not the conversation it was handed.
  */
 export function askOf(text: string): string {
-  if (!text.startsWith(HEAD_LEAD)) return text;
+  if (!text.startsWith(HEAD_LEAD) && !LEGACY_LEAD.test(text)) return text;
   const at = text.lastIndexOf(NEXT_LINE);
   return at < 0 ? '' : text.slice(at + NEXT_LINE.length).trim();
 }
+/** The first wording of the heading (before 21 Nov 08:00): chats that already carry one are read the same way. */
+const LEGACY_LEAD = /^Hand-off from an? .+? chat \u201C/;
 
 /** The newest turns: each is the person's message and the replies with text after it, main thread only. */
 export function turnsOf(messages: readonly Message[]): Array<{ ask: string; replies: string[] }> {

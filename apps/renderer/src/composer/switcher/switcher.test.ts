@@ -6,10 +6,10 @@ import { createIdxStore } from '../../store/store';
 import { createActions } from '../../store/actions';
 import { createFakeHost } from '../../test/fakeHost';
 import {
-  agentGroups, carryMode, effortShown, favouriteRows, groupResults, limitState, menuFor, modelInfoOf, moveHighlight, optionsFor, planSwitch,
+  agentGroups, carryMode, concreteModelLabel, effortShown, favouriteRows, groupResults, limitState, menuFor, modelInfoOf, moveHighlight, optionsFor, planSwitch,
   rowsOf, searchRows, shortcutOf, switchAccount, tokensText,
 } from './switcherModel';
-import { continueInAgent, splitCarried } from './carry';
+import { continueInAgent, splitCarried, withModels } from './carry';
 
 /** ticket 1266: the one model picker's rules (pure) and the carried-chat flow. */
 
@@ -26,12 +26,14 @@ const claudeModels = [m('default', { displayName: 'Default', isDefault: true, su
 const geminiModels = [m('gemini-2.5-pro', { displayName: 'Gemini 2.5 Pro' }), m('gemini-2.5-flash', { displayName: 'Gemini 2.5 Flash' })];
 
 describe('limit state per account', () => {
-  it('limited until the reset, near the limit, room, and "not reported" when the agent reports nothing', () => {
-    expect(limitState(claude, usage([{ id: 'five_hour', percent: 100, status: 'rejected', resetsAt: NOW + 90 * 60_000 } as never]), NOW, when)).toEqual({ tone: 'limited', text: MODEL_SWITCHER.copy.limit.limited('T+90m') });
-    expect(limitState(claude, usage([{ id: 'seven_day', percent: 91, resetsAt: NOW + 86_400_000 } as never]), NOW, when)).toEqual({ tone: 'near', text: MODEL_SWITCHER.copy.limit.near(9) });
-    expect(limitState(claude, usage([{ id: 'seven_day', percent: 21, resetsAt: NOW + 86_400_000 } as never]), NOW, when).tone).toBe('ok');
-    expect(limitState(claude, undefined, NOW, when)).toEqual({ tone: 'none', text: MODEL_SWITCHER.copy.limit.none });
-    expect(limitState(gemini, undefined, NOW, when).tone).toBe('none');
+  it('at the limit with its reset; near it; room in the tightest window with its reset; pay per use; nothing when nothing is known', () => {
+    expect(limitState(claude, usage([{ id: 'five_hour', percent: 100, status: 'rejected', resetsAt: NOW + 90 * 60_000 } as never]), NOW, when)).toEqual({ tone: 'limited', text: MODEL_SWITCHER.copy.limit.limited('T+90m'), percentUsed: 100 });
+    expect(limitState(claude, usage([{ id: 'seven_day', percent: 91, resetsAt: NOW + 86_400_000 } as never]), NOW, when)).toMatchObject({ tone: 'near', text: MODEL_SWITCHER.copy.limit.left(9, 'week', 'T+1440m') });
+    // The tightest window is the one shown (the 5-hour window here), never a cut-off list of windows.
+    expect(limitState(claude, usage([{ id: 'seven_day', percent: 21, resetsAt: NOW + 86_400_000 } as never, { id: 'five_hour', percent: 40, resetsAt: NOW + 60 * 60_000 } as never]), NOW, when)).toMatchObject({ tone: 'ok', text: MODEL_SWITCHER.copy.limit.left(60, '5 hours', 'T+60m') });
+    expect(limitState(claude, undefined, NOW, when)).toEqual({ tone: 'none', text: '' });
+    expect(limitState(gemini, undefined, NOW, when)).toEqual({ tone: 'none', text: '' });
+    expect(limitState(makeProfile({ id: 'k', provider: 'gemini', kind: 'gemini-api-key' }), undefined, NOW, when)).toEqual({ tone: 'pay', text: MODEL_SWITCHER.copy.limit.payPerUse });
   });
 
   it('agents in rail order, several accounts under one agent, not-ready agents last', () => {
@@ -165,4 +167,28 @@ describe('carried chat', () => {
     expect(st.carryBySession['g-chat']).toBeUndefined();
     expect(splitCarried(sends()[0]!)).toMatchObject({ request: 'keep going', parentId: 'chat-1' });
   });
+
+describe('ticket 1266: models by name in the hand-over', () => {
+  it('the pack carries both models by display name; the line reads them back after a restart', () => {
+    const base = `${CHAT_FORK.copy.pack.heading('Gemini', 'Hi', 'p1')}\n${CHAT_FORK.copy.pack.modelThere('gemini-3.8-flash')}\n${CHAT_FORK.copy.pack.noTranscript}\n\n${CHAT_FORK.copy.pack.next}`;
+    const named = withModels(base, 'Gemini 3.8 Flash', { cli: 'Grok', model: 'Grok 4.7' });
+    expect(named.split('\n').filter((l) => l.startsWith('Model there:'))).toHaveLength(1);
+    expect(splitCarried(`${named}\nhi`)).toMatchObject({ model: 'Gemini 3.8 Flash', toCli: 'Grok', toModel: 'Grok 4.7', request: 'hi', parentId: 'p1' });
+  });
+  it('a default pick is named by what it resolves to, never "Default model" or a raw id', () => {
+    const ac = switchAccount(claude, undefined, NOW, when);
+    const menu = menuFor(ac, [m('default', { displayName: 'Default (recommended)', isDefault: true, resolvedModel: 'fam-s' } as never), m('fam-s', { displayName: 'Fam S 5.5' })]);
+    expect(concreteModelLabel('default', menu, [m('default', { displayName: 'Default (recommended)', isDefault: true, resolvedModel: 'fam-s' } as never), m('fam-s', { displayName: 'Fam S 5.5' })])).toBe('Fam S 5.5');
+    expect(concreteModelLabel('default', menu, [], 'fam-s')).not.toMatch(/Default/);
+  });
+});
+
+describe('ticket 1266: a carried message is never drawn as text', () => {
+  it('the first wording of the heading is still read as a hand-over; a pack without its closing line is all pack', () => {
+    const legacy = 'Hand-off from a Gemini chat \u201CHi\u201D (IDX chat id 230c559f). Continue the work here; that chat is kept.\nModel there: gemini-3.8-flash.\n\nNext:\nhi';
+    expect(splitCarried(legacy)).toMatchObject({ cli: 'Gemini', title: 'Hi', parentId: '230c559f', request: 'hi', model: 'gemini-3.8-flash' });
+    const cut = `${CHAT_FORK.copy.pack.heading('Grok', 'Hi', 'p2')}\n## ${CHAT_FORK.copy.pack.turns}\nMe: a`;
+    expect(splitCarried(cut)).toMatchObject({ request: '', parentId: 'p2' });
+  });
+});
 });

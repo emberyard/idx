@@ -74,25 +74,36 @@ export function carriedTurns(pack: string): CarriedTurn[] {
  * Splits a first message into the carried conversation and what the person asked. It is carried only when it starts with the hand-off
  * heading; the request is what follows the pack's closing line. Anything else is an ordinary message (null).
  */
-export function splitCarried(text: string): CarriedParts | null {
-  if (!text.startsWith(HEAD.lead)) return null;
+/** The first wording of the hand-over heading (before 21 Nov 08:00); chats that already carry it still read as one line, never as text. */
+const LEGACY_HEAD = /^Hand-off from an? (.+?) chat \u201C(.*)\u201D \([^)]*?chat id ([^)\s]+)\)\./;
+
+export function splitCarried(raw: string): CarriedParts | null {
+  const text = raw.replace(/\r\n/g, '\n');
   const firstLine = text.slice(0, text.indexOf('\n') === -1 ? text.length : text.indexOf('\n'));
-  const cliEnd = firstLine.indexOf(HEAD.afterCli, HEAD.lead.length);
-  const titleEnd = firstLine.lastIndexOf(HEAD.afterTitle);
-  const idEnd = firstLine.lastIndexOf(HEAD.afterId);
-  if (cliEnd < 0 || titleEnd < 0 || idEnd < 0 || titleEnd < cliEnd) return null;
-  const marker = `\n${P.next}\n`;
-  const at = text.lastIndexOf(marker);
-  const pack = at < 0 ? (text.endsWith(`\n${P.next}`) ? text : null) : text.slice(0, at + marker.length - 1);
-  if (pack === null) return null;
-  const request = at < 0 ? '' : text.slice(at + marker.length);
+  let cli: string; let title: string; let parentId: string;
+  if (text.startsWith(HEAD.lead)) {
+    const cliEnd = firstLine.indexOf(HEAD.afterCli, HEAD.lead.length);
+    const titleEnd = firstLine.lastIndexOf(HEAD.afterTitle);
+    const idEnd = firstLine.lastIndexOf(HEAD.afterId);
+    if (cliEnd < 0 || titleEnd < 0 || idEnd < 0 || titleEnd < cliEnd) return null;
+    cli = firstLine.slice(HEAD.lead.length, cliEnd); title = firstLine.slice(cliEnd + HEAD.afterCli.length, titleEnd); parentId = firstLine.slice(titleEnd + HEAD.afterTitle.length, idEnd);
+  } else {
+    const m = LEGACY_HEAD.exec(firstLine);
+    if (!m) return null;
+    cli = m[1]!; title = m[2]!; parentId = m[3]!;
+  }
+  // The person's words follow the pack's own closing line. A message that starts with the heading is carried even if that line is gone
+  // (a transcript re-read can lose it): then all of it is the pack and nothing of it is ever drawn as a message.
+  const close = [...text.matchAll(new RegExp(`\\n[ \\t]*${P.next}[ \\t]*(?:\\n|$)`, 'g'))].at(-1);
+  const pack = close ? text.slice(0, close.index! + close[0].trimEnd().length) : text;
+  const request = close ? text.slice(close.index! + close[0].length).trim() : '';
   const exchanges = (pack.match(new RegExp(`^${P.me}: `, 'gm')) ?? []).length;
   const listed = (pack.match(/^- Exchange \d+: /gm) ?? []).length;
   const head = pack.split('\n').slice(1, 4);
   const lineOf = (lead: string): string | null => { const l = head.find((x) => x.startsWith(lead)); return l ? l.slice(lead.length).replace(/\.$/, '') : null; };
+  const here = lineOf(HERE_LEAD);
   return {
-    model: lineOf(THERE_LEAD), toCli: lineOf(HERE_LEAD)?.split(' \u00B7 ')[0] ?? null, toModel: lineOf(HERE_LEAD)?.split(' \u00B7 ').slice(1).join(' \u00B7 ') || null, turns: carriedTurns(pack),
-    pack, request, cli: firstLine.slice(HEAD.lead.length, cliEnd), title: firstLine.slice(cliEnd + HEAD.afterCli.length, titleEnd),
-    parentId: firstLine.slice(titleEnd + HEAD.afterTitle.length, idEnd), exchanges, listed,
+    model: lineOf(THERE_LEAD), toCli: here?.split(' \u00B7 ')[0] ?? null, toModel: here?.split(' \u00B7 ').slice(1).join(' \u00B7 ') || null, turns: carriedTurns(pack),
+    pack, request, cli, title, parentId, exchanges, listed,
   };
 }
