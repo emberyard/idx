@@ -1,6 +1,7 @@
 import { CircleAlert, Copy, Ellipsis, Smartphone, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { PHONE_REMOTE, UNITS } from '#config';
+import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import type { PhoneAlertKind, PhoneAlerts, PhoneDevice, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { preload } from '../host/preload';
@@ -14,7 +15,15 @@ import { Row } from './parts';
 import { AdvancedFold, Section, SettingRow } from './row';
 
 const C = PHONE_REMOTE.copy;
+const R = PHONE_RELAY.copy;
 const AL = PHONE_REMOTE.push.copy;
+
+function viaWord(via: 'tailscale' | 'lan' | 'away' | 'relay'): string {
+  if (via === 'relay') return R.via;
+  if (via === 'tailscale') return C.viaTailscale;
+  if (via === 'away') return C.viaAway;
+  return C.viaLan;
+}
 
 const copy = (text: string): void => {
   void navigator.clipboard?.writeText(text).then(() => toast({ title: C.copied }), () => toast({ title: C.copyFailed, tone: 'error' }));
@@ -103,7 +112,9 @@ export function PhoneSettings() {
   const loaded = useAsync(() => client.call('phone.status', {}), []);
   const [status, setStatus] = useState<PhoneRemoteStatus | null>(null);
   const [pairing, setPairing] = useState<PhonePairing | null>(null);
+  const [pairVia, setPairVia] = useState<'tailscale' | 'lan' | 'away' | 'relay' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [unpairAll, setUnpairAll] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const s = status ?? loaded.data;
@@ -111,7 +122,7 @@ export function PhoneSettings() {
   useEffect(() => client.on('phone.changed', (next) => {
     setStatus((prev) => {
       // A phone just paired: the code is used up, so the QR goes away.
-      if (prev && next.devices.length > prev.devices.length) setPairing(null);
+      if (prev && next.devices.length > prev.devices.length) { setPairing(null); setPairVia(null); }
       return next;
     });
   }), [client]);
@@ -127,7 +138,7 @@ export function PhoneSettings() {
     setBusy(true);
     try {
       setStatus(await client.call('phone.configure', patch));
-      if (patch.enabled === false || patch.lan === false) setPairing(null);
+      if (patch.enabled === false || patch.lan === false) { setPairing(null); setPairVia(null); }
     } catch (e) {
       toast({ title: C.section, description: errorMessage(e), tone: 'error' });
     }
@@ -139,14 +150,39 @@ export function PhoneSettings() {
     try {
       setStatus(await client.call('phone.configure', { away: value }));
       setAwayDraft(null);
-      if (value === null) setPairing(null);
+      if (value === null) { setPairing(null); setPairVia(null); }
     } catch (e) {
       toast({ title: C.awayTitle, description: errorMessage(e), tone: 'warning' });
     }
     setBusy(false);
   };
-  const pair = async (via: 'tailscale' | 'lan' | 'away') => {
-    try { setPairing(await client.call('phone.startPairing', { via })); setNow(Date.now()); } catch (e) { toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' }); }
+  const [relayDraft, setRelayDraft] = useState<string | null>(null);
+  const saveRelay = async (value: string | null) => {
+    setBusy(true);
+    try {
+      setStatus(await client.call('phone.configure', { relay: value }));
+      setRelayDraft(null);
+      if (pairVia === 'relay') { setPairing(null); setPairVia(null); }
+    } catch (e) {
+      toast({ title: R.title, description: errorMessage(e), tone: 'warning' });
+    }
+    setBusy(false);
+  };
+  const pair = async (via: 'tailscale' | 'lan' | 'away' | 'relay') => {
+    try {
+      const next = await client.call('phone.startPairing', { via });
+      setPairVia(via);
+      setPairing(next);
+      setNow(Date.now());
+    } catch (e) { toast({ title: via === 'relay' ? R.title : C.pairTitle, description: errorMessage(e), tone: 'warning' }); }
+  };
+  const confirmUnpair = async () => {
+    try {
+      setStatus(await client.call('phone.unpairAll', {}));
+      setPairing(null);
+      setPairVia(null);
+    } catch (e) { toast({ title: R.unpairAll, description: errorMessage(e), tone: 'error' }); }
+    setUnpairAll(false);
   };
   const revoke = async () => {
     if (!removing) return;
@@ -174,7 +210,10 @@ export function PhoneSettings() {
       const next = await client.call('phone.configure', { enabled: true });
       setStatus(next);
       const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 ? 'lan' : null;
-      if (via && next.listening !== 'off') setPairing(await client.call('phone.startPairing', { via }));
+      if (via && next.listening !== 'off') {
+        setPairVia(via);
+        setPairing(await client.call('phone.startPairing', { via }));
+      }
     } catch (e) {
       toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' });
     }
@@ -205,14 +244,37 @@ export function PhoneSettings() {
                 {s.awayAddress ? <Button size="sm" variant="quiet" data-testid="phone-away-clear" disabled={busy} onClick={() => void saveAway(null)}>{C.awayClear}</Button> : null}
               </div>
             </SettingRow>
+            <SettingRow label={R.title} help={R.help}
+              below={<p data-testid="phone-relay-status" className="type-meta text-muted-foreground">{R.state[s.relayState ?? 'off']}</p>}>
+              <div className="flex min-w-0 items-center gap-2">
+                <Input size="sm" data-testid="phone-relay-input" aria-label={R.title} placeholder={R.placeholder} value={relayDraft ?? s.relayAddress ?? ''} disabled={busy}
+                  onChange={(e) => setRelayDraft(e.target.value)} />
+                <Button size="sm" variant="secondary" data-testid="phone-relay-save" disabled={busy || relayDraft === null || relayDraft.trim() === (s.relayAddress ?? '')} onClick={() => void saveRelay(relayDraft?.trim() || null)}>{R.save}</Button>
+                {s.relayAddress ? <Button size="sm" variant="quiet" data-testid="phone-relay-clear" disabled={busy} onClick={() => void saveRelay(null)}>{R.clear}</Button> : null}
+              </div>
+            </SettingRow>
+            <SettingRow label={R.pairButton} help={s.relayAddress ? R.pairHelp : R.needsAddress}
+              below={pairVia === 'relay' && pairing ? (
+                <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
+                  <PairingQr matrix={pairing.qr} label={R.pairButton} />
+                  <div className="flex min-w-0 flex-col gap-2">
+                    <p className="type-stat font-mono tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
+                    <p className="text-2xs text-muted-foreground">{s.relayAddress}</p>
+                    <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
+                  </div>
+                </div>
+              ) : undefined}>
+              <Button size="sm" variant="primary" data-testid="phone-pair-relay" disabled={busy || !s.relayAddress || s.listening === 'off'} onClick={() => void pair('relay')}>{R.pairButton}</Button>
+              {s.relayAddress ? <Button size="sm" variant="secondary" data-testid="phone-unpair-all" disabled={busy} onClick={() => setUnpairAll(true)}>{R.unpairAll}</Button> : null}
+            </SettingRow>
             {offerPair && s.awayAddress && !canPair ? (
               <SettingRow label={C.pairTitle} help={C.pairScan}
-                below={pairing ? (
+                below={pairVia === 'away' && pairing ? (
                   <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
                     <PairingQr matrix={pairing.qr} label={C.pairTitle} />
                     <div className="flex min-w-0 flex-col gap-2">
                       <p className="type-stat font-mono tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
-                      <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>
+                      {pairing.url.startsWith(PHONE_RELAY.scheme) ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
                       <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
                     </div>
                   </div>
@@ -222,16 +284,16 @@ export function PhoneSettings() {
             ) : null}
             {offerPair ? (
               <SettingRow label={C.pairTitle} help={canPair ? C.pairScan : C.pairNeedsAddress}
-                below={s.pairingLocked && !pairing || pairing ? (
+                below={(s.pairingLocked && !pairing) || ((pairVia === 'lan' || pairVia === 'tailscale') && pairing) ? (
                   <>
                     {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="type-meta text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairLocked}</p> : null}
-                    {pairing ? (
+                    {(pairVia === 'lan' || pairVia === 'tailscale') && pairing ? (
                       <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
                         <PairingQr matrix={pairing.qr} label={C.pairTitle} />
                         <div className="flex min-w-0 flex-col gap-2">
                           <p className="type-stat font-mono tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
                           {pairing.url.startsWith('http://') ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
-                          <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>
+                          {pairing.url.startsWith(PHONE_RELAY.scheme) ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
                           <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
                         </div>
                       </div>
@@ -249,7 +311,7 @@ export function PhoneSettings() {
         {s.devices.length === 0 ? <SettingRow label={C.noDevices} /> : s.devices.map((d) => (
           <div key={d.id} data-device-row={d.id} className="border-b border-border/70 last:border-b-0">
             <SettingRow label={d.name}
-              legacyHelp={`${C.pairedAt} ${formatAge(Date.now() - d.pairedAt)} · ${C.lastSeen} ${d.lastSeenAt ? formatAge(Date.now() - d.lastSeenAt) : C.never}${d.lastVia ? ` · ${d.lastVia === 'tailscale' ? C.viaTailscale : d.lastVia === 'away' ? C.viaAway : C.viaLan}` : ''}`}
+              legacyHelp={`${C.pairedAt} ${formatAge(Date.now() - d.pairedAt)} · ${C.lastSeen} ${d.lastSeenAt ? formatAge(Date.now() - d.lastSeenAt) : C.never}${d.lastVia ? ` · ${viaWord(d.lastVia)}` : ''}`}
               below={(
                 <>
                   {d.compat ? (
@@ -304,6 +366,12 @@ export function PhoneSettings() {
         <DialogFooter>
           <Button variant="primary" data-dialog-cancel onClick={() => setRemoving(null)}>{C.keep}</Button>
           <Button variant="secondary" data-testid="phone-revoke-confirm" onClick={() => void revoke()}>{C.revoke}</Button>
+        </DialogFooter>
+      </Dialog>
+      <Dialog open={unpairAll} onOpenChange={(o) => { if (!o) setUnpairAll(false); }} title={R.unpairAll} description={R.unpairConfirm} severity="danger">
+        <DialogFooter>
+          <Button variant="primary" data-dialog-cancel onClick={() => setUnpairAll(false)}>{R.keep}</Button>
+          <Button variant="secondary" data-testid="phone-unpair-all-confirm" onClick={() => void confirmUnpair()}>{R.unpairAll}</Button>
         </DialogFooter>
       </Dialog>
     </div>

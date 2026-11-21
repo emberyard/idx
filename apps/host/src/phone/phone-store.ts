@@ -1,15 +1,21 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
+import { keyIdOf, pskFromB64 } from '@idx/phone-relay';
 import type { Db } from '../db/database.js';
 
 const CONFIG_KEY = 'phone:config';
 const DEVICES_KEY = 'phone:devices';
 const VAPID_KEY = 'phone:vapid';
+/** Room id and per-phone secrets. Kept off the config row so a status log cannot print them. */
+const RELAY_KEY = 'phone:relay';
 
 const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number().int().min(PHONE_REMOTE.portRange.min).max(PHONE_REMOTE.portRange.max),
   /** IDX-1113: the address a phone uses away from home (https, set by the person); absent = none. */
   away: z.string().nullable().optional(),
+  /** Relay server base. Null or absent means the relay is off. */
+  relay: z.string().nullable().optional(),
 });
 export type PhoneConfig = z.infer<typeof Config>;
 const DEFAULT_CONFIG: PhoneConfig = { enabled: false, lan: false, port: PHONE_REMOTE.defaultPort };
@@ -33,14 +39,29 @@ const StoredDevice = z.object({
   tokenHash: z.string().regex(/^[0-9a-f]{64}$/),
   pairedAt: z.number(),
   lastSeenAt: z.number().optional(),
-  lastVia: z.enum(['tailscale', 'lan', 'away']).optional(),
+  lastVia: z.enum(['tailscale', 'lan', 'away', 'relay']).optional(),
   alerts: StoredAlerts.optional(),
   /** IDX-746: what the phone last told us about itself (handshake or pairing); versions only. */
   app: z.object({ version: z.string().optional(), protocol: z.object({ current: z.number().int(), min: z.number().int() }).optional() }).optional(),
 });
 export type StoredDevice = z.infer<typeof StoredDevice>;
 
+const RelaySecrets = z.object({
+  roomId: z.string().regex(PHONE_RELAY.roomRe),
+  pending: z.object({ psk: z.string().regex(PHONE_RELAY.pskRe), expiresAt: z.number() }).optional(),
+  devices: z.record(z.string(), z.string().regex(PHONE_RELAY.pskRe)),
+});
+type RelaySecrets = z.infer<typeof RelaySecrets>;
+
 const hash = (token: string): string => createHash('sha256').update(token, 'utf8').digest('hex');
+
+const keyMatches = (pskB64: string, keyId: Uint8Array): boolean => {
+  const psk = pskFromB64(pskB64);
+  if (!psk) return false;
+  const id = keyIdOf(psk);
+  psk.fill(0);
+  return id.length === keyId.length && timingSafeEqual(id, keyId);
+};
 
 /**
  * IDX-624: the phone remote's own rows in the `settings` table (no migration): its switch, and the paired phones. A device
@@ -114,7 +135,7 @@ export class PhoneStore {
     return found;
   }
 
-  touch(id: string, now: number, via: 'tailscale' | 'lan' | 'away'): void {
+  touch(id: string, now: number, via: 'tailscale' | 'lan' | 'away' | 'relay'): void {
     const devices = this.devices();
     const i = devices.findIndex((d) => d.id === id);
     if (i < 0) return;
@@ -152,12 +173,87 @@ export class PhoneStore {
     return fresh;
   }
 
-  /** Removing a phone removes everything kept for it, its push subscription included (one row). */
+  /** Removing a phone removes everything kept for it, its push subscription and its relay secret included. */
   remove(id: string): boolean {
     const devices = this.devices();
     const next = devices.filter((d) => d.id !== id);
     if (next.length === devices.length) return false;
     this.write(DEVICES_KEY, next);
+    this.dropRelay(id);
     return true;
+  }
+
+  private relaySecrets(): RelaySecrets | null {
+    return this.read(RELAY_KEY, RelaySecrets.nullable(), null);
+  }
+
+  /** The room id, made once. A later change of the relay address replaces it. */
+  ensureRelayRoom(): string {
+    const cur = this.relaySecrets();
+    if (cur) return cur.roomId;
+    const roomId = randomBytes(PHONE_RELAY.roomBytes).toString('hex');
+    this.write(RELAY_KEY, { roomId, devices: {} });
+    return roomId;
+  }
+
+  /** A new room. Every phone secret is dropped, so phones pair again. */
+  rotateRelayRoom(): string {
+    const roomId = randomBytes(PHONE_RELAY.roomBytes).toString('hex');
+    this.write(RELAY_KEY, { roomId, devices: {} });
+    return roomId;
+  }
+
+  wipeRelay(): void {
+    this.db.prepare('DELETE FROM settings WHERE key = ?').run(RELAY_KEY);
+  }
+
+  /** The secret in the QR. A new code replaces the previous one. */
+  setRelayPending(psk: string, expiresAt: number): void {
+    const cur = this.relaySecrets() ?? { roomId: this.ensureRelayRoom(), devices: {} };
+    this.write(RELAY_KEY, { roomId: cur.roomId, devices: cur.devices, pending: { psk, expiresAt } });
+  }
+
+  /** Drops the QR secret only when it is the one this handshake used. A newer QR is left alone. */
+  clearRelayPendingIf(keyId: Uint8Array): void {
+    const cur = this.relaySecrets();
+    if (!cur?.pending || !keyMatches(cur.pending.psk, keyId)) return;
+    this.write(RELAY_KEY, { roomId: cur.roomId, devices: cur.devices });
+  }
+
+  /** The secret agreed after pairing. The QR secret is dropped when it is the one this handshake used. */
+  bindRelay(deviceId: string, psk: string, keyId: Uint8Array | null): void {
+    const cur = this.relaySecrets() ?? { roomId: this.ensureRelayRoom(), devices: {} };
+    const pending = cur.pending && keyId && keyMatches(cur.pending.psk, keyId) ? undefined : cur.pending;
+    this.write(RELAY_KEY, { roomId: cur.roomId, devices: { ...cur.devices, [deviceId]: psk }, ...(pending ? { pending } : {}) });
+  }
+
+  dropRelay(deviceId: string): void {
+    const cur = this.relaySecrets();
+    if (!cur || !(deviceId in cur.devices)) return;
+    const devices = { ...cur.devices };
+    delete devices[deviceId];
+    this.write(RELAY_KEY, { roomId: cur.roomId, devices, ...(cur.pending ? { pending: cur.pending } : {}) });
+  }
+
+  /**
+   * The secret for this key id, or null. Every saved secret is checked. The caller wipes the returned copy.
+   * An expired QR secret is checked and then ignored.
+   */
+  pskForKey(keyId: Uint8Array, now: number): Uint8Array | null {
+    if (keyId.length !== PHONE_RELAY.keyIdBytes) return null;
+    const cur = this.relaySecrets();
+    if (!cur) return null;
+    let found: Uint8Array | null = null;
+    const consider = (pskB64: string, ok: boolean): void => {
+      const psk = pskFromB64(pskB64);
+      if (!psk) return;
+      const id = keyIdOf(psk);
+      const match = id.length === keyId.length && timingSafeEqual(id, keyId);
+      if (match && ok && !found) found = psk;
+      else psk.fill(0);
+    };
+    for (const pskB64 of Object.values(cur.devices)) consider(pskB64, true);
+    if (cur.pending) consider(cur.pending.psk, cur.pending.expiresAt > now);
+    return found;
   }
 }

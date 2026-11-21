@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": true,
+    "declaration": false,
+    "sourceMap": false,
+    "lib": ["ES2023"],
+    "types": ["@cloudflare/workers-types"],
+    "customConditions": ["@idx/source"],
+    "skipLibCheck": true
+  },
+  "include": ["src/worker.ts", "src/room.ts", "src/frame.ts", "src/bytes.ts"]
+}

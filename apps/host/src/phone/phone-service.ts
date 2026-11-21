@@ -1,7 +1,10 @@
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
 import { encode } from 'uqr';
 import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
+import { PHONE_RELAY, cleanRelayBase, encodeRelayPairing } from '@idx/protocol/config-phone-relay';
+import { b64urlEncode } from '@idx/phone-relay';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneTailscale, Project } from '@idx/protocol/schemas';
@@ -10,6 +13,7 @@ import type { Db } from '../db/database.js';
 import { phoneAppStatus } from '@idx/protocol/config-compat';
 import { listPhoneFolders } from './folders.js';
 import { type Gateway, startGateway } from './gateway.js';
+import { RelayBridge } from './relay-bridge.js';
 import type { NightlyUpdateDeps } from './nightly-updates.js';
 import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
@@ -140,6 +144,7 @@ export class PhoneService {
   readonly push: PhonePush;
   private readonly pairing: PairingCodes;
   private gateway: Gateway | null = null;
+  private bridge: RelayBridge | null = null;
   private error: string | undefined;
   private tailscaleCache: { at: number; port: number; value: PhoneTailscale } | null = null;
   private changeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -162,6 +167,7 @@ export class PhoneService {
   async close(): Promise<void> {
     if (this.changeTimer) clearTimeout(this.changeTimer);
     await this.applying;
+    this.stopRelay();
     const g = this.gateway;
     this.gateway = null;
     await g?.close();
@@ -169,6 +175,7 @@ export class PhoneService {
 
   private apply(): Promise<void> {
     this.applying = this.applying.then(async () => {
+      this.stopRelay();
       const old = this.gateway;
       this.gateway = null;
       await old?.close();
@@ -198,6 +205,7 @@ export class PhoneService {
           onChange: () => this.changed(),
         });
         this.deps.log(`phone remote listening on ${host}:${this.gateway.port}`);
+        this.syncRelay();
         void this.tailscale(this.gateway.port, true).catch(() => undefined); // learn the Tailscale name for the Host check
       } catch (err) {
         const code = (err as { code?: unknown }).code;
@@ -281,6 +289,8 @@ export class PhoneService {
       listening,
       ...(this.error ? { error: this.error } : {}),
       ...(this.awayOrigin() ? { awayAddress: this.awayOrigin()! } : {}),
+      ...(cfg.relay ? { relayAddress: cfg.relay } : {}),
+      ...(cfg.enabled ? { relayState: !cfg.relay ? 'off' as const : !this.gateway ? 'unreachable' as const : (this.bridge?.state ?? 'connecting') } : {}),
       lanUrls: listening === 'lan' ? this.lan().map((ip) => `http://${ip}:${port}`) : [],
       tailscale: await this.tailscale(port, fresh),
       ...(this.gateway && this.pairing.locked() ? { pairingLocked: true } : {}),
@@ -297,7 +307,7 @@ export class PhoneService {
     };
   }
 
-  async configure(patch: { enabled?: boolean | undefined; lan?: boolean | undefined; port?: number | undefined; away?: string | null | undefined }): Promise<PhoneRemoteStatus> {
+  async configure(patch: { enabled?: boolean | undefined; lan?: boolean | undefined; port?: number | undefined; away?: string | null | undefined; relay?: string | null | undefined }): Promise<PhoneRemoteStatus> {
     const before = this.store.config();
     let away: string | null | undefined;
     if (patch.away !== undefined) {
@@ -309,15 +319,32 @@ export class PhoneService {
         away = cleaned;
       }
     }
-    const next = this.store.setConfig({ ...patch, away });
+    let relay: string | null | undefined;
+    if (patch.relay !== undefined) {
+      if (patch.relay === null || patch.relay.trim() === '') relay = null;
+      else {
+        const cleaned = cleanRelayBase(patch.relay);
+        if (!cleaned) throw new RpcError(RpcErrorCode.Conflict, PHONE_RELAY.copy.badAddress);
+        relay = cleaned;
+      }
+    }
+    const next = this.store.setConfig({ ...patch, away, relay });
+    const relayChanged = (before.relay ?? null) !== (next.relay ?? null);
+    if (relayChanged) {
+      if ((next.relay ?? null) === null) this.store.wipeRelay();
+      else this.store.rotateRelayRoom();
+    }
     if (!next.enabled) this.pairing.cancel();
-    if (before.enabled !== next.enabled || before.lan !== next.lan || before.port !== next.port) await this.apply();
+    const restart = before.enabled !== next.enabled || before.lan !== next.lan || before.port !== next.port;
+    if (restart) await this.apply();
+    else if (relayChanged) this.syncRelay();
     const s = await this.status(true);
     this.deps.broadcast('phone.changed', s);
     return s;
   }
 
-  async startPairing(via: 'tailscale' | 'lan' | 'away'): Promise<PhonePairing> {
+  async startPairing(via: 'tailscale' | 'lan' | 'away' | 'relay'): Promise<PhonePairing> {
+    if (via === 'relay') return this.startRelayPairing();
     const s = await this.status(true);
     if (s.listening === 'off') throw new RpcError(RpcErrorCode.Conflict, s.error ?? PHONE_REMOTE.copy.notListening);
     const base = pairingBase(s, via, this.deps.loopbackPairing === true, s.awayAddress);
@@ -326,6 +353,43 @@ export class PhoneService {
     this.changed(); // a new code clears a pairing lockout: Settings drops the warning
     const url = `${base}/pair`;
     return { code, url, expiresAt, qr: encode(`${url}#${code}`, { ecc: 'M', border: 0 }).data };
+  }
+
+  /**
+   * A relay QR. The fragment holds the pairing secret: this object is the desktop's to show, and it is not logged.
+   * The short code still has to be used once inside the seal. A new code replaces the previous secret.
+   */
+  private async startRelayPairing(): Promise<PhonePairing> {
+    const s = await this.status(false);
+    if (s.listening === 'off') throw new RpcError(RpcErrorCode.Conflict, s.error ?? PHONE_REMOTE.copy.notListening);
+    const base = s.relayAddress ? cleanRelayBase(s.relayAddress) : null;
+    if (!base) throw new RpcError(RpcErrorCode.Conflict, PHONE_RELAY.copy.needsAddress);
+    const roomId = this.store.ensureRelayRoom();
+    const { code, expiresAt } = this.pairing.issue();
+    const secret = randomBytes(PHONE_RELAY.pskBytes);
+    const psk = b64urlEncode(secret);
+    secret.fill(0);
+    this.store.setRelayPending(psk, expiresAt);
+    const url = encodeRelayPairing(base, roomId, code, psk);
+    if (!url) throw new RpcError(RpcErrorCode.Conflict, PHONE_RELAY.copy.needsAddress);
+    this.changed();
+    return { code, url, expiresAt, qr: encode(url, { ecc: 'M', border: 0 }).data };
+  }
+
+  /** Every phone is removed, and the relay room changes so an old secret cannot meet this Mac. */
+  async unpairAll(): Promise<PhoneRemoteStatus> {
+    for (const device of this.store.devices()) {
+      this.store.remove(device.id);
+      this.gateway?.disconnect(device.id);
+    }
+    if (this.store.config().relay) this.store.rotateRelayRoom();
+    else this.store.wipeRelay();
+    this.pairing.cancel();
+    this.syncRelay();
+    this.deps.log('phone relay unpaired all');
+    const s = await this.status();
+    this.deps.broadcast('phone.changed', s);
+    return s;
   }
 
   /** Removing a phone ends its sockets and deletes its row, and with it the push subscription: no alert reaches it again. */
@@ -347,6 +411,40 @@ export class PhoneService {
 
   folders(): PhoneFolder[] {
     return listPhoneFolders(this.deps.projects().filter((p) => p.kind !== 'sandbox').map((p) => p.path), this.deps.home);
+  }
+
+  private stopRelay(): void {
+    this.bridge?.stop();
+    this.bridge = null;
+  }
+
+  /** Dial the relay when phone access is on, the gateway is up, and a relay address is saved. */
+  private syncRelay(): void {
+    this.stopRelay();
+    const cfg = this.store.config();
+    const gateway = this.gateway;
+    if (!cfg.enabled || !cfg.relay || !gateway) return;
+    const base = cleanRelayBase(cfg.relay);
+    if (!base) return;
+    const bridge = new RelayBridge({
+      base,
+      roomId: this.store.ensureRelayRoom(),
+      gateway,
+      store: this.store,
+      pairing: this.pairing,
+      now: this.deps.now,
+      addresses: () => this.relayAddresses(),
+      log: (message) => this.deps.log(message),
+      onChange: () => this.changed(),
+    });
+    this.bridge = bridge;
+    bridge.start();
+  }
+
+  private relayAddresses(): string[] {
+    const cfg = this.store.config();
+    const port = this.gateway?.port ?? cfg.port;
+    return [...(cfg.lan ? this.lan().map((ip) => `http://${ip}:${port}`) : []), ...(this.awayOrigin() ? [this.awayOrigin()!] : [])];
   }
 
   /** A phone paired, connected or left: Settings refreshes (debounced; Tailscale facts from the cache). */

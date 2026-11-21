@@ -64,6 +64,7 @@
     "./secret-scan": { "@idx/source": "./src/secret-scan.ts", "types": "./dist/secret-scan.d.ts", "default": "./dist/secret-scan.js" },
     "./ship-allow": { "@idx/source": "./src/ship-allow.ts", "types": "./dist/ship-allow.d.ts", "default": "./dist/ship-allow.js" },
     "./phone-ways": { "@idx/source": "./src/phone-ways.ts", "types": "./dist/phone-ways.d.ts", "default": "./dist/phone-ways.js" },
+    "./config-phone-relay": { "@idx/source": "./src/config-phone-relay.ts", "types": "./dist/config-phone-relay.d.ts", "default": "./dist/config-phone-relay.js" },
     "./config-compat": { "@idx/source": "./src/config-compat.ts", "types": "./dist/config-compat.d.ts", "default": "./dist/config-compat.js" },
     "./config-voice": { "@idx/source": "./src/config-voice.ts", "types": "./dist/config-voice.d.ts", "default": "./dist/config-voice.js" },
     "./config-desktop-browser": { "@idx/source": "./src/config-desktop-browser.ts", "types": "./dist/config-desktop-browser.d.ts", "default": "./dist/config-desktop-browser.js" },

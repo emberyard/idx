@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
+import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_REMOTE } from '#config';
 import type { PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { createFakeHost } from '../test/fakeHost';
@@ -220,5 +221,65 @@ describe('Settings > Phone (ticket 624)', () => {
     expect((await screen.findAllByRole('menuitemcheckbox')).map((e) => e.textContent)).toEqual([expect.stringMatching(/^Follow Claude Code/), 'On', 'Off']);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'On' }));
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ phoneAccessDefault: 'on' });
+  });
+
+  it('relay address is empty and off until one is saved', async () => {
+    const R = PHONE_RELAY.copy;
+    let status = base();
+    const client = createFakeHost({
+      'phone.status': () => status,
+      'phone.configure': (p) => {
+        const patch = p as { enabled?: boolean; relay?: string | null };
+        const next = { ...status, ...(patch.enabled !== undefined ? { enabled: patch.enabled, listening: patch.enabled ? 'loopback' as const : 'off' as const } : {}) };
+        if (typeof patch.relay === 'string' && patch.relay) { next.relayAddress = patch.relay; next.relayState = 'waiting'; }
+        else if (patch.relay === null || patch.relay === '') { delete next.relayAddress; next.relayState = 'off'; }
+        status = next;
+        return status;
+      },
+    });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    await user.click(await screen.findByTestId('phone-pair-off'));
+    const input = await screen.findByTestId('phone-relay-input');
+    expect(input).toHaveValue('');
+    expect(screen.getByTestId('phone-relay-status')).toHaveTextContent(R.state.off);
+    expect(screen.queryByTestId('phone-unpair-all')).toBeNull();
+    await user.type(input, 'wss://relay.example');
+    await user.click(screen.getByTestId('phone-relay-save'));
+    expect(client.calls.filter((c) => c.method === 'phone.configure').at(-1)?.params).toEqual({ relay: 'wss://relay.example' });
+    expect(screen.getByTestId('phone-relay-status')).toHaveTextContent(R.state.waiting);
+    expect(screen.getByTestId('phone-unpair-all')).toBeInTheDocument();
+  });
+
+  it('a relay QR never shows the secret, and unpair all asks first', async () => {
+    const R = PHONE_RELAY.copy;
+    const psk = 'A'.repeat(43);
+    const room = 'ab'.repeat(16);
+    const url = `idxr1:ws://127.0.0.1:9/v1/rooms/${room}#ABCD2345.${psk}`;
+    let status = on({
+      relayAddress: 'ws://127.0.0.1:9', relayState: 'waiting',
+      devices: [{ id: 'd1', name: 'Audit phone', pairedAt: Date.now(), connected: 0, lastVia: 'relay' }],
+    });
+    const client = createFakeHost({
+      'phone.status': () => status,
+      'phone.startPairing': () => ({ code: 'ABCD2345', url, expiresAt: Date.now() + 600_000, qr: [[true]] }),
+      'phone.unpairAll': () => { status = on(); return status; },
+    });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    expect(await screen.findByText('Audit phone')).toBeInTheDocument();
+    expect(screen.queryByText(C.pairTitle)).toBeNull();
+    expect(screen.getByText(new RegExp(R.via))).toBeInTheDocument();
+    await user.click(screen.getByTestId('phone-pair-relay'));
+    expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'relay' });
+    expect(await screen.findByTestId('phone-pair-code')).toHaveTextContent('ABCD 2345');
+    expect(document.body.textContent ?? '').not.toContain(psk);
+    expect(document.body.textContent ?? '').not.toContain('idxr1:');
+    expect(screen.getByTestId('phone-qr').getAttribute('title')).toBeNull();
+    await user.click(screen.getByTestId('phone-unpair-all'));
+    expect(client.calls.find((c) => c.method === 'phone.unpairAll')).toBeUndefined();
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(R.unpairConfirm)).toBeInTheDocument();
+    await user.click(within(dialog).getByTestId('phone-unpair-all-confirm'));
+    expect(client.calls.find((c) => c.method === 'phone.unpairAll')?.params).toEqual({});
+    expect(await screen.findByText(C.noDevices)).toBeInTheDocument();
   });
 });

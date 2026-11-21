@@ -18,8 +18,9 @@ import type { PhoneStore, StoredDevice } from './phone-store.js';
 import { HOST_VERSION } from '../version.js';
 import { handleNightlyUpdate, type NightlyUpdateDeps } from './nightly-updates.js';
 import { phoneKnowsCodex, shapeWireForPhone } from './old-phone-wire.js';
+import { linkFromNodeSocket, type PhoneLink } from './phone-link.js';
 
-export type Via = 'tailscale' | 'lan' | 'away';
+export type Via = 'tailscale' | 'lan' | 'away' | 'relay';
 
 export interface GatewayDeps {
   store: PhoneStore;
@@ -69,6 +70,8 @@ export interface Gateway {
   connections(deviceId: string): number;
   /** Ends every socket of this device at once (revoked). */
   disconnect(deviceId: string): void;
+  /** A phone that already proved itself on the relay. False when it is gone or already has too many sockets. */
+  adopt(link: PhoneLink, device: StoredDevice, via: Via): boolean;
   close(): Promise<void>;
 }
 
@@ -248,7 +251,7 @@ async function readBody(req: IncomingMessage, max: number): Promise<string | nul
  * passes through only `PHONE_REMOTE.methods` (after `guard`) and `PHONE_REMOTE.events`.
  */
 export async function startGateway(host: string, port: number, deps: GatewayDeps): Promise<Gateway> {
-  const sockets = new Map<string, Set<WebSocket>>();
+  const sockets = new Map<string, Set<PhoneLink>>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: PHONE_REMOTE.limits.maxFrameBytes });
   const staticRoot = deps.staticDir ? resolve(deps.staticDir) : null;
   const lastTouch = new Map<string, number>();
@@ -432,17 +435,17 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       wss.handleUpgrade(req, socket, head, (ws) => {
         // Removed while the upgrade was in flight: the socket never starts.
         if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
-        onPhone(ws, device, via, origin, desktopSocket ? 'desktop' : 'phone');
+        onPhone(linkFromNodeSocket(ws), device, via, origin, desktopSocket ? 'desktop' : 'phone');
       });
     } catch {
       socket.destroy();
     }
   });
 
-  function onPhone(ws: WebSocket, device: StoredDevice, via: Via, origin: string | undefined, surface: 'phone' | 'desktop' = 'phone'): void {
-    const set = sockets.get(device.id) ?? new Set<WebSocket>();
+  function onPhone(link: PhoneLink, device: StoredDevice, via: Via, origin: string | undefined, surface: 'phone' | 'desktop' = 'phone'): void {
+    const set = sockets.get(device.id) ?? new Set<PhoneLink>();
     sockets.set(device.id, set);
-    set.add(ws);
+    set.add(link);
     touch(device, via, true);
     deps.onChange();
     const bucket = new TokenBucket(PHONE_REMOTE.limits.callsPerSecond, PHONE_REMOTE.limits.burst, deps.now);
@@ -465,14 +468,14 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       }
       return raw;
     };
-    const toPhone = (frame: string): void => { if (ws.readyState === WebSocket.OPEN) ws.send(frame); };
+    const toPhone = (frame: string): void => { if (link.readyState === WebSocket.OPEN) link.send(frame); };
     const toHost = (frame: string): void => {
       if (upstream.readyState === WebSocket.OPEN) upstream.send(frame);
       else if (upstream.readyState === WebSocket.CONNECTING) waiting.push(frame);
     };
     upstream.on('open', () => { for (const f of waiting.splice(0)) upstream.send(f); });
     upstream.on('error', (err) => deps.log('phone upstream error', err));
-    upstream.on('close', () => { if (ws.readyState === WebSocket.OPEN) ws.close(PHONE_REMOTE.wsCloseHostGone, 'host closed'); });
+    upstream.on('close', () => { if (link.readyState === WebSocket.OPEN) link.close(PHONE_REMOTE.wsCloseHostGone, 'host closed'); });
     upstream.on('message', (data, isBinary) => {
       if (isBinary) return;
       const raw = data.toString();
@@ -487,22 +490,21 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       }
       if (decoded.kind === 'result' || decoded.kind === 'error') toPhone(decoded.kind === 'result' ? frameForPhone(raw, decoded) : raw);
     });
-    ws.on('pong', () => { alive = true; });
+    link.onPong(() => { alive = true; });
     const beat = setInterval(() => {
-      if (!alive) return void ws.terminate();
+      if (!alive) return void link.terminate();
       alive = false;
-      ws.ping();
+      link.ping();
     }, PHONE_REMOTE.limits.heartbeatMs);
     beat.unref();
-    ws.on('message', (data, isBinary) => {
-      if (isBinary) return;
-      const decoded = decodeFrame(data.toString());
+    link.onMessage((text) => {
+      const decoded = decodeFrame(text);
       if (!decoded || decoded.kind !== 'request') return toPhone(encodeError(null, new RpcError(RpcErrorCode.InvalidRequest, 'Invalid request')));
       const { id, method, params } = decoded.frame;
       if (surface === 'desktop' && !(DESKTOP_BROWSER.methods as readonly string[]).includes(method)) {
         return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, DESKTOP_BROWSER.copy.unavailable)));
       }
-      if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
+      if (!stillPaired(device.id)) return void link.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
       if (!bucket.take()) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, 'Too many requests. Slow down.')));
       touch(device, via);
       void deps.guard(method, params, { deviceId: device.id, origin }).then((g) => {
@@ -544,11 +546,11 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         toPhone(encodeError(id, new RpcError(RpcErrorCode.InternalError, 'Internal error')));
       });
     });
-    ws.on('error', (err) => deps.log('phone socket error', err));
-    ws.on('close', () => {
+    link.onError((err) => deps.log('phone socket error', err));
+    link.onClose(() => {
       clearInterval(beat);
       upstream.close();
-      set.delete(ws);
+      set.delete(link);
       if (set.size === 0) sockets.delete(device.id);
       deps.onChange();
     });
@@ -563,10 +565,16 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     port: (server.address() as AddressInfo).port,
     connections: (id) => sockets.get(id)?.size ?? 0,
     disconnect(id) {
-      for (const ws of sockets.get(id) ?? []) ws.terminate();
+      for (const link of sockets.get(id) ?? []) link.terminate();
+    },
+    adopt(link, device, via) {
+      if (!stillPaired(device.id)) return false;
+      if ((sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return false;
+      onPhone(link, device, via, undefined);
+      return true;
     },
     close: () => new Promise<void>((ok) => {
-      for (const set of sockets.values()) for (const ws of set) ws.terminate();
+      for (const set of sockets.values()) for (const link of set) link.terminate();
       sockets.clear();
       wss.close();
       server.closeAllConnections();
