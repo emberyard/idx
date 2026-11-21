@@ -35,8 +35,8 @@ import { latestSummary, RecapCard } from './RecapCard';
 import { ReplyCard } from './ReplyCard';
 import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
-import { FinishedAgentsRow } from './FinishedAgents';
-import { foldFinishedAgents, itemOwnsMessage, leaveMemory } from './longChat';
+import { AgentsBlock } from '../agentruns/AgentsBlock';
+import { groupAgents, itemOwnsMessage, leaveMemory } from './longChat';
 import { tailForIndex, tailStart } from './transcriptWindow';
 import { scrollParent } from './useHistoryPaging';
 
@@ -44,7 +44,7 @@ import { scrollParent } from './useHistoryPaging';
  * ticket 1177 T1: rows of one turn (steps, answer, changed files, notices) sit one step closer than turns do: 12 inside a turn, 24 between turns.
  * A user message, a divider or a shell run starts a new turn.
  */
-const INSIDE_TURN = new Set<string>(['work', 'text', 'files', 'agent', 'summary', 'notice']);
+const INSIDE_TURN = new Set<string>(['work', 'text', 'files', 'agent', 'agents-block', 'summary', 'notice']);
 
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
@@ -79,7 +79,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   // A text token keeps this signature. Follow and the queued-bubble context hold the previous items; the row list still maps `items`.
   const sig = itemsSig(items);
   const stableItems = useMemo(() => items, [sig]);
-  const shown = useMemo(() => foldFinishedAgents(items), [items]);
+  const shown = useMemo(() => groupAgents(items), [items]);
   // ticket 802: a chat you were not looking at (another chat, or this window unfocused) keeps a watermark.
   const [winFocus, setWinFocus] = useState(() => typeof document !== 'undefined' && document.hasFocus() && document.visibilityState === 'visible');
   useEffect(() => {
@@ -287,8 +287,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             const row = (item: (typeof windowed)[number], i: number) => (
               <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && '-mt-3')}>
                 {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
-                {item.kind === 'finished-agents'
-                  ? <FinishedAgentsRow group={item} sessionId={sessionId} />
+                {item.kind === 'agents-block'
+                  ? <AgentsBlock items={item.items} sessionId={sessionId} />
                   : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
               </div>
             );

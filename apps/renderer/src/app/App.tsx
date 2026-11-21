@@ -88,6 +88,7 @@ const ChatsPage = lazy(() => import('../browse/AllChatsPage').then((m) => ({ def
 const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { InboxPage } from '../inbox/InboxPage';
+import { AgentsPane } from '../agentruns/AgentsPane';
 import { DetailsView } from '../details/DetailsView';
 import { ChatInfoView } from '../info/ChatInfoView';
 import { FilesView } from '../panel/FilesView';
@@ -419,6 +420,7 @@ const paneViews: PaneViews = (projectId) => ({
   diff: <LazySlot label="Loading changes"><LazyDiffView projectId={projectId} /></LazySlot>,
   terminal: <LazySlot label="Loading terminal"><LazyTerminalPanel projectId={projectId} /></LazySlot>,
   details: <DetailsView projectId={projectId} />,
+  agents: <AgentsPane projectId={projectId} />,
   info: <ChatInfoView />,
 });
 

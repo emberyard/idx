@@ -59,11 +59,13 @@ describe('never-hide rules (ticket 248)', () => {
     expect(row).toHaveTextContent('1 retried');
     expect(row.querySelector('[data-failed-count="fixed"]')).not.toHaveClass('text-error-foreground');
   });
-  it('a failed subagent shows its error on the closed header', () => {
+  it('a failed subagent shows its error on its row in the agents block', () => {
     const msgs = [user, asst([use('t1', 'Agent', { subagent_type: 'Explore', description: 'Look around', prompt: 'x' })]), res('t1', 'Agent crashed: out of context', true),
       makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 1 }], ts: 6 })];
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs) });
-    expect(screen.getByTestId('subagent-error')).toHaveTextContent('Agent crashed: out of context');
-    expect(screen.getByRole('button', { name: /Explore/ })).toHaveAttribute('aria-pressed', 'false'); // ticket 258: a chip, not a fold
+    // The failure is always on the block's row (never folded away): red, with its own words.
+    const row = document.querySelector('[data-run-row="t1"]') as HTMLElement;
+    expect(row.querySelector('[data-run-line]')).toHaveTextContent('Agent crashed: out of context');
+    expect(row).toHaveAttribute('data-run-state', 'stopped');
   });
 });

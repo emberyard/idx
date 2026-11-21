@@ -1,16 +1,43 @@
-import { keysFor, PANEL_MENU, TOP_BAR } from '#config';
-import { FileDiff, FolderTree, Globe, ListChecks, type LucideIcon, SquareTerminal } from 'lucide-react';
+import { AGENT_RUNS, keysFor, PANEL_MENU, TOP_BAR } from '#config';
+import { Bot, FileDiff, FolderTree, Globe, ListChecks, type LucideIcon, SquareTerminal } from 'lucide-react';
+import { useMemo } from 'react';
 import { useIdx } from '../store/context';
 import { selectPanelOpen } from '../store/selectors';
 import { hasPane } from '../panes/paneLayout';
 import { usePaneCommands, useScopedPaneKey } from '../panel/RightPanel';
 import { usePaneStore } from '../panes/paneStore';
-import { useChatScope } from '../store/chatScope';
+import { useChatScope, useChatSessionId } from '../store/chatScope';
 import { IconButton, Tooltip } from '../ui';
+import { agentItemsOf, useChatTimeline } from '../details/useChatItems';
+import { useAgentsMemory } from '../agentruns/agentsMemory';
 
 type ToggleTab = (typeof TOP_BAR.panelToggles)[number];
 const ICON: Record<ToggleTab, LucideIcon> = { info: ListChecks, diff: FileDiff, files: FolderTree, browser: Globe, terminal: SquareTerminal };
 const KEY = { info: 'panel.info', diff: 'panel.diff', files: 'panel.files', browser: 'panel.browser', terminal: 'panel.terminal' } as const satisfies Record<ToggleTab, string>;
+
+/**
+ * The Agents button: there only while the chat has sub-agent runs, with how many. It opens the Agents group on its list, or puts the group away when it is open.
+ */
+function AgentsToggle({ passive, open }: { passive: boolean; open: boolean }) {
+  const panes = usePaneCommands();
+  const chat = useChatSessionId();
+  const timeline = useChatTimeline(chat);
+  const n = useMemo(() => agentItemsOf(timeline).length, [timeline]);
+  if (n === 0 || !chat) return null;
+  const on = open && hasPane(panes.layout, 'agents');
+  const name = PANEL_MENU.tabLabel.agents;
+  return (
+    <Tooltip label={name} side="bottom">
+      <IconButton size="md" variant="quiet" label={AGENT_RUNS.button.count(name, n)} aria-pressed={on} {...(passive ? { 'data-pane-toggle': 'agents' } : { 'data-panel-toggle': 'agents' })}
+        onClick={() => { if (on) panes.close('agents'); else { useAgentsMemory.getState().showAll(chat); panes.open('agents'); } }}>
+        <span className="relative inline-grid place-items-center">
+          <Bot aria-hidden />
+          <span data-agents-count aria-hidden className="absolute -right-2 -top-1.5 min-w-3.5 rounded-full bg-overlay-selected px-1 text-center type-caption tabular-nums text-foreground">{n}</span>
+        </span>
+      </IconButton>
+    </Tooltip>
+  );
+}
 
 /**
  * ticket 1259: what you can open beside the chat, named. ticket 1265: each button opens its pane, or closes that pane when it is open.
@@ -41,6 +68,7 @@ export function PanelToggles() {
           </Tooltip>
         );
       })}
+      <AgentsToggle passive={passive} open={open} />
     </div>
   );
 }

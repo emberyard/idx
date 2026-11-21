@@ -2,7 +2,9 @@ import { act, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LIMIT_REACHED } from '#config';
 import { NoticeRow } from '../chat/AgentActivity';
-import { SubagentCard } from '../details/AgentChip';
+import { AgentsBlock } from '../agentruns/AgentsBlock';
+import { RunView } from '../agentruns/RunView';
+import { runOf } from '../agentruns/runs';
 import type { AccountUsage, Message } from '../host/rpc';
 import { Composer } from '../composer/Composer';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -145,10 +147,14 @@ describe('ticket 314: work that stopped on a limit is reported once, with a manu
   });
   it('a sub-agent that died on the limit says Stopped, not Failed, and offers Resume', () => {
     const call = { id: 'toolu_A', name: 'Agent', input: { description: 'Sweep', subagent_type: 'Explore' }, output: "You've hit your weekly limit · resets Sun 3:30 PM", isError: true };
-    const { container } = renderWithIdx(<SubagentCard sessionId="s1" item={{ kind: 'agent', id: 'agent:toolu_A', call, task: null, steps: [], live: false } as never} />, { state: base() });
-    expect(container.querySelector('[data-subagent]')).toHaveTextContent('Stopped');
+    const item = { kind: 'agent', id: 'agent:toolu_A', call, task: null, steps: [], live: false } as never;
+    const { container } = renderWithIdx(<AgentsBlock sessionId="s1" items={[item]} />, { state: base() });
+    expect(container.querySelector('[data-run-row]')).toHaveAttribute('data-run-state', 'stopped');
+    expect(container.querySelector('[data-run-line]')).toHaveTextContent('Stopped at the weekly limit');
     expect(container.textContent).not.toContain('Failed');
-    expect(screen.getByTestId('subagent-limit')).toHaveTextContent('Stopped at the weekly limit');
-    expect(container.querySelector('[data-testid="subagent-error"]')).toBeNull();
+    // The opened run says it plainly, with Resume beside it.
+    const opened = renderWithIdx(<RunView run={runOf(item, 0)} index={0} total={1} sessionId="s1" />, { state: base() });
+    expect(opened.container.querySelector('[data-run-reason="limit"]')).toHaveTextContent('Stopped at the weekly limit');
+    expect(opened.container.querySelector('[data-action="resume"]')).not.toBeNull();
   });
 });

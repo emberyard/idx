@@ -27,6 +27,8 @@ import { stripAccounts } from '../usage/stripModel';
 import { setUsagePanelOpen } from '../usage/usagePanel';
 import { capabilitiesOf, useAccountCapabilities } from '../accounts/capabilities';
 import { agentOfSession, CliMark } from '../ui/CliMark';
+import { agentLine } from '../agentruns/agentName';
+import { RunsBlock } from '../agentruns/RunsBlock';
 import { liveStepText } from '../chat/ToolStep';
 import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, TextLink, Tooltip, Truncate, toast } from '../ui';
 import { barSegments, contextBuckets, contextView, estimatedContext, projectRelative, type ContextView, type SliceTone, type UsedCount, usedInChat } from './infoModel';
@@ -62,6 +64,7 @@ export function ChatInfo({ sessionId }: { sessionId: string }) {
       <StatusBlock sessionId={sessionId} />
       <LimitsBlock sessionId={sessionId} />
       <OutputsBlock sessionId={sessionId} />
+      <RunsBlock sessionId={sessionId} Block={Block} />
       <AgentsBlock sessionId={sessionId} />
       <ContextBlock sessionId={sessionId} />
       <MoreBlock sessionId={sessionId} />
@@ -202,8 +205,6 @@ function EnvironmentSection({ sessionId }: { sessionId: string }) {
 
 // ---------------------------------------------------------------- Agents
 
-/** "Claude Fable 5.2": the agent and its model on one line; a model that already starts with the agent's name ("Gemini 4 Neon") is not said twice. */
-const agentLine = (agent: string, model: string | null | undefined): string => (!model ? agent : model.toLowerCase().startsWith(agent.toLowerCase()) ? model : `${agent} ${model}`);
 
 /** The agents of this chat: the one it runs on now, then each earlier one (its own chat, kept and openable). */
 function AgentsBlock({ sessionId }: { sessionId: string }) {

@@ -1,6 +1,6 @@
 import { CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, PANEL_EMPTY, shortcutInfo } from '#config';
-import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, History, Layers, PanelRight, Pin, PinOff, Radio, Square } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, Ellipsis, History, Layers, PanelRight, Pin, PinOff, Radio, Square } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
@@ -19,6 +19,8 @@ import type { ContextChangesView } from '../host/rpc';
 import { useChatSessionId } from '../store/chatScope';
 import { Button, EmptyState, IconButton, StatusGlyph, Tabs, Tooltip } from '../ui';
 import { useOverlayStore } from '../ui/overlay';
+import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
+import { menuModel } from '../ui/menuModel';
 import { FoldScopeContext } from '../ui/Fold';
 import { type AgentItem, agentDurationMs, agentIdentity, agentResultText, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
 import { type ItemRef, itemKey, sameItem } from './itemRef';
@@ -34,7 +36,7 @@ import { LayersView } from './LayersView';
 import { toolIcon } from '../chat/tools';
 import { projectRelative } from '../chat/paths';
 import { str, toolSummary, toolTitle } from '../chat/toolSteps';
-import { useDetails } from './useDetails';
+import { focusDetailsHeader, useDetails } from './useDetails';
 import { detailsMemory } from './detailsMemory';
 
 const K = {
@@ -83,7 +85,6 @@ function ItemTabs({ chat, items, root }: { chat: string; items: ReturnType<typeo
             ...(pinned ? {} : { title: `${label}\n${DETAILS.copy.previewHint}` }),
             onDoubleClick: () => detailsMemory.pin(chat, ref),
             attrs: { 'data-details-tab': key, ...(pinned ? { 'data-pinned': 'true' } : {}) },
-            adornment: pinned ? null : <span data-testid="preview-marker" className="shrink-0 rounded-md border border-border px-1 text-xs text-muted-foreground">{DETAILS.copy.previewMarker}</span>,
           };
         })} />
     </div>
@@ -188,7 +189,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
   const project = useIdx((s) => s.projects[projectId]);
   const timeline = useChatTimeline(chat);
   const { level } = useChatDetailLevel(chat);
-  const { details, open, closeItem, dismiss, go } = useDetails(chat);
+  const { details, closeItem, dismiss, go } = useDetails(chat);
   // ticket 239: "What the CLI loaded" replaces the body while it is on; per chat in front, off again when the chat changes.
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const showLoaded = chat !== null && loadedFor === chat;
@@ -216,15 +217,29 @@ export function DetailsView({ projectId }: { projectId: string }) {
   const active = details.active;
   const same = useMemo(() => (active ? itemsOfKind(timeline, active.kind, project?.path ?? '') : []), [timeline, active, project?.path]);
   const hasAgents = useMemo(() => agentItemsOf(timeline).length > 0, [timeline]);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreAnchor = useRef<HTMLSpanElement>(null);
   if (!chat) return board ? <div data-testid="details-panel" className="min-h-0 flex-1 overflow-y-auto"><SubagentBoard /></div> : <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />;
   const resolved = active ? resolveItem(timeline, active) : undefined;
   const at = active ? same.findIndex((a) => sameItem(a, active)) : -1;
   const step = (d: 1 | -1) => {
     const next = same[at < 0 ? (d === 1 ? 0 : same.length - 1) : at + d];
-    if (next) open(next, 'keyboard');
+    if (next) { detailsMemory.open(chat, next); focusDetailsHeader(); }
   };
   const hasHistory = detailsMemory.canGo(chat, -1) || detailsMemory.canGo(chat, 1);
   const pinned = !!active && details.pinned.some((p) => sameItem(p, active));
+  // The rarely used views and the pin sit under one menu; Follow stays on the bar.
+  const showOnly = (which: 'loaded' | 'memory' | 'timeline'): void => {
+    const on = (k: typeof which) => (which === k ? (showFor(k) ? null : chat) : null);
+    setLoadedFor(on('loaded')); setMemoryFor(on('memory')); setTimelineFor(on('timeline')); setLayersFor(null);
+  };
+  const showFor = (k: 'loaded' | 'memory' | 'timeline'): boolean => (k === 'loaded' ? showLoaded : k === 'memory' ? showMemory : showTimeline);
+  const moreEntries: MenuEntry[] = moreOpen ? menuModel([
+    { kind: 'item', id: 'loaded', label: CLI_LOADED.open, icon: Layers, checked: showLoaded, onSelect: () => showOnly('loaded') },
+    ...(memoryOn ? [{ kind: 'item', id: 'memory', label: CHAT_MEMORY.copy.open, icon: BookOpen, checked: showMemory, onSelect: () => showOnly('memory') } satisfies MenuEntry] : []),
+    ...(timelineOn ? [{ kind: 'item', id: 'timeline', label: HEALTH.copy.timelineOpen, icon: History, checked: showTimeline, onSelect: () => showOnly('timeline') } satisfies MenuEntry] : []),
+    ...(active ? [{ kind: 'item', id: 'pin', label: pinned ? DETAILS.copy.unpinTab : DETAILS.copy.pinTab, icon: pinned ? PinOff : Pin, onSelect: () => (pinned ? detailsMemory.unpin(chat, active) : detailsMemory.pin(chat, active)) } satisfies MenuEntry] : []),
+  ]) : [];
   const onKeyDown = (e: KeyboardEvent) => {
     if (isTyping(e.target)) return;
     if (!e.metaKey && !e.ctrlKey && e.altKey) {
@@ -269,30 +284,17 @@ export function DetailsView({ projectId }: { projectId: string }) {
             </Tooltip>
           </>
         ) : null}
-        <Tooltip label={CLI_LOADED.title}>
-          <Button size="sm" variant="quiet" aria-label={CLI_LOADED.open} aria-pressed={showLoaded} data-testid="cli-loaded-toggle" onClick={() => { setMemoryFor(null); setTimelineFor(null); setLayersFor(null); setLoadedFor(showLoaded ? null : chat); }}><Layers />{showLoaded ? CLI_LOADED.close : CLI_LOADED.open}</Button>
-        </Tooltip>
-        {memoryOn ? (
-          <Tooltip label={CHAT_MEMORY.copy.tip}>
-            <Button size="sm" variant="quiet" aria-label={CHAT_MEMORY.copy.open} aria-pressed={showMemory} data-testid="memory-toggle" onClick={() => { setLoadedFor(null); setTimelineFor(null); setLayersFor(null); setMemoryFor(showMemory ? null : chat); }}><BookOpen />{showMemory ? CHAT_MEMORY.copy.close : CHAT_MEMORY.copy.open}</Button>
-          </Tooltip>
-        ) : null}
-        {timelineOn ? (
-          <Tooltip label={HEALTH.copy.timelineTip}>
-            <Button size="sm" variant="quiet" aria-label={HEALTH.copy.timelineOpen} aria-pressed={showTimeline} data-testid="timeline-toggle" onClick={() => { setLoadedFor(null); setMemoryFor(null); setLayersFor(null); setTimelineFor(showTimeline ? null : chat); }}><History />{showTimeline ? HEALTH.copy.timelineClose : HEALTH.copy.timelineOpen}</Button>
-          </Tooltip>
-        ) : null}
         {hasAgents ? (
           <Tooltip label={DETAILS.copy.followHint} keys={keysFor('details.follow')}>
             <Button size="sm" variant="quiet" aria-label={DETAILS.copy.follow} aria-pressed={details.follow} data-follow={details.follow || undefined} onClick={() => detailsMemory.setFollow(chat, !details.follow)}>{DETAILS.copy.followLabel}</Button>
           </Tooltip>
         ) : null}
-        {active ? (
-          <Tooltip label={pinned ? DETAILS.copy.unpinTab : DETAILS.copy.pinTab}>
-            <IconButton label={pinned ? DETAILS.copy.unpinTab : DETAILS.copy.pinTab} size="sm" variant="quiet" aria-pressed={pinned}
-              onClick={() => (pinned ? detailsMemory.unpin(chat, active) : detailsMemory.pin(chat, active))}>{pinned ? <PinOff /> : <Pin />}</IconButton>
+        <span ref={moreAnchor}>
+          <Tooltip label={DETAILS.copy.more}>
+            <IconButton label={DETAILS.copy.more} size="sm" variant="quiet" aria-haspopup="menu" aria-expanded={moreOpen} data-testid="details-more" onClick={() => setMoreOpen(true)}><Ellipsis /></IconButton>
           </Tooltip>
-        ) : null}
+        </span>
+        {moreOpen ? <DropdownMenu label={DETAILS.copy.more} entries={moreEntries} anchorRef={moreAnchor} open onOpenChange={(o) => { if (!o) setMoreOpen(false); }} /> : null}
       </div>
       {details.follow ? (
         <div data-testid="follow-status" data-paused={details.paused || undefined} className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1 text-xs text-muted-foreground">

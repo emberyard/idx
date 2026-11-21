@@ -5,7 +5,7 @@ import type { Message, Part } from '../host/rpc';
 import { makeMessage, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { NoticeRow, taskState } from './AgentActivity';
-import { SubagentCard } from '../details/AgentChip';
+import { AgentsBlock } from '../agentruns/AgentsBlock';
 import { blockOfNotice, hookFileName, isHookDenied, parseHookDenial } from './hookBlock';
 import { buildTimeline, type ToolCall } from './timeline';
 import { ProjectRootContext, ToolStep } from './ToolStep';
@@ -80,11 +80,15 @@ describe('ticket 313: a hook that blocked a call', () => {
     expect(taskState(null, false, true, true)).toEqual({ glyph: 'idle', label: 'Blocked' });
     expect(taskState(null, false, true)).toEqual({ glyph: 'error', label: 'Failed' });
     const call: ToolCall = { id: 'toolu_A', name: 'Agent', input: { description: 'Insights sweep across studies', subagent_type: 'Explore' }, output: DENIAL, isError: true };
-    const { container } = renderWithIdx(<SubagentCard sessionId="s1" item={{ kind: 'agent', id: 'agent:toolu_A', call, task: null, steps: [], live: false } as never} />);
-    expect(container.querySelector('[data-subagent]')).toHaveTextContent('Blocked');
+    const { container } = renderWithIdx(<AgentsBlock sessionId="s1" items={[{ kind: 'agent', id: 'agent:toolu_A', call, task: null, steps: [], live: false } as never]} />);
+    // One quiet block: the run is stopped by the person's own rule (red dot, the rule's message on its line), never "Failed".
+    expect(container.querySelector('[data-agents-header]')).toHaveTextContent('1 agent · 1 stopped');
+    const row = container.querySelector('[data-run-row="toolu_A"]');
+    expect(row).toHaveAttribute('data-run-state', 'stopped');
+    expect(row?.closest('[data-run-frame]')?.querySelector('[data-run-dot]')).toHaveAttribute('aria-label', 'Stopped by your rule');
+    expect(container.querySelector('[data-run-line]')).toHaveTextContent(`Stopped by your rule: ${MSG}`);
+    expect(container.querySelector('[data-run-line]')).toHaveClass('text-danger-text');
     expect(container.textContent).not.toContain('Failed');
-    expect(screen.getByTestId('subagent-blocked')).toHaveTextContent('Your PreToolUse hook blocked this Agent call: require_subtask.sh');
-    expect(container.querySelector('[data-testid="subagent-error"]')).toBeNull();
   });
 
   it('a blocked tool step reads "blocked" and a blocked call is not counted as a failure in the work row', async () => {

@@ -1,35 +1,24 @@
-import { LONG_CHAT } from '#config';
 import type { TimelineItem } from './timeline';
 
 type AgentItem = Extract<TimelineItem, { kind: 'agent' }>;
 
-/** A run of idle or finished sub-agents that share one row. Failures and anything still running stay their own rows. */
-export type FinishedAgentsItem = { kind: 'finished-agents'; id: string; items: AgentItem[] };
-export type QuietItem = TimelineItem | FinishedAgentsItem;
+/** ONE block for the sub-agents a reply started, at the place of the first of them. The rows inside are the agents themselves, in thread order. */
+export type AgentsBlockItem = { kind: 'agents-block'; id: string; items: AgentItem[] };
+export type QuietItem = TimelineItem | AgentsBlockItem;
 
-/** A finished sub-agent with nothing to flag. A failure, a hook block, or a live run stays on its own. */
-export function isQuietAgent(item: AgentItem): boolean {
-  if (item.live) return false;
-  if (item.call.isError) return false;
-  const status = item.task?.status;
-  if (status === 'failed' || status === 'running') return false;
-  return true;
-}
-
-/** Consecutive quiet sub-agents (at least LONG_CHAT.foldAt) become one row, in the same order. Nothing else moves. */
-export function foldFinishedAgents(items: readonly TimelineItem[]): QuietItem[] {
+/**
+ * Sub-agent runs of one reply (everything between two messages of the person's) become one block, where the first of them stood. Nothing else moves.
+ * A single run still gets the block, so a chat reads the same with one agent or six.
+ */
+export function groupAgents(items: readonly TimelineItem[]): QuietItem[] {
   const out: QuietItem[] = [];
-  let buf: AgentItem[] = [];
-  const flush = (): void => {
-    if (buf.length >= LONG_CHAT.foldAt) out.push({ kind: 'finished-agents', id: `finished-agents:${buf[0]!.id}`, items: buf });
-    else for (const item of buf) out.push(item);
-    buf = [];
-  };
+  let block: AgentsBlockItem | null = null;
   for (const item of items) {
-    if (item.kind === 'agent' && isQuietAgent(item)) buf.push(item);
-    else { flush(); out.push(item); }
+    if (item.kind === 'user') block = null;
+    if (item.kind !== 'agent') { out.push(item); continue; }
+    if (!block) { block = { kind: 'agents-block', id: `agents:${item.id}`, items: [] }; out.push(block); }
+    block.items.push(item);
   }
-  flush();
   return out;
 }
 

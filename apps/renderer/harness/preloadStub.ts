@@ -26,7 +26,7 @@ function branch(path: string): unknown {
     get(_t, prop) {
       if (prop === 'then') return undefined;
       if (typeof prop !== 'string') return undefined;
-      if (prop === 'current') return null;
+      if (prop === 'current' && !path.endsWith('windowButtons')) return null;
       return branch(`${path}.${prop}`);
     },
     apply(_t, _this, args) {

@@ -183,18 +183,18 @@ describe('IDX-528: header clarity', () => {
     expect(screen.getByRole('button', { name: DETAILS.copy.back })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: DETAILS.copy.forward })).toBeDisabled();
   });
-  it('a preview tab carries a Preview marker and a hover text about double-click; a kept tab does not', () => {
+  it('a preview tab has no label, only a hover text about double-click; a kept tab does not', () => {
     detailsMemory.open('s1', A); detailsMemory.pin('s1', A); detailsMemory.open('s1', B);
     renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn([task('toolu_B', 'completed')])) });
-    expect(screen.getAllByTestId('preview-marker')).toHaveLength(1);
-    const preview = screen.getAllByRole('tab').find((t) => t.querySelector('[data-testid="preview-marker"]'));
+    expect(screen.queryByTestId('preview-marker')).toBeNull();
+    const preview = screen.getAllByRole('tab').find((t) => !t.closest('[data-pinned]') && !t.hasAttribute('data-pinned'));
     expect(preview).toBeTruthy();
     vi.useFakeTimers();
     fireEvent.pointerEnter(preview!.parentElement!);
     act(() => { vi.advanceTimersByTime(600); });
     expect(screen.getByRole('tooltip')).toHaveTextContent(DETAILS.copy.previewHint);
     vi.useRealTimers();
-    expect(screen.getByRole('button', { name: DETAILS.copy.pinTab })).toBeInTheDocument();
+    // Keep open lives under the menu with the other rare things.
     expect(DETAILS.copy.pinTab).toBe('Keep open');
   });
   it('the empty hint names files, outputs, changes and plans, not only sub-agents', () => {

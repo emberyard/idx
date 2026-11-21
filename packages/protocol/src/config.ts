@@ -2437,14 +2437,14 @@ export const PANEL_EMPTY = {
 
 export const PANEL_MENU = {
   label: 'Panel menu',
-  popOutWhat: { info: 'Details has no window of its own', files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
+  popOutWhat: { agents: 'Agents have no window of their own', info: 'Details has no window of its own', files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
   /**
    * IDX-1247 (owner issue 3): the panel's tabs are words, never a row of bare icons. Changes first (what the agent did), then the project's
    * Files, the Browser (web pages only), Reports (the HTML reports the agent wrote, apart from the browser), the Terminal, and Opened (what you
    * opened from a chip in the chat; the tab shows only while something is open). Tabs that do not fit go under More.
    */
-  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened' },
-  tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details'] as const,
+  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Agents' },
+  tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details', 'agents'] as const,
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
   tabsFirst: ['diff', 'files', 'browser'] as const,
   moreTabs: 'More',
@@ -10989,6 +10989,80 @@ export const SUBAGENT_BOARD = {
   },
 } as const;
 
+/**
+ * IDX-1259: the agents a reply started, as one quiet block in the chat and as one group of panes (a list of every run, one tab per opened run).
+ * Colour is for state only: amber = needs you, red = stopped or failed; working and done have none.
+ */
+export const AGENT_RUNS = {
+  name: 'Agents',
+  /** A run's state word, as the row and the opened run say it. */
+  states: { working: 'Working', needs: 'Needs you', stopped: 'Stopped', failed: 'Failed', done: 'Done' } as const,
+  stoppedByRule: 'Stopped by your rule',
+  /** The block's header, in two parts: "6 agents" and "2 working \u00b7 1 needs you \u00b7 1 stopped \u00b7 2 done" (a zero part is left out). */
+  header: (c: { total: number; working: number; needs: number; stopped: number; done: number }): { lead: string; rest: string } => {
+    const parts: string[] = [];
+    if (c.working > 0) parts.push(`${c.working} working`);
+    if (c.needs > 0) parts.push(`${c.needs} needs you`);
+    if (c.stopped > 0) parts.push(`${c.stopped} stopped`);
+    if (c.done > 0) parts.push(`${c.done} done`);
+    return { lead: c.total === 1 ? '1 agent' : `${c.total} agents`, rest: parts.join(' \u00b7 ') };
+  },
+  openAll: 'Open all',
+  doneFold: (n: number): string => `${n} done`,
+  doneFoldLabel: (n: number, open: boolean): string => `${open ? 'Hide' : 'Show'} ${n} finished ${n === 1 ? 'agent' : 'agents'}`,
+  openRun: (title: string): string => `Open ${title}`,
+  /** The one line under a run's title. */
+  asks: (what: string): string => `Asks: ${what}`,
+  ruleLine: (message: string): string => `Stopped by your rule: ${message}`,
+  startingLine: 'Starting',
+  /** The chat header's button. */
+  button: { label: 'Agents', count: (label: string, n: number): string => `${label}, ${n}` },
+  pane: {
+    all: (n: number): string => `All \u00b7 ${n}`,
+    filters: { all: 'All', needs: 'Needs you', stopped: 'Stopped', working: 'Working', done: 'Done' } as const,
+    filterLabel: 'Show agents',
+    stopAll: 'Stop all',
+    stopAllAsk: (n: number): string => (n === 1 ? 'Stop the 1 working agent? Work so far is kept.' : `Stop the ${n} working agents? Work so far is kept.`),
+    listLabel: 'Agents in this chat',
+    emptyTitle: 'No agents in this chat yet',
+    emptyBody: 'When a reply starts agents of its own, they are listed here.',
+    emptyFilter: 'None of these.',
+    closeRun: (title: string): string => `Close ${title}`,
+    gone: 'This agent is no longer in the chat.',
+    follow: 'Follow',
+    followHint: 'Show the agent that is working now',
+    more: 'More about this agent',
+  },
+  run: {
+    kOf: (k: number, n: number): string => `${k} of ${n}`,
+    tokensRead: (t: string): string => `${t} read`,
+    neverStarted: (rule: string | null): string => (rule ? `It never started. Your rule ${rule} stopped it before it began.` : 'It never started. A rule of yours stopped it before it began.'),
+    ruleSays: 'The rule says',
+    failed: 'It stopped with an error.',
+    stopped: 'It was stopped before it finished.',
+    asking: 'It is waiting for you to allow this.',
+    copyRule: "Copy the rule's message",
+    askedTo: 'Asked to',
+    showAll: 'Show all',
+    showLess: 'Show less',
+    didTitle: 'What it did',
+    nothingElse: 'Nothing else ran',
+    startStopped: 'Start stopped by your rule',
+    starting: 'Starting\u2026',
+    resultTitle: 'Result',
+    noResultYet: 'The result appears here when it finishes.',
+    stop: 'Stop',
+    copyResult: 'Copy result',
+    menuLoaded: 'What the agent loaded',
+    menuKnows: 'What IDX knows',
+    menuTimeline: 'Timeline',
+    back: 'Back to the run',
+  },
+  details: { title: 'Agents in this chat', openAll: 'Open all' },
+  /** Part of a chat's sidebar fold: it opens the same group. */
+  sidebarOpen: 'Open agents',
+} as const;
+
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'claude-default': { provider: 'claude', agent: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },
   'claude-subscription': { provider: 'claude', agent: 'claude', label: 'Claude subscription', description: 'Another Pro / Max / Team login, kept in its own Claude Code config folder.', metered: false, signIn: true, addable: true },
@@ -13200,8 +13274,7 @@ export const DETAILS = {
     open: 'Open',
     pinTab: 'Keep open',
     unpinTab: 'Stop keeping',
-    /** The marker on a tab that is only a preview (the next item you open replaces it), and its hover text. */
-    previewMarker: 'Preview',
+    /** The hover text of a tab that is only a preview (the next item you open replaces it). */
     previewHint: 'Preview: the next item you open replaces this tab. Double-click to keep it open.',
     closeItem: 'Close item',
     closePanel: 'Close Opened',
@@ -13220,6 +13293,7 @@ export const DETAILS = {
     back: 'Previous item opened', forward: 'Next item opened',
     /** The visible word on the Follow toggle (it shows only when the chat has sub-agents) and its accessible name. */
     followLabel: 'Follow',
+    more: 'More',
     follow: 'Follow agent',
     followOn: 'Following the running sub-agent. Details changes on its own; your focus and scroll do not.',
     followIdle: 'Following: no sub-agent is running now. The next one shows here.',

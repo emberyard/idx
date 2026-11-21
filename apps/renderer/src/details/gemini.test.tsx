@@ -8,6 +8,7 @@ import { makeMessage, makeProject, makeSession, textPart } from '../test/fixture
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { DetailsView } from './DetailsView';
+import { AgentsPane } from '../agentruns/AgentsPane';
 import { detailsMemory } from './detailsMemory';
 
 /** Messages shaped exactly as the Gemini adapter emits them over ACP (acp-map.ts presentTool / toolOutput / planAsTodos). */
@@ -42,15 +43,15 @@ const chip = (kind: string, id: string) => document.querySelector(`[data-detail-
 beforeEach(() => { usePrefs.getState().update({ detailLevel: 'everything', openPins: { file: 'details' } }); });
 
 describe('ticket 269: a Gemini chat uses the same chips and Details as a Claude chat, with only what ACP sends', () => {
-  it('the sub-agent is a chip with its name and the plain result; Details shows it with no steps (none are sent) and says so', async () => {
-    const { user } = renderWithIdx(<><Transcript sessionId="s1" /><DetailsView projectId="p1" /></>, { state: { ...state(), rightPanel: { open: false, tab: 'files' as const } } });
-    const c = chip('agent', 'invoke_agent__invoke_agent_1_0')!;
-    expect(c).toHaveTextContent('codebase_investigator');
-    expect(c).toHaveTextContent('Done');
-    await user.click(c);
-    const v = await screen.findByTestId('agent-view');
+  it('the sub-agent is a row of the agents block with its name; its opened run shows no steps (none are sent) and says so', async () => {
+    const { user } = renderWithIdx(<><Transcript sessionId="s1" /><AgentsPane projectId="p1" /></>, { state: { ...state(), rightPanel: { open: false, tab: 'files' as const } } });
+    await user.click(document.querySelector('[data-agents-done-fold]') as HTMLElement);
+    const row = document.querySelector('[data-run-row="invoke_agent__invoke_agent_1_0"]') as HTMLElement;
+    expect(row).toHaveAttribute('data-run-state', 'done');
+    await user.click(row);
+    const v = await screen.findByTestId('agent-run');
     expect(within(v).getByTestId('agent-title')).toHaveTextContent('codebase_investigator');
-    expect(v).toHaveTextContent(DETAILS.copy.noSteps);
+    expect(v).toHaveTextContent('Nothing else ran');
   });
   it('a written file opens as a change and as a file preview; the plan shows the text the adapter found; the checklist is the same To-do item', async () => {
     const client = createFakeHost({ 'files.read': () => ({ kind: 'text', text: 'export const a = 1\n' }) as never });
