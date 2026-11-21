@@ -109,7 +109,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
           if (e.target === e.currentTarget) onOpenChange(false);
         }}
       >
-        {dim ? <div data-dialog-scrim className="dialog-backdrop absolute inset-0 z-0 animate-tooltip-in data-[closing]:animate-toast-out" data-closing={closing || undefined} onMouseDown={() => onOpenChange(false)} /> : null}
+        {dim ? <div data-dialog-scrim data-size={size} className="dialog-backdrop absolute inset-0 z-0 animate-tooltip-in data-[closing]:animate-toast-out" data-closing={closing || undefined} onMouseDown={() => onOpenChange(false)} /> : null}
         <div
           ref={ref}
           role="dialog"
