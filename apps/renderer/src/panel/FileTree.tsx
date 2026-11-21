@@ -1,4 +1,5 @@
-import { FILES_PANEL } from '#config';
+import { FILES_PANEL, PANES } from '#config';
+import { withTimeout } from '../lib/withTimeout';
 import { File, FileX, Folder } from 'lucide-react';
 import { createContext, type KeyboardEvent, useContext, useEffect, useRef, useState } from 'react';
 import type { FileList, FileNode } from '../host/rpc';
@@ -74,7 +75,7 @@ function Children({ root, version, node, depth, selected, tabStop, onSelect, onM
   const ticks = useContext(DirTicks);
   const bust = (ticks[node.path] ?? 0) + version;
   const lazy = useAsync(
-    () => (node.children ? Promise.resolve(node.children) : client.call('files.tree', { root, dir: node.path })),
+    () => (node.children ? Promise.resolve(node.children) : withTimeout(client.call('files.tree', { root, dir: node.path }), PANES.loadTimeoutMs, PANES.copy.tooSlow)),
     [root, node.path, node.children, bust],
   );
   if (!lazy.data) {

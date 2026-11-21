@@ -19,7 +19,7 @@ describe('layout bounds (config LAYOUT)', () => {
   });
   it('sidebar 200–420; panel ≤ 60% of the window and leaves the chat column its minimum', () => {
     expect(sidebarBounds()).toEqual({ min: 200, max: 420 });
-    expect(panelBounds(2000, 256)).toEqual({ min: 320, max: 1200 });
+    expect(panelBounds(2000, 256)).toEqual({ min: 320, max: Math.min(1200, 2000 - 256 - LAYOUT.mainMin) });
     expect(panelBounds(1200, 256)).toEqual({ min: 320, max: 1200 - 256 - LAYOUT.mainMin });
     expect(panelBounds(500, 256).max).toBe(320); // never below the minimum
   });
@@ -38,9 +38,9 @@ describe('responsive panel', () => {
   it('an undragged panel is 37.5% of the window, within its bounds (ticket 1259 polish: five tabs fit at 1440)', () => {
     expect(defaultPanelWidth(1440, 256)).toBe(Math.round(1440 * LAYOUT.rightPanel.defaultFraction));
     expect(defaultPanelWidth(3440, 256)).toBe(Math.round(3440 * LAYOUT.wide.panelDefaultFraction)); // wide: 30%, so chat columns keep their room (ticket 217)
-    expect(defaultPanelWidth(1280, 256)).toBe(480);
+    expect(defaultPanelWidth(1280, 256)).toBe(Math.min(480, 1280 - 256 - LAYOUT.mainMin));
     expect(defaultPanelWidth(800, 0)).toBe(LAYOUT.rightPanel.min); // 300 → the minimum
-    expect(defaultPanelWidth(1100, 256)).toBe(1100 - 256 - LAYOUT.mainMin); // capped so the chat keeps mainMin (IDX-1259: 520)
+    expect(defaultPanelWidth(1100, 256)).toBe(Math.max(LAYOUT.rightPanel.min, 1100 - 256 - LAYOUT.mainMin)); // capped so the chat keeps mainMin (ticket 1274: 560)
   });
   it('IDX-1183 R2-63/64: the panel pushes the chat from splitMinWindow wide and replaces it under that, never overlays', () => {
     expect(LAYOUT.rightPanel.splitMinWindow).toBe(1200);
