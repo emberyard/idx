@@ -23,6 +23,11 @@ export function Lift({ children, radius = RADIUS.card, level = 'sheet', fill, st
   children: ReactNode; radius?: number; level?: ShadowLevel; fill?: 'card' | 'lift'; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle>; testID?: string | undefined;
 }) {
   const { c, name } = useTheme();
+  // On the phone the screen itself is the sheet: a card in it (grouped list, request card) is fill-only, one step up, with no rim, light or shadow.
+  // Only what floats over the screen (composer, toasts, sheets, the jump and New chat buttons; level `lift`) is lifted.
+  if (level === 'sheet') {
+    return <View testID={testID} style={[{ borderRadius: radius, backgroundColor: fill === 'lift' ? c.lift : c.raised }, style]}><View style={[st.clip, { borderRadius: radius }, innerStyle]}>{children}</View></View>;
+  }
   const look = liftStyle(c, name, level, fill);
   const { backgroundColor, borderColor, borderWidth, ...shadow } = look;
   return (
