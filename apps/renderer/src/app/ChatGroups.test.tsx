@@ -1,3 +1,4 @@
+import { GROUPS, PANES } from '#config';
 import { APPROVALS } from '#config';
 import { act, fireEvent, within } from '@testing-library/react';
 import { createActions } from '../store/actions';
@@ -83,5 +84,26 @@ describe('chat groups', () => {
     act(() => actions.closeColumn(1));
     expect(store.getState().columns.p1).toBeUndefined();
     expect(client.calls.some((c) => /stop|interrupt|cancel/i.test(String(c.method)))).toBe(false);
+  });
+
+  it('minimums: with Details and a pane group open in each chat, a row too narrow for both scrolls sideways; no region goes under its minimum; focus draws no outline', () => {
+    const layout = { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['info', 'files'] as ('info' | 'files')[], active: 'files' as const }] }] };
+    usePaneStore.setState({ byChat: { 'chat:a': layout, 'chat:b': layout }, hidden: {} });
+    const views = { files: <p>files of the chat</p>, info: <p>info</p> };
+    renderWithIdx(<PaneViewsContext.Provider value={() => views}><ChatColumns /></PaneViewsContext.Provider>, { state: two({ rightPanel: { open: true, tab: 'files' } }) });
+    ro.resizeAll(2000);
+    const row = document.querySelector('[data-chat-columns]') as HTMLElement;
+    expect(row).toHaveAttribute('data-overflow');
+    expect(row.className).toContain('overflow-x-auto');
+    for (const el of document.querySelectorAll<HTMLElement>('[data-chat-column]')) {
+      expect(Number.parseFloat(el.style.width)).toBeGreaterThanOrEqual(GROUPS.chatMin + PANES.detailsWidth + GROUPS.paneMin);
+      expect(Number.parseFloat((el.querySelector('[data-group-chat]') as HTMLElement).style.width)).toBeGreaterThanOrEqual(GROUPS.chatMin);
+      expect(el.className).toContain('shrink-0');
+    }
+    // Focus is shown by the title's ink alone: no bar, no ring.
+    expect(document.querySelector('[data-focus-bar]')).toBeNull();
+    const titles = [...document.querySelectorAll<HTMLElement>('[data-testid="header-title"]')];
+    expect(titles.filter((t) => t.className.includes('text-muted-foreground'))).toHaveLength(1);
+    expect(titles.filter((t) => t.className.includes('text-foreground'))).toHaveLength(1);
   });
 });

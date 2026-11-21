@@ -421,7 +421,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           // is cut in the middle, so both its start and its end stay readable (full text on hover).
           <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className={cn('max-w-full', shownTitle.length > HEADER_TITLE.minChars ? 'min-w-header-title shrink' : 'min-w-0 shrink-0')}>
             <button type="button" aria-label={`Rename chat: ${shownTitle}`} onClick={() => setEditing(true)} data-testid="header-title"
-              className={cn('inline-flex h-control-sm w-full min-w-0 max-w-full items-center overflow-hidden rounded-md px-1 text-foreground transition-quick', inBar ? 'header-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+              className={cn('inline-flex h-control-sm w-full min-w-0 max-w-full items-center overflow-hidden rounded-md px-1 transition-quick', multi && !focused ? 'text-muted-foreground' : 'text-foreground', inBar ? 'header-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
               <MiddleTitle text={shownTitle} full={session.titleFull ?? shownTitle} />
             </button>

@@ -5,7 +5,7 @@ import type { PanelTab } from '../host/rpc';
 import { hasPane, type PaneLayout } from '../panes/paneLayout';
 import { PaneViewsContext } from '../panes/paneViews';
 import { useActions, useIdx } from '../store/context';
-import { Button } from '../ui';
+import { Button, EmptyState } from '../ui';
 import { RightPanel } from './RightPanel';
 
 /**
@@ -53,11 +53,9 @@ export function GroupPanes({ slot, chat, focused, width, maxCols, owners, chatTi
 function Elsewhere({ slot, pane, chat }: { slot: number; pane: string; chat: string }) {
   const actions = useActions();
   return (
-    <div data-pane-elsewhere className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-      <MonitorPause aria-hidden className="size-icon-lg text-muted-foreground" />
-      <p className="text-sm font-medium text-foreground">{GROUPS.copy.elsewhere(pane, chat)}</p>
-      <p className="max-w-prose text-sm text-muted-foreground">{GROUPS.copy.elsewhereHint}</p>
-      <Button size="sm" variant="ghost" onClick={() => actions.focusColumn(slot)}>{GROUPS.copy.showHere}</Button>
+    <div data-pane-elsewhere title={GROUPS.copy.elsewhereHint} className="flex min-h-0 flex-1 flex-col">
+      <EmptyState variant="page" icon={MonitorPause} title={GROUPS.copy.elsewhere(pane, chat)}
+        action={<Button size="sm" variant="secondary" onClick={() => actions.focusColumn(slot)}>{GROUPS.copy.showHere}</Button>} />
     </div>
   );
 }
