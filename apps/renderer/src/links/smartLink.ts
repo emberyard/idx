@@ -10,7 +10,7 @@ export type SmartLinkKind = 'pr' | 'issue' | 'commit' | 'branch' | 'code' | 'rep
 
 export interface SmartLink {
   kind: SmartLinkKind;
-  /** The short words shown in place of the address ("idx#1162", "IDX-1247", "developer.mozilla.org › Aspect ratio"). */
+  /** The short words shown in place of the address ("repo#N", "KEY-N", "developer.mozilla.org › Aspect ratio"). */
   label: string;
   /** The words a hover says ("Pull request 1162 in emberyard/idx"). */
   title: string;
@@ -96,7 +96,7 @@ export function isRawAddress(text: string, url: string): boolean {
 }
 
 /**
- * Bare GitHub references in prose: "emberyard/idx#1162" (owner/repo#number). A lone "#12" is left alone: without the repository it is
+ * Bare GitHub references in prose: "owner/repo#N". A lone "#N" is left alone: without the repository it is
  * as likely a heading, a colour or a list number.
  */
 export const GITHUB_REF = /(?<![\w/.#@-])([A-Za-z][\w-]{0,38})\/([\w.-]*[A-Za-z][\w.-]*)#(\d{1,7})(?![\w#])/g;

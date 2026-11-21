@@ -94,7 +94,7 @@ export function findLinksInText(text: string, mode: DetectMode = 'prose'): LinkH
       try { new URL(url); hits.push({ start, end: start + url.length, kind: 'web', value: url }); } catch { /* not a URL */ }
     }
   }
-  // owner/repo#123 in prose is a GitHub issue or pull request (a lone #123 is not: it needs the repository).
+  // owner/repo#N in prose is a GitHub issue or pull request (a lone #N is not: it needs the repository).
   if (mode === 'prose') {
     for (const m of text.matchAll(GITHUB_REF)) {
       const start = m.index; const end = start + m[0].length;

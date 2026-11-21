@@ -157,13 +157,13 @@ export function WebLink({ url, children, smart = false }: { url: string; childre
   const entries = useLinkMenuEntries(url, openInPanel);
   const text = smart ? textOf(children) : null;
   const s = useMemo(() => (text !== null ? smartLink(url) : null), [text, url]);
-  // Only the link's own address (or a bare owner/repo#123) is replaced; words the agent chose stay, with the mark for GitHub and Jira.
+  // Only the link's own address (or a bare owner/repo#N) is replaced; words the agent chose stay, with the mark for GitHub and Jira.
   const short = s && text !== null && (isRawAddress(text, url) || (s.kind !== 'web' && /#\d+$/.test(text.trim())));
   const Mark = s ? SMART_MARK[s.kind] : null;
   const anchor = (
     <a ref={ref} href={url} data-web-link data-smart-link={s ? s.kind : undefined} className={LINK_CLASS} onClick={onLinkClick(url, openInPanel)} onKeyDown={onLinkKeyDown(url, openInPanel)}
       onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
-      {Mark && (short || s!.kind !== 'web') ? <Mark aria-hidden data-smart-mark className="mr-1 inline size-[1em] -translate-y-px align-middle" /> : null}
+      {Mark && (short || s!.kind !== 'web') ? <Mark aria-hidden data-smart-mark className="mr-1 inline size-icon-sm align-text-bottom" /> : null}
       {short ? s!.label : children}
     </a>
   );
