@@ -7,6 +7,7 @@ import { preload, type PermissionState } from '../host/preload';
 import { errorMessage } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
+import { nightlyFlavor } from '../lib/devMarker';
 import { Badge, type BadgeTone, Button, Dialog, Notice, toast, Card as KitCard } from '../ui';
 import { SwitchRow, useHomeValue, type HomeValue } from './row';
 import { canGrant, defsIn, fixFor, reconcile, sameKeys, setupSteps, statusOf, type States } from './permissionsModel';
@@ -23,6 +24,26 @@ interface PermissionStore {
   openPane(id: string): Promise<void>;
 }
 
+/**
+ * ticket 1113: macOS keeps a permission per code-signing identity. When a Nightly build is signed by a different identity than the build
+ * that saw a permission granted (an ad hoc build, then the Developer ID one), the grant is gone for a reason that is not the person's:
+ * forget the old "seen granted" memory once, so no "A permission was turned off" banner fires for permissions this signer never had.
+ */
+const SIGNER_KEY = 'idx.nightly.permissionSigner';
+let signerChecked: Promise<void> | null = null;
+function forgetGrantsOfAnotherSigner(): Promise<void> {
+  if (!nightlyFlavor()) return Promise.resolve();
+  signerChecked ??= preload().nightly.info().then((info) => {
+    const signer = info?.build?.signing ?? 'adhoc';
+    let before: string | null = null;
+    try { before = localStorage.getItem(SIGNER_KEY); } catch { /* storage blocked: compare as unknown */ }
+    if (before === signer) return;
+    usePrefs.getState().update({ permissionsSeenGranted: {}, permissionsDriftHidden: {} });
+    try { localStorage.setItem(SIGNER_KEY, signer); } catch { /* next start checks again */ }
+  }, () => undefined);
+  return signerChecked;
+}
+
 export const usePermissions = create<PermissionStore>((set, get) => ({
   states: {}, loaded: false,
   async refresh() {
@@ -30,6 +51,7 @@ export const usePermissions = create<PermissionStore>((set, get) => ({
     try { list = await preload().permissions.list(); } catch { return; }
     const states: States = Object.fromEntries(list.map((s) => [s.id, { status: s.status, detail: s.detail }]));
     set({ states, loaded: true });
+    await forgetGrantsOfAnotherSigner();
     const p = usePrefs.getState();
     const r = reconcile(states, p.permissionsSeenGranted, p.permissionsDriftHidden);
     if (!sameKeys(r.seen, p.permissionsSeenGranted) || !sameKeys(r.hidden, p.permissionsDriftHidden)) usePrefs.getState().update({ permissionsSeenGranted: r.seen, permissionsDriftHidden: r.hidden });

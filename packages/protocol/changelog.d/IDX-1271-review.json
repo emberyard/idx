@@ -1,0 +1,7 @@
+{
+  "headline": "A lead agent can review its workers and get a short briefing on the project",
+  "new": [
+    "A lead agent can read a worker's last steps, its result, the files it changed, its branch and its pull request checks, for any chat in its own project.",
+    "A lead agent can ask for a short briefing on its project: what waits on you, who is working, its own workers, what changed since a time, and the memory and rules in force. The briefing stays under a size the agent picks."
+  ]
+}

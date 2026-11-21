@@ -3,6 +3,7 @@ import { hintSwitch } from '../keys/hints';
 import { CHAT_LIST, GLOSSARY, RENDERER, STATUS_HINTS } from '#config';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { compactTime } from '../lib/format';
 import { isContextMenuKey } from '../lib/dom';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
@@ -60,13 +61,14 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   // ticket 76: many quick chats are all "hi": a preview or a time tells them apart.
   const raw = chatSecondary({ title, session: row.session, lastAt: row.activity ?? row.lastAt }, now, duplicate);
   // ticket 382 one repeated-preview rule: never the title again.
-  const secondary = raw ? distinctPreview(title, raw) : '';
+  // ticket 1264 (sweep 20): the title gets the row. The second text shows only to tell same-titled chats apart, and never a date beside the age.
+  const secondary = raw && duplicate && raw !== compactTime(row.activity ?? row.lastAt, now) ? distinctPreview(title, raw) : '';
   // ticket 585: the glyph of a waiting chat takes the shape of its most serious request.
   const worst = useIdx((st) => (busy === 'needs_you' && row.session ? worstRisk(st.permissions[row.session.id]) : null));
   const base = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : glyphFor(row.session?.status ?? 'idle', busy === 'done', row.session?.lastError);
   const g = worst ? { ...base, kind: glyphOfRisk(worst) } : base;
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
-  const limitTip = useLimitTip(row.session?.profileId, row.session?.model);
+  const limitTip = useLimitTip(row.session?.profileId, row.session?.model, row.session?.id);
   if (renaming) {
     return (
       <li className="flex min-h-row-slim items-center px-1">
