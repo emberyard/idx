@@ -791,9 +791,9 @@ button[data-picker] .lucide-chevron-down {
   margin-inline-start: var(--idx-size-spacing);
 }
 /* Empty: white at 13%, the arrow in secondary ink. With text: primary ink, a dark arrow. Stop: primary ink with a dark rounded square. */
-.composer-surface [data-send] { background-color: color-mix(in oklab, var(--idx-foreground) 13%, transparent); color: var(--idx-muted-foreground); opacity: 1; }
+.composer-surface [data-send] { background-color: var(--idx-overlay-selected); color: var(--idx-muted-foreground); opacity: 1; }
 .composer-surface [data-send][data-ready], .composer-surface [data-stop] { background-color: var(--idx-foreground); color: var(--idx-background); }
-.composer-surface [data-send][data-ready]:hover, .composer-surface [data-stop]:hover { background-color: color-mix(in oklab, var(--idx-foreground) 88%, transparent); }
+.composer-surface [data-send][data-ready]:hover, .composer-surface [data-stop]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
 .composer-surface [data-send] svg {
   width: var(--idx-size-icon);
   height: var(--idx-size-icon);
@@ -878,9 +878,9 @@ button[data-picker] .lucide-chevron-down {
   outline: var(--idx-size-focus-ring) solid var(--idx-focus);
   outline-offset: var(--idx-size-focus-offset);
 }
-.bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); background-color: color-mix(in oklab, var(--idx-foreground) 5.5%, transparent); }
+.bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); background-color: var(--idx-overlay-hover); }
 [data-recent-chat] { border-radius: calc(var(--idx-size-spacing) * 2.5); }
-[data-bubble] { background-color: color-mix(in oklab, var(--idx-foreground) 6%, transparent); border-radius: calc(var(--idx-size-spacing) * 5); padding: calc(var(--idx-size-spacing) * 2.5) calc(var(--idx-size-spacing) * 4); }
+[data-bubble] { background-color: var(--idx-overlay-hover); border-radius: calc(var(--idx-size-spacing) * 5); padding: calc(var(--idx-size-spacing) * 2.5) calc(var(--idx-size-spacing) * 4); }
 nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-settings-layout] { padding-top: 1.5rem; }
 /* ticket 1161 / ticket 1173: everything small in the transcript (steps, cards, notices, times) reads as meta, so the transcript keeps its quiet steps. The one other
