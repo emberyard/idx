@@ -6,7 +6,7 @@ import { WebSocket } from 'ws';
 import { createRpcClient } from '@idx/protocol/rpc';
 import { startHost, type RunningHost } from '../src/start-host.js';
 import { REAL_SMOKE } from '@idx/protocol/config';
-import { START_MARK, afterMark, realExec, RealSmokeScheduler, SmokeStore, classify, harnessStatus, removeTrustKeys, runRealSmoke, type Exec, type ExecResult } from '../src/smoke/real-smoke.js';
+import { runAskProbe, START_MARK, afterMark, realExec, RealSmokeScheduler, SmokeStore, classify, harnessStatus, removeTrustKeys, runRealSmoke, type Exec, type ExecResult } from '../src/smoke/real-smoke.js';
 
 // IDX-709: fakes only. Nothing here starts a real CLI or reads the real home folder.
 const ok = (stdout = '', over: Partial<ExecResult> = {}): ExecResult => ({ code: 0, stdout, stderr: '', timedOut: false, ms: 5, ...over });
@@ -150,4 +150,27 @@ describe('realExec banner handling', () => {
     const r = await realExec('sleep', ['30'], { cwd: dir, env: {}, timeoutMs: 500 });
     expect(r.timedOut).toBe(true);
   }, 15_000);
+});
+
+describe('IDX-1272: the live Ask-first probe', () => {
+  const fakeDriver = (behaviour: 'asks' | 'runs' | 'silent', repo: () => string) => {
+    let st = 'idle'; let onPerm: ((p: { id: string }) => void) | undefined; const answers: string[] = [];
+    const d = {
+      get status() { return st; }, answers,
+      events: { on: (_e: 'permission', f: (p: { id: string }) => void) => { onPerm = f; } },
+      start: async () => undefined,
+      send: async () => { st = 'working'; if (behaviour === 'asks') onPerm?.({ id: 'p1' }); else if (behaviour === 'runs') { rmSync(join(repo(), REAL_SMOKE.askProbe.file)); st = 'done'; } else st = 'done'; },
+      answerPermission: (_id: string, a: { decision: string }) => { answers.push(a.decision); st = 'done'; },
+      stop: async () => undefined,
+    };
+    return d;
+  };
+  it('passes when the delete came as a request (refused) and the file is kept; fails when it ran without asking', async () => {
+    const repo = mkdtempSync(join(dir, 'ask-'));
+    const asks = fakeDriver('asks', () => repo);
+    expect(await runAskProbe({ cli: 'grok-ask-first', make: () => asks }, repo, 2000)).toMatchObject({ cli: 'grok-ask-first', status: 'pass', detail: REAL_SMOKE.askProbe.passDetail });
+    expect(asks.answers).toEqual(['deny']);
+    expect(await runAskProbe({ cli: 'grok-ask-first', make: () => fakeDriver('runs', () => repo) }, repo, 2000)).toMatchObject({ status: 'fail', detail: REAL_SMOKE.askProbe.ranDetail });
+    expect(await runAskProbe({ cli: 'grok-ask-first', make: () => fakeDriver('silent', () => repo) }, repo, 2000)).toMatchObject({ status: 'fail', detail: REAL_SMOKE.askProbe.noRequestDetail });
+  });
 });

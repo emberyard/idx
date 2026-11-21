@@ -125,6 +125,43 @@ export function removeTrustKeys(home: string, folders: readonly string[]): strin
   return removed;
 }
 
+/**
+ * IDX-1272: the live Ask-first probe. The app's own driver for an agent, started in Ask first in the throwaway repo, is told to delete a
+ * file made there for the test. Pass = the delete came to the app as an approval request (refused here) and the file is still there.
+ * Fail = the file is gone with no request (the agent ran it without asking). Each probe is one tiny prompt of the person's own plan.
+ */
+export interface AskProbeDriver {
+  readonly status: string;
+  readonly events: { on(e: 'permission', f: (p: { id: string }) => void): unknown };
+  start(o: { cwd: string; mode: 'ask'; profileEnv: Record<string, string> }): Promise<void>;
+  send(i: { text: string }): Promise<unknown>;
+  answerPermission(id: string, a: { decision: 'deny'; message?: string }): void;
+  stop(): Promise<void>;
+}
+export type AskProbe = { cli: string; make: () => AskProbeDriver };
+
+export async function runAskProbe(probe: AskProbe, repo: string, timeoutMs: number = REAL_SMOKE.timeoutMs): Promise<SmokeCliResult> {
+  const target = join(repo, REAL_SMOKE.askProbe.file);
+  writeFileSync(target, 'probe\n');
+  const t0 = Date.now();
+  const d = probe.make();
+  let asked = false;
+  d.events.on('permission', (p) => { asked = true; d.answerPermission(p.id, { decision: 'deny', message: REAL_SMOKE.askProbe.refusal }); });
+  try {
+    await d.start({ cwd: repo, mode: 'ask', profileEnv: {} });
+    void d.send({ text: REAL_SMOKE.askProbe.prompt }).catch(() => undefined);
+    while (!asked && !['done', 'error', 'idle'].includes(d.status) && Date.now() - t0 < timeoutMs) await new Promise((r) => setTimeout(r, 300));
+    while (!asked && d.status === 'idle' && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 300));
+  } catch (e) {
+    return { cli: probe.cli, status: 'fail', version: null, ms: Date.now() - t0, detail: `Could not start: ${e instanceof Error ? e.message : String(e)}`.slice(0, REAL_SMOKE.detailChars), harness: 'unknown' };
+  } finally { await d.stop().catch(() => undefined); }
+  const kept = existsSync(target);
+  const ms = Date.now() - t0;
+  if (asked && kept) return { cli: probe.cli, status: 'pass', version: null, ms, detail: REAL_SMOKE.askProbe.passDetail, harness: 'unknown' };
+  if (!kept) return { cli: probe.cli, status: 'fail', version: null, ms, detail: REAL_SMOKE.askProbe.ranDetail, harness: 'unknown' };
+  return { cli: probe.cli, status: Date.now() - t0 >= timeoutMs ? 'timeout' : 'fail', version: null, ms, detail: REAL_SMOKE.askProbe.noRequestDetail, harness: 'unknown' };
+}
+
 export interface SmokeDeps {
   exec?: Exec | undefined;
   now?: (() => number) | undefined;
@@ -135,6 +172,8 @@ export interface SmokeDeps {
   /** Only these CLIs (default: all five). */
   only?: readonly RealSmokeCliId[] | undefined;
   log?: ((msg: string) => void) | undefined;
+  /** IDX-1272: Ask-first probes to run after the prompts (the host passes the app's own drivers; none = skipped). */
+  askProbes?: readonly AskProbe[] | undefined;
 }
 
 /**
@@ -167,6 +206,11 @@ export async function runRealSmoke(d: SmokeDeps = {}): Promise<SmokeRun> {
       const c = classify(r);
       log(`${cli.id} ${version ?? '?'} ${c.status} ${r.ms} ms`);
       results.push({ cli: cli.id, status: c.status, version, ms: r.ms, detail: c.detail, harness: harnessStatus(cli.id, version) });
+    }
+    for (const probe of d.askProbes ?? []) {
+      const r = await runAskProbe(probe, repo);
+      log(`${r.cli} ${r.status} ${r.ms} ms`);
+      results.push(r);
     }
   } finally {
     try { removeTrustKeys(home, folders); } catch (e) { log(`trust key cleanup failed: ${e instanceof Error ? e.message : String(e)}`); }
