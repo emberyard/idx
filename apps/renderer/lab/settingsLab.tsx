@@ -1,4 +1,5 @@
 import { appIdentity, CAPTURE_FIXTURE, CLI_BRIDGE, HEALTH, LABS, LESSONS, PHONE_REMOTE, RENDERER, type LabFeature } from '#config';
+import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import type { CliBridgeState, LabRow, McpAuditRow } from '@idx/protocol/schemas';
 import { resolveRules } from '@idx/protocol/working-rules';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -400,6 +401,25 @@ function build(page: SettingsLabPage, mode: SettingsLabMode): { host: HostClient
     'session.list': () => [session],
     'session.messages': () => ({ messages: [user, assistant], pendingPermissions: [] }),
     'attention.list': () => [],
+    'voice.config': () => {
+      fail(page === 'phone' || page === 'general', 'Speech to text could not be read.');
+      const ready = rich(mode);
+      return {
+        enabled: true,
+        engine: 'auto' as const,
+        keyHint: ready ? '••••cdef' : null,
+        modelPath: null,
+        status: {
+          ready,
+          engine: ready ? 'local' as const : null,
+          reason: ready ? null : 'noEngine' as const,
+          maxSeconds: 300,
+          maxBytes: VOICE_NOTES.maxBytes,
+          chunkBytes: VOICE_NOTES.chunkBytes,
+        },
+        local: { binary: ready ? '/usr/local/bin/whisper' : null, model: null },
+      };
+    },
     'settings.get': () => {
       if (mode === 'error') throw new Error('Settings could not be read.');
       return settings;

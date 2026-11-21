@@ -20,7 +20,7 @@ export function useBackLabel(): string {
   return place || title ? SETTINGS_NAV.copy.backTo(place ?? title!) : ACTION_COPY.backToChats;
 }
 
-/** The section list: search, then one row per area. Toolbox only on the dev flavour. */
+/** The section list: search, then one row per area. */
 export function SettingsNav() {
   const section = useIdx((s) => s.settingsSection);
   const actions = useActions();
@@ -34,14 +34,14 @@ export function SettingsNav() {
     actions.openSettings(spec.section);
   };
   return (
-    <nav aria-label="Settings" data-testid="settings-nav" className="flex h-full w-full flex-col gap-0.5 bg-transparent p-2 text-foreground">
-      <div className="flex flex-col pb-1.5"><SettingsSearch /></div>
+    <nav aria-label="Settings" data-testid="settings-nav" className="flex h-full w-full flex-col gap-0.5 bg-transparent px-1 py-2 text-foreground">
+      <div className="flex flex-col px-1 pb-1.5"><SettingsSearch /></div>
       {visibleLooks(devFlavor()).map((item) => {
         const Icon = navIcon(item.icon);
         const on = item.id === current;
         return (
           <Row key={item.id} variant="nav" size="md" title={item.label} selected={on} onClick={() => open(item.id)} leading={<Icon aria-hidden />}
-            controlProps={{ 'data-testid': `settings-nav-${item.id}` }} />
+            controlProps={{ 'data-testid': `settings-nav-${item.id}`, className: 'px-1.5' }} />
         );
       })}
       <div className="flex-1" />
