@@ -95,14 +95,13 @@ describe('IDX-563 sidebar chat list', () => {
     expect(rows().length).toBeGreaterThan(10);
   });
 
-  it('IDX-1183: a parked chat that waits on you is in the Needs you group, not in its list, and no put-away fold appears', () => {
+  it('design v5: a parked chat that waits on you is back in its list with the amber dot, and no put-away fold shows it', () => {
     usePrefs.getState().update({ parked: { c18: 1, c19: 1 } });
     const s = many();
     s.c19 = { ...s.c19!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: state(s, { attention: [makeAttention({ sessionId: 'c19', projectId: 'p1', kind: 'question', since: now })] }) });
-    expect(rows()).not.toContain('c19');
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Chat 19')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: PUT_AWAY.copy.row(1) })).toBeNull();
+    expect(rows()).toContain('c19');
+    expect(document.querySelector('[data-chat-row="c19"] [data-row-mark-kind="needs"]')).not.toBeNull();
   });
 
   it('Newest created never moves a row on a reply; Latest activity puts the chat with the newest reply first; Manual keeps your order', () => {

@@ -22,6 +22,11 @@ const NH = 85;
 const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 /** Dark neutral chroma: effectively grey (the measured reference is chroma 0); the hue stays 85 so the family is one. */
 const DC = 0.0015;
+/** Design v5 greys (the owner's mock, converted from its hex to OKLCH): the dark surface ladder and ink, used by the dark table only. */
+const V5 = {
+  sheet: oklch(0.1995, 0.0025, 247), raised: oklch(0.2305, 0.0041, 262), lifted: oklch(0.2605, 0.0058, 271),
+  ink: oklch(0.9437, 0.0027, 286), ink2: oklch(0.7257, 0.0103, 273), ink3: oklch(0.5522, 0.0129, 269),
+} as const;
 
 /**
  * IDX-1170 (colour overhaul, lane T): ONE meaning per colour, ONE colour per meaning (`meaning.ts` is the map; docs/design/design-language.md
@@ -44,7 +49,7 @@ export const COLOR_ROLES = [
   'hover', 'message', 'border', 'separator', 'muted-selected', 'popover-border', 'input', 'field-border', 'field-border-hover', 'ring', 'selection',
   'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'success-surface',
   'warning', 'warning-foreground', 'warning-surface', 'warning-border',
-  'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-border',
+  'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-header-foreground', 'sidebar-border',
   'sidebar-row-hover', 'sidebar-row-active', 'sidebar-guide',
   'tab-active', 'project-icon',
   'accent-solid', 'accent-on', 'accent-surface', 'accent-text', 'accent-strong', 'composer',
@@ -52,7 +57,7 @@ export const COLOR_ROLES = [
   'status-working', 'status-approval', 'status-done', 'status-error', 'status-idle',
   'attn-needs', 'attn-needs-foreground', 'attn-error', 'attn-error-foreground', 'attn-running',
   'danger', 'danger-text', 'danger-surface', 'danger-solid', 'on-danger',
-  'attn', 'attn-text', 'attn-surface', 'attn-border',
+  'attn', 'attn-text', 'attn-surface', 'attn-border', 'on-attn',
   'ok', 'ok-text', 'ok-surface', 'focus', 'focus-text',
   'overlay-hover', 'overlay-pressed', 'overlay-selected',
   'well', 'well-foreground', 'well-muted', 'well-border', 'well-raised',
@@ -183,7 +188,7 @@ const meaning = {
   dark: {
     danger: oklch(0.7, 0.16, 22), 'danger-text': oklch(0.8, 0.11, 20), 'danger-surface': tint('danger', 16),
     'danger-solid': oklch(0.56, 0.19, 24), 'on-danger': oklch(0.985, 0.004, 85),
-    attn: oklch(0.8, 0.14, 68), 'attn-text': oklch(0.86, 0.1, 72), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 35),
+    attn: oklch(0.8, 0.14, 68), 'attn-text': oklch(0.86, 0.1, 72), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 35), 'on-attn': oklch(0.2, 0.01, 85),
     ok: oklch(0.75, 0.1, 152), 'ok-text': oklch(0.82, 0.11, 152), 'ok-surface': tint('ok', 12),
     focus: oklch(0.735, 0.073, FOCUS_HUE), 'focus-text': oklch(0.8, 0.07, FOCUS_HUE),
     /* IDX-1259: the one accent IS the focus blue (#7fb0d3 on dark). Only the primary action, the selected sidebar row and the active tab paint it. */
@@ -198,7 +203,7 @@ const meaning = {
   light: {
     danger: oklch(0.55, 0.2, 24), 'danger-text': oklch(0.49, 0.19, 24), 'danger-surface': tint('danger', 9),
     'danger-solid': oklch(0.56, 0.19, 24), 'on-danger': oklch(0.985, 0.004, 85),
-    attn: oklch(0.575, 0.145, 57), 'attn-text': oklch(0.48, 0.12, 55), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 50),
+    attn: oklch(0.575, 0.145, 57), 'attn-text': oklch(0.48, 0.12, 55), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 50), 'on-attn': oklch(0.1, 0.01, 85),
     ok: oklch(0.54, 0.11, 152), 'ok-text': oklch(0.45, 0.12, 152), 'ok-surface': tint('ok', 9),
     focus: oklch(0.46, 0.072, FOCUS_HUE), 'focus-text': oklch(0.44, 0.075, FOCUS_HUE),
     /* IDX-1259: deep steel blue #2f5d7c, the light accent (and focus). */
@@ -238,7 +243,7 @@ const light: Table = {
   /* A text field under the pointer: one step darker than its resting edge. */
   'field-border-hover': n(0.46, 0.012),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
-  sidebar: n(0.94, 0.006), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012),
+  sidebar: n(0.94, 0.006), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012), 'sidebar-header-foreground': n(0.45, 0.012),
   'sidebar-border': n(0.87, 0.012),
   /* IDX-424 layer cues without hue: the hairline that ties a project's chats to it, the one folder colour. (The raised tab and the selected
      row are `overlay-selected` now: IDX-1170.) */
@@ -263,7 +268,7 @@ const dark: Table = {
      warm brown). Three levels: page (window, chat), panel (sidebar, right panel, settings nav, lighter, as Claude's sidebar sits above its
      page), raised (cards, composer, dialogs; a hairline carries the edge). A menu or popover floats a step above raised so it still separates
      over a card. Each touching step is >= 1.08:1 and >= .035 L, which this deep needs about .04 L (V3's .205 / .24 measured 1.06).
-     v4 ladder: sidebar .15 < well .176 < window .218 < card .255 < message .278 < popover .305 (no grain; painted = token; the sidebar
+     v5 ladder: sidebar .15 < well .163 < window .1995 < card .2305 < message .2605 < popover .2605 (no grain; painted = token; the sidebar
      is the desk and the well is recessed below the sheet, see design-v4/DESIGN-V4.md). Not pure black.
      Measured look (21 Nov): values follow the measured reference (judgement/MEASURED-REFERENCE-2026-11-21.md): its greys are exactly
      neutral and its page sits at L .209, so the page lifts from .175 to .205 and every neutral drops to chroma .0015 (the warm cast read as
@@ -271,31 +276,36 @@ const dark: Table = {
   /* Design v4 "Layered" (21 Nov, design-v4/DESIGN-V4.md): the desk recedes, the work comes forward. The sidebar IS the desk (.15), each
      chat group and pane is a sheet (`background` .218) lifted on it by `shadow-sheet`; raised things step up again from the sheet:
      card .255 (fill only) < bubble .278 < composer .302 <= popover .305. The code well is recessed BELOW the sheet (.176). */
-  background: n(0.218, DC), foreground: n(0.955, DC), 'foreground-strong': n(0.99, DC),
-  card: n(0.255, DC), popover: n(0.305, DC),
+  /* Design v5 (21 Nov, design-v5/MOCK-CHAT.html, measured from the mock's hex): desk #0b0b0c (the sidebar, L .150), sheet #151617 (the window, .1995),
+     raised #1c1d1f (cards, .2305), lifted #232427 (popovers, the message box, the user bubble: .2605); ink #ececee / #a4a6ad / #6f727a. These take
+     the roles of the v4 ladder (.218 / .255 / .278 / .302 / .305). The steps are about .03 of lightness, as drawn in the mock. */
+  background: V5.sheet, foreground: V5.ink, 'foreground-strong': n(0.99, DC),
+  card: V5.raised, popover: V5.lifted,
   /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
   primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
   'primary-hover': n(0.85, 0.01),
   'primary-pressed': n(0.78, 0.01),
-  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.74, DC), 'subtle-foreground': n(0.72, DC),
+  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': V5.ink2, 'subtle-foreground': V5.ink2,
   /* v4: secondary ink .74 (hierarchy .955 / .74); a selected or highlighted row lifts it to `muted-selected` (styles.css scopes the
      variable on [data-selected], [data-highlighted], [aria-selected]); the 4.5:1 floor is measured on that lifted ink. */
   'muted-selected': n(0.86, DC),
   /* IDX-1191 gap B: see the light table. Must clear 4.5:1 on the message slab. */
   'composer-placeholder': n(0.69, DC),
-  message: n(0.278, DC),
+  message: V5.lifted,
   /* IDX-1259 r2: the message box is the raised level (a card) with a hairline and the composer shadow. */
-  composer: n(0.302, DC),
+  composer: V5.lifted,
   /* Hairlines are 12% white (10% measured 1.27:1 on the new window, under the 1.3 floor): `border` is for CONTROL boundaries only.
      v4: decorative rules (list rows, table rows in an answer, a scrolled header) use `separator` (7%); regions use gutters, no line. */
-  border: n(0.97, 0.004, 0.12), separator: n(0.97, 0.004, 0.07), input: n(0.97, 0.004, 0.16),
+  border: n(0.97, 0.004, 0.12), separator: n(0.97, 0.004, 0.06), input: n(0.97, 0.004, 0.16),
   /* The rim of a floating surface (menu, popover, tooltip). The measured reference draws it at about 3% white and lets the shadow
      carry the edge; a full 12% hairline read as a bright frame. 6% stays visible over a code well and on the lifted popover. */
-  'popover-border': n(0.97, 0.004, 0.06),
+  'popover-border': n(0.97, 0.004, 0.1),
   'field-border': n(0.95, 0.01, 0.46),
   'field-border-hover': n(0.95, 0.01, 0.72),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
-  sidebar: n(0.15, DC), 'sidebar-foreground': n(0.94, DC), 'sidebar-muted-foreground': n(0.76, DC), 'sidebar-subtle-foreground': n(0.74, DC),
+  sidebar: n(0.15, DC), 'sidebar-foreground': V5.ink, 'sidebar-muted-foreground': V5.ink2, 'sidebar-subtle-foreground': n(0.74, DC),
+  /* v5: the small caps header of a sidebar group (the mock's tertiary ink #6f727a, lifted to the 4.5:1 an 11 px label needs on the desk). A NEW role: `sidebar-subtle-foreground` keeps its value (hover glyphs on selected rows). */
+  'sidebar-header-foreground': oklch(0.6, 0.0129, 269),
   'sidebar-border': n(0.97, 0.004, 0.12),
   'sidebar-guide': n(0.95, 0.01, 0.12), 'project-icon': n(0.72, 0.02),
   'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
@@ -304,7 +314,7 @@ const dark: Table = {
   'attn-running': n(0.6, 0.01),
   /* IDX-1259: the code well sits a step ABOVE the page (the panel level), not under it: under a .175 page a well that steps 1.08 is
      .10, a black hole (the thing IDX-1191 removed). On a raised card it reads as an inset, a step below the card. */
-  well: n(0.176, DC),
+  well: oklch(0.163, 0.0025, 247),
   ...onWellDark,
   /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
   backdrop: n(0.13, 0.005, 0.55),
@@ -484,7 +494,7 @@ export const size = {
   /** Separator / outline width, focus ring width and its offset. */
   hairline: '1px', 'focus-ring': '2px', 'focus-offset': '2px',
   topbar: '44px', 'traffic-inset': '80px',
-  sidebar: '280px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '32px',
+  sidebar: '268px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '32px',
   /* IDX-1183: ONE set of control heights, 28 (sm) and 32 (md). `control-xs` keeps its name so every `h-control-xs` still resolves, but it IS 28 now (the review measured 22, 24, 26 and 30 beside 28 and 32 on every screen). A chip is 20 (`chip`), a key cap 16 or 20 (`kbd-sm`, `kbd`). */
   control: '32px', 'control-sm': '28px', 'control-xs': '28px', input: '32px', 'input-sm': '28px', chip: '20px',
   /** One indent step of a tree (sidebar chats under a project, files under a folder). */
@@ -493,6 +503,10 @@ export const size = {
   /** IDX-638: the one On/Off switch (every boolean setting): track and thumb; the hit target is the control-xs row around it. */
   'switch-w': '32px', 'switch-h': '18px', 'switch-thumb': '14px',
   icon: '16px', 'icon-sm': '14px', 'icon-status': '12px', 'icon-lg': '20px',
+  /** Design v5: the state dot at the end of a sidebar chat row (needs you, failed): 7 px, between the 6 px roll-up dot and the 12 px status box. */
+  'dot-state': '7px',
+  /** Design v5: the count on the sidebar bell (15 px) and the width of the popover it opens (372 px). */
+  'badge-count': '15px', 'bell-popover': '372px',
   /**
    * Reading width (IDX-18, IDX-231). `chat` is the floor and the Narrow width; in a wide chat column the transcript and composer
    * grow to `chat-share` of the column (a container-query width) up to `chat-max` (Medium), centred. `chat-wide` is Wide.

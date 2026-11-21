@@ -29,7 +29,7 @@ import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
 import { distinctPreview, modeBadge, modeHoverLabel, previewLine, rowDetail } from './rowDetail';
-import { Age, ChatMark, ModeBadge, STATE_WORD } from './marks';
+import { Age, ModeBadge, RowMark, rowMarkKind, STATE_WORD } from './marks';
 import { itemShown } from './layout';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -50,7 +50,6 @@ import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, labelsMeta, withoutInnerCutMark } from './aboutLine';
 import { useSimpler } from '../store/labs';
 import { ICON_SLOT, ROW_NESTED, ROW_NESTED_PAD } from './geometry';
-import { useWaitingIds } from './waitingOnce';
 import { sectionMenuEntry } from './sections';
 import { displayedChatTitle } from './displayedTitle';
 
@@ -87,7 +86,7 @@ export function sessionRowEntries(a: {
  * `reorder` (ticket 298): the group this row sits in and the group as shown; without it the row is not movable (Home, search results).
  * `nested`: under a project row (its glyph lines up under the project's icon).
  */
-export function SessionRow({ session, active: activeIn, slim = false, nested = false, now, onSelect, reorder, yieldMark = false, place }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder; yieldMark?: boolean; /** ticket 1264: the chat's project, quiet at the right (a row out of its project group: Pinned). */ place?: string | undefined }) {
+export function SessionRow({ session, active: activeIn, slim = false, nested = false, now, onSelect, reorder, place }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder; /** ticket 1264: the chat's project, quiet at the right (a row out of its project group: Pinned). */ place?: string | undefined }) {
   // The same open chat can also sit in Needs you. Both rows may look selected; only the Needs you row is current.
   // ticket 1259: on Inbox, Projects, Activity or Settings the nav row is the selection; no chat row stays selected under it.
   const onChat = useIdx((s) => s.view === 'chat');
@@ -125,9 +124,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const projectModel = usePreferredModel(session.projectId);
   // ticket 382: the mode a new chat in this project starts in; the row names its own mode only when it differs.
   const inheritedMode = usePrefs(() => modeForProject(session.projectId, agentOf(session.kind)));
-  const alsoInNeedsYou = useWaitingIds().has(session.id);
-  // The Needs you row already wears this chat's mark. The project row keeps the chat, without a second mark.
-  const markInRail = yieldMark && alsoInNeedsYou;
   const actions = useActions();
   const poppedViewId = useIdx((s) => poppedSession(s, session.projectId, session.id)?.id ?? null);
   // ticket 217: the chat is of the project in front and the window has room for columns.
@@ -168,6 +164,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // (the icon stays, the word moves to the hover text) while the title would otherwise be cut.
   const rowBtn = useRef<HTMLDivElement | null>(null);
   const markKind: GlyphKind = stopped || interrupted ? 'idle' : glyph.kind;
+  const rowMark = rowMarkKind(markKind);
   // ticket 1176: a waiting chat is also in the pinned Needs you group (the one list, store/attention.ts), which says it: here the row keeps its mark and age, not the word, so the title is cut once.
   const stateWord = STATE_WORD[markKind]?.word ?? '';
   const droppable = false; // ticket 1183: the state word is not drawn on a row (the glyph says it); nothing to drop
@@ -215,7 +212,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
       <Row
-        variant="list" size="md" selected={active || onScreen} onClick={onSelect} accent={active || !onScreen} trailingOnHover={false}
+        variant="list" size="md" selected={active || onScreen} onClick={onSelect} trailingOnHover={false}
         rootRef={rowBtn}
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, title: yieldLevel >= 2 && chipText ? chipText : undefined, ...target } as never}
         trailing={
@@ -231,17 +228,12 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
             {/* Owner (21 Nov): no words on a row at rest; the project of a row listed outside its group shows on hover (and is in the hover text). */}
             {place ? <span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground" title={place}>{place}</span> : null}
             {/* ticket 1259: the state mark sits at the right edge at rest (title first, like a list of mail); on hover or focus it gives its place to the age and the menu. */}
-            {/* One small trailing glyph at rest for what kind of chat this is when its state says nothing (continuing in a terminal, open in its own window). */}
-            {!markInRail && markKind === 'idle' && !(glyph.hollow === true && !stopped && !interrupted) && (session.handoff || poppedViewId) ? (
-              <span data-row-kind={session.handoff ? 'terminal' : 'window'} className="inline-flex text-sidebar-subtle-foreground group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden">
-                {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" className="size-icon-status shrink-0" /> : <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0" />}
+            {/* Design v5: one state mark at the right at rest and nothing else (the terminal and own-window marks show on hover, in the trail). */}
+            {rowMark ? (
+              <span data-row-mark className="inline-flex pl-2 group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden">
+                <RowMark kind={rowMark} label={glyph.label} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
               </span>
             ) : null}
-            {markInRail || (markKind === 'idle' && !(glyph.hollow === true && !stopped && !interrupted)) ? null : (
-              <span data-row-mark className="inline-flex group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden">
-                <ChatMark kind={markKind} label={glyph.label} hollow={!stopped && !interrupted && glyph.hollow === true} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
-              </span>
-            )}
           <span className="hidden group-hover:grid group-focus-within:grid group-data-[menu-open]:grid">
             {/* Ticket 1183 (R3): at rest the title has the row. Age and secondary marks (CLI, pin, PR) appear on hover. One leading glyph only. */}
             <span data-row-trail className="col-start-1 row-start-1 flex shrink-0 items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
@@ -264,7 +256,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
           </span>
         }
         controlProps={{
-          ...(nested ? { className: ROW_NESTED } : {}),
+          // Design v5: ink2 at rest, ink when selected or unread; the selected row is the raised fill with a hairline inside it.
+          className: cn(nested && ROW_NESTED, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen) && 'bg-card inset-ring-1 inset-ring-separator [&_[data-row-title]]:text-sidebar-foreground', unread && !(active || onScreen) && '[&_[data-row-title]]:text-sidebar-foreground'),
           // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
           'data-roving': 'chat',
           'aria-description': slim ? undefined : hoverText,
@@ -277,7 +270,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
           onPointerDown: (e: PointerEvent<HTMLElement>) => e.currentTarget.setAttribute('data-pointer', ''),
           onBlur: (e: FocusEvent<HTMLElement>) => { if (document.hasFocus()) e.currentTarget.removeAttribute('data-pointer'); }, // ticket 925: a window switch keeps the mark
           onKeyDown: (e: KeyboardEvent<HTMLElement>) => { e.currentTarget.removeAttribute('data-pointer'); if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } },
-          ...(active && alsoInNeedsYou ? { 'aria-current': undefined } : {}),
         }}
       >
       {session.smart && session.smart.tags.length > 0 ? (

@@ -441,6 +441,14 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-weight: 500;
   letter-spacing: 0;
 }
+/* Design v5: the header of a sidebar group (a project, Pinned, Earlier): the caption size, medium, small caps with open tracking (the colour is `text-sidebar-header-foreground`, set where it is used). */
+@utility sidebar-head {
+  font-size: var(--idx-text-caption);
+  line-height: var(--idx-leading-caption);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
 /* Times, counts, key hints, chips, badges, the risk chip: never wraps. */
 @utility type-caption {
   font-size: var(--idx-text-caption);

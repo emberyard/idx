@@ -72,15 +72,15 @@ describe('park in the sidebar', () => {
     expect(rows()).toEqual(['a', 'b', 'c']);
   });
 
-  it('a working chat has no Put away either, and a chat that waits on you is in the Needs you group only', () => {
+  it('a working chat has no Put away either, and a chat that waits on you keeps its row with the amber dot', () => {
     const sessions = { a: s('a', { status: 'working' }), b: s('b', { status: 'needs_you' }) };
     renderWithIdx(<Sidebar />, { state: state(sessions, { attention: [makeAttention({ sessionId: 'b', projectId: 'p1', kind: 'permission' })] }) });
     fireEvent.contextMenu(screen.getAllByRole('button', { name: /Chat a/ }).find((x) => x.parentElement?.hasAttribute('data-chat-row'))!);
     fireEvent.click(screen.getByRole('menuitem', { name: 'More' }));
     expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();
     fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
-    // IDX-1183: the chat that waits is in the Needs you group only, so it has no project row to put away.
-    expect(screen.queryAllByRole('button', { name: /Chat b/ }).find((x) => x.parentElement?.hasAttribute('data-chat-row'))).toBeUndefined();
+    // Design v5: the chat that waits keeps its project row and wears the amber dot.
+    expect(document.querySelector('[data-chat-row="b"] [data-row-mark-kind="needs"]')).not.toBeNull();
   });
 
   it('a parked chat that starts working is unparked for good', () => {

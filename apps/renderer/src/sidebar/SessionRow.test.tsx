@@ -126,21 +126,24 @@ describe('SessionRow (IDX-15)', () => {
   });
   it('IDX-789: a failed send uses the error mark, and a working row uses the working colour', () => {
     row({ status: 'error' });
-    expect(screen.getByRole('img', { name: 'Failed' })).toHaveAttribute('data-glyph', 'error');
+    expect(screen.getByRole('img', { name: 'Failed' })).toHaveAttribute('data-row-mark-kind', 'failed');
   });
-  it('IDX-789: a working row loader is ink (no hue), at full contrast', () => {
+  it('design v5: a working row is a 12 px ring turning in the accent, on a faint ink track', () => {
     const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });
     renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
       state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session } },
     });
-    expect(document.querySelector('[data-loader-mark]')).toHaveClass('text-sidebar-foreground', 'size-icon');
+    const ring = document.querySelector('[data-row-mark-kind="running"]')!;
+    expect(ring).toHaveClass('size-icon-status', 'animate-loader');
+    expect(ring.querySelector('path')).toHaveClass('stroke-accent-text');
+    expect(ring.querySelector('circle')).toHaveClass('stroke-foreground/15');
   });
-  it('IDX-942: a working row whose agent is running keeps its breathing mark; one whose agent is not running stands still (no mark moving for hours)', () => {
+  it('IDX-942: a working row whose agent is running keeps its turning ring; one whose agent is not running stands still (no mark moving for hours)', () => {
     const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });
     const r = renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
       state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session }, liveKnown: true, live: { [session.id]: true } },
     });
-    expect(document.querySelector('[data-loader-mark]')).toHaveAttribute('data-loader-mark', 'still');
+    expect(document.querySelector('[data-loader-mark]')).toHaveAttribute('data-loader-mark', 'moving');
     r.unmount();
     renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
       state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session }, liveKnown: true, live: {} },
@@ -148,7 +151,6 @@ describe('SessionRow (IDX-15)', () => {
     const mark = document.querySelector('[data-loader-mark]')!;
     expect(mark).toHaveAttribute('data-loader-mark', 'quiet');
     expect(mark.getAttribute('class')).not.toMatch(/animate-/);
-    expect(document.querySelector('[data-glyph=running]')).toHaveAttribute('data-quiet');
   });
   it('IDX-1259: the status glyph is at the right edge with its label (title first), the time says what it counts', () => {
     const b = row({ status: 'working' });
@@ -161,8 +163,9 @@ describe('SessionRow (IDX-15)', () => {
   });
   it('ticket 1159 (bug): a chat waiting for a go-ahead is never idle: it wears the Needs you mark and word even with no attention item or request held', () => {
     const b = row({ status: 'needs_you' });
-    expect(b.querySelector('[data-glyph="approval"]')).not.toBeNull();
-    expect(b.querySelector('[data-glyph="idle"]')).toBeNull();
+    // design v5: one 7 px amber dot at the right, no other mark.
+    expect(b.querySelector('[data-row-mark-kind="needs"]')).not.toBeNull();
+    expect(b.querySelector('[data-glyph]')).toBeNull();
     expect(b.querySelector('[data-mark-slot]')).toBeNull();
     // ticket 1176: the pinned Needs you group says it, so the row keeps its mark and age and drops the word (the title is cut once).
     expect(b.querySelector('[data-state-word]')).toBeNull();
@@ -171,7 +174,7 @@ describe('SessionRow (IDX-15)', () => {
     // IDX-1183 (RM-26): one way to show a state in a list: the glyph. The word is the hover text.
     const b = row({ status: 'working' });
     expect(b.querySelector('[data-state-word]')).toBeNull();
-    expect(b.querySelector('[data-glyph]')).not.toBeNull();
+    expect(b.querySelector('[data-row-mark-kind="running"]')).not.toBeNull();
     expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Working'));
   });
   it('a default session is one line: status dot, title, relative time; no second line', () => {

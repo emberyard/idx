@@ -22,21 +22,21 @@ const state = {
 };
 
 describe('sidebar rows are the kit Row', () => {
-  it('nav, chat, project and Needs you rows all carry data-kit="row" with their data hooks', () => {
+  it('nav, chat and project rows all carry data-kit="row" with their data hooks', () => {
     renderWithIdx(<Sidebar />, { state });
     const kit = (sel: string) => document.querySelector(sel);
     expect(kit('[data-chat-row="a"]')).toHaveAttribute('data-kit', 'row');
-    expect(kit('[data-needs-row="c"]')).toHaveAttribute('data-kit', 'row');
+    expect(screen.getByTestId('sidebar-new-chat').closest('[data-kit="row"]')).toHaveAttribute('data-variant', 'nav'); // design v5: New chat is a nav row like Search
     expect(kit('[data-project-row="p2"] [data-kit="row"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: /^Search/ }).closest('[data-kit="row"]')).toHaveAttribute('data-variant', 'nav');
     const chat = screen.getByRole('button', { name: /^Fix login/ }).closest('[data-kit="row"]');
     // Top-level menu labels and list labels share the 8 px inset. A nested chat indents its control only.
     // IDX-1259: chat rows are 32 px (md), legible but not bloated.
     expect(chat).toHaveAttribute('data-size', 'md');
-    const nav = document.querySelector('[data-sidebar-edge] nav, [data-sidebar-edge] .px-2');
+    const nav = document.querySelector('[data-sidebar-edge] nav, [data-sidebar-edge] .pl-3');
     expect(nav).not.toBeNull();
     const scroller = document.querySelector('[data-sidebar-edge] .scroll-overlay'); // IDX-1236: the list scrolls through the scroll-overlay utility (stable gutter)
-    expect(scroller?.className).toContain('px-2');
+    expect(scroller?.className).toContain('pr-2'); // design v5: 12 px on the left, 8 on the right
     expect(scroller?.className).not.toContain('px-4');
     const control = chat?.querySelector(':scope > button');
     expect(control?.className ?? '').toContain('ms-(--spacing-tree-indent)');
