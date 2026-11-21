@@ -1784,7 +1784,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       let session: Session;
       try {
         session = await client.call('session.create', {
-          projectId: parent.projectId, profileId: target.id, kind: target.provider, permissionMode: p.mode, asPicked: true,
+          projectId: parent.projectId, profileId: target.id, kind: target.provider, permissionMode: p.mode, asPicked: true, continueFrom: parentId,
           ...(p.model ? { model: p.model } : {}), ...sendableOptions(options, target.provider),
         });
       } catch (e) {

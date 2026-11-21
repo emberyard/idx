@@ -119,7 +119,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** Ticket 625: this chat's own copy (a worktree). Null = none. */
   readonly copyWorkspace?: ((sessionId: string) => string | null) | undefined;
   /** Ticket 625: make the copy before the first launch. Absent = the chat stays in the project folder. */
-  readonly prepareCopy?: ((session: Session, opts?: { fromDir?: string; ownCopy?: boolean }) => Promise<void>) | undefined;
+  readonly prepareCopy?: ((session: Session, opts?: string | { fromDir?: string; ownCopy?: boolean; shareFrom?: string }) => Promise<void>) | undefined;
   /** Saved per project. `undefined` means the person has not chosen (today's default). */
   readonly copyChoice?: ((projectId: string) => boolean | undefined) | undefined;
   /** Remember the person's choice for the next chat in this project. */
@@ -294,6 +294,8 @@ export interface CreateSessionInput {
   rememberCopy?: boolean | undefined;
   /** Make this chat's copy from that chat's folder (the director), when it is the same project. */
   copyFromSessionId?: string | undefined;
+  /** Hand-over: keep working in this earlier chat's folder instead of a fresh copy. */
+  continueFrom?: string | undefined;
 }
 
 /** How to bring a driver up: fresh, or from a provider transcript (optionally forked). */
@@ -756,18 +758,22 @@ export class SessionService {
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     if (input.deferStart !== true && session.kind !== 'shell') {
       try {
-        const worker = input.copyFromSessionId !== undefined;
-        const remembered = this.deps.copyChoice?.(project.id);
-        if (input.rememberCopy === true && input.ownCopy !== undefined && !worker) this.deps.rememberCopyChoice?.(project.id, input.ownCopy);
-        if (copyWanted({ ownCopy: input.ownCopy, remembered, worker })) {
-          let fromDir: string | undefined;
-          if (worker && input.copyFromSessionId) {
-            try {
-              const other = this.get(input.copyFromSessionId);
-              if (other.projectId === project.id) fromDir = this.cwdFor(other);
-            } catch { /* unknown chat: the copy starts from the project */ }
+        if (input.continueFrom) {
+          await this.deps.prepareCopy?.(session, input.continueFrom);
+        } else {
+          const worker = input.copyFromSessionId !== undefined;
+          const remembered = this.deps.copyChoice?.(project.id);
+          if (input.rememberCopy === true && input.ownCopy !== undefined && !worker) this.deps.rememberCopyChoice?.(project.id, input.ownCopy);
+          if (copyWanted({ ownCopy: input.ownCopy, remembered, worker })) {
+            let fromDir: string | undefined;
+            if (worker && input.copyFromSessionId) {
+              try {
+                const other = this.get(input.copyFromSessionId);
+                if (other.projectId === project.id) fromDir = this.cwdFor(other);
+              } catch { /* unknown chat: the copy starts from the project */ }
+            }
+            await this.deps.prepareCopy?.(session, { ...(fromDir ? { fromDir } : {}), ownCopy: true });
           }
-          await this.deps.prepareCopy?.(session, { ...(fromDir ? { fromDir } : {}), ownCopy: true });
         }
       } catch (err) { this.deps.log('per-chat copy was not made', err); }
     }

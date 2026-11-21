@@ -122,19 +122,30 @@ export class WorktreeService {
 
   /**
    * A new chat in a git project gets its own worktree, when the switch allows it. Never throws for "not a git repo".
+   * A string, or `shareFrom`, is a hand-over: the new chat keeps the earlier chat's folder and makes no second copy.
+   * When the earlier chat had no copy, this chat stays in the project folder too.
    * `ownCopy: false` stays in the project folder. `fromDir` is the folder the copy is made from (a director's copy);
    * the new branch points at that folder's HEAD, then unsaved and listed files are copied on top, uncommitted.
    */
-  async prepare(session: Pick<Session, 'id' | 'projectId' | 'kind'>, opts?: { fromDir?: string; ownCopy?: boolean }): Promise<void> {
+  async prepare(session: Pick<Session, 'id' | 'projectId' | 'kind'>, opts?: string | { fromDir?: string; ownCopy?: boolean; shareFrom?: string }): Promise<void> {
     if (session.kind === 'shell') return;
-    if (opts?.ownCopy === false) return;
+    const shareFrom = typeof opts === 'string' ? opts : opts?.shareFrom;
+    if (shareFrom) {
+      const parent = this.copyOf(shareFrom);
+      if (parent && !parent.lane && !this.pathFor(session.id)) {
+        this.d.db.prepare('INSERT INTO chat_copies (session_id, project_id, path, branch, removed_at) VALUES (?, ?, ?, ?, NULL)').run(session.id, session.projectId, parent.path, parent.branch);
+      }
+      return;
+    }
+    const opt = typeof opts === 'string' ? undefined : opts;
+    if (opt?.ownCopy === false) return;
     if (!this.d.allows(session.projectId)) return;
     if (this.pathFor(session.id) || this.lane(session.id)) return;
     const project = this.d.projects.get(session.projectId);
     let source = project.path;
-    if (opts?.fromDir && opts.fromDir !== project.path) {
+    if (opt?.fromDir && opt.fromDir !== project.path) {
       try {
-        if ((await this.git(opts.fromDir, ['rev-parse', '--is-inside-work-tree'])).trim() === 'true') source = opts.fromDir;
+        if ((await this.git(opt.fromDir, ['rev-parse', '--is-inside-work-tree'])).trim() === 'true') source = opt.fromDir;
       } catch { /* the director folder is not a work tree: use the project */ }
     }
     let sha = '';
@@ -197,12 +208,15 @@ export class WorktreeService {
     } catch (e) {
       throw new Error(`${W.copy.saveFailed} ${(e as Error).message}`);
     }
-    const repo = await this.repoRoot(copy.path);
-    this.allowRemove = true;
-    try {
-      await this.git(repo, ['worktree', 'remove', copy.path], true);
-    } finally { this.allowRemove = false; }
     const now = this.d.now();
+    const repo = await this.repoRoot(copy.path);
+    const shared = !copy.lane && (this.d.db.prepare('SELECT COUNT(*) AS n FROM chat_copies WHERE path = ? AND removed_at IS NULL AND session_id != ?').get(copy.path, sessionId) as { n: number }).n > 0;
+    if (!shared) {
+      this.allowRemove = true;
+      try {
+        await this.git(repo, ['worktree', 'remove', copy.path], true);
+      } finally { this.allowRemove = false; }
+    }
     if (copy.lane) this.d.db.prepare("UPDATE compare_lanes SET state = 'discarded' WHERE session_id = ? AND worktree = ?").run(sessionId, copy.path);
     else this.d.db.prepare('UPDATE chat_copies SET removed_at = ? WHERE session_id = ?').run(now, sessionId);
     const undoId = randomUUID();

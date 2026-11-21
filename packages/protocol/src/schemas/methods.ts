@@ -527,6 +527,8 @@ export const methods = {
       rememberCopy: z.boolean().optional(),
       /** Make the copy from this chat's folder (same project only). */
       copyFromSessionId: Id.optional(),
+      /** Hand-over: this chat continues in that chat's folder. */
+      continueFrom: Id.optional(),
     }),
     result: Session,
   },

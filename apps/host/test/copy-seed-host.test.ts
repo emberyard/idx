@@ -103,6 +103,6 @@ describe('a host copies unsaved work into a new chat', { timeout: 60_000 }, () =
     const copies = await app.call('worktree.copies', {});
     expect(copies.keepDays).toBe(14);
     expect(copies.copies.map((c) => c.sessionId).sort()).toEqual([director.id, worker.id].sort());
-    expect(copies.copies.every((c) => c.totalBytes > 0)).toBe(true);
+    expect(copies.copies.every((c) => (c.totalBytes ?? 0) > 0)).toBe(true);
   });
 });
