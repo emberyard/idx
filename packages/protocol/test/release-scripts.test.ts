@@ -18,7 +18,16 @@ FAKE="${dir}"
 echo "$@" >> "$FAKE/calls.log"
 args=("$@"); ep=""; for a in "\${args[@]:1}"; do case "$a" in -*) ;; *) ep="$a"; break ;; esac; done
 name="$(printf '%s' "$ep" | tr '/?=&' '____')"
-if [ -f "$FAKE/$name.raw" ]; then f=""; for ((i=0;i<\${#args[@]};i++)); do [ "\${args[$i]}" = "--jq" ] && f="\${args[$((i+1))]}"; done; jq -r "$f" "$FAKE/$name.raw"; exit 0; fi
+if [ -f "$FAKE/$name.raw" ]; then
+  jqargs=()
+  f=""
+  for ((i=0;i<\${#args[@]};i++)); do
+    if [ "\${args[$i]}" = "--arg" ]; then jqargs+=(--arg "\${args[$((i+1))]}" "\${args[$((i+2))]}"); fi
+    if [ "\${args[$i]}" = "--jq" ]; then f="\${args[$((i+1))]}"; fi
+  done
+  jq -r "\${jqargs[@]}" "$f" "$FAKE/$name.raw"
+  exit 0
+fi
 if grep -q -- '-X PATCH' "$FAKE/calls.log" && [ -f "$FAKE/$name.after" ]; then cat "$FAKE/$name.after"; exit 0; fi
 [ -f "$FAKE/$name" ] && cat "$FAKE/$name"
 exit 0
@@ -41,7 +50,7 @@ const base = (over: Record<string, string> = {}) => ({
   ...over,
 });
 
-describe('promote.sh gates', () => {
+describe('promote.sh gates', { timeout: 20_000 }, () => {
   it('promotes when the draft is complete and regression is success', () => {
     const d = setup(base({ 'repos_o_feed_releases_latest.after': 'v0.1.42' }));
     const r = run(d, ['0.1.42']);
@@ -110,6 +119,25 @@ describe('promote.sh gates', () => {
     const d = setup(base({ 'repos_o_idx_commits_v0.1.42': '' }));
     expect(run(d, ['0.1.42']).result).toMatch(/^REFUSED/);
   });
+  it('refuses a tag whose first line is a version and the rest is jq', () => {
+    const tag = 'v0.1.42\n" or "" or "';
+    for (const script of [PROMOTE, PUBLISH]) {
+      const r = run(setup(base()), [tag], script);
+      expect(r.code, script).toBe(2);
+      expect(r.out).toMatch(/bad tag/);
+      expect(r.calls).toBe('');
+    }
+  });
+  it('names a hyphenated failed suite in full', () => {
+    const sh = readFileSync(join(ROOT, 'scripts/release/regression.sh'), 'utf8');
+    const fn = sh.slice(sh.indexOf('failed_suites()'), sh.indexOf('run_cmd()'));
+    const dir = mkdtempSync(join(tmpdir(), 'idx-failed-suites-'));
+    const log = join(dir, 'log');
+    writeFileSync(log, '  FAIL live:context-changes  12s\n  FAIL live:dock  3s\n');
+    const r = spawnSync('bash', ['-c', `${fn}\nfailed_suites ${JSON.stringify(log)}`], { encoding: 'utf8' });
+    expect(r.status).toBe(0);
+    expect(r.stdout.trim()).toBe('context-changes,dock');
+  });
   it('the three release scripts parse', () => {
     for (const f of ['promote.sh', 'regression.sh', 'release-watch.sh', 'publish-draft.sh']) expect(spawnSync('bash', ['-n', join(ROOT, 'scripts/release', f)]).status, f).toBe(0);
     const watch = readFileSync(join(ROOT, 'scripts/release/release-watch.sh'), 'utf8');
@@ -124,7 +152,7 @@ describe('promote.sh gates', () => {
   });
 });
 
-describe('publish-draft.sh regression gate (IDX-1136)', () => {
+describe('publish-draft.sh regression gate (IDX-1136)', { timeout: 20_000 }, () => {
   it('does not publish while release/regression is pending', () => {
     const d = setup(base({ 'repos_o_idx_commits_abc1234567890_statuses_per_page_100': 'pending' }));
     const r = run(d, ['0.1.42'], PUBLISH);

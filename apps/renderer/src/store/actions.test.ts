@@ -1,5 +1,6 @@
 import { GROK_ERRORS, LAYOUT, RENDERER } from '#config';
 import { useToasts } from '../ui/Toast';
+import { paneKey, usePaneStore } from '../panes/paneStore';
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
@@ -25,19 +26,18 @@ function setup(status: 'idle' | 'working' | null) {
 }
 
 describe('actions', () => {
-  it('IDX-1178: opening the panel lands on Diff when the turn changed files, else on the tab used last (never an empty Diff)', () => {
+  it('ticket 1265: opening the panel lands on this chat\'s own panes, else on Details; never on Changes by default', () => {
     const { store, actions } = setup('idle');
-    store.setState({ rightPanel: { open: false, tab: 'terminal' } });
+    usePaneStore.setState({ byChat: {} });
+    store.setState({ rightPanel: { open: false, tab: 'diff' }, messages: { s1: [makeMessage({ id: 'm1', sessionId: 's1', role: 'system', parts: [{ type: 'files_changed', files: [{ path: 'a.ts', add: 1, del: 0 }], diff: true }] })] } });
+    actions.togglePanel();
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'info' });
+    actions.togglePanel();
+    const key = paneKey(store.getState())!;
+    usePaneStore.getState().set(key, { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['terminal', 'files'], active: 'terminal' }] }] });
     actions.togglePanel();
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'terminal' });
-    actions.togglePanel();
-    store.setState({ rightPanel: { open: false, tab: 'diff' } });
-    actions.togglePanel();
-    expect(store.getState().rightPanel.tab).toBe('files'); // Diff with nothing to diff only folds into the rail
-    actions.togglePanel();
-    store.setState({ messages: { s1: [makeMessage({ id: 'm1', sessionId: 's1', role: 'system', parts: [{ type: 'files_changed', files: [{ path: 'a.ts', add: 1, del: 0 }], diff: true }] })] } });
-    actions.togglePanel();
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
+    usePaneStore.setState({ byChat: {} });
   });
   it('IDX-104: New chat in a project open in another window asks main to start it THERE (newChat), nothing here', async () => {
     const { store, host, actions } = setup(null);
