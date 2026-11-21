@@ -617,8 +617,11 @@ export function judgeTool(rawTool: string, rawInput: unknown, ctx: JudgeContext)
   if (mcp) {
     const name = mcp[2]!;
     // IDX-1271: starting a worker on an agent whose approvals the app does not control says so plainly (the host refuses it too).
-    if (mcp[1] === CLI_BRIDGE.serverName && name === ORCH_MCP.startTool && typeof input.cli === 'string' && approvalControlOf(input.cli) !== 'controlled') {
-      return j('serious', 'mcp.worker-uncontrolled', ORCH_MCP.uncontrolledCaution);
+    if (mcp[1] === CLI_BRIDGE.serverName && name === ORCH_MCP.startTool) {
+      const clis: string[] = [];
+      if (typeof input.cli === 'string') clis.push(input.cli);
+      if (Array.isArray(input.workers)) for (const w of input.workers) if (isObj(w) && typeof w.cli === 'string') clis.push(w.cli);
+      if (clis.some((c) => approvalControlOf(c) !== 'controlled')) return j('serious', 'mcp.worker-uncontrolled', ORCH_MCP.uncontrolledCaution);
     }
     if (new RegExp(APPROVALS.mcpSeriousVerb, 'i').test(name)) return j('serious', 'mcp.serious', `${mcp[1]}: ${name} can send, spend or delete`);
     if (new RegExp(APPROVALS.mcpReadVerb, 'i').test(name)) return j('safe', 'mcp.read', `${mcp[1]}: ${name} only reads`);
