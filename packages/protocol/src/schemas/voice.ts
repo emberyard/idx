@@ -59,6 +59,17 @@ export const VoiceSaveParams = z.object({
   modelPath: z.string().max(VOICE_NOTES.local.maxPathChars).nullable().optional(),
 });
 
+/** The Settings "Test" button: one short spoken clip turned into text, or the provider's reason in plain words. */
+export const VoiceTestResult = z.object({
+  ok: z.boolean(),
+  text: z.string().nullable(),
+  engine: VoiceRanWire.nullable(),
+  ms: z.number().int().min(0),
+  /** Plain words for a failure; null when `ok`. */
+  message: z.string().nullable(),
+});
+export type VoiceTestResult = z.infer<typeof VoiceTestResult>;
+
 export const voiceMethods = {
   /** Phone and Mac: can the Mac turn a note into text now. Read-only. */
   'voice.status': { params: z.object({}), result: VoiceStatus },
@@ -68,4 +79,6 @@ export const voiceMethods = {
   'voice.config': { params: z.object({}), result: VoiceConfig },
   'voice.save': { params: VoiceSaveParams, result: VoiceConfig },
   'voice.clearKey': { params: z.object({}), result: VoiceConfig },
+  /** Mac only: speak a short phrase, turn it into text with the saved key and say what came back. Sends a few seconds of audio to the provider. */
+  'voice.test': { params: z.object({}), result: VoiceTestResult },
 } as const;

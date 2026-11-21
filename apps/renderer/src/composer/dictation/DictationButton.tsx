@@ -48,7 +48,7 @@ export const DictationButton = memo(function DictationButton({ box, onText, disa
   const client = useClient();
   const actions = useActionsOr();
   const [wanted, setWanted] = useState(false);
-  const status = useVoiceStatus(client, wanted);
+  const status = useVoiceStatus(client, true);
   const preview = useDictationPreview((s) => s.state);
   const [live, setLive] = useState('');
   const onTextRef = useRef(onText);
@@ -124,6 +124,8 @@ export const DictationButton = memo(function DictationButton({ box, onText, disa
     ctl.toggle();
   };
 
+  // Without a speech key the box is text only: no mic, no error.
+  if (status && !status.ready && status.reason === 'noEngine' && phase === 'idle') return null;
   return (
     <div data-dictation data-phase={phase} className={cn('ml-auto flex min-w-0 shrink items-center justify-end gap-1', className)}>
       {recording ? (
@@ -177,7 +179,7 @@ export const DictationButton = memo(function DictationButton({ box, onText, disa
 /** The quick fix offered beside an error, if any. */
 function fixFor(reason: string): 'privacy' | 'settings' | 'retry' | null {
   if (reason === 'micDenied') return 'privacy';
-  if (reason === 'off' || reason === 'noEngine' || reason === 'keyRefused') return 'settings';
+  if (reason === 'off' || reason === 'noEngine' || reason === 'keyRefused' || reason === 'noCredit') return 'settings';
   if (reason === 'noSpeech' || reason === 'failed' || reason === 'unreachable' || reason === 'micBusy') return 'retry';
   return null;
 }

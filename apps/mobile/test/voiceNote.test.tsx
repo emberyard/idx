@@ -33,6 +33,7 @@ jest.mock('expo-file-system', () => {
 type FakeSpeech = { granted: boolean; onDevice: boolean; started: Record<string, unknown> | null; stopped: number; aborted: number; emit(ev: string, p: unknown): void; reset(): void };
 const speech = (): FakeSpeech => (jest.requireMock('expo-speech-recognition') as { ExpoSpeechRecognitionModule: FakeSpeech }).ExpoSpeechRecognitionModule;
 const V = VOICE_NOTES.copy;
+const has = (t: string): RegExp => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const session = { id: 's', projectId: 'p', kind: 'claude', title: 'Chat', status: 'idle', archived: false, lastEventAt: 1, model: 'opus', permissionMode: 'ask' } as unknown as Session;
 
@@ -126,16 +127,24 @@ describe('IDX-1247 iPhone: voice notes', () => {
     await view(conn);
     await speak('from the phone');
     expect(screen.getByTestId('composer')).toHaveProp('value', 'from the phone');
-    expect(screen.getByTestId('voice-wrote')).toHaveTextContent(V.wroteOnPhone);
+    expect(screen.getByTestId('voice-wrote')).toHaveTextContent(has(V.wroteOnPhone));
   });
 
-  it('IDX-1113: a Mac that reports no ready engine leaves the iPhone result (nothing sent to the Mac)', async () => {
+  it('IDX-1285: a Mac with no speech key leaves the message box text only: no mic, nothing sent', async () => {
     const { conn, calls } = fakeConn((m) => (m === 'voice.status' ? { ...ready, ready: false, engine: null, reason: 'noEngine' } : {}));
     await view(conn);
-    await speak('from the phone');
+    await flush();
+    expect(screen.queryByTestId('voice-mic')).toBeNull();
+    expect(screen.getByTestId('composer')).toBeTruthy();
     expect(calls.some(([m]) => m === 'voice.transcribe')).toBe(false);
+  });
+
+  it('IDX-1285: a speech provider that refuses the key falls back to the iPhone and the line shows that reason', async () => {
+    const { conn } = fakeConn((m) => { if (m === 'voice.status') return ready; if (m === 'voice.transcribe') throw new RpcError(-32000, V.errors.keyRefused, { reason: 'keyRefused' }); return {}; });
+    await view(conn);
+    await speak('from the phone');
     expect(screen.getByTestId('composer')).toHaveProp('value', 'from the phone');
-    expect(screen.getByTestId('voice-wrote')).toHaveTextContent(V.wroteOnPhone);
+    expect(screen.getByTestId('voice-wrote')).toHaveTextContent(has(V.errors.keyRefused));
   });
 
   it('IDX-1113: "This iPhone" keeps Apple first and never calls the Mac when it heard words', async () => {
