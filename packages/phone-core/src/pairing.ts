@@ -1,9 +1,12 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_RELAY, parseRelayPairing } from '@idx/protocol/config-phone-relay';
 
 export interface PairTarget {
-  /** The Mac's gateway origin, e.g. `https://studio.tail1234.ts.net` (the socket is `<origin>/ws`). */
+  /** The Mac's gateway origin, e.g. `https://studio.tail1234.ts.net` (the socket is `<origin>/ws`). A relay origin starts with `relay+`. */
   origin: string;
   code: string;
+  /** Set when the QR is a relay pairing. The secret stays in this object and is not sent in the clear. */
+  relay?: { socketUrl: string; psk: string; roomId: string };
 }
 
 const CODE = new RegExp(`^[${PHONE_REMOTE.pairing.alphabet}]{${PHONE_REMOTE.pairing.codeLength}}$`);
@@ -31,6 +34,11 @@ export function originOf(address: string): string | null {
  * native app reads the origin and the code from it; anything else is not a pairing code from this Mac.
  */
 export function parsePairingUrl(scanned: string): PairTarget | null {
+  if (scanned.startsWith(PHONE_RELAY.scheme)) {
+    const relay = parseRelayPairing(scanned);
+    if (!relay) return null;
+    return { origin: relay.origin, code: relay.code, relay: { socketUrl: relay.socketUrl, psk: relay.psk, roomId: relay.roomId } };
+  }
   const hash = scanned.indexOf('#');
   if (hash < 0) return null;
   const origin = originOf(scanned.slice(0, hash));
@@ -55,7 +63,10 @@ export function pairTargetFromTyped(address: string, rawCode: string): PairTarge
   return origin && CODE.test(code) ? { origin, code } : null;
 }
 
-export const socketUrlOf = (origin: string): string => `${origin.replace(/^http/, 'ws')}/ws`;
+export const socketUrlOf = (origin: string): string =>
+  origin.startsWith(PHONE_RELAY.originPrefix)
+    ? `${origin.slice(PHONE_RELAY.originPrefix.length)}/phone`
+    : `${origin.replace(/^http/, 'ws')}/ws`;
 
 /**
  * `outdated`: the Mac is too old (it refused the request itself with a 403 the Mac did not explain: an IDX from before the native app checks a

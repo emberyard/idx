@@ -2,6 +2,7 @@ import { Connection, pairOutcome, probeHost, socketUrlOf, type PairError, type P
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { APP_IDENTITY, APP_VERSION } from './appInfo';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import type { WebSocketLike } from '@idx/protocol/rpc';
 import { originsOf, type PairedHost } from './hosts';
 import { addressProblem, cleanAddress } from '@idx/protocol/phone-ways';
@@ -15,6 +16,32 @@ const auth = (h: PairedHost): Record<string, string> => ({ Authorization: `Beare
 /** React Native's WebSocket takes headers as its third argument; the token rides there, never in the URL. */
 type RNWebSocket = new (url: string, protocols: string[] | undefined, options: { headers: Record<string, string> }) => WebSocketLike;
 
+/**
+ * Already closed, and it never sends. A relay address is one of these: this app has no secure random
+ * source, so it does not open that socket, and the device token is not offered to the relay.
+ */
+function closedSocket(): WebSocketLike {
+  const listeners = new Map<string, Set<(event: unknown) => void>>();
+  void Promise.resolve().then(() => {
+    for (const fn of listeners.get('error') ?? []) fn({});
+    for (const fn of listeners.get('close') ?? []) fn({});
+  });
+  return {
+    readyState: 3,
+    send() { /* nothing is sent */ },
+    close() { /* already closed */ },
+    addEventListener(type, listener) {
+      const set = listeners.get(type) ?? new Set();
+      set.add(listener);
+      listeners.set(type, set);
+    },
+  };
+}
+
+function isRelaySocket(url: string): boolean {
+  try { return PHONE_RELAY.route.test(new URL(url).pathname); } catch { return false; }
+}
+
 /** One socket to one paired Mac (the same Connection the web phone app uses; only how a socket opens differs). */
 export function connect(h: PairedHost): Connection {
   const Ws = globalThis.WebSocket as unknown as RNWebSocket;
@@ -22,19 +49,28 @@ export function connect(h: PairedHost): Connection {
   // IDX-1113: every address is asked in order; the first that answers decides. Unreachable ones are skipped; none answering throws (= try again).
   const origins = originsOf(h);
   const probe = async (): Promise<boolean> => {
+    let sawHttp = false;
     for (const o of origins) {
+      if (o.startsWith(PHONE_RELAY.originPrefix)) continue;
+      sawHttp = true;
       try {
         const r = await fetch(`${o}/`, { method: 'HEAD', headers: auth(h) });
         return r.status !== PHONE_REMOTE.http.unauthorized;
       } catch { /* this address is not reachable from here */ }
     }
+    if (!sawHttp) return false;
     throw new Error('unreachable');
   };
-  return new Connection(origins.map(socketUrlOf), probe, (url) => new Ws(url, undefined, { headers: auth(h) }), APP_IDENTITY);
+  return new Connection(origins.map(socketUrlOf), probe, (url) => {
+    if (isRelaySocket(url)) return closedSocket();
+    return new Ws(url, undefined, { headers: auth(h) });
+  }, APP_IDENTITY);
 }
 
 /** Pairs with the code from the QR (or typed). The reply's body carries the token; nothing is stored until it is in the Keychain. */
 export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost } | { ok: false; error: PairError | 'plain' }> {
+  // A relay QR needs a secure random source this app does not have. Nothing is sent.
+  if (t.relay) return { ok: false, error: 'failed' };
   // IDX-1113: plain http is for the home network and Tailscale only. Nothing is sent (no code, no probe) to any other http address.
   if (addressProblem(t.origin) === 'plain') return { ok: false, error: 'plain' };
   // IDX-746: ask the Mac what it is before the code is sent, so a wrong-try is never spent on a Mac that cannot pair. A Mac from before the

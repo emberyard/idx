@@ -240,9 +240,10 @@ export interface RpcMap {
   'session.phoneState': { params: { sessionId: string }; result: PhoneState };
   /** ticket 624: the phone remote (Settings ▸ Phone). */
   'phone.status': { params: Empty; result: PhoneRemoteStatus };
-  'phone.configure': { params: { enabled?: boolean; lan?: boolean; port?: number; away?: string | null }; result: PhoneRemoteStatus };
-  'phone.startPairing': { params: { via: 'tailscale' | 'lan' | 'away' }; result: PhonePairing };
+  'phone.configure': { params: { enabled?: boolean; lan?: boolean; port?: number; away?: string | null; relay?: string | null }; result: PhoneRemoteStatus };
+  'phone.startPairing': { params: { via: 'tailscale' | 'lan' | 'away' | 'relay' }; result: PhonePairing };
   'phone.revoke': { params: { deviceId: string }; result: PhoneRemoteStatus };
+  'phone.unpairAll': { params: Empty; result: PhoneRemoteStatus };
   /** ticket 624 S2: one phone's alerts (on/off, each kind, Reset) and a test alert. */
   'phone.alerts.set': { params: { deviceId: string; enabled?: boolean; kinds?: Partial<PhoneAlertKinds>; reset?: true }; result: PhoneAlerts };
   'phone.alerts.test': { params: { deviceId: string }; result: { sent: boolean; status: number } };

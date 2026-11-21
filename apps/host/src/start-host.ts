@@ -1123,6 +1123,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.configure', (p) => phone.configure(p));
   server.handle('phone.startPairing', (p) => phone.startPairing(p.via));
   server.handle('phone.revoke', (p) => phone.revoke(p.deviceId));
+  server.handle('phone.unpairAll', () => phone.unpairAll());
   server.handle('phone.folders', () => phone.folders());
   // IDX-747 P6: the phone's Usage glance. Read-only, from what each CLI last reported; labels, never ids; empty and `enabled: false` while the Lab is Off.
   server.handle('phone.usage', () => {
