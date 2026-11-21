@@ -1,8 +1,13 @@
 import { timingSafeEqual } from 'node:crypto';
-import type { IncomingMessage } from 'node:http';
+import http from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { z } from 'zod';
+import { REMOTE_HOST } from '../config-remote-host.js';
+import { healthOk, parsePreviewPath, previewUpstreamPath } from '../remote-host.js';
+import { proxyHttp, proxyUpgrade } from '../preview-proxy.js';
 import { events, type EventName, type EventPayload } from '../schemas/events.js';
 import { methods, type MethodName, type MethodParams, type MethodParamsParsed, type MethodResult, type MethodSpec } from '../schemas/methods.js';
 import { RpcError, RpcErrorCode, decodeFrame, encodeError, encodeNotification, encodeResult, toRpcError } from './wire.js';
@@ -22,6 +27,8 @@ export interface RpcServerOptions {
   port: number;
   token: string;
   onError?: (err: unknown) => void;
+  /** GET /health. The body is sent as JSON and must not include the token (it is stripped if present). */
+  health?: () => Record<string, unknown>;
 }
 
 export interface RpcServer {
@@ -44,24 +51,33 @@ function tokenMatches(expected: string, actual: string | null): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+function presentedToken(req: IncomingMessage, url: URL): string | null {
+  const header = req.headers[REMOTE_HOST.tokenHeader];
+  if (typeof header === 'string' && header.length > 0) return header;
+  const auth = req.headers.authorization;
+  if (typeof auth === 'string' && auth.toLowerCase().startsWith('bearer ')) {
+    const value = auth.slice(7).trim();
+    if (value) return value;
+  }
+  return url.searchParams.get('token');
+}
+
+function reject401(socket: Duplex): void {
+  socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+  socket.destroy();
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  const raw = JSON.stringify(body);
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(raw), 'cache-control': 'no-store' });
+  res.end(raw);
+}
+
 export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer> {
   const handlers = new Map<string, AnyHandler>();
   const clients = new Set<WebSocket>();
   let nextClientId = 1;
-
-  const wss = new WebSocketServer({
-    host: opts.host,
-    port: opts.port,
-    verifyClient: (info: { req: IncomingMessage }) => {
-      const url = new URL(info.req.url ?? '/', 'http://localhost');
-      return tokenMatches(opts.token, url.searchParams.get('token'));
-    },
-  });
-  await new Promise<void>((resolve, reject) => {
-    wss.once('listening', () => resolve());
-    wss.once('error', reject);
-  });
-  const port = (wss.address() as AddressInfo).port;
+  const wss = new WebSocketServer({ noServer: true });
 
   const send = (socket: WebSocket, frame: string): void => {
     if (socket.readyState === socket.OPEN) socket.send(frame);
@@ -100,6 +116,57 @@ export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer>
     });
   });
 
+  const httpServer = http.createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (req.method === 'GET' && url.pathname === REMOTE_HOST.healthPath) {
+      const body = { ...(opts.health?.() ?? { ok: true }) };
+      delete body.token;
+      if (!healthOk(JSON.stringify(body))) body.ok = body.ok === true;
+      sendJson(res, body.ok === true ? 200 : 503, body);
+      return;
+    }
+    const preview = parsePreviewPath(url.pathname);
+    if (preview) {
+      if (!tokenMatches(opts.token, presentedToken(req, url))) {
+        sendJson(res, 401, { ok: false, error: 'unauthorized' });
+        return;
+      }
+      const own = (httpServer.address() as AddressInfo | null)?.port;
+      if (preview.port === own) {
+        sendJson(res, 403, { ok: false, error: REMOTE_HOST.copy.previewRefused });
+        return;
+      }
+      proxyHttp(req, res, { host: '127.0.0.1', port: preview.port, path: previewUpstreamPath(preview.path, url.search) });
+      return;
+    }
+    sendJson(res, 404, { ok: false, error: 'not found' });
+  });
+
+  httpServer.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const preview = parsePreviewPath(url.pathname);
+    if (preview) {
+      if (!tokenMatches(opts.token, presentedToken(req, url))) { reject401(socket); return; }
+      const own = (httpServer.address() as AddressInfo | null)?.port;
+      if (preview.port === own) {
+        const body = JSON.stringify({ ok: false, error: REMOTE_HOST.copy.previewRefused });
+        socket.write(`HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+        socket.destroy();
+        return;
+      }
+      proxyUpgrade(req, socket, head, { host: '127.0.0.1', port: preview.port, path: previewUpstreamPath(preview.path, url.search) });
+      return;
+    }
+    if (!tokenMatches(opts.token, url.searchParams.get('token'))) { reject401(socket); return; }
+    wss.handleUpgrade(req, socket, head, (ws) => { wss.emit('connection', ws, req); });
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    httpServer.once('error', reject);
+    httpServer.listen(opts.port, opts.host, () => resolve());
+  });
+  const port = (httpServer.address() as AddressInfo).port;
+
   return {
     port,
     handle(method, handler) {
@@ -123,7 +190,8 @@ export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer>
       new Promise<void>((resolve) => {
         for (const socket of clients) socket.terminate();
         clients.clear();
-        wss.close(() => resolve());
+        wss.close();
+        httpServer.close(() => resolve());
       }),
   };
 }

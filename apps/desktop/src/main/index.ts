@@ -61,6 +61,7 @@ import { flushRendererStorage } from './windows/flush-storage';
 import { wireSleepWake } from './power/sleep-wake';
 import { PresenceReporter } from './power/presence';
 import { KeepAwakeController } from './power/keep-awake';
+import { createHostsController } from './hosts/controller';
 import { createShutdown, startApp } from './startup';
 import { nightlyBuildFile, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
 import { CopyStableError, seedFromStable } from './nightly/copy-stable';
@@ -736,7 +737,16 @@ async function main(): Promise<void> {
   const hintFile = join(userData, C.WINDOW_HINT_FILE);
   const saveHint = (): void => { const h = windows.hint(); if (h) writeWindowHint(hintFile, h); };
   let windowsReady = false;
-  const shutdown = createShutdown({ windows, persister, supervisor, host, saveHint, log: (m) => createLogger('shutdown')('warn', m) });
+  const hostsController = createHostsController({
+    dir: join(userData, 'remote-hosts'),
+    send: (windowId, info) => windows.send(windowId, IPC.hostChanged, info),
+    listWindows: () => windows.describe().map((w) => w.id),
+    local: () => {
+      const ep = supervisor.currentEndpoint;
+      return ep ? toHostInfo(ep) : null;
+    },
+  });
+  const shutdown = createShutdown({ windows, persister, supervisor, host, saveHint, releaseRemotes: () => hostsController.close(), log: (m) => createLogger('shutdown')('warn', m) });
   // IDX-41: "Check for Updates…" answers like a Mac app; a downloaded update asks for a restart (it used to show
   // only inside Settings ▸ About, so a ready update went unnoticed).
   const N = C.UPDATE_NOTICE;
@@ -909,8 +919,18 @@ async function main(): Promise<void> {
     attention,
     updater,
     log,
+    deliverHost: (info) => hostsController.deliverLocal(info),
     registerIpc: () => registerIpc(ipcMain, {
       windows, drag, browser, updater: nightlyAwareUpdater, showProjectMenu, views,
+      hosts: {
+        list: () => hostsController.list(),
+        current: (windowId) => hostsController.current(windowId),
+        addAddress: (input) => hostsController.addAddress(input),
+        addSsh: (input) => hostsController.addSsh(input),
+        remove: (id) => hostsController.remove(id),
+        use: (windowId, id) => hostsController.use(windowId, id),
+        preview: (windowId, port) => hostsController.preview(windowId, port),
+      },
       openExternal: (url) => shell.openExternal(url),
       reminders,
       attention: { report: (windowId, ids) => attention.report(windowId, ids) },

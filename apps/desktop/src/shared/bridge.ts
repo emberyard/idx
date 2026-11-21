@@ -44,8 +44,36 @@ export interface ViewSpec { kind: ViewKind; projectId: string; ref: ViewRef }
 export interface DockedView extends ViewSpec { id: string; windowId: string; homeWindowId: string | null }
 export type PopOutOutcome = { ok: true; windowId: string; existing: boolean } | { ok: false; reason: string };
 
+export interface HostSummary { id: string; name: string; kind: 'address' | 'ssh'; address: string; port: number }
+export interface HostChoice {
+  port: number;
+  token: string;
+  address?: string;
+  label: string;
+  remote: boolean;
+  hostId: string | null;
+}
+export interface HostsApi {
+  list(): Promise<HostSummary[]>;
+  current(): Promise<{ hostId: string | null; label: string; remote: boolean }>;
+  addAddress(input: { name: string; address: string; port: number; token: string }): Promise<HostSummary>;
+  addSsh(input: { name: string; target: string; sshPort?: number; identity?: string; dataDir: string; remotePort: number }): Promise<HostSummary>;
+  remove(id: string): Promise<void>;
+  use(id: string | null): Promise<HostChoice>;
+  preview(port: number): Promise<{ url: string }>;
+}
+
 /** Host WebSocket endpoint. `url` already carries the token; never log it or put it in a visible URL. */
-export interface HostInfo { url: string; port: number; token: string }
+export interface HostInfo {
+  url: string;
+  port: number;
+  token: string;
+  /** Set when this window should open a socket somewhere other than loopback. */
+  address?: string;
+  label?: string;
+  remote?: boolean;
+  hostId?: string | null;
+}
 
 /**
  * What the preload fetches synchronously from main once, before exposing the bridge. `host` is null while the
@@ -246,6 +274,8 @@ export interface IdxBridge {
   readonly platform: string;
   /** Fires when the host restarted on a new port/token; reconnect with the new info. */
   onHost(cb: (host: HostInfo) => void): Unsubscribe;
+  /** A host on another machine. Absent in builds that only talk to this Mac. */
+  readonly hosts?: HostsApi;
   /** IDX-211: Display size. Sets this window's page zoom (clamped by main); resolves to the factor applied. */
   readonly display: {
     setZoom(factor: number): Promise<number>;

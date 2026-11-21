@@ -12,6 +12,8 @@ import { type DockedView, preload, type ViewSpec } from '../host/preload';
 import { claudeNotFoundDetail, cliNotFound } from '../host/client';
 import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
+import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
+import { useHostUi } from '../host/hostSession';
 import { toast } from '../ui/Toast';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
@@ -340,6 +342,8 @@ export interface Actions {
    */
   newSandbox(opts?: { gitInit?: boolean }): Promise<void>;
   addFolder(): Promise<void>;
+  /** A git URL cloned on the machine this window is using. */
+  cloneUrl(url: string, parent?: string, name?: string): Promise<boolean>;
   /** ticket 99: folders dropped on the sidebar or Home's Projects become projects (the last one opens); files are refused. */
   addFolders(paths: readonly string[]): Promise<void>;
   /** Opens a terminal tab; with a session id it hands that Claude session to the CLI (terminal-only commands). */
@@ -1017,6 +1021,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
   const unsubLayout = store.subscribe((s) => {
     if (s.boot.status !== 'ready') return; // hydrate sets these from the host; don't echo partial state
+    if (useHostUi.getState().remote) return; // a remote window's projects live on that machine; this Mac keeps its own window list
     if (s.windowKind === 'view') return; // ticket 7: a view window owns no strip or layout (main keeps only its bounds)
     if (s.resizing) return; // a drag writes once, on release
     const state = windowState(s);
@@ -2395,12 +2400,26 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (p) await openAdded(p);
     },
     async addFolder() {
+      if (useHostUi.getState().remote) {
+        useHostUi.getState().setCloneOpen(true);
+        return;
+      }
       const path = await preload().pickFolder();
       if (!path) return;
       const p = await client.call('project.create', { path }).catch(fail("Couldn't add the folder"));
       if (p) await openAdded(p);
     },
+    async cloneUrl(url, parent, name) {
+      const p = await client.call('project.clone', { url, ...(parent ? { parent } : {}), ...(name ? { name } : {}) }).catch(fail(REMOTE_HOST.copy.cloneFailed));
+      if (!p) return false;
+      await openAdded(p);
+      return true;
+    },
     async addFolders(paths) {
+      if (useHostUi.getState().remote) {
+        toast({ title: REMOTE_HOST.copy.dropRefused, tone: 'warning' });
+        return;
+      }
       const added: Project[] = [];
       const refused: { name: string; message: string }[] = [];
       for (const path of paths) {
