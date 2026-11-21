@@ -11,7 +11,7 @@ import { useSwitchFlow } from './SwitchAccount';
  * ticket 68: on a usage limit, "Continue with another account…" — the user's choice only, never automatic. Lists the
  * chat's other accounts of the same CLI; a metered one asks for its per-project confirm first.
  */
-export function ContinueWithAccount({ sessionId, label = ACCOUNTS.copy.continueWith, signInOnly = false }: { sessionId: string; label?: string; signInOnly?: boolean }) {
+export function ContinueWithAccount({ sessionId, label = ACCOUNTS.copy.continueWith, signInOnly = false, variant = 'ghost' }: { sessionId: string; label?: string; signInOnly?: boolean; variant?: 'primary' | 'secondary' | 'ghost' }) {
   const session = useIdx((s) => s.sessions[sessionId]);
   const profiles = useIdx((s) => s.profiles);
   // ticket 314: the same agent only (an Antigravity account is a different, terminal-only agent); `signInOnly` leaves out metered keys.
@@ -26,7 +26,7 @@ export function ContinueWithAccount({ sessionId, label = ACCOUNTS.copy.continueW
           description: `${kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`,
           onSelect: () => flow.ask(p),
         }))}
-        trigger={(t) => <Button {...t} size="sm" variant="ghost" className="shrink-0">{label}<ChevronDown /></Button>} />
+        trigger={(t) => <Button {...t} size="sm" variant={variant} className="shrink-0" data-testid="limit-switch-account">{label}<ChevronDown /></Button>} />
       {flow.dialogs}
     </>
   );

@@ -88,7 +88,7 @@ try {
       check(`${cli}: the hand-off button reads ${LIMIT_CARD.copy.continueElsewhere}`, (await q('[data-testid=limit-handoff]')) === LIMIT_CARD.copy.continueElsewhere, await q('[data-testid=limit-handoff]'));
       const tick = await M.eval(`(() => { const e = document.querySelector('[data-testid=limit-resume-tick]'); return e ? { checked: e.checked, disabled: e.disabled, label: e.getAttribute('aria-label') || e.closest('label')?.innerText || '' } : null })()`);
       const closed = await q('[data-testid=limit-resume-closed]');
-      check(`${cli}: the continue box is unticked, off until a time is known, and says a closed app does not continue`, tick?.checked === false && tick?.disabled === true && /Continue this chat when the limit resets/.test(tick?.label ?? '') && /does not continue this chat/.test(closed ?? ''), { tick, closed });
+      check(`${cli}: the continue box is unticked, off until a time is known, and says a closed app continues when it opens again`, tick?.checked === false && tick?.disabled === true && /Continue this chat when the limit resets/.test(tick?.label ?? '') && /continues when .+ opens again/.test(closed ?? ''), { tick, closed });
       const sessionsBefore = (await host.call('session.list', { projectId: project.id })).length;
       const promptsBefore = prompts();
       await M.eval(`document.querySelector('[data-testid=limit-handoff]')?.click(); 0`);
