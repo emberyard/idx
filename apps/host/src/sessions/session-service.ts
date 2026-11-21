@@ -1,4 +1,5 @@
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
+import { stepTitleNow } from '@idx/protocol/step-line';
 import { channelFor } from '@idx/protocol/working-rules';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { ChatLabeler } from './chat-labeler.js';
@@ -494,6 +495,8 @@ export class SessionService {
   private lifecycleInFlight = false;
   /** IDX-561: when each chat last turned Working (the sweep gives a chat that is Working with nothing running a grace), and its sweep timer. */
   private readonly workingSince = new Map<string, number>();
+  /** The running turn's latest tool step in plain present tense, for the phone's Working rows. Memory only, like `workingSince`. */
+  private readonly stepNow = new Map<string, { step: string; since: number }>();
   private watchdogTimer: ReturnType<typeof setInterval> | null = null;
   /** IDX-199: queued messages the user withdrew: the driver's `messageRemoved` for them is not a loss. */
   private readonly withdrawn = new Set<string>();
@@ -635,7 +638,9 @@ export class SessionService {
   /** IDX-1163: the running turn's start (kept in memory like `workingSince`, so a restart never shows a stale one) on a working chat. */
   private withTurnStart(s: Session): Session {
     const at = this.workingSince.get(s.id);
-    return s.status === 'working' && at !== undefined ? { ...s, turnStartedAt: at } : s;
+    if (s.status !== 'working' || at === undefined) return s;
+    const activity = this.stepNow.get(s.id);
+    return { ...s, turnStartedAt: at, ...(activity ? { activity } : {}) };
   }
 
   /**
@@ -3458,12 +3463,24 @@ export class SessionService {
     const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     this.emit(sessionId, { type: 'message', message: out });
+    this.noteStep(sessionId, m);
     // IDX-653: a message you sent or a reply with text is real activity (the sidebar's Activity order); a stream delta, a queued line or a tool step is not.
     if (!m.partial && !m.queued && isActivityMessage(out)) this.update(sessionId, { lastActivityAt: this.deps.now() });
     if (!m.partial && !m.queued) { this.trackTurn(sessionId, out); this.countMessage(sessionId, out); this.ledgerTurn(sessionId, out); this.noteAnswered(sessionId, out); this.jobs.observe(sessionId, out); this.labeler.schedule(sessionId); this.smartTitles.note(sessionId); }
     if (!m.partial && !m.queued && out.parts.some((p) => p.type === 'notice' && p.kind === 'compact')) {
       try { this.deps.contextChanges?.schedule(sessionId, 'compaction'); } catch (err) { this.deps.log(`context snapshot for ${sessionId} dropped`, err); }
     }
+  }
+
+  /** The newest tool step of a running turn, in words, so a phone's Working row can say what is happening. Sent to phones as the chat's own update, only when the step changed. */
+  private noteStep(sessionId: string, m: DriverMessage): void {
+    if (m.partial || m.queued || m.role !== 'assistant' || this.workingSince.get(sessionId) === undefined) return;
+    const use = [...m.parts].reverse().find((p) => p.type === 'tool_use');
+    if (!use || use.type !== 'tool_use') return;
+    const step = stepTitleNow(use.name, use.input);
+    if (this.stepNow.get(sessionId)?.step === step) return;
+    this.stepNow.set(sessionId, { step, since: this.deps.now() });
+    try { this.emit(sessionId, { type: 'session', session: this.get(sessionId) }); } catch { /* the chat is gone: nothing to tell */ }
   }
 
   /** IDX-370: a finished assistant reply with real text proves the account works: the plan-limit verdict stored before it no longer stands. */
@@ -4411,7 +4428,7 @@ export class SessionService {
     if (before.status !== status) { try { this.deps.orchestration?.statusChanged(id, status); } catch (e) { this.deps.log(`orchestration status hook failed: ${(e as Error).message}`); } }
     // IDX-422: a turn running again (here or in the terminal) ends the interruption mark.
     if (status === 'working' && before.status !== 'working') this.restart.clear(id);
-    if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else this.workingSince.delete(id);
+    if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else { this.workingSince.delete(id); this.stepNow.delete(id); }
     if (before.status !== status) this.deps.workChanged?.();
     return this.withTurnStart(this.store.getSession(id) ?? session);
   }

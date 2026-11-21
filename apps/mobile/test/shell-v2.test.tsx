@@ -89,6 +89,9 @@ describe('v2 Inbox', () => {
     await render(wrap(<InboxV2 conn={conn} />));
     expect(screen.queryByTestId('allow-a')).toBeNull();
     expect(screen.getByTestId('review-a')).toHaveTextContent(PHONE_NATIVE.needs.review);
+    // The command is not shown at rest; a tap on the card opens it in place.
+    expect(screen.queryByTestId('needs-command-a-text')).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId('needs-open-a')); });
     expect(screen.getByTestId('needs-command-a-text')).toHaveTextContent('git reset --hard && rm -rf ./build');
     await fireEvent.press(screen.getByTestId('review-a'));
     expect(useApp.getState().route).toEqual({ name: 'inbox' });
@@ -162,6 +165,7 @@ describe('v2 Inbox', () => {
     expect(screen.getByTestId('allow-a')).toBeTruthy();
     await layoutLines('a', 7);
     expect(screen.queryByTestId('allow-a')).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId('needs-open-a')); });
     expect(screen.getByTestId('needs-more-a')).toBeTruthy();
     expect(screen.getByTestId('review-a')).toBeTruthy();
     await layoutLines('a', 1);
@@ -184,28 +188,116 @@ describe('v2 Inbox', () => {
     expect(screen.queryByTestId('inbox-confirm-command-text')).toBeNull();
     expect(calls.map((x) => x[0])).not.toContain('session.answerPermission');
   });
-  it('a swipe left never approves and a swipe right only snoozes after Undo', async () => {
+  /** The card's swipe, driven through the responder config its Swipe created (the only chat on screen). */
+  const swipeOf = (created: jest.SpiedFunction<typeof PanResponder.create>) => created.mock.calls.map((c) => c[0]).filter((c) => !!c.onPanResponderTerminate).at(-1) as { onPanResponderRelease?: (e: unknown, g: { dx: number }) => void };
+  const only = (over: Partial<Permission> = {}) => {
+    const asked = perm(over);
+    useApp.setState({ sessions: { a: session('a', { status: 'needs_you' }) }, waiting: { a: asked } });
+    return asked;
+  };
+  const answerFake = (asked: Permission) => fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [asked] }), 'session.answerPermission': () => ({}), 'snooze.set': () => [] });
+  it('a swipe right on a Low request allows through the same Undo window as the button, never a direct send', async () => {
     jest.useFakeTimers();
     const created = jest.spyOn(PanResponder, 'create');
-    const { conn, calls } = fakeConn({
-      'session.messages': () => ({ messages: [], pendingPermissions: [perm()] }),
-      'session.answerPermission': () => ({}),
-      'snooze.set': () => [],
-    });
-    useApp.setState({ waiting: { a: perm() } });
+    const asked = only();
+    const { conn, calls } = answerFake(asked);
     await render(wrap(<InboxV2 conn={conn} />));
-    // The Sheet (IDX-808) also creates a PanResponder; the row swipe is the one with onPanResponderTerminate.
-    const cfg = created.mock.calls.map((c) => c[0]).filter((c) => !!c.onPanResponderTerminate).at(-1) as { onPanResponderRelease?: (e: unknown, g: { dx: number }) => void };
-    await act(async () => { cfg.onPanResponderRelease?.({}, { dx: -240 }); });
+    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: 240 }); });
+    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+    expect(screen.getByTestId('allow-undo')).toBeTruthy();
+    await act(async () => { fireEvent.press(screen.getByTestId('allow-undo-btn')); });
     await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
     expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
-    expect(calls.map((c) => c[0])).not.toContain('snooze.set');
-    await act(async () => { cfg.onPanResponderRelease?.({}, { dx: 240 }); });
+    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: 240 }); });
+    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
+    expect(calls.map((c) => c[0])).toContain('session.answerPermission');
+    created.mockRestore();
+  });
+  it('a swipe right on a Medium request opens the confirm sheet and never sends an allow', async () => {
+    jest.useFakeTimers();
+    const created = jest.spyOn(PanResponder, 'create');
+    const medium = only({ input: { command: 'rm build' }, risk: { level: 'caution', reason: 'x' } });
+    const m = answerFake(medium);
+    await render(wrap(<InboxV2 conn={m.conn} />));
+    await layoutLines('a', 1);
+    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: 240 }); });
+    expect(screen.getByTestId('inbox-confirm-command-text')).toHaveTextContent('rm build');
+    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs * 3); });
+    expect(m.calls.map((c) => c[0])).not.toContain('session.answerPermission');
+    created.mockRestore();
+  });
+  it('a swipe right on a High request opens Review and never sends an allow', async () => {
+    jest.useFakeTimers();
+    const created = jest.spyOn(PanResponder, 'create');
+    const high = only({ input: { command: 'git reset --hard' }, risk: { level: 'serious', reason: 'x' } });
+    const h = answerFake(high);
+    await render(wrap(<InboxV2 conn={h.conn} />));
+    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: 240 }); });
+    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs * 3); });
+    expect(screen.getByTestId('allow-serious')).toBeTruthy();
+    expect(h.calls.map((c) => c[0])).not.toContain('session.answerPermission');
+    created.mockRestore();
+  });
+  for (const [name, over] of [['held', { held: { reason: 'r', label: 'l', key: 'k' } }], ['question', { isQuestion: true }]] as const) {
+    it(`a ${name} request gets no allow swipe`, async () => {
+      jest.useFakeTimers();
+      const created = jest.spyOn(PanResponder, 'create');
+      const asked = only(over as Partial<Permission>);
+      const { conn, calls } = answerFake(asked);
+      await render(wrap(<InboxV2 conn={conn} />));
+      const cfg = created.mock.calls.map((c) => c[0]).filter((c) => !!c.onPanResponderTerminate).at(-1) as { onPanResponderRelease?: (e: unknown, g: { dx: number }) => void } | undefined;
+      await act(async () => { cfg?.onPanResponderRelease?.({}, { dx: 240 }); });
+      await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs * 3); });
+      expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+      created.mockRestore();
+    });
+  }
+  it('a swipe left denies after the Undo time, and Undo keeps it waiting', async () => {
+    jest.useFakeTimers();
+    const created = jest.spyOn(PanResponder, 'create');
+    const asked = only();
+    const { conn, calls } = answerFake(asked);
+    await render(wrap(<InboxV2 conn={conn} />));
+    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: -240 }); });
+    expect(screen.getByTestId('inbox-undo')).toHaveTextContent(PHONE_V2.copy.undoDeny, { exact: false });
+    await act(async () => { fireEvent.press(screen.getByTestId('inbox-undo-undo')); });
+    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
+    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: -240 }); });
+    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs - 1000); });
+    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+    await act(async () => { jest.advanceTimersByTime(1500); });
+    expect(calls.filter((c) => c[0] === 'session.answerPermission').map((c) => (c[1] as { decision: string }).decision)).toEqual(['deny']);
+    created.mockRestore();
+  });
+  it('a working row swipes right to Later after Undo', async () => {
+    jest.useFakeTimers();
+    const created = jest.spyOn(PanResponder, 'create');
+    useApp.setState({ sessions: { r: session('r', { status: 'working' }) }, attention: [], waiting: {} });
+    const { conn, calls } = fakeConn({ 'snooze.set': () => [] });
+    await render(wrap(<InboxV2 conn={conn} />));
+    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: 240 }); });
     expect(calls.map((c) => c[0])).not.toContain('snooze.set');
     await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
     expect(calls.map((c) => c[0])).toContain('snooze.set');
-    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
     created.mockRestore();
+  });
+});
+
+describe('Working rows', () => {
+  it('say what the chat is doing in present tense with the time ticking; an older Mac says Working with the time since the turn began', async () => {
+    jest.useFakeTimers();
+    const now = Date.now();
+    useApp.setState({ attention: [], waiting: {}, sessions: {
+      r: session('r', { status: 'working', activity: { step: 'Running pnpm test', since: now - 72_000 } } as Partial<Session>),
+      o: session('o', { status: 'working', lastEventAt: now - 5_000 }),
+    } });
+    await render(wrap(<InboxV2 />));
+    expect(screen.getByTestId('chat-r')).toHaveTextContent('Running pnpm test · 1m 12s', { exact: false });
+    await act(async () => { jest.advanceTimersByTime(3000); });
+    expect(screen.getByTestId('chat-r')).toHaveTextContent('Running pnpm test · 1m 15s', { exact: false });
+    expect(screen.getByTestId('chat-o')).toHaveTextContent(/Working · \d+s/);
+    expect(screen.getAllByTestId('state-rail', { includeHiddenElements: true }).length).toBe(2);
   });
 });
 
