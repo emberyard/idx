@@ -1,11 +1,21 @@
 appId: dev.emberyard.idx.phone
-# Journey: open the app. The Inbox is the root, Needs you comes first, New chat sits in the thumb zone. Fixture scene: inbox.
+# Journey: open the app. Home is New chat; the chat list is the drawer: Needs you first, New chat, Settings and Usage at the foot. Fixture scene: drawer.
 ---
 - extendedWaitUntil:
     visible:
-      id: screen-inbox
+      id: drawer
     timeout: 15000
 - assertVisible:
     id: new-chat
+- assertVisible:
+    id: drawer-settings
+- assertVisible:
+    id: drawer-usage
 - assertNotVisible:
     id: tab-bar
+- tapOn:
+    id: drawer-scrim
+- assertNotVisible:
+    id: drawer
+- assertVisible:
+    id: drawer-open

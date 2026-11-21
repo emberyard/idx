@@ -1,19 +1,18 @@
-# The v2 shell, by testID. There is no tab bar: the Inbox is the root, with Filter and More in the bar and a floating New chat button.
-# Needs a paired app. Not run in CI; run on the Mac:  maestro test apps/mobile/scripts/maestro/v2-shell.yaml
+# IDX-1113: home is New chat; the chat list is the drawer over it (menu button at the top-left). Fixture scene: drawer.
 appId: dev.emberyard.idx.phone
 ---
 - assertVisible:
-    id: "screen-inbox"
+    id: "drawer"
 - assertVisible:
     id: "new-chat"
+- assertVisible:
+    id: "inbox-bell"
 - tapOn:
     id: "inbox-search"
 - assertVisible:
     id: "inbox-filter"
 - tapOn:
     id: "inbox-search"
-- assertVisible:
-    id: "inbox-more"
 - assertNotVisible:
     id: "tab-bar"
 - assertVisible:
@@ -25,8 +24,9 @@ appId: dev.emberyard.idx.phone
 - tapOn:
     id: "bar-back"
 - tapOn:
-    id: "inbox-more"
-- tapOn: "Projects"
+    id: "drawer-open"
+- tapOn:
+    id: "drawer-projects"
 - assertVisible:
     id: "screen-projects"
 - assertVisible:
@@ -36,4 +36,4 @@ appId: dev.emberyard.idx.phone
     from:
       point: "2%,50%"
 - assertVisible:
-    id: "screen-inbox"
+    id: "drawer-open"

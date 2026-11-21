@@ -28,7 +28,8 @@ const run = (cmd, args) => {
 
 /** Journey = scene + flow file. The flow only taps and asserts by testID. */
 const JOURNEYS = [
-  { id: 'open', scene: 'inbox', flow: 'journey-open.yaml', what: 'Open the app: Inbox with Needs you first and New chat in reach' },
+  { id: 'home', scene: 'home', flow: 'journey-home.yaml', what: 'IDX-1113: the app opens on New chat; the menu button opens the chat list drawer' },
+  { id: 'open', scene: 'drawer', flow: 'journey-open.yaml', what: 'The chat list drawer: Needs you first, New chat, Settings and Usage; the dimmed screen closes it' },
   { id: 'read', scene: 'chat', flow: 'journey-read.yaml', what: 'Read a chat: thread, the work line opens its steps' },
   { id: 'allow', scene: 'chat-low', flow: 'low-allow-undo.yaml', what: 'Answer a low request: Allow, then Undo before it is sent' },
   { id: 'deny', scene: 'chat-medium', flow: 'deny.yaml', what: 'Answer a medium request: Deny' },

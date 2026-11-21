@@ -22,14 +22,19 @@ import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } 
 import { bindAllowSender, pendingAllows, PendingAllowToast, UndoToast, useArmedAction } from '../safeAllow';
 import { copyText } from './ChatParts';
 import { narrowInbox } from '../links';
-import { InboxFilterButton, InboxMenuButton } from '../shell';
-import { go, upsertSession, useApp } from '../store';
-import { HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
+import { InboxFilterButton } from '../shell';
+import { closeDrawer, go as goRoute, upsertSession, useApp, type Route } from '../store';
+import { HAIRLINE, HIT, MEDIUM, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { ConnectionLine, LargeHeader, Screen, UsageGlance, ago, clock, s, statusWord, useCompactHeader } from '../ui';
-import { Button, buttonColors, CodeWell, EmptyState, FloatingAction, GlassButton, Input, MacCard, NavBar, MenuSheet, Press, Row, Section, Skeleton, T, Textarea, TextButton, type MenuItem } from '../kit';
+import { Button, buttonColors, CodeWell, EmptyState, GlassButton, Icon, Input, MacCard, MenuSheet, Press, Row, Section, Skeleton, T, Textarea, TextButton, type IconName, type MenuItem } from '../kit';
 
 /** The list's title in the phone drawing. */
 const CHATS_TITLE = 'Chats';
+/** Every screen the drawer opens closes it first (a row for the chat that is already open would not change the route, so the route alone cannot close it). */
+const go = (route: Route): void => { closeDrawer(); goRoute(route); };
+const APP_NAME = 'IDX';
+const ALL_CHATS = 'All chats';
+const FOOT_H = HIT * 2 + SPACE.md;
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
 const V = PHONE_V2.copy;
@@ -239,6 +244,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const query = useApp((x) => x.inboxQuery);
   const filter = useApp((x) => x.inboxFilter);
   const [searching, setSearching] = useState(false);
+  const [needsOnly, setNeedsOnly] = useState(false);
   const listRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const fabBottom = bottomInset + SPACE.md;
@@ -310,14 +316,14 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     setRefreshing(false);
   };
   const pairAgain = () => { if (origin) void unpairMac(origin); };
-  const newChat = () => go({ name: 'new-chat' });
+  const newChat = () => go({ name: 'inbox' });
 
   const lowBatch = safeBatchOf(inbox.needsYou.map((r) => r.session.id), waiting);
   const total = inbox.needsYou.length + inbox.running.length + inbox.done.length + inbox.putAway.length;
   const done = more ? inbox.done : inbox.done.slice(0, PHONE_V2.doneMax);
   const hasNeeds = inbox.needsYou.length > 0;
-  const hasWorking = inbox.running.length > 0;
-  const hasDone = done.length > 0;
+  const hasWorking = inbox.running.length > 0 && !needsOnly;
+  const hasDone = done.length > 0 && !needsOnly;
   let body;
   if (!loaded) {
     body = state === 'offline'
@@ -374,7 +380,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           </Section>
         ) : null}
 
-        {inbox.putAway.length > 0 ? (
+        {inbox.putAway.length > 0 && !needsOnly ? (
           <Section title={N.putAway(inbox.putAway.length)}>
             {inbox.putAway.map((r, i) => (
               <Row key={r.session.id} testID={`away-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)}
@@ -393,12 +399,15 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   }
 
   return (
-    <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
-      {/* IDX-1113 look pass: round glass buttons at the corners (menu left, bell with the count right), the title centred between them. */}
-      <NavBar title={CHATS_TITLE} backLabel="" left={<InboxMenuButton />}
-        right={<GlassButton name="bell" label={`${A.needsYou}: ${inbox.needsYou.length}`} onPress={() => listRef.current?.scrollTo({ y: 0, animated: true })} testID="inbox-bell">
+    <Screen testID="screen-inbox" edges={['top', 'left']}>
+      {/* IDX-1113 (the drawer): the app name at the left, the bell (amber count) and search at the right. */}
+      <View style={st.head}>
+        <T style={[TYPE.title3, st.appName, { color: c['foreground-strong'] }]} accessibilityRole="header" testID="drawer-title">{APP_NAME}</T>
+        <GlassButton name="bell" label={`${A.needsYou}: ${inbox.needsYou.length}`} onPress={() => setNeedsOnly((v) => !v)} testID="inbox-bell">
           {inbox.needsYou.length > 0 ? <View style={[st.badge, { backgroundColor: c['attn-fill'], borderColor: c.background }]} testID="inbox-bell-count"><T style={[TYPE.caption, SEMIBOLD, { color: c['on-attn'] }]}>{String(inbox.needsYou.length)}</T></View> : null}
-        </GlassButton>} />
+        </GlassButton>
+        <GlassButton name="search" label={V.search.placeholder} onPress={() => { if (searching) useApp.setState({ inboxQuery: '' }); setSearching((v) => !v); }} testID="inbox-search" />
+      </View>
       {searching ? (
         <View style={st.searchRow}>
           <Input value={query} onChangeText={(t) => useApp.setState({ inboxQuery: t })} placeholder={V.search.placeholder} placeholderTextColor={c['ink-3']} autoFocus autoCapitalize="none" autoCorrect={false} testID="inbox-search-field" accessibilityLabel={V.search.placeholder}
@@ -406,23 +415,26 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           <InboxFilterButton />
         </View>
       ) : null}
-      <ScrollView ref={listRef} style={s.grow} contentContainerStyle={[st.list, { paddingBottom: SPACE.lg }]} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle} keyboardShouldPersistTaps="handled"
+      <ScrollView ref={listRef} style={s.grow} contentContainerStyle={[st.list, { paddingBottom: SPACE.lg }]} testID="inbox-list" keyboardShouldPersistTaps="handled"
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined}>
+        <DrawerRow icon="compose" label={I.compose} onPress={newChat} testID="new-chat" />
         {state === 'connecting' ? <ConnectionLine /> : null}
         {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
         {body}
+        <View style={st.more}>
+          <DrawerRow icon="inbox" label={ALL_CHATS} onPress={() => { setNeedsOnly(false); setMore(true); }} testID="drawer-all-chats" />
+          <DrawerRow icon="folder" label={V.projects.title} onPress={() => go({ name: 'projects' })} testID="drawer-projects" />
+        </View>
       </ScrollView>
-      {/* The toasts float over the list, just above the New chat button, so a card never jumps while one is up. */}
-      <View style={[st.toasts, { bottom: fabBottom + FAB_HEIGHT + SPACE.sm }]} pointerEvents="box-none">
+      {/* The toasts float over the list, just above the footer, so a row never jumps while one is up. */}
+      <View style={[st.toasts, { bottom: FOOT_H + bottomInset + SPACE.sm }]} pointerEvents="box-none">
         <PendingAllowToast />
         <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       </View>
-      {/* The bottom of the list: a round glass search button at the left and ONE ink New chat pill at the right. Nothing else is pinned. */}
-      <View style={[st.dock, { height: FAB_HEIGHT + SPACE.md * 2 + bottomInset, backgroundColor: c.background }]} testID="inbox-dock">
-        <View style={[st.searchWrap, { bottom: fabBottom }]} pointerEvents="box-none">
-          <GlassButton name="search" label={V.search.placeholder} onPress={() => { if (searching) useApp.setState({ inboxQuery: '' }); setSearching((v) => !v); }} testID="inbox-search" />
-        </View>
-        <FloatingAction label={I.compose} icon="plus" onPress={newChat} testID="new-chat" bottom={fabBottom} />
+      {/* The foot of the drawer: Settings and Usage. */}
+      <View style={[st.foot, { borderTopColor: c.hairline, paddingBottom: Math.max(bottomInset, SPACE.md) }]} testID="inbox-dock">
+        <DrawerRow icon="gear" label={PHONE_NATIVE.inbox.settings} onPress={() => go({ name: 'settings' })} testID="drawer-settings" />
+        <DrawerRow icon="chart" label={PHONE_USAGE.copy.title} onPress={() => go({ name: 'usage' })} testID="drawer-usage" />
       </View>
       <Sheet visible={!!confirm} hug onClose={() => setConfirm(null)} testID="inbox-confirm"
         footer={
@@ -456,8 +468,11 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 }
 
 const st = StyleSheet.create({
-  dock: {},
-  searchWrap: { position: 'absolute', left: SPACE.lg },
+  head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg, minHeight: HIT + SPACE.md },
+  appName: { flex: 1 },
+  more: { marginTop: SPACE.lg },
+  foot: { borderTopWidth: HAIRLINE, paddingTop: SPACE.xs },
+  drawerRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT + SPACE.xs, paddingHorizontal: SPACE.xl },
   badge: { position: 'absolute', top: -SPACE.xs / 2, right: -SPACE.xs / 2, minWidth: SPACE.xl, height: SPACE.xl, borderRadius: SPACE.md + SPACE.xs, borderWidth: SPACE.xs / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.xs },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
   searchField: { flex: 1, height: HIT, borderRadius: HIT / 2, borderWidth: 0, paddingHorizontal: SPACE.lg },
@@ -488,3 +503,14 @@ const st = StyleSheet.create({
   tail: { marginTop: SPACE.xl },
   toasts: { position: 'absolute', left: 0, right: 0 },
 });
+
+/** A plain drawer row: a symbol and a label (New chat, All chats, Projects, Settings, Usage). */
+function DrawerRow({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID: string }) {
+  const { c } = useTheme();
+  return (
+    <Press onPress={onPress} testID={testID} label={label} hitSlop={0} style={st.drawerRow}>
+      <Icon name={icon} color={c['ink-2']} size={SPACE.lg + SPACE.xs} />
+      <T style={[TYPE.rowTitle, MEDIUM, { color: c['foreground-strong'] }]} numberOfLines={1}>{label}</T>
+    </Press>
+  );
+}

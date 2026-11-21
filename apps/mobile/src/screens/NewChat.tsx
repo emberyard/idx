@@ -10,6 +10,11 @@ import { RpcNote } from '../chat/RpcNote';
 import { ConnectionLine, Screen, s, useKeyboardUp } from '../ui';
 import { Icon, MenuSheet, NavBar, Press, T, type IconName, type MenuItem } from '../kit';
 import { Composer, type ComposerChip } from '../chat/Composer';
+import { DrawerButton } from '../Drawer';
+import { VoiceMic, VoiceRow } from '../chat/VoiceNote';
+import { loadSpeech, useVoiceNote } from '../chat/voice';
+import { voiceStatusWords } from '@idx/phone-core';
+import { joinVoiceText } from '@idx/protocol/config-voice';
 import { modeChoices } from '../chat/modes';
 import { useShotFocus, useShotMenu } from '../shotFixture';
 
@@ -19,7 +24,7 @@ const V = PHONE_REMOTE.v2.newChat;
 const NC = PHONE_NATIVE.newChat;
 
 /** New chat: project, agent, mode, first message. Nothing is made until Start. */
-export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { conn: Connection; projectId?: string | undefined; /** Opens with the keyboard up (the pictures of the keyboard state). */ autoFocus?: boolean }) {
+export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home }: { conn: Connection; projectId?: string | undefined; /** IDX-1113: this is the app's home (the menu button opens the chat list, there is no back). */ home?: boolean; /** Opens with the keyboard up (the pictures of the keyboard state). */ autoFocus?: boolean }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardUp = useKeyboardUp();
@@ -39,6 +44,13 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Picker | null>(() => useShotMenu.getState().newPicker);
   const pid = projectId;
+  // The same voice note as the chat's message box: Apple's speech on this iPhone first, the Mac when the iPhone cannot; the words land in the box.
+  const speech = useMemo(() => loadSpeech(), []);
+  const voice = useVoiceNote({
+    speech, call: (m, p, opts) => conn.call(m, p, opts),
+    macReady: async () => { const r = await conn.call('voice.status', {}); return r.ready ? { ready: true } : { ready: false, message: voiceStatusWords(r.reason) }; },
+    onText: (said) => setText((cur) => joinVoiceText(cur, said)),
+  });
   // The message box opens with the keyboard up (a new chat starts by typing). The box takes its focus from this store, so the screen sets it for as long as it is open.
   const focused = useShotFocus((x) => x.focus);
   useEffect(() => {
@@ -80,6 +92,9 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
       upsertSession(session);
       await conn.call('session.send', { id: session.id, input: { text: text.trim() } });
       go({ name: 'chat', id: session.id });
+      // Home stays mounted under the chat: when you come back it is a fresh box.
+      setText('');
+      setBusy(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
@@ -111,7 +126,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
     : [];
   return (
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
-      <NavBar title="" onBack={back} backLabel={A.back} />
+      <NavBar title="" backLabel={A.back} {...(home ? { left: <DrawerButton /> } : { onBack: back })} />
       <ConnectionLine />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {/* IDX-1113 look pass (phone drawing): the heading centred on the page, the chips (project, agent) above the rounded box, the model and mode inside it. */}
@@ -129,7 +144,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
         </View>
         <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm), backgroundColor: c.background }}>
           <Composer key={focused ? 'focused' : 'idle'} value={text} onChangeText={setText} placeholder={A.firstMessagePlaceholder} onSend={() => void start()} sendEnabled={canStart} sendLabel={busy ? A.starting : A.start}
-            working={false} onStop={noop} optionsLabel={GLOSSARY.newChat} onOptions={noop} chips={boxChips} autoFocus={focused}
+            working={false} onStop={noop} optionsLabel={GLOSSARY.newChat} onOptions={noop} chips={boxChips} autoFocus={focused} micSlot={<VoiceMic v={voice} />} voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
             notice={why ? <T style={[TYPE.meta, st.why, { color: c['ink-2'] }]} testID="start-why">{why}</T> : undefined} />
         </View>
       </KeyboardAvoidingView>

@@ -51,5 +51,7 @@
  "chat-voice-recording",
  "chat-voice-holding",
  "chat-voice-working",
- "chat-voice-error"
+ "chat-voice-error",
+ "home",
+ "drawer"
 ]

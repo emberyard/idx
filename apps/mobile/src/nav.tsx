@@ -9,7 +9,7 @@ import { noteLeftChat } from './links';
 import { go, setNavDrivers, useApp, type Route } from './store';
 import { ChangesScreen } from './screens/Changes';
 import { ChatV2 } from './screens/ChatV2';
-import { InboxV2 } from './screens/InboxV2';
+import { DrawerHost } from './Drawer';
 import { NewChatScreen } from './screens/NewChat';
 import { ProjectDetail } from './screens/ProjectDetail';
 import { ProjectsScreen } from './screens/Projects';
@@ -17,7 +17,6 @@ import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
 import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
-import { InboxHeaderActions } from './shell';
 import { useTheme } from './theme';
 
 /** Stack param list. `root` is the Inbox; everything else is pushed on top of it (there is no tab bar). */
@@ -79,8 +78,9 @@ export function projectsOptions(): NativeStackNavigationOptions {
 
 const Stack = createNativeStackNavigator<PhoneParams>();
 
+/** Home: the New chat screen. The chat list is the drawer over it. */
 function RootScreen() {
-  return <InboxV2 conn={useConn()} />;
+  return <NewChatScreen conn={useConn()} home />;
 }
 function ProjectsNav() {
   return <ProjectsScreen conn={useConn()} />;
@@ -152,6 +152,7 @@ export function PhoneNav({ conn }: { conn: Connection }) {
 
   return (
     <Conn.Provider value={conn}>
+      <DrawerHost conn={conn}>
       <NavigationContainer
         ref={navigationRef}
         onStateChange={(state) => {
@@ -178,6 +179,7 @@ export function PhoneNav({ conn }: { conn: Connection }) {
           <Stack.Screen name="settings" component={SettingsNav} />
         </Stack.Navigator>
       </NavigationContainer>
+      </DrawerHost>
     </Conn.Provider>
   );
 }
