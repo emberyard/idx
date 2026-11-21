@@ -16,6 +16,7 @@ import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { featureSince } from '@idx/protocol/config-compat';
 import { putPr } from './ship';
 import { applyLink, clearAutoSkip, openSingleWait, updateKind } from './links';
+import { useNightlyUpdates } from './nightly/updates';
 
 /**
  * IDX-674 P1: the native iPhone app. Not paired: the pairing screen. Paired: one socket to the Mac (bearer token from the
@@ -39,6 +40,7 @@ function Paired({ host }: { host: PairedHost }) {
   useLive(conn);
   useSavedLists(host.origin);
   useOpenWaiting();
+  useNightlyUpdates(host);
   const compat = useApp((x) => x.compat);
   // A Mac that is too old can still be read. The phone app being too old stays a wall.
   const [readOnly, setReadOnly] = useState(false);

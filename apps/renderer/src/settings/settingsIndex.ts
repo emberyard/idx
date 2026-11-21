@@ -1,5 +1,6 @@
 import { CHAT_LIST, CHAT_WIDTH, DETAIL_LEVEL, DISPLAY, FILE_OPEN, KEEP_AWAKE, LABS, OPEN_LINKS, OPEN_MODE, SETTING_HOMES, SETTINGS_NAV, SETTINGS_SEARCH, SIDEBAR_ITEMS, SMART_TITLES, type DisplaySizeId } from '#config';
 import { CONTROL_SETTINGS } from '@idx/protocol/config-control';
+import { DICTATION, VOICE_NOTES } from '@idx/protocol/config-voice';
 import type { Home } from '@idx/protocol/config-settings-homes';
 import type { HostSettings } from '../host/rpc';
 import { matchScore } from '../palette/palette';
@@ -140,6 +141,9 @@ function placeEntries(): SettingEntry[] {
     P('activity-time', 'Time', 'time ledger where did my time go worklog hours week focus', { view: 'activity', region: 'time' }, 'Activity'),
     P('archived', 'Archived', 'archive archived restore delete projects chats sandboxes', { view: 'projects', tab: 'archived' }, 'Projects › Archived'),
     P('past', 'Past chats', 'archive past chats found folders other clis history resume', { view: 'projects', tab: 'past' }, 'Projects › Past chats'),
+    // ticket 1268: the voice card (desktop dictation and phone voice notes) has no home key of its own: found by its section on both pages.
+    { id: 'section:dictation', page: 'general', title: DICTATION.copy.settings.title, section: DICTATION.copy.settings.name, words: DICTATION.copy.searchWords, sometimes: true },
+    { id: 'section:voice-notes', page: 'phone', title: VOICE_NOTES.copy.settings.title, section: 'Voice notes', words: DICTATION.copy.searchWords, sometimes: true },
   ];
 }
 

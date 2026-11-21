@@ -230,6 +230,12 @@ describe('approvals: no write without an IDX approval', () => {
     await turn(d, server, async (id) => { server.turnStarted(id); server.itemStarted(id, item); void server.fileApproval('f1', { reason: 'edit a.ts' }) })
     await until('card', () => ev.permissions.length === 1)
     expect(ev.fileWill).toEqual([{ path: '/proj/src/a.ts', toolUseId: 'f1' }]) // the host snapshots before the write
+    const renamed = server.fileItem('f2', [{ path: 'src/./a.ts', kind: 'update', diff: '@@\n-a\n+b\n' }])
+    const changes = renamed.changes as Array<{ kind: { move_path: string | null } }>
+    changes[0]!.kind.move_path = 'src/b.ts'
+    server.itemStarted('turn-1', renamed)
+    await until('rename snap', () => ev.fileWill.length >= 3)
+    expect(ev.fileWill.map((f) => f.path).sort()).toEqual(['/proj/src/a.ts', '/proj/src/a.ts', '/proj/src/b.ts'])
     expect(ev.permissions[0]).toMatchObject({ tool: 'Edit', blockedPath: '/proj/src/a.ts', description: 'edit a.ts', toolUseId: 'f1' })
     expect((ev.permissions[0]!.input.changes as Array<{ path: string; kind: string }>)[0]).toMatchObject({ path: '/proj/src/a.ts', kind: 'update' })
     d.answerPermission(ev.permissions[0]!.id, { decision: 'deny' })
@@ -307,6 +313,7 @@ describe('approvals: no write without an IDX approval', () => {
       server.itemCompleted(id, { ...item, status: 'completed' })
     })
     await until('flagged', () => ev.failures.some((f) => f.code === 'unapproved_write'))
+    expect(ev.failures.filter((f) => f.code === 'unapproved_write')).toHaveLength(1)
     await server.until((f) => f.method === 'turn/interrupt')
     expect(partsOf(ev.messages, 'notice').some((n) => (n as { title: string }).title.includes('without an approval'))).toBe(true)
     await until('error', () => d.status === 'error')

@@ -1,0 +1,6 @@
+{
+  "behind": [
+    "Merging into dev now waits only for fast checks (ticket key, changelog fragment, lint, typecheck of what changed, related tests); the full suites run after the merge and report on the pinned dev health issue.",
+    "A branch that is behind dev is judged only by the files it changes, and the fast lane runs its test groups side by side."
+  ]
+}

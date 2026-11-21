@@ -75,3 +75,25 @@ describe('IDX-547 working rules: delivery by CLI', () => {
     expect(env.rules!.sent(g.id)).toBeUndefined();
   });
 });
+
+describe('IDX-1271 every agent program learns which chat it is; Claude also gets the app\'s server', () => {
+  it('the env goes to every launch; the server spec only to Claude', async () => {
+    const spec = { name: 'idx', command: '/App/IDX', args: ['/b.js'], env: { IDX_CHAT_ID: 'x' }, readTools: [] };
+    env = makeSessionEnv({ rulesSettings: base(), autoReply: true, grok: true, chatLaunch: (s) => ({ env: { IDX_CHAT_ID: s.id, IDX_CHAT_TOKEN: `t-${s.id}` }, idxServer: spec }) });
+    const c = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const g = await env.sessions.create({ projectId: env.projectId, kind: 'grok' });
+    await env.sessions.send(c.id, { text: 'a' });
+    await env.sessions.send(g.id, { text: 'b' });
+    expect(sentOf(env, 'claude').started?.profileEnv).toMatchObject({ IDX_CHAT_ID: c.id, IDX_CHAT_TOKEN: `t-${c.id}` });
+    expect(sentOf(env, 'claude').started?.idxServer).toEqual(spec);
+    expect(sentOf(env, 'grok').started?.profileEnv).toMatchObject({ IDX_CHAT_ID: g.id, IDX_CHAT_TOKEN: `t-${g.id}` });
+    expect(sentOf(env, 'grok').started?.idxServer).toBeUndefined();
+  });
+  it('off (null) adds nothing', async () => {
+    env = makeSessionEnv({ rulesSettings: base(), autoReply: true, chatLaunch: () => null });
+    const c = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(c.id, { text: 'a' });
+    expect(sentOf(env, 'claude').started?.profileEnv).not.toHaveProperty('IDX_CHAT_ID');
+    expect(sentOf(env, 'claude').started?.idxServer).toBeUndefined();
+  });
+});
