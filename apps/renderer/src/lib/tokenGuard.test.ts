@@ -171,6 +171,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     // and the CLI mark's own surface inside an amber card.
     /^(?:claude\/ClaudeSetupNotice|cursor\/CursorSetupNotice|gemini\/GeminiPreflight|gemini\/GeminiSetupNotice|grok\/GrokSetupNotice|startfailure\/StartFailureView)\.tsx$/,
     /^(?:browse\/Browser|orchestration\/ChildrenBoard|shell\/ProjectStrip|chat\/CommandSteps|ui\/CliMark)\.tsx$/,
+    /^composer\/switcher\/ModelSwitcher\.tsx$/, // ticket 1266: an account's limit dot at the warn line, always beside its "Near limit" words (colour spec 3.1: Limits)
     /^projects\/ProjectsTable\.tsx$/, // ticket 1259 (pages): the Status cell's "2 need you" (with its dot) is the Needs you count of that project
     /^styles\.css$/, // the terminal in front pulses its edge once when its chat starts needing you
   ];
@@ -182,6 +183,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
   const DANGER_EXCEPTIONS: Record<string, string> = {
     'accounts/ExistingFolder.tsx': 'each check line starts with its own mark character (check, !, cross) and the check text names the problem',
     'chat/WorkRow.tsx': 'the red run is the words "N failed" (WORK_ROW.failed)',
+    'composer/switcher/ModelSwitcher.tsx': 'the red dot of a limited account always sits beside its words "Limited until <time>"',
     'ui/CliMark.tsx': 'the error surface is a CLI mark inside an error card; the card carries the glyph and the word',
     'ui/attentionVisual.ts': 'maps the error reason to the X glyph of StatusGlyph and red text beside it',
     // Ticket 1164 (wave 3 kit): generic parts. Each paints red only when told to (a variant, a state or an error prop) and its caller supplies the word or glyph.
