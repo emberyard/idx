@@ -792,6 +792,31 @@ async function main(): Promise<void> {
     retryBackoffMs: C.UPDATE_RETRY_BACKOFF_MS,
     checkRetryMs: C.UPDATE_CHECK_RETRY_MS,
   });
+  // IDX-1113: a script-built Nightly shows its staged build in the same quiet "Update ready" pill; one click runs the update script's
+  // --apply (it asks before stopping a running chat, quits and reopens Nightly). "Check for updates" runs the script.
+  let nightlyStaged: string | null = null;
+  const stagedNow = (): { sha: string; prs: string[] } | null => {
+    if (!NIGHTLY_LOCAL) return null;
+    const i = readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData });
+    return i.staged ? { sha: i.staged.sha.slice(0, 9), prs: [] } : null;
+  };
+  const nightlyAwareUpdater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'> = !NIGHTLY_LOCAL ? updater : {
+    getStatus: () => { const st = stagedNow(); return st ? { phase: 'ready', version: `Nightly ${st.sha}` } : { phase: 'current', version: app.getVersion(), checkedAt: Date.now() }; },
+    check: () => { startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'update', execPath: process.execPath, home: homedir() }); },
+    install: async () => {
+      if (!(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) return;
+      startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'apply', execPath: process.execPath, home: homedir() });
+    },
+    skip: () => undefined,
+  };
+  if (NIGHTLY_LOCAL) {
+    const t = setInterval(() => {
+      const st = stagedNow()?.sha ?? null;
+      if (st !== nightlyStaged) { nightlyStaged = st; windows.broadcast(IPC.updateStatus, nightlyAwareUpdater.getStatus()); }
+    }, NIGHTLY_CHANNEL.activityEveryMs);
+    t.unref();
+    app.on('will-quit', () => { clearInterval(t); });
+  }
   // IDX-708: Settings ▸ About ▸ Install previous version. A dev build never installs a release; with the test feed
   // (live checks only) it reads a local fake feed and stops at the DMG path.
   const rollbackFeedOverride = FLAVOR === 'dev' ? process.env[C.ROLLBACK.testFeedEnv] : undefined;
@@ -885,7 +910,7 @@ async function main(): Promise<void> {
     updater,
     log,
     registerIpc: () => registerIpc(ipcMain, {
-      windows, drag, browser, updater, showProjectMenu, views,
+      windows, drag, browser, updater: nightlyAwareUpdater, showProjectMenu, views,
       openExternal: (url) => shell.openExternal(url),
       reminders,
       attention: { report: (windowId, ids) => attention.report(windowId, ids) },
