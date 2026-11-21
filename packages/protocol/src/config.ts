@@ -6699,6 +6699,14 @@ export const GROK_CLI = {
   planModeId: 'plan',
   /** Extension notification (the agent sends its own as `_x.ai/...` on the wire; the client form is unverified, see docs/adapters/grok.md). */
   modeChangedMethod: '_x.ai/yolo_mode_changed',
+  /**
+   * IDX-1272: Grok's session list (`upserted[{sessionId, yolo, ...}]`). Its `yolo` is the read-back of always-approve for our session.
+   * Seen on grok 1.0.77 (21 Nov 2026): with `[ui] permission_mode = "always-approve"` in the person's own ~/.grok/config.toml and `_meta {}`
+   * on session/new, it reported `yolo: true` and ran `rm -f` with no session/request_permission.
+   */
+  sessionsChangedMethod: '_x.ai/sessions/changed',
+  /** IDX-1272: said when Grok reports it runs without asking while the chat's mode says otherwise; the turn is stopped. */
+  unsafeModeText: "Grok reported that it runs commands without asking, but this chat is set to ask you first. The app stopped the reply so nothing runs unseen. Check permission_mode in your Grok settings (~/.grok/config.toml), then send again.",
   /** IDX-505: Grok's own prompt queue (real capture 24 Oct 2026, 1.0.67): `entries[{id,version,kind,text,position}]`, `runningPromptId`, `runningText`. */
   queueChangedMethod: '_x.ai/queue/changed',
   /** ACP auth method ids (xai-grok-shell auth_method.rs). */

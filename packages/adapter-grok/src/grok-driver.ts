@@ -119,6 +119,8 @@ export class GrokDriver implements SessionDriver {
   #cwd = ''
   #model: string | undefined
   #mode: IdxPermissionMode = 'ask'
+  /** IDX-1272: reports of always-approve since the mode was last sent. */
+  #modeMismatches = 0
   #models: AcpModelInfo[] = []
   #currentModel: string | undefined
   /** The model Grok started on: choosing the Auto row (no model of IDX's own) goes back to it. */
@@ -466,6 +468,8 @@ export class GrokDriver implements SessionDriver {
     this.#defaultModel = loadId === undefined || this.#defaultModel === undefined ? state?.currentModelId : this.#defaultModel
     this.#providerSessionId = this.#acpSessionId
     this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
+    // IDX-1272: `_meta.yoloMode: false` alone did not stop always-approve from the person's config (real run); the live mode switch does.
+    this.#sendMode()
     if (this.#mode === 'plan') await this.#setPlan(true)
     if (model !== undefined && this.#currentModel !== model) {
       if (!(await this.#applyModel(model))) this.#model = undefined
@@ -477,10 +481,12 @@ export class GrokDriver implements SessionDriver {
     this.#setStatus('idle')
   }
 
-  /** `session/new|load` `_meta`: Grok's always-approve and auto flags (the other modes need nothing). */
+  /** `session/new|load` `_meta`: Grok's always-approve and auto flags, both always set (never left to the person's own Grok settings). */
   #sessionMeta(): Record<string, unknown> {
     const c = CANONICAL[this.#mode]
-    const mode = c === 'always-approve' ? { yoloMode: true } : c === 'auto' ? { autoMode: true } : {}
+    // IDX-1272: always explicit. An empty `_meta` let the person's own ~/.grok/config.toml `permission_mode = "always-approve"` decide,
+    // so an Ask first chat ran `rm -f` with no card (real run, grok 1.0.77).
+    const mode = c === 'always-approve' ? { yoloMode: true, autoMode: false } : c === 'auto' ? { autoMode: true, yoloMode: false } : { yoloMode: false, autoMode: false }
     // IDX-557: only the two sizes Grok 1.0.70 advertises. The binary ignores anything that is not a positive integer.
     return this.#contextWindow === undefined ? mode : { ...mode, [GROK_CLI.contextMetaKey]: this.#contextWindow }
   }
@@ -494,13 +500,33 @@ export class GrokDriver implements SessionDriver {
   }
 
   async #applyMode(before: IdxPermissionMode): Promise<void> {
-    const to = CANONICAL[this.#mode]
-    if (CANONICAL[before] !== to) {
-      this.#conn!.notify(GROK_CLI.modeChangedMethod, {
-        sessionId: this.#acpSessionId, yolo_mode: to === 'always-approve', auto_mode: to === 'auto', permission_mode: to,
-      })
-    }
+    // IDX-1272: sent on every change, never skipped: what Grok runs in must always be what the chat shows.
+    this.#sendMode()
     if ((before === 'plan') !== (this.#mode === 'plan')) await this.#setPlan(this.#mode === 'plan')
+  }
+
+  /** The live mode switch (Ask / Auto / Always-approve) for this session, as the chat's mode says. */
+  #sendMode(): void {
+    const to = CANONICAL[this.#mode]
+    this.#modeMismatches = 0
+    this.#conn?.notify(GROK_CLI.modeChangedMethod, { sessionId: this.#acpSessionId, yolo_mode: to === 'always-approve', auto_mode: to === 'auto', permission_mode: to })
+  }
+
+  /**
+   * IDX-1272: read-back. Grok's session list says whether this session is in always-approve (`yolo`). The app never uses always-approve
+   * (Bypass is Ask with the app answering), so `yolo: true` means Grok would run commands with no card. The first report sends the mode
+   * again; a report after that stops the running reply and says why. Never silently trusted.
+   */
+  #onSessionsChanged(params: Record<string, unknown>): void {
+    const rows = Array.isArray(params.upserted) ? params.upserted as Array<{ sessionId?: unknown; yolo?: unknown }> : []
+    const mine = rows.find((r) => r.sessionId === this.#acpSessionId)
+    if (!mine || mine.yolo !== true || CANONICAL[this.#mode] === 'always-approve') return
+    this.#modeMismatches += 1
+    if (this.#modeMismatches === 1 && !this.#turn) { this.#conn?.notify(GROK_CLI.modeChangedMethod, { sessionId: this.#acpSessionId, yolo_mode: false, auto_mode: CANONICAL[this.#mode] === 'auto', permission_mode: CANONICAL[this.#mode] }); return }
+    this.#cancelPermissions()
+    this.#conn?.notify('session/cancel', { sessionId: this.#acpSessionId })
+    this.events.emit('failure', { message: GROK_CLI.unsafeModeText, code: 'unsafe_config' })
+    this.#setStatus('error', GROK_CLI.unsafeModeText)
   }
 
   async #promptBlocks(text: string, images: string[]): Promise<{ blocks: AcpContentBlock[]; unread: string[] }> {
@@ -570,6 +596,7 @@ export class GrokDriver implements SessionDriver {
 
   #onNotification(method: string, params: Record<string, unknown>): void {
     if (method === GROK_CLI.queueChangedMethod) { this.#onQueueChanged(params); return }
+    if (method === GROK_CLI.sessionsChangedMethod) { this.#onSessionsChanged(params); return }
     if (method === GROK_CLI.turnCompletedMethod) { this.#onTurnEnded(params, (params.update as { stop_reason?: unknown } | undefined)?.stop_reason, (params.update as { sessionUpdate?: unknown } | undefined)?.sessionUpdate === 'turn_completed'); return }
     if (method === GROK_CLI.promptCompleteMethod) { this.#onTurnEnded(params, params.stopReason, true); return }
     if (method !== 'session/update') return // the other x.ai/* notifications are not used
