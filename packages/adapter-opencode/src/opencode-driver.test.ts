@@ -104,6 +104,22 @@ describe('OpenCode driver against the fake opencode', () => {
     await expect(d.setModel('opencode/nope')).rejects.toThrow()
   })
 
+  it('IDX-1269: a thinking effort is sent as set_config_option effort, on a running chat and at the start of the next one', async () => {
+    const s = setup()
+    const { d } = s.make()
+    await start(d)
+    await new Promise((r) => setTimeout(r, 400))
+    await d.setChatOptions({ effort: 'high' })
+    expect(s.log().filter((l) => l.event === 'set_config_option' && l.configId === 'effort').map((l) => l.value)).toEqual(['high'])
+    // Default (null) leaves OpenCode's own level and sends nothing.
+    await d.setChatOptions({ effort: null })
+    expect(s.log().filter((l) => l.event === 'set_config_option' && l.configId === 'effort')).toHaveLength(1)
+    const b = s.make()
+    await b.d.start({ cwd: tmpdir(), mode: 'ask', profileEnv: {}, chatOptions: { effort: 'low' } })
+    await until('effort at start', () => s.log().some((l) => l.event === 'set_config_option' && l.configId === 'effort' && l.value === 'low'))
+    expect(OPENCODE_HARNESS.effort?.levels).toEqual(OPENCODE_CLI.effortLevels)
+  })
+
   it('maps modes: Plan sets the plan agent, Bypass keeps build and the session layer answers', async () => {
     const s = setup()
     const { d, ev } = s.make()

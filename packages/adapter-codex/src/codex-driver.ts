@@ -299,6 +299,8 @@ export class CodexDriver implements SessionDriver {
   async #launch(opts: StartOptions, resumeId: string | undefined, fork: boolean): Promise<void> {
     this.#mode = opts.mode
     if (opts.model !== undefined) this.#model = opts.model
+    // IDX-1269: an effort chosen before the chat ran is on the chat; every turn/start then carries it.
+    if (opts.chatOptions?.effort !== undefined) this.#effort = opts.chatOptions.effort
     if (this.running && !fork && (resumeId === undefined || resumeId === this.#providerSessionId)) { this.#setStatus('idle'); return }
     if (this.#conn) await this.stop()
     this.#stopping = false

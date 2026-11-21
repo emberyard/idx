@@ -365,6 +365,9 @@ function modelName(model: string | undefined, list: readonly ModelInfo[]): strin
 }
 
 /** Ticket 499 / IDX-557: Claude's three, Grok's effort and context window; none for the others. */
+/** IDX-1269: the chats whose only chat option is a thinking effort (each driver sets it its own way). Antigravity is a Gemini-kind chat, checked apart. */
+const EFFORT_ONLY_KINDS: readonly string[] = ['codex', 'opencode', 'dsh'];
+
 const chatOptionsFor = (kind: string, o: ChatOptions | undefined, effortOnly = false): ChatOptions | undefined => {
   if (!o) return undefined;
   const grok: ChatOptions = {
@@ -372,7 +375,7 @@ const chatOptionsFor = (kind: string, o: ChatOptions | undefined, effortOnly = f
     ...(o.contextWindow !== undefined ? { contextWindow: o.contextWindow } : {}),
   };
   const effort: ChatOptions = o.effort !== undefined ? { effort: o.effort } : {};
-  const kept: ChatOptions = kind === 'claude' ? o : kind === 'grok' ? grok : effortOnly ? effort : {};
+  const kept: ChatOptions = kind === 'claude' ? o : kind === 'grok' ? grok : effortOnly || EFFORT_ONLY_KINDS.includes(kind) ? effort : {};
   return Object.keys(kept).length > 0 ? kept : undefined;
 };
 
@@ -704,7 +707,7 @@ export class SessionService {
     // IDX-827: nothing chosen for this chat (a phone, a plain "new chat") = what this CLI was last used with.
     const last = input.kind === 'shell' || input.asPicked === true ? {} : this.deps.lastUsed?.get(input.kind) ?? {};
     const model = input.model ?? await this.rememberedModel(input.kind, profile.id, last.model);
-    const chatOptions = input.chatOptions?.effort === undefined && last.effort && (input.kind === 'claude' || input.kind === 'grok') ? { ...(input.chatOptions ?? {}), effort: last.effort } : input.chatOptions;
+    const chatOptions = input.chatOptions?.effort === undefined && last.effort && (input.kind === 'claude' || input.kind === 'grok' || EFFORT_ONLY_KINDS.includes(input.kind)) ? { ...(input.chatOptions ?? {}), effort: last.effort } : input.chatOptions;
     const session: Session = {
       id: newId(), projectId: project.id, profileId: profile.id, kind: input.kind,
       title: input.title?.trim() || this.antigravityTitle(profile.id, project.name, now) || DEFAULT_SESSION_TITLE, status: 'idle',
@@ -1798,8 +1801,8 @@ export class SessionService {
   async setChatOptions(id: string, o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<Session> {
     const session = this.get(id);
     // Ticket 499: Grok chats have the effort option only (fast mode and output style are Claude's).
-    const agyEffort = this.agyAgent(session);
-    if (session.kind !== 'claude' && session.kind !== 'grok' && !agyEffort) throw conflict('Only Claude, Grok and Antigravity chats have these options');
+    const agyEffort = this.agyAgent(session) || EFFORT_ONLY_KINDS.includes(session.kind);
+    if (session.kind !== 'claude' && session.kind !== 'grok' && !agyEffort) throw conflict('This chat has no thinking effort setting');
     if ((session.kind === 'grok' || agyEffort) && (o.fastMode !== undefined || o.outputStyle !== undefined)) throw conflict('This chat has a thinking effort only');
     const next: ChatOptions = { ...(session.chatOptions ?? {}) };
     if (o.effort !== undefined) { if (o.effort === null) delete next.effort; else next.effort = o.effort; }
@@ -3279,7 +3282,7 @@ export class SessionService {
       cwd: this.cwdFor(session),
       mode: session.permissionMode ?? 'ask',
       ...(session.model === undefined ? {} : { model: session.model }),
-      ...((session.kind === 'claude' || session.kind === 'grok' || this.agyAgent(session)) && session.chatOptions ? { chatOptions: session.chatOptions } : {}),
+      ...((session.kind === 'claude' || session.kind === 'grok' || this.agyAgent(session) || EFFORT_ONLY_KINDS.includes(session.kind)) && session.chatOptions ? { chatOptions: session.chatOptions } : {}),
       profileEnv: {},
     };
     // IDX-63: thinking summaries like the terminal (`showThinkingSummaries`; summaries unless turned off).

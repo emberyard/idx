@@ -51,6 +51,8 @@ export const OPENCODE_HARNESS: AcpHarnessConfig = {
   timing: { handshakeTimeoutMs: OPENCODE_CLI.handshakeTimeoutMs, killGraceMs: OPENCODE_CLI.killGraceMs, stopWaitExtraMs: OPENCODE_CLI.stopWaitExtraMs, quietHintMs: OPENCODE_CLI.quietHintMs },
   capabilities: { midTurn: 'cancels', interrupt: true, resume: 'session/load', images: true, acceptsContext: true, fork: false },
   models: { from: 'config-option', switchWith: ['session/set_config_option'] },
+  // IDX-1269: `session/set_config_option {configId: effort, value: high}` was answered with currentValue high on opencode 1.19.5 (21 Nov 2026).
+  effort: { configId: OPENCODE_CLI.effortConfigId, levels: OPENCODE_CLI.effortLevels },
   modes: {
     via: 'config-option',
     configId: OPENCODE_CLI.modeConfigId,

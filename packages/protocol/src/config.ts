@@ -6942,6 +6942,8 @@ export const OPENCODE_CLI = {
   /** Models, effort and modes come from the chat's `configOptions` (ids seen on 2.2.5). */
   modelConfigId: 'model',
   effortConfigId: 'effort',
+  /** IDX-1269: the levels IDX offers, as the `effort` select listed them live on opencode 1.19.5 (low, medium, high, max, default; 21 Nov 2026). A model that lacks one says so and keeps its level. */
+  effortLevels: ['low', 'medium', 'high', 'max'] as readonly ('low' | 'medium' | 'high' | 'max')[],
   modeConfigId: 'mode',
   /** OpenCode keeps its sessions in one SQLite file, read-only for past-chat recall: `<data home>/opencode/opencode.db` (XDG data home, default ~/.local/share). */
   dbRelPath: 'opencode/opencode.db',
@@ -7084,6 +7086,8 @@ export const DSH_CLI = {
   modeUnavailable: { plan: 'DeepSeek Harness has no read-only mode over this connection.', auto: 'DeepSeek Harness has no automatic mode over this connection.', 'dont-ask': 'DeepSeek Harness has no deny-unless-allowed mode over this connection.' } as Readonly<Record<'plan' | 'auto' | 'dont-ask', string>>,
   /** C: `session/new` lists one model select (value is a JSON pair, name the model) and a `reasoning_effort` select (off, low, high, max). */
   effortConfigId: 'reasoning_effort',
+  /** IDX-1269: the levels IDX offers (from the recorded 0.2.2-rc.1 `session/new`; Off is the CLI's own and not an IDX effort). Not set on a real dsh yet. */
+  effortLevels: ['low', 'high', 'max'] as readonly ('low' | 'high' | 'max')[],
   copy: {
     provider: 'DeepSeek Harness',
     /** Short word beside a model or chip. */
@@ -8658,18 +8662,28 @@ export const CLI_FEATURES = {
   names: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: DSH_CLI.copy.provider, antigravity: 'Antigravity' } as Readonly<Record<'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', string>>,
   controls: ['effort', 'context', 'fork', 'fastMode', 'outputStyle', 'mcp', 'phone', 'phoneTerminal'] as const,
   claudeOnly: ['fork', 'fastMode', 'outputStyle', 'mcp', 'phone', 'phoneTerminal'] as const,
-  contextFrom: ['claude', 'codex', 'grok', 'opencode', 'dsh'] as const,
-  /** IDX-1167: the Claude-only controls Codex also has (WAVE6-SPEC A4: fork yes, phone yes; fast mode, output style, MCP list and phone terminal no). Read by the chat settings in lane C1. */
-  codexAlso: ['fork', 'phone'] as const,
+  /** IDX-1269: Kimi added. Its driver reads the context reading from the session log after each turn (adapter-kimi kimi-usage.ts). */
+  contextFrom: ['claude', 'codex', 'grok', 'opencode', 'dsh', 'kimi'] as const,
+  /**
+   * IDX-1167 / IDX-1269: the Claude-only controls Codex also has, read by `featureState`. Fork: the driver opens `thread/fork`.
+   * Phone access stays Claude-only here: that control is Remote Control, which Codex has none of (the phone app starts Codex chats on its own).
+   */
+  codexAlso: ['fork'] as const,
+  /** IDX-1269: CLIs whose effort levels are a fixed select (an ACP config option), not per model. The others read levels from the model list. */
+  /**
+   * IDX-1269: levels a CLI lists but the app leaves out. Codex at Low (codex 0.171.0, gpt-6-luna, 21 Nov 2026, 2 of 2 runs) took the
+   * read-only sandbox the app always sets as final and refused to write instead of asking; at Medium and High it asked and wrote.
+   */
+  effortLeftOut: { codex: ['low'] } as Readonly<Partial<Record<string, readonly string[]>>>,
+  fixedEffortLevels: { antigravity: ['low', 'medium', 'high'], opencode: OPENCODE_CLI.effortLevels, dsh: DSH_CLI.effortLevels } as Readonly<Partial<Record<string, readonly string[]>>>,
   /** Why a CLI has no effort control. Claude's own reasons (model without levels, list not loaded) are below. */
   effort: {
     gemini: 'Gemini has no thinking-effort setting.',
     grok: 'Grok did not list effort levels for this model.',
     cursor: 'Cursor has no separate effort setting.',
-    kimi: 'Kimi has a Thinking on/off switch, not effort levels.',
+    // IDX-1269: tried live on kimi 0.20.1 (21 Nov 2026): with Thinking off every reply came back empty, so the app keeps Kimi's thinking on.
+    kimi: 'Kimi has only a Thinking on/off switch, and with it off Kimi sends empty replies, so the app keeps thinking on.',
     codex: CODEX_CLI.copy.noEfforts,
-    opencode: 'OpenCode lists effort levels, but IDX cannot set them in a chat yet; set it in the OpenCode terminal.',
-    dsh: 'DeepSeek Harness lists effort levels (Off, Low, High, Max); setting one from the app is not wired yet.',
     antigravity: 'Antigravity lists Low, Medium and High once the chat has started.',
   } as Readonly<Record<string, string>>,
   /** The dimmed chip's visible word and the tail of its accessible name ("Thinking effort: Not available"). */
@@ -9006,7 +9020,7 @@ export const CONTEXT_MAP = {
     grok: { level: 'total', note: `Grok has a /context command, but ${PRODUCT_NAME} has not captured what it prints, so it shows only the total Grok reports after each reply.` },
     gemini: { level: 'none', note: 'Gemini does not tell the app what fills its context.' },
     cursor: { level: 'none', note: 'Cursor does not tell the app what fills its context.' },
-    kimi: { level: 'none', note: 'Kimi does not tell the app what fills its context.' },
+    kimi: { level: 'total', note: 'Kimi writes how many tokens the last reply used to its own session log; the app reads the total from there, not what fills it.' },
     codex: { level: 'total', note: 'Codex reports the size of the last prompt and the model\u2019s context window, not what fills it.' },
     opencode: { level: 'total', note: 'OpenCode reports how full the window is after each reply, not what fills it.' },
     dsh: { level: 'total', note: 'DeepSeek Harness reports how full the context is (used and window size) after a reply, not what fills it.' },
