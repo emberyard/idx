@@ -917,7 +917,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-theme='dark'] .dialog-backdrop { backdrop-filter: none; background-color: var(--idx-backdrop); }
 /* ticket 1259 round 2 (owner sweep): Settings is a big dialog on a big window; the page behind it is set well back (mostly the page colour), so
    nothing behind reads through it as if it were part of Settings. */
-:root .dialog-backdrop[data-size='settings'] { background-color: color-mix(in oklab, var(--idx-background) 86%, transparent); backdrop-filter: blur(calc(var(--idx-size-spacing) * 1)); }
+:root .dialog-backdrop[data-size='settings'] { background-color: color-mix(in oklab, var(--idx-background) 88%, transparent); }
 [data-tool-step] { color: var(--idx-muted-foreground); }
 [data-tool-step][data-status='error'] { color: var(--idx-error-foreground); }
 [data-tool-step] [data-tool-summary] { font-weight: 400; }
