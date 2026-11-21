@@ -23,7 +23,7 @@ describe('IDX-746 native gaps', () => {
     await render(wrap(<NewChatScreen conn={conn} />));
     const starter = PHONE_REMOTE.v2.newChat.templatesList[0]!;
     await act(async () => { fireEvent.press(screen.getByTestId(`template-${starter.id}`)); });
-    expect(screen.getByTestId('first-message').props.value).toContain('checks');
+    expect(screen.getByTestId('composer').props.value).toContain('checks');
     expect(conn.call).not.toHaveBeenCalledWith('session.create', expect.anything());
   });
 

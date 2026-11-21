@@ -1,8 +1,7 @@
 import { View } from 'react-native';
 import { nightlyPhoneLine, PHONE_UPDATES } from '@idx/protocol/config-phone-updates';
 import { SPACE, TYPE, useTheme } from '../theme';
-import { Group, SectionTitle } from '../ui';
-import { Row, T } from '../kit';
+import { Grouped, Row, Section, T } from '../kit';
 import { useApp } from '../store';
 import { checkNow, isNightly, restartNow, runningInfo, useNightly } from './updates';
 
@@ -32,36 +31,36 @@ export function NightlySection() {
   const busy = s.phase === 'checking' || s.phase === 'downloading';
   const changes = s.phase === 'ready' && s.pending ? s.pending.changes : run.changes;
   const otherMac = macVersion !== null && !/nightly/i.test(macVersion);
-  const foot = { marginHorizontal: SPACE.lg, marginTop: SPACE.sm };
+  const foot = { marginHorizontal: SPACE.lg + SPACE.lg, marginTop: SPACE.sm };
+  const note = (text: string, testID: string, warn = false) => <T style={[TYPE.meta, foot, { color: warn ? c['attn-text'] : c['ink-3'] }]} testID={testID}>{text}</T>;
   return (
-    <View testID="nightly-section">
-      <SectionTitle plain title={W.section} />
-      <Group raised>
+    <Section title={W.section} testID="nightly-section">
+      <Grouped>
         <Row variant="setting" first icon="info" testID="nightly-build">
-          <T style={[TYPE.body, TYPE.num, { color: c['foreground-strong'] }]} selectable testID="nightly-line">{line}</T>
+          <T style={[TYPE.rowTitle, TYPE.num, { color: c['foreground-strong'] }]} selectable testID="nightly-line">{line}</T>
         </Row>
         <Row variant="setting" icon="arrow-down" testID="nightly-check" onPress={busy ? undefined : () => void checkNow(host)} disabled={busy}
           accessibilityLabel={W.check} accessibilityHint={W.what}>
-          <T style={[TYPE.body, { color: busy ? c['muted-foreground'] : c.link }]}>{W.check}</T>
+          <T style={[TYPE.rowTitle, { color: busy ? c['ink-3'] : c.link }]}>{W.check}</T>
         </Row>
         {s.phase === 'ready' ? (
           <Row variant="setting" icon="check" testID="nightly-restart" onPress={restartNow} accessibilityLabel={W.reopenNow}>
-            <T style={[TYPE.body, { color: c.link }]}>{W.reopenNow}</T>
+            <T style={[TYPE.rowTitle, { color: c.link }]}>{W.reopenNow}</T>
           </Row>
         ) : null}
-      </Group>
-      {status ? <T style={[TYPE.footnote, foot, { color: s.phase === 'refused' || s.phase === 'unreachable' ? c['attn-text'] : c['muted-foreground'] }]} testID="nightly-status" accessibilityLiveRegion="polite">{status}</T> : null}
-      {s.rolledBackFrom ? <T style={[TYPE.footnote, foot, { color: c['attn-text'] }]} testID="nightly-rolled-back">{W.rolledBack(run.short)}</T> : null}
-      {otherMac ? <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]} testID="nightly-other-mac">{W.otherMac}</T> : null}
+      </Grouped>
+      {status ? note(status, 'nightly-status', s.phase === 'refused' || s.phase === 'unreachable') : null}
+      {s.rolledBackFrom ? note(W.rolledBack(run.short), 'nightly-rolled-back', true) : null}
+      {otherMac ? note(W.otherMac, 'nightly-other-mac') : null}
       {changes.length > 0 ? (
         <View style={foot} testID="nightly-changes">
-          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{W.changesLabel}</T>
+          <T style={[TYPE.meta, { color: c['ink-3'] }]}>{W.changesLabel}</T>
           {changes.slice(0, MAX_CHANGES).map((ch) => (
-            <T key={ch.number} style={[TYPE.footnote, { color: c.foreground }]} numberOfLines={2}>{`#${ch.number} ${ch.title}`}</T>
+            <T key={ch.number} style={[TYPE.meta, { color: c['ink-2'] }]} numberOfLines={2}>{`#${ch.number} ${ch.title}`}</T>
           ))}
-          {changes.length > MAX_CHANGES ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{`+${changes.length - MAX_CHANGES}`}</T> : null}
+          {changes.length > MAX_CHANGES ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{`+${changes.length - MAX_CHANGES}`}</T> : null}
         </View>
       ) : null}
-    </View>
+    </Section>
   );
 }

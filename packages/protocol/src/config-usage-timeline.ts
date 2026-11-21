@@ -16,6 +16,7 @@ const PANELS: readonly FeatureRow[] = [
   { id: 'panel.diff', group: 'panel', label: 'Diff panel' },
   { id: 'panel.terminal', group: 'panel', label: 'Terminal panel' },
   { id: 'panel.details', group: 'panel', label: 'Details panel' },
+  { id: 'panel.info', group: 'panel', label: 'Chat details panel' },
   { id: 'palette.open', group: 'menu', label: 'Command palette' },
   { id: 'page.projects', group: 'menu', label: 'Projects page' },
   { id: 'page.home', group: 'menu', label: 'Inbox' },
