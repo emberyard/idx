@@ -29,6 +29,7 @@ import { AccountMetaStore } from './accounts/account-meta.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
 import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
 import { read as readGrokUsage } from './usage-readers/grok.js';
+import { read as readKimiUsage } from './usage-readers/kimi.js';
 import { retitleUntitledChats, shortenAutoTitles } from './projects/chat-titles.js';
 import { ProjectService } from './projects/project-service.js';
 import { loadInsecureKey } from './secrets/insecure-key.js';
@@ -736,6 +737,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       if (agent === 'antigravity') return s.readAgyUsage !== false;
       if (agent === 'grok') return s.readGrokUsage !== false;
       if (agent === 'cursor') return s.readCursorUsage !== false;
+      if (agent === 'kimi') return s.readKimiUsage !== false;
       if (agent === 'codex') return labs.state(CODEX_CLI.labId) !== 'off';
       return false;
     }).map((p) => p.id),
@@ -751,6 +753,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
           if (!key) continue;
           if (w.usedPct !== undefined) unifiedWindows[key] = { utilization: w.usedPct / 100, ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt / UNITS.secondMs } : {}) };
           else if (w.used !== undefined && w.limit !== undefined) unifiedWindows[key] = { left: Math.max(0, w.limit - w.used), cap: w.limit, ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt / UNITS.secondMs } : {}) };
+          else if (w.left !== undefined) unifiedWindows[key] = { left: w.left };
         }
         return Object.keys(unifiedWindows).length ? { info: { unifiedWindows } } : { error: 'No usage windows were reported.' };
       };
@@ -773,6 +776,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
           return cat.usage ? { info: cat.usage } : { error: CODEX_CLI.copy.noUsage };
         } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
       }
+      // IDX-1267: the saved Kimi Code sign-in (never refreshed here) or the Moonshot API key's balance, whichever kimi's default model uses.
+      if (agent === 'kimi') return s.readKimiUsage === false ? { error: USAGE_READERS.kimi.reason } : toInfo(await readKimiUsage());
       if (agent === 'gemini') return { error: USAGE_READERS.gemini.reason };
       return { error: USAGE_READERS.notRead };
     },
