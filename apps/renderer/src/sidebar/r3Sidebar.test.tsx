@@ -63,7 +63,7 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
 
 describe('IDX-1183 R3-27 collapsed header', () => {
   it('hides New chat and search; the … menu has no New chat (one door: the sidebar button, the key, the palette)', async () => {
-    const { user } = renderWithIdx(<TopBar strip={null} />, { state: { ...state, sidebarOpen: false, view: 'chat' } });
+    const { user } = renderWithIdx(<TopBar />, { state: { ...state, sidebarOpen: false, view: 'chat' } });
     const bar = screen.getByRole('banner');
     expect(within(bar).getByRole('button', { name: 'Toggle sidebar' })).toBeInTheDocument();
     expect(within(bar).queryByRole('button', { name: 'New chat' })).toBeNull();

@@ -35,7 +35,7 @@ const NAMES = ['idx', 'website', 'notes', 'billing-service-with-a-very-long-name
 // IDX-382 pictures: a crowded sidebar (30+ projects, 100+ chats) so density and hierarchy are judged at scale.
 const EXTRA = SHOTS_ONLY ? Array.from({ length: 30 }, (_, i) => `project-${String(i + 1).padStart(2, '0')}`) : [];
 async function seed() {
-  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: 4c drives the top tab strip, off by default since #737
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: kept for 4c; the project tab strip itself is gone (IDX-1259)
   const host = await hostRpc(DIR);
   const ids = [];
   for (const n of [...NAMES, ...EXTRA]) {
@@ -81,7 +81,7 @@ async function seed() {
 }
 
 const open = async () => {
-  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: 4c drives the top tab strip, off by default since #737
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: kept for 4c; the project tab strip itself is gone (IDX-1259)
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`); // a hidden window opens small: the sidebar is a drawer there
   const C = await rendererFor(PORTS, first.id);
@@ -96,21 +96,12 @@ const chatsOf = (C, list) => C.eval(`[...document.querySelectorAll('[data-reorde
 const sections = (C) => C.eval(`[...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'))`);
 const key = (C, k, mods = {}) => C.eval(`(document.activeElement && document.activeElement !== document.body ? document.activeElement : window).dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true, cancelable: true, ...${JSON.stringify(mods)} }))`);
 const MOVE = { metaKey: true, altKey: true, shiftKey: true };
-/** A strip tab by project id (data-strip-tab, else its name: builds before IDX-383 carry no id on the tab). */
-const TAB_FOR = `const tabFor = (id) => { const tabs = [...document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]')]; const p = window.__idxTest.getState().projects[id]; return tabs.find((t) => t.dataset.stripTab === id) ?? tabs.find((t) => p && t.innerText.trim() === p.name); };`;
-const stripIds = (C) => C.eval(`(() => { const ps = Object.values(window.__idxTest.getState().projects); return [...document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]')].map((t) => t.dataset.stripTab ?? ps.find((p) => p.name === t.innerText.trim())?.id ?? '?'); })()`);
 /**
- * IDX-1207 (#1146): the tab strip shows only while the sidebar is hidden (with the sidebar on screen, the header has one project button).
- * `withStrip` hides the sidebar, waits for the strip, runs `fn`, and shows the sidebar again; `openIds` is the window's open projects in order.
+ * IDX-1259: the header draws no project tab strip (sidebar shown or hidden), so there is no strip order to read or drag.
+ * The open projects are the sidebar's project rows plus the one in front; `openIds` is the window's open projects in order (state).
  */
 const openIds = (C) => C.eval(`window.__idxTest.getState().windowProjectIds`);
 const setSidebar = (C, open) => C.eval(`(() => { const s = window.__idxTest; if (s.getState().sidebarOpen !== ${open}) s.actions.toggleSidebar(); return s.getState().sidebarOpen; })()`);
-async function withStrip(C, fn) {
-  await setSidebar(C, false);
-  await until('project strip (sidebar hidden)', () => C.eval(`!!document.querySelector('[role=tablist][aria-label=Projects]')`), 6000).catch(() => null);
-  try { return await fn(); } finally { await setSidebar(C, true); await until('sidebar back', () => C.eval(`!!document.querySelector('[data-sidebar-section]')`), 6000).catch(() => null); }
-}
-const stripIdsHidden = (C) => withStrip(C, () => stripIds(C));
 const sideIds = (C) => C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`);
 const clickText = (C, sel, re) => C.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => new RegExp(${JSON.stringify(re)}, 'i').test((x.getAttribute('aria-label') || x.innerText || '').trim())); e?.click(); return !!e; })()`);
 
@@ -316,9 +307,10 @@ try {
       check('4b Next Chat goes to the row below in This project, in the order shown (pinned, then recent, your own order)', second === rowsNow[1] && third === rowsNow[2] && back === rowsNow[1], { rows: rowsNow, second, third, back });
     } else check('4b This project lists at least three chats to walk', false, rowsNow);
 
-    // 4c. one project order for the tab strip and the sidebar (IDX-383): drag in either, the other follows, remembered after a relaunch
+    // 4c. one project order in the sidebar (IDX-383; IDX-1259: the tab strip is gone): drag a row, the order follows, remembered after a relaunch
     for (const id of [ids.beta, ids.delta, ids.eps, ids.alpha]) { await T(C, `return s.actions.openProject(${JSON.stringify(id)})`); await sleep(300); }
-    await until('strip tabs', async () => (await stripIdsHidden(C)).length >= 3, 8000).catch(() => null);
+    await until('open projects', async () => (await openIds(C)).length >= 3, 8000).catch(() => null);
+    check('4c the header draws no project tab strip, with the sidebar shown or hidden (IDX-1259)', await (async () => { const a = await C.eval(`!document.querySelector('header [data-strip-tab]')`); await setSidebar(C, false); await sleep(500); const b = await C.eval(`!document.querySelector('header [data-strip-tab]')`); await setSidebar(C, true); await until('sidebar back', () => C.eval(`!!document.querySelector('[data-sidebar-section]')`), 6000).catch(() => null); return a && b; })());
     const dragProject = (fromId, ontoId) => C.eval(`(() => {
       const from = document.querySelector('[data-project-row="${fromId}"] [data-project-open]'); const onto = document.querySelector('[data-reorder-id="${ontoId}"]');
       if (!from || !onto) return false;
@@ -331,67 +323,39 @@ try {
       from.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt, screenX: 1040, screenY: 540 }));
       return true;
     })()`);
-    // Drag within the projects that are both open as tabs and listed in Other projects, so the shared order is visible in both places.
+    // Drag within the projects that are open and listed in Other projects.
     const both = async () => { const st = await openIds(C); return (await sideIds(C)).filter((id) => st.includes(id) && id !== ids.gamma); };
     const sideP0 = await both();
     const lastP = sideP0[sideP0.length - 1];
     const dragged = sideP0.length >= 2 && await dragProject(lastP, sideP0[0]);
     const sideP1 = await until('project dragged', async () => { const o = await sideIds(C); return o.indexOf(lastP) < o.indexOf(sideP0[0]) ? o : null; }, 4000).catch(() => null);
     check('4c dragging a project in Open projects puts it where it was dropped', !!dragged && !!sideP1, { before: sideP0, after: await sideIds(C), open: await openIds(C) });
-    // The strip's order is the sidebar's order: read the sidebar, then the strip (with the sidebar hidden).
-    const sameOrder = async () => { const sideNow = await sideIds(C); const st = (await stripIdsHidden(C)).filter((id) => id !== ids.alpha); const sd = sideNow.filter((id) => st.includes(id)); return JSON.stringify(st) === JSON.stringify(sd) ? st : null; };
-    check('4c the tab strip shows the open projects in the same order as the sidebar', !!(await until('same order', sameOrder, 4000).catch(() => null)), { strip: await stripIdsHidden(C), side: await sideIds(C) });
-    // A tab dragged in the strip moves in the sidebar too.
-    const strip0 = (await stripIdsHidden(C)).filter((id) => id !== ids.alpha && id !== ids.gamma);
-    if (strip0.length >= 2) {
-      const mover = strip0[strip0.length - 1];
-      const stripAfterDrag = await withStrip(C, async () => {
-      await C.eval(`(() => {
-        ${TAB_FOR}
-        const from = tabFor('${mover}'); const onto = tabFor('${strip0[0]}');
-        if (!from || !onto) return false;
-        const dt = new DataTransfer(); dt.setData('application/x-idx-project', '${mover}');
-        from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt, screenX: 1000, screenY: 500 }));
-        from.dispatchEvent(new DragEvent('drag', { bubbles: true, dataTransfer: dt, screenX: 1040, screenY: 540 })); // IDX-600/603: 40 px of travel is past clickSlopPx (12): a drag, not a click
-        const b = onto.getBoundingClientRect();
-        const list = onto.closest('[role=tablist]');
-        list.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: b.left + 2, clientY: b.top + 4, dataTransfer: dt }));
-        list.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: b.left + 2, clientY: b.top + 4, dataTransfer: dt }));
-        from.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt, screenX: 1040, screenY: 540 }));
-        return true;
-      })()`);
-      return { moved: await until('strip drag', async () => { const st = await stripIds(C); return st.indexOf(mover) < st.indexOf(strip0[0]) ? st : null; }, 5000).catch(() => null), after: await stripIds(C) };
-      });
-      check('4c dragging a tab in the strip (sidebar hidden) reorders it', !!stripAfterDrag.moved, { before: strip0, after: stripAfterDrag.after });
-      check('4c ... and the sidebar follows the strip', !!(await until('same order 2', sameOrder, 6000).catch(() => null)), { strip: await stripIdsHidden(C), side: await sideIds(C) });
-    } else check('4c at least two tabs to drag', false, strip0);
-    // 4d. (IDX-600/603) a press that wobbles under clickSlopPx (12 screen px) is a click: the tab comes to the front and NOTHING is reordered, even if the drop lands on another tab
+    // 4d. (IDX-600/603) a press that wobbles under clickSlopPx (12 screen px) is a click: the project comes to the front and NOTHING is reordered, even if the drop lands on another row.
+    // IDX-1259: this used to press a strip tab; it is the sidebar project row now.
     {
-      await setSidebar(C, false);
-      await until('project strip (sidebar hidden)', () => C.eval(`!!document.querySelector('[role=tablist][aria-label=Projects]')`), 6000).catch(() => null);
-      const order0 = await stripIds(C);
+      const order0 = await sideIds(C);
       const front0 = await T(C, `return s.getState().activeProjectId`);
       const target = order0.find((id) => id !== front0 && id !== ids.gamma) ?? order0.find((id) => id !== front0);
       const other = order0.find((id) => id !== target);
       await C.eval(`(() => {
-        ${TAB_FOR}
-        const from = tabFor('${target}'); const onto = tabFor('${other}');
+        const from = document.querySelector('[data-project-row="${target}"] [data-project-open]'); const onto = document.querySelector('[data-reorder-id="${other}"]');
+        if (!from || !onto) return false;
         const dt = new DataTransfer(); dt.setData('application/x-idx-project', '${target}');
         from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt, screenX: 1000, screenY: 500 }));
         from.dispatchEvent(new DragEvent('drag', { bubbles: true, dataTransfer: dt, screenX: 1005, screenY: 503 })); // 5.8 px: under the 12 px slop
-        const b = onto.getBoundingClientRect(); const list = onto.closest('[role=tablist]');
-        list.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: b.left + 2, clientY: b.top + 4, dataTransfer: dt }));
-        list.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: b.left + 2, clientY: b.top + 4, dataTransfer: dt }));
+        const b = onto.getBoundingClientRect();
+        onto.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientY: b.top + 2, dataTransfer: dt }));
+        onto.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientY: b.top + 2, dataTransfer: dt }));
         from.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt, screenX: 1005, screenY: 503 }));
+        return true;
       })()`);
       const fronted = await until('wobble click', () => T(C, `return s.getState().activeProjectId === ${JSON.stringify(target)}`), 4000).catch(() => false);
-      check('4d a tab press that wobbles under 12 px still activates it (it is a click)', !!fronted, { target, front0, now: await T(C, `return s.getState().activeProjectId`) });
-      const order1 = await stripIds(C);
-      await setSidebar(C, true);
-      await until('sidebar back', () => C.eval(`!!document.querySelector('[data-sidebar-section]')`), 6000).catch(() => null);
-      check('4d ... and the tab order is untouched', JSON.stringify(order1) === JSON.stringify(order0), { before: order0, after: order1 });
+      check('4d a project row press that wobbles under 12 px still activates it (it is a click)', !!fronted, { target, front0, now: await T(C, `return s.getState().activeProjectId`) });
+      await until('sidebar settled', () => C.eval(`!!document.querySelector('[data-sidebar-section]')`), 6000).catch(() => null);
+      const order1 = (await sideIds(C)).filter((id) => order0.includes(id));
+      check('4d ... and the project order is untouched', JSON.stringify(order1) === JSON.stringify(order0.filter((id) => order1.includes(id))), { before: order0, after: order1 });
     }
-    const orderBefore = { strip: await stripIdsHidden(C), side: await sideIds(C) };
+    const orderBefore = { side: await sideIds(C) };
 
     const sideBefore = afterDrag;
 
@@ -427,9 +391,9 @@ try {
     await until('this project back', () => C.eval(`!!document.querySelector('[data-this-project]')`), 15000).catch(() => undefined);
     const restored = await T(C, `return s.getState().nav.order.chats[${JSON.stringify(ids.alpha)}] ?? []`);
     check('after a relaunch the manual order is still there', JSON.stringify(restored) === JSON.stringify(sideBefore), { sideBefore, restored });
-    await until('strip back', async () => (await stripIdsHidden(C)).length >= 3, 12000).catch(() => null);
-    const orderAfter = { strip: await stripIdsHidden(C), side: await sideIds(C) };
-    check('4c after a relaunch the project order (strip and sidebar) is still there', JSON.stringify(orderAfter) === JSON.stringify(orderBefore), { orderBefore, orderAfter });
+    await until('projects back', async () => (await openIds(C)).length >= 3, 12000).catch(() => null);
+    const orderAfter = { side: await sideIds(C) };
+    check('4c after a relaunch the project order in the sidebar is still there', JSON.stringify(orderAfter) === JSON.stringify(orderBefore), { orderBefore, orderAfter });
     check('after a relaunch Open projects is still open', await C.eval(`document.querySelector('[data-sidebar-section=other-projects] button[aria-expanded]')?.getAttribute('aria-expanded')`) === 'true');
     const chatsOpen = () => C.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.getAttribute('aria-expanded')`);
     await until('Chats fold open after relaunch', async () => (await chatsOpen()) === 'true', 8000).catch(() => null);

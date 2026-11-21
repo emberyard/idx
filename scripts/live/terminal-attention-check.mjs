@@ -48,7 +48,10 @@ const surfaces = (chatId, projectId) => M.eval(`(() => {
     inbox: document.querySelector('[data-testid=needs-you-count]')?.getAttribute('data-count') ?? null,
     // The sidebar no longer repeats a Needs you inbox (the Board is that list). The chat's own row is the list that stays on screen.
     rail: rail ? [...rail.querySelectorAll('[data-glyph]')].length : (document.querySelector('[data-chat-row="${chatId}"] [data-glyph="approval"], [data-chat-row="${chatId}"] [data-glyph="error"], [data-chat-row="${chatId}"] [data-glyph="input"], [data-chat-row="${chatId}"] [data-glyph="answer"]') ? 1 : 0),
-    tab: g(document.querySelector('[data-strip-tab="${projectId}"]')),
+    // IDX-1259: the header has no project tabs; the project's state is its sidebar row header line (absent while the project is the one in front: it is the This project section then).
+    tab: g(document.querySelector('[data-project-row="${projectId}"]')?.firstElementChild),
+    tabRow: !!document.querySelector('[data-project-row="${projectId}"]'),
+    stripInHeader: !!document.querySelector('header [data-strip-tab]'),
     title: document.title,
     chip: !!document.querySelector('[data-testid=terminal-waiting-chip]'),
   };
@@ -115,7 +118,7 @@ try {
   check('1 finished: the row shows Finished (the new-reply mark)', s.row.includes('done'), s);
   // IDX-636: a finished reply is quiet everywhere but its own row: no notification (opt-in only), no badge, no count in the title.
   // IDX-652: the project tab carries only the new-reply dot ('unread'); never a Finished / needs-you glyph for a finished chat.
-  check('1 finished: the project tab carries only the new-reply dot (no Finished glyph)', s.tab.length === 1 && s.tab[0] === 'unread', s);
+  check('1 finished: the project row carries only the new-reply dot (no Finished glyph), and the header has no project tab', !s.stripInHeader && (!s.tabRow || (s.tab.length === 1 && s.tab[0] === 'unread')), s);
   let nn = await notes();
   check('1 finished: no notification by default (Notify when a chat finishes is off)', nn.length === n0, nn.slice(n0));
   const dk = await dock();
@@ -143,8 +146,8 @@ try {
   check('2 prompt: row shows the diamond', s.row.includes('approval'), s);
   check('2 prompt: Needs you rail lists it', s.rail === 1, s);
   check('2 prompt: the rail does not call a terminal chat Stopped', !(await M.eval(`(document.querySelector('[data-sidebar-section=needs-you]') ?? document.querySelector('[data-chat-row="${A.id}"]'))?.innerText ?? ''`)).includes('Stopped'));
-  // The sidebar is open, so the Needs you group is the list (the header count is only while the sidebar is hidden). The window title carries the count. The project tab does not (IDX-1183).
-  check('2 prompt: the window title counts the one chat waiting, and the project tab does not repeat it', s.rail === 1 && !s.tab.includes('needs-you-count') && /^\(1\)/.test(s.title), s);
+  // The sidebar is open, so the Needs you group is the list (the header count is only while the sidebar is hidden). The window title carries the count. The project row does not, and the header has no project tab (IDX-1183, IDX-1259).
+  check('2 prompt: the window title counts the one chat waiting, and the project row / header do not repeat it', s.rail === 1 && !s.tab.includes('needs-you-count') && !s.stripInHeader && /^\(1\)/.test(s.title), s);
   nn = await notes();
   check('2 prompt: one notification (not swallowed by the earlier Finished one)', nn.length - n1 === 1, nn.slice(n1));
   check('2 prompt: one Dock bounce', (await dock()).bounce.length - d0.bounce.length === 1, (await dock()).bounce);

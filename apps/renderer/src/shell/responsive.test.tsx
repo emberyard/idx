@@ -247,7 +247,7 @@ describe('chat column: fluid, centred reading width', () => {
 describe('top bar: labelled buttons go icon-only when very narrow', () => {
   it(`below ${LAYOUT.topBarCompactMaxWidth}px "New chat" drops its label, keeps its name (the Search button left the bar: ticket 1160)`, async () => {
     const { TopBar } = await import('./TopBar');
-    renderWithIdx(<TopBar strip={<div />} />, { state: { ...ready, sidebarOpen: false } });
+    renderWithIdx(<TopBar />, { state: { ...ready, sidebarOpen: false } });
     expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
     ro.resizeAll(LAYOUT.topBarCompactMaxWidth - 1);
     expect(screen.getByRole('banner')).toHaveAttribute('data-compact', 'true');

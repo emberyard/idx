@@ -74,7 +74,7 @@ function Dock() { useNeedsYouSurfaces(); return null; }
 function Probe() { const n = useNeedsYouCount(); const l = useNeedsYouList(); return <i data-testid="probe" data-count={n} data-ids={l.map((e) => e.sessionId).sort().join(',')} />; }
 const ui = (
   <>
-    <AppShell topBar={<TopBar strip={null} />} sidebar={<Sidebar />} panel={null} main={<div>main</div>} />
+    <AppShell topBar={<TopBar />} sidebar={<Sidebar />} panel={null} main={<div>main</div>} />
     <CommandPalette /><Dock /><Probe />
   </>
 );
