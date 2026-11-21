@@ -79,6 +79,9 @@ export const McpAuditRow = z.object({
   tool: z.string(),
   group: z.string(),
   caller: z.string().nullable(),
+  /** Phase 2: the calling chat's title and agent, filled in for Settings (absent when the chat is gone or unknown). */
+  callerTitle: z.string().optional(),
+  callerCli: z.string().optional(),
   verified: z.boolean(),
   outcome: z.string(),
   ms: z.number().int().nonnegative(),

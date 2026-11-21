@@ -9,7 +9,7 @@ import { approvalAgentOf, approvalControlOf } from '@idx/protocol/config-approva
 import { CONTROL_TOOLS, controlTool, type ControlTool } from '@idx/protocol/control-tools';
 import { RECALL } from '@idx/protocol/config-recall';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
-import { HostSettings, type CliBridgeCallResult, type CliBridgeChange, type CliBridgeState, type LabsSnapshot, type OrchBoard, type OrchDelegateParams, type OrchDelegateResult, type OrchRow } from '@idx/protocol/schemas';
+import { HostSettings, type McpAuditRow, type CliBridgeCallResult, type CliBridgeChange, type CliBridgeState, type LabsSnapshot, type OrchBoard, type OrchDelegateParams, type OrchDelegateResult, type OrchRow } from '@idx/protocol/schemas';
 import type { MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
 import { z } from 'zod';
 import type { Db } from '../db/database.js';
@@ -32,7 +32,7 @@ export interface CliBridgeDeps {
   labs: () => LabsSnapshot;
   settings: { get(): HostSettings; set(patch: Partial<HostSettings>): HostSettings; reset?(keys: Array<keyof HostSettings>): HostSettings };
   projects: { list(): Array<{ id: string; name: string }> };
-  sessions: { list(): Array<{ id: string; projectId: string; title: string; status: string }> };
+  sessions: { list(): Array<{ id: string; projectId: string; title: string; status: string; kind?: string }> };
   attention: { list(): Array<{ sessionId: string; projectId: string; kind: string; since: number }> };
   /** Spend today and this month, or null when usage is not recorded. */
   spend?: (() => { dayUsd: number; monthUsd: number } | null) | undefined;
@@ -125,7 +125,7 @@ export class CliBridge {
       later: [...CLI_BRIDGE.later],
       allowed: Object.entries(CONTROL_SETTINGS).filter(([, r]) => r.access === 'change').map(([key, r]) => ({ key, help: r.help })),
       changes: this.changes(),
-      ...(this.d.audit ? { audit: this.d.audit.list() } : {}),
+      ...(this.d.audit ? { audit: this.withCallers(this.d.audit.list()) } : {}),
       ...(this.d.memoryItems ? { memoryPending: this.withProjects(this.d.memoryItems.pending()) } : {}),
     };
   }
@@ -134,6 +134,15 @@ export class CliBridge {
   memoryDecide(id: string, decision: 'keep' | 'dismiss'): CliBridgeState {
     if (!this.d.memoryItems?.decide(id, decision)) throw new Error(CONTROL_COPY.notFound('suggestion', clip(id, L.echoIdChars)));
     return this.state();
+  }
+
+  /** Phase 2: the person reads which chat called, not its id. */
+  private withCallers(rows: McpAuditRow[]): McpAuditRow[] {
+    const chats = new Map(this.d.sessions.list().map((s) => [s.id, s]));
+    return rows.map((r) => {
+      const s = r.caller && r.verified ? chats.get(r.caller) : undefined;
+      return s ? { ...r, callerTitle: clip(s.title, L.titleMaxChars), ...(s.kind ? { callerCli: s.kind } : {}) } : r;
+    });
   }
 
   private withProjects<T extends { projectId: string | null }>(items: T[]): Array<T & { project: string | null }> {

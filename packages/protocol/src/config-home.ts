@@ -139,6 +139,11 @@ export const HOME_PAGE = {
     /** Folds under Done today. */
     unsaved: 'Unsaved work',
     tickets: 'My tickets',
+    /** IDX-1259 round 2 (owner sweep): what each fold holds, said once beside its name. */
+    unsavedHint: 'Projects with changes not committed or not pushed',
+    ticketsHint: 'Chats whose title or branch names a ticket',
+    /** A working row never shows a raw tool line ("Bash sleep 600"): a shell command is this, in words. */
+    runningCommand: 'Running a command',
     ticketChats: (n: number) => (n === 1 ? '1 chat' : `${n} chats`),
     ticketNoJira: 'From chat titles and branches on this Mac; Jira is not read.',
     keys: 'J K move · Return opens · 1 allow · 3 deny · H copies the handoff',

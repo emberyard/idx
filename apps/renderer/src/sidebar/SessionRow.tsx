@@ -92,6 +92,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // ticket 1259: on Inbox, Projects, Activity or Settings the nav row is the selection; no chat row stays selected under it.
   const onChat = useIdx((s) => s.view === 'chat');
   const active = activeIn && onChat;
+  // ticket 1273: every chat on screen (side by side) reads as selected; the focused one also carries the accent mark.
+  const onScreen = useIdx((s) => { const c = s.activeProjectId === session.projectId ? s.columns[session.projectId] : undefined; return !!c && c.slots.length > 1 && c.slots.includes(session.id); }) && onChat;
   const unread = useIdx((s) => isUnread(s, session.id));
   // ticket 617 / ticket 630: the row draws the ONE attention state (store/attention.ts) through the ONE visual map (ui/attentionVisual.ts):
   // needs_you (amber / red, with the request's risk shape), running (a still ring: one spinner only, in the chat header), new reply (an ink dot), quiet.
@@ -213,7 +215,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
       <Row
-        variant="list" size="md" selected={active} onClick={onSelect} accent trailingOnHover={false}
+        variant="list" size="md" selected={active || onScreen} onClick={onSelect} accent={active || !onScreen} trailingOnHover={false}
         rootRef={rowBtn}
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, title: yieldLevel >= 2 && chipText ? chipText : undefined, ...target } as never}
         trailing={

@@ -16,7 +16,7 @@ import { kindInfo } from '../store/profiles';
 import { errorMessage } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
-import { selectActiveSessionId } from '../store/selectors';
+import { useChatSessionId } from '../store/chatScope';
 import { EMPTY_MESSAGES } from '../store/store';
 import { stripAccounts } from '../usage/stripModel';
 import { setUsagePanelOpen } from '../usage/usagePanel';
@@ -31,7 +31,8 @@ import { barSegments, contextView, projectRelative, type ContextView, type Slice
  * CLI or the host; a CLI that reports less says so.
  */
 export function ChatInfoView() {
-  const sessionId = useIdx(selectActiveSessionId);
+  // ticket 1273: inside a chat group, that group's chat; else the chat in front.
+  const sessionId = useChatSessionId();
   const exists = useIdx((s) => (sessionId ? s.sessions[sessionId] !== undefined : false));
   if (!sessionId || !exists) return <p className="p-4 text-sm text-muted-foreground">{CHAT_INFO.noChat}</p>;
   return <ChatInfo key={sessionId} sessionId={sessionId} />;
