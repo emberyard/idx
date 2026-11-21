@@ -2477,6 +2477,35 @@ export const PANES = {
 } as const;
 
 /**
+ * IDX-1273: the main area is a row of chat groups. A group is one chat (its own header, pane buttons, composer and close) and the
+ * panes that belong to it, to its right. Widths are CSS px after the Display size zoom. A chat never goes under `chatMin`, a pane
+ * column never under `paneMin`. When the row does not fit, a group's pane columns fold into tabs (the groups away from the focused
+ * one first), then the row scrolls sideways; nothing is crushed.
+ */
+export const GROUPS = {
+  chatMin: 430,
+  paneMin: 360,
+  /** Beside tool panes a chat aims for this much and gives the rest to its panes (Details alone leaves the chat the rest). */
+  chatIdeal: 620,
+  /** Remembered per window (on this Mac): which chats keep their panes hidden (⌘J), so they stay hidden after focus moves. */
+  hiddenKey: 'idx.paneHidden.v1',
+  /** Arrow keys on a focused divider move it this many px. */
+  keyStepPx: 32,
+  copy: {
+    focused: 'In front',
+    /** A Browser, Reports or Terminal pane shows in one chat at a time (they share the project's pages and shells). */
+    elsewhere: (pane: string, chat: string): string => `${pane} is showing beside ${chat}`,
+    elsewhereHint: 'It shows in one chat at a time, so the pages and shells are not run twice.',
+    showHere: 'Show here',
+    resize: (a: number, b: number): string => `Resize chats ${a} and ${b}`,
+    dropBeside: { left: 'Open on the left', right: 'Open on the right' } as Readonly<Record<'left' | 'right', string>>,
+    alreadyOpen: 'Already on screen',
+    scrollLeft: 'More chats on the left',
+    scrollRight: 'More chats on the right',
+  },
+} as const;
+
+/**
  * IDX-1265: the chat's Details, one scrolling column of plain sections beside the thread. Every figure is what the CLI or the host reported;
  * a CLI that reports less says so in words ("not reported by Codex"), never a made-up number.
  */
@@ -2651,7 +2680,7 @@ export const CHAT_ACTIONS = {
   popOut: { label: ACTION_COPY.popOut, shortcut: 'view.popOut', on: ALL_SURFACES },
   dockBack: { label: 'Dock back', shortcut: 'view.dockBack', on: ALL_SURFACES },
   goToWindow: { label: 'Go to its window', on: ['sidebar'] },
-  openColumn: { label: 'Open in new column', on: ['sidebar'] },
+  openColumn: { label: 'Open beside', on: ['sidebar'] },
   copyAnswer: { label: 'Copy last answer', shortcut: 'answer.copy', on: ['header', 'palette', 'menubar'] },
   copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
   copyMarkdown: { label: 'Copy chat as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
@@ -3041,12 +3070,13 @@ export const LAYOUT = {
    * IDX-217: chat columns. A project's window shows up to `max` live chats side by side (a row of columns, same project), a
    * `railWidth` approvals rail beside them, and the sidebar rows get a preview line. Every number is in CSS px after the
    * Display size zoom (so a 3840-wide window at 1.5x counts as 2560). A column is only shown when it stays at least
-   * `minWidth` wide (about 100 characters at the reading size is the most a line should hold; 640 is the least that
-   * reads comfortably): between two widths the count steps down, the columns themselves resize continuously.
+   * `minWidth` wide (IDX-1273: 430, the least a chat with its own header and composer reads at; owner's reference shows
+   * five working regions on a 2560 window). Since IDX-1273 every chat on the row stays on screen: when the row does not fit, each
+   * chat's panes fold into tabs first, then the row scrolls sideways (see GROUPS).
    * The rail needs room for two columns beside it, else its content moves to the "Needs you" sheet. A divider never leaves
    * a column under `minWidth`.
    */
-  columns: { max: 3, minWidth: 640, railWidth: 320, /** a column header also holds the close button and the "Needs you" badge or sheet: its chip threshold (headerPhoneLabelMinWidth) counts this much less width */ headerExtraPx: 160 },
+  columns: { max: 4, minWidth: 430, railWidth: 320, /** a column header also holds the close button and the "Needs you" badge or sheet: its chip threshold (headerPhoneLabelMinWidth) counts this much less width */ headerExtraPx: 160 },
   /** IDX-15: a Files panel narrower than this shows the preview in place of the tree, with a back control (below the default panel width, so the default splits). */
   filesSplitMinWidth: 520,
 } as const;
@@ -8496,9 +8526,9 @@ export const SHORTCUTS = [
   { id: 'panel.narrower', keys: ['ctrl+mod+shift+right'], label: 'Make the right panel narrower', scope: 'app' },
   // IDX-217: chat columns (2-3 chats of the project side by side on a wide window). ⌥⌘C, ⌥⌘← and ⌥⌘→ were free in the app and are not
   // macOS-wide shortcuts. Opening a chat in a column from the keyboard: ⇧↵ in ⌘K / ⌘P (palette.openInColumn); ⌘W closes the focused column.
-  { id: 'column.new', keys: ['mod+alt+c'], label: 'New chat in a new column', scope: 'app', menu: 'chat', menuLabel: 'New Chat in New Column', command: 'new-column' },
-  { id: 'column.prev', keys: ['mod+alt+left'], label: 'Focus the column on the left', scope: 'app', menu: 'go', menuLabel: 'Previous Column', command: 'prev-column' },
-  { id: 'column.next', keys: ['mod+alt+right'], label: 'Focus the column on the right', scope: 'app', menu: 'go', menuLabel: 'Next Column', command: 'next-column' },
+  { id: 'column.new', keys: ['mod+alt+c'], label: 'New chat beside this one', scope: 'app', menu: 'chat', menuLabel: 'New Chat Beside', command: 'new-column' },
+  { id: 'column.prev', keys: ['mod+alt+left'], label: 'Focus the chat on the left', scope: 'app', menu: 'go', menuLabel: 'Previous Chat Beside', command: 'prev-column' },
+  { id: 'column.next', keys: ['mod+alt+right'], label: 'Focus the chat on the right', scope: 'app', menu: 'go', menuLabel: 'Next Chat Beside', command: 'next-column' },
   // IDX-298 move things to keep what you work on near the first place. ⌥⇧⌘↑ / ⌥⇧⌘↓ move the sidebar row that has focus (else the chat in front)
   // within its own group; ⌥⇧⌘← / ⌥⇧⌘→ move the focused chat column, else the project tab, one place left or right. The plain ⌥⌘ arrows are
   // taken (Previous / Next Chat, Previous / Next Column), so moving is the same chord plus ⇧ (collision check: free in the app and on macOS).
@@ -8557,7 +8587,7 @@ export const SHORTCUTS = [
   // IDX-165: same rows: a project or chat open in another window MOVES into this one (one project, one window).
   { id: 'palette.bringHere', keys: ['alt+enter'], label: 'Bring the result into this window', scope: 'palette' },
   // IDX-217: a chat result opens in a new column beside the one in focus (a wide window; else it simply opens).
-  { id: 'palette.openInColumn', keys: ['shift+enter'], label: 'Open the chat in a new column', scope: 'palette' },
+  { id: 'palette.openInColumn', keys: ['shift+enter'], label: 'Open the chat beside this one', scope: 'palette' },
   // Find bar (⌘F). Handled by chat/FindBar.tsx.
   { id: 'find.next', keys: ['enter'], label: 'Next match', scope: 'find' },
   { id: 'find.prev', keys: ['shift+enter'], label: 'Previous match', scope: 'find' },
