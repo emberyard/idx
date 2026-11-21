@@ -54,7 +54,7 @@ export function Gallery() {
         </View>
         <View style={st.pad}>
           <EnterFade animate={false}><T style={[TYPE.meta, { color: c['ink-3'] }]}>New rows and streamed text rise in over 200 ms.</T></EnterFade>
-          <Composer value="" onChangeText={noop} placeholder="Message" onSend={noop} sendEnabled={false} sendLabel="Send" working={false} onStop={noop} optionsLabel="Options" onOptions={noop}
+          <Composer value="" onChangeText={noop} placeholder="Message" onSend={noop} sendEnabled={false} sendLabel={PHONE_REMOTE.app.send} working={false} onStop={noop} optionsLabel="Options" onOptions={noop}
             chips={[{ label: 'Opus 5.5', a11y: 'Model: Opus 5.5', testID: 'g-chip-model', mark: 'claude', onPress: noop }, { label: 'Ask first', a11y: 'Mode: Ask first', testID: 'g-chip-mode', onPress: noop }]} />
         </View>
         <Toast note="Allowed. Sending in 4 s" actionLabel={PHONE_WORDS.buttons.undo} onAction={noop} testID="g-toast" />

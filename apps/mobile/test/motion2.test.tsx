@@ -11,10 +11,10 @@ describe('IDX-1247 motion and haptics primitives', () => {
     expect(PRESS).toMatchObject({ ms: 120, scale: 0.98 });
   });
   it('EnterFade starts hidden and 6 pt low, and a row that mounts at rest is shown at once', async () => {
-    await render(<EnterFade testID="a" />);
+    await render(<EnterFade testID="a">{null}</EnterFade>);
     expect(Number(StyleSheet.flatten(screen.getByTestId('a').props.style).opacity)).toBe(0);
     cleanup();
-    await render(<EnterFade testID="b" animate={false} />);
+    await render(<EnterFade testID="b" animate={false}>{null}</EnterFade>);
     expect(Number(StyleSheet.flatten(screen.getByTestId('b').props.style).opacity)).toBe(1);
   });
   it('every named haptic is exported', () => {
