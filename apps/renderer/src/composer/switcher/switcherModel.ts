@@ -1,18 +1,17 @@
 import {
   ACCOUNTS, AGENT_CHOICE_LABEL, CHAT_FORK, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
-  agyPermissionModes, codexPermissionModes, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
+  agyPermissionModes, codexPermissionModes, usageLimitLabel, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
   opencodePermissionModes, permissionModeInfo, type AgentChoice,
 } from '#config';
 import type { AccountUsage, ModelInfo, PermissionMode, Profile } from '../../host/rpc';
 import { capabilitiesOf } from '../../accounts/capabilities';
 import { formatTokens } from '../../lib/format';
-import { headroom } from '../../accounts/info';
 import { reachFromUsage } from '../../accounts/limit';
 import { topWindow } from '../../accounts/meta';
 import { chatCli, type ChatCli } from '../../chat/cliFeatures';
 import { isAntigravity, isAntigravityAgent, isMetered, kindInfo } from '../../store/profiles';
 import { effortControl } from '../ChatOptionsPickers';
-import { buildModelMenu, isAutoChoice, splitLatest, type ModelMenu, type ModelProvider, type ModelRow } from '../models';
+import { buildModelMenu, isAutoChoice, modelLabel, splitLatest, type ModelMenu, type ModelProvider, type ModelRow } from '../models';
 import { modelSections, type ModelSort, type ModelStat } from '../modelUse';
 
 /*
@@ -28,20 +27,26 @@ export const AGENT_ORDER: readonly AgentChoice[] = ['claude', 'codex', 'gemini',
 
 // ---------- limits ----------
 
-export type LimitTone = 'ok' | 'near' | 'limited' | 'none';
-export interface LimitState { tone: LimitTone; text: string }
+export type LimitTone = 'ok' | 'near' | 'limited' | 'pay' | 'none';
+export interface LimitState { tone: LimitTone; text: string; percentUsed?: number }
 
-/** One account's limit state at a glance, from its last usage reading. Never guessed: no reading is "not reported". */
+/**
+ * One account's limit state at a glance, from its last usage reading. Never guessed: no reading says nothing. A plan account shows the
+ * tightest window (the one closest to its limit) and when it resets; at or past the warning line it is "near"; a reached window is "limited".
+ */
 export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: AccountUsage | undefined, now: number, when: (at: number) => string): LimitState {
   const reach = reachFromUsage(usage, now);
-  if (reach) return { tone: 'limited', text: reach.resetsAt !== undefined ? C.limit.limited(when(reach.resetsAt)) : C.limit.limitedNoTime };
+  if (reach) return { tone: 'limited', text: reach.resetsAt !== undefined ? C.limit.limited(when(reach.resetsAt)) : C.limit.limitedNoTime, percentUsed: 100 };
   const caps = capabilitiesOf(account);
-  if (caps.usageStyle === 'tokens-cost' && caps.billing === 'per-token') return { tone: 'ok', text: C.limit.payPerToken };
-  if (caps.usageStyle !== 'plan-windows') return { tone: 'none', text: C.limit.none };
+  if (caps.billing === 'per-token') return { tone: 'pay', text: C.limit.payPerUse };
+  if (caps.usageStyle !== 'plan-windows') return { tone: 'none', text: '' };
   const top = topWindow(usage, now);
-  if (!top || top.percent === undefined) return { tone: 'none', text: C.limit.none };
-  if (top.percent >= ACCOUNTS.usage.warnAtPercent) return { tone: 'near', text: C.limit.near(Math.max(0, Math.round(100 - Math.min(100, top.percent)))) };
-  return { tone: 'ok', text: headroom(account, usage, now) };
+  if (!top || top.percent === undefined) return { tone: 'none', text: '' };
+  const used = Math.min(100, Math.max(0, top.percent));
+  const role = usageLimitLabel(top.id, top.resetsAt).role;
+  const span = C.limit.spans[top.id === 'monthly' ? 'monthly' : role] ?? C.limit.spans.weekly!;
+  const text = C.limit.left(Math.round(100 - used), span, top.resetsAt !== undefined ? when(top.resetsAt) : null);
+  return { tone: used >= ACCOUNTS.usage.warnAtPercent ? 'near' : 'ok', text, percentUsed: used };
 }
 
 // ---------- agents and accounts ----------
@@ -258,3 +263,19 @@ export const tokensText = (chars: number): string => formatTokens(Math.round(cha
 
 export const isCurrentRow = (row: PickRow, currentAccountId: string | null, current: string, menu: ModelMenu | undefined): boolean =>
   row.accountId === currentAccountId && (row.auto ? (menu ? isAutoChoice(current, menu) : false) : row.value === current && !(menu && isAutoChoice(current, menu)));
+
+/**
+ * ticket 1266: a model by the name a person knows, never "Default model" or a raw id: what really answered last when known, else the
+ * picked model, else what the agent's default resolves to (its default row's model, the one Auto runs, the one the agent started on),
+ * else the agent's own name.
+ */
+export function concreteModelLabel(current: string | null | undefined, menu: ModelMenu, models: readonly ModelInfo[], answered?: string | null): string {
+  if (answered) return modelLabel(answered, models);
+  if (current && !isAutoChoice(current, menu)) return modelLabel(current, models);
+  const def = models.find((m) => m.isDefault === true || m.value === MODELS.defaultAlias);
+  if (def?.resolvedModel && def.resolvedModel !== def.value) return modelLabel(def.resolvedModel, models);
+  if (menu.autoTarget) return modelLabel(menu.autoTarget, models);
+  const started = models.find((m) => m.cliDefault === true && m.isDefault !== true);
+  if (started) return modelLabel(started.value, models);
+  return menu.providerLabel;
+}

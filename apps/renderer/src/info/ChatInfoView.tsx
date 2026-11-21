@@ -1,4 +1,8 @@
-import { AGENT_CHOICE_LABEL, CHAT_INFO, CONTEXT_MAP, MCP, USAGE_STRIP } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_INFO, CLI_MARK, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
+import { BrandIcon } from '../ui/BrandIcon';
+import { earlierLegs, type EarlierLeg } from '../chat/EarlierParts';
+import { latestUsage } from '../chat/usage';
+import { modelLabel } from '../composer/models';
 import { CircleAlert, FileText, FolderOpen, Gauge, Image as ImageIcon, ShieldAlert, GitBranch, Laptop, RefreshCw, Smartphone } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { ContextMap, McpServer } from '../host/rpc';
@@ -22,7 +26,7 @@ import { stripAccounts } from '../usage/stripModel';
 import { setUsagePanelOpen } from '../usage/usagePanel';
 import { useAccountCapabilities } from '../accounts/capabilities';
 import { agentOfSession, CliMark } from '../ui/CliMark';
-import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, Tooltip, Truncate, toast } from '../ui';
+import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, TextLink, Tooltip, Truncate, toast } from '../ui';
 import { barSegments, contextView, projectRelative, type ContextView, type SliceTone, type UsedCount, usedInChat } from './infoModel';
 
 /**
@@ -118,6 +122,9 @@ function WaitingSection({ sessionId }: { sessionId: string }) {
 
 // ---------------------------------------------------------------- Environment
 
+const legAgent = (name: string): AgentChoice | null => (Object.entries(AGENT_CHOICE_LABEL).find(([, n]) => n === name)?.[0]
+  ?? Object.entries(CLI_MARK.names).find(([, n]) => n === name)?.[0] ?? null) as AgentChoice | null;
+
 function EnvironmentSection({ sessionId }: { sessionId: string }) {
   const actions = useActions();
   const session = useIdx((s) => s.sessions[sessionId]);
@@ -128,6 +135,12 @@ function EnvironmentSection({ sessionId }: { sessionId: string }) {
   const badge = useBranchBadge(sessionId);
   const { name: cliName } = useChatCli(sessionId);
   const phoneCap = useAccountCapabilities(session?.profileId).view('phoneAccess');
+  // ticket 1266: a chat that went on in other agents lists each leg (its own chat, kept and openable), then the agent it runs on now.
+  const legsKey = useIdx((s) => JSON.stringify(earlierLegs(s, sessionId)));
+  const legs = useMemo(() => JSON.parse(legsKey) as EarlierLeg[], [legsKey]);
+  const models = useIdx((s) => s.models);
+  // The model that answers here now: the latest reply's own model, else the chat's pick.
+  const nowModel = useIdx((s) => latestUsage(s.messages[sessionId] ?? [])?.model ?? s.sessions[sessionId]?.model ?? null);
   if (!session) return null;
   const account = profiles.find((p) => p.id === session.profileId);
   const d = account ? details[account.id] : undefined;
@@ -142,6 +155,20 @@ function EnvironmentSection({ sessionId }: { sessionId: string }) {
         <span className="shrink-0">{cliName}</span>
         {who ? <Truncate text={[who, plan].filter(Boolean).join(' · ')} className="text-muted-foreground" /> : null}
       </Row>
+      {legs.length > 0 ? (
+        <div data-agents-used className="flex flex-col">
+          <p className="px-2 pt-1 type-meta text-muted-foreground">{MODEL_SWITCHER.copy.agentsUsed}</p>
+          {legs.map((l) => (
+            <Row key={l.sessionId} icon={legAgent(l.cli) ? <BrandIcon id={legAgent(l.cli)!} size="icon" /> : <Laptop />}
+              end={project ? <TextLink onClick={() => void actions.openChat(project.id, l.sessionId)}>{MODEL_SWITCHER.copy.openLeg}</TextLink> : undefined}>
+              <Truncate text={[l.cli, l.model].filter(Boolean).join(' \u00B7 ')} />
+            </Row>
+          ))}
+          <Row icon={agent ? <CliMark session={session} agent={agent} always bare size="sm" /> : <Laptop />} end={<span className="text-muted-foreground">{MODEL_SWITCHER.copy.nowLeg}</span>}>
+            <Truncate text={[cliName, nowModel ? modelLabel(nowModel, models) : null].filter(Boolean).join(' · ')} />
+          </Row>
+        </div>
+      ) : null}
       {project ? (
         <Row icon={<FolderOpen />} title={project.path}>
           <Truncate text={project.name} />

@@ -18,15 +18,16 @@ import { agentOf, bypassConfirmed, resolveMode } from '../../store/modes';
 import { chatCli, consentedIn, setProjectDefaultAccount } from '../../store/profiles';
 import { usePrefs } from '../../theme/prefs';
 import { BrandIcon } from '../../ui/BrandIcon';
-import { Button, Dialog, IconButton, Kbd, Listbox, type ListboxOption, Loader, Row, SearchField, Segmented, Tooltip, toast } from '../../ui';
+import { Button, Dialog, IconButton, Kbd, Listbox, type ListboxOption, Loader, Meter, Row, SearchField, Segmented, Tooltip, toast } from '../../ui';
 import { BilledModelConfirm } from '../BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from '../billedModel';
 import { chipModel, isAutoChoice, modelChipLabel, savedCustomModels, splitLatest, useChatModels, useModelsSeen } from '../models';
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
-import { carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
-import { continueInAgent } from './carry';
+import { concreteModelLabel, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
+import { continueInAgent, withModels } from './carry';
+import { latestUsage } from '../../chat/usage';
 
 /*
  * ticket 1266: the one model picker. The status row shows ONE choice (agent mark, then model and effort); either half opens the tray
@@ -113,7 +114,9 @@ export function SwitchChip({ scope, compact = false }: { scope: string; compact?
 }
 
 
-const toneClass: Record<string, string> = { ok: 'bg-ok', near: 'bg-attn', limited: 'bg-danger', none: 'bg-muted-foreground/40' };
+/** A mark only for a state that matters: near the limit (amber), at the limit (red). Normal, pay-per-use and unknown have none. */
+const toneClass: Partial<Record<string, string>> = { near: 'bg-attn', limited: 'bg-danger' };
+const LimitMark = ({ tone }: { tone: string }) => (toneClass[tone] ? <span aria-hidden data-limit-mark={tone} className={cn('inline-block size-2 shrink-0 rounded-full', toneClass[tone])} /> : null);
 
 interface ListState { models: ModelInfo[]; loaded: boolean; at?: number | undefined; stale?: boolean; refreshing?: boolean; detail?: string | undefined; failed?: boolean }
 
@@ -317,6 +320,9 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
   };
 
   const railStatus = railAccount && query === '' ? statusLine(railAccount.id) : null;
+  const railPlan = railAccount ? plan(railAccount) : null;
+  // A thin usage meter under each plan account's line (the owner compares it with the words alone; off with localStorage idx.lab.railMeter = '0').
+  const railMeter = (() => { try { return localStorage.getItem('idx.lab.railMeter') !== '0'; } catch { return true; } })();
   // A Gemini account can take a model id it does not list (checked by the agent, saved on the account); added and removed here.
   const customAccount = railAccount && railAccount.agent === 'gemini' ? railAccount.profile : undefined;
   const [customOpen, setCustomOpen] = useState(false);
@@ -353,7 +359,7 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
           {!r.auto && pinned.includes(r.value) ? <Star aria-hidden className="fill-current text-muted-foreground" /> : null}
         </span>
       ),
-      ...(blocked.kind === 'blocked' ? { disabled: true, description: blocked.reason } : {}),
+      ...(blocked.kind === 'blocked' ? { disabled: true } : {}),
       ...(keys ? { keys } : {}),
     };
   });
@@ -377,13 +383,14 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
               const blocked = p.kind === 'blocked' ? p.reason : null;
               return (
                 <Tooltip key={a.id} className="w-full" label={[g.accounts.length > 1 ? `${g.name} · ${a.label}` : g.name, a.limit.text, blocked].filter(Boolean).join('. ')}>
-                  <Row variant="selectable" size="lg" className="w-full" title={g.accounts.length > 1 ? a.label : g.name}
-                    description={g.ready ? a.limit.text : C.notReady}
-                    leading={g.accounts.length > 1 ? <span aria-hidden className={cn('size-2 rounded-full', toneClass[a.limit.tone])} /> : <BrandIcon id={g.agent} size="icon" />}
-                    meta={g.accounts.length > 1 ? undefined : <span aria-hidden className={cn('inline-block size-2 rounded-full', toneClass[a.limit.tone])} />}
+                  <Row variant="selectable" size={g.ready && !a.limit.text ? 'md' : 'lg'} className="w-full" title={g.accounts.length > 1 ? a.label : g.name}
+                    {...(!g.ready ? { description: C.notReady } : a.limit.text ? { description: a.limit.text } : {})}
+                    leading={g.accounts.length > 1 ? <LimitMark tone={a.limit.tone} /> : <BrandIcon id={g.agent} size="icon" />}
+                    {...(g.accounts.length > 1 ? {} : { meta: <LimitMark tone={a.limit.tone} /> })}
+                    note={railMeter && a.limit.percentUsed !== undefined && g.ready ? <Meter size="sm" value={a.limit.percentUsed} label={a.limit.text} tone={a.limit.tone === 'ok' ? 'neutral' : 'auto'} className="mt-1" /> : undefined}
                     selected={rail === a.id && query === ''} accent={a.id === currentId && rail === a.id}
                     onClick={() => pickRail(a)}
-                    controlProps={{ 'data-switch-account': a.id, 'data-limit': a.limit.tone, 'aria-label': `${g.accounts.length > 1 ? `${g.name} · ${a.label}` : g.name}, ${a.limit.text}${blocked ? `. ${blocked}` : ''}` }} />
+                    controlProps={{ 'data-switch-account': a.id, 'data-limit': a.limit.tone, 'aria-label': [g.accounts.length > 1 ? `${g.name} · ${a.label}` : g.name, a.limit.text, !g.ready ? C.notReady : null, blocked].filter(Boolean).join(', ') }} />
                 </Tooltip>
               );
             })}
@@ -416,6 +423,12 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
           </div>
         ) : null}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {railAccount && query === '' && railPlan?.kind === 'blocked' ? (
+            <div data-switch-blocked className="flex flex-wrap items-center gap-x-2 px-3 pb-1 pt-2 type-meta text-muted-foreground">
+              <span>{railPlan.reason}</span>
+              <Button size="sm" variant="quiet" onClick={() => { close(); actions.openSettings('profiles'); }}>{C.blockedFix}</Button>
+            </div>
+          ) : null}
           <Listbox id={listId} label={C.searchLabel} options={options} activeId={active} onActiveChange={setActive}
             onSelect={(id) => { const r = visible.find((x) => x.key === id); if (r) choose(r); }}
             emptyText={rail === 'fav' && query === '' ? C.noFavourites : C.noMatch} />
@@ -444,7 +457,6 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
             <div className="px-2 pb-2"><Button size="sm" variant="quiet" onClick={() => { void actions.saveCustomModels(customAccount.id, nextCustomList(savedCustomModels(customAccount), { remove: activeRow.value })); }}>{`${MODELS.custom.remove} ${activeRow.value}`}</Button></div>
           ) : null}
           {activePlan?.kind === 'carry' ? <p className="px-2 pb-2 type-meta text-muted-foreground">{C.otherAgent(activeAccount!.cliName)}</p> : null}
-          {activePlan?.kind === 'blocked' ? <p className="px-2 pb-2 type-meta text-muted-foreground">{activePlan.reason}</p> : null}
           {activeOptions.kind === 'effort' ? (
             <div role="group" aria-label={C.effort} data-switch-options className="flex flex-col gap-0.5">
               <div className="px-2 pb-1 pt-1 text-caption font-medium text-muted-foreground">{C.effort}</div>
@@ -490,6 +502,8 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
         }} />
       {carry && chatId ? (
         <CarryConfirm parentId={chatId} target={carry.account} row={carry.row} effort={carry.effort} typed={typed}
+          fromLabel={concreteModelLabel(current, menus.get(currentId ?? '') ?? menuFor({ provider: 'claude' }, []), modelsOf(currentId ?? ''), latestUsage(store.getState().messages[chatId] ?? [])?.model ?? null)}
+          toLabel={carry.row.auto ? concreteModelLabel(menus.get(carry.account.id)!.auto.value, menus.get(carry.account.id)!, modelsOf(carry.account.id)) : carry.row.label}
           onCancel={() => setCarry(null)}
           onDone={() => { setCarry(null); close(); takeText(); }} />
       ) : null}
@@ -501,7 +515,7 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
  * The one confirm before a chat continues on another agent: what happens, what is carried (from the real pack), the mode it starts in
  * (that agent's own, never this chat's), and that this chat is kept.
  */
-function CarryConfirm({ parentId, target, row, effort, typed, onCancel, onDone }: { parentId: string; target: SwitchAccount; row: PickRow; effort: string | null; typed: string; onCancel: () => void; onDone: () => void }) {
+function CarryConfirm({ parentId, target, row, effort, typed, fromLabel, toLabel, onCancel, onDone }: { parentId: string; target: SwitchAccount; row: PickRow; effort: string | null; typed: string; fromLabel: string; toLabel: string; onCancel: () => void; onDone: () => void }) {
   const client = useClient();
   const actions = useActions();
   const store = useIdxStore();
@@ -518,7 +532,7 @@ function CarryConfirm({ parentId, target, row, effort, typed, onCancel, onDone }
   const agent = agentOf(target.profile.provider);
   const mode: PermissionMode = carryMode({ resolved: resolveMode(projectId, agent).mode, offered: modesOf(target.agent), confirmed: bypassConfirmed(projectId) });
   const D = C.confirm;
-  const modelName = row.label;
+  const modelName = toLabel;
   const continueNow = async () => {
     if (!pack) return;
     setBusy(true);
@@ -526,7 +540,7 @@ function CarryConfirm({ parentId, target, row, effort, typed, onCancel, onDone }
       if (target.metered && !consentedIn(target.profile, projectId) && !(await actions.confirmMetered(target.id))) { setBusy(false); return; }
       const ok = await continueInAgent({ client, actions, store }, {
         parentId, target: target.profile, model: row.auto ? null : row.value, effort: effort && effort !== 'default' ? effort : null, mode, typed,
-        pack: { ...pack, title: store.getState().sessions[parentId]?.title ?? '', cli: target.cliName, model: row.label },
+        pack: (() => { const text = withModels(pack.text, fromLabel, { cli: target.cliName, model: toLabel }); return { ...pack, text, chars: text.length, title: store.getState().sessions[parentId]?.title ?? '', cli: target.cliName, model: toLabel }; })(),
       });
       if (ok) onDone(); else setBusy(false);
     } catch (e) {

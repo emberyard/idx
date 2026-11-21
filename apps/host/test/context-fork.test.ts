@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { CHAT_FORK } from '@idx/protocol/config';
 import { ForkPack, type Message } from '@idx/protocol/schemas';
 import { ContextLedger } from '../src/context/context-ledger.js';
-import { buildForkPack, turnsOf } from '../src/context/fork-pack.js';
+import { askOf, buildForkPack, turnsOf } from '../src/context/fork-pack.js';
 import { SessionStore } from '../src/sessions/session-store.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
@@ -41,8 +41,9 @@ describe('IDX-460 A3 fork pack', () => {
     expect(ForkPack.safeParse(pack).success).toBe(true);
     expect(pack.text).toContain(CHAT_FORK.copy.pack.heading('Claude', e.sessions.get(s.id).title, s.id));
     expect(pack.text).toContain(CHAT_FORK.copy.pack.transcript('/home/.claude/projects/x/s.jsonl'));
-    expect(pack.text).toContain('- Build the IDX-460 hand-off [from your message,');
-    expect(pack.text).toContain('Ticket IDX-460 [from your message,');
+    // IDX-1266: the conversation itself is carried, not the record's quoted lines (they read as a task list to the next agent).
+    expect(pack.text).not.toContain(CHAT_FORK.copy.pack.recorded);
+    expect(pack.text).toContain(`${CHAT_FORK.copy.pack.me}: Build the IDX-460 hand-off`);
     expect(pack.text).toContain(`${CHAT_FORK.copy.pack.me}: then open the PR\n${CHAT_FORK.copy.pack.reply}: echo: then open the PR`);
     expect(pack).toMatchObject({ turns: 2, omittedTurns: 0, transcriptPath: '/home/.claude/projects/x/s.jsonl' });
     expect(pack.chars).toBeLessThanOrEqual(pack.budget);
@@ -134,5 +135,20 @@ describe('IDX-460 A3 fork pack', () => {
     const p = buildForkPack({ chatId: 'c', title: 'T', cli: 'Gemini', entries: [], messages: [m('user', 'a'), m('assistant', 'b')], transcriptPath: null, files: ['src/a.ts', 'src/b.ts'], model: 'gem-pro' });
     expect(p.text).toContain(CHAT_FORK.copy.pack.files(['src/a.ts', 'src/b.ts'], 0));
     expect(p.text.split('\n')[1]).toBe(CHAT_FORK.copy.pack.modelThere('gem-pro'));
+  });
+
+  it('IDX-1266: a pack never carries a pack: a carried first message counts only for what was asked after it', () => {
+    const inner = buildForkPack({ chatId: 'a', title: 'A', cli: 'Gemini', entries: [], messages: [m('user', 'first ask'), m('assistant', 'first reply')], transcriptPath: null });
+    const msgs = [m('user', `${inner.text}\nsecond ask`), m('assistant', 'second reply')];
+    const outer = buildForkPack({ chatId: 'b', title: 'B', cli: 'Grok', entries: [], messages: msgs, transcriptPath: null });
+    expect(outer.text).toContain(`${CHAT_FORK.copy.pack.me}: second ask`);
+    expect(outer.text).not.toContain('first ask');
+    expect(outer.text.split(CHAT_FORK.copy.pack.heading('', '', '').slice(0, 20)).length).toBe(2); // one heading only
+    expect(askOf('plain message')).toBe('plain message');
+  });
+
+  it('IDX-1266: the pack says it is context only and asks for a plain next reply', () => {
+    const p = buildForkPack({ chatId: 'c', title: 'T', cli: 'Claude', entries: [], messages: [m('user', 'hi'), m('assistant', 'Hello')], transcriptPath: null });
+    expect(p.text.split('\n')[0]).toMatch(/Context only: everything needed is quoted here/);
   });
 });

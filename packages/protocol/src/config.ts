@@ -14103,14 +14103,21 @@ export const CHAT_FORK = {
     linkParent: (title: string, cli: string) => `Forked from \u201C${title}\u201D (${cli})`,
     linkChild: (title: string, cli: string) => `Forked to \u201C${title}\u201D (${cli})`,
     pack: {
-      heading: (cli: string, title: string, id: string) => `Hand-off from a ${cli} chat \u201C${title}\u201D (${PRODUCT_NAME} chat id ${id}). Continue the work here; that chat is kept.`,
-      transcript: (path: string) => `Its full transcript: ${path} (read it for anything not quoted here).`,
-      noTranscript: 'Its full transcript is not in a file this agent can read; ask me for anything missing.',
+      /**
+       * IDX-1266: the pack is context, not a task. The agent is told plainly not to act on it, re-check or summarise it, and to answer the
+       * message after "Next:" as the next turn of the same conversation (a bare "hi" after a hand-off must get a plain reply).
+       */
+      heading: (cli: string, title: string, id: string) => `Earlier part of this conversation, carried over from ${cli} (chat \u201C${title}\u201D, ${PRODUCT_NAME} chat id ${id}). Context only: everything needed is quoted here, so do not search files, run tools or summarise because of it. Answer the message after \u201CNext:\u201D as the next reply in this same conversation.`,
+      /** IDX-1266: the hand-over never points the agent at a transcript file (agents went reading it instead of answering). */
+      transcript: (_path: string) => 'Anything not quoted here: ask me if you need it.',
+      noTranscript: 'Anything not quoted here: ask me if you need it.',
       recorded: `What ${PRODUCT_NAME} recorded (quoted, each with its source)`,
       turns: 'Last replies, word for word',
       omitted: (n: number) => `${n} earlier ${n === 1 ? 'reply' : 'replies'} left out to fit; they are in the transcript.`,
       /** IDX-1266: the model the earlier chat ran on (the marker in the new chat names it: old agent and model → new). */
       modelThere: (model: string) => `Model there: ${model}.`,
+      /** IDX-1266: the agent and model the conversation goes on with (the hand-over line in the chat names both, by display name). */
+      modelHere: (cli: string, model: string) => `Now with: ${cli} \u00B7 ${model}.`,
       /** IDX-1266: one listed left-out exchange: its number in the chat and the first words of what I asked. */
       omittedItem: (n: number, ask: string) => `- Exchange ${n}: \u201C${ask}\u201D`,
       omittedMore: (n: number) => `- and ${n} more`,
@@ -14162,14 +14169,19 @@ export const MODEL_SWITCHER = {
     otherAgent: (cli: string) => `Pick a model to continue this chat in ${cli}.`,
     footerMode: 'Mode',
     footerKeys: '↑↓ move · ←→ column · Enter choose · Esc back',
+    /**
+     * IDX-1266 (owner 08:02): the rail says something useful or nothing. A plan account: the tightest window's room and when it resets.
+     * A pay-per-use account: "Pay per use". Nothing known: no line. A mark only for a state that matters (near the limit, at the limit).
+     */
     limit: {
-      ok: 'Has room',
-      near: (left: number) => `Near limit · ${left}% left`,
-      limited: (when: string) => `Limited until ${when}`,
-      limitedNoTime: 'Limited',
-      payPerToken: 'Pay per token',
-      none: 'Limits not reported',
+      left: (pct: number, span: string, when: string | null) => `${pct}% of ${span} left${when ? ` \u00B7 resets ${when}` : ''}`,
+      limited: (when: string) => `Limit hit \u00B7 resets ${when}`,
+      limitedNoTime: 'Limit hit',
+      payPerUse: 'Pay per use',
+      spans: { weekly: 'week', session: '5 hours', monthly: 'month' } as Readonly<Record<string, string>>,
     },
+    /** Shown once above an agent's models when it cannot take this chat, with the way to fix it when there is one. */
+    blockedFix: 'Open its account settings',
     cannot: {
       terminalOnly: (cli: string) => `${cli} runs in a terminal here, so it cannot take this chat over`,
       notReady: (cli: string) => `${cli} is not set up on this Mac`,
@@ -14190,6 +14202,10 @@ export const MODEL_SWITCHER = {
       building: 'Packing the conversation…',
       failed: 'Could not carry this chat over.',
     },
+    /** Details ▸ Environment: the agents a chat ran on, oldest first (each earlier leg is its own chat, kept in the Archive). */
+    agentsUsed: 'Agents used in this chat',
+    openLeg: 'Open',
+    nowLeg: 'Now',
     marker: {
       label: 'Handed over',
       continued: (cli: string, model: string) => `Continued in ${cli} · ${model}`,

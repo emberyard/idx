@@ -244,8 +244,10 @@ export class ContextLedger {
     if (memoryOn) this.rebuild(chatId);
     return buildForkPack({
       chatId, title: session.title, cli: CLI_MARK.names[session.kind as keyof typeof CLI_MARK.names] ?? session.kind,
-      // From an earlier message (IDX-1269) the record (which may hold later facts) and the file list are left out; only the turns before it are carried.
-      entries: before === undefined ? this.rowsOf(chatId) : [], messages: upTo(this.d.messages(chatId, 0, CHAT_MEMORY.scanMessages), before), transcriptPath,
+      // IDX-1266: the hand-over carries the conversation itself (word for word, budgeted), not the record's quoted lines: those read
+      // as a task list and made the next agent go investigating. The record stays in Details. IDX-1269: from an earlier message only
+      // the turns before it are carried, and no file list.
+      entries: [], messages: upTo(this.d.messages(chatId, 0, CHAT_MEMORY.scanMessages), before), transcriptPath,
       budget: CHAT_FORK.budgetChars, files: before === undefined ? files : [], model: session.model ?? null,
     });
   }
