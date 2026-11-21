@@ -99,7 +99,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // ticket 887: the dot is one pure mapping (rowDot.ts): a chat that needs you never wears the grey idle dot.
   const failedStart = useFailedStarts((s) => s.bySession[session.id]);
   const limitTip = useLimitTip(session.profileId, session.model, session.id);
-  // IDX-897: the host continues this chat at its limit reset (the time, for the row's own mark and the live checks).
+  // ticket 897: the host continues this chat at its limit reset (the time, for the row's own mark and the live checks).
   const limitWaitAt = useIdx((s) => (s.resumeAt[session.id]?.state === 'waiting' ? s.resumeAt[session.id]!.at : undefined));
   const glyph = rowDot({ status: session.status, attn, riskGlyph: attn.state === 'needs_you' && attn.reason === 'approve' && worst ? glyphOfRisk(worst) : null, unread, startFailed: failedStart !== undefined, limitTip, failedLabel: START_FAILURE.copy.sidebarState, lastError: session.lastError ?? null });
   // ticket 942: a working row's mark stands still once its work is not visibly going on (CLI not running, or quiet for a while).

@@ -141,7 +141,7 @@ export function useChatLimit(sessionId: string | null): { reach: LimitReach | nu
 export function useLimitTip(profileId: string | null | undefined, model?: string | null, sessionId?: string | null): string | undefined {
   const usage = useAccountMeta((s) => (profileId ? s.usage[profileId] : undefined));
   const now = useNow(AGENT_ACTIVITY.limitTickMs);
-  // IDX-897: a chat the host will continue at the reset says so ("Waiting for Claude limit · resumes 3:30 PM").
+  // ticket 897: a chat the host will continue at the reset says so ("Waiting for Claude limit · resumes 3:30 PM").
   const wait = useIdx((s) => (sessionId ? s.resumeAt[sessionId] : undefined));
   if (wait?.state === 'waiting') return LIMIT_CARD.copy.waiting(CLI_MARK.names[wait.kind as keyof typeof CLI_MARK.names] ?? wait.kind, whenText(wait.at, now));
   const reach = reachFromUsage(usage, now, model);

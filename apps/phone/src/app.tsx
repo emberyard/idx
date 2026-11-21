@@ -101,7 +101,7 @@ export async function loadHome(conn: Connection): Promise<void> {
   const info = await conn.call('host.info', {}).catch(() => null);
   if (info && typeof info.name === 'string' && info.name) usePhone.setState({ macName: info.name });
   usePhone.setState({ snoozes });
-  // IDX-897: an older Mac does not list this; the phone then shows no waiting line.
+  // ticket 897: an older Mac does not list this; the phone then shows no waiting line.
   void conn.call('limitResume.list', {}).then((items) => usePhone.setState({ limitWaits: Array.isArray(items) ? items : [] }), () => usePhone.setState({ limitWaits: [] }));
   await Promise.all([loadSafety(conn), loadCatchUp(conn), loadV2(conn).catch(() => undefined)]);
 }

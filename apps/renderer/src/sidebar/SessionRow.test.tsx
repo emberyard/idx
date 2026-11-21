@@ -36,7 +36,7 @@ describe('row hover', () => {
   });
 });
 
-describe('limit wait on the row (IDX-897)', () => {
+describe('limit wait on the row (ticket 897)', () => {
   it('a chat the host continues at the reset says so in its hover text and marks the row with the time', () => {
     const at = Date.now() + 3_600_000;
     const session = makeSession({ id: 'w1', title: 'Row', lastEventAt: Date.now(), lastActivityAt: Date.now() });

@@ -70,13 +70,13 @@ export function General() {
       <Section name="After a restart">
         <SegmentedRow<'resume' | 'ask'> k="autoResumeClaude" enc={RESUME} options={RESUME_CHOICES} />
         <SwitchRow k="autoContinueInterrupted" more={RESTART_RESUME.setting.description} />
-        <SwitchRow k="limitAutoContinue" more={LIMIT_CARD.copy.setting.more} />
       </Section>
       <AdvancedFold count={advancedCount('general')}>
         <Section name="Terminals"><Terminals /></Section>
         <Section name="Browser"><BrowserRows /></Section>
         <Section name="Reply summary"><TurnSummaryRows /></Section>
         <Section name="Fine tuning"><TuningRows /></Section>
+        <Section name="Usage limits"><SwitchRow k="limitAutoContinue" more={LIMIT_CARD.copy.setting.more} /></Section>
         <Section name="Sub-agent progress lines"><SwitchRow k="agentProgressSummaries" more={AGENT_ACTIVITY.progressSummaries.description} /></Section>
       </AdvancedFold>
     </Sections>

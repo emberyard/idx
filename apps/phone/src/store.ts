@@ -21,7 +21,7 @@ export interface PhoneState {
   attention: Attention[];
   /** IDX-698: chats snoozed on the Mac. */
   snoozes: Snooze[];
-  /** IDX-897: chats the Mac continues when their usage limit resets (absent on an older Mac). */
+  /** ticket 897: chats the Mac continues when their usage limit resets (absent on an older Mac). */
   limitWaits?: LimitResume[];
   profiles: Profile[];
   chats: Record<string, ChatState>;

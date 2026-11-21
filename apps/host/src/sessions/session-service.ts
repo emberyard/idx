@@ -4444,7 +4444,7 @@ export class SessionService {
       const kind = this.store.getSession(sessionId)?.kind;
       let text: string | undefined;
       if (kind && kind !== 'claude') {
-        const tail = this.store.listMessages(sessionId, { limit: 12 }).filter((m) => m.parentToolUseId === undefined && m.queued !== true);
+        const tail = this.store.listMessages(sessionId, { limit: LIMIT_CARD.resume.tailRows }).filter((m) => m.parentToolUseId === undefined && m.queued !== true);
         const lastUser = [...tail].reverse().find((m) => m.role === 'user' && m.parts.some((p) => p.type === 'text'));
         const answered = lastUser ? tail.some((m) => m.ts >= lastUser.ts && m.id !== lastUser.id && (m.role === 'assistant' || m.role === 'tool')) : true;
         if (lastUser && !answered) text = lastUser.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() || undefined;

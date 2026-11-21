@@ -35,7 +35,7 @@ function StatusGlyph({ kind }: { kind: 'waiting' | 'failed' | 'working' | 'stopp
   );
 }
 
-/** IDX-897: "Waiting for Claude limit · resumes 18:00" when the Mac continues this chat at its limit reset. */
+/** ticket 897: "Waiting for Claude limit · resumes 18:00" when the Mac continues this chat at its limit reset. */
 function waitLine(c: Session, waits: readonly LimitResume[] | undefined): string | null {
   const w = waits?.find((x) => x.sessionId === c.id && x.state === 'waiting');
   if (!w) return null;

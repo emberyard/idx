@@ -55,7 +55,7 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
       .then((ok) => { if (ok) marks.mark(rkey, at); else toast({ title: "Couldn't set the reminder", tone: 'error' }); });
   };
   const cancel = (): void => { marks.clear(rkey); void preload().cancelReminder(rkey); };
-  // IDX-897: the host keeps the wait (armed by itself at the limit, or by this tick) and continues the chat once at the reset.
+  // ticket 897: the host keeps the wait (armed by itself at the limit, or by this tick) and continues the chat once at the reset.
   const armed = resume?.state === 'waiting' ? resume : undefined;
   const stoppedReason = resume?.state === 'stopped' ? resume.reason : undefined;
   const armResume = (): void => {
@@ -77,7 +77,7 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
         <span className="flex min-w-0 flex-col gap-2">
           <span data-testid="limit-title" className="font-medium text-foreground-strong">{C.title(reach.name, resets)}</span>
           {card && session.kind !== 'claude' ? <span data-testid="limit-next" className="type-meta">{L.next(cli, resets)}</span> : <span data-testid="limit-next" className="sr-only">{C.next(resets)}</span>}
-          {/* IDX-897: first choice, carry on now on another account or agent (the chat and its work stay here); the one primary action is the first of them. */}
+          {/* ticket 897: first choice, carry on now on another account or agent (the chat and its work stay here); the one primary action is the first of them. */}
           {canSwitch || canHandOff ? (
             <span data-testid="limit-continue-now" className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="type-meta">{L.continueNowLead}</span>
