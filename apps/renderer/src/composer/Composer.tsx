@@ -49,7 +49,6 @@ import { searchPrompts } from './historySearch';
 import { latestContext } from '../chat/timeline';
 import { ChecklistChip, ContextMeter, RunningTray } from '../chat/ChatStatus';
 import { ContextRing } from './ContextRing';
-import { CacheWarmChip } from '../chat/CacheWarmChip';
 import { usePrefs, tuned } from '../theme/prefs';
 import { useOverlayStore } from '../ui/overlay';
 import { useRewind } from '../rewind/rewindStore';
@@ -130,7 +129,6 @@ const composerPlaceholder = (emptySandbox: boolean): string => (emptySandbox ? C
 const HighRiskArrivalsMemo = memo(HighRiskArrivals);
 const UsageWarningMemo = memo(UsageWarning);
 const SpendBannerMemo = memo(SpendBanner);
-const CacheWarmChipMemo = memo(CacheWarmChip);
 const ContextRingMemo = memo(ContextRing);
 const ModePickerMemo = memo(ModePicker);
 const SwitchChipMemo = memo(SwitchChip);
@@ -145,17 +143,15 @@ const ContextMeterMemo = memo(ContextMeter);
 const ChatWidthButtonMemo = memo(ChatWidthButton);
 
 /**
- * Real-app sweep D02: the Bypass notice repeated above the message box of every chat. It now shows in the first Bypass chat of a project
- * this window opens (and stays on that chat); every other chat says Bypass through its mode chip alone. "Don't show again" still ends it.
+ * Run without asking: the full sentence shows ONCE per chat in an app session, above the message box, at the moment the chat is in that mode
+ * (chosen, or the chat opened in it). Got it, Change mode or leaving the chat folds it into the mode chip, which keeps a caution glyph and the
+ * sentence as its tooltip. Choosing the mode again shows it again. "Don't show again" (Settings) ends it for good; the chip never loses it.
  */
-const bypassNoticeChat = new Map<string, string>();
-export function bypassNoticeHere(projectId: string | null, chatKey: string): boolean {
-  const p = projectId ?? '';
-  const first = bypassNoticeChat.get(p);
-  if (first === undefined) { bypassNoticeChat.set(p, chatKey); return true; }
-  return first === chatKey;
-}
-export function resetBypassNoticeForTests(): void { bypassNoticeChat.clear(); }
+const bypassNoticeSeen = new Set<string>();
+export function bypassNoticeDue(chatKey: string): boolean { return !bypassNoticeSeen.has(chatKey); }
+export function settleBypassNotice(chatKey: string): void { bypassNoticeSeen.add(chatKey); }
+export function rearmBypassNotice(chatKey: string): void { bypassNoticeSeen.delete(chatKey); }
+export function resetBypassNoticeForTests(): void { bypassNoticeSeen.clear(); }
 
 export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
   const actions = useActions();
@@ -232,6 +228,16 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const startingChat = useIdx((s) => s.startingChat);
   // Polish A: the draft belongs to the chat in front (else the project, '' = Home), and survives switching and relaunch.
   const key = sessionId ?? projectId ?? '';
+  // Run without asking: the one-time notice (see bypassNoticeDue). Choosing the mode in this chat shows it again; leaving the chat folds it.
+  const [, setBypassTick] = useState(0);
+  const bypassSeen = useRef<{ key: string; mode: string | null }>({ key, mode: mode ?? null });
+  useEffect(() => {
+    const prev = bypassSeen.current;
+    if (prev.key === key && prev.mode !== 'bypass' && mode === 'bypass') { rearmBypassNotice(key); setBypassTick((n) => n + 1); }
+    bypassSeen.current = { key, mode: mode ?? null };
+  }, [key, mode]);
+  useEffect(() => () => { if (bypassSeen.current.mode === 'bypass') settleBypassNotice(key); }, [key]);
+  const showBypassNotice = mode === 'bypass' && !bypassNoticeOff && bypassNoticeDue(key);
   const draftKey = useRef(key);
   const initial = useRef<SavedDraft | null>(null);
   if (initial.current === null) initial.current = takeDraft(idxStoreForDraft, key);
@@ -928,6 +934,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       {/* ticket 1266: the model tray opens here, above the box, in the box's own column: what was typed and the chat's last lines stay in view. */}
       <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} typed={text} takeText={() => { setText(''); textRef.current = ''; }} focusComposer={() => box.current?.focus()} />
       {sessionId ? <CarryChipMemo sessionId={sessionId} /> : null}
+      {/* The Run without asking sentence, once, attached to the top of the box (never a permanent line under it). */}
+      {showBypassNotice ? (
+        <BypassNotice
+          onGotIt={() => { settleBypassNotice(key); setBypassTick((n) => n + 1); }}
+          onChangeMode={() => { settleBypassNotice(key); setBypassTick((n) => n + 1); toolbar.current?.querySelector<HTMLElement>('[data-picker="mode"]')?.click(); }}
+          onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} />
+      ) : null}
       <div
         data-queue-lid={queuedCount > 0 ? '' : undefined}
         className={cn(
@@ -1037,7 +1050,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {statusHere ? <ChatWidthButtonMemo /> : null}
             {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChipMemo sessionId={sessionId} /><RunningTrayMemo sessionId={sessionId} /><ContextMeterMemo sessionId={sessionId} /></span> : null}
             {/* ticket 626: the header no longer carries a meter chip (ticket 1183). The countdown stays on the message box, header shown or not. */}
-            {sessionId ? <CacheWarmChipMemo sessionId={sessionId} /> : null}
             <Tooltip label={COMPOSER.attachFiles}>
               <IconButton label={COMPOSER.attachFiles} shape="round" size="md" variant="quiet" data-attach disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
             </Tooltip>
@@ -1107,8 +1119,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           </div>
         </div>
         <div className="hidden" data-composer-palette>{compact ? <ChatSettingsChipMemo compact={compact} /> : null}</div>
-        {/* ticket 1259 round 2: what Run without asking means is one quiet line under the mode chip (it sat as a wide bar between the greeting and the box). */}
-        {mode === 'bypass' && !bypassNoticeOff && bypassNoticeHere(projectId, key) ? <BypassNotice onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} /> : null}
       </form>
     </div>
   );

@@ -181,12 +181,14 @@ try {
   check('521: the timeline starts with Started, then a turn, and carries names and times only (no message text)', tl.events[0]?.kind === 'start' && tl.events.some((e) => e.kind === 'turn') && !/probe/.test(JSON.stringify(tl)), JSON.stringify(tl).slice(0, 200));
   await host.call('labs.set', { id: 'diagnostics.health', state: 'off' });
   // Prompt-cache countdown.
+  // Owner 21 Nov: the countdown lives in the context ring's popover (it no longer sits beside the attach button): open the ring to read it.
+  const cacheQ = async () => { await M.eval(`(() => { if (!document.querySelector('[data-testid=context-ring-panel]')) document.querySelector('[data-testid=context-ring]')?.click(); return true; })()`); return q('[data-testid=cache-warm]'); };
   const c5 = await chat();
   await openChat(c5.id);
-  check('626: no cache chip before any turn', (await q('[data-testid=cache-warm]')) === null);
+  check('626: no cache chip before any turn', (await cacheQ()) === null);
   await send(c5, '!cache:5m');
   await calm(c5);
-  const warm5 = await until('cache chip', () => q('[data-testid=cache-warm]'), 8000).catch(() => null);
+  const warm5 = await until('cache chip', () => cacheQ(), 8000).catch(() => null);
   const usagePart = (await host.call('session.messages', { id: c5.id })).messages.flatMap((m) => m.parts.filter((x) => x.type === 'usage').map((x) => ({ ts: m.ts, ...x }))).pop();
   check('626: after a turn the chat says "cache warm ~Nm" (5-minute lifetime reported by the CLI)', /^cache warm ~[345]m$/.test(warm5 ?? ''), { warm5, ttl: usagePart?.cacheTtl ?? null, w: usagePart?.cacheWriteTokens ?? null, ts: usagePart?.ts, now: Date.now() });
   check('626: the chip carries the lifetime it used', (await M.eval(`document.querySelector('[data-testid=cache-warm]')?.dataset.ttl`)) === '5m');
@@ -194,14 +196,14 @@ try {
   await openChat(c1.id);
   await send(c1, '!cache:1h');
   await calm(c1);
-  const warm1 = await until('cache chip 1h', () => q('[data-testid=cache-warm]'), 8000).catch(() => null);
+  const warm1 = await until('cache chip 1h', () => cacheQ(), 8000).catch(() => null);
   check('626: a 1-hour lifetime counts from an hour (about an hour)', /^cache warm ~(5[89]|60)m$/.test(warm1 ?? ''), warm1);
   const cn = await chat();
   await openChat(cn.id);
   await send(cn, '!cache:nosplit');
   await calm(cn);
-  await untilGone('cache countdown', () => q('[data-testid=cache-warm]'), 4000);
-  check('626: cache tokens but no lifetime reported: the countdown is left out', (await q('[data-testid=cache-warm]')) === null);
+  await untilGone('cache countdown', () => cacheQ(), 4000);
+  check('626: cache tokens but no lifetime reported: the countdown is left out', (await cacheQ()) === null);
   });
 
   await section('234', async () => {
