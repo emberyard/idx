@@ -354,7 +354,8 @@ function TrayBody({ scope, typed, takeText, focusComposer }: { scope: string; ty
     };
   });
 
-  const W = { rail: `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.railUnits})`, opts: `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.optionsUnits})`, h: `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.heightUnits})` };
+  // The side columns keep their size on a wide box and give way on a narrow one, so the model names keep most of the room.
+  const W = { rail: `min(calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.railUnits}), 27%)`, opts: `min(calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.optionsUnits}), 25%)`, h: `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.heightUnits})` };
   const listId = `${trayId(scope)}-list`;
   return (
     <section id={trayId(scope)} data-model-tray aria-label={C.label} onKeyDown={onRootKey}
@@ -372,7 +373,7 @@ function TrayBody({ scope, typed, takeText, focusComposer }: { scope: string; ty
               const blocked = p.kind === 'blocked' ? p.reason : null;
               return (
                 <Tooltip key={a.id} className="w-full" label={[g.accounts.length > 1 ? `${g.name} · ${a.label}` : g.name, a.limit.text, blocked].filter(Boolean).join('. ')}>
-                  <Row variant="selectable" size="lg" title={g.accounts.length > 1 ? a.label : g.name}
+                  <Row variant="selectable" size="lg" className="w-full" title={g.accounts.length > 1 ? a.label : g.name}
                     description={g.ready ? a.limit.text : C.notReady}
                     leading={g.accounts.length > 1 ? <span aria-hidden className={cn('size-2 rounded-full', toneClass[a.limit.tone])} /> : <BrandIcon id={g.agent} size="icon" />}
                     meta={g.accounts.length > 1 ? undefined : <span aria-hidden className={cn('inline-block size-2 rounded-full', toneClass[a.limit.tone])} />}
