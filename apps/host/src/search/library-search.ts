@@ -238,9 +238,10 @@ export class LibrarySearch {
 
   private recallCli(r: GateRow): string | null {
     if (RECALL_CLIS.has(r.kind)) return r.kind;
-    const kind = this.d.db.prepare('SELECT kind FROM profiles WHERE id = ?').get(r.profile_id) as { kind: string } | undefined;
-    if (kind && kind.kind.startsWith('antigravity')) return 'antigravity';
-    return RECALL_CLIS.has(r.kind) ? r.kind : null;
+    const row = this.d.db.prepare('SELECT kind FROM profiles WHERE id = ?').get(r.profile_id) as { kind: string } | undefined;
+    const profileKind = row?.kind ?? '';
+    if (profileKind.slice(0, 12) === 'antigravity') return 'antigravity';
+    return null;
   }
 }
 

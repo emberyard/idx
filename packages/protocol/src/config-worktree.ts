@@ -138,7 +138,7 @@ export const WORKTREE_TASK = {
     maxDays: 365,
     everyMs: 6 * 60 * 60 * 1000,
     label: 'Remove finished copies after',
-    help: 'Finished copies, and copies whose chat is idle, go away after this many days. 0 keeps them. A chat that is working stays.',
+    help: 'Idle copies go away after this many days. 0 keeps them. A working chat stays.',
     days: 'days',
     never: 'Never',
     ageUnused: 'Not used yet',
