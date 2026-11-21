@@ -27,7 +27,9 @@ export function liveStepOf(state: IdxState, sessionId: string, now: number): str
       pending: 0, waiting: false, sending: state.sending[sessionId] ?? 0, lastSignalAt: lastSignal(sessionId), now,
     });
     // A bare "Working" says nothing the row does not; a named step, "Thinking", "Writing" and the like do.
-    const text = s && s.kind !== 'working' && s.kind !== 'background' ? liveStatusText(s, 'normal', now, false) : null;
+    const raw = s && s.kind !== 'working' && s.kind !== 'background' ? liveStatusText(s, 'normal', now, false) : null;
+    // ticket 1259 round 2 (owner sweep): a shell tool line ("Bash sleep 600") is said in words; the command itself is one click away in the chat.
+    const text = raw && /^Bash\b/.test(raw) ? HOME_PAGE.copy.runningCommand : raw;
     cache.set(sessionId, { at: now, messages, text });
     return text;
   }

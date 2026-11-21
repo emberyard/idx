@@ -288,8 +288,8 @@ function DoneColumn({ rows, unsaved, tickets, now, activeKey, stacked }: {
         </ul>
       )}
       <div className="mt-3 flex flex-col pb-4">
-        <Fold id="unsaved" label={C.unsaved} count={unsaved.length}>{unsaved.slice(0, HOME_PAGE.foldRowsMax).map((u) => <UnsavedItem key={u.projectId} u={u} now={now} />)}</Fold>
-        <Fold id="tickets" label={C.tickets} count={tickets.length}>{tickets.slice(0, HOME_PAGE.foldRowsMax).map((t) => <TicketItem key={t.key} t={t} now={now} />)}</Fold>
+        <Fold id="unsaved" label={C.unsaved} hint={C.unsavedHint} count={unsaved.length}>{unsaved.slice(0, HOME_PAGE.foldRowsMax).map((u) => <UnsavedItem key={u.projectId} u={u} now={now} />)}</Fold>
+        <Fold id="tickets" label={C.tickets} hint={C.ticketsHint} count={tickets.length}>{tickets.slice(0, HOME_PAGE.foldRowsMax).map((t) => <TicketItem key={t.key} t={t} now={now} />)}</Fold>
       </div>
     </section>
   );
