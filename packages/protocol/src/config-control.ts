@@ -262,7 +262,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   shellModeExplained: { access: 'hidden', default: false, help: '' },
   autoContinueInterrupted: { access: 'change', default: false, help: 'After a restart, chats that were working carry on by themselves.' },
   autoContinueByProject: { access: 'change', default: null, help: 'Per project (id), override of autoContinueInterrupted.' },
-  limitAutoContinue: { access: 'change', default: true, help: 'A chat that hits a usage limit continues once by itself at the reset (not in Bypass or Auto).' },
+  limitAutoContinue: { access: 'change', default: true, help: 'A chat that hits a usage limit continues once by itself at the reset (not in Run without asking or Auto).' },
   workingRulesEnabled: { access: 'change', default: true, help: 'Send the working rules pack to chats.' },
   workingRules: { access: 'dangerous', default: null, help: 'Your edits to the working rules (rule id -> on, text). Sent to every chat.' },
   workingRulesByProject: { access: 'dangerous', default: null, help: 'Per project edits to the working rules.' },

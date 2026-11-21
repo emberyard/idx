@@ -9936,7 +9936,7 @@ export const LIMIT_CARD = {
     setting: {
       label: 'Continue chats when a usage limit resets',
       help: 'Sends Continue once at the reset, even after a restart.',
-      more: `Chats in Bypass or Auto continue only when you tick it on that chat. A chat waiting for an approval never continues by itself. At most ${LIMIT_RESUME_TRIES} tries per chat.`,
+      more: `Chats in Run without asking or Auto continue only when you tick it on that chat. A chat waiting for an approval never continues by itself. At most ${LIMIT_RESUME_TRIES} tries per chat.`,
     },
   },
 } as const;
