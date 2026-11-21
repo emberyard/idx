@@ -39,11 +39,8 @@ describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 
       });
     }
   }
-  it('is a ladder: window < sidebar < card < message < popover, the well between window and card (IDX-1259)', () => {
-    const lw = L(paint('dark', SURFACES.well!));
-    expect(lw).toBeGreaterThan(L(paint('dark', SURFACES.window!)));
-    expect(lw).toBeLessThan(L(paint('dark', SURFACES.card!)));
-    const ls = ['window', 'sidebar', 'card', 'message', 'popover'].map((k) => L(paint('dark', SURFACES[k]!)));
+  it('is a ladder: sidebar (the desk) < well (recessed) < window (the sheet) < card < message < popover (design v4)', () => {
+    const ls = ['sidebar', 'well', 'window', 'card', 'message', 'popover'].map((k) => L(paint('dark', SURFACES[k]!)));
     expect(ls).toEqual([...ls].sort((a, b) => a - b));
   });
   it('message bubble stands off the window by at least 1.15', () => {
@@ -159,7 +156,8 @@ describe('the surface ladder is pinned (IDX-1183)', () => {
   const LADDER: Record<'dark' | 'light', Array<[keyof typeof SURFACES, keyof typeof SURFACES, number]>> = {
     // IDX-1191: the well rose from 0.11 to 0.16 so a code block is not a black hole (window vs well is the 1.08 floor).
     // The sidebar is the lighter slab (0.24 on 0.205), so that pair is also the 1.08 floor, not the old 1.12 recess.
-    dark: [['sidebar', 'window', 1.08], ['window', 'card', 1.16], ['card', 'popover', 1.12], ['window', 'message', 1.15], ['window', 'well', 1.08]],
+    // Design v4: the desk (sidebar) sits well under the sheet (window) so a sheet reads as an object; a card is fill only, one quiet step (1.10).
+    dark: [['sidebar', 'window', 1.12], ['window', 'card', 1.1], ['card', 'popover', 1.12], ['window', 'message', 1.15], ['window', 'well', 1.08]],
     light: [['sidebar', 'window', 1.08], ['window', 'card', 1.08], ['window', 'message', 1.15]],
   };
   for (const theme of ['dark', 'light'] as const) {

@@ -12,14 +12,14 @@ const allStrings = (kind: SendingKind): string[] => {
 describe('IDX-199 SENDING copy and priorities', () => {
   it('names the three behaviours the same everywhere', () => {
     expect(SENDING.names).toEqual({ send: 'Send', sendNow: 'Send now', redirect: 'Redirect' });
-    expect(sendingCopy('claude').hint).toBe('↵ add to this reply · ⌘↵ stop and send');
+    expect(sendingCopy('claude').hint).toBe('Enter adds to this reply · ⌘ Enter stops it and sends');
     expect(sendingCopy('claude').hint).not.toContain('send now');
     for (const k of ['gemini', 'grok', 'cursor'] as const) expect(sendingCopy(k).hint).not.toContain('send now'); // no steering: the hint never promises it
   });
   it('IDX-839 the composer hint is true for each agent: it never says queue where the agent cannot, and says what ⌘↵ does (it stops the reply)', () => {
-    expect(sendingCopy('gemini').hint).toBe('↵ send after this reply · ⌘↵ stop and send');
-    expect(sendingCopy('cursor').hint).toBe('↵ send after this reply · ⌘↵ stop and send');
-    expect(sendingCopy('grok').hint).toBe('↵ queue in Grok · ⌘↵ stop and send');
+    expect(sendingCopy('gemini').hint).toBe('Enter sends after this reply · ⌘ Enter stops it and sends');
+    expect(sendingCopy('cursor').hint).toBe('Enter sends after this reply · ⌘ Enter stops it and sends');
+    expect(sendingCopy('grok').hint).toBe('Enter queues it in Grok · ⌘ Enter stops it and sends');
     for (const k of kinds) {
       expect(sendingCopy(k).hint).not.toMatch(/interrupt/); // ⌘↵ is Redirect: it stops and sends; "interrupt" said neither
       if (SEND_MODE[k] !== 'native-queue') expect(sendingCopy(k).hint).not.toMatch(/queue/);

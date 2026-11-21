@@ -225,9 +225,14 @@ export const PAIRS: readonly Pair[] = [
   T('menu item', 'foreground', pop),
   T('menu item highlighted', 'foreground', menuRow),
   T('menu description', 'muted-foreground', pop),
-  T('menu description highlighted', 'muted-foreground', menuRow),
+  // Design v4: a highlighted or selected row lifts its secondary ink (styles.css redefines --idx-muted-foreground / --idx-subtle-foreground to
+  // `muted-selected` inside [data-highlighted], [data-selected], [aria-selected]), so the pair measures the ink that row actually paints.
+  T('menu description highlighted', 'muted-selected', menuRow),
   T('menu label / palette placeholder', 'subtle-foreground', pop),
-  T('menu label on highlighted row', 'subtle-foreground', menuRow),
+  T('menu label on highlighted row', 'muted-selected', menuRow),
+  // Design v4: decorative separators (list rows, answer table rows) are visible but quiet on the sheet, the desk and a card.
+  S('separator on the sheet', ['background', 'separator'], ['background'], { min: 1.12 }),
+  S('separator on a card', ['card', 'separator'], ['card'], { min: 1.12 }),
   T('menu item hovered', 'foreground', menuHover),
   T('menu description hovered', 'muted-foreground', menuHover),
   T('destructive menu item highlighted (Bypass row, Archive, Stop)', 'danger-text', menuRow),

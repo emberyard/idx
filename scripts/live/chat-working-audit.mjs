@@ -62,7 +62,7 @@ try {
       bgStrip: !!document.querySelector('[data-testid=background-work]'),
       bgHeader: t(document.querySelector('[data-testid=background-work] [data-bg-header]')),
       bgRows: [...document.querySelectorAll('[data-testid=background-work] [data-bg-job]')].map(t),
-      update: t(document.querySelector('[data-testid=update-footer]')) || null,
+      update: t(document.querySelector('[data-testid=update-progress]')) || null,
     };
   })()`);
   // IDX-661: a turn the agent narrates has one steps row per run between its sentences: open every one, not only the first.

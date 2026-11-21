@@ -40,7 +40,9 @@ import { usePutAwayArchiveMigration } from '../store/putAway';
 import { sectionOrder, sidebarItem, useItemShown } from './layout';
 import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
-import { UpdateFooter } from '../shell/UpdateFooter';
+import { FooterUpdateSlot } from '../shell/FooterUpdateSlot';
+import { UpdateCentreEngine } from '../shell/UpdateCentre';
+import { StatusUpdateSlot } from '../shell/StatusUpdateSlot';
 
 function NavItem({ icon, label, keys, current, onClick, count, title, testId, roving, failedDot, countTone = 'attn' }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; title?: string | undefined; testId?: string; roving?: boolean; failedDot?: boolean; countTone?: 'attn' | 'danger' }) {
   // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The count and the key hint share the right edge; the hint takes the count's place on hover (no shift).
@@ -181,7 +183,11 @@ export function Sidebar() {
         <UsageStrip place="sidebar" />
         {/* ticket 1165: the Archived entry is gone (Projects ▸ Archived replaces it); this keeps the per-project archive counts the project menu reads. */}
         <ArchiveCounts />
-        <UpdateFooter />
+        {/* ticket 1113: the update centre. The progress line sits above the footer; the round button is in the footer row, only when something is ready. */}
+        <UpdateCentreEngine />
+        <StatusUpdateSlot />
+        {/* Until the footer icon row lands, the slot sits here (the old update pill's place); that row renders <FooterUpdateSlot /> itself and this line goes. */}
+        <div className="flex shrink-0 justify-end px-2 empty:hidden"><FooterUpdateSlot /></div>
         {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}
         <div ref={useHintSlotStore.getState().set} data-hint-slot className="shrink-0 px-2 empty:hidden" />
         {/* ticket 1176 (W3): one 44 px footer row: the account's usage left, the gear (and the time ledger) right. The strip under the main area is gone. */}
