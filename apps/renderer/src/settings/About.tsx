@@ -16,6 +16,7 @@ import { UpdateControls } from '../shell/UpdateControls';
 import { checkFailure, describeUpdate } from '../shell/updateText';
 import { WhatsNewList } from '../shell/WhatsNew';
 import { PreviousVersion } from './PreviousVersion';
+import { NightlyChannel } from './NightlyChannel';
 
 /** Set by the renderer build from `git rev-parse --short HEAD` (vite.config.ts); empty in a tree without git. */
 const BUILD_COMMIT: string = import.meta.env.VITE_BUILD_COMMIT ?? '';
@@ -85,8 +86,11 @@ export function About() {
   const failed = failure !== undefined;
   useEffect(() => { if (!failed) setDismissed(null); }, [failed]);
   const P = ABOUT.page;
+  // IDX-1113: Nightly updates through its own script (Nightly section), not the release feed, so the feed rows are left out.
+  const nightly = nightlyFlavor();
   return (
     <Sections>
+      {nightly ? <NightlyChannel /> : null}
       <Section name={P.sections.version}>
         <SettingRow label={productName()} help={BUILD_COMMIT ? undefined : ABOUT.devBuildLabel}>
           <div className="flex items-center gap-2">
@@ -97,13 +101,15 @@ export function About() {
           </div>
         </SettingRow>
         {nightlyFlavor() ? <SettingRow label={P.chatsLabel} help={P.chatsHelp}><span className="font-mono type-ui text-muted-foreground">{appIdentity('nightly').dataDirName}</span></SettingRow> : null}
-        <SettingRow label={P.updatesLabel} help={failure ? undefined : describeUpdate(status).text}>
-          {note ? null : <UpdateControls status={status} withCheck />}
-        </SettingRow>
-        {note ? <UpdateCheckNote failure={failure!} onDismiss={() => setDismissed(failure!.key)} /> : null}
+        {nightly ? null : (
+          <SettingRow label={P.updatesLabel} help={failure ? undefined : describeUpdate(status).text}>
+            {note ? null : <UpdateControls status={status} withCheck />}
+          </SettingRow>
+        )}
+        {note && !nightly ? <UpdateCheckNote failure={failure!} onDismiss={() => setDismissed(failure!.key)} /> : null}
       </Section>
       <WhatsNewList version={preload().appVersion} />
-      <Section name={P.sections.previous}><PreviousVersion /></Section>
+      {nightly ? null : <Section name={P.sections.previous}><PreviousVersion /></Section>}
       <Section name={P.sections.links} more={<><span className="block">{ABOUT.bringYourOwn}</span><span className="mt-1 block">{ABOUT.gemini}</span><span className="mt-1 block">{ABOUT.independence}</span></>}>
         {guideOn ? (
           <SettingRow label={GUIDE.settingsRow} help={GUIDE.settingsHint}>

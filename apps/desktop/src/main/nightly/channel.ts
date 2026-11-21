@@ -1,0 +1,65 @@
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { NIGHTLY_CHANNEL, type NightlyAction, type NightlyBuildInfo, type NightlyInfo, type NightlySeedRecord } from '@idx/protocol/config';
+
+/**
+ * IDX-1113 (21 Nov): the running Nightly app's side of the channel. The update script (`scripts/nightly/update.mjs` in the
+ * build worktree) owns building, swapping and rolling back; this reads what it wrote, tells it whether a chat is running,
+ * and starts it on request. Nothing here touches the stable app's folder.
+ */
+
+function readJson<T>(file: string): T | null {
+  try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch { return null; }
+}
+
+export function channelDir(home: string): string { return join(home, NIGHTLY_CHANNEL.dir); }
+
+interface Manifest { sha?: string; staged?: { sha: string; builtAt: string } | null; previous?: { sha: string; builtAt: string } | null }
+
+export function readNightlyInfo(o: { resourcesPath: string; home: string; userData: string }): NightlyInfo {
+  const build = readJson<NightlyBuildInfo>(join(o.resourcesPath, NIGHTLY_CHANNEL.buildInfoFile));
+  const m = readJson<Manifest>(join(channelDir(o.home), NIGHTLY_CHANNEL.manifestFile));
+  const prevApp = join(channelDir(o.home), NIGHTLY_CHANNEL.previousDir);
+  const staged = m?.staged && m.staged.sha !== build?.sha ? m.staged : null;
+  const previous = m?.previous && existsSync(prevApp) ? m.previous : null;
+  return { build, staged, previous, seed: readJson<NightlySeedRecord>(join(o.userData, NIGHTLY_CHANNEL.seedRecord)) };
+}
+
+export interface Activity { pid: number; at: number; focused: boolean; lastFocusedAt: number; chats: number; jobs: number }
+
+/** Written every `activityEveryMs`; the update script installs by itself only when this says nobody is using Nightly. */
+export function writeActivity(home: string, a: Activity): void {
+  try {
+    const dir = channelDir(home);
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, NIGHTLY_CHANNEL.activityFile);
+    writeFileSync(`${file}.tmp`, JSON.stringify(a));
+    renameSync(`${file}.tmp`, file);
+  } catch { /* a convenience: the script then treats Nightly as in use */ }
+}
+
+const ARGS: Record<Exclude<NightlyAction, 'reseed'>, string[]> = { update: ['--now'], apply: ['--apply'], rollback: ['--rollback'] };
+
+/**
+ * Start the update script, detached so it outlives this app (it quits and reopens Nightly). Runs under this Electron as Node.
+ * Returns false when the build has no script to run (not built by the script, or the worktree is gone).
+ */
+export function startNightlyScript(o: { info: NightlyBuildInfo | null; action: Exclude<NightlyAction, 'reseed'>; execPath: string; home: string }): boolean {
+  const repo = o.info?.repo;
+  if (!repo) return false;
+  const script = join(repo, 'scripts/nightly/update.mjs');
+  if (!existsSync(script)) return false;
+  const dir = channelDir(o.home);
+  mkdirSync(dir, { recursive: true });
+  const out = join(dir, 'last-run.log');
+  writeFileSync(out, '');
+  const child = spawn(o.execPath, [script, ...ARGS[o.action], '--from-app'], {
+    detached: true,
+    stdio: 'ignore',
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', IDX_NIGHTLY_RUN_LOG: out },
+    cwd: repo,
+  });
+  child.unref();
+  return true;
+}

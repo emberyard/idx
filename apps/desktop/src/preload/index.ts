@@ -9,6 +9,7 @@ import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel, latestChannel } from '../shared/held-channel';
 import { MENU_COMMAND_QUEUE_MAX } from '@idx/protocol/config-desktop';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
+import type { NightlyInfo } from '@idx/protocol/config';
 import { IPC } from '../shared/ipc';
 
 const args = parseBridgeArgs(process.argv);
@@ -180,6 +181,10 @@ const bridge: IdxBridge = {
     restoreBackup: (name) => invoke<{ ok: true } | { ok: false; cancelled?: true; message: string }>(IPC.dbRestore, name),
     plan: () => invoke<DataPlan>(IPC.dataPlan),
     removeAllAndQuit: () => invoke<{ ok: true } | { ok: false; message: string }>(IPC.dataRemoveAll),
+  },
+  nightly: {
+    info: () => invoke<NightlyInfo>(IPC.nightlyInfo),
+    run: (action) => invoke<{ ok: true } | { ok: false; cancelled?: true; message: string }>(IPC.nightlyRun, action),
   },
   rollback: {
     info: () => invoke<RollbackInfo>(IPC.rollbackInfo),

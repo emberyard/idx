@@ -1,4 +1,4 @@
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { appIdentity } from '@idx/protocol/config';
 
@@ -38,4 +38,88 @@ export function copyStableData(source: string, dest: string, replace = false): {
   }
   if (!existsSync(plan.source)) throw new CopyStableError('Stable data folder disappeared during the copy');
   return { copied, kept };
+}
+
+const BACKUP_RE = /^idx-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z-[a-z-]+-v\d+\.db$/;
+
+/** Newest stable backup (name and time from the name), or null. Lists the folder only. */
+export function newestStableBackup(names: readonly string[]): { name: string; at: number } | null {
+  let best: { name: string; at: number } | null = null;
+  for (const name of names) {
+    const m = BACKUP_RE.exec(name);
+    if (!m) continue;
+    const at = Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!, +m[7]!);
+    if (!best || at > best.at) best = { name, at };
+  }
+  return best;
+}
+
+/**
+ * Is the stable app open? Electron keeps `SingletonLock` as a symlink to `<host>-<pid>` while it runs. Reads the link only.
+ * Unknown (a link we cannot read) counts as open, so the copy then takes the backup, never the live database.
+ */
+export function stableAppOpen(stableDir: string, alive: (pid: number) => boolean): boolean {
+  const lock = join(stableDir, 'SingletonLock');
+  let target: string;
+  try { target = readlinkSync(lock); } catch (err) { return (err as NodeJS.ErrnoException).code !== 'ENOENT'; }
+  const pid = Number(/-(\d+)$/.exec(target)?.[1]);
+  return !Number.isFinite(pid) || pid <= 0 ? true : alive(pid);
+}
+
+export interface SeedResult { source: 'backup' | 'live'; name: string; at: number; files: string[]; setAside: string | null }
+
+/**
+ * IDX-1113 (21 Nov): bring the stable app's projects, chats and settings into Nightly, one way.
+ * - The stable folder is only read: files are copied byte for byte, no database is opened there, nothing is created there.
+ * - Stable app open: the database comes from its newest backup (a finished, consistent file). Closed: from idx.db (+ its -wal).
+ * - What Nightly had before is moved into `replaced-<stamp>/` inside the Nightly folder, never deleted.
+ */
+export function seedFromStable(source: string, dest: string, o: { now: number; alive: (pid: number) => boolean; settingsFiles: readonly string[] }): SeedResult {
+  const plan = assertCopyStable(source, dest);
+  const open = stableAppOpen(plan.source, o.alive);
+  let from: string[];
+  let name: string;
+  let at: number;
+  let kind: SeedResult['source'];
+  if (open) {
+    let names: string[] = [];
+    try { names = readdirSync(join(plan.source, 'backups')); } catch { /* none */ }
+    const b = newestStableBackup(names);
+    if (!b) throw new CopyStableError('The stable app is open and has no backup yet. Quit it once, then copy again.');
+    from = [join(plan.source, 'backups', b.name)];
+    name = b.name; at = b.at; kind = 'backup';
+  } else {
+    const db = join(plan.source, 'idx.db');
+    if (!existsSync(db)) throw new CopyStableError('The stable app has no chats database yet.');
+    from = [db, ...(existsSync(`${db}-wal`) ? [`${db}-wal`] : [])];
+    name = 'idx.db'; at = statSync(db).mtimeMs; kind = 'live';
+  }
+  mkdirSync(plan.dest, { recursive: true, mode: 0o700 });
+  const stamp = new Date(o.now).toISOString().replace(/[-:.]/g, '');
+  const aside = join(plan.dest, `replaced-${stamp}`);
+  let setAside: string | null = null;
+  const moveAside = (file: string): void => {
+    const p = join(plan.dest, file);
+    if (!existsSync(p)) return;
+    mkdirSync(aside, { recursive: true, mode: 0o700 });
+    renameSync(p, join(aside, file));
+    setAside = aside;
+  };
+  for (const side of ['idx.db', 'idx.db-wal', 'idx.db-shm', 'db-marker.json', ...o.settingsFiles]) moveAside(side);
+  // Copy to a temporary name first, then rename, so a half copy is never opened as the chats database.
+  const tmp = join(plan.dest, `idx.db.seeding-${stamp}`);
+  copyFileSync(from[0]!, tmp);
+  if (from[1]) copyFileSync(from[1], `${tmp}-wal`);
+  if (from[1]) renameSync(`${tmp}-wal`, join(plan.dest, 'idx.db-wal'));
+  renameSync(tmp, join(plan.dest, 'idx.db'));
+  chmodSync(join(plan.dest, 'idx.db'), 0o600);
+  const files = ['idx.db'];
+  for (const f of o.settingsFiles) {
+    const p = join(plan.source, f);
+    try { if (!lstatSync(p).isFile()) continue; } catch { continue; }
+    copyFileSync(p, join(plan.dest, f));
+    files.push(f);
+  }
+  if (!existsSync(plan.source)) throw new CopyStableError('Stable data folder disappeared during the copy');
+  return { source: kind, name, at, files, setAside };
 }

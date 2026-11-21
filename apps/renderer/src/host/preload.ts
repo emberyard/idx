@@ -11,7 +11,7 @@ import type {
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import type { RecoveryResult, RecoveryRun, RollbackInfo, RollbackProgress, RollbackResult } from '@idx/desktop/bridge';
 export type { RollbackInfo, RollbackProgress, RollbackResult };
-import { PRODUCT_NAME, type EditorChoice, type EditorId } from '#config';
+import { PRODUCT_NAME, type EditorChoice, type EditorId, type NightlyAction, type NightlyInfo } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
@@ -243,6 +243,11 @@ export interface IdxPreload {
     restoreAndQuit(version: string): Promise<RollbackResult>;
     onProgress(cb: (p: RollbackProgress) => void): () => void;
   };
+  /** IDX-1113: the Nightly channel; null on any other app (or an older main). */
+  nightly: {
+    info(): Promise<NightlyInfo | null>;
+    run(action: NightlyAction): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }>;
+  };
 }
 
 export function updateFromBridge(s: BridgeUpdate): UpdateStatus {
@@ -420,6 +425,10 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       openDmg: (v) => b.rollback.openDmg(v),
       restoreAndQuit: (v) => b.rollback.restoreAndQuit(v),
       onProgress: (cb) => b.rollback.onProgress(cb),
+    },
+    nightly: {
+      info: () => (b.nightly ? b.nightly.info().catch(() => null) : Promise.resolve(null)),
+      run: (action) => (b.nightly ? b.nightly.run(action) : Promise.resolve({ ok: false as const, message: 'Not available in this build.' })),
     },
   };
 }
