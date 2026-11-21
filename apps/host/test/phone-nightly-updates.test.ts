@@ -98,8 +98,10 @@ describe('IDX-1113 Nightly phone updates on the host', () => {
     expect(r.status).toBe(200);
     expect(r.headers['expo-protocol-version']).toBe('1');
     expect(r.headers['expo-sfv-version']).toBe('0');
-    const [part] = parts(r.body, String(r.headers['content-type']));
+    const [part, ext] = parts(r.body, String(r.headers['content-type']));
     expect(part!.headers['content-disposition']).toContain('name="manifest"');
+    expect(ext!.headers['content-disposition']).toContain('name="extensions"');
+    expect(Object.values(JSON.parse(ext!.body).assetRequestHeaders)).toEqual([{ [PHONE_UPDATES.keyHeader]: expoHeaders()[PHONE_UPDATES.keyHeader] }]);
     const sig = /sig="([^"]+)"/.exec(part!.headers['expo-signature']!)![1]!;
     expect(part!.headers['expo-signature']).toContain(`keyid="${PHONE_UPDATES.keyId}"`);
     const v = createVerify('RSA-SHA256'); v.update(part!.body, 'utf8');

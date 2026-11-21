@@ -85,14 +85,14 @@ export function signatureHeader(body: string, privateKey: string): string {
   return `sig="${s.sign(privateKey, 'base64')}", keyid="${PHONE_UPDATES.keyId}"`;
 }
 
-/** One multipart/mixed part per [name, body]; each body JSON and signed. */
-function multipart(res: ServerResponse, parts: Array<[string, string]>, key: string): void {
+/** One multipart/mixed part per [name, body, signed]; bodies are JSON. The manifest and directives are signed. */
+function multipart(res: ServerResponse, parts: Array<[string, string, boolean]>, key: string): void {
   const boundary = `idx-${randomBytes(12).toString('hex')}`;
-  const chunks = parts.map(([name, body]) => [
+  const chunks = parts.map(([name, body, signed]) => [
     `--${boundary}`,
     `Content-Disposition: form-data; name="${name}"`,
     'Content-Type: application/json; charset=utf-8',
-    `expo-signature: ${signatureHeader(body, key)}`,
+    ...(signed ? [`expo-signature: ${signatureHeader(body, key)}`] : []),
     '',
     body,
   ].join('\r\n'));
@@ -128,11 +128,15 @@ export function handleNightlyUpdate(req: IncomingMessage, res: ServerResponse, p
     if (!chosen || header(req, 'expo-current-update-id') === chosen.manifest.id) {
       const why = !chosen ? (all.some((b) => b.manifest.runtimeVersion === runtime) ? 'protocol' : 'runtime') : 'current';
       deps.log(`nightly phone update: none for ${device.id} (${why})`);
-      multipart(res, [['directive', JSON.stringify({ type: 'noUpdateAvailable' })]], key);
+      multipart(res, [['directive', JSON.stringify({ type: 'noUpdateAvailable' }), true]], key);
       return true;
     }
     deps.log(`nightly phone update: offer ${chosen.manifest.short} to ${device.id}`);
-    multipart(res, [['manifest', JSON.stringify(expoManifest(chosen, origin))]], key);
+    const manifest = expoManifest(chosen, origin) as { launchAsset: { key: string }; assets: Array<{ key: string }> };
+    // The asset downloads carry the same update key (expo-updates sends `assetRequestHeaders` with each asset request).
+    const assetKey = { [PHONE_UPDATES.keyHeader]: header(req, PHONE_UPDATES.keyHeader)! };
+    const assetRequestHeaders = Object.fromEntries([manifest.launchAsset, ...manifest.assets].map((a) => [a.key, assetKey]));
+    multipart(res, [['manifest', JSON.stringify(manifest), true], ['extensions', JSON.stringify({ assetRequestHeaders }), false]], key);
     return true;
   }
 
