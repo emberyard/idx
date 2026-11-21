@@ -1,8 +1,9 @@
-import { AGENT_CHOICE_LABEL, CLI_CHIP } from '#config';
+import { AGENT_CHOICE_LABEL, CLI_CHIP, type AgentChoice } from '#config';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CompareLane, CompareRun, HostClient, ModelInfo, Profile } from '../host/rpc';
+import { cn } from '../lib/cn';
 import { formatDuration } from '../lib/format';
 import { agentGroups, chipNameOf, menuFor, providerOf, rowsOf } from '../composer/switcher/switcherModel';
 import { useActions, useClient, useIdx } from '../store/context';
@@ -130,6 +131,13 @@ function nextLane(rows: readonly LanePick[], profiles: readonly Profile[]): Lane
   return { profileId: fresh?.id ?? '', model: '' };
 }
 
+function AgentMark({ agent, className }: { agent: AgentChoice; className?: string | undefined }) {
+  if (agent === 'acp') {
+    return <span aria-hidden className={cn('inline-flex size-4 shrink-0 items-center justify-center text-[10px] font-medium leading-none text-muted-foreground', className)}>Aa</span>;
+  }
+  return <BrandIcon id={agent} size="icon" className={className} />;
+}
+
 function AgentRow({ profiles, models, pick, onPick, onRemove, canRemove }: {
   profiles: readonly Profile[]; models: Record<string, ModelInfo[]>; pick: LanePick;
   onPick(next: LanePick): void; onRemove(): void; canRemove: boolean;
@@ -152,7 +160,7 @@ function AgentRow({ profiles, models, pick, onPick, onRemove, canRemove }: {
         entries.push({
           kind: 'item', id: `${pick.profileId}:${r.key}`, label: r.label,
           checked: a.id === pick.profileId && (r.auto ? pick.model === '' : r.value === pick.model),
-          glyph: <BrandIcon id={a.agent} size="icon" />,
+          glyph: <AgentMark agent={a.agent} />,
           onSelect: () => onPick({ profileId: a.id, model: r.auto ? '' : r.value }),
         });
       }
@@ -162,7 +170,7 @@ function AgentRow({ profiles, models, pick, onPick, onRemove, canRemove }: {
     <div className="flex items-center gap-1 px-2">
       <DropdownMenu label="Model" side="bottom" shape="model" entries={entries} trigger={(p) => (
         <Button {...p} variant="ghost" size="sm" aria-label={`Model: ${label}`} data-compare-agent className="min-w-0 max-w-full shrink gap-2 border-0 font-normal text-muted-foreground shadow-none">
-          <BrandIcon id={agent} size="icon" className="shrink-0" />
+          <AgentMark agent={agent} className="shrink-0" />
           <span data-picker-label className="min-w-14 max-w-56 shrink truncate font-medium text-foreground">{label}</span>
           <ChevronDown className="shrink-0" />
         </Button>

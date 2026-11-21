@@ -15264,7 +15264,7 @@ export const FINISHED_LAB_NAMES = [
   'Lessons', 'Frecency', 'Context layers', 'Jira and PR beside the chat', 'Orchestration', 'Annotate', 'Sync check',
   'Phone chat v2', 'Health panel and chat timeline', 'Several projects in one window', 'New look', 'Phone: new screens',
   'First-run setup', 'Follow mode', 'Simpler IDX', 'Reopen cost hint', 'Background work survives restart',
-  'Supervisor', 'Next-step chips', 'Spend alerts', 'Try several ways', 'Background agents', 'Found folders',
+  'Supervisor', 'Next-step chips', 'Spend alerts', 'Try it N ways', 'Background agents', 'Found folders',
 ] as const;
 
 /**
