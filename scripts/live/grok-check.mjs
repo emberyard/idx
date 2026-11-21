@@ -56,7 +56,10 @@ const ENV = {
 const grokProcs = () => execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   .split('\n').filter((l) => l.includes(`${BIN}/grok`) && !l.includes('--version') && !l.includes(' ps '));
 
-const chip = (M, kind) => M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? null`);
+const CLI_LABEL = { claude: 'Claude', gemini: 'Gemini', agy: 'Antigravity', grok: 'Grok', cursor: 'Cursor' };
+const chip = (M, kind) => kind === 'profile'
+  ? M.eval(`(() => { const c = document.querySelector('[data-picker=model]')?.getAttribute('data-cli'); return c ? (${JSON.stringify(CLI_LABEL)}[c] ?? c) : null; })()`)
+  : M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? null`);
 // ticket 790: the text "New chat" row is only there while the project has no chats. Later chats use the header +.
 const newChatIn = (M, projectId) => M.eval(`(() => {
   const empty = document.querySelector('[data-new-chat-in="${projectId}"]');
@@ -67,7 +70,7 @@ const newChatIn = (M, projectId) => M.eval(`(() => {
   return { clicked: !!b, textRow: !!empty };
 })()`);
 async function menuRows(M, kind) {
-  return M.eval(`(async () => { document.querySelector('[data-picker=${kind}]').click(); await new Promise((r) => setTimeout(r, 400));
+  return M.eval(`(async () => { document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click(); await new Promise((r) => setTimeout(r, 400));
     const t = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].map((e) => e.innerText.split('\\n')[0].trim()); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
 }
 // IDX-710 / IDX-711: every row of a picker's menu with its state (first line, dimmed, second line). `more` also opens the
@@ -75,7 +78,7 @@ async function menuRows(M, kind) {
 async function menuDetail(M, kind, more = false) {
   return M.eval(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const rows = () => [...document.querySelectorAll('[role=menu] [role^=menuitem], [data-model-tray] [role=option], [data-switch-account]')].map((e) => { const [first, ...rest] = e.innerText.split('\\n').map((x) => x.trim()).filter(Boolean); return { text: first ?? '', disabled: e.getAttribute('aria-disabled') === 'true', desc: rest.join(' ') }; });
-    document.querySelector('[data-picker=${kind}]').click(); await wait(400);
+    document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click(); await wait(400);
     const top = rows(); let sub = null;
     if (${more}) { const m = [...document.querySelectorAll('[role=menu] [role^=menuitem], [data-model-tray] [role=option], [data-switch-account]')].find((e) => /^More models \\(\\d+\\)/.test(e.innerText)); if (m) { m.click(); await wait(300); sub = rows().filter((r) => !/^Back/.test(r.text)); } }
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(150); return { top, sub }; })()`);
@@ -87,7 +90,7 @@ async function pick(M, kind, re) {
   const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => {
     const row = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText));
     if (row) { row.click(); return true; }
-    const t = document.querySelector('[data-picker=${kind}]');
+    const t = document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]');
     if (t && !t.disabled && t.getAttribute('aria-expanded') !== 'true') t.click();
     return false;
   })()`), 8000);
@@ -138,7 +141,7 @@ try {
 
   // ---------- 2. a new chat on Grok ----------
   await M.eval(`document.querySelector('[data-new-chat-in="${project.id}"]').click()`);
-  await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=profile]')`));
+  await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=model]')`));
   check('picker offers Grok', await pick(M, 'profile', '^Grok'));
   await sleep(600);
   // IDX-711: every Mode menu lists all six modes; the one this CLI's chat view cannot set (Grok: Don't ask, terminal only) stays dimmed with its reason.
@@ -472,8 +475,8 @@ try {
     // IDX-638: the New chat page folds a CLI that is not ready into one line unless the composer is on it.
     const draft0 = await M.eval(`window.__idxTest.getState().draft.profileId`);
     await M.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, draft: { ...s.draft, profileId: null }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
-    await M.eval(`document.querySelector('[data-picker=profile]')?.click()`);
-    const folded = await until('cli menu names Grok', () => M.eval(`(() => { const m = document.querySelector('[role=menu]'); const t = m ? (m.textContent || '').replace(/\\s+/g, ' ') : ''; return /Grok/.test(t) ? t : null; })()`), 8000).catch(() => '');
+    await M.eval(`document.querySelector('[data-picker=model]')?.click()`); // ticket 1266: the agents and their "Not set up" state are the model tray's rail
+    const folded = await until('cli menu names Grok', () => M.eval(`(() => { const m = document.querySelector('[data-model-tray]'); const t = m ? (m.textContent || '').replace(/\\s+/g, ' ') : ''; return /Grok/.test(t) ? t : null; })()`), 8000).catch(() => '');
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     check('New chat page, signed out, composer on Claude: Grok is named on the one "Not set up" line, no Grok card', /Grok/.test(folded) && /Not (set up|installed)/.test(folded) && await M.eval(`!document.querySelector('[data-testid=grok-setup-notice]')`), { folded });
     await M.eval(`window.__idxTest.setState((s) => ({ draft: { ...s.draft, profileId: ${JSON.stringify(grok.id)} }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);

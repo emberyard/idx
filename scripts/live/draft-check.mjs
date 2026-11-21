@@ -58,16 +58,20 @@ const cliProcs = () => execFileSync('ps', ['-axo', 'pid=,command='], { encoding:
 const chatStarts = () => [...readLog(CLAUDE_LOG).filter((e) => e.event === 'start' && !(e.args ?? []).includes('--version')), ...readLog(GEMINI_LOG).filter((e) => e.event === 'start')];
 
 // ---------- UI helpers ----------
-const chip = (M, kind) => M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? null`);
-const chipEnabled = (M, kind) => M.eval(`(() => { const b = document.querySelector('[data-picker=${kind}]'); return !!b && !b.disabled; })()`);
+// ticket 1266: the agent chip is gone from the message box row; the model chip carries the agent in data-cli, and a rail account in the model tray picks another one.
+// The account name is read from the draft's chosen account (the chip no longer names it).
+const chip = (M, kind) => kind === 'profile'
+  ? M.eval(`(() => { const s = window.__idxTest.getState(); const p = (s.profiles ?? []).find((x) => x.id === s.draft.profileId); return p ? p.label : (document.querySelector('[data-picker=model]')?.getAttribute('data-cli') ?? null); })()`)
+  : M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? null`);
+const chipEnabled = (M, kind) => M.eval(`(() => { const b = document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]'); return !!b && !b.disabled; })()`);
 /** Opens a chip's menu and clicks the first row whose text matches `re`. */
 async function pick(M, kind, re) {
-  await M.eval(`document.querySelector('[data-picker=${kind}]').click()`);
+  await M.eval(`document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click()`);
   const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => { const r = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText)); if (r) { r.click(); return true; } return false; })()`), 6000);
   await sleep(250);
   return ok;
 }
-const rows = (M, kind) => M.eval(`(async () => { document.querySelector('[data-picker=${kind}]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 200)); return t; })()`);
+const rows = (M, kind) => M.eval(`(async () => { document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 200)); return t; })()`);
 async function sendText(M, text) {
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await M.send('Input.insertText', { text });
@@ -116,7 +120,7 @@ try {
 
   // ---------- 1. New chat = a draft ----------
   check('New chat: the sidebar button exists', await newChatIn(M, alpha.id));
-  await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=profile]')`));
+  await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=model]')`));
   check('draft: no session on the host', await hold('draft creates nothing', async () => (await allSessions()).length === 0, 1500), await allSessions());
   check('draft: no chat CLI process and no fake-CLI start', cliProcs().length === 0 && chatStarts().length === baseStarts, { procs: cliProcs(), starts: chatStarts().length - baseStarts });
   check('draft: account, model and mode chips are all editable', (await chipEnabled(M, 'profile')) && (await chipEnabled(M, 'model')) && (await chipEnabled(M, 'mode')), await Promise.all(['profile', 'model', 'mode'].map((k) => chip(M, k))));

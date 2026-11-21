@@ -78,9 +78,9 @@ function messagesFor(kind: string) {
         parts: [{ type: 'tool_result', id: 'tu1', output: 'export function Dialog… stacked backdrops, one Escape.', isError: false }],
       }),
       bot('m4', 'The back dialog is hidden, but the sheet itself is still a plain glass card with a small title.'),
-      user('m5', 'Also check the composer when a turn is queued and when Bypass is on.'),
-      bot('m6', 'Queued text should read as waiting, not as a second conversation. Bypass should be one quiet line, not a second banner.', [
-        textPart('Queued text should read as waiting, not as a second conversation. Bypass should be one quiet line, not a second banner.'),
+      user('m5', 'Also check the composer when a turn is queued and when Run without asking is on.'),
+      bot('m6', 'Queued text should read as waiting, not as a second conversation. Run without asking should be one quiet line, not a second banner.', [
+        textPart('Queued text should read as waiting, not as a second conversation. Run without asking should be one quiet line, not a second banner.'),
         contextPart,
       ]),
     ];

@@ -792,7 +792,7 @@ button[data-picker] .lucide-chevron-down {
   height: calc(var(--idx-size-spacing) * 10);
   min-width: calc(var(--idx-size-spacing) * 10);
   flex: none;
-  border-radius: 9999px;
+  border-radius: var(--idx-radius-full);
   border: 0;
   box-shadow: none;
   outline: 0;

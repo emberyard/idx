@@ -7,10 +7,7 @@ import { createIdxStore } from '../store/store';
 import { HOST_WINDOW, PRODUCT_NAME } from '#config';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { usePrefs } from '../theme/prefs';
 
-// ticket 879: these tests drive the tab strip (on by default again, ticket 964) and set it explicitly.
-beforeEach(() => usePrefs.setState({ showProjectTabs: true, projectTabsChosen: true }));
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 const { App } = await import('./App');
@@ -37,12 +34,10 @@ describe('App', () => {
   it('boot error offers retry', async () => {
     let fail = true;
     const client = createFakeHost({ 'project.list': () => (fail ? Promise.reject(new Error('ECONNREFUSED')) : []) });
-    const mac = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
     render(<App client={client} store={createIdxStore('w1')} />);
     const down = await screen.findByTestId('host-down');
     expect(down.querySelector('.app-drag')).not.toBeNull();
-    expect(down.querySelector('[data-traffic-inset]')).not.toBeNull();
-    mac.mockRestore();
+    await waitFor(() => expect(down.querySelector('[data-traffic-inset]')).not.toBeNull());
     expect(down).toHaveTextContent('The background service stopped');
     expect(down).toHaveTextContent('Try again to connect');
     // The raw error is behind one toggle, never in the sentence.

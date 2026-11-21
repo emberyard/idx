@@ -312,11 +312,11 @@ try {
   await openChat(c.id);
   // IDX-1266: effort lives in the one model picker (the options column follows the model); the chip names the level once one is set.
   await M.eval(`document.querySelector('[data-picker=model]').click()`);
-  const effortChip = await until('effort options', () => M.eval(`document.querySelectorAll('[data-model-tray] [data-switch-options] [data-effort]').length || null`), 15000).catch(() => null);
+  const effortChip = await until('effort options', () => M.eval(`document.querySelectorAll('[data-model-tray] [data-switch-options] [role=radio]').length || null`), 15000).catch(() => null);
   check('202: the picker shows effort for the model the CLI says supports it', !!effortChip, effortChip ?? await M.eval(`({ tray: !!document.querySelector('[data-model-tray]'), head: document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ') })`));
-  const levels = await M.eval(`[...document.querySelectorAll('[data-model-tray] [data-switch-options] [data-effort]')].map((e) => e.innerText.split('\\n')[0].trim())`);
-  check('202: it lists Default and only the levels the CLI listed (no Extra high)', JSON.stringify(levels) === JSON.stringify(['Default', 'Low', 'Medium', 'High', 'Max']), levels);
-  await M.eval(`document.querySelector('[data-model-tray] [data-effort=high]').click()`);
+  const levels = await M.eval(`[...document.querySelectorAll('[data-model-tray] [data-switch-options] [role=radio]')].map((e) => e.innerText.split('\\n')[0].trim())`);
+  check('202: it lists only the levels the CLI listed (no Extra high; Default is its own button once an effort is set)', JSON.stringify(levels) === JSON.stringify(['Low', 'Medium', 'High', 'Max']), levels);
+  await M.eval(`[...document.querySelectorAll('[data-model-tray] [data-switch-options] [role=radio]')].find((e) => /^High/.test(e.innerText.trim()))?.click()`);
   const applied = await until('apply_flag_settings', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.effortLevel === 'high'), 8000).catch(() => null);
   check('202: High went to the running CLI as apply_flag_settings effortLevel (session only)', !!applied, applied);
   check('202: the chat keeps it and the chip says High', /High$/.test(await M.eval(`document.querySelector('[data-picker=model] [data-picker-label]')?.innerText ?? ''`)) && (await host.call('session.list', { projectId: project.id })).find((x) => x.id === c.id)?.chatOptions?.effort === 'high');
@@ -326,7 +326,8 @@ try {
   await until('chat menu 2', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
   check('202: the chat menu has no Fast mode / Output style rows', !(await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].some((e) => /Fast mode|Output style/.test(e.innerText))`)));
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300);
-  await M.eval(`document.querySelector('[data-testid=chat-settings-chip]').click()`);
+  // v5: the sliders chip left the message box row; the chat's options open from the "+" menu.
+  await M.eval(`document.querySelector('[data-plus]').click()`); await until('plus menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))`), 4000); await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))?.click()`);
   await until('settings popover 2', () => M.eval(`!!document.querySelector('[data-testid=chat-setting-fast]')`), 4000);
   check('202: Chat settings has Fast mode and Output style', await M.eval(`!!document.querySelector('[data-testid=chat-setting-fast]') && !!document.querySelector('[data-testid=chat-setting-style]')`));
   const fastRow = await M.eval(`document.querySelector('[data-testid=chat-setting-fast]')?.innerText ?? ''`);
@@ -360,9 +361,9 @@ try {
   const c = await chat();
   await openChat(c.id);
   await send(c, 'settings check'); await calm(c);
-  const chipThere = await until('settings chip', () => M.eval(`!!document.querySelector('[data-testid=chat-settings-chip]')`), 8000).catch(() => false);
-  check('504: the composer toolbar has the one Chat settings chip', chipThere);
-  await M.eval(`document.querySelector('[data-testid=chat-settings-chip]').click()`);
+  const chipThere = await until('plus menu button', () => M.eval(`!!document.querySelector('[data-plus]')`), 8000).catch(() => false);
+  check('504: the composer has the one "+" menu that opens Chat options', chipThere);
+  await M.eval(`document.querySelector('[data-plus]').click()`); await until('plus menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))`), 4000); await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))?.click()`);
   await until('settings popover', () => M.eval(`!!document.querySelector('[data-testid=chat-settings-popover]')`), 4000);
   const ids = await M.eval(`[...document.querySelectorAll('[data-testid=chat-settings-popover] [data-testid^=chat-setting-]')].map((e) => e.dataset.testid.replace('chat-setting-', ''))`);
   // ticket 793: Remember for this project left the mode menu and sits with the other chat settings.

@@ -14,10 +14,9 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { browseProjects, type BrowserSort, type ChatRow, chatTitle, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
 import { Button, Card, Chip, IconButton, SearchField, Segmented, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
-import { ChatMark } from '../sidebar/marks';
+import { ChatMark, RowAgentMark } from '../sidebar/marks';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
-import { CliMark } from '../ui/CliMark';
 import { chatSecondary, previewOf } from './chatLabel';
 import { ChatRowMenu, ProjectRowMenu } from './RowMenus';
 
@@ -217,6 +216,8 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
     <div id={domId} role="option" aria-selected={active} data-browser-chat={c.id} data-active={active || undefined} onMouseEnter={onHover}
       className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-overlay-selected">
       <span className="flex size-icon shrink-0 items-center justify-center"><ChatMark kind={g.kind} label={g.label} {...(g.hollow ? { hollow: true } : {})} /></span>
+      {/* The agent's mark sits left of the title as in the sidebar rows: 14 px, 8 px to the title (the row's gap is 12 px, so the mark pulls 4 px in). */}
+      {c.session ? <span data-all-chats-agent className="-mr-1 flex shrink-0 items-center"><RowAgentMark session={c.session} /></span> : null}
       <button type="button" tabIndex={-1} onClick={(e) => onOpen(e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default')} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none">
         <span className="flex min-w-0 items-center gap-1.5">
           <Truncate text={c.title} className={cn('text-sm font-medium', c.archived ? 'text-muted-foreground' : 'text-foreground')} />
@@ -224,8 +225,6 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
         </span>
         {secondary ? <span className="min-w-0 truncate text-xs text-muted-foreground" data-chat-secondary>{secondary}</span> : null}
       </button>
-      {/* ticket 712: the one CLI mark (every chat names its CLI here; Antigravity is no longer called Gemini). */}
-      <CliMark session={c.session} always surface="panel" />
       <span className="w-13 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{formatAge(now - c.lastAt)}</span>
       <div className="flex shrink-0 items-center gap-0.5">
         <Button size="xs" variant="secondary" onClick={() => onOpen('default')} disabled={c.archived}>Open</Button>

@@ -26,6 +26,7 @@ export function createPreloadMock(): IdxPreload {
     setThemePreference: vi.fn(async () => {}),
     listWindows: vi.fn(async () => []),
     onUnlockPrompt: vi.fn(() => () => {}),
+    windowButtons: { current: vi.fn(async () => true), onChange: vi.fn(() => () => {}) },
     reopenClosedWindow: vi.fn(async () => false),
     closeThisWindow: vi.fn(),
     openExternal: vi.fn(async () => {}),

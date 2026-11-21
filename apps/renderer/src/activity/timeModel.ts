@@ -1,6 +1,14 @@
 import { UNITS } from '#config';
 import type { TimeDay } from '@idx/protocol/time-ledger';
 
+/**
+ * The one agent-working figure: wall-clock time with at least one agent running. Every place that shows "Agents working" calls this, so two
+ * different totals for the same thing cannot exist. The per-chat sum (`agent`) is a different measure and is only ever shown as agent hours.
+ */
+export function agentWorkingMs(totals: { agentWall: number }): number {
+  return totals.agentWall;
+}
+
 /*
  * ticket 1183: pure helper for the Time region. Days that ended before the ledger began recording are one hatched block each in the week view, which
  * filled the chart with stripes that say nothing. They are told apart here so the chart can say it once ("Before recording began") and draw only the days that

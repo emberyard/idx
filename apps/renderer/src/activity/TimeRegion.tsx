@@ -12,7 +12,7 @@ import { HowIUse } from './HowIUse';
 import { HistoryCards } from './DiagnosticsHistory';
 import { Card, DataTable, Region, sortBy, type Column, type TableSort } from './parts';
 import { activityDay, activityDayRange, activityLaneDay, axisLabels, rangeCrossesYear } from './dates';
-import { splitBeforeRecording, timeTiles } from './timeModel';
+import { agentWorkingMs, splitBeforeRecording, timeTiles } from './timeModel';
 import { gapClass, TIME_SERIES_CLASS } from './timeSeries';
 import { WorklogCards } from './WorklogCards';
 
@@ -67,7 +67,7 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
   const waitHint = [C.waits(t.waits, t.medianWaitMs === null ? null : dur(t.medianWaitMs)), t.wait > t.waitWall ? C.waitOnce : null].filter(Boolean).join(' · ');
   const tiles = {
     focus: { label: C.tiles.focus, ms: t.focus, hint: C.tileHint.focus(productName(), limitMin) },
-    agent: { label: C.tiles.agent, ms: t.agent, hint: t.agent > 0 && t.agentWall !== t.agent ? C.tileHint.agentWall(dur(t.agentWall)) : C.tileHint.agent },
+    agent: { label: C.tiles.agent, ms: agentWorkingMs(t), hint: C.tileHint.agent },
     wait: { label: C.tiles.wait, ms: t.waitWall, hint: waitHint },
   };
   return (
@@ -76,10 +76,10 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
       {nothing ? null : (
         <>
           <dl className="grid gap-x-6 gap-y-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(9rem, 1fr))' }}>
-            {timeTiles({ focus: t.focus, agent: t.agent, wait: t.waitWall }).map((id) => <Tile key={id} id={id} {...tiles[id]} />)}
+            {timeTiles({ focus: t.focus, agent: agentWorkingMs(t), wait: t.waitWall }).map((id) => <Tile key={id} id={id} {...tiles[id]} />)}
           </dl>
-          {t.agentOutput > 0 || t.restartClosed > 0 ? (
-            <p className="text-xs text-muted-foreground">{[t.agentOutput > 0 ? C.outputBasis(dur(t.agentOutput)) : null, t.restartClosed > 0 ? C.restartClosed(t.restartClosed) : null].filter(Boolean).join(' · ')}</p>
+          {t.agentOutput > 0 || t.restartClosed > 0 || t.agent > t.agentWall ? (
+            <p className="text-xs text-muted-foreground">{[t.agent > t.agentWall ? C.tileHint.agentHours(dur(t.agent)) : null, t.agentOutput > 0 ? C.outputBasis(dur(t.agentOutput)) : null, t.restartClosed > 0 ? C.restartClosed(t.restartClosed) : null].filter(Boolean).join(' · ')}</p>
           ) : null}
         </>
       )}

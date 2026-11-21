@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { formatAge, formatShortcut, plainWhen } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { glyphFor } from '../sidebar/status';
-import { ChatMark } from '../sidebar/marks';
+import { ChatMark, RowAgentMark } from '../sidebar/marks';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { archiveMany } from '../store/putAway';
@@ -16,7 +16,6 @@ import { useWaitingChats } from '../store/useWaiting';
 import { useSettledIds } from '../sidebar/settled';
 import { sectionMenuEntry } from '../sidebar/sections';
 import { Button, Card, Check, Dialog, DropdownMenu, DialogFooter, EmptyState, IconButton, SearchField, Tabs, Tooltip, Truncate, VirtualList, type VirtualListHandle, toast } from '../ui';
-import { CliMark } from '../ui/CliMark';
 import { InlineEdit } from '../ui/InlineEdit';
 import { ChatRowMenu } from './RowMenus';
 import {
@@ -126,6 +125,8 @@ const ChatRow = memo(function ChatRow({ asks, c, idx, domId, now, active, picked
           onClick={(e) => { e.stopPropagation(); onPick(idx, e); }} />
       </span>
       <span className="flex size-icon shrink-0 items-center justify-center"><ChatMark kind={g.kind} label={g.label} {...('hollow' in g && g.hollow ? { hollow: true } : {})} /></span>
+      {/* The agent's mark sits left of the title as in the sidebar rows: 14 px, 8 px to the title (the row's own gap is 12 px, so the mark pulls 4 px in). */}
+      <span data-all-chats-agent className="-mr-1 flex shrink-0 items-center"><RowAgentMark session={c.session} /></span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-1.5">
           <Truncate text={c.title} className={cn('type-ui font-medium', c.archived ? 'text-muted-foreground' : 'text-foreground')} />
@@ -139,7 +140,6 @@ const ChatRow = memo(function ChatRow({ asks, c, idx, domId, now, active, picked
       {/* Wide list: the project gets its own column, so the line under the title is all preview. */}
       <span className="hidden w-48 shrink-0 truncate type-meta text-muted-foreground @5xl/list:block @7xl/list:w-64" title={c.projectName}>{c.projectName}</span>
       <span className="hidden w-28 shrink-0 truncate type-meta text-muted-foreground @3xl/list:block">{statusWords(c)}</span>
-      <CliMark session={c.session} always surface="panel" />
       <span className="w-14 shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatAge(now - c.lastAt)}</span>
       <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-quick group-hover:opacity-100 group-focus-within:opacity-100 group-data-[active]:opacity-100" onClick={(e) => e.stopPropagation()}>
         {c.archived ? null : (

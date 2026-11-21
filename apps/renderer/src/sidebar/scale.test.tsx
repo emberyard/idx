@@ -158,7 +158,10 @@ describe('ticket 76 sidebar windows', () => {
     expect(screen.queryByRole('list', { name: 'Open projects' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Projects/ })).toBeNull();
     expect(screen.queryByText('project-001')).toBeNull(); // other projects are not listed
-    expect(screen.getByRole('button', { name: /^Chats/ })).toHaveAttribute('aria-expanded', 'false');
+    // the same parts as the main window, scoped to this project: Recents (no-project chats) under its label, then the one All chats row
+    expect(screen.getByTestId('recents-head')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^All chats/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /View all chats/ })).toBeNull();
     expect(screen.getByRole('button', { name: /New chat in this project/ })).toBeInTheDocument();
     expect(document.querySelector('[data-new-chat-in]')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Show more' }));
