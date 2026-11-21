@@ -1,5 +1,5 @@
 import { useFoldRegion } from '../store/foldRegions';
-import { ACTION_COPY, CHAT_LIST, keysFor, PROJECT_CLOSE, PUT_AWAY, RENDERER, SIDEBAR_NAV } from '#config';
+import { ACTION_COPY, CHAT_LIST, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
 import { useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
 import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical } from 'lucide-react';
@@ -8,7 +8,7 @@ import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdx } from '../store/context';
 import { isListedProject, projectLabel, stripProjectIds } from '../store/selectors';
-import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, Truncate } from '../ui';
+import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, TextLink, Truncate } from '../ui';
 import { ProjectRow } from './ProjectRow';
 import { usePrefs } from '../theme/prefs';
 import { rollupFor, useAttentionByProject } from '../store/attention';
@@ -59,17 +59,23 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   const body = (
     <>
       {pinned.length > 0 ? (
-        <ul aria-label="Pinned projects" className="flex flex-col gap-px">
+        <ul aria-label="Pinned projects" className="flex flex-col gap-0">
           {pinned.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.pinnedProjects, visible: pinnedIds }} />)}
         </ul>
       ) : null}
       {active.length > 0 ? (
-        <ul aria-label={label} className="flex flex-col gap-px">
+        <ul aria-label={label} className="flex flex-col gap-0">
           {active.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
         </ul>
       ) : null}
       {/* ticket 817: with a project in front, an empty Other projects list says nothing (Projects above and ⌘P open more); with none, it says how to open one. */}
-      {ordered.length === 0 && !currentId && closed.length === 0 ? <p data-open-projects-empty className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-subtle-foreground')}>{PROJECT_CLOSE.copy.noneOpen}</p> : null}
+      {/* ticket 1259: the empty note says what will appear and offers the way to make it appear (Projects), not only a how-to sentence. */}
+      {ordered.length === 0 && !currentId && closed.length === 0 ? (
+        <div data-open-projects-empty className={cn(LABEL_PAD, 'flex flex-col items-start gap-1 py-1 pr-2 type-meta text-sidebar-subtle-foreground')}>
+          <p>{PROJECT_CLOSE.copy.noneOpen}</p>
+          <TextLink onClick={() => actions.openProjects()}>{PROJECT_CLOSE.copy.noneOpenAction}</TextLink>
+        </div>
+      ) : null}
       <ClosedRunning rows={closed} />
     </>
   );
@@ -77,17 +83,17 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   // its menu (sort, Put away, collapse, new sandbox) is then a quiet ⋯ that shows on hover or focus, at the list's corner.
   if (!currentId) {
     return (
-      <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" data-no-header className="group/other relative flex flex-col gap-0.5">
+      <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" data-no-header className="group/other relative flex flex-col gap-0">
         <div data-header-actions-corner className="absolute -top-1 right-0 z-10 opacity-0 transition-quick group-hover/other:opacity-100 group-focus-within/other:opacity-100"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></div>
-        <div className="flex flex-col gap-px">{body}</div>
+        <div className="flex flex-col gap-0">{body}</div>
       </section>
     );
   }
   return (
-    <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0.5">
+    <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0">
       <Fold id="other-projects" defaultOpen className="[&_[data-header-actions]]:opacity-0 [&_[data-fold-head]:hover_[data-header-actions]]:opacity-100 [&_[data-fold-head]:focus-within_[data-header-actions]]:opacity-100" title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
         label={<SectionLabel label={label} count={ordered.length === 0 && closed.length > 0 ? undefined : ordered.length > 0 ? SIDEBAR_NAV.copy.sectionCount(ordered.length) : undefined} />}
-        headerClassName={SECTION_HEAD} panelClassName="flex flex-col gap-px"
+        headerClassName={SECTION_HEAD} panelClassName="flex flex-col gap-0"
         actions={<>{open ? null : <SectionRollup rollup={rollupFor(byProject, ordered)} />}<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></>}>
         {body}
       </Fold>
@@ -123,7 +129,7 @@ function ClosedRunning({ rows }: { rows: { projectId: string; sessionId: string;
   const projects = useIdx((s) => s.projects);
   if (rows.length === 0) return null;
   return (
-    <div data-closed-running className="mt-1 flex flex-col gap-px">
+    <div data-closed-running className="mt-1 flex flex-col gap-0">
       <p className={cn(LABEL_PAD, 'pr-2 pt-1 text-2xs font-medium text-sidebar-subtle-foreground')}>{PROJECT_CLOSE.copy.closedRunning}</p>
       {rows.map((r) => (
         <Row key={r.projectId} variant="list" size="sm" title={projectLabel(projects[r.projectId]!)} leading={<PlaceIcon project={projects[r.projectId]!} className="size-icon" />}
@@ -159,7 +165,7 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
     { kind: 'item', id: 'new-sandbox', label: ACTION_COPY.newSandbox, icon: FlaskConical, keys: keysFor('sandbox.new'), onSelect: () => void actions.newSandbox() },
     { kind: 'item', id: 'add-folder', label: ACTION_COPY.addFolderAsProject, icon: FolderPlus, keys: keysFor('project.open'), onSelect: () => void actions.addFolder() },
     // ticket 617: park the chats nobody used for a while (preview, then Undo in the toast).
-    { kind: 'item', id: 'park-old', label: simpler ? PUT_AWAY.copy.bulk : CHAT_LIST.copy.parkBulk, icon: CircleCheckBig, onSelect: () => setParkOpen(true) },
+    { kind: 'item', id: 'park-old', label: CHAT_LIST.copy.parkBulk, icon: CircleCheckBig, onSelect: () => setParkOpen(true) },
     { kind: 'item', id: 'collapse-all', label: SIDEBAR_NAV.copy.collapseAll, icon: ChevronsDownUp, disabled: expandedCount === 0, onSelect: () => actions.setNav({ expanded: [] }) },
     { kind: 'item', id: 'expand-all', label: SIDEBAR_NAV.copy.expandAll, icon: ChevronsUpDown, disabled: ids.length === 0 || expandedCount === ids.length, onSelect: () => actions.setNav({ expanded: ids }) },
   ]);

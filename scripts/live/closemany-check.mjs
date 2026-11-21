@@ -17,6 +17,7 @@ import { createServer as createHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { CLOSE_MANY } from '../../packages/protocol/src/config.ts';
 import { hold, hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until, untilGone } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-closemany-'));
@@ -82,12 +83,12 @@ try {
   await until('dialog', () => M.eval(`!!document.querySelector('[data-open-now]')`), WAIT);
   const sec = await sections();
   check('1 Open now lists browser tabs, terminals and chats with counts', sec.browser >= 1 && sec.terminals === 1 && sec.chats === 4, sec);
-  const busyHasPutAway = await M.eval(`!!document.querySelector('[data-open-now-section=chats] button[aria-label="Put away: Busy one"]')`);
+  const busyHasPutAway = await M.eval(`!!document.querySelector('[data-open-now-section=chats] button[aria-label="${CLOSE_MANY.copy.putAwayRow}: Busy one"]')`);
   check('1 the working chat has no Put away', busyHasPutAway === false, busyHasPutAway);
   await M.shot(join(OUT, '1-open-now.png'));
 
   step('put-away-finished');
-  await click('[data-open-now-section=chats] header button', 'Put away 2 finished');
+  await click('[data-open-now-section=chats] header button', CLOSE_MANY.copy.putAwayAllFinished(2));
   await until('confirm', () => M.eval(`!!document.querySelector('[data-close-many=chats]')`), WAIT);
   check('2 the confirm names the count (2 finished chats; not the one in front, not the working one)', await M.eval(`document.querySelector('[data-close-many=chats]').dataset.closeManyCount === '2'`));
   await click('[data-close-many=chats] button', 'Cancel');
@@ -95,9 +96,9 @@ try {
   check('2 Cancel puts nothing away', await hold('nothing snoozed', async () => (await snoozed()).length === 0, 400), await snoozed());
   await openNow();
   await until('dialog again', () => M.eval(`!!document.querySelector('[data-open-now]')`), WAIT);
-  await click('[data-open-now-section=chats] header button', 'Put away 2 finished');
+  await click('[data-open-now-section=chats] header button', CLOSE_MANY.copy.putAwayAllFinished(2));
   await until('confirm 2', () => M.eval(`!!document.querySelector('[data-close-many=chats]')`), WAIT);
-  await click('[data-close-many=chats] button', 'Put away 2 chats');
+  await click('[data-close-many=chats] button', CLOSE_MANY.copy.confirmChatsGo(2));
   await until('put away', async () => (await snoozed()).length === 2, WAIT);
   check('2 confirm puts away the two finished chats; the working one stays', JSON.stringify(await snoozed()) === JSON.stringify(['cm-a', 'cm-b']), await snoozed());
   await M.shot(join(OUT, '2-put-away.png'));
@@ -129,7 +130,7 @@ try {
   const putAwayFromList = async (title) => {
     await openNow();
     await until('dialog (helper)', () => M.eval(`!!document.querySelector('[data-open-now]')`), WAIT);
-    const ok = await M.eval(`(() => { const b = document.querySelector('[data-open-now-section=chats] button[aria-label="Put away: ${title}"]'); if (!b) return false; b.click(); return true; })()`);
+    const ok = await M.eval(`(() => { const b = document.querySelector('[data-open-now-section=chats] button[aria-label="${CLOSE_MANY.copy.putAwayRow}: ${title}"]'); if (!b) return false; b.click(); return true; })()`);
     // Done is the dialog's own button. `button:last-of-type` matches the close button on the first row and would close the person's tab.
     await M.eval(`(() => { const b = [...document.querySelectorAll('[data-open-now] button')].find((x) => (x.innerText || '').trim() === 'Done'); if (b) b.click(); return !!b; })()`);
     return ok;

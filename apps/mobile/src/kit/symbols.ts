@@ -8,10 +8,49 @@ export const SF_SYMBOL = {
   search: 'magnifyingglass',
   pulse: 'waveform.path.ecg',
   plus: 'plus',
+  /** New chat (the floating button on the Inbox). */
+  compose: 'square.and.pencil',
+  /** The paired Mac (Settings). */
+  desktop: 'desktopcomputer',
   gear: 'gearshape',
   'arrow-up': 'arrow.up',
   stop: 'stop.fill',
   close: 'xmark',
+  /** Failed result. Same SF Symbol as close; the status table names this shape `x`. */
+  x: 'xmark',
+  /** IDX-1247: record a voice note. */
+  mic: 'mic',
+  /** Risk words on a request card, the desktop's shapes: low shield, medium triangle, high octagon. */
+  shield: 'shield',
+  warn: 'exclamationmark.triangle',
+  octagon: 'exclamationmark.octagon',
+  /** A question or a plan waits on you. */
+  question: 'questionmark.circle',
+  plan: 'list.bullet.clipboard',
+  /** Settings rows and menu rows. */
+  theme: 'circle.lefthalf.filled',
+  bell: 'bell',
+  chart: 'chart.bar',
+  info: 'info.circle',
+  link: 'link',
+  unlink: 'minus.circle',
+  qr: 'qrcode.viewfinder',
+  keyboard: 'keyboard',
+  later: 'clock',
+  archive: 'archivebox',
+  open: 'arrow.up.forward',
+  copy: 'doc.on.doc',
+  share: 'square.and.arrow.up',
+  check: 'checkmark',
+  model: 'cpu',
+  mode: 'hand.raised',
+  /** Phone v2: the ⋯ menu, the list filter, attach, the jump-to-latest arrow, Usage, Projects. */
+  more: 'ellipsis',
+  filter: 'line.3.horizontal.decrease',
+  attach: 'plus',
+  'arrow-down': 'arrow.down',
+  usage: 'chart.bar',
+  projects: 'square.stack',
 } as const;
 
 export type IconName = keyof typeof SF_SYMBOL;

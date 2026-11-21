@@ -19,10 +19,18 @@ export function isInsideProject(root: string, path: string): boolean {
 /** ticket 632: the user's home folder shown as `~` (macOS and Linux homes; the renderer has no other way to know it). */
 export const tildePath = (p: string): string => p.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~');
 
-/** ticket 632: a long folder path cut in the middle: `~/Library/Caches/x/work` -> `~/…/work`; three parts or fewer stay whole. */
+/**
+ * ticket 632: a folder beside a file name. Three parts or fewer stay whole.
+ * A longer path keeps the last two folders and the elision mark at the front
+ * (`apps/renderer/src/chat` -> `…/src/chat`). A home path keeps `~` (`~/…/x/work`).
+ */
 export function shortFolder(dir: string, elide: string): string {
-  const parts = dir.split('/').filter((x, i) => x !== '' || i === 0);
-  return parts.length <= 3 ? dir : `${parts[0]}/${elide}/${parts[parts.length - 1]}`;
+  const home = dir.startsWith('~/');
+  const body = home ? dir.slice(2) : dir;
+  const parts = body.split('/').filter((x, i) => x !== '' || i === 0);
+  if (parts.length <= 3) return dir;
+  const tail = `${elide}/${parts.slice(-2).join('/')}`;
+  return home ? `~/${tail}` : tail;
 }
 
 /** ticket 632: a changed file as a row reads it: the file name first, then its folder (home as `~`, long folders cut in the middle). */

@@ -1,0 +1,10 @@
+{
+  "headline": "The message box buttons are easy to see and hit",
+  "fixed": [
+    "Send, Stop and Attach are 32 px round buttons. Send fills in once there is something to send.",
+    "The message box has a visible edge that gets firmer while you type.",
+    "On New chat the project shows once, under the box, as its folder and name. The header no longer repeats it.",
+    "The context ring always says what it is: its percent, or the word Context when the agent has not reported it yet.",
+    "Recent on New chat lists up to five chats, and the box sits a little above the middle of the window at any height."
+  ]
+}

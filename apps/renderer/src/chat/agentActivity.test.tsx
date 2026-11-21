@@ -64,6 +64,31 @@ describe('ticket 62 timeline', () => {
     expect(first.kind === 'text' && first.text).toBe('Started.');
   });
 
+  it('IDX-1247: a background helper\'s finished reply folds into its own agent row, not a second row in the thread', () => {
+    const msgs = subagentTurn(task({ status: 'completed', background: true }));
+    msgs.push(makeMessage({ id: 'task-done:a2f:', role: 'system', parts: [{ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: 'Audit done. Nothing is broken.\n\n- 11 web links', taskId: 'a2f' }], ts: 170_000 }));
+    msgs.push(makeMessage({ id: 'a3', role: 'assistant', parts: [textPart('The audit is back.')], ts: 170_001 }));
+    const items = buildTimeline(msgs, false);
+    expect(items.filter((i) => i.kind === 'notice')).toEqual([]);
+    const agent = items.find((i) => i.kind === 'agent');
+    expect(agent?.kind === 'agent' && agent.reply?.detail).toContain('Nothing is broken');
+    // The same chat built again keeps the same row object (no re-render churn).
+    expect(buildTimeline([...msgs], false).find((i) => i.kind === 'agent')).toBe(agent);
+  });
+
+  it('IDX-1247: the agent row shows the reply\'s first sentence and opens the whole reply in place', async () => {
+    const msgs = subagentTurn(task({ status: 'completed', background: true }));
+    msgs.push(makeMessage({ id: 'task-done:a2f:', role: 'system', parts: [{ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: 'Audit done. Nothing is broken.\n\n- 11 web links', taskId: 'a2f' }], ts: 170_000 }));
+    const user = userEvent.setup();
+    renderWithIdx(<Transcript sessionId="s1" />, { state: { activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, projects: { p1: makeProject({ id: 'p1' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) }, messages: { s1: msgs }, messagesLoad: { s1: { status: 'ready' as const, error: null } } } });
+    expect(document.querySelector('[data-notice="task_done"]')).toBeNull();
+    const row = document.querySelector('[data-subagent]') as HTMLElement;
+    expect(within(row).getByTestId('subagent-result')).toHaveTextContent('Audit done.');
+    expect(row.querySelector('[data-background-reply]')).toBeNull();
+    await user.click(within(row).getByRole('button', { name: 'Show reply' }));
+    expect(row.querySelector('[data-background-reply]')?.textContent).toContain('11 web links');
+  });
+
   it('hides "usage available again" rows and keeps limit rows', () => {
     const msgs = [
       makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached', limitStatus: 'rejected', resetsAt: 5 }], ts: 1 }),
@@ -213,7 +238,8 @@ describe('ticket 62 rendering', () => {
     expect(screen.queryByTestId('context-meter')).toBeNull();
     unmount();
     renderWithIdx(<ContextMeter sessionId="s1" open anchor={{ current: document.body }} />, { state: chatState(msgs) });
-    expect(screen.getByRole('dialog', { name: 'Context window' })).toHaveTextContent('40k of 200k tokens in context');
+    expect(screen.getByRole('dialog', { name: 'Memory' })).toHaveTextContent('Memory 20% full');
+    expect(screen.getByRole('dialog', { name: 'Memory' })).not.toHaveTextContent('tokens in context');
   });
 
   it('ticket 632: the running chip hides while the Background work list is on screen (one place for the count)', () => {
@@ -231,7 +257,7 @@ describe('ticket 62 rendering', () => {
     const soon = Date.now() + 3_600_000;
     const msgs = [makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached · 5-hour limit', limitStatus: 'rejected', resetsAt: soon, tone: 'error' }] })];
     const { unmount } = renderWithIdx(<LimitBanner sessionId="s1" />, { state: chatState(msgs) });
-    expect(screen.getByTestId('limit-banner')).toHaveTextContent(/Session limit reached · resets/);
+    expect(screen.getByTestId('limit-banner')).toHaveTextContent(/5-hour limit reached · resets/);
     unmount();
     const past = [makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'x', limitStatus: 'rejected', resetsAt: Date.now() - 1 }] })];
     renderWithIdx(<LimitBanner sessionId="s1" />, { state: chatState(past) });

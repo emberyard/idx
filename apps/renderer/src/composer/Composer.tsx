@@ -22,7 +22,7 @@ import { GrokSetupNotice } from '../grok/GrokSetupNotice';
 import { CursorSetupNotice } from '../cursor/CursorSetupNotice';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
+import { Button, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { isQuickChat, otherChatWorking } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { preload } from '../host/preload';
@@ -58,6 +58,8 @@ import { useSessionActions } from '../store/sessionActions';
 import { queuedCount as countQueued } from './stopState';
 import { useRequestStop, useStopNow } from './useRequestStop';
 import { useHintFits } from './toolbarFit';
+import { InRow } from '../newchat/InRow';
+import { WhereChip } from './WhereChip';
 import { caretRows } from './caretRows';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
 import type { SlashCommand } from '../host/rpc';
@@ -79,15 +81,15 @@ const SEND_KEY = formatShortcut(keysFor('composer.send'));
  * ticket 1177 (C2): the Send / Stop slot is one round 28 box; its two icons crossfade in place (opacity and transform only, `fast`, the
  * incoming one grows from .9; reduced motion cuts, no scale). The family buttons that appear mid-turn just fade in, no travel.
  */
-const FAMILY_IN = 'animate-[idx-fade-in_var(--idx-motion-fast)_var(--ease-out)_backwards]';
+const FAMILY_IN = 'animate-[idx-fade-in_var(--idx-motion-quick)_var(--ease-enter)_backwards] motion-reduce:animate-none';
 function SlotIcon({ on, children }: { on: boolean; children: ReactNode }) {
   return (
-    <span aria-hidden className={cn('absolute inset-0 grid place-items-center transition-[opacity,transform] duration-(--idx-motion-fast) ease-(--ease-standard) motion-reduce:scale-100', on ? 'scale-100 opacity-100' : 'scale-90 opacity-0')}>
+    <span aria-hidden className={cn('absolute inset-0 grid place-items-center transition-[opacity,transform] duration-(--idx-motion-quick) ease-(--ease-standard) motion-reduce:scale-100 motion-reduce:transition-none', on ? 'scale-100 opacity-100' : 'scale-90 opacity-0')}>
       {children}
     </span>
   );
 }
-const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')})`;
+const STOP_TOOLTIP = `${COMPOSER.stop} (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')})`;
 
 /**
  * Polish A: a chat's draft when the composer shows it: text parked in the store (Settings round trip, a failed send)
@@ -113,6 +115,27 @@ const composerPlaceholder = (emptySandbox: boolean): string => (emptySandbox ? C
  * `onLeave` (Home): ↓ with the caret at the end, or ↑ at the start, hands the keyboard to the list below;
  * it returns false when there is nothing to move to, and the key does what it normally does.
  */
+/**
+ * ticket 1259: the composer holds the draft text, so it renders on every keystroke. These parts read the store themselves and
+ * take only plain props, so they skip that render (measured: about 62 component renders per key before, live harness).
+ */
+const HighRiskArrivalsMemo = memo(HighRiskArrivals);
+const UsageWarningMemo = memo(UsageWarning);
+const SpendBannerMemo = memo(SpendBanner);
+const CacheWarmChipMemo = memo(CacheWarmChip);
+const ContextRingMemo = memo(ContextRing);
+const CliPickerMemo = memo(CliPicker);
+const ModelPickerMemo = memo(ModelPicker);
+const ModePickerMemo = memo(ModePicker);
+const EffortPickerMemo = memo(EffortPicker);
+const ChatSettingsChipMemo = memo(ChatSettingsChip);
+const WhereChipMemo = memo(WhereChip);
+const InRowMemo = memo(InRow);
+const ChecklistChipMemo = memo(ChecklistChip);
+const RunningTrayMemo = memo(RunningTray);
+const ContextMeterMemo = memo(ContextMeter);
+const ChatWidthButtonMemo = memo(ChatWidthButton);
+
 export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
   const actions = useActions();
   const projectId = useIdx((s) => s.activeProjectId);
@@ -149,8 +172,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     const ctx = latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES);
     return ctx && ctx.maxTokens > 0 ? ctx.percentage : null;
   });
-  // The header already shows the percent, so the ring steps aside. A window with no header keeps the ring until the warn level.
-  const ringYields = contextPct !== null && (headerShown || (contextPct >= AGENT_ACTIVITY.contextWarnPercent && windowKind !== 'view'));
+  // ticket 1259 (owner issue 8): the ring is the one always-visible context readout (the header no longer carries a meter chip). It steps aside
+  // only where the status cluster's meter chip shows the warn state instead: a window with no header, at the warn level.
+  const ringYields = contextPct !== null && !headerShown && contextPct >= AGENT_ACTIVITY.contextWarnPercent && windowKind !== 'view';
   // Ticket 350: Up walks the project's prompts across all its chats (the CLI keeps one history per project), this chat's last.
   const client = useClient();
   const [projectPrompts, setProjectPrompts] = useState<readonly string[]>([]);
@@ -521,8 +545,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
     if (editingRef.current) { await finishEdit(); return; } // ticket 358: Enter while the editor holds the draft takes its text back first; a second Enter sends
     if (shell) { await runShell(); return; } // ticket 357: Enter in shell mode runs the command; nothing is sent to the agent
-    const body = text.trim();
-    if (!body && att.items.length === 0) return;
+    // State still holds the text until the next paint. A second submit in this same turn must see the box as already taken.
+    const body = textRef.current.trim();
+    if (!body && att.itemsRef.current.length === 0) return;
     const held = chatLimit.reach;
     if (held && sessionId && projectId && held.resetsAt !== undefined) {
       await armLimitReminder({
@@ -562,6 +587,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       return;
     }
     setChoice(null);
+    textRef.current = '';
     setText('');
     setHist(HISTORY_IDLE);
     const attachments = attachmentRefs;
@@ -793,7 +819,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
 
   return (
     <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
-      <HighRiskArrivals />
+      <HighRiskArrivalsMemo />
       {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
       {handedOff && sessionId ? (
         <div role="status" data-testid="handoff-banner" className="mb-2 flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
@@ -840,8 +866,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           // ticket 926: any other reason is the error card at the end of the transcript (chat/StopErrorCard: what went wrong, Retry, Copy, Diagnostics).
           : null
       ) : null}
-      <UsageWarning profileId={accountId} sessionId={sessionId} />
-      <SpendBanner profileId={accountId} sessionId={sessionId} />
+      <UsageWarningMemo profileId={accountId} sessionId={sessionId} />
+      <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
       {mode === 'bypass' && !bypassNoticeOff ? <BypassNotice onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
@@ -857,7 +883,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       ) : null}
       <form
         aria-label="Composer"
-        title={midTurn && !shell ? words.hint : undefined}
+        {...(midTurn && !shell && words.hint ? { 'aria-description': words.hint } : {})}
         data-mode={shell ? 'shell' : undefined}
         {...{ [FOLDER_DROP.ownerAttr]: 'composer' }}
         onSubmit={onSubmit}
@@ -877,7 +903,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           }
           void att.addFiles(Array.from(e.dataTransfer.files), 'drop');
         }}
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-2"
       >
       <div
         data-queue-lid={queuedCount > 0 ? '' : undefined}
@@ -887,7 +913,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         )}
       >
         {dragging ? (
-          <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-lg bg-background/80 text-sm font-medium text-foreground">
+          <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-xl bg-background/80 text-sm font-medium text-foreground">
             {COMPOSER.dropToAttach}
           </div>
         ) : null}
@@ -900,7 +926,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         {shell ? (
           <div data-shell-label className="flex min-w-0 items-center gap-2 px-4 pt-2.5 text-xs font-medium text-foreground">
             <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
-            <span className="min-w-0 truncate" title={projectEntry?.path}>{folderName ? SHELL_MODE.copy.label(folderName) : SHELL_MODE.copy.labelShort}</span>
+            <Truncate text={folderName ? SHELL_MODE.copy.label(folderName) : SHELL_MODE.copy.labelShort} {...(projectEntry?.path ? { full: projectEntry.path } : {})} />
             <span className="ml-auto shrink-0 font-normal text-muted-foreground">{SHELL_MODE.copy.leave}</span>
           </div>
         ) : null}
@@ -974,26 +1000,26 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           aria-activedescendant={search ? (searchHits[search.active] ? optionDomId(HISTORY_SEARCH_ID, String(search.active)) : undefined) : menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : composerPlaceholder(emptySandbox)}
+          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? words.hint : composerPlaceholder(emptySandbox)}
           style={sizing.style}
-          className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'pt-3 text-read')}
+          className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'pt-3 text-read')}
         />
         {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
-        <div ref={hintRow} className="relative flex flex-nowrap items-center gap-1 px-3 pb-2">
+        <div ref={hintRow} className="relative mt-auto flex flex-nowrap items-center gap-1 px-3 pb-3">
           {/* ticket 1177 (1b-23): Attach and the ring join the chips on the left; typing mid-turn only changes the right cluster, so neither ever moves. */}
           <div data-lead className="flex shrink-0 items-center gap-1">
             {/* ticket 62: with the chat header hidden, the running tray lives here. Context is the ring beside Attach. */}
             {/* ticket 231: the width button lives in the header; with the header hidden it sits here, before Attach. */}
-            {statusHere ? <ChatWidthButton /> : null}
-            {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /></span> : null}
+            {statusHere ? <ChatWidthButtonMemo /> : null}
+            {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChipMemo sessionId={sessionId} /><RunningTrayMemo sessionId={sessionId} /><ContextMeterMemo sessionId={sessionId} /></span> : null}
             {/* ticket 626: the header no longer carries a meter chip (ticket 1183). The countdown stays on the message box, header shown or not. */}
-            {sessionId ? <CacheWarmChip sessionId={sessionId} /> : null}
+            {sessionId ? <CacheWarmChipMemo sessionId={sessionId} /> : null}
             <Tooltip label={COMPOSER.attachFiles}>
-              <IconButton label={COMPOSER.attachFiles} size="sm" variant="quiet" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
+              <IconButton label={COMPOSER.attachFiles} shape="round" size="md" variant="quiet" data-attach disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
             </Tooltip>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
             {/* The header meter (or this toolbar, when the header is hidden) owns the warn state. The ring is the calm readout below that. A view with no header keeps the ring. */}
-            {sessionId && !ringYields ? <ContextRing sessionId={sessionId} /> : null}
+            {sessionId && !ringYields ? <ContextRingMemo sessionId={sessionId} /> : null}
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
@@ -1001,43 +1027,44 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
             {canCorrect && correctPlan.ok ? (
               <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>
-                <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="sm" variant="secondary" data-testid="correct-course" disabled={blocked || startingChat} className={FAMILY_IN}
+                <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="md" variant="secondary" data-testid="correct-course" disabled={blocked || startingChat} className={FAMILY_IN}
                   onClick={() => void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true)}><Compass /></IconButton>
               </Tooltip>
             ) : null}
             {midTurn && !shell && words.noNow === undefined && hasContent ? (
               <Tooltip label={`${SENDING.names.sendNow} (${formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '')}) · ${SENDING.explain.sendNow}`}>
-                <IconButton label={SENDING.names.sendNow} shape="round" size="sm" variant="secondary" className={FAMILY_IN} disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
+                <IconButton label={SENDING.names.sendNow} shape="round" size="md" variant="ghost" className={FAMILY_IN} disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
               </Tooltip>
             ) : null}
             {shell && working && text.trim() ? (
               <Tooltip label={COMPOSER.shellRunTooltip}>
-                <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="sm" variant="primary" className={FAMILY_IN} disabled={blocked || startingChat}><Play /></IconButton>
+                <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="md" variant="primary" className={FAMILY_IN} disabled={blocked || startingChat}><Play /></IconButton>
               </Tooltip>
             ) : null}
             {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
             {!shell && working && hasContent ? (
               <Tooltip label={`${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}`}>
-                <IconButton type="submit" label={words.sendLabel} shape="square" size="sm" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || startingChat}>
+                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || startingChat}>
                   <ArrowUp />
                 </IconButton>
               </Tooltip>
             ) : null}
             {working ? (
               <Tooltip label={STOP_TOOLTIP}>
-                <IconButton label="Stop" shape="square" size="sm" variant="ghost" className="relative" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
-                  <SlotIcon on={false}><ArrowUp /></SlotIcon><SlotIcon on><Square className="fill-current" /></SlotIcon>
+                <IconButton label={COMPOSER.stop} shape="round" size="md" variant="secondary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
+                  <span data-stop-glyph aria-hidden className="size-[calc(var(--idx-size-spacing)*2.5)] shrink-0 rounded-[calc(var(--idx-size-spacing)*0.5)] bg-current" />
+                  <span data-stop-word>{COMPOSER.stop}</span>
                 </IconButton>
               </Tooltip>
             ) : shell ? (
               text.trim() ? (
                 <Tooltip label={COMPOSER.shellRunTooltip}>
-                  <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="sm" variant="primary" disabled={blocked || startingChat}><Play /></IconButton>
+                  <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="md" variant="primary" disabled={blocked || startingChat}><Play /></IconButton>
                 </Tooltip>
-              ) : <span aria-hidden className="size-control-sm shrink-0" />
+              ) : <span aria-hidden className="size-control shrink-0" />
             ) : (
               <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
-                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="square" size="sm" variant="ghost" data-testid="composer-send" data-send className="relative" disabled={blocked || startingChat || !hasContent}>
+                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || startingChat || !hasContent}>
                   <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>
@@ -1045,12 +1072,15 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           </div>
         </div>
       </div>
-        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-nowrap items-center px-1">
-          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) items-center">
-            <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker />
+        {/* ticket 1259 (design v3): ONE status row under the box, every item a menu. Left: where the chat runs (project, and its branch once it exists).
+            Right: what it runs on (agent, model, effort, mode). Room runs out in toolbarFit.ts order; the place gives way first. */}
+        <div ref={toolbar} role="group" aria-label="Message options" data-status-row data-compact={compact || undefined} className="relative flex flex-nowrap items-center gap-2 px-1">
+          <div data-where className="flex min-w-0 shrink items-center">{!sessionId ? <InRowMemo /> : <WhereChipMemo sessionId={sessionId} />}</div>
+          <div role="group" aria-label="Chat settings" data-pickers className="ml-auto flex min-w-(--pickers-min) items-center">
+            <CliPickerMemo compact={compact} hideWhenFixed /><ModelPickerMemo compact={compact} /><EffortPickerMemo compact={compact} hideDimmed /><ModePickerMemo />{compact ? null : <ChatSettingsChipMemo compact />}
           </div>
         </div>
-        <div className="hidden" data-composer-palette><EffortPicker compact={compact} /><ChatSettingsChip compact={compact} /></div>
+        <div className="hidden" data-composer-palette>{compact ? <ChatSettingsChipMemo compact={compact} /> : null}</div>
       </form>
     </div>
   );

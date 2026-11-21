@@ -23,18 +23,18 @@ describe('chat width (ticket 231)', () => {
     expect(DEFAULT_PREFS.chatWidth).toBe('auto');
     expect(sanitizePrefs({}).chatWidth).toBe('auto');
   });
-  it('older values keep their meaning: normal becomes Auto, wide and full stay', () => {
+  it('older values keep their meaning: normal becomes Auto, Narrow and Medium become Standard, wide and full stay', () => {
     expect(sanitizePrefs({ chatWidth: 'normal' }).chatWidth).toBe('auto');
     expect(sanitizePrefs({ chatWidth: 'wide' }).chatWidth).toBe('wide');
     expect(sanitizePrefs({ chatWidth: 'full' }).chatWidth).toBe('full');
-    expect(sanitizePrefs({ chatWidth: 'medium' }).chatWidth).toBe('medium');
-    expect(sanitizePrefs({ chatWidth: 'narrow' }).chatWidth).toBe('narrow');
+    expect(sanitizePrefs({ chatWidth: 'medium' }).chatWidth).toBe('standard');
+    expect(sanitizePrefs({ chatWidth: 'narrow' }).chatWidth).toBe('standard');
     expect(sanitizePrefs({ chatWidth: 'bogus' }).chatWidth).toBe('auto');
   });
   it('per-project and per-window picks are kept, migrated and filtered', () => {
     const p = sanitizePrefs({ chatWidthByProject: { a: 'normal', b: 'full', c: 'nope' }, chatWidthByWindow: { w1: 'narrow', w2: 7 } });
     expect(p.chatWidthByProject).toEqual({ a: 'auto', b: 'full' });
-    expect(p.chatWidthByWindow).toEqual({ w1: 'narrow' });
+    expect(p.chatWidthByWindow).toEqual({ w1: 'standard' });
     expect(sanitizePrefs(null).chatWidthByProject).toEqual({});
   });
 });
@@ -104,8 +104,8 @@ describe('cross-window prefs (IDX-386, audit S6)', () => {
     localStorage.clear();
     usePrefs.setState({ ...DEFAULT_PREFS });
     localStorage.setItem('idx.prefs', JSON.stringify({ ...DEFAULT_PREFS, chatWidthByProject: { b: 'full' } }));
-    usePrefs.getState().update({ chatWidthByProject: { a: 'narrow' } });
-    expect(stored().chatWidthByProject).toEqual({ a: 'narrow', b: 'full' });
+    usePrefs.getState().update({ chatWidthByProject: { a: 'standard' } });
+    expect(stored().chatWidthByProject).toEqual({ a: 'standard', b: 'full' });
   });
   it('removing a key in this window removes only that key', () => {
     const base = { ...DEFAULT_PREFS, chatSurfaceByProject: { a: 'chat', b: 'terminal' } as const };

@@ -1,4 +1,4 @@
-import { CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, shortcutInfo } from '#config';
+import { CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, PANEL_EMPTY, shortcutInfo } from '#config';
 import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, History, Layers, PanelRight, Pin, PinOff, Radio, Square } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
@@ -165,7 +165,7 @@ function SinceLastTurn({ sessionId, projectId }: { sessionId: string; projectId:
     return () => { live = false; };
   }, [client, on, sessionId]);
   if (!on || !view) return null;
-  const cliName = kind && kind in CLI_FEATURES.names ? CLI_FEATURES.names[kind as keyof typeof CLI_FEATURES.names] : 'this CLI';
+  const cliName = kind && kind in CLI_FEATURES.names ? CLI_FEATURES.names[kind as keyof typeof CLI_FEATURES.names] : 'this agent';
   return <ContextChangesSection view={view} cliName={cliName} variant="details" />;
 }
 
@@ -250,7 +250,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
             <IconButton label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} size="sm" variant="quiet" disabled={at <= 0 && at !== -1} onClick={() => step(-1)}><ChevronLeft /></IconButton>
           </Tooltip>
         ) : null}
-        <h2 data-details-header tabIndex={-1} className="min-w-0 truncate card-title focus-ring">
+        <h2 data-details-header tabIndex={-1} className="min-w-0 truncate header-title focus-ring">
           {active ? (resolved ? (active.kind === 'file' ? basename(active.id) : DETAILS.copy.itemTitle(active.kind, at, same.length)) : DETAILS.copy.gone) : null /* ticket 631: nothing open: the panel body says so once */}
         </h2>
         {same.length > 1 ? (
@@ -302,7 +302,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
         </div>
       ) : null}
       <ItemTabs chat={chat} items={timeline} root={project?.path ?? ''} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <SinceLastTurn sessionId={chat} projectId={projectId} />
         <FoldScopeContext.Provider value={chat}>
           <DetailLevelContext.Provider value={level}>
@@ -313,9 +313,9 @@ export function DetailsView({ projectId }: { projectId: string }) {
                   : showMemory ? <MemoryView sessionId={chat} projectId={projectId} />
                   : showLayers ? <LayersView sessionId={chat} projectId={projectId} />
                   : showTimeline ? <TimelineView sessionId={chat} />
-                  : !active ? <EmptyState compact icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />
+                  : !active ? <EmptyState variant="page" icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} action={<BrowseFilesButton />} />
                   : resolved ? <ItemBody resolved={resolved} chat={chat} root={project?.path ?? ''} timeline={timeline} />
-                  : <EmptyState icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}
+                  : <EmptyState variant="page" icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}
               </ChatLinksProvider>
             </ProjectRootContext.Provider>
           </DetailLevelContext.Provider>
@@ -323,4 +323,10 @@ export function DetailsView({ projectId }: { projectId: string }) {
       </div>
     </div>
   );
+}
+
+/** ticket 1247 r2: the empty Opened tab's one action: the project's files, where most things to read are. */
+function BrowseFilesButton() {
+  const actions = useActions();
+  return <Button size="sm" variant="secondary" onClick={() => actions.openPanel('files')}>{PANEL_EMPTY.opened.action}</Button>;
 }

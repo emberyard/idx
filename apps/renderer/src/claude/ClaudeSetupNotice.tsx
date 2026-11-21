@@ -29,7 +29,7 @@ export function ClaudeSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
   className?: string | undefined;
 }) {
   const actions = useActions();
-  const title = kind === 'missing' ? CLAUDE_CLI.notFoundMessage : 'Claude Code is not signed in — sign in to start chatting';
+  const title = kind === 'missing' ? CLAUDE_CLI.notFoundMessage : CLAUDE_CLI.signedOutMessage;
   const why = kind === 'missing' ? checkProblem(check) : undefined;
   return (
     <div role="alert" data-testid="claude-setup-notice" data-kind={kind}
@@ -48,7 +48,7 @@ export function ClaudeSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
         ) : check?.path ? (
           <Button size="sm" variant="primary" onClick={() => void actions.signInToClaude(check.path!)}>Sign in</Button>
         ) : null}
-        {onRetry ? <Button size="sm" variant="ghost" onClick={onRetry}>{retryLabel}</Button> : null}
+        {onRetry ? <Button size="sm" variant="secondary" onClick={onRetry}>{retryLabel}</Button> : null}
       </div>
     </div>
   );

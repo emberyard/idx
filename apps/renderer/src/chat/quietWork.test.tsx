@@ -38,14 +38,15 @@ describe('ticket 222: quiet work blocks', () => {
     expect(bashHeadline({ command: 'pnpm test' })).toBe('pnpm test');
     const user = userEvent.setup();
     const { container } = step({ input: { command: script, description: 'Run the build' }, output: 'done' });
-    // IDX-392: the description is the title; without one the first meaningful line is.
-    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent(/^Run the build$/);
+    // The row is "Ran" and the command's first meaningful line in mono; the description is its hover title.
+    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent(/^cd \/repo …$/);
+    await user.hover(container.querySelector('[data-tool-step] button') as HTMLElement);
+    expect(await screen.findByText('Run the build', {}, { timeout: 3000 })).toBeInTheDocument();
+    await user.unhover(container.querySelector('[data-tool-step] button') as HTMLElement);
     expect(bashTitle({ command: script })).toMatchObject({ title: 'cd /repo …', described: false, showCommand: true });
-    expect(bashTitle({ command: 'pnpm test' })).toMatchObject({ title: 'pnpm test', described: false, showCommand: false });
+    expect(bashTitle({ command: 'pnpm test' })).toMatchObject({ title: 'pnpm test', described: false, showCommand: true });
     expect(container.textContent).not.toContain('echo step 19');
-    await user.click(screen.getByRole('button', { name: /Bash/ }));
-    expect(screen.getAllByText('Run the build')).toHaveLength(1);
-    await user.click(screen.getByRole('button', { name: 'Command' }));
+    await user.click(screen.getByRole('button', { name: /Ran/ }));
     expect(screen.queryByText(/echo step 19/)).toBeNull(); // clamped
     await user.click(screen.getByRole('button', { name: /^Show \d+ more lines/ }));
     expect(screen.getByText(/echo step 19/)).toBeInTheDocument();
@@ -135,8 +136,12 @@ describe('IDX-392: step headers say what happened', () => {
     expect(container.querySelector('[data-background-start]')).toHaveTextContent('started in background');
     expect(container.querySelector('[data-exit]')).toBeNull();
   });
-  it('a failed Bash step shows its one-line reason under the header', () => {
+  it('a failed Bash step opens to its output once (no reason line above the same text); closed, it says why in one line', async () => {
+    const user = userEvent.setup();
     const { container } = step({ input: { command: 'ls nope', description: 'List' }, output: 'Exit code 2\nls: nope: No such file or directory', isError: true });
+    expect(container.querySelector('[data-step-output] pre')).toHaveTextContent('ls: nope: No such file or directory');
+    expect(container.querySelector('[data-failure-reason]')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Ran/ }));
     expect(container.querySelector('[data-failure-reason]')).toHaveTextContent('ls: nope: No such file or directory');
   });
 });

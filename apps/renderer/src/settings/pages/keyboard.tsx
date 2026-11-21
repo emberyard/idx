@@ -5,6 +5,7 @@ import { muteShortcut, resetShortcutHints } from '../../keys/hints';
 import { useLearn } from '../../keys/learnStore';
 import { loadVimSettings, saveVimSettings, useVimSettings } from '../../composer/vimSettings';
 import { useClient } from '../../store/context';
+import { usePrefs } from '../../theme/prefs';
 import { formatShortcut } from '../../lib/format';
 import { Button, Input, toast } from '../../ui';
 import { type Choice, ActionRow, KeysRow, Section, Sections, SegmentedRow, SettingRow, SwitchRow } from '../row';
@@ -33,11 +34,12 @@ function MutedRow() {
   return (
     <SettingRow k="mutedShortcuts"
       below={muted.length === 0 ? null : (
-        <ul data-testid="muted-hints" className="flex flex-col">
+        // ticket 1259: each muted hint is a full 40 px line with a hairline, its way back a quiet text button (three stacked buttons read as cramped).
+        <ul data-testid="muted-hints" className="-mx-4 -mb-2 flex flex-col border-t border-border">
           {muted.map((id) => (
-            <li key={id} className="flex h-7 items-center justify-between gap-2 type-ui">
-              <span className="min-w-0 truncate">{shortcutInfo(id).label}</span>
-              <Button size="sm" variant="secondary" onClick={() => muteShortcut(id, false)}>{C.unmute}</Button>
+            <li key={id} className="flex min-h-10 items-center justify-between gap-3 border-b border-border px-4 type-ui last:border-b-0">
+              <span className="min-w-0 truncate text-foreground">{shortcutInfo(id).label}</span>
+              <Button size="sm" variant="quiet" onClick={() => muteShortcut(id, false)}>{C.unmute}</Button>
             </li>
           ))}
         </ul>
@@ -75,6 +77,7 @@ function ShortcutList() {
  * The Shortcuts section is the read-only list, grouped by where each key works, with a filter box.
  */
 export function Keyboard() {
+  const hintsOn = usePrefs((s) => s.showShortcutHints);
   return (
     <Sections>
       <Section name="Message box">
@@ -83,7 +86,7 @@ export function Keyboard() {
       </Section>
       <Section name="Hints">
         <SwitchRow k="showShortcutHints" />
-        <SegmentedRow<'normal' | 'relentless'> k="shortcutHintMode" options={MODES} more={C.modeDescription} />
+        <SegmentedRow<'normal' | 'relentless'> k="shortcutHintMode" options={MODES} disabled={!hintsOn} more={C.modeDescription} />
         <ActionRow k="action:resetShortcutHints" action={C.resetHints} onClick={resetShortcutHints} more={C.resetHintsDescription} />
         <MutedRow />
       </Section>

@@ -164,15 +164,24 @@ try {
   const sha = (x) => createHash('sha1').update(String(x)).digest('hex').slice(0, 10);
   const surface = (name) => M.eval(`(() => { const want = ${JSON.stringify(name)}; const r = [...document.querySelectorAll('[role=radio]')].find((e) => e.innerText.trim() === want); if (r) return { kind: 'radio', checked: r.getAttribute('aria-checked'), disabled: r.getAttribute('aria-disabled'), title: r.getAttribute('title') }; const b = [...document.querySelectorAll('button')].find((e) => (e.getAttribute('aria-label') || '').trim() === want); return b ? { kind: 'button', checked: b.getAttribute('aria-pressed'), disabled: b.getAttribute('aria-disabled') || (b.disabled ? 'true' : null), title: b.getAttribute('title') } : null; })()`);
   const clickSurface = (name) => M.eval(`(() => { const want = ${JSON.stringify(name)}; const r = [...document.querySelectorAll('[role=radio], button')].find((e) => (e.innerText || '').trim() === want || (e.getAttribute('aria-label') || '').trim() === want); if (r) r.click(); return !!r; })()`);
-  await until('the Cursor chat is in front with its header switch', async () => (await surface('Show as Cursor')) || (await surface('Cursor CLI')), 15_000);
-  const tg = (await surface('Show as Cursor')) || (await surface('Cursor CLI'));
-  const onChat = (await surface('Chat'))?.checked === 'true' || tg?.checked !== 'true';
-  check('Terminal switch: in the header, offered, naming Cursor', tg && tg.disabled !== 'true' && onChat, tg);
+  // IDX-1259 (#1152): the header's terminal switch shows ONLY while the chat is shown as its terminal. From the chat the way in is
+  // ⋯ ▸ More ▸ Show terminal (key ⌥⌘., chat.showTerminal); Back to chat is ⌘⇧. (chat.back).
+  const showTerminalItem = async () => {
+    await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
+    await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
+    const item = await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.trim().startsWith('Show terminal')); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), disabled: r.getAttribute('aria-disabled') === 'true' || r.disabled === true } : null; })()`);
+    await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(200);
+    await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    return item;
+  };
+  await until('the Cursor chat is in front', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]') && !!document.querySelector('[data-picker=model]')`), 15_000);
+  const tg = await showTerminalItem();
+  const headerSwitchOnChat = (await surface('Show as Cursor')) || (await surface('Cursor CLI')) || (await surface('Back to chat'));
+  check('Terminal switch: from the chat, ⋯ ▸ More ▸ Show terminal is offered (header switch only while shown as the terminal)', !!tg && !tg.disabled && !headerSwitchOnChat, { tg, headerSwitchOnChat });
   await host.call('session.send', { id: s.id, input: { text: 'one more before the terminal' } });
   await statusIs(s.id, 'done');
   check('Terminal switch: the chat\'s Cursor process is running before the switch', acpProcs().length === 1, acpProcs());
-  if (await surface('Show as Cursor')) await clickSurface('Show as Cursor');
-  else await clickSurface('Cursor CLI');
+  await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '.', code: 'Period', metaKey: true, altKey: true, bubbles: true, cancelable: true })); true`);
   await until('one-writer heads-up', () => clickButton(M, '^Open in terminal$'), 8000);
   const te = await until('terminal started', () => events().filter((e) => e.event === 'terminal').at(-1), 20_000);
   check('Terminal switch: one writer: the chat\'s Cursor process was stopped BEFORE the terminal CLI started', acpProcs().length === 0, acpProcs());
@@ -180,7 +189,7 @@ try {
   const held = await getSession(s.id);
   const lockedMsg = await host.call('session.send', { id: s.id, input: { text: 'while in terminal' } }).then(() => null, (e) => e.message);
   check('Terminal switch: the chat is locked to the tab and refuses writes meanwhile', typeof held.handoff?.terminalId === 'string' && /continuing in the terminal/i.test(lockedMsg ?? ''), { handoff: held.handoff, lockedMsg });
-  check('Terminal switch: the header offers Back to chat and the real terminal fills the chat column', ((await surface('Back to chat')) !== null || (await surface('Cursor CLI'))?.checked === 'true') && await until('chat terminal', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 8000).then(() => true, () => false));
+  check('Terminal switch: the header offers Back to chat (now that it is shown as the terminal) and the real terminal fills the chat column', ((await surface('Back to chat')) !== null || (await surface('Cursor CLI'))?.checked === 'true') && await until('chat terminal', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 8000).then(() => true, () => false));
   await host.call('terminal.write', { terminalId: held.handoff.terminalId, data: 'typed in the terminal\r' });
   await statusIs(s.id, 'working');
   await statusIs(s.id, 'done');

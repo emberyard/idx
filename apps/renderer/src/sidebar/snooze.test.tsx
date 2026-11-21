@@ -8,7 +8,9 @@ import { chatAttention } from '../store/attention';
 import { hydrate } from '../store/hydrate';
 import { chatSections } from '../store/selectors';
 import { createIdxStore } from '../store/store';
+import { usePrefs } from '../theme/prefs';
 import { useToasts } from '../ui/Toast';
+import { useSnoozePicker } from '../store/useSnooze';
 import { resetKept } from './listKeep';
 import { Sidebar } from './Sidebar';
 import { CommandPalette } from '../palette/CommandPalette';
@@ -18,7 +20,7 @@ const now = Date.now();
 const s = (id: string, o: object = {}) => makeSession({ id, projectId: 'p1', title: `Chat ${id}`, providerSessionId: `prov-${id}`, ...o });
 const z = (sessionId: string, wakeAt: number | null = now + 3_600_000) => ({ sessionId, projectId: 'p1', wakeAt, since: now });
 
-beforeEach(() => { localStorage.clear(); resetKept(); useToasts.setState({ items: [] }); });
+beforeEach(() => { localStorage.clear(); resetKept(); useToasts.setState({ items: [] }); usePrefs.getState().update({ putAwayArchived: Date.now() }); });
 
 describe('snooze (pure)', () => {
   const facts = (sessions: ReturnType<typeof s>[], attention: ReturnType<typeof makeAttention>[] = []) => ({ sessions: Object.fromEntries(sessions.map((x) => [x.id, x])), attention });
@@ -74,59 +76,37 @@ const rows = (): string[] => [...document.querySelectorAll('[data-this-project] 
 const three = () => ({ a: s('a', { createdAt: now - 1000 }), b: s('b', { createdAt: now - 2000 }), c: s('c', { createdAt: now - 3000 }) });
 
 describe('snooze in the command palette', () => {
-  it('⌘K lists one Put away command per choice for the chat in front; choosing one puts that chat away', async () => {
+  it('⌘K has no Put away or Snooze command: Archive is the one way out of view', async () => {
     const sessions = { a: s('a') };
-    const { user, client } = renderWithIdx(<CommandPalette />, { state: { ...base(sessions), activeSessionByProject: { p1: 'a' }, paletteOpen: true } });
+    const { user } = renderWithIdx(<CommandPalette />, { state: { ...base(sessions), activeSessionByProject: { p1: 'a' }, paletteOpen: true } });
     await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'Put away');
-    const labels = screen.getAllByRole('option').map((o) => o.textContent ?? '');
-    for (const label of [PUT_AWAY.copy.untilReply, '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…']) {
-      expect(labels.some((l) => l.startsWith(`${PUT_AWAY.copy.menu}: ${label}`)), label).toBe(true);
-    }
-    expect(labels.some((l) => l.startsWith('Snooze'))).toBe(false);
-    await user.click(screen.getAllByRole('option').find((o) => o.textContent?.startsWith(`${PUT_AWAY.copy.menu}: ${PUT_AWAY.copy.untilReply}`))!);
-    expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'a', wakeAt: null });
+    const labels = screen.queryAllByRole('option').map((o) => o.textContent ?? '');
+    expect(labels.some((l) => l.startsWith(PUT_AWAY.copy.menu) || l.startsWith('Snooze'))).toBe(false);
   });
 });
 
 describe('snooze in the sidebar', () => {
-  it('the row menu offers Put away with the five choices; 1 hour asks the host for now + 1 hour and offers Undo', async () => {
+  it('the row menu offers no Put away or Snooze, in the top rows or under More', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: base(three()) });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
+    // Archive is a plain action now (no submenu of wake times), so no "Until it replies" anywhere.
+    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.untilReply })).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: 'More' }));
-    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
-    for (const label of [PUT_AWAY.copy.untilReply, '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…']) {
-      expect(await screen.findByRole('menuitem', { name: label })).toBeInTheDocument();
-    }
-    const t0 = Date.now();
-    await user.click(screen.getByRole('menuitem', { name: '1 hour' }));
-    const call = client.calls.find((c) => c.method === 'snooze.set')!;
-    const p = call.params as { sessionId: string; wakeAt: number };
-    expect(p.sessionId).toBe('b');
-    expect(p.wakeAt).toBeGreaterThanOrEqual(t0 + 3_600_000);
-    expect(p.wakeAt).toBeLessThan(Date.now() + 3_600_000 + 1);
-    await waitFor(() => expect(useToasts.getState().items.at(-1)?.title).toContain('Put away “Chat b”'));
-    act(() => useToasts.getState().items.at(-1)!.action!.onClick());
-    await waitFor(() => expect(client.calls.some((c) => c.method === 'snooze.wake' && (c.params as { quiet?: boolean }).quiet === true)).toBe(true));
+    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.untilReply })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: SNOOZE.copy.menu })).toBeNull();
+    expect(client.calls.some((c) => c.method === 'snooze.set')).toBe(false);
   });
 
-  it('Until it replies sends a null time; Pick a time opens a dialog that refuses the past and sends the picked time', async () => {
-    const { user, client } = renderWithIdx(<><Sidebar /><SnoozePickerForTest /></>, { state: base(three()) });
-    fireEvent.contextMenu(screen.getByRole('button', { name: /Chat a(?!ctions)/ }));
-    await user.click(screen.getByRole('menuitem', { name: 'More' }));
-    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
-    await user.click(await screen.findByRole('menuitem', { name: PUT_AWAY.copy.untilReply }));
-    expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'a', wakeAt: null });
-
-    fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
-    await user.click(screen.getByRole('menuitem', { name: 'More' }));
-    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
-    await user.click(await screen.findByRole('menuitem', { name: /Pick a time/ }));
+  it('the time picker (kept for a chat already put away) refuses the past and sends the picked time', async () => {
+    const { user, client } = renderWithIdx(<SnoozePickerForTest />, { state: base(three()) });
+    act(() => useSnoozePicker.getState().open('b'));
     const input = document.querySelector<HTMLInputElement>('[data-snooze-time]')!;
     expect(input).not.toBeNull();
+    expect(input).toHaveAttribute('role', 'combobox');
     fireEvent.change(input, { target: { value: '2020-01-01T09:00' } });
     await user.click(document.querySelector<HTMLButtonElement>('[data-snooze-confirm]')!);
-    expect(await screen.findByRole('alert')).toHaveTextContent(SNOOZE.copy.pickPast);
-    expect(client.calls.filter((c) => c.method === 'snooze.set')).toHaveLength(1);
+    expect(document.querySelector('[data-snooze-error]')).toHaveTextContent(SNOOZE.copy.pickPast);
+    expect(client.calls.filter((c) => c.method === 'snooze.set')).toHaveLength(0);
     const future = new Date(Date.now() + 2 * 86_400_000);
     const pad = (n: number) => String(n).padStart(2, '0');
     fireEvent.change(input, { target: { value: `${future.getFullYear()}-${pad(future.getMonth() + 1)}-${pad(future.getDate())}T09:30` } });
@@ -138,28 +118,45 @@ describe('snooze in the sidebar', () => {
     expect(document.querySelector('[data-snooze-picker]')).toBeNull();
   });
 
-  it('put-away chats fold into one "N put away" row; it lists them with their time and Bring back', async () => {
+  it('the picker offers In 1 hour, This evening, Tomorrow morning and Next week, and In 1 hour is about an hour ahead', async () => {
+    const { user, client } = renderWithIdx(<SnoozePickerForTest />, { state: base(three()) });
+    act(() => useSnoozePicker.getState().open('b'));
+    const t0 = Date.now();
+    await user.click(screen.getByRole('button', { name: 'Choose a date and time' }));
+    for (const label of ['In 1 hour', 'This evening', 'Tomorrow morning', 'Next week']) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    }
+    await user.click(screen.getByRole('button', { name: 'In 1 hour' }));
+    await user.click(document.querySelector<HTMLButtonElement>('[data-snooze-confirm]')!);
+    const sent = client.calls.find((c) => c.method === 'snooze.set')!.params as { sessionId: string; wakeAt: number };
+    expect(sent.sessionId).toBe('b');
+    // The field stores a minute, so the instant is the start of that minute.
+    expect(sent.wakeAt).toBeGreaterThanOrEqual(t0 + 3_600_000 - 60_000);
+    expect(sent.wakeAt).toBeLessThanOrEqual(Date.now() + 3_600_000);
+  });
+
+  it('chats still snoozed fold into one "N snoozed" row (never "put away"); it lists them with their time and Wake now', async () => {
     const { user, client, store } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { b: z('b', now + 3_600_000), c: z('c', null) } }) });
     expect(rows()).toEqual(['a']);
-    const fold = screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(2)) });
+    expect(screen.queryByRole('button', { name: new RegExp(PUT_AWAY.copy.row(2)) })).toBeNull();
+    const fold = screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(2)) });
     expect(fold).toHaveAttribute('aria-expanded', 'false');
     await user.click(fold);
     expect(rows()).toEqual(['a', 'b', 'c']);
-    const line = document.querySelector('[data-put-away-line="c"]')!;
-    expect(line).toHaveTextContent(PUT_AWAY.copy.untilReply);
-    await user.click(within(line as HTMLElement).getByRole('button', { name: PUT_AWAY.copy.back }));
-    expect(client.calls.find((c) => c.method === 'snooze.wake')?.params).toEqual({ sessionId: 'c', quiet: true });
+    const line = document.querySelector('[data-snooze-line="c"]')!;
+    await user.click(within(line as HTMLElement).getByRole('button', { name: SNOOZE.copy.wakeNow }));
+    expect(client.calls.find((c) => c.method === 'snooze.wake')?.params).toEqual({ sessionId: 'c' });
     act(() => store.setState({ snoozes: { b: z('b') } }));
     expect(rows()).toEqual(['a', 'c', 'b']);
-    expect(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(1)) })).toBeInTheDocument();
   });
 
-  it('a chat that needs you is in the Needs you group, not in its list, while put away (Needs you always overrides)', () => {
+  it('a chat that needs you is in the Needs you group, not in its list, while snoozed (Needs you always overrides)', () => {
     const sessions = { a: s('a', { createdAt: now - 1000, status: 'needs_you' }), b: s('b', { createdAt: now - 2000 }) };
     renderWithIdx(<Sidebar />, { state: base(sessions, { snoozes: { a: z('a'), b: z('b') }, attention: [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'permission' })] }) });
     expect(rows()).toEqual([]); // IDX-1183: listed once, in the Needs you group
     expect(screen.getByTestId('needs-you-group')).toHaveTextContent('Chat a');
-    expect(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(1)) })).toBeInTheDocument();
   });
 
   it('a snoozed chat that has a New reply shows no dot until it wakes, and wakes with the dot', () => {
@@ -171,9 +168,9 @@ describe('snooze in the sidebar', () => {
     expect(document.querySelector('[data-chat-row="b"] [data-glyph="done"]')).not.toBeNull(); // it came back with the New reply dot
   });
 
-  it('a put-away chat offers Bring back (not Put away) in its menu', async () => {
+  it('a snoozed chat offers Bring back (not Put away) in its menu', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { b: z('b') } }) });
-    await user.click(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) }));
+    await user.click(screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(1)) }));
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
     await user.click(screen.getByRole('menuitem', { name: 'More' }));
     expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();

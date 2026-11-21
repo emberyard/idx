@@ -6,7 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { IdxState } from '../store/store';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
-import { CLOSE_MANY, GEMINI_CLI, keysFor, LIST_CAPS, RENDERER, TERMINAL } from '#config';
+import { CLOSE_MANY, keysFor, LIST_CAPS, RENDERER, TERMINAL, PANEL_EMPTY } from '#config';
 import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
@@ -15,38 +15,19 @@ import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocuse
 import { Dialog } from '../ui/Dialog';
 import { BrandIcon } from '../ui/BrandIcon';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
-import { TerminalView, useTerminalRegistry } from '../terminal';
+import { useTerminalRegistry } from '../terminal';
+import { TerminalToolbar } from '../terminal/TerminalToolbar';
+import { TerminalView } from '../terminal/TerminalView';
 import { Button, DialogFooter, DropdownMenu, EmptyState, IconButton, menuModel, Tooltip, type MenuEntry } from '../ui';
 import { rovingTab } from '../ui/tablist';
 import { askCloseTerminals } from '../openNow/closeMany';
 import { usePrefs } from '../theme/prefs';
+import { terminalLabels } from './terminalLabels';
 
 /** ticket 541: the newest "Show" request this window has applied (a panel mounted later does not jump to an old one). */
 let appliedSelect = 0;
 
 type OpenSpec = ComponentProps<typeof TerminalView>['open'];
-
-/** A handoff / sign-in tab is named after the CLI it runs (Gemini parity: Gemini chats hand off to `gemini`). */
-function cliLabel(launch: TerminalTab['launch'], kindOf: (sessionId: string) => string | undefined): string | null {
-  if (launch?.type === 'claude-handoff') return kindOf(launch.sessionId) === 'gemini' ? 'Gemini' : 'Claude';
-  if (launch?.type === 'command') return basename(launch.file) === GEMINI_CLI.binaryName ? 'Gemini' : 'Claude';
-  if (launch?.type === 'account-login') return launch.logout ? 'Sign out' : 'Sign in';
-  return null;
-}
-
-/**
- * The project's name for a shell ("proj-greet"; a quick chat's title, never its folder id like "chat-kqn55y", ticket 59),
- * "Claude" / "Gemini" for a chat handoff; repeats get " 2", " 3"…
- */
-export function terminalLabels(tabs: readonly TerminalTab[], projectName: string, kindOf: (sessionId: string) => string | undefined = () => undefined): string[] {
-  const seen = new Map<string, number>();
-  return tabs.map((t) => {
-    const name = cliLabel(t.launch, kindOf) ?? (projectName.trim() || 'Shell');
-    const n = (seen.get(name) ?? 0) + 1;
-    seen.set(name, n);
-    return n === 1 ? name : `${name} ${n}`;
-  });
-}
 
 /**
  * Thin tabs wrapper over subsystem E's `TerminalView` (E owns xterm, fitting and PTY size).
@@ -130,10 +111,14 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   if (tabs.length === 0 || !current) {
     return (
       <>
-        <EmptyState variant="page" icon={SquareTerminal} title="No terminal yet" description="Opens in the project folder. A Claude terminal is the quieter button."
+        {/* ticket 1247 r2: one sentence, one main action. ticket 1207: a Claude chat in a terminal stays one click from here (quiet second
+            button, as in the tab row); without it a fresh project had no visible way to start one (⌥⌘T only). */}
+        <EmptyState variant="page" icon={SquareTerminal} title={PANEL_EMPTY.terminal.title} description={PANEL_EMPTY.terminal.body}
           action={<div className="flex flex-col items-center gap-2">
-            <Button size="sm" onClick={() => void actions.openTerminal()}>New terminal</Button>
-            <Button size="sm" variant="ghost" onClick={() => void actions.startClaudeTerminal()}>New Claude terminal</Button>
+            <Button size="sm" variant="secondary" onClick={() => void actions.openTerminal()}>{PANEL_EMPTY.terminal.action}</Button>
+            <Tooltip label={PANEL_EMPTY.terminal.claude} keys={keysFor('claude.terminal')}>
+              <Button size="sm" variant="quiet" data-testid="terminal-empty-claude" onClick={() => void actions.startClaudeTerminal()}>{PANEL_EMPTY.terminal.claude}</Button>
+            </Tooltip>
           </div>} />
         {confirmDialog}
       </>
@@ -161,15 +146,11 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />
         <IconButton label="New terminal tab" size="xs" variant="quiet" onClick={() => void actions.openTerminal()}><Plus /></IconButton>
         {/* ticket 115: one click: a Claude chat running the real CLI, in the chat column (⌥⌘T). */}
-        <Tooltip label="New Claude chat in a terminal" keys={keysFor('claude.terminal')}>
-          <IconButton label="New Claude chat in a terminal" size="xs" variant="quiet" onClick={() => void actions.startClaudeTerminal()}><Bot /></IconButton>
+        <Tooltip label={PANEL_EMPTY.terminal.claude} keys={keysFor('claude.terminal')}>
+          <IconButton label={PANEL_EMPTY.terminal.claude} size="xs" variant="quiet" onClick={() => void actions.startClaudeTerminal()}><Bot /></IconButton>
         </Tooltip>
-        <div className="flex-1" />
-        {currentTab && !popped[currentTab.id] ? (
-          <Tooltip label={TERMINAL.recovery.copy.hint}>
-            <IconButton label={TERMINAL.recovery.copy.label} size="xs" variant="quiet" onClick={() => registry.redraw(currentTab.id)}><RefreshCw /></IconButton>
-          </Tooltip>
-        ) : null}
+        {/* ticket 1247 r2: ONE control row: the terminal's own Find, Redraw and Copy… sit at the right of its tab row, not on a second strip. */}
+        <div className="min-w-0 flex-1">{currentTab && !popped[currentTab.id] ? <TerminalToolbar terminalId={currentTab.id} ready /> : null}</div>
       </div>
       {tabMenu ? <DropdownMenu label={CLOSE_MANY.copy.terminalMenu} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
       <div className="relative min-h-0 flex-1">
@@ -178,7 +159,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           const open: OpenSpec = { projectId, cwd, ...RENDERER.terminalInitial, ...(t.launch ? { launch: t.launch } : {}), ...(t.restored ? { restore: true } : {}) };
           return (
             <div key={t.id} role="tabpanel" id={`terminal-panel-${t.id}`} aria-labelledby={`terminal-tab-${t.id}`} hidden={t.id !== current} className={cn('absolute inset-0 flex flex-col', popped[t.id] ? 'bg-background' : 'bg-well p-3')}>
-              {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} autoResume={autoResume} />}
+              {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} autoResume={autoResume} toolbar={false} />}
             </div>
           );
         })}

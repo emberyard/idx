@@ -150,7 +150,8 @@ try {
   await C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
   await sleep(300);
   // An OLDER chat starts needing you: it would sort first, but with the pointer on the page it joins the end.
-  await T(C, `const st = s.getState(); const id = ${JSON.stringify(CHAT.back)}; const perm = { id: 'perm-older', sessionId: id, tool: 'Bash', input: { command: 'ls' }, ts: Date.now() - 600000, risk: { level: 'safe', reason: 'Reads files' } };
+  // IDX-1207 (IDX-1259): Needs you sorts by urgency first, then age, so the older request carries the SAME risk and command as the waiting one; only age differs.
+  await T(C, `const st = s.getState(); const id = ${JSON.stringify(CHAT.back)}; const perm = { id: 'perm-older', sessionId: id, tool: 'Bash', input: { command: 'pnpm test' }, ts: Date.now() - 600000, risk: { level: 'caution', reason: 'Runs a script from the project' } };
     s.setState({ sessions: { ...st.sessions, [id]: { ...st.sessions[id], status: 'needs_you' } }, permissions: { ...st.permissions, [id]: [perm] }, attention: [...st.attention, { sessionId: id, projectId: ${JSON.stringify(pid)}, kind: 'permission', since: Date.now() - 600000 }] }); return 1`);
   await sleep(600);
   const held = await rows();
@@ -166,8 +167,9 @@ try {
     await sleep(500);
     const cols = await C.eval(`Number(document.querySelector('[data-testid=inbox-columns]')?.dataset.columns ?? 0)`);
     const a = await audit(C);
-    // setBounds cannot paint wider than the display (a 3840 request lands at the content width). The Inbox stays one column there.
-    check(`5 ${size.join('x')}: ${cols} column(s), layout clean`, cols === 1 && a.total === 0 && (a.vw === size[0] || a.vw < size[0]), { cols, window: `${a.vw}x${a.vh}`, counts: a.total ? a.counts : undefined, examples: a.total ? a.examples : undefined });
+    // setBounds cannot paint wider than the display (a 3840 request lands at the content width). IDX-1259: on a large window the Inbox may
+    // put Needs you beside Working and Done (2 columns); at 1440 and narrower it is always one column.
+    check(`5 ${size.join('x')}: ${cols} column(s), layout clean`, (cols === 1 || (cols === 2 && size[0] > 1440)) && a.total === 0 && (a.vw === size[0] || a.vw < size[0]), { cols, window: `${a.vw}x${a.vh}`, counts: a.total ? a.counts : undefined, examples: a.total ? a.examples : undefined });
     await shot(C, `inbox-${size[0]}`);
   }
   await setSize([1440, 900]);

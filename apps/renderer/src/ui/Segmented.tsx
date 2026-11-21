@@ -4,7 +4,9 @@ import { cn } from '../lib/cn';
 /** `disabled`: cannot be picked right now; `hint` then says why (tooltip). */
 export interface SegmentedOption<V extends string> { value: V; label: string; hint?: string; disabled?: boolean;
   /** ticket 1183: when picked, an outline only (no fill): the "nothing" choice (Off) must not look like the "something" one (On). */
-  quiet?: boolean }
+  quiet?: boolean;
+  /** A small count after the label, the same look as a tab badge (one count style per page). */
+  badge?: number }
 export interface SegmentedProps<V extends string> {
   label: string;
   options: readonly SegmentedOption<V>[];
@@ -44,12 +46,12 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
         const on = o.value === value;
         return (
           <button key={o.value} ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on}
-            tabIndex={o.value === tabStop ? 0 : -1} title={o.hint} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
-            className={cn('rounded-sm px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
+            tabIndex={o.value === tabStop ? 0 : -1} title={o.hint} aria-label={o.badge ? `${o.label}, ${o.badge}` : undefined} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
+            className={cn('rounded-sm border border-transparent px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
               className?.includes('w-full') && 'min-w-0 flex-1',
               size === 'xs' ? 'h-control-xs text-xs' : 'h-control-sm text-sm',
-              on ? (o.quiet ? 'bg-transparent text-foreground-strong shadow-[inset_0_0_0_1px_var(--idx-border)]' : 'bg-overlay-selected text-foreground-strong shadow-[inset_0_0_0_1px_var(--idx-border)]') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
-            {o.label}
+              on ? (o.quiet ? 'border-muted-foreground bg-transparent text-foreground-strong' : 'border-muted-foreground bg-overlay-selected text-foreground-strong') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
+            {o.badge ? <span className="inline-flex items-center gap-1">{o.label}<span data-segment-badge className="rounded-sm bg-hover px-1 text-xs tabular-nums text-muted-foreground">{o.badge}</span></span> : o.label}
           </button>
         );
       })}

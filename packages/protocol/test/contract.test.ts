@@ -34,6 +34,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'bgAgents.list', 'bgAgents.stop', 'bgAgents.peek', // IDX-236
   'found.list', 'found.scan', 'found.ignore', 'found.restore', 'found.config', 'found.setConfig', // IDX-725
   'jira.status', 'jira.save', 'jira.clear', 'jira.issue', 'jira.tag', 'jira.chat', 'pr.status', // IDX-726 / IDX-627
+  'voice.status', 'voice.transcribe', 'voice.config', 'voice.save', 'voice.clearKey', // IDX-1247 voice notes
   'session.changes', 'session.revertUndo', 'review.get', 'review.accept', 'review.comment', 'review.sendComments', 'git.status', 'git.commitPlan', 'git.commit', 'git.undoCommit', 'git.renameBranch', 'pr.plan', 'pr.create', 'pr.checks', 'pr.failureReport', 'pr.sendFailure', 'pr.rerunFailed', 'pr.shipHold', // IDX-1166
   'otherFiles.ask', 'otherFiles.decide', 'otherFiles.list', 'otherFiles.undo', 'trust.rules', 'trust.removeRule', 'permissions.macos', 'permissions.openPane',
   'approvals.focus', 'approvals.log', 'approvals.alwaysAsk', 'approvals.bypassLog', 'approvals.bypassOffer',
@@ -103,7 +104,7 @@ describe('rpc contract', () => {
     expect(methods['session.search'].result.safeParse([{ ...hit, matchLength: 0 }]).success).toBe(false);
   });
 
-  it('session.revert: a file of a turn, optionally one hunk by index', () => {
+  it('session.revert: a file of a reply, optionally one hunk by index', () => {
     const p = methods['session.revert'].params;
     expect(p.parse({ sessionId: 's', messageId: 'turn:1', path: 'a.ts' })).toEqual({ sessionId: 's', messageId: 'turn:1', path: 'a.ts' });
     expect(p.safeParse({ sessionId: 's', messageId: 'turn:1', path: 'a.ts', hunk: -1 }).success).toBe(false);
@@ -215,14 +216,14 @@ describe('rpc contract', () => {
     expect(p.safeParse({ id: 'gemini', name: 'GEMINI_API_KEY', value: '  ' }).success).toBe(false);
   });
 
-  it('IDX-30: a turn summary may carry a usage part; negative numbers are rejected', () => {
+  it('IDX-30: a reply summary may carry a usage part; negative numbers are rejected', () => {
     const u = { type: 'usage', inputTokens: 7000, outputTokens: 300, durationMs: 43000, costUsd: 0.05, totalCostUsd: 0.08, totalTokens: 15700 };
     const msg = methods['session.messages'].result.parse({ messages: [{ id: 'turn:r', sessionId: 's', role: 'system', ts: 1, parts: [u] }], pendingPermissions: [] });
     expect(msg.messages[0]?.parts[0]).toEqual(u);
     expect(methods['session.messages'].result.safeParse({ messages: [{ id: 't', sessionId: 's', role: 'system', ts: 1, parts: [{ ...u, costUsd: -1 }] }], pendingPermissions: [] }).success).toBe(false);
   });
 
-  it('IDX-155: a usage part may name its model and account; older turns without them still parse', () => {
+  it('IDX-155: a usage part may name its model and account; older replies without them still parse', () => {
     const u = { type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 1, costUsd: 0, totalCostUsd: 0, totalTokens: 2, model: 'model-x-1', profileId: 'p1' };
     const parse = (parts: unknown[]) => methods['session.messages'].result.safeParse({ messages: [{ id: 'turn:r', sessionId: 's', role: 'system', ts: 1, parts }], pendingPermissions: [] });
     expect(parse([u]).success).toBe(true);
@@ -237,12 +238,12 @@ describe('rpc contract', () => {
     }
     expect(PermissionMode.options).toEqual(['ask', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass']);
     expect(methods['session.setMode'].params.safeParse({ id: 's', mode: 'bypassPermissions' }).success).toBe(false);
-    expect(PERMISSION_MODES.map((m) => m.label)).toEqual(['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Bypass']);
+    expect(PERMISSION_MODES.map((m) => m.label)).toEqual(['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Run without asking']);
     // ticket 755: trust tabs use those same words. Bypass is not also named on the row or the project tab.
-    expect([TRUST_LEVELS.careful.label, TRUST_LEVELS.balanced.label, TRUST_LEVELS.full.label]).toEqual(['Ask first', 'Accept edits', 'Bypass']);
-    expect(AWAY_ANSWER.copy.autonomousLabel).toBe('Bypass');
-    expect(AWAY_ANSWER.copy.offerTitle).toBe('Start new chats in Bypass?');
-    expect(AWAY_ANSWER.copy.offerBody.startsWith('Bypass ')).toBe(true);
+    expect([TRUST_LEVELS.careful.label, TRUST_LEVELS.balanced.label, TRUST_LEVELS.full.label]).toEqual(['Ask first', 'Accept edits', 'Run without asking']);
+    expect(AWAY_ANSWER.copy.autonomousLabel).toBe('Run without asking');
+    expect(AWAY_ANSWER.copy.offerTitle).toBe('Start new chats in Run without asking?');
+    expect(AWAY_ANSWER.copy.offerBody.startsWith('Run without asking ')).toBe(true);
     expect(PERMISSION_MODES.filter((m) => m.dangerous).map((m) => m.id)).toEqual(['bypass']);
     expect([...PERMISSION_MODES.map((m) => m.id)].sort()).toEqual([...PERMISSION_MODE_IDS].sort());
   });

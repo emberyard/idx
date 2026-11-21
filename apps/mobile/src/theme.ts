@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, useColorScheme, type TextStyle } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
-import { ios, radius, resolveToken, size, withAlpha, type ColorRole, type Rgba, type ThemeName } from '@idx/tokens';
+import { ios, oklchToSrgb, radius, resolveToken, size, srgbToOklch, withAlpha, type ColorRole, type Rgba, type ThemeName } from '@idx/tokens';
 
 /**
  * IDX-674: the one place the native app turns IDX design tokens (`@idx/tokens`) into what React Native paints: OKLCH colours
@@ -20,7 +20,9 @@ export const ROLES = [
 ] as const satisfies readonly ColorRole[];
 export type Role = (typeof ROLES)[number];
 /** Token roles plus the phone's derived ones: `accent` (buttons, links, selection), `on-accent` (text on it), `accent-tint` (tinted fills), `separator` (list lines). */
-export type Derived = 'accent' | 'on-accent' | 'accent-tint' | 'separator' | 'scrim' | 'diff-add' | 'diff-del' | 'link' | 'on-attn' | 'attn-fill' | 'raised';
+export type Derived = 'accent' | 'on-accent' | 'accent-tint' | 'separator' | 'scrim' | 'diff-add' | 'diff-del' | 'link' | 'on-attn' | 'attn-fill' | 'raised'
+  /** Phone v2 (MOBILE-V2-SPEC 1): secondary and tertiary ink, the bubble, the hairline, the pressed overlay. */
+  | 'ink-2' | 'ink-3' | 'bubble' | 'hairline' | 'pressed' | 'fill';
 export type Palette = Readonly<Record<Role | Derived, string>>;
 
 const BYTE = 255;
@@ -29,20 +31,41 @@ export const toRgbaString = (c: Rgba): string => {
   return `rgba(${ch(c.r)}, ${ch(c.g)}, ${ch(c.b)}, ${Number(c.a.toFixed(3))})`;
 };
 
-/** The accent per theme: the Mac's ink button (`primary`) and its text. Links keep a quiet steel blue so they read as links. */
+/**
+ * The accent per theme: the Mac's ink button (`primary`) and its text. Links use `focus-text` (IDX-1194, folded in by IDX-1259),
+ * the readable text step of the steel blue, not the ring token `focus`.
+ */
 export const ACCENT: Readonly<Record<ThemeName, { fill: ColorRole; text: ColorRole; link: ColorRole }>> = {
-  light: { fill: 'primary', text: 'primary-foreground', link: 'focus' },
-  dark: { fill: 'primary', text: 'primary-foreground', link: 'focus' },
+  // IDX-1256 (after IDX-1259): the one accent is the steel blue, as on the Mac: Send, Allow, the selected item and focus. Nothing else.
+  light: { fill: 'accent-solid', text: 'accent-on', link: 'focus-text' },
+  dark: { fill: 'accent-solid', text: 'accent-on', link: 'focus-text' },
 };
 
+/**
+ * Phone v2: every grey is exactly neutral (chroma 0), as measured on the reference desktop app (MEASURED-REFERENCE-2026-11-21: all surfaces and text
+ * chroma 0.000). The lightness still comes from the token, so the phone follows the desktop palette when it moves.
+ */
+const NEUTRAL: ReadonlySet<Role> = new Set<Role>(['background', 'foreground', 'foreground-strong', 'card', 'popover', 'muted', 'muted-foreground', 'subtle-foreground', 'border', 'input', 'field-border', 'secondary', 'hover', 'message', 'well', 'well-foreground', 'well-muted', 'well-border']);
+export const greyAt = (l: number, a = 1): Rgba => {
+  const [r, g, b] = oklchToSrgb(Math.min(1, Math.max(0, l)), 0, 0);
+  return { r, g, b, a };
+};
+const neutral = (c: Rgba): Rgba => greyAt(srgbToOklch(c).l, c.a);
+/**
+ * Text levels between the page and the strongest ink: secondary about 0.72 and tertiary about 0.64 lightness in dark (the reference measures 0.70 and
+ * 0.56; tertiary is lifted so ages and meta stay >= 4.5:1 on the raised surface too); light mirrors it.
+ */
+export const INK_LEVEL: Readonly<Record<ThemeName, { ink2: number; ink3: number }>> = { dark: { ink2: 0.74, ink3: 0.65 }, light: { ink2: 0.45, ink3: 0.52 } };
+
 const build = (name: ThemeName): Palette => {
-  const roles = Object.fromEntries(ROLES.map((r) => [r, toRgbaString(resolveToken(name, r))])) as Record<Role, string>;
+  const tok = (r: ColorRole): Rgba => (NEUTRAL.has(r as Role) ? neutral(resolveToken(name, r)) : resolveToken(name, r));
+  const roles = Object.fromEntries(ROLES.map((r) => [r, toRgbaString(tok(r))])) as Record<Role, string>;
   const fill = resolveToken(name, ACCENT[name].fill);
   const derived: Record<Derived, string> = {
     accent: toRgbaString(fill),
     'on-accent': toRgbaString(resolveToken(name, ACCENT[name].text)),
     'accent-tint': toRgbaString(withAlpha(fill, ios.tintAlpha)),
-    separator: toRgbaString(withAlpha(resolveToken(name, 'border'), ios.separatorAlpha)),
+    separator: toRgbaString(withAlpha(tok('border'), ios.separatorAlpha)),
     // Black at alpha. Dark mode must dim, so this is not the text colour (near-white in dark).
     scrim: toRgbaString({ r: 0, g: 0, b: 0, a: name === 'dark' ? PHONE_CHAT_V2.scrimDark : PHONE_CHAT_V2.scrimLight }),
     'diff-add': toRgbaString(withAlpha(resolveToken(name, 'ok'), ios.tintAlpha)),
@@ -53,9 +76,19 @@ const build = (name: ThemeName): Palette => {
     // The amber a badge is filled with: the light amber in both themes (the light theme's deeper amber gave dark ink only 4.4:1).
     'attn-fill': toRgbaString(resolveToken('dark', 'attn')),
     // A card one step above `card` (the needs-you card, the Mac card): popover in both themes.
-    raised: toRgbaString(resolveToken(name, 'popover')),
+    raised: toRgbaString(tok('card')),
+    'ink-2': toRgbaString(greyAt(INK_LEVEL[name].ink2)),
+    'ink-3': toRgbaString(greyAt(INK_LEVEL[name].ink3)),
+    bubble: toRgbaString(tok('message')),
+    // Hairlines: 10% of the strongest ink over whatever they sit on (the reference measures 7-8% white in dark).
+    hairline: toRgbaString(withAlpha(tok('foreground-strong'), name === 'dark' ? 0.11 : 0.12)),
+    pressed: toRgbaString(withAlpha(tok('foreground-strong'), 0.08)),
+    // The secondary button and quiet chips: a neutral fill that reads on the page and on a raised card alike.
+    fill: toRgbaString(withAlpha(tok('foreground-strong'), name === 'dark' ? 0.11 : 0.06)),
   };
-  return { ...roles, ...derived };
+  // Phone v2: the old secondary and tertiary text roles ARE the new levels, the old muted fill IS the neutral fill, and a separator IS a hairline, so
+  // every screen that still names the old roles already draws the v2 hierarchy.
+  return { ...roles, ...derived, 'muted-foreground': derived['ink-2'], 'subtle-foreground': derived['ink-3'], muted: derived.fill, separator: derived.hairline };
 };
 export const PALETTES: Readonly<Record<ThemeName, Palette>> = { light: build('light'), dark: build('dark') };
 
@@ -82,6 +115,16 @@ export const TYPE = {
   footnote: style('footnote'),
   caption: style('caption'),
   code: { ...style('code'), fontFamily: Platform.OS === 'ios' ? ios.mono : 'monospace' },
+  /** Phone v2 roles (MOBILE-V2-SPEC 1): the nav bar title, section headers, secondary lines, meta, buttons, card titles, reading text. */
+  navTitle: style('headline', 'semibold'),
+  section: style('subhead', 'semibold'),
+  secondary: style('subhead'),
+  meta: style('footnote'),
+  metaStrong: style('footnote', 'semibold'),
+  button: style('body', 'semibold'),
+  cardTitle: style('headline', 'semibold'),
+  rowTitle: style('headline', 'regular'),
+  reading: style('prose'),
   /** IDX-1173: figures that sit in a column or change while you watch (ages, counts, percents, costs, timers) keep a fixed width: add this to their style. */
   num: { fontVariant: ['tabular-nums'] },
 } as const satisfies Record<string, TextStyle>;
@@ -96,8 +139,16 @@ export const CODE_SCALE = ios.codeFontScale;
 /** Hit targets: Apple's 44 pt minimum (11 token steps); big buttons are the iOS large button height. */
 export const HIT = step * 11;
 export const BIG = pt(ios.button);
+/**
+ * Phone v2 radii: buttons and controls 12, cards and grouped lists 14, the code well 8, the composer and the bubble 20 (16 + one step), pills round.
+ */
 export const RADIUS = {
-  card: pt(radius.xl), control: pt(radius.lg), button: pt(radius.xl), bubble: pt(radius.xl), pill: pt(radius.xl), code: pt(radius.lg),
+  card: pt(radius.dialog), control: pt(radius.lg), button: pt(radius.lg), bubble: pt(radius.xl) + step, pill: 999, code: pt(radius.md), well: pt(radius.md),
+  composer: pt(radius.xl) + step,
+} as const;
+/** Shadows on the phone: only what floats (the New chat button, toasts) and the composer in light. */
+export const SHADOW = {
+  float: { shadowColor: toRgbaString({ r: 0, g: 0, b: 0, a: 1 }), shadowOpacity: 0.28, shadowRadius: step * 4, shadowOffset: { width: 0, height: step }, elevation: 6 },
 } as const;
 export const HAIRLINE = pt(size.hairline);
 

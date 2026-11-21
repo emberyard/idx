@@ -130,6 +130,8 @@ export const IPC_LIMITS = { urlChars: 8_192, pathChars: 4_096, idChars: 256, pro
 /** IDX-314: a reminder ("notify me when my limit resets"): at most this many pending, no further out than this, text capped. */
 export const REMINDERS = { maxPending: 20, maxAheadMs: 8 * 24 * 3_600_000, titleChars: 120, bodyChars: 240 } as const;
 /** HTTP statuses the `idx-file://` protocol answers with. */
+/** ticket 1247 r2: the first-page picture of a PDF on its no-preview card (Quick Look in the main process): which files, and how big (px). */
+export const FILE_THUMBNAIL = { extensions: ['.pdf'] as readonly string[], sizePx: 640 } as const;
 export const HTTP_STATUS = { ok: 200, partialContent: 206, forbidden: 403, notFound: 404, methodNotAllowed: 405, rangeNotSatisfiable: 416 } as const;
 /** IDX-65: a new tab opens on the start page (no page loaded); this is only what a blocked or empty address loads. */
 export const BROWSER_HOME_URL = 'about:blank';
@@ -264,7 +266,7 @@ export const UPDATE_NOTICE = {
  * guard as ⌘Q (quit-guard.ts); only the wording differs.
  */
 export const UPDATE_RESTART_GUARD = {
-  detail: 'Restarting to update stops them mid-turn. IDX saves where each one was first and marks it "Interrupted by restart"; after the restart press Continue on it (or turn on Settings > General > Auto-continue).',
+  detail: 'Restarting to update stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after the restart press Continue on it (or turn on Settings > General > Auto-continue).',
   confirmButton: 'Restart Anyway',
 } as const;
 
@@ -287,11 +289,11 @@ export const QUIT_GUARD = {
   stateWorking: 'working',
   stateWaiting: 'waiting for you',
   unknownMessage: 'IDX could not check whether chats are running.',
-  unknownDetail: 'A chat may be working or waiting for you. Quitting stops it mid-turn.',
+  unknownDetail: 'A chat may be working or waiting for you. Quitting stops it midway.',
   /** Titles listed in the dialog; the rest are counted. */
   maxListed: 5,
   message: (n: number) => (n === 1 ? 'A chat is working or waiting for you.' : `${n} chats are working or waiting for you.`),
-  detail: 'Quitting stops them mid-turn. IDX saves where each one was first and marks it "Interrupted by restart"; after reopening, press Continue on it (or turn on Settings > General > Auto-continue).',
+  detail: 'Quitting stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after reopening, press Continue on it (or turn on Settings > General > Auto-continue).',
   /** IDX-422: how long quit / restart waits for the host to write the run-state snapshot. A slow host never blocks the quit. */
   snapshotTimeoutMs: 3_000,
   quitButton: 'Quit Anyway',

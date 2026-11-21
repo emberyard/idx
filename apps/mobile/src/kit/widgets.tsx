@@ -1,11 +1,13 @@
 import { Pressable, StyleSheet, View } from 'react-native';
+import { clockDay } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Session } from '@idx/protocol/schemas';
-import { WIDGETS } from '@idx/tokens';
+import { STATUS_RULE, WIDGETS, statusIdForSession } from '@idx/tokens';
+import { stopIsRetryable } from '@idx/protocol/config';
 import { useApp } from '../store';
-import { HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { CHROME_SCALE, HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, T } from './base';
 import { Button } from './Button';
 import { Badge, type BadgeTone } from './Chip';
@@ -22,23 +24,36 @@ const TONE_BADGE: Readonly<Record<string, BadgeTone>> = { quiet: 'neutral', neut
 export type RiskLevel = (typeof WIDGETS.riskChip.levels)[number];
 
 /** The small risk label: words, never colour alone. Serious is red (danger); medium is amber; the rest are quiet (contract: `riskChip.tone`). */
-export function RiskChip({ level, text, testID = 'risk-pill' }: { level: RiskLevel; text: string; testID?: string }) {
-  return <View accessibilityLabel={text}><Badge text={text} tone={TONE_BADGE[WIDGETS.riskChip.tone[level]] ?? 'neutral'} testID={testID} /></View>;
+export function RiskChip({ level, text, testID = 'risk-pill', facts }: { level: RiskLevel; text: string; testID?: string; /** Quiet facts after the word (CLI, project, age). */ facts?: string | undefined }) {
+  const { c } = useTheme();
+  // Phone v2: the risk is a word in its status colour at the top of the card, not a tinted pill (one signal per fact; the stripe repeats it).
+  const tone = TONE_BADGE[WIDGETS.riskChip.tone[level]] ?? 'neutral';
+  const ink = tone === 'danger' ? c['danger-text'] : tone === 'attn' ? c['attn-text'] : tone === 'ok' ? c['ok-text'] : c['ink-2'];
+  return (
+    <View accessibilityLabel={facts ? `${text}, ${facts}` : text} accessible>
+      <T style={[TYPE.metaStrong, { color: ink }]} testID={testID} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>
+        {text}{facts ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{`  \u00b7  ${facts}`}</T> : null}
+      </T>
+    </View>
+  );
 }
 
 export type StatusState = (typeof WIDGETS.statusChip.states)[number];
 const SESSION_STATE: Readonly<Record<string, StatusState>> = { needs_you: 'needs_you', working: 'running', error: 'failed' };
 
 /** The word for a chat's state, in the contract's tone (Needs you amber, Failed red, Working quiet). Nothing for a state with no word. */
-export function StatusChip({ status, testID }: { status: Session['status']; testID?: string }) {
-  const state = SESSION_STATE[status];
-  const text = status === 'working' ? A.working : status === 'needs_you' ? A.waiting : status === 'error' ? PHONE_WORDS.state.failed : null;
-  if (!state || !text) return null;
-  return <Badge text={text} tone={TONE_BADGE[WIDGETS.statusChip.tone[state]] ?? 'neutral'} {...(testID ? { testID } : {})} />;
+export function StatusChip({ status, lastError, testID }: { status: Session['status']; lastError?: string | null; testID?: string }) {
+  const retryable = status === 'error' && !!lastError && stopIsRetryable(lastError);
+  const id = statusIdForSession(status, retryable);
+  const state = retryable ? null : SESSION_STATE[status];
+  const text = status === 'working' ? A.working : status === 'needs_you' ? A.waiting : status === 'error' ? STATUS_RULE[id].label : null;
+  if (!text || (!state && !retryable)) return null;
+  const tone = retryable ? 'neutral' : TONE_BADGE[WIDGETS.statusChip.tone[state!]] ?? 'neutral';
+  return <Badge text={text} tone={tone} {...(testID ? { testID } : {})} />;
 }
 
 /** A clock time for "last seen" and "lists from" lines. */
-const clock = (ms: number): string => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const clock = clockDay;
 
 /**
  * The Mac card at the top of the Inbox: which Mac, whether it answers, and how old the lists below are. Offline it never pretends:
@@ -53,20 +68,26 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
   const name = host?.label ? host.label.replace(/:\d+$/, '') : M.fallbackName;
   const online = conn === 'online';
   const removed = conn === 'unpaired';
-  const dot = online ? c.ok : conn === 'connecting' ? c['muted-foreground'] : c['subtle-foreground'];
-  const state = online ? M.connected : removed ? M.removed : conn === 'connecting' ? M.connecting : since ? `${M.offline} · ${M.lastSeen(clock(since))}` : M.offline;
-  const lists = online ? null : homeAt ? M.listsFrom(clock(homeAt)) : removed ? null : M.noLists;
+  const sessions = useApp((x) => Object.keys(x.sessions).length);
+  const projects = useApp((x) => x.projects.length);
+  const hasLists = sessions + projects > 0;
+  const dot = online ? c.ok : conn === 'connecting' ? c['muted-foreground'] : c.attn;
+  const state = online ? M.connected : removed ? M.removed : conn === 'connecting' ? M.connecting : M.offline;
+  const seen = !online && !removed && conn !== 'connecting' && since ? M.lastSeen(clock(since)) : null;
+  const lists = online || removed || conn === 'connecting' ? null : hasLists && homeAt ? M.listsFrom(clock(homeAt)) : !hasLists && !homeAt ? M.noLists : null;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={[name, state, lists].filter(Boolean).join(', ')} accessibilityHint={M.openSettings} onPress={onOpen} testID={`mac-card-${conn}`}
-      style={({ pressed }) => [st.mac, { backgroundColor: c.card, borderColor: c.separator }, pressed ? { opacity: 0.85 } : null]}>
+      style={({ pressed }) => [st.mac, { backgroundColor: c.card, borderColor: conn === 'offline' ? c.attn : c.separator }, pressed ? { opacity: 0.85 } : null]}>
       <View style={st.top}>
         {conn === 'connecting' ? <View style={st.dotBox}><Loader size="tiny" /></View> : <View style={[st.dot, { backgroundColor: dot }]} />}
         <View style={st.grow}>
           <T style={[TYPE.subhead, SEMIBOLD, { color: c['foreground-strong'] }]} numberOfLines={1}>{name}</T>
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-state">{state}</T>
+          {seen ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-seen">{seen}</T> : null}
           {lists ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-lists">{lists}</T> : null}
+          {!online && !removed && conn !== 'connecting' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-asleep">{M.asleep}</T> : null}
         </View>
-        {conn === 'offline' && homeAt !== null ? <Button variant="ghost" label={M.retry} onPress={onRetry} testID="mac-card-retry" /> : null}
+        {conn === 'offline' ? <Button variant="secondary" label={M.retry} onPress={onRetry} testID="mac-card-retry" /> : null}
         {removed ? <Button variant="primary" label={M.pairAgain} onPress={onPairAgain} testID="pair-again" /> : null}
         {online ? <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} /> : null}
       </View>

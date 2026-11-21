@@ -106,9 +106,10 @@ export class Connection {
     return 'reconnected';
   }
 
-  call<M extends MethodName>(method: M, params: MethodParams<M>): Promise<MethodResult<M>> {
+  /** `opts.timeoutMs` (IDX-1247): the last piece of a voice note waits longer than the default. */
+  call<M extends MethodName>(method: M, params: MethodParams<M>, opts?: { timeoutMs?: number }): Promise<MethodResult<M>> {
     if (!this.client || this.state !== 'online') return Promise.reject(new Error('offline'));
-    return this.client.call(method, params);
+    return opts ? this.client.call(method, params, opts) : this.client.call(method, params);
   }
 
   on<E extends EventName>(event: E, handler: (payload: EventPayload<E>) => void): () => void {

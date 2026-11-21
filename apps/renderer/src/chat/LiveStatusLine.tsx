@@ -8,7 +8,7 @@ import { lastSignal } from '../store/liveSignal';
 import { waitCauseOf } from '../store/needsYou';
 import { useStopNow } from '../composer/useRequestStop';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
-import { Button, StatusGlyph, Tooltip } from '../ui';
+import { Button, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { useDetailLevelInForce } from './detailLevel';
 import { isToolApproval, liveStatus, liveStatusText, quietLevel, type LiveStatus, type LiveStatusInput } from './liveStatus';
 import type { TimelineItem } from './timeline';
@@ -49,7 +49,7 @@ function messageSig(messages: readonly { id: string; role: string; queued?: bool
   return sig;
 }
 
-const Line = memo(function Line({ sessionId, input }: { sessionId: string; input: LiveStatusInput }) {
+const Line = memo(function Line({ sessionId, input, stepsOpen }: { sessionId: string; input: LiveStatusInput; /** The work row names the running step (its folded line or the open step), so this line only says Working and the clock. */ stepsOpen: boolean }) {
   const now = useNow(RENDERER.clockTickMs);
   const level = useDetailLevelInForce();
   const askStop = useStopNow();
@@ -57,7 +57,8 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
   const kind = useIdx((st) => st.sessions[sessionId]?.kind);
   const [, rerender] = useState(0);
   const signalAt = lastSignal(sessionId);
-  const s: LiveStatus | null = liveStatus({ ...input, now, lastSignalAt: signalAt });
+  const base: LiveStatus | null = liveStatus({ ...input, now, lastSignalAt: signalAt });
+  const s: LiveStatus | null = base !== null && stepsOpen && base.kind === 'tool' ? { ...base, step: undefined, stepShort: undefined, sentence: false } : base;
   // ticket 393: jobs left running are the Background work list's to show (names, clocks, progress); the line would only repeat it.
   // ticket 755: a wait is dropped by the parent, so this line is only a step that is still going.
   if (!s || s.kind === 'background') return null;
@@ -79,16 +80,22 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
         <div className="flex min-h-control-sm min-w-0 items-center gap-2">
           <StatusGlyph kind="idle" label={LIVE_STATUS.copy.stalled(ago)} title={LIVE_STATUS.copy.stalled(ago)} />
           <span aria-hidden data-live-stalled className="shrink-0 tabular-nums text-foreground">{LIVE_STATUS.copy.stalled(ago)}</span>
-          {step ? <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={step}>{`· ${step}`}</span> : null}
+          {step ? (
+            <span aria-hidden className="min-w-0 overflow-hidden">
+              <Truncate data-live-text className="block tabular-nums" text={`· ${step}`} full={step} />
+            </span>
+          ) : null}
           <span role="status" aria-live="polite" className="sr-only">{`${spoken}. ${LIVE_STATUS.copy.stalled(ago)}. ${why}`}</span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-6">
-          <span data-live-why className="min-w-0 flex-1 basis-64" title={why}>{why}</span>
+          <Tooltip label={why} className="min-w-0 flex-1 basis-64">
+            <span data-live-why aria-description={why} className="min-w-0">{why}</span>
+          </Tooltip>
           {kept ? null : (
             <span data-live-actions className="flex shrink-0 items-center gap-1">
-              <Tooltip label={LIVE_STATUS.copy.keepWaitingTitle}><Button size="sm" variant="secondary" onClick={() => { keptWaiting.set(sessionId, signalAt); rerender((n) => n + 1); }}>{LIVE_STATUS.copy.keepWaiting}</Button></Tooltip>
-              {s.stoppable ? <Tooltip label={LIVE_STATUS.copy.stopTitle}><Button size="sm" variant="secondary" onClick={() => askStop(sessionId)}><Square />{LIVE_STATUS.copy.stop}</Button></Tooltip> : null}
-              <Tooltip label={LIVE_STATUS.copy.logTitle}><Button size="sm" variant="secondary" onClick={() => actions.openSettings('diagnostics')}><LifeBuoy />{LIVE_STATUS.copy.log}</Button></Tooltip>
+              <Button size="sm" variant="secondary" onClick={() => { keptWaiting.set(sessionId, signalAt); rerender((n) => n + 1); }}>{LIVE_STATUS.copy.keepWaiting}</Button>
+              {s.stoppable ? <Button size="sm" variant="secondary" onClick={() => askStop(sessionId)}><Square />{LIVE_STATUS.copy.stop}</Button> : null}
+              <Button size="sm" variant="secondary" onClick={() => actions.openSettings('diagnostics')}><LifeBuoy />{LIVE_STATUS.copy.log}</Button>
             </span>
           )}
         </div>
@@ -97,17 +104,19 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
   }
   return (
     <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="-mt-4 flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-muted-foreground">
-      <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' ? 'idle' : 'working'} label={s.label} title={s.label} />
+      <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' || s.kind === 'stopped' ? 'idle' : 'working'} label={s.label} title={s.label} />
       {/* ticket 1177 T9/T10: one string, parts joined with " · " in liveStatus.ts; the quiet part appears only after 30 s without output. */}
-      <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={fullText}>{text}{age ? <span data-live-age>{` · ${age}`}</span> : null}</span>
-      {s.note ? <span data-live-note className="min-w-0 truncate" title={s.note}>{`· ${s.note}`}</span> : null}
+      <span aria-hidden className="min-w-0 overflow-hidden">
+        <Truncate data-live-text className="block tabular-nums" text={fullText}>{text}{age ? <span data-live-age>{` · ${age}`}</span> : null}</Truncate>
+      </span>
+      {s.note ? <Truncate data-live-note text={`· ${s.note}`} full={s.note} /> : null}
       <span role="status" aria-live="polite" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
     </div>
   );
 });
 
 /** The open step, not the sentence being typed. A new text object with the same id does not redraw the line. */
-function itemsSig(items: readonly TimelineItem[]): string {
+export function itemsSig(items: readonly TimelineItem[]): string {
   const last = items[items.length - 1];
   let live = '';
   let agents = 0;
@@ -121,7 +130,7 @@ function itemsSig(items: readonly TimelineItem[]): string {
   return `${items.length}:${last ? `${last.kind}:${last.id}` : ''}:${live}:a${agents}`;
 }
 
-export function LiveStatusLine({ sessionId, items }: { sessionId: string; items: readonly TimelineItem[] }) {
+export function LiveStatusLine({ sessionId, items, slot = 'turn' }: { sessionId: string; items: readonly TimelineItem[]; /** `after` is the line under the error card. `turn` is the line under a live turn. */ slot?: 'turn' | 'after' }) {
   const sig = itemsSig(items);
   const held = useRef({ sig, items });
   if (held.current.sig !== sig) held.current = { sig, items };
@@ -144,6 +153,10 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
   const input = useMemo<LiveStatusInput>(() => ({ status, connection, items: stableItems, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now: 0 }), [status, connection, stableItems, messages, activity, usage, pending, waiting, approval, sending, sessionId]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
+  // The running step is named once, by the work row (its folded line says it in the present tense; the open list shows the step).
+  const liveWork = stableItems.find((it) => it.kind === 'work' && it.live);
+  const stepsOpen = liveWork !== undefined && liveWork.kind === 'work' && liveWork.entries.length > 0;
   if (!s || s.kind === 'background' || s.kind === 'waiting-you') return null;
-  return <Line sessionId={sessionId} input={input} />;
+  if (slot === 'after' ? s.kind !== 'stopped' : s.kind === 'stopped') return null;
+  return <Line sessionId={sessionId} input={input} stepsOpen={stepsOpen} />;
 }

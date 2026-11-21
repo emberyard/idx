@@ -12,8 +12,8 @@ appId: dev.emberyard.idx.phone
 - assertVisible:
     id: "allow-confirm-send"
 - assertVisible:
-    id: "allow-confirm-cancel"
+    id: "allow-confirm-deny"
 - tapOn:
-    id: "allow-confirm-cancel"
+    id: "allow-confirm-deny"
 - assertNotVisible:
     id: "allow-confirm-send"

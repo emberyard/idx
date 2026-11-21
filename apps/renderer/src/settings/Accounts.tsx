@@ -23,6 +23,7 @@ import { CapabilityFold, UsageArea } from '../accounts/capabilities';
 import { AccountFolder, RetiredFolders } from '../accounts/AccountFolder';
 import { dropSignInsExcept, startSignIn, useSignIn } from '../accounts/signin';
 import { ProfileEnvEditor } from './ProfileEnv';
+import { AgyPersonalChatToggle } from '../antigravity/AgyChatSwitch';
 import { SecretsNote, canSaveIn, useSecretsStatus } from './GeminiSignIn';
 import { useCliReadiness } from '../home/cliReadinessStore';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
@@ -50,7 +51,7 @@ const FIELDS: Record<AccountKindId, Field[]> = {
     { key: 'region', label: 'Region', placeholder: 'us-east-1', hint: 'AWS_REGION. Optional when the profile sets one.' },
     { key: 'awsAccessKeyId', label: 'Access key ID', secret: true, advanced: true },
     { key: 'awsSecretAccessKey', label: 'Secret access key', secret: true, advanced: true },
-    { key: 'awsSessionToken', label: 'Session token', secret: true, advanced: true },
+    { key: 'awsSessionToken', label: 'Sign-in token', secret: true, advanced: true },
     { key: 'awsBearerToken', label: 'Bedrock API key', secret: true, advanced: true, hint: 'AWS_BEARER_TOKEN_BEDROCK; used instead of AWS credentials.' },
     { key: 'model', label: 'Model id', advanced: true, hint: 'ANTHROPIC_MODEL, e.g. an inference profile id.' },
     { key: 'opusModel', label: 'Opus model id', advanced: true },
@@ -119,30 +120,8 @@ export function AgyBusinessToggle({ account, onChanged }: { account: Profile; on
   );
 }
 
-/**
- * Ticket 830: a personal Antigravity account's own opt-in to the chat view. Off by default; the help text quotes Google's FAQ and
- * the suspension risk. Shown only while the account is not a business one (a business account always uses the chat view).
- */
-export function AgyPersonalChatToggle({ account, onChanged }: { account: Profile; onChanged(): void }) {
-  const client = useClient();
-  const saved = AGY_CHAT.personalChatEnv in account.env;
-  const [on, setOn] = useState(saved);
-  useEffect(() => setOn(saved), [saved]);
-  const set = (want: boolean) => {
-    setOn(want);
-    client.call('profile.setEnv', { profileId: account.id, name: AGY_CHAT.personalChatEnv, value: want ? AGY_CHAT.personalChatValue : null }).then(onChanged,
-      (e: unknown) => { setOn(saved); toast({ title: "The chat view setting wasn't saved", description: errText(e), tone: 'error' }); });
-  };
-  return (
-    <div data-testid="agy-personal-chat-toggle" className="flex items-start gap-3 text-xs">
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-foreground">{AGY_CHAT.copy.personalChatToggle}</span>
-        <span className="text-muted-foreground">{AGY_CHAT.copy.personalChatHint}</span>
-      </span>
-      <Switch checked={on} onChange={(e) => void set(e.target.checked)} aria-label={AGY_CHAT.copy.personalChatToggle} />
-    </div>
-  );
-}
+/** Ticket 830: the personal chat view switch lives with the Antigravity start card (ticket 1259); Settings shows the same one. */
+export { AgyPersonalChatToggle };
 
 /** Ticket 830: the account's type (business or personal) and, for a personal one, the chat view opt-in. */
 function AgyAccountSwitches({ account, onChanged }: { account: Profile; onChanged(): void }) {
@@ -332,7 +311,7 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
       onOpenChange(false);
       reset();
       onAdded(p);
-      toast({ title: `${name} added`, ...(info.signIn ? { description: 'Use Sign in to log in with its own CLI login.' } : {}) });
+      toast({ title: `${name} added`, ...(info.signIn ? { description: 'Use Sign in to log in with its own agent login.' } : {}) });
     } catch (err) {
       toast({ title: "The account wasn't added", description: errText(err), tone: 'error' });
     } finally {
@@ -449,7 +428,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   // ticket 1165: the row's actions sit in one ⋯ menu; a signed-out account keeps its "Sign in" button in plain sight.
   const entries: MenuEntry[] = [
     ...(info.signIn && signedIn ? [
-      { kind: 'item' as const, id: 'switch', label: ACCOUNTS.copy.switchAccount, description: 'Runs the CLI\'s own sign-in again', onSelect: () => startSignIn(client, account) },
+      { kind: 'item' as const, id: 'switch', label: ACCOUNTS.copy.switchAccount, description: 'Runs the agent\'s own sign-in again', onSelect: () => startSignIn(client, account) },
       ...(info.provider === 'claude'
         ? [{ kind: 'item' as const, id: 'out', label: ACCOUNTS.copy.signOut, description: 'Runs `claude auth logout` for this account', onSelect: () => startSignIn(client, account, 'logout') }]
         : []),
@@ -543,11 +522,14 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
 /** ticket 275: what Antigravity is here and where the line is, said once, with Google's own words behind the link. */
 export function AntigravityNote() {
   return (
-    <div data-testid="antigravity-note" className="flex flex-col gap-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+    <div data-testid="antigravity-note" className="flex flex-col gap-1 text-xs text-muted-foreground">
       <p className="text-foreground">{ANTIGRAVITY.copy.explain}</p>
-      <p>{ANTIGRAVITY.copy.boundary} <TextLink onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</TextLink></p>
-      <p>{ANTIGRAVITY.copy.noRotation}</p>
-      <p>{ANTIGRAVITY.copy.signInHint}</p>
+      <Fold id="antigravity-details" label="Details">
+        <div className="flex flex-col gap-1 pt-1">
+          <p>{ANTIGRAVITY.copy.boundary} <TextLink onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</TextLink></p>
+          <p>{ANTIGRAVITY.copy.noRotation}</p>
+        </div>
+      </Fold>
     </div>
   );
 }
@@ -752,7 +734,7 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
   const d = report.d;
   const text = d?.text;
   const rows: Array<[string, string]> = d ? [
-    [C.folderLabel, d.folder ? `${d.folder} · ${d.folderState === 'ok' ? 'exists, readable' : d.folderState === 'unreadable' ? 'cannot be read' : d.folderState === 'not-a-folder' ? 'is a file' : 'missing'}` : 'The CLI\'s own default'],
+    [C.folderLabel, d.folder ? `${d.folder} · ${d.folderState === 'ok' ? 'exists, readable' : d.folderState === 'unreadable' ? 'cannot be read' : d.folderState === 'not-a-folder' ? 'is a file' : 'missing'}` : 'The agent\'s own default'],
     [C.linksLabel, !d.links || d.links.length === 0 ? C.noLinks : d.links.map((l) => `${l.label}: ${l.ok ? (l.state === 'linked' ? C.linkOk : C.linkOwn) : l.state === 'broken' ? C.linkBroken : C.linkMissing}`).join(' · ')],
     ...(d.credentialPresent !== undefined ? [['Key or token', d.credentialPresent ? C.credentialPresent : C.credentialMissing] as [string, string]] : []),
     [C.identityLabel, (d.findings ?? []).some((f) => f.id === 'cli-missing') ? C.unknownCli : (d.identity ?? C.notReported)],

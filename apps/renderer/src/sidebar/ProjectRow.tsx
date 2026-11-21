@@ -25,13 +25,14 @@ import { PROJECT_MIME } from '../shell/drag';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
 import { SessionRow } from './SessionRow';
+import { useWaitingIds, withoutWaiting } from './waitingOnce';
 import { useSmartTag } from './smartTag';
 import type { MoveTo } from './manualOrder';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, type RowReorder, useReorderTarget } from './reorder';
 import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { useRowFlip } from './rowFlip';
-import { useWaitingIds, withoutWaiting } from './waitingOnce';
+
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { RollupDot } from './RollupMark';
 import { hoverText, useProjectCard } from '../projects/cards';
@@ -67,12 +68,17 @@ export function ProjectName({ project, icon = true }: { project: Project; /** ti
 }
 
 /** ticket 382 the chats under a project (each chat row indents itself so its glyph sits under the project's icon). */
-export const PROJECT_CHATS = 'flex flex-col gap-px pb-1';
+export const PROJECT_CHATS = 'flex flex-col';
 /**
  * ticket 424: chats nested under a project hang from a hairline guide that drops from the project's chevron column (no hue): the eye sees
  * "these chats belong to that project" at a glance, the same way a file tree does.
  */
-export const PROJECT_CHATS_NESTED = `${PROJECT_CHATS} relative before:pointer-events-none before:absolute before:inset-y-0.5 before:left-4 @max-3xs:before:left-3 before:z-1 before:w-px before:bg-sidebar-guide`;
+export const PROJECT_CHATS_NESTED = `${PROJECT_CHATS} relative`;
+/**
+ * ticket 1259: the project line reads as a group header, not as another row: caption size (12), medium weight, tertiary ink; hover brings it to the
+ * sidebar ink. The chats under it start their titles on the header's text column (the tree indent equals the header's icon column), so no guide line is needed.
+ */
+export const PROJECT_HEADER = '[&_[data-row-title]]:type-caption [&_[data-row-title]]:text-sidebar-subtle-foreground hover:[&_[data-row-title]]:text-sidebar-foreground';
 
 /**
  * ticket 66: one project in the sidebar. The row opens the project (its newest chat); the chevron expands it in place to
@@ -95,7 +101,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project]);
   const tag = useSmartTag();
   const waitingIds = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
-  const chats = useMemo(() => (expanded ? withoutWaiting(projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => !tag || s.smart?.tags.includes(tag)), waitingIds) : []), [expanded, sessions, pending, project.id, tag, waitingIds]);
+  const chats = useMemo(() => (expanded ? withoutWaiting(projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => !tag || s.smart?.tags.includes(tag)), waitingIds, active ? activeSession : null) : []), [expanded, sessions, pending, project.id, tag, waitingIds, active, activeSession]);
   const card = useProjectCard(project.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -136,16 +142,18 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
       </li>
     );
   }
+  // The hover + is gone (New chat has three doors: the sidebar button, the key and the palette); an empty project keeps its one text row.
   const newChat = { label: SIDEBAR_NAV.copy.newChatNamed(projectLabel(project)), run: () => void actions.newChatInProject(project.id) };
   return (
-    <li className={cn('flex flex-col', expanded && 'mb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
+    <li className={cn('mt-1 flex flex-col', expanded && 'mb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className="group/proj relative">
         <Row
-          variant="list" size="md" selected={active && !activeSession} onClick={open} trailingOnHover={false}
+          variant="list" size="sm" selected={active && !activeSession} accent onClick={open} trailingOnHover={false}
           className={cn('group', DROP_LINE)}
           rootProps={{ 'data-menu-open': menuOpen || undefined, ...target } as never}
           title={projectLabel(project)}
-          leading={<span className="flex transition-quick group-hover/proj:opacity-0 group-focus-within/proj:opacity-0"><PlaceIcon project={project} className="size-icon" /></span>}
+          // ticket 1259: a project is a quiet group header (caption size, medium, tertiary ink) with its fold chevron in the icon column; the chats under it carry the weight.
+          leading={<span aria-hidden data-project-fold className="size-icon" />}
           meta={
             <span className="flex items-center gap-1.5">
               {/* The unread ink dot is the folded row's state. It stays on screen. Age and the other marks stay hover-only. */}
@@ -162,10 +170,10 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
           }
           trailing={
             <RowActions inRow label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
-              newChat={newChat}
               entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
           }
           controlProps={{
+            className: PROJECT_HEADER,
             'data-project-open': '',
             'aria-description': [`${projectLabel(project)}: click to show or hide its chats, drag to reorder`, hoverText(card, now)].filter(Boolean).join('\n\n'),
             ...pressToDrag,
@@ -186,7 +194,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
         <Tooltip label={expanded ? 'Hide its chats' : 'Show its chats (→)'} className="absolute left-1 top-0.5">
           <IconButton label={expanded ? `Collapse ${projectLabel(project)}` : `Expand ${projectLabel(project)}`} aria-expanded={expanded} size="xs" variant="quiet" data-no-roving=""
             onClick={() => actions.toggleExpanded(project.id)}
-            className="opacity-0 group-hover/proj:opacity-100 focus-visible:opacity-100 group-focus-within/proj:opacity-100">
+            className="text-sidebar-subtle-foreground hover:text-sidebar-foreground">
             <ChevronRight aria-hidden className={cn('transition-quick', expanded && 'rotate-90')} />
           </IconButton>
         </Tooltip>
@@ -197,18 +205,18 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             <VirtualList items={shown} rowPx={NEEDS_YOU.rowPx.one} label={projectLabel(project)} virtualizeOver={LISTS.virtualizeOver} className="max-h-80"
               getKey={(item) => item.x.id}
               renderRow={({ x, group }) => (
-                <SessionRow session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
+                <SessionRow session={x} now={now} nested active={active && activeSession === x.id} reorder={group} yieldMark
                   onSelect={() => void actions.openChat(project.id, x.id)} />
               )} />
           ) : shown.map(({ x, group }) => (
-            <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
+            <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group} yieldMark
               onSelect={() => void actions.openChat(project.id, x.id)} />
           ))}
           <ChatListTail projectId={project.id} listed={shown.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
-            renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
+            renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} yieldMark onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 ? (
-            <Row variant="list" size="sm" className={ROW_NESTED} title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<span aria-hidden />}
-              onClick={newChat.run} controlProps={{ 'data-new-chat-in': project.id, 'aria-label': newChat.label, 'aria-description': SIDEBAR_NAV.copy.newChatIn(placeNoun(project)) }} />
+            <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<span aria-hidden />}
+              onClick={newChat.run} controlProps={{ className: ROW_NESTED, 'data-new-chat-in': project.id, 'aria-label': newChat.label, 'aria-description': SIDEBAR_NAV.copy.newChatIn(placeNoun(project)) }} />
           ) : null}
         </div>
       ) : null}
@@ -219,7 +227,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
 /** ticket 76: opens the chat browser for this project (or for quick chats when `projectId` is null). */
 export function ShowAllChats({ projectId, total, nested = false, onExpand }: { projectId: string | null; total: number; nested?: boolean; onExpand: () => void }) {
   return (
-    <Row variant="list" size="sm" className={nested ? ROW_NESTED : undefined} title={CHAT_LIST.copy.viewAll(total)} leading={<span aria-hidden />}
-      onClick={onExpand} controlProps={{ 'data-show-all-chats': projectId ?? 'quick' }} />
+    <Row variant="list" size="sm" title={CHAT_LIST.copy.viewAll(total)} leading={<span aria-hidden />}
+      onClick={onExpand} controlProps={{ ...(nested ? { className: ROW_NESTED } : {}), 'data-show-all-chats': projectId ?? 'quick' }} />
   );
 }

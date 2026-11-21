@@ -29,6 +29,9 @@ export function OpenChip(props: { item: ItemRef; label?: string; className?: str
 
 export { useMaybeChat };
 
+/** A bare chip is its child's own box (a thumbnail): no control height or padding, so a picture never spills over the rows around it. */
+const BARE_CHIP = 'h-auto min-h-0 shrink-0 overflow-hidden rounded-lg p-0';
+
 function OpenChipIn({ chat, item, label = DETAILS.copy.openIn, className, children, bare = false, onToggle }: { onToggle?: (() => void) | undefined; chat: string; item: ItemRef; label?: string; className?: string | undefined; children?: React.ReactNode; bare?: boolean }) {
   const { toggle, open, isActive } = useDetails(chat);
   const focusComposer = useFocusComposer();
@@ -51,7 +54,7 @@ function OpenChipIn({ chat, item, label = DETAILS.copy.openIn, className, childr
   return (
     <Tooltip label={hint}>
       <Button size="sm" variant="quiet" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={isFile ? undefined : active} aria-label={label}
-        className={cn(bare ? undefined : 'shrink-0', className)}
+        className={cn(bare ? BARE_CHIP : 'shrink-0', className)}
         onClick={press} onKeyDown={onKeyDown}>
         {children ?? <><PanelRight aria-hidden />{DETAILS.copy.open}</>}
       </Button>

@@ -85,12 +85,11 @@ const AMBER = `(() => {
   const probe = document.createElement('span'); probe.className = 'text-warning-foreground'; nav.appendChild(probe); const warn = getComputedStyle(probe).color; probe.remove();
   const warmText = [...nav.querySelectorAll('*')].filter((e) => visible(e) && [...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()) && getComputedStyle(e).color === warn).map((e) => e.textContent.trim().slice(0, 40));
   return {
-    watch: [...nav.querySelectorAll('[data-watch-row]')].length,
     watchWaiting: [...nav.querySelectorAll('[data-watch-rule=waiting]')].length,
     turnTags: [...nav.querySelectorAll('[data-turn-tag=you] [data-turn-cause-word]')].filter(visible).length,
     rails: [...nav.querySelectorAll('[data-turn-rail]')].length,
     needsYou: [...nav.querySelectorAll('[data-sidebar-section=needs-you] button')].filter((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss')).length,
-    yourTurn: Number(nav.querySelector('[data-turn-choice=you]')?.innerText.replace(/\\D+/g, '') || 0),
+    yourTurn: Number(nav.querySelector('[data-testid=turn-choice-you]')?.innerText.replace(/\\D+/g, '') || 0),
     warmText, warnColour,
   };
 })()`;
@@ -129,7 +128,7 @@ try {
   // The observer runs on a timer (15 s) and after store changes: one full tick must stay quiet.
   await hold('no waiting line through one observer tick', async () => {
     const b = await C.eval(AMBER);
-    return b.needsYou === 0 && b.watch === 0 && b.turnTags === 0 && b.rails === 0;
+    return b.needsYou === 0 && b.turnTags === 0 && b.rails === 0;
   }, 17000, 500);
 
   const shoot = async (name) => {
@@ -217,7 +216,7 @@ try {
   const parkedIds = await C.eval(`Object.keys(window.__idxTest.getState().snoozes)`);
   const parked = parkedIds.length;
   const listedParked = await C.eval(`[...document.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row')).filter((id) => ${JSON.stringify(parkedIds)}.includes(id))`);
-  const parkedRow = await C.eval(`document.querySelector('[data-this-project] [data-put-away-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? ''`);
+  const parkedRow = await C.eval(`document.querySelector('[data-this-project] [data-snoozed-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? ''`);
   const parkedHere = await T(C, `const p = ${JSON.stringify(parkedIds)}; return Object.values(s.getState().sessions).filter((x) => x.projectId === ${JSON.stringify(ids[0])} && p.includes(x.id)).length`);
   check('5 Put away puts away exactly the previewed chats; none is listed; the list folds them into one "N put away" row', parked === preview && listedParked.length === 0 && parkedRow === `${parkedHere} put away`, { parked, listedBefore, listedParked, parkedRow, parkedHere });
   const c = await C.eval(AMBER);

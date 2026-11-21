@@ -11,6 +11,7 @@
     "prebuild:ios": "expo prebuild --platform ios --no-install",
     "prebuild:android": "expo prebuild --platform android --no-install",
     "smoke:ios": "node scripts/sim-smoke.mjs",
+    "shots:build": "node scripts/shots-build.mjs",
     "postinstall": "node scripts/patch-menu-bridge.mjs"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "expo-file-system": "~58.0.13",
     "expo-haptics": "~58.0.0",
     "expo-secure-store": "~58.0.2",
+    "expo-speech-recognition": "58.0.1",
     "expo-status-bar": "~58.0.4",
     "expo-symbols": "~58.0.0",
     "@react-navigation/native": "^7.1.14",

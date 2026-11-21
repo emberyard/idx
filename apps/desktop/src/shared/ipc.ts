@@ -72,6 +72,7 @@ export const IPC = {
   pathInfo: 'idx:shell:path-info',
   /** IDX-917: the text of a markdown note outside every project, so it opens as a page (read only, markdown files only). */
   readMarkdown: 'idx:shell:read-markdown',
+  fileThumbnail: 'idx:shell:file-thumbnail',
   listEditors: 'idx:shell:list-editors',
   openRuntimeLicences: 'idx:shell:open-runtime-licences',
   secretsReset: 'idx:secrets:reset',

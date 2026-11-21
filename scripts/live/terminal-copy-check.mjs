@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { ALT_SCREEN, EXPECTED } from './fake-copy-output.mjs';
+import { SESSION_COPY } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termcopy-'));
 mkdirSync(OUT, { recursive: true });
@@ -128,14 +129,16 @@ try {
   await until('alt tab shown', () => W.eval(`window.__idxTerm.inspect('copy-alt')?.attached === true`), 8000);
   const hintShown = await until('select hint shows (the program has the mouse)', () => W.eval(`[...document.querySelectorAll('[data-testid=terminal-select-hint]')].some((h) => h.offsetParent !== null && h.textContent.includes('Option-drag'))`), 8000).then(() => true, () => false);
   check('the Option-drag select hint shows while the program has the mouse', hintShown && await W.eval(`[...document.querySelectorAll('[data-testid=terminal-select-hint]')].some((h) => h.offsetParent !== null && h.textContent.includes('Option-drag'))`));
-  // Edit ▸ Select All (⌘A) with the focus in the terminal selects its whole scrollback
+  // IDX-1247: ⌘A with the focus in a terminal selects its whole scrollback (the terminal's own key handler, which also stops the native Edit ▸ Select All
+  // from running on the hidden input). Edit ▸ Select All itself is now the native role, so it carries the shortcut for every other field.
   await W.eval(`[...document.querySelectorAll('[data-testid=terminal-view] .xterm-helper-textarea')].find((t) => t.offsetParent !== null || t.closest('[data-testid=terminal-view]')?.offsetParent !== null)?.focus()`);
-  const accel = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const edit = Menu.getApplicationMenu().items.find((i) => i.label === 'Edit'); const it = edit.submenu.items.find((i) => i.label === 'Select All'); it.click(); return it.accelerator; })()`).catch((e) => String(e));
+  const menuRole = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const edit = Menu.getApplicationMenu().items.find((i) => i.label === 'Edit'); const it = edit.submenu.items.find((i) => i.role === 'selectAll' || i.label === 'Select All'); return { role: it?.role ?? null, n: edit.submenu.items.filter((i) => i.role === 'selectAll' || i.label === 'Select All').length }; })()`).catch((e) => ({ error: String(e) }));
+  await key(W, 'a', 'KeyA', 65, META);
   await sleep(500);
   await W.eval(`window.__clip.length = 0`);
   await pick('Current selection');
   await until('clipboard (select all)', async () => (await clip()).length >= 1, 8000).catch(() => null);
-  check('Edit ▸ Select All (⌘A) in a terminal selects the whole scrollback', accel === 'CmdOrCtrl+A' && (await lastClip() ?? '').includes('TUI header') && (await lastClip() ?? '').includes('footer prompt >'), { accel, got: await lastClip() });
+  check('⌘A in a terminal selects the whole scrollback (Edit ▸ Select All is the one native role)', menuRole.n === 1 && /^selectall$/i.test(menuRole.role ?? '') && (await lastClip() ?? '').includes('TUI header') && (await lastClip() ?? '').includes('footer prompt >'), { menuRole, got: await lastClip() });
   await W.eval(`window.__clip.length = 0`);
   await pick('Visible screen only');
   await until('clipboard (alt screen)', async () => (await clip()).length >= 1, 8000);
@@ -190,14 +193,14 @@ try {
     return ok ? await lastClip() : null;
   };
   // ticket 632: Copy session as Markdown sits under the chat menu's Copy ▸ group.
-  let md = await sessionMd('More', 'Copy', 'Copy session as Markdown', 'Whole session');
+  let md = await sessionMd('More', 'Copy', SESSION_COPY.copy.menuLabel, SESSION_COPY.copy.whole);
   check('Terminal view: Copy session as Markdown ▸ Whole session = the conversation from the CLI transcript', /^# .+\n\n## You\n\nfirst question\n\n## Claude\n\nreply to: first question\n$/.test(md ?? ''), md);
   await say('second question', 'reply to: second question');
-  md = await sessionMd('More', 'Copy', 'Copy session as Markdown', 'Last answer');
+  md = await sessionMd('More', 'Copy', SESSION_COPY.copy.menuLabel, SESSION_COPY.copy.lastAnswer);
   check('Last answer == the answer that has just landed (the CLI transcript is read at that moment)', md === 'reply to: second question', md);
-  md = await sessionMd('More', 'Copy', 'Copy session as Markdown', 'Last turn');
+  md = await sessionMd('More', 'Copy', SESSION_COPY.copy.menuLabel, SESSION_COPY.copy.lastTurns(1));
   check('Last turn = the second prompt and its answer only', /## You\n\nsecond question\n\n## Claude\n\nreply to: second question\n$/.test(md ?? '') && !md.includes('first question'), md);
-  md = await sessionMd('More', 'Copy', 'Copy session as Markdown', 'Last 3 turns');
+  md = await sessionMd('More', 'Copy', SESSION_COPY.copy.menuLabel, SESSION_COPY.copy.lastTurns(3));
   check('Last 3 turns holds both turns', (md ?? '').includes('first question') && (md ?? '').includes('second question'), md);
   await W.eval(`window.__clip.length = 0`);
   await key(W, 'o', 'KeyO', 79, META | ALT);

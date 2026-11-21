@@ -91,8 +91,8 @@ try {
   // 3. Redraw terminal (toolbar button): a new WebGL canvas replaces the old one, the screen stays.
   await glState(W, ID, true);
   const before = await inspect(W, ID);
-  const clicked = await W.eval(`(() => { const b = document.querySelector('[data-terminal-id=${JSON.stringify(ID)}] [data-testid=terminal-redraw-button]'); b?.click(); return !!b; })()`);
-  check('the terminal toolbar has a Redraw button', clicked);
+  const clicked = await W.eval(`(() => { const b = document.querySelector('[data-testid=terminal-toolbar] [data-testid=terminal-redraw-button]'); b?.click(); return !!b; })()`);
+  check('the terminal tab row has a Redraw button (#1142: toolbar sits in the tab row, for the selected tab)', clicked);
   const after = await until('redraw rebuilt the renderer', async () => { const x = await inspect(W, ID); return x.rebuilds > before.rebuilds && x.lastRepaint === 'manual' ? x : null; }, 10000);
   const g3 = await glState(W, ID);
   check('Redraw terminal: WebGL canvas replaced by a new one, context live', g3.marked === 0 && g3.webgl >= 1 && g3.lost === 0, { gl: g3, rebuilds: after.rebuilds });

@@ -1,10 +1,20 @@
 import { END_OF_TURN } from '#config';
+import { Truncate } from '../ui';
 import { Fold } from '../ui/Fold';
 import { useSimpler } from '../store/labs';
 import { InlineMarkdown, stripInlineMarkdown } from './inlineMarkdown';
 import type { ProblemStep, TurnSummary } from './turnSummary';
 
 const C = END_OF_TURN.copy;
+
+/** The line is the rendered markdown. Hover names the readable text, and only while that line is cut off. */
+function SummaryLine({ text, className }: { text: string; className?: string }) {
+  return (
+    <Truncate text={stripInlineMarkdown(text)} {...(className !== undefined ? { className } : {})}>
+      <InlineMarkdown text={text} />
+    </Truncate>
+  );
+}
 
 function Section({ name, heading, children }: { name: string; heading: string; children: React.ReactNode }) {
   return (
@@ -22,8 +32,8 @@ function Problems({ name, heading, steps }: { name: 'fixed' | 'failed'; heading:
       <ul className="text-xs">
         {shown.map((s) => (
           <li key={s.id} data-problem={s.id} className="flex min-w-0 flex-col py-0.5">
-            <span className="min-w-0 truncate font-mono" title={stripInlineMarkdown(s.label)}><InlineMarkdown text={s.label} /></span>
-            {s.reason ? <span className="min-w-0 truncate text-muted-foreground" title={stripInlineMarkdown(s.reason)}><InlineMarkdown text={s.reason} /></span> : null}
+            <SummaryLine text={s.label} className="font-mono" />
+            {s.reason ? <SummaryLine text={s.reason} className="text-muted-foreground" /> : null}
           </li>
         ))}
       </ul>
@@ -42,7 +52,7 @@ export function TurnSummaryParts({ summary }: { summary: TurnSummary }) {
       {running.length > 0 ? (
         <Section name="running" heading={C.running(running.length)}>
           <ul className="text-xs">
-            {running.slice(0, END_OF_TURN.maxProblems).map((j) => <li key={j.id} data-running-job={j.id} className="min-w-0 truncate py-0.5" title={j.title}>{j.title}</li>)}
+            {running.slice(0, END_OF_TURN.maxProblems).map((j) => <li key={j.id} data-running-job={j.id} className="min-w-0 py-0.5"><Truncate text={j.title} className="block" /></li>)}
           </ul>
           {running.length > END_OF_TURN.maxProblems ? <p className="text-xs text-muted-foreground">{C.runningMore(running.length - END_OF_TURN.maxProblems)}</p> : null}
         </Section>
@@ -72,7 +82,7 @@ export function TurnSummaryCard({ id, summary }: { id: string; summary: TurnSumm
         {running.length > 0 ? (
           <Section name="running" heading={C.running(running.length)}>
             <ul className="text-xs">
-              {running.slice(0, END_OF_TURN.maxProblems).map((j) => <li key={j.id} data-running-job={j.id} className="min-w-0 truncate py-0.5" title={j.title}>{j.title}</li>)}
+              {running.slice(0, END_OF_TURN.maxProblems).map((j) => <li key={j.id} data-running-job={j.id} className="min-w-0 py-0.5"><Truncate text={j.title} className="block" /></li>)}
             </ul>
             {running.length > END_OF_TURN.maxProblems ? <p className="text-xs text-muted-foreground">{C.runningMore(running.length - END_OF_TURN.maxProblems)}</p> : null}
           </Section>

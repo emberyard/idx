@@ -10,7 +10,8 @@
 import { boot, log, sleep } from './states-boot.mjs';
 import { centre, mk } from './states-kit.mjs';
 
-const ALLOWED_MS = new Set([120, 180, 240, 1100, 1200, 1800, 2000, 2400]);
+// the motion tokens (packages/tokens: fast 120, base 160, list 180, slow/panel 220, 240) plus the loops
+const ALLOWED_MS = new Set([120, 160, 180, 220, 240, 1100, 1200, 1800, 2000, 2400]);
 const ctx = await boot({ streamMs: 7000, toolMs: 30000, startLive: false });
 const M = ctx.M; const I = mk(M);
 const fails = [];
@@ -72,11 +73,11 @@ try {
   await ctx.theme('dark');
   const open = () => ctx.openRow(ctx.ids.long);
   const click = async (re) => { const c = await centre(M, `window.__q.L(${JSON.stringify(re)})`); await I.click(c.x, c.y); };
-  await toggle('panel open', { setup: open, act: () => click('^Toggle right panel') });
+  await toggle('panel open', { setup: open, act: () => click('^Files$') });
   await toggle('panel close', { setup: async () => { await open(); await ctx.act(`a.openPanel('files')`); }, act: () => click('^Close panel') });
   await toggle('sidebar collapse', { setup: open, act: () => click('^Toggle sidebar') });
   await toggle('sidebar expand', { setup: async () => { await open(); await click('^Toggle sidebar'); }, act: () => click('^Toggle sidebar') });
-  await toggle('panel open (reduced)', { setup: open, act: () => click('^Toggle right panel'), reduced: true });
+  await toggle('panel open (reduced)', { setup: open, act: () => click('^Files$'), reduced: true });
 } catch (e) { console.error(e); fails.push(String(e.message ?? e)); } finally { await ctx.close(); }
 if (fails.length) { console.error(`motion-check: ${fails.length} failure(s)`); process.exit(1); }
 console.log('motion-check: all ok');

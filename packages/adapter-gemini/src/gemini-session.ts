@@ -1,22 +1,24 @@
 import { EventEmitter } from 'node:events'
 import type {
-  CommandInfo, DriverEvents, IdxPermissionMode, ModelOption, PermissionAnswer, ResumeOptions, SendInput, SessionDriver,
+  CommandInfo, DriverEvents, EffortId, IdxPermissionMode, ModelOption, PermissionAnswer, ResumeOptions, SendInput, SessionDriver,
   SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
 import { GeminiAcpDriver, type GeminiAcpDeps } from './acp-driver.js'
-import { AgyStreamDriver, type AgyStreamDeps } from './agy-stream-driver.js'
+import { AcpHarnessDriver } from '@idx/acp'
+import { createAgyAcpDriver } from './agy-acp.js'
+import type { AgyStreamDeps } from './agy-stream-driver.js'
 import { GeminiDriver, type GeminiDriverDeps } from './gemini-driver.js'
 
 /**
- * `acp` = gemini CLI in the chat view (default); `agy-stream` = Antigravity `agy` in the chat view (business sign-in
- * only, IDX-70); `terminal` = the PTY driver (a personal `agy` login, terminal-only).
+ * `acp` = gemini CLI in the chat view; `agy-stream` = Antigravity over ACP (`agy acp`, IDX-1230);
+ * `terminal` = the PTY, only when the chat view is turned off for that account.
  */
 export type GeminiTransport = 'acp' | 'agy-stream' | 'terminal'
 
 export interface GeminiSessionDeps {
   acp: GeminiAcpDeps
   terminal: GeminiDriverDeps
-  /** agy over stream-json; absent = `agy` chats stay in the terminal. */
+  /** agy over ACP (`agy acp`); absent = `agy` chats stay in the terminal. */
   agy?: AgyStreamDeps | undefined
   /** Which transport a launch uses. A resumed `agy:` chat is never handed to the gemini CLI (`acp`). */
   choose(o: { profileEnv: Record<string, string>; providerSessionId?: string | undefined }): Promise<GeminiTransport>
@@ -36,7 +38,7 @@ export class GeminiSession implements SessionDriver {
   readonly sessionId: string
   readonly events = new EventEmitter<DriverEvents>()
   readonly #d: GeminiSessionDeps
-  #inner: GeminiAcpDriver | AgyStreamDriver | GeminiDriver | null = null
+  #inner: GeminiAcpDriver | AcpHarnessDriver | GeminiDriver | null = null
   #model: string | undefined
   #modelSet = false
 
@@ -48,7 +50,10 @@ export class GeminiSession implements SessionDriver {
   get status(): SessionStatus { return this.#inner?.status ?? 'idle' }
   get providerSessionId(): string | undefined { return this.#inner?.providerSessionId }
   get transport(): GeminiTransport | undefined {
-    return this.#inner === null ? undefined : this.#inner instanceof GeminiAcpDriver ? 'acp' : this.#inner instanceof AgyStreamDriver ? 'agy-stream' : 'terminal'
+    if (this.#inner === null) return undefined
+    if (this.#inner instanceof GeminiAcpDriver) return 'acp'
+    if (this.#inner instanceof GeminiDriver) return 'terminal'
+    return 'agy-stream'
   }
   /** The PTY id when the terminal transport runs (any window can attach a TerminalView to it). */
   get terminalId(): string | undefined { return this.#inner instanceof GeminiDriver ? this.#inner.terminalId : undefined }
@@ -63,8 +68,16 @@ export class GeminiSession implements SessionDriver {
   async stop(): Promise<void> { await this.#inner?.stop() }
   async supportedModels(): Promise<ModelOption[]> { return this.#inner instanceof GeminiDriver || this.#inner === null ? [] : this.#inner.supportedModels() }
   /** IDX-98: the ACP session's mode ids (none for agy / the terminal). */
-  async supportedModes(): Promise<string[]> { return this.#inner instanceof GeminiAcpDriver ? this.#inner.supportedModes() : [] }
+  async supportedModes(): Promise<string[]> {
+    const inner = this.#inner
+    if (!inner || inner instanceof GeminiDriver) return []
+    return inner.supportedModes()
+  }
   async supportedCommands(): Promise<CommandInfo[]> { return this.#inner instanceof GeminiDriver || this.#inner === null ? [] : this.#inner.supportedCommands() }
+  async setChatOptions(o: { effort?: EffortId | null | undefined }): Promise<void> {
+    const inner = this.#inner as { setChatOptions?: (x: typeof o) => Promise<void> } | null
+    if (inner?.setChatOptions) await inner.setChatOptions(o)
+  }
 
   async #pick(opts: StartOptions, providerSessionId: string | undefined): Promise<SessionDriver> {
     let want = await this.#d.choose({ profileEnv: opts.profileEnv, providerSessionId })
@@ -77,7 +90,7 @@ export class GeminiSession implements SessionDriver {
     if (this.#inner && have === want) return this.#inner
     if (this.#inner) await this.#inner.stop()
     const inner = want === 'acp' ? new GeminiAcpDriver(this.sessionId, this.#d.acp)
-      : want === 'agy-stream' ? new AgyStreamDriver(this.sessionId, this.#d.agy!)
+      : want === 'agy-stream' ? createAgyAcpDriver(this.sessionId, this.#d.agy!)
       : new GeminiDriver(this.sessionId, this.#d.terminal)
     for (const name of EVENTS) {
       inner.events.on(name, ((...args: unknown[]) => { (this.events.emit as (n: string, ...a: unknown[]) => boolean)(name, ...args) }) as never)

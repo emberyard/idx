@@ -60,7 +60,7 @@ try {
   const chip = () => M.eval(`(() => {
     const c = document.querySelector('[data-testid=plan-usage]');
     if (c) return { tone: c.dataset.tone, text: c.innerText.trim(), name: c.getAttribute('aria-label') };
-    const s = document.querySelector('[data-testid=thin-usage-bar]');
+    const s = document.querySelector('[data-testid=sidebar-usage]'); // IDX-1259 (#1137): the footer usage preview
     if (!s) return null;
     const text = s.innerText.replace(/\\s+/g, ' ').trim();
     const name = s.querySelector('button')?.getAttribute('aria-label') ?? text;
@@ -141,7 +141,7 @@ try {
     const c = await chat(w.id);
     await openChat(b.id);
     await ev(b, { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 4 });
-    check('364: a rejection shows on the account that reported it', /^Session limit reached · resets /.test((await until('strip', strip, 6000).catch(() => null)) ?? ''), await strip());
+    check('364: a rejection shows on the account that reported it', /^5-hour limit reached · resets /.test((await until('strip', strip, 6000).catch(() => null)) ?? ''), await strip());
     await openChat(c.id);
     check('364: ...and not in a chat on another account', await stripGone() && !/Limit reached/.test((await chip())?.text ?? ''), [await strip(), await chip()]);
     await openChat(b.id);
@@ -217,7 +217,8 @@ try {
       const c = await homeChip();
       await shot('control-home-genuine');
       check('370: control: a rejection NEWER than the last reply still shows on Home (red chip)', c?.tone === 'reached', c);
-      check('370: ...and its tooltip says why (source, event time, reset)', /Why: Claude reported seven_day rejected at .+, resets /.test(c?.name ?? '') || /100%/.test(`${c?.name ?? ''} ${c?.text ?? ''}`), c?.name);
+      // IDX-1259 (#1137): the footer preview names the account, "Limit" and the window; the source and event time left the hover (the panel has the reset).
+      check('370: ...and its name says the limit and which window', (/\bLimit\b/.test(c?.name ?? '') && /week/i.test(c?.name ?? '')) || /100%/.test(`${c?.name ?? ''} ${c?.text ?? ''}`), c?.name);
     });
   }
 
@@ -228,18 +229,17 @@ try {
     await leaveSettings();
     const a = await chat();
     await openChat(a.id);
-    check('798: the usage bar stays hidden until a plan window is reported', await M.eval(`!document.querySelector('[data-testid=thin-usage-bar]')`));
+    // IDX-1259 (#1137): the footer previews the open chat's account at its tightest window; the panel leads with that window, the others listed under it.
+    check('798: the footer shows no figure until a plan window is reported', await M.eval(`!document.querySelector('[data-testid=sidebar-usage] [data-testid=usage-figure], [data-testid=usage-preview-meter]')`));
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.42, resetsAt: 3 * 86400 });
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.18, resetsAt: 2 * 3600 });
-    const bar = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
-    check('798: the footer names the weekly window once it is reported, and not a credit', /42%/.test(bar ?? '') && /Weekly|This week/i.test(bar ?? '') && !/credit/i.test(bar ?? ''), bar);
-    await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button')?.click()`);
-    const panel = await until('usage panel', () => q('[data-testid=usage-bar-panel]'), 8000).catch(() => null);
-    const leadName = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.querySelector('[role=meter]')?.getAttribute('aria-label') ?? ''; })()`);
-    await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
-    await sleep(200);
-    const expanded = await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`);
-    check('798: the panel leads with the tighter weekly window, hides the 5-hour line until the row expands, and never shows a credit', panel !== null && /Usage/.test(panel ?? '') && /42%/.test(panel ?? '') && !/credit/i.test(panel ?? '') && !/5-hour/.test(panel ?? '') && !/18%/.test(panel ?? '') && /week/i.test(leadName) && /5-hour/.test(expanded) && /18%/.test(expanded) && !/credit/i.test(expanded), { panel, leadName, expanded });
+    const bar = await until('usage footer', () => M.eval(`(() => { const t = document.querySelector('[data-testid=sidebar-usage]')?.innerText ?? ''; return /42%/.test(t) ? t.replace(/\\s+/g, ' ') : null; })()`), 8000).catch(() => null);
+    check('798: the footer shows the tighter weekly window once it is reported, and not a credit', /42%/.test(bar ?? '') && !/credit/i.test(bar ?? ''), bar);
+    await M.eval(`document.querySelector('[data-testid=sidebar-usage] button[aria-haspopup=dialog]')?.click()`);
+    const panel = await until('usage panel', () => q('[data-testid=usage-detail]'), 8000).catch(() => null);
+    const hero = await M.eval(`document.querySelector('[data-testid=usage-hero]')?.getAttribute('data-usage-window') ?? ''`);
+    const fiveHour = await M.eval(`!!document.querySelector('[data-testid=usage-detail] [data-usage-window=five_hour]')`);
+    check('798: the panel leads with the tighter weekly window, lists the 5-hour 18% under it, and never shows a credit', hero === 'seven_day' && /42%/.test(panel ?? '') && fiveHour && /18%/.test(panel ?? '') && !/credit/i.test(panel ?? ''), { hero, panel });
   });
 
 } catch (e) {

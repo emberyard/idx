@@ -55,7 +55,16 @@ export const HOME_PAGE = {
     title: 'Inbox',
     navLabel: 'Inbox',
     paletteCommand: 'Inbox',
-    counts: (needs: number, working: number, done: number, failed = 0) => `${needs === 0 ? 'Nothing needs you' : needs === 1 ? '1 needs you' : `${needs} need you`} · ${working} working · ${done} done today${failed === 0 ? '' : failed === 1 ? ' · 1 failed' : ` · ${failed} failed`}`,
+    countsNothing: 'Nothing needs you',
+    /** IDX-1259 (pages): the page's keys, said once under Needs you. The card's own keys sit on its buttons. */
+    keyHints: [
+      { keys: ['j', 'k'], word: 'Move' },
+      { keys: ['Enter'], word: 'Open chat' },
+      { keys: ['a'], word: 'Allow all safe' },
+      { keys: ['h'], word: 'Copy handoff' },
+    ],
+    /** The working and done pieces of the counts line, after the needs-you piece. */
+    countsRest: (working: number, done: number) => ` · ${working} working · ${done} done today`,
     columns: { needs: 'Needs you', working: 'Working', done: 'Done today', failed: 'Failed' },
     empty: {
       needs: 'Nothing needs you.',
@@ -71,9 +80,9 @@ export const HOME_PAGE = {
       columnMeaning: 'Chats that need you show up here.',
       lastAnswered: (age: string) => `Last answered ${age} ago`,
       startChat: 'Start a chat',
-      /** No project exists yet. */
-      noProjectTitle: 'Add a project to begin',
-      noProjectMeaning: 'A project is a folder on this Mac. Chats you start in it show up here when they need you.',
+      /** No project exists yet. The button keeps the verb; the title names the empty list. */
+      noProjectTitle: 'No chats yet',
+      noProjectMeaning: 'You do not need a project. The chat gets its own folder, and you can move it into a project later.',
       addProject: 'Add a project',
       /** ticket 1183: what the three columns will hold, under the one next step of a fresh Inbox (a word and a short line each). */
       explain: [
@@ -81,6 +90,8 @@ export const HOME_PAGE = {
         { id: 'working', word: 'Working', line: 'Chats that are busy right now' },
         { id: 'done', word: 'Done today', line: 'What finished, with a way into the changes' },
       ],
+      /** ticket 1259 (large display): the small invented Inbox drawn beside the empty state. */
+      example: { risk: 'Needs care', project: 'docs-site', title: 'Push commits', command: 'git push origin feat/search', deny: 'Deny', allow: 'Allow', working: 'Add search to the docs site', workingNote: 'Running tests', done: 'Fix the date picker in Safari', doneNote: '2 files +18 −6' },
     },
     /** First launch / no chat at all: one line and one next step. */
     nextTitle: 'A project is a folder on this Mac.',
@@ -94,7 +105,8 @@ export const HOME_PAGE = {
     working: 'Working',
     stop: 'Stop this chat',
     elapsed: (t: string) => t,
-    quiet: (t: string) => `No output ${t}`,
+    quiet: (t: string) => `No new output for ${t}`,
+    look: 'Stuck',
     /** Needs you row. */
     moreInChat: (n: number) => `+${n} more in this chat`,
     denyNote: 'Deny with a note…',
