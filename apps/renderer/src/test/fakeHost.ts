@@ -42,6 +42,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'git.commitPlan': { files: [], secrets: [], draft: { subject: '', body: '' }, branch: { name: '', protected: false, suggested: '' }, otherWriter: null, identity: true },
   'git.undoCommit': {}, 'pr.checks': null, 'pr.failureReport': { text: '', failing: 0 }, 'pr.rerunFailed': {}, 'pr.shipHold': {},
   'yantra.detect': { found: false }, 'yantra.projects': { found: false, projects: [] },
+  'toolbox.status': { intro: '', nextChat: '', servers: [], skills: [], commands: [], plugins: [], found: [], problems: [], agents: [] },
 };
 
 /**

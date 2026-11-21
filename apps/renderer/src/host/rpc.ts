@@ -37,7 +37,7 @@ import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, Appro
 export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult, SnapshotFileDiff, LineWhy };
 export type { ChatMeasured };
 export type { ApprovalEntry };
-import type { OtherFileAsk, OtherFileChange } from '@idx/protocol/schemas';
+import type { OtherFileAsk, OtherFileChange, ToolboxPreview, ToolboxStatus } from '@idx/protocol/schemas';
 export type { OtherFileAsk, OtherFileChange };
 import type { OutsideChat, OutsideCli, OutsideList, OutsidePreview } from '@idx/protocol/schemas';
 export type { OutsideChat, OutsideCli, OutsideList, OutsidePreview };
@@ -613,6 +613,16 @@ export interface RpcMap {
   'worktree.choiceGet': { params: { projectId: string }; result: { mode: 'copy' | 'folder' } };
   'worktree.choiceSet': { params: { projectId: string; mode: 'copy' | 'folder' }; result: { mode: 'copy' | 'folder' } };
   'worktree.keepSet': { params: { days: number }; result: { days: number } };
+  'toolbox.status': { params: { chatId?: string }; result: ToolboxStatus };
+  'toolbox.scan': { params: Record<string, never>; result: ToolboxStatus };
+  'toolbox.import': { params: { keys: string[] }; result: ToolboxStatus };
+  'toolbox.add': { params: { kind: 'server' | 'skill' | 'command'; name: string; about?: string; scope: 'user' | 'project'; projectId?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; body?: string; text?: string }; result: ToolboxStatus };
+  'toolbox.set': { params: { id: string; enabled?: boolean; agent?: string; on?: boolean; all?: boolean; chatId?: string; chatOff?: boolean }; result: ToolboxStatus };
+  'toolbox.remove': { params: { id: string }; result: ToolboxStatus };
+  'toolbox.probe': { params: { id: string }; result: ToolboxStatus };
+  'toolbox.preview': { params: { scope: 'user' | 'project'; projectId?: string; agent: string }; result: ToolboxPreview };
+  'toolbox.apply': { params: { scope: 'user' | 'project'; projectId?: string; agent: string }; result: ToolboxStatus };
+  'toolbox.bridge': { params: { caller?: string; callerToken?: string }; result: { control: boolean; tools: Array<{ name: string; title: string; description: string; readOnly: boolean; args: 'skill' | 'any' }> } };
   /** Notes the app keeps and gives to every agent. */
   'memory.page': { params: { scope: 'you' | 'project'; projectId?: string; query?: string }; result: AppMemoryPage };
   'memory.save': { params: { text: string; scope: 'you' | 'project'; projectId?: string; sessionId?: string; messageId?: string; title?: string; agent?: string; kind?: 'note' | 'decision'; origin?: 'remember' | 'suggestion' | 'import' | 'manual' }; result: AppMemoryItem };

@@ -1158,6 +1158,8 @@ export const SlashCommand = z.object({
   name: z.string().min(1), description: z.string(), argumentHint: z.string().optional(),
   /** IDX-45: bound to the CLI's own terminal UI (login, plugin, …); IDX opens a terminal for it. */
   terminalOnly: z.boolean().optional(),
+  /** When set, the message box inserts this text instead of `/name`. */
+  insert: z.string().optional(),
 });
 export type SlashCommand = z.infer<typeof SlashCommand>;
 /** Model picker entry, fed by the SDK's `supportedModels()`; never hardcoded (subsystem D). */

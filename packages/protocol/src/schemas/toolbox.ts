@@ -1,0 +1,120 @@
+import { z } from 'zod';
+
+/** Wire types for the Toolbox. The catalogue itself stays in the app; this is what the page and the tool server see. */
+export const ToolboxKind = z.enum(['server', 'skill', 'command', 'plugin']);
+export const ToolboxHealthState = z.enum(['connected', 'failed', 'unchecked', 'off', 'remote']);
+
+export const ToolboxAgentSwitch = z.object({ id: z.string(), name: z.string(), on: z.boolean() });
+export const ToolboxItemView = z.object({
+  id: z.string(),
+  kind: ToolboxKind,
+  name: z.string(),
+  about: z.string(),
+  sourceLabel: z.string(),
+  scopeLabel: z.string(),
+  enabled: z.boolean(),
+  allAgents: z.boolean(),
+  agents: z.array(ToolboxAgentSwitch),
+  health: z.string(),
+  healthState: ToolboxHealthState,
+  tools: z.number().int().nonnegative(),
+  notPortable: z.array(z.object({ kind: z.string(), reason: z.string() })),
+  chatOff: z.boolean(),
+  keysNote: z.string().nullable(),
+});
+export type ToolboxItemView = z.infer<typeof ToolboxItemView>;
+
+export const ToolboxFound = z.object({
+  key: z.string(),
+  kind: ToolboxKind,
+  name: z.string(),
+  about: z.string(),
+  fromAgent: z.string(),
+  agentName: z.string(),
+  scopeLabel: z.string(),
+  enabledThere: z.boolean(),
+});
+export type ToolboxFound = z.infer<typeof ToolboxFound>;
+
+export const ToolboxStatus = z.object({
+  intro: z.string(),
+  nextChat: z.string(),
+  servers: z.array(ToolboxItemView),
+  skills: z.array(ToolboxItemView),
+  commands: z.array(ToolboxItemView),
+  plugins: z.array(ToolboxItemView),
+  found: z.array(ToolboxFound),
+  problems: z.array(z.string()),
+  agents: z.array(z.object({ id: z.string(), name: z.string(), how: z.string(), note: z.string() })),
+});
+export type ToolboxStatus = z.infer<typeof ToolboxStatus>;
+
+export const ToolboxPreviewFile = z.object({
+  file: z.string(),
+  action: z.enum(['create', 'append', 'update', 'unchanged', 'blocked', 'link']),
+  reason: z.string().optional(),
+  removed: z.array(z.string()),
+  added: z.array(z.string()),
+});
+export const ToolboxPreview = z.object({
+  agent: z.string(),
+  files: z.array(ToolboxPreviewFile),
+  note: z.string(),
+});
+export type ToolboxPreview = z.infer<typeof ToolboxPreview>;
+
+export const ToolboxBridgeTool = z.object({
+  name: z.string(),
+  title: z.string(),
+  description: z.string(),
+  readOnly: z.boolean(),
+  args: z.enum(['skill', 'any']),
+});
+export type ToolboxBridgeTool = z.infer<typeof ToolboxBridgeTool>;
+
+const Scope = z.object({
+  scope: z.enum(['user', 'project']),
+  projectId: z.string().min(1).max(64).optional(),
+});
+
+export const toolboxMethods = {
+  'toolbox.status': { params: z.object({ chatId: z.string().min(1).max(128).optional() }), result: ToolboxStatus },
+  'toolbox.scan': { params: z.object({}), result: ToolboxStatus },
+  'toolbox.import': { params: z.object({ keys: z.array(z.string().min(1).max(300)).max(500) }), result: ToolboxStatus },
+  'toolbox.add': {
+    params: z.object({
+      kind: z.enum(['server', 'skill', 'command']),
+      name: z.string().min(1).max(64),
+      about: z.string().max(280).optional(),
+      scope: z.enum(['user', 'project']),
+      projectId: z.string().min(1).max(64).optional(),
+      command: z.string().min(1).max(500).optional(),
+      args: z.array(z.string().max(500)).max(40).optional(),
+      env: z.record(z.string().max(80), z.string().max(4_000)).optional(),
+      url: z.string().max(500).optional(),
+      body: z.string().max(100_000).optional(),
+      text: z.string().max(20_000).optional(),
+    }),
+    result: ToolboxStatus,
+  },
+  'toolbox.set': {
+    params: z.object({
+      id: z.string().min(1).max(80),
+      enabled: z.boolean().optional(),
+      agent: z.string().min(1).max(32).optional(),
+      on: z.boolean().optional(),
+      all: z.boolean().optional(),
+      chatId: z.string().min(1).max(128).optional(),
+      chatOff: z.boolean().optional(),
+    }),
+    result: ToolboxStatus,
+  },
+  'toolbox.remove': { params: z.object({ id: z.string().min(1).max(80) }), result: ToolboxStatus },
+  'toolbox.probe': { params: z.object({ id: z.string().min(1).max(80) }), result: ToolboxStatus },
+  'toolbox.preview': { params: Scope.extend({ agent: z.string().min(1).max(32) }), result: ToolboxPreview },
+  'toolbox.apply': { params: Scope.extend({ agent: z.string().min(1).max(32) }), result: ToolboxStatus },
+  'toolbox.bridge': {
+    params: z.object({ caller: z.string().min(1).max(128).optional(), callerToken: z.string().min(1).max(128).optional() }),
+    result: z.object({ control: z.boolean(), tools: z.array(ToolboxBridgeTool) }),
+  },
+} as const;

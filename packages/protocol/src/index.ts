@@ -39,6 +39,8 @@ export * from './config-supervisor.js';
 export * from './config-sync-check.js';
 export * from './config-shared-instructions.js';
 export * from './shared-instructions.js';
+export * from './config-toolbox.js';
+export * from './toolbox.js';
 export * from './config-memory.js';
 export * from './app-memory.js';
 export * from './sync-check.js';
