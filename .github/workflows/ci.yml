@@ -77,26 +77,21 @@ jobs:
       packages: ${{ steps.paths.outputs.packages }}
       dependents: ${{ steps.paths.outputs.dependents }}
     steps:
+      # IDX-1207: depth 2 = the test merge commit and both parents (scripts/ci/changed-files.sh diffs the base parent against it).
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 1
+          fetch-depth: 2
       - name: Classify changed paths
         id: paths
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           set -eu
-          git fetch --no-tags --depth=1 origin "$BASE"
-          git fetch --no-tags --depth=1 origin "$HEAD"
-          git diff --name-status --no-renames "$BASE" "$HEAD" > "$RUNNER_TEMP/ci-files.txt"
-          # Changed lines of the version-bearing files only (the fixture and changelog are large and not line-checked).
-          git diff -U0 --no-color --no-ext-diff --no-renames "$BASE" "$HEAD" -- \
-            package.json 'apps/*/package.json' 'packages/*/package.json' README.md packages/protocol/src/config.ts > "$RUNNER_TEMP/ci-diff.txt"
+          bash scripts/ci/changed-files.sh "$RUNNER_TEMP/ci-files.txt" "$RUNNER_TEMP/ci-diff.txt"
           node scripts/ci/classify-changes.mjs --branch "$HEAD_REF" --title "$PR_TITLE" --base "$BASE_REF" --same-repo "$SAME_REPO" \
             --name-status "$RUNNER_TEMP/ci-files.txt" --diff "$RUNNER_TEMP/ci-diff.txt" | tee "$RUNNER_TEMP/ci-lane.txt"
           grep -E '^(heavy|fast|light|renderer|regression)=(true|false)$' "$RUNNER_TEMP/ci-lane.txt" >> "$GITHUB_OUTPUT"
@@ -155,6 +150,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -170,12 +167,10 @@ jobs:
         run: node scripts/lint/raw-controls.mjs
       - name: Changed files
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -eu
-          git fetch --no-tags --depth=1 origin "$BASE" "$HEAD"
-          git diff --name-status --no-renames "$BASE" "$HEAD" > "$RUNNER_TEMP/ci-files.txt"
+          bash scripts/ci/changed-files.sh "$RUNNER_TEMP/ci-files.txt"
           cat "$RUNNER_TEMP/ci-files.txt"
       - name: Live suite scripts parse, and their own tests
         run: |
@@ -271,6 +266,8 @@ jobs:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -280,12 +277,10 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Changed files
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -eu
-          git fetch --no-tags --depth=1 origin "$BASE" "$HEAD"
-          git diff --name-status --no-renames "$BASE" "$HEAD" > "$RUNNER_TEMP/ci-files.txt"
+          bash scripts/ci/changed-files.sh "$RUNNER_TEMP/ci-files.txt"
       - name: Related renderer tests (shard ${{ matrix.shard }}/4)
         env:
           PACKAGES: ${{ needs.changes.outputs.packages }}

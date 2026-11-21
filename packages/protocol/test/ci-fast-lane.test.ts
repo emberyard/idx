@@ -1,7 +1,10 @@
 // IDX-1207: the dev fast lane. Merging into dev waits for fast checks only (scripts/ci/related-tests.mjs, scripts/ci/fragment-check.mjs);
 // the full suites run after the merge (ci.yml on push to dev) and `dev-health` reports them (scripts/dev/dev-health.mjs).
 // The fast lane must still fail on a broken related test, a scanner, a missing fragment; main keeps the full gate.
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -9,6 +12,7 @@ const ROOT = new URL('../../../', import.meta.url).pathname;
 const rel = (await import(new URL('../../../scripts/ci/related-tests.mjs', import.meta.url).href)) as any;
 const frag = (await import(new URL('../../../scripts/ci/fragment-check.mjs', import.meta.url).href)) as any;
 const health = (await import(new URL('../../../scripts/dev/dev-health-lib.mjs', import.meta.url).href)) as any;
+const guardMap = (await import(new URL('../../../scripts/ci/guard-map.mjs', import.meta.url).href) as any).loadGuardMap(ROOT);
 const workflow = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
 const job = (name: string) => {
   const at = workflow.indexOf(`\n  ${name}:\n`);
@@ -153,5 +157,81 @@ describe('ci.yml fast lane wiring (IDX-1207)', () => {
     const lib = (await import(new URL('../../../scripts/ci/classify-changes.mjs', import.meta.url).href)) as any;
     const r = lib.classify({ branch: 'dev', title: 'IDX-1 Promote dev to main', base: 'main', sameRepo: true, nameStatus: 'M\tapps/renderer/src/App.tsx\nM\tdocs/KT.md\n', diff: '' });
     expect(r).toMatchObject({ lane: 'full', heavy: true, regression: true, light: false });
+  });
+});
+
+describe('changed files against the base the PR lands on (IDX-1207)', () => {
+  const sh = (cwd: string, ...a: string[]) => {
+    const r = spawnSync(a[0]!, a.slice(1), { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+    if (r.status !== 0) throw new Error(`${a.join(' ')}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const write = (dir: string, f: string, t: string) => { mkdirSync(join(dir, f, '..'), { recursive: true }); writeFileSync(join(dir, f), t); };
+  const lib = async () => (await import(new URL('../../../scripts/ci/classify-changes.mjs', import.meta.url).href)) as any;
+  const repo = () => {
+    const d = mkdtempSync(join(tmpdir(), 'idx-changed-'));
+    sh(d, 'git', 'init', '-q', '-b', 'dev');
+    write(d, 'apps/renderer/src/a.tsx', 'a\n'); write(d, '.github/workflows/ci.yml', 'x\n'); write(d, 'scripts/ci/classify-changes.mjs', 'c\n');
+    sh(d, 'git', 'add', '.'); sh(d, 'git', 'commit', '-qm', 'base');
+    sh(d, 'git', 'checkout', '-qb', 'feat/IDX-1-x');
+    write(d, 'apps/renderer/src/a.tsx', 'a2\n'); write(d, 'packages/protocol/changelog.d/IDX-1.json', '{}\n');
+    sh(d, 'git', 'add', '.'); sh(d, 'git', 'commit', '-qm', 'IDX-1 renderer');
+    sh(d, 'git', 'checkout', '-q', 'dev');
+    write(d, '.github/workflows/ci.yml', 'y\n'); write(d, 'scripts/ci/classify-changes.mjs', 'c2\n');
+    sh(d, 'git', 'add', '.'); sh(d, 'git', 'commit', '-qm', 'IDX-2 ci (#2)');
+    return d;
+  };
+  const run = (d: string, env: Record<string, string> = {}) => {
+    const out = join(d, '..', `${d.split('/').pop()}-files.txt`);
+    const r = spawnSync('bash', [join(ROOT, 'scripts/ci/changed-files.sh'), out], { cwd: d, encoding: 'utf8', env: { ...process.env, ...env } });
+    if (r.status !== 0) throw new Error(r.stderr);
+    return readFileSync(out, 'utf8');
+  };
+
+  it('a branch behind dev that changed only renderer files: only its files, and the fast lane', async () => {
+    const d = repo();
+    // GitHub's test merge commit: first parent = dev tip, second parent = the PR head.
+    sh(d, 'git', 'checkout', '-q', '--detach', 'dev'); sh(d, 'git', 'merge', '-q', '--no-ff', '-m', 'merge', 'feat/IDX-1-x');
+    const files = run(d);
+    expect(files).toBe('M\tapps/renderer/src/a.tsx\nA\tpackages/protocol/changelog.d/IDX-1.json\n');
+    // What the old two-dot diff (dev tip against the PR head) saw: dev's own CI edits, as if the branch had changed them.
+    expect(sh(d, 'git', 'diff', '--name-status', '--no-renames', 'dev', 'feat/IDX-1-x')).toContain('.github/workflows/ci.yml');
+    const r = (await lib()).classify({ branch: 'feat/IDX-1-x', title: 'IDX-1 x', base: 'dev', sameRepo: true, nameStatus: files, diff: '', guardMap });
+    expect(r).toMatchObject({ lane: 'light', renderer: true, packages: '@idx/renderer' });
+  });
+
+  it('when HEAD is not a merge commit it diffs against the event base sha', () => {
+    const d = repo();
+    sh(d, 'git', 'checkout', '-q', 'feat/IDX-1-x');
+    const base = sh(d, 'git', 'rev-parse', 'HEAD~1');
+    expect(run(d, { PR_BASE_SHA: base })).toBe('M\tapps/renderer/src/a.tsx\nA\tpackages/protocol/changelog.d/IDX-1.json\n');
+    expect(() => run(d, { PR_BASE_SHA: '' })).toThrow();
+  });
+
+  it('every job that lists changed files uses the script with both parents fetched; no tip-to-head diff is left', () => {
+    for (const name of ['changes', 'light', 'renderer-test-light']) {
+      expect(job(name)).toContain('bash scripts/ci/changed-files.sh "$RUNNER_TEMP/ci-files.txt"');
+      expect(job(name)).toMatch(/uses: actions\/checkout@v7\n        with:\n          fetch-depth: 2\n/);
+    }
+    expect(workflow).not.toContain('"$BASE" "$HEAD"');
+  });
+});
+
+describe('related test groups run in parallel (IDX-1207)', () => {
+  it('at most `limit` at once, results in plan order, a failing group is reported', async () => {
+    let live = 0; let peak = 0;
+    const fake = (_cmd: string, args: string[]) => {
+      const c: any = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter();
+      live++; peak = Math.max(peak, live);
+      setTimeout(() => { c.stdout.emit('data', `ran ${args[0]}\n`); live--; c.emit('close', args[0] === 'bad' ? 1 : 0); }, 30);
+      return c;
+    };
+    const items = ['a', 'bad', 'c', 'd', 'e'].map((x) => ({ p: { dir: x }, cmd: 'x', args: [x], title: x }));
+    const log = console.log; console.log = () => {};
+    const t0 = Date.now();
+    const out = await rel.runAll(items, 3, false, '/', fake).finally(() => { console.log = log; });
+    expect(peak).toBe(3);
+    expect(Date.now() - t0).toBeLessThan(150); // 5 groups of 30 ms, 3 at a time: two rounds, not five
+    expect(out.map((r: any) => [r.dir, r.ok])).toEqual([['a', true], ['bad', false], ['c', true], ['d', true], ['e', true]]);
   });
 });
