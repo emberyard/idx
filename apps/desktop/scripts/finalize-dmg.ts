@@ -9,8 +9,22 @@ import { pathToFileURL } from 'node:url';
  * describes it back in line. electron-builder notarizes only the .app inside; a stapled DMG changes bytes, so its
  * .blockmap and the dmg entry (sha512/size) in latest-mac.yml must be regenerated, or they describe a file that no
  * longer exists. Runs after `electron-builder --publish never` and before anything is uploaded.
- * Usage: node scripts/finalize-dmg.ts [releaseDir]   (env: APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID)
+ * Usage: node scripts/finalize-dmg.ts [releaseDir]
+ * Credentials (env): an App Store Connect API key (APPLE_API_KEY = path to the .p8, APPLE_API_KEY_ID, APPLE_API_ISSUER), or
+ * APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID. The API key wins when both are set (IDX-1282: local release).
  */
+
+/** The notarytool credential arguments for this environment. Pure; throws when neither credential set is complete. */
+export function notaryAuthArgs(env: Record<string, string | undefined>): string[] {
+  const { APPLE_API_KEY: key, APPLE_API_KEY_ID: keyId, APPLE_API_ISSUER: issuer } = env;
+  if (key || keyId || issuer) {
+    if (!key || !keyId || !issuer) throw new Error('APPLE_API_KEY, APPLE_API_KEY_ID and APPLE_API_ISSUER must all be set');
+    return ['--key', key, '--key-id', keyId, '--issuer', issuer];
+  }
+  const { APPLE_ID: id, APPLE_APP_SPECIFIC_PASSWORD: password, APPLE_TEAM_ID: team } = env;
+  if (!id || !password || !team) throw new Error('no notarization credentials: set the APPLE_API_* trio, or APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID');
+  return ['--apple-id', id, '--password', password, '--team-id', team];
+}
 
 export interface FileDigest {
   sha512: string;
@@ -45,12 +59,6 @@ function run(cmd: string, args: string[]): string {
   return execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 << 20 });
 }
 
-function need(name: string): string {
-  const v = process.env[name];
-  if (!v) throw new Error(`${name} is not set`);
-  return v;
-}
-
 async function main(): Promise<void> {
   const dir = process.argv[2] ?? 'release';
   const dmgs = readdirSync(dir).filter((f) => f.endsWith('.dmg'));
@@ -63,9 +71,7 @@ async function main(): Promise<void> {
   console.log('[finalize-dmg] notarizing (notarytool submit --wait)');
   const out = run('xcrun', [
     'notarytool', 'submit', dmg,
-    '--apple-id', need('APPLE_ID'),
-    '--password', need('APPLE_APP_SPECIFIC_PASSWORD'),
-    '--team-id', need('APPLE_TEAM_ID'),
+    ...notaryAuthArgs(process.env),
     '--wait', '--timeout', '40m', '--output-format', 'json',
   ]);
   const result = JSON.parse(out) as { id?: string; status?: string };
@@ -73,7 +79,7 @@ async function main(): Promise<void> {
   if (result.status !== 'Accepted') {
     if (result.id) {
       try {
-        console.log(run('xcrun', ['notarytool', 'log', result.id, '--apple-id', need('APPLE_ID'), '--password', need('APPLE_APP_SPECIFIC_PASSWORD'), '--team-id', need('APPLE_TEAM_ID')]));
+        console.log(run('xcrun', ['notarytool', 'log', result.id, ...notaryAuthArgs(process.env)]));
       } catch { /* the status above is already the failure */ }
     }
     throw new Error(`DMG notarization was not accepted (status: ${result.status})`);
