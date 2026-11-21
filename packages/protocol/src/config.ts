@@ -12899,7 +12899,7 @@ export const WORK_ROW = {
     steps: (n: number): string => `${n} ${n === 1 ? 'step' : 'steps'}`,
   },
   /** Lines added and removed by the turn's edits, as a tooltip on the +N −M. */
-  linesTitle: (add: number, del: number): string => `${add} ${add === 1 ? 'line' : 'lines'} added, ${del} removed by this turn's edits`,
+  linesTitle: (add: number, del: number): string => `${add} ${add === 1 ? 'line' : 'lines'} added, ${del} removed by the edits in this reply`,
 } as const;
 
 export const DETAILS = {

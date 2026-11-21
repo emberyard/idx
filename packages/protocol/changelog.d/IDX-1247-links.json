@@ -2,7 +2,7 @@
   "headline": "Links in answers read short and say what they open.",
   "new": [
     "A bare web address in an answer shows as the site and page (\"developer.mozilla.org › Aspect ratio\") instead of the long address; the full address is on hover.",
-    "GitHub pull requests, issues, commits, branches and files, and Jira issues, show short (\"idx#1162\", \"IDX-1247\") with a small mark for what they are. \"owner/repo#123\" in an answer becomes a link too.",
+    "GitHub pull requests, issues, commits, branches and files, and Jira issues, show short (the repository and number, or the issue key) with a small mark for what they are. A repository and number written in an answer becomes a link too.",
     "Links open exactly where they did before; sign-in pages still go to your browser."
   ]
 }
