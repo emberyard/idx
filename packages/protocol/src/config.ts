@@ -403,6 +403,67 @@ export function nightlyStatusLine(): string {
   return `Chats stay in ${nightly.dataDirName}. Not in ${stable.dataDirName} or ${dev.dataDirName}.`;
 }
 
+/**
+ * IDX-1113 (21 Nov): the Nightly channel on the owner's Mac. `scripts/nightly/update.mjs` builds from dev, keeps the previous
+ * build for one-step rollback and writes `manifest.json` in `dir` (under ~/Library/Caches). The app bakes `buildInfoFile`
+ * into its Resources, writes `activityFile` so the script never swaps it under a running chat, and on first start copies the
+ * stable app's projects, chats and settings into its own folder (one way: it reads the stable folder, never writes it).
+ */
+export const NIGHTLY_CHANNEL = {
+  /** Under the home folder. */
+  dir: 'Library/Caches/idx-nightly',
+  manifestFile: 'manifest.json',
+  activityFile: 'activity.json',
+  logFile: 'nightly.log',
+  stagedDir: 'staged',
+  previousDir: 'previous',
+  /** Inside Contents/Resources of a Nightly build. */
+  buildInfoFile: 'nightly-build.json',
+  /** Install location (under the home folder), never /Applications. */
+  installDir: 'Applications',
+  /** In the Nightly data folder: what the last copy from the stable app brought, and the "copy again on next start" request. */
+  seedRecord: 'nightly-seed.json',
+  seedRequest: 'nightly-seed.request',
+  /** Files next to the database that carry settings. Never the provider token, locks, caches or the live database. */
+  seedFiles: ['permissions.json', 'theme-preference', 'window-roster.json', 'window-hint.json', 'browser-state.json'],
+  activityEveryMs: 30_000,
+  /** The script installs by itself only when no window has been in front for this long and nothing is running. */
+  idleBeforeInstallMs: 5 * 60_000,
+  /** The phone bundle namespace on the Nightly host (reserved; IDX-1113 phone half). */
+  hostRoutePrefix: '/nightly/',
+  maxChanges: 40,
+  words: {
+    section: 'Nightly',
+    line: (short: string, built: string) => `Nightly · ${short} · built ${built}`,
+    what: 'The newest dev build. It updates many times a day and may break. Stable releases are tested and signed.',
+    flow: 'Data flows one way: from the stable app into Nightly. Nightly never writes to the stable app’s folder.',
+    changesLabel: 'Changed since the previous Nightly',
+    noChanges: 'No list of changes for this build.',
+    updateNow: 'Update now',
+    updateReady: 'Update ready',
+    updateReadyHelp: 'A newer Nightly is built. It installs and reopens Nightly.',
+    checkNow: 'Check for updates',
+    checking: 'Checking. Nightly reopens if a newer build installs.',
+    rollBack: 'Roll back to the previous Nightly',
+    rollBackHelp: (short: string) => `Goes back to ${short} and reopens Nightly.`,
+    noPrevious: 'No previous Nightly kept yet.',
+    bringData: 'Bring my data over again',
+    bringDataHelp: 'Copies projects, chats and settings from the stable app again, then reopens Nightly.',
+    bringDataWarn: 'This replaces the projects, chats and settings in Nightly. Chats you made only in Nightly are set aside in its folder, not kept in the list.',
+    bringDataConfirm: 'Replace and reopen',
+    seededFrom: (what: string, when: string) => `Last copied from the stable app: data of ${when}, from ${what}.`,
+    seedBackup: 'its newest backup, because the stable app was open',
+    seedLive: 'its closed database',
+    noScript: 'The update script was not found. Run node scripts/nightly/update.mjs in the Nightly worktree.',
+    started: 'Started. Nightly reopens when it is done.',
+  },
+} as const;
+/** `signing`: 'adhoc' or 'developer-id:<team>'. macOS keeps permission grants per signing identity, so the drift memory follows it. */
+export interface NightlyBuildInfo { sha: string; short: string; builtAt: string; protocolVersion: number; prs: Array<{ number: number; title: string }>; repo: string; previous: { sha: string; builtAt: string } | null; signing?: string }
+export interface NightlySeedRecord { at: number; source: 'backup' | 'live'; name: string; files: string[] }
+export interface NightlyInfo { build: NightlyBuildInfo | null; staged: { sha: string; builtAt: string } | null; previous: { sha: string; builtAt: string } | null; seed: NightlySeedRecord | null }
+export type NightlyAction = 'update' | 'apply' | 'rollback' | 'reseed';
+
 export const DEV_MARKER = {
   word: 'DEV',
   titleSep: ' · ',
@@ -2170,9 +2231,9 @@ export const STOPPED_ASK = {
     resumeHelp: 'What happens next',
     sendAnswer: 'Resume and send answer',
     sendAnswers: 'Resume and send answers',
-    /** The buttons stay Allow and Deny. The line under them says the chat will start again. */
-    allow: 'Allow',
-    deny: 'Deny',
+    /** Real-app sweep D35: a stopped chat's card says what each button really does: the chat starts again, then the answer is sent. */
+    allow: 'Resume and allow',
+    deny: 'Resume and deny',
     denyWhy: 'Resume and send',
     resuming: 'Resuming…',
     resume: 'Resume',
@@ -2219,7 +2280,7 @@ export const TOP_BAR = {
    */
   panelToggles: ['info', 'diff', 'files', 'browser', 'terminal'] as const,
   panelLabelsFrom: 900,
-  viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
+  viewTitle: { settings: 'Settings', chats: 'All chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
     toggleSidebar: 'Toggle sidebar',
@@ -2398,6 +2459,8 @@ export const PANES = {
   keyStep: 0.04,
   /** The dragged pane's name follows the pointer this far below and right of it (CSS px). */
   ghostOffsetPx: 12,
+  /** IDX-1274 (real-app sweep D40): a pane still loading after this long stops showing bars and says so, with Try again. */
+  loadTimeoutMs: 20_000,
   copy: {
     workspace: 'Panel',
     menu: (pane: string): string => `${pane} menu`,
@@ -2409,6 +2472,36 @@ export const PANES = {
     resizeColumns: 'Resize panes side by side',
     resizeRows: 'Resize panes above and below',
     morePanes: 'More panes',
+    tooSlow: 'This took too long to answer. The folder may be very large, or the project is busy.',
+  },
+} as const;
+
+/**
+ * IDX-1273: the main area is a row of chat groups. A group is one chat (its own header, pane buttons, composer and close) and the
+ * panes that belong to it, to its right. Widths are CSS px after the Display size zoom. A chat never goes under `chatMin`, a pane
+ * column never under `paneMin`. When the row does not fit, a group's pane columns fold into tabs (the groups away from the focused
+ * one first), then the row scrolls sideways; nothing is crushed.
+ */
+export const GROUPS = {
+  chatMin: 430,
+  paneMin: 360,
+  /** Beside tool panes a chat aims for this much and gives the rest to its panes (Details alone leaves the chat the rest). */
+  chatIdeal: 620,
+  /** Remembered per window (on this Mac): which chats keep their panes hidden (⌘J), so they stay hidden after focus moves. */
+  hiddenKey: 'idx.paneHidden.v1',
+  /** Arrow keys on a focused divider move it this many px. */
+  keyStepPx: 32,
+  copy: {
+    focused: 'In front',
+    /** A Browser, Reports or Terminal pane shows in one chat at a time (they share the project's pages and shells). */
+    elsewhere: (pane: string, chat: string): string => `${pane} is showing beside ${chat}`,
+    elsewhereHint: 'It shows in one chat at a time, so the pages and shells are not run twice.',
+    showHere: 'Show here',
+    resize: (a: number, b: number): string => `Resize chats ${a} and ${b}`,
+    dropBeside: { left: 'Open on the left', right: 'Open on the right' } as Readonly<Record<'left' | 'right', string>>,
+    alreadyOpen: 'Already on screen',
+    scrollLeft: 'More chats on the left',
+    scrollRight: 'More chats on the right',
   },
 } as const;
 
@@ -2438,7 +2531,7 @@ export const CHAT_INFO = {
       return n < 10 ? `${(Math.round(n * 10) / 10).toFixed(1)}%` : `${Math.round(n)}%`;
     },
     notReported: (cli: string): string => `Not reported by ${cli}.`,
-    totalOnly: (cli: string): string => `${cli} reports how full the window is, not what fills it.`,
+    totalOnly: (cli: string): string => `${cli} only says how full the context is, not what is in it.`,
     noReadingYet: 'The first reading arrives with the first reply.',
     waiting: 'The breakdown is read from the running chat. Send a message, then it appears here.',
     reading: 'Reading…',
@@ -2451,8 +2544,11 @@ export const CHAT_INFO = {
   },
   usage: {
     title: 'This chat used',
-    input: 'Read (input, cache included)',
-    output: 'Written (output)',
+    input: 'Read',
+    /** IDX-1274: the plain word on the row, the detail on hover. */
+    inputHelp: 'Everything the agent read, counted each time it was read again',
+    output: 'Written',
+    outputHelp: 'Everything the agent wrote back',
     replies: 'Replies',
     cost: 'Cost',
     estimate: 'estimate',
@@ -2465,7 +2561,8 @@ export const CHAT_INFO = {
     none: 'No limits reported for this account yet.',
     resets: (when: string): string => `Resets ${when}`,
     reached: 'Limit reached',
-    open: 'All accounts',
+    open: 'Every account',
+    openHelp: 'Limits of every account on this Mac',
   },
   used: {
     tools: 'Tools', servers: 'Tool servers', files: 'Instruction files', agents: 'Helpers',
@@ -2480,6 +2577,8 @@ export const CHAT_INFO = {
     signInHow: 'Sign in from the terminal: type /mcp, pick the server, then come back and press Reconnect.',
     reconnect: 'Reconnect',
     notRunning: 'Start the chat to see its tool servers.',
+    /** IDX-1274: the chat is not running but used servers before: name them, and say when their state shows. */
+    usedNotRunning: (n: number): string => (n === 1 ? 'Used in this chat. Whether it is signed in shows while the chat is running.' : `These ${n} were used in this chat. Whether each is signed in shows while the chat is running.`),
     none: 'No tool servers in this chat.',
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     failed: 'Could not read the tool servers.',
@@ -2581,7 +2680,7 @@ export const CHAT_ACTIONS = {
   popOut: { label: ACTION_COPY.popOut, shortcut: 'view.popOut', on: ALL_SURFACES },
   dockBack: { label: 'Dock back', shortcut: 'view.dockBack', on: ALL_SURFACES },
   goToWindow: { label: 'Go to its window', on: ['sidebar'] },
-  openColumn: { label: 'Open in new column', on: ['sidebar'] },
+  openColumn: { label: 'Open beside', on: ['sidebar'] },
   copyAnswer: { label: 'Copy last answer', shortcut: 'answer.copy', on: ['header', 'palette', 'menubar'] },
   copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
   copyMarkdown: { label: 'Copy chat as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
@@ -2610,6 +2709,8 @@ export const CHAT_ACTIONS = {
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
     nothingToFork: 'Nothing to fork yet',
+    /** IDX-1269: the Fork row of an agent that cannot copy a chat itself: the app opens a new chat on the same agent with a summary of this one. */
+    forkBySummary: (cli: string): string => `New ${cli} chat from a summary of this one`,
     forkToCliOnly: 'Nothing to hand off yet',
     nothingToRetry: 'Nothing to retry yet',
     nothingToRewind: 'Nothing to rewind yet',
@@ -2875,8 +2976,11 @@ export const LAYOUT = {
      */
     splitMinWindow: 1200,
   },
-  /** IDX-1259: the chat area beside a docked panel keeps at least this much (a 760 column less a little); the panel stops growing there. */
-  mainMin: 520,
+  /**
+   * IDX-1259: the chat area beside a docked panel keeps at least this much; the panel stops growing there and its panes fold into tabs.
+   * IDX-1274 (real-app sweep D33): 560, the least a reply reads at without its lines and banners wrapping into ribbons.
+   */
+  mainMin: 560,
   /**
    * ticket 211: a wide window (width in CSS px, after Display size zoom) does not stretch the reading column: a line
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
@@ -2968,12 +3072,13 @@ export const LAYOUT = {
    * IDX-217: chat columns. A project's window shows up to `max` live chats side by side (a row of columns, same project), a
    * `railWidth` approvals rail beside them, and the sidebar rows get a preview line. Every number is in CSS px after the
    * Display size zoom (so a 3840-wide window at 1.5x counts as 2560). A column is only shown when it stays at least
-   * `minWidth` wide (about 100 characters at the reading size is the most a line should hold; 640 is the least that
-   * reads comfortably): between two widths the count steps down, the columns themselves resize continuously.
+   * `minWidth` wide (IDX-1273: 430, the least a chat with its own header and composer reads at; owner's reference shows
+   * five working regions on a 2560 window). Since IDX-1273 every chat on the row stays on screen: when the row does not fit, each
+   * chat's panes fold into tabs first, then the row scrolls sideways (see GROUPS).
    * The rail needs room for two columns beside it, else its content moves to the "Needs you" sheet. A divider never leaves
    * a column under `minWidth`.
    */
-  columns: { max: 3, minWidth: 640, railWidth: 320, /** a column header also holds the close button and the "Needs you" badge or sheet: its chip threshold (headerPhoneLabelMinWidth) counts this much less width */ headerExtraPx: 160 },
+  columns: { max: 4, minWidth: 430, railWidth: 320, /** a column header also holds the close button and the "Needs you" badge or sheet: its chip threshold (headerPhoneLabelMinWidth) counts this much less width */ headerExtraPx: 160 },
   /** IDX-15: a Files panel narrower than this shows the preview in place of the tree, with a back control (below the default panel width, so the default splits). */
   filesSplitMinWidth: 520,
 } as const;
@@ -3082,14 +3187,18 @@ export const MODELS = {
   },
   /**
    * IDX-153: publicly available models the CLI's own list may not carry yet, so nobody types ids. Curated here (the one
-   * place a model id may be written); verified live against the vendor's model docs on 2026-10-14. A row is dropped
-   * automatically once the CLI lists the same id (dedupe by id). `name` is the vendor's display name.
+   * place a model id may be written). A row is dropped automatically once the CLI lists the same id (dedupe by id). `name` is the
+   * vendor's display name. IDX-1270 (21 Nov 2026): Gemini CLI 0.68.0 (and 0.70.0 / 0.71.0-preview.0) lists no Gemini 4 model, yet answered
+   * a one-word prompt with each id below (`gemini -m <id> -p`, its stats named that model); vendor: aistudio.google.com/docs/pricing and
+   * ai.google.dev/gemini-api/docs/models. Paid API tier only except Hydrogen. `pnpm check:models` says when a CLI lists one itself.
    */
   early: {
     tag: 'Early',
     gemini: [
-      // https://ai.google.dev/gemini-api/docs/models: "Gemini 4 Argon", model id `gemini-4-argon`.
+      { id: 'gemini-4-neon', name: 'Gemini 4 Neon', note: 'Newest mid-size reasoning model' },
+      { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', note: 'Largest, for long, hard work' },
       { id: 'gemini-4-argon', name: 'Gemini 4 Argon', note: 'Flagship reasoning model' },
+      { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', note: 'Fast everyday model' },
     ] as readonly EarlyModel[],
     claude: [] as readonly EarlyModel[],
     grok: [] as readonly EarlyModel[],
@@ -3140,14 +3249,15 @@ export const MODELS = {
  * model shows that row in the main list too, tagged Older.
  * `families`: empty = every family's newest row (short lists: Claude, Gemini, Grok). Cursor lists about 25 families, so its table
  * names the ones Cursor itself features (cursor.com/docs/models, read 31 Oct 2026: Composer, Grok, Opus, Fable, GPT-5.6 Sol and
- * Luna, Gemini 4 Argon and Flash, Sonnet, Haiku). Family words, not ids.
+ * Luna, Gemini 4 Argon and Flash, Sonnet, Haiku; IDX-1270, 21 Nov 2026: Gemini 4 Neon added, listed by cursor-agent 2026.11.19).
+ * Family words, not ids. `pnpm check:models` warns when a family here is no longer listed.
  * TODO(IDX-509): no layered (remotely updatable) defaults exist yet, so this table ships with the app. When IDX-509 lands, move
  * `families` and `maxLatest` into the layered defaults so a new family can be featured without a release.
  */
 export const MODEL_MENU = {
   /** IDX-1183 (UX-04): the Recent / Most used / A-Z tabs show only from this many models. */
   sortMinModels: 8,
-  verifiedOn: '2026-10-31',
+  verifiedOn: '2026-11-21',
   /** Removed from an id before its family is read (Cursor's effort / fast variants, Gemini's preview suffixes). Never the first word. */
   variantWords: ['low', 'medium', 'high', 'xhigh', 'max', 'none', 'minimal', 'extra', 'fast', 'thinking', 'preview', 'customtools', 'exp', 'latest'] as readonly string[],
   families: {
@@ -3157,7 +3267,7 @@ export const MODEL_MENU = {
     kimi: [] as readonly string[],
     codex: [] as readonly string[],
     opencode: [] as readonly string[],
-    cursor: ['composer', 'grok', 'claude-opus', 'claude-fable', 'gpt-sol', 'gemini-argon', 'claude-sonnet', 'claude-haiku', 'gpt-luna', 'gemini-flash'] as readonly string[],
+    cursor: ['composer', 'grok', 'claude-opus', 'claude-fable', 'gemini-neon', 'gpt-sol', 'gemini-argon', 'claude-sonnet', 'claude-haiku', 'gpt-luna', 'gemini-flash'] as readonly string[],
     dsh: [] as readonly string[],
   },
   /** At most this many rows under Latest (the rest of the newest rows go to More). */
@@ -3331,9 +3441,10 @@ export const sendingCopy = (kind: SendingKind): SendingCopy => {
     mode,
     summary: mode === 'steer' ? `${name} reads it at its next step` : mode === 'native-queue' ? `${name} queues it` : `${name} holds it until the reply ends`,
     // IDX-839: the hint says what each key really does with THIS CLI (4 Nov: "↵ queue · ⌘↵ interrupt" showed for every CLI; ⌘↵ is Redirect).
-    hint: mode === 'steer' ? '↵ add to this reply · ⌘↵ stop and send'
-      : mode === 'native-queue' ? `↵ queue in ${name} · ⌘↵ stop and send`
-      : '↵ send after this reply · ⌘↵ stop and send',
+    // IDX-1266 (sweep 15): plain words for the keys, never a row of glyphs.
+    hint: mode === 'steer' ? 'Enter adds to this reply · ⌘ Enter stops it and sends'
+      : mode === 'native-queue' ? `Enter queues it in ${name} · ⌘ Enter stops it and sends`
+      : 'Enter sends after this reply · ⌘ Enter stops it and sends',
     whyQueued: mode === 'steer' ? `${name} reads new messages between its steps, so this waits for the step that runs now. Send now (⌃↵) cuts in sooner; ⌘↵ stops the reply and sends.`
       : mode === 'native-queue' ? `${name} keeps its own line of messages and runs this one when the current reply ends. ⌘↵ stops the reply and sends.`
       : `${name} can't read a message while it works, so ${PRODUCT_NAME} holds it and sends it the moment this reply ends. ⌘↵ stops the reply and sends it now.`,
@@ -3478,6 +3589,100 @@ export const UPDATE_UI = {
   checkFailedNote: "Couldn't check for updates just now. Retrying in the background.",
   checkFailedAt: (at: string) => `Last tried ${at}.`,
   dismissNote: 'Dismiss',
+} as const;
+
+/**
+ * IDX-1113: the update centre. One button in the sidebar footer, one popover ("Update ready"), one dialog that lists the app and every agent
+ * with a newer version, and a progress line in the footer. Agents are updated by their OWN update command (never with elevated rights, never
+ * interactively); the app restarts last and only when no chat is working.
+ */
+export const AGENT_UPDATES = {
+  /** Agents whose newer version IDX can find out without installing anything, in the order they are listed. Cursor, Antigravity and Kimi update themselves or have no check, so they are not listed. */
+  ids: ['claude', 'codex', 'gemini', 'opencode', 'grok'] as const,
+  names: { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', opencode: 'OpenCode', grok: 'Grok' } as const,
+  /** How long an answer from a vendor's version page is kept, and how long the whole check may take. */
+  latestTtlMs: 30 * 60_000,
+  fetchTimeoutMs: 8_000,
+  versionTimeoutMs: 8_000,
+  /** Most output kept from one command, history rows read, and the longest plain reason shown. */
+  maxBufferBytes: 4 * 1024 * 1024,
+  historyRows: 50,
+  /** How long "2 agents updated" stays in the footer. */
+  doneShownMs: 8_000,
+  reasonChars: 120,
+  /** One agent's update may run this long before it is stopped. */
+  runTimeoutMs: 10 * 60_000,
+  /** The first check after the host starts, and the gap between checks. */
+  firstCheckMs: 20_000,
+  recheckMs: 6 * 60 * 60_000,
+  /** The newest version each vendor publishes (read only, nothing is installed). */
+  sources: {
+    claude: { latest: 'https://downloads.claude.ai/claude-code-releases/latest', stable: 'https://downloads.claude.ai/claude-code-releases/stable', docs: 'https://code.claude.com/docs/en/setup#update-manually' },
+    codex: { npm: 'https://registry.npmjs.org/@openai/codex/latest', docs: 'https://learn.chatgpt.com/docs/codex/cli' },
+    gemini: { npm: 'https://registry.npmjs.org/@google/gemini-cli/latest', docs: 'https://github.com/google-gemini/gemini-cli' },
+    opencode: { npm: 'https://registry.npmjs.org/opencode-ai/latest', docs: 'https://opencode.ai/docs/' },
+    grok: { docs: 'https://docs.x.ai/build/overview' },
+  },
+  /** Commands IDX runs (a vendor's own, from its docs) and commands it only shows. */
+  commands: {
+    claude: 'claude update',
+    codexNpm: 'npm install -g @openai/codex@latest',
+    codexOwn: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+    geminiNpm: 'npm install -g @google/gemini-cli@latest',
+    geminiBrew: 'brew upgrade gemini-cli',
+    opencode: 'opencode upgrade',
+    opencodeMajor: 'opencode upgrade --major',
+    grok: 'grok update',
+  },
+  /** Why an update is shown but not run. */
+  why: {
+    needsPassword: `It needs your password, so ${PRODUCT_NAME} leaves it to you.`,
+    bigJump: 'It is a new major version that replaces the old one.',
+    unknownInstall: `It was installed in a way ${PRODUCT_NAME} does not update.`,
+    chatWorking: 'A chat is using it. Update when that chat finishes.',
+  },
+  failed: {
+    timedOut: 'it took too long and was stopped',
+    notStarted: 'it could not be started',
+    sameVersion: 'it finished but the version did not change',
+    generic: 'it stopped with an error',
+  },
+} as const;
+export type UpdatableAgentId = (typeof AGENT_UPDATES.ids)[number];
+
+export const UPDATE_CENTRE = {
+  button: 'Update ready',
+  /** How long ago a build came out: minutes under an hour, hours under two days, then days. */
+  age: { minuteMs: 60_000, minutesPerHour: 60, hoursPerDay: 24, hoursAsDaysFrom: 48 },
+  popover: { title: 'Update ready', update: 'Update', notes: 'Release notes', agentsLead: (n: number): string => (n === 1 ? '1 agent has a newer version' : `${n} agents have a newer version`), more: (n: number): string => (n === 1 ? 'Plus 1 more fix.' : `Plus ${n} more fixes.`), versionLine: (version: string, age: string | undefined): string => (age ? `${version} · ${age}` : version) },
+  dialog: {
+    title: 'Update this Mac?',
+    lead: (app: boolean, agents: number): string => [app ? PRODUCT_NAME : '', agents === 0 ? '' : agents === 1 ? '1 agent' : `${agents} agents`].filter(Boolean).join(' and '),
+    columns: { item: 'What', now: 'Now', next: 'Update to' },
+    appName: PRODUCT_NAME,
+    appNote: 'Restarts last',
+    appNoteBusy: 'Restarts when no chat is working',
+    yourself: (command: string): string => `Update it yourself: ${command}`,
+    copy: 'Copy command',
+    copyWhat: 'Command',
+    cancel: 'Cancel',
+    update: 'Update',
+    chatsKeepWorking: 'Chats keep working while agents update.',
+  },
+  progress: {
+    updating: (name: string, done: number, total: number): string => `Updating ${name} · ${done} of ${total} updated`,
+    waitingIdle: 'Restart when idle',
+    restartNow: 'Restart now',
+    restarting: 'Restarting…',
+    updated: (n: number): string => (n === 1 ? '1 agent updated' : `${n} agents updated`),
+    failed: (name: string, why: string): string => `Couldn't update ${name}: ${why}.`,
+    blocked: (name: string, why: string): string => `${name} is waiting. ${why}`,
+    startFailed: "Couldn't start the update. Try again.",
+    retry: 'Try again',
+    downloading: (version: string, percent: number | undefined): string => (percent === undefined || !Number.isFinite(percent) ? `Downloading ${version}` : `Downloading ${version} · ${Math.round(percent)}%`),
+  },
+  /** The agents' update log line (Settings ▸ Diagnostics history). */
+  log: { updated: (name: string, from: string, to: string): string => `${name} updated from ${from} to ${to}`, failed: (name: string, why: string): string => `${name} could not be updated: ${why}` },
 } as const;
 
 /**
@@ -3861,6 +4066,8 @@ export const PROJECTS_PAGE = {
     resultsMax: 6,
     /** A chat that stopped at a plan limit and continues by itself at the reset. */
     limitWait: (when: string): string => `Waits for the limit · continues ${when}`,
+    /** The same, short enough for the row's right side in a narrow column (the glyph's label keeps the full sentence). */
+    limitShort: (when: string): string => `Limit · back ${when}`,
     openActivity: 'Open Activity',
     openInbox: 'Open Inbox',
     summary: (needs: number, working: number, done: number): string =>
@@ -3883,6 +4090,22 @@ export const PROJECTS_PAGE = {
     },
   },
   recentOpen: (title: string, place: string, age: string): string => `Open ${title}, ${place}, ${age}`,
+  /** IDX-1259 round 2: one project's page (beside the list on a big window, instead of it on a small one). */
+  page: {
+    chats: 'Chats',
+    chatsMax: 12,
+    noChats: 'No chats here yet. Start one above.',
+    allChats: (n: number): string => `All ${n} chats`,
+    about: 'What this project has',
+    rulesNote: 'What every chat here is told',
+    scheduledNone: 'Nothing scheduled',
+    scheduledCount: (n: number): string => `${n} scheduled`,
+    results: 'Finished today',
+    noResults: 'Nothing finished here today.',
+    open: 'Open',
+    pick: 'Pick a project to see its chats',
+    sandboxLine: 'Sandbox',
+  },
 } as const;
 
 /**
@@ -4707,6 +4930,9 @@ export const COMPOSER = {
   where: (project: string, branch: string): string => `${project}, branch ${branch}`,
   /** IDX-1207 (lead ruling): on a started chat the row names only the branch; the header crumb is the one place for the project. */
   branchOnly: (branch: string): string => `Branch ${branch}`,
+  /** IDX-1266 (sweep 14): a branch the app made for a chat's own working copy (`<project>/<hex id>`) reads as words; the id is in the menu. */
+  ownCopy: 'Own working copy',
+  ownCopyPattern: /^[^/\s]+\/[0-9a-f]{9,}$/i,
   whereMenu: 'Where this chat runs',
   whereFixed: 'The project is fixed for this chat',
   copyBranch: 'Copy branch name',
@@ -5010,7 +5236,7 @@ export const BACKGROUND_JOBS = {
   copy: {
     /** IDX-398: the quiet row when a detached job's process is gone. Its exit code cannot be known (it is not IDX's child). */
     ended: (name: string): string => `Background job ended: ${name}`,
-    endedDetail: 'Exit code not reported: the job was started with & in a shell command, so only its end can be seen.',
+    endedDetail: 'Its exit code is not known: it ran in the background, so only its end can be seen.',
     /** IDX-403: the Needs you line and the notification when a background job fails. */
     failed: (name: string): string => `Background job failed: ${name}`,
     /** IDX-398: Stop on a detached job ends its process (SIGTERM), like Stop on any other job. */
@@ -7541,7 +7767,7 @@ export const CLI_READINESS = {
   signInSteps: { grok: 'Run `grok` once in a terminal and sign in there.', cursor: 'Run `cursor-agent login` in a terminal.', opencode: 'Run `opencode auth` in a terminal to add a provider, or pick one of its free models.' } as Readonly<Record<'grok' | 'cursor' | 'opencode', string>>,
   oldBuildStep: 'Update it yourself in a terminal:',
   installStep: 'Run this in a terminal, then try again:',
-  neverAuto: `${PRODUCT_NAME} never installs, updates or signs in for you.`,
+  neverAuto: `${PRODUCT_NAME} never installs or signs in for you. It updates an agent only when you press Update.`,
   copyInstall: 'Copy install command',
   copyUpdate: 'Copy update command',
   checkAgain: 'Check again',
@@ -8312,9 +8538,9 @@ export const SHORTCUTS = [
   { id: 'panel.narrower', keys: ['ctrl+mod+shift+right'], label: 'Make the right panel narrower', scope: 'app' },
   // IDX-217: chat columns (2-3 chats of the project side by side on a wide window). ⌥⌘C, ⌥⌘← and ⌥⌘→ were free in the app and are not
   // macOS-wide shortcuts. Opening a chat in a column from the keyboard: ⇧↵ in ⌘K / ⌘P (palette.openInColumn); ⌘W closes the focused column.
-  { id: 'column.new', keys: ['mod+alt+c'], label: 'New chat in a new column', scope: 'app', menu: 'chat', menuLabel: 'New Chat in New Column', command: 'new-column' },
-  { id: 'column.prev', keys: ['mod+alt+left'], label: 'Focus the column on the left', scope: 'app', menu: 'go', menuLabel: 'Previous Column', command: 'prev-column' },
-  { id: 'column.next', keys: ['mod+alt+right'], label: 'Focus the column on the right', scope: 'app', menu: 'go', menuLabel: 'Next Column', command: 'next-column' },
+  { id: 'column.new', keys: ['mod+alt+c'], label: 'New chat beside this one', scope: 'app', menu: 'chat', menuLabel: 'New Chat Beside', command: 'new-column' },
+  { id: 'column.prev', keys: ['mod+alt+left'], label: 'Focus the chat on the left', scope: 'app', menu: 'go', menuLabel: 'Previous Chat Beside', command: 'prev-column' },
+  { id: 'column.next', keys: ['mod+alt+right'], label: 'Focus the chat on the right', scope: 'app', menu: 'go', menuLabel: 'Next Chat Beside', command: 'next-column' },
   // IDX-298 move things to keep what you work on near the first place. ⌥⇧⌘↑ / ⌥⇧⌘↓ move the sidebar row that has focus (else the chat in front)
   // within its own group; ⌥⇧⌘← / ⌥⇧⌘→ move the focused chat column, else the project tab, one place left or right. The plain ⌥⌘ arrows are
   // taken (Previous / Next Chat, Previous / Next Column), so moving is the same chord plus ⇧ (collision check: free in the app and on macOS).
@@ -8373,7 +8599,7 @@ export const SHORTCUTS = [
   // IDX-165: same rows: a project or chat open in another window MOVES into this one (one project, one window).
   { id: 'palette.bringHere', keys: ['alt+enter'], label: 'Bring the result into this window', scope: 'palette' },
   // IDX-217: a chat result opens in a new column beside the one in focus (a wide window; else it simply opens).
-  { id: 'palette.openInColumn', keys: ['shift+enter'], label: 'Open the chat in a new column', scope: 'palette' },
+  { id: 'palette.openInColumn', keys: ['shift+enter'], label: 'Open the chat beside this one', scope: 'palette' },
   // Find bar (⌘F). Handled by chat/FindBar.tsx.
   { id: 'find.next', keys: ['enter'], label: 'Next match', scope: 'find' },
   { id: 'find.prev', keys: ['shift+enter'], label: 'Previous match', scope: 'find' },
@@ -9024,8 +9250,6 @@ export const CLI_FEATURES = {
    * Phone access stays Claude-only here: that control is Remote Control, which Codex has none of (the phone app starts Codex chats on its own).
    */
   codexAlso: ['fork'] as const,
-  /** IDX-1269: the CLIs the app can set a thinking effort on (each lists its own levels). Read by the composer and the capability table. */
-  effortFrom: ['claude', 'grok', 'antigravity', 'codex', 'opencode', 'dsh'] as const,
   /** IDX-1269: CLIs whose effort levels are a fixed select (an ACP config option), not per model. The others read levels from the model list. */
   /**
    * IDX-1269: levels a CLI lists but the app leaves out. Codex at Low (codex 0.171.0, gpt-6-luna, 21 Nov 2026, 2 of 2 runs) took the
@@ -10208,6 +10432,9 @@ export const REWIND = {
     geminiUnavailable: 'Gemini checkpoints are not available in chat view; open in terminal and use /restore.',
     grokUnavailable: 'Grok keeps no checkpoints IDX can rewind to yet.',
     continueInTerminal: 'Continue in terminal',
+    /** IDX-1269: the app's way back for an agent that cannot rewind a conversation: a new chat on the same agent from before this message. */
+    restartHere: 'Start a new chat from here',
+    restartHereHelp: (cli: string): string => `${cli} cannot go back in a conversation. This opens a new ${cli} chat with a summary of everything before this message and the message itself in the box; this chat is kept. To put files back too, restore them below first.`,
     notice: (prompt: string) => `Rewound to “${prompt}”`,
     noticeDetail: (time: string, files: number | null) => (files === null ? time : `${time} · ${files === 1 ? '1 file' : `${files} files`} restored`),
     noticeCodeOnly: (prompt: string) => `Restored files to before “${prompt}”`,
@@ -11576,7 +11803,7 @@ export const CHAT_HEADER_METER = {
  * 1 Jan 2027 (`from` / `then`).
  */
 export const PRICE_TABLE = {
-  checked: '2026-11-04',
+  checked: '2026-11-21',
   /** The prices below are per this many tokens. */
   perTokens: 1_000_000,
   sources: {
@@ -11585,6 +11812,11 @@ export const PRICE_TABLE = {
     grok: 'https://docs.x.ai/docs/models',
   },
   rows: [
+    // IDX-1270, aistudio.google.com/docs/pricing read 21 Nov 2026: Gemini 4 (paid tier; no higher price above 200k prompt tokens).
+    { match: 'gemini-4-neon', name: 'Gemini 4 Neon', in: 3, cached: 0.15, out: 15 },
+    { match: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', in: 1.5, cached: 0.075, out: 7.5 },
+    { match: 'gemini-4-carbon', name: 'Gemini 4 Carbon', in: 2, cached: 0.1, out: 10, then: { from: '2026-12-01', in: 4, cached: 0.2, out: 20 } },
+    { match: 'gemini-4-argon', name: 'Gemini 4 Argon', in: 2, cached: 0.1, out: 10, then: { from: '2026-12-01', in: 4, cached: 0.2, out: 20 } },
     { match: 'gemini-3\\.8-flash|gemini-flash-latest', name: 'Gemini 3.8 Flash', in: 0.75, cached: 0.075, out: 3.75, then: { from: '2027-01-01', in: 1.5, cached: 0.15, out: 7.5 } },
     { match: 'gemini-3\\.6-flash', name: 'Gemini 3.6 Flash', in: 0.75, cached: 0.075, out: 3.75, then: { from: '2027-01-01', in: 1.5, cached: 0.15, out: 7.5 } },
     { match: 'gemini-3\\.5-flash-lite|gemini-flash-lite-latest', name: 'Gemini 3.5 Flash-Lite', in: 0.3, cached: 0.03, out: 2.5 },
@@ -11756,6 +11988,23 @@ export type UsageRangeId = (typeof USAGE_PAGE.ranges)[number]['id'];
  * IDX-972: the Activity panel on the Usage page. Reads only the usage ledger (turns run in IDX chats). A CLI that is new to the ledger
  * shows up by itself: the chips come from the values it holds; only the display name below is optional.
  */
+/** IDX-1259 round 2 (owner sweep): chart scales end on a round figure ($4,000, not $3,183.74): the top is the first of these × a power of ten at or above the highest bar. */
+export const CHART_AXIS = { niceSteps: [1, 2, 2.5, 5, 10] as readonly number[], base: 10 } as const;
+
+/** IDX-1259 round 2: Activity before anything was recorded: what the page will show, one step, and a small invented picture of it in use. */
+export const ACTIVITY_TEACH = {
+  title: 'Cost, limits and time, once your agents run',
+  meaning: 'Activity adds up what every chat did: what it cost, how close each account is to its limit, and where the time went.',
+  benefits: [
+    'What each agent, chat and project cost',
+    'Every account\'s limits, and when they reset',
+    'Your time and the agents\' time, day by day',
+    'Scheduled work, and when it runs next',
+  ],
+  action: 'Start a chat',
+  example: { cost: '$4.80', costLabel: 'This week', rows: [{ name: 'Checkout tests', value: '$1.90' }, { name: 'Release notes', value: '$1.20' }, { name: 'Login redirect', value: '$0.70' }], limit: 'Personal', limitPct: 62 },
+} as const;
+
 export const USAGE_ACTIVITY = {
   /** ticket 1165 (wave 4): the Breakdown's group switch. Chat first: "which chats cost it". */
   groups: [
@@ -11825,11 +12074,11 @@ export const USAGE_ACTIVITY = {
         cliMark: (cli: string) => cli,
       },
       /** ticket 1259: the headline tiles at the top of Activity, for the chosen range. Only figures the ledger has. */
-      stats: { label: 'This period', cost: 'Cost', chats: 'Chats', replies: 'Replies', agentTime: 'Agents working', notReported: 'Not reported' },
+      stats: { label: 'This period', cost: 'Estimated cost', costHint: 'What these replies would cost at pay-per-use prices. A subscription plan pays a flat fee, not this.', chats: 'Chats', replies: 'Replies', agentTime: 'Agents working', notReported: 'Not reported' },
       cost: {
         /** ticket 1259: the Daily chart with replies on fewer than two days says so instead of drawing empty bars. */
         dailySparse: (days: number) => (days === 0 ? 'No replies on any day in this range.' : 'Replies on one day only in this range. The chart shows once two days have replies.'),
-        title: 'Cost', byCli: 'By agent', daily: 'Daily', dailyTurns: 'Replies per day', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
+        title: 'Estimated cost', byCli: 'By agent', daily: 'Daily', dailyTurns: 'Replies per day', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
         total: 'Total', turns: (n: number, chats: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'reply' : 'replies'} · ${chats.toLocaleString('en-US')} ${chats === 1 ? 'chat' : 'chats'}`,
         vs: (pct: number) => `${pct > 0 ? '+' : pct < 0 ? '-' : ''}${Math.abs(pct)}% vs the period before`, noPrev: 'Nothing recorded in the period before',
         unpriced: (n: number) => (n === 1 ? '1 reply had no cost from the agent.' : `${n.toLocaleString('en-US')} replies had no cost from the agent.`),
@@ -12721,6 +12970,25 @@ export const FOLDS = {
  * IDX-405: the closed work row's counts ("Worked for 1m · 5 steps · 1 failed · 2 retried · 2 files"). A failure that a later identical
  * step then passed is counted as retried, beside (not instead of) the failures nobody fixed.
  */
+/** Short forms of web addresses in answers (apps/renderer/src/links/smartLink.ts). */
+export const SMART_LINKS = {
+  /** Longest page name kept after "site ›". */
+  pageMaxChars: 44,
+  /** A commit is shown by this many characters of its id; the hover shows `titleShaChars`. */
+  shortShaChars: 7,
+  titleShaChars: 12,
+  /** A finished task's first line repeats its name when it holds this many of the name's first characters. */
+  repeatNameChars: 24,
+  /** A job note this short stays on the closed row; a longer one waits behind the arrow. */
+  inlineNoteMaxChars: 60,
+} as const;
+
+/** The floating control that takes the reader back to the newest output. */
+export const JUMP_LATEST = {
+  /** What arrived since the reader scrolled away ("3 new"). */
+  newCount: (n: number): string => `${n} new`,
+} as const;
+
 export const WORK_ROW = {
   /** A row names the run. The clock sits in a fixed slot on the same line. */
   working: 'Working',
@@ -12737,6 +13005,20 @@ export const WORK_ROW = {
   /** A live run shows this many newest steps; the rest sit behind one row. */
   liveTail: 6,
   earlierSteps: (n: number): string => `Show ${n} earlier ${n === 1 ? 'step' : 'steps'}`,
+  /** The closed work line says what the turn did, in verbs ("Read 3 files · ran 2 commands · edited 2 files"). */
+  verbs: {
+    read: (n: number): string => `read ${n} ${n === 1 ? 'file' : 'files'}`,
+    ran: (n: number): string => `ran ${n} ${n === 1 ? 'command' : 'commands'}`,
+    edited: (n: number): string => `edited ${n} ${n === 1 ? 'file' : 'files'}`,
+    changed: (n: number): string => `changed ${n} ${n === 1 ? 'file' : 'files'}`,
+    searched: (n: number): string => `searched ${n} ${n === 1 ? 'time' : 'times'}`,
+    web: (n: number): string => `looked up ${n} ${n === 1 ? 'page' : 'pages'}`,
+    agents: (n: number): string => `started ${n} ${n === 1 ? 'agent' : 'agents'}`,
+    other: (n: number): string => `${n} other ${n === 1 ? 'step' : 'steps'}`,
+    steps: (n: number): string => `${n} ${n === 1 ? 'step' : 'steps'}`,
+  },
+  /** Lines added and removed by the turn's edits, as a tooltip on the +N −M. */
+  linesTitle: (add: number, del: number): string => `${add} ${add === 1 ? 'line' : 'lines'} added, ${del} removed by the edits in this reply`,
 } as const;
 
 export const DETAILS = {
@@ -13894,6 +14176,7 @@ export const MODEL_SWITCHER = {
       show: 'Show what was carried',
       hide: 'Hide what was carried',
       open: 'Open the earlier chat',
+      tokens: (n: string) => `about ${n} tokens`,
       sizes: (exchanges: number, left: number) => `${exchanges === 1 ? '1 exchange' : `${exchanges} exchanges`} carried${left > 0 ? ` · ${left} listed` : ''}`,
     },
   },
@@ -14029,7 +14312,30 @@ const resetLabel = (key: string, labels: Readonly<Record<string, string>>) => (v
  * IDX-626: the always-visible usage strip (each account's current window, its reset time and an "even pace" tick) and the
  * prompt-cache countdown. Only what the CLI or the meters actually report is shown; unknown is "Not reported", never 0.
  */
+/**
+ * IDX-1259 (owner, 08:02): the window's status strip along the bottom of the main area. Left: what waits on you and what is working (a click opens
+ * the Inbox). Right: one small meter per account with plan limits (pay-per-use accounts are left out), the focused chat's account first; a click
+ * opens every account's windows. Below `compactBelowPx` of strip width only the focused account shows, with "+N".
+ */
+export const STATUS_STRIP = {
+  label: 'Status',
+  needs: (n: number): string => `${n} need${n === 1 ? 's' : ''} you`,
+  working: (n: number): string => `${n} working`,
+  calm: 'All quiet',
+  left: (pct: number): string => `${pct}% left`,
+  reached: 'Limit reached',
+  more: (n: number): string => `+${n}`,
+  meterAria: (account: string, state: string, reset: string): string => [account, state, reset].filter(Boolean).join(', '),
+  limits: 'Limits',
+  compactBelowPx: 1100,
+} as const;
+
+/** IDX-1259 (owner, 08:02): the sidebar footer is one quiet icon row. */
+export const SIDEBAR_FOOTER = { settings: 'Settings', insights: 'Usage and activity' } as const;
+
 export const USAGE_STRIP = {
+  /** A window at this percent is used up (the strip says Limit reached even before the agent reports it). */
+  fullPercent: 100,
   /** Where the strip lives (Settings ▸ General ▸ Usage strip): the sidebar footer (default), the top bar, or nowhere. */
   places: ['sidebar', 'topbar', 'off'] as const,
   default: 'sidebar' as 'sidebar' | 'topbar' | 'off',
@@ -14122,9 +14428,10 @@ export const CACHE_WARM = {
   /** The countdown shows at least this many whole minutes; under it, "under a minute". */
   tickMs: 15 * 1000,
   copy: {
-    warm: (mins: number) => (mins < 1 ? 'cache warm <1m' : `cache warm ~${mins}m`),
+    /** IDX-1266 (sweep 8): what it means for the next message, in plain words (the hover has the detail). */
+    warm: (mins: number) => (mins < 1 ? 'fast resend <1m left' : `fast resend ~${mins}m left`),
     /** ticket 925: the header chip says what it means; the hover text has the detail. */
-    cold: 'cache expired',
+    cold: 'next message resends the chat',
     title: 'Prompt cache',
     warmTip: (ttl: string) => `Claude keeps this chat’s earlier text saved for ${ttl} after each use. Sending while it is saved is faster and cheaper. About: counted from the end of the last reply.`,
     coldTip: (ttl: string) => `The saved copy of this chat (kept ${ttl} after each use) has run out. The next message sends the whole chat again, which is slower and costs more.`,
@@ -14943,7 +15250,7 @@ export const SETTINGS_NAV = {
     advanced: 'Advanced',
     /** The close button in the dialog header: where it and Esc go. `place` is the view the person came from. */
     backTo: (place: string) => `Back to ${place}`,
-    places: { chat: 'chat', home: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'Chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
+    places: { chat: 'chat', home: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'All chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
     /** The 1024 fallback: the nav is a Select at the top of the column and search is an icon that opens its field in place. */
     topNavLabel: 'Settings page',
     searchOpen: 'Search settings',

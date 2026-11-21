@@ -1,4 +1,4 @@
-import { CACHE_WARM, CHAT_HEADER_METER } from '#config';
+import { CACHE_WARM, CHAT_HEADER_METER, PRICE_TABLE } from '#config';
 import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useAccountMeta } from '../accounts/meta';
@@ -106,7 +106,7 @@ describe('IDX-941: tokens and cost in the header', () => {
     expect(screen.getByTestId('chat-header-cost')).toHaveTextContent('$0.05');
     const title = screen.getByTestId('chat-header-meter').getAttribute('aria-description') ?? '';
     expect(title).toContain('Tokens: 80k in, 2k out');
-    expect(title).toContain('estimate from Gemini 3.8 Flash list prices, checked 2026-11-04');
+    expect(title).toContain(`estimate from Gemini 3.8 Flash list prices, checked ${PRICE_TABLE.checked}`);
   });
   it('a CLI-reported cost is used as is; an unknown model gets no invented price', () => {
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="personal" />, { state: { profiles, messages: { s1: [usage({ costUsd: 0.5, model: 'x' })] }, sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) } } });
@@ -119,14 +119,14 @@ describe('IDX-941: tokens and cost in the header', () => {
     expect(screen.queryByTestId('chat-header-unpriced')).toBeNull();
     expect(screen.queryByTestId('chat-header-meter')).toBeNull();
   });
-  it('a Claude turn with a cache lifetime says cache warm ~Nm in the hover and carries the lifetime', () => {
+  it('a Claude turn with a cache lifetime says fast resend ~Nm in the hover and carries the lifetime', () => {
     const messages = { s1: [makeMessage({ role: 'assistant', ts: Date.now() - 60_000, parts: [{ type: 'usage', inputTokens: 10, outputTokens: 1, cacheWriteTokens: 100, cacheTtl: '5m', costUsd: 0.01, model: 'claude-sonnet' } as never] })] };
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="personal" />, { state: { profiles, messages, sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) } } });
     const meter = screen.getByTestId('chat-header-meter');
-    expect(meter.getAttribute('aria-description')).toMatch(/cache warm ~[34]m/);
-    expect(meter.getAttribute('aria-label')).toMatch(/cache warm ~[34]m/);
+    expect(meter.getAttribute('aria-description')).toMatch(/fast resend ~[34]m/);
+    expect(meter.getAttribute('aria-label')).toMatch(/fast resend ~[34]m/);
     expect(meter).toHaveAttribute('data-ttl', '5m');
     expect(meter).not.toHaveTextContent(CACHE_WARM.copy.cold);
-    expect(meter.textContent ?? '').not.toMatch(/cache warm/);
+    expect(meter.textContent ?? '').not.toMatch(/fast resend/);
   });
 });

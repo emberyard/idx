@@ -40,6 +40,12 @@ describe('IDX-1247: the sidebar footer previews the open chat\'s usage', () => {
     expect(within(footer).getByRole('meter')).toHaveAttribute('aria-valuenow', '73');
   });
 
+  it('ticket 1264 (sweep S1): on a page (All chats, Inbox) the footer speaks for the default account, not the chat opened last', () => {
+    useAccountMeta.setState({ usage: { personal: usage('personal', 10, 20), work: usage('work', 73, 41) }, details: {} });
+    renderWithIdx(<SidebarUsage />, { state: { ...world('work'), view: 'chats' } });
+    expect(screen.getByTestId('sidebar-usage')).toHaveAttribute('data-account', 'personal');
+  });
+
   it('a CLI with no plan limit says so instead of borrowing another account\'s number', () => {
     useAccountMeta.setState({ usage: { personal: usage('personal', 10, 20) }, details: {} });
     renderWithIdx(<SidebarUsage />, { state: world('gemini') });

@@ -49,7 +49,7 @@ describe('Projects page (ticket 1165)', () => {
     expect(screen.queryByRole('tab', { name: /Chats with no project|Found folders/ })).toBeNull();
     expect(screen.queryByText('Recent chats')).toBeNull(); // the aside repeated the sidebar and the Inbox
     expect(rowsOf().map((r) => r.getAttribute('data-projects-row'))).toEqual(['p1', 'p2', 'p3']);
-    expect(document.querySelector('[data-testid=projects-col-needs]')?.className).toContain('overflow-hidden');
+    expect(rowsOf()[0]!.querySelector('[data-testid=projects-col-needs]')).toBeNull(); // nothing waits on p1: no status word at rest
     expect(screen.getByTestId('projects-no-project-row')).toHaveTextContent('No project · 6 chats');
     expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
   });
@@ -59,15 +59,11 @@ describe('Projects page (ticket 1165)', () => {
     expect(rowsOf()[0]!.querySelector('[data-projects-open]')!.className).toMatch(/\bmin-w-16\b/);
   });
 
-  it('N10-95-03: the name floor rises to 10rem on a wide page, and "What it is" gets the larger share with its own 14rem floor, so neither is cut to a word', () => {
+  it('ticket 1259 round 2: the name floor rises to 10rem on a wide page; what a project is lives in the row hover and on its page, not in a column', () => {
     renderWithIdx(<ProjectsPage />, { state });
-    const cls = rowsOf()[0]!.querySelector('[data-projects-open]')!.className;
-    expect(cls).toMatch(/@2xl:min-w-40/);
-    expect(cls).toMatch(/\bflex-\[2\]/);
-    const about = rowsOf()[0]!.querySelector('[data-project-about]')!.className;
-    expect(about).toMatch(/\bflex-\[3\]/);
-    expect(about).toMatch(/\bmin-w-48\b/); // ticket 1259 (pages): Runs on and Status took room; 12rem still holds a sentence
-    expect(about).toMatch(/@3xl:flex/);
+    expect(rowsOf()[0]!.querySelector('[data-projects-open]')!.className).toMatch(/@2xl:min-w-40/);
+    expect(screen.queryByRole('columnheader')).toBeNull();
+    expect(rowsOf()[0]!.querySelector('[data-project-path]')).not.toBeNull();
   });
 
   it('Needs you and Working columns: counts per project in words, hidden at 0', () => {
@@ -75,10 +71,9 @@ describe('Projects page (ticket 1165)', () => {
     const [p1, p2, p3] = rowsOf();
     expect(within(p2!).getByTestId('projects-col-needs')).toHaveTextContent('3 need you');
     expect(within(p1!).getByTestId('projects-col-working')).toHaveTextContent('2 working');
-    expect(within(p1!).getByTestId('projects-col-needs')).toHaveAttribute('data-count', '0');
-    expect(within(p1!).getByTestId('projects-col-needs').className).toMatch(/\bhidden\b/);
-    expect(within(p3!).getByTestId('projects-col-needs')).toHaveAttribute('data-count', '0');
-    expect(within(p3!).getByTestId('projects-col-working')).toHaveAttribute('data-count', '0');
+    expect(within(p1!).queryByTestId('projects-col-needs')).toBeNull();
+    expect(within(p3!).queryByTestId('projects-col-needs')).toBeNull();
+    expect(within(p3!).queryByTestId('projects-col-working')).toBeNull();
     expect(screen.getByTestId('projects-summary')).toHaveTextContent('3 projects · 3 need you · 2 working');
     expect(within(p2!).getByLabelText(PROJECTS_PAGE.needsCount(3))).toBeInTheDocument();
   });
@@ -95,7 +90,7 @@ describe('Projects page (ticket 1165)', () => {
     renderWithIdx(<ProjectsPage />, { state });
     for (const r of rowsOf()) {
       const id = r.getAttribute('data-projects-row')!;
-      expect(Number(within(r).getByTestId('projects-col-needs').getAttribute('data-count'))).toBe(perProject.get(id) ?? 0);
+      expect(Number(within(r).queryByTestId('projects-col-needs')?.getAttribute('data-count') ?? 0)).toBe(perProject.get(id) ?? 0);
     }
   });
 
@@ -131,10 +126,10 @@ describe('Projects page (ticket 1165)', () => {
   it('sort (Recent · Name · Needs you) and search persist in the window nav state', async () => {
     const { user, store } = renderWithIdx(<ProjectsPage />, { state });
     const ids = () => rowsOf().map((r) => r.getAttribute('data-projects-row'));
-    await user.click(screen.getByRole('radio', { name: 'Name' }));
+    await user.click(within(screen.getByRole('group', { name: 'Sort projects' })).getByRole('button', { name: 'Name' }));
     expect(store.getState().nav.homeSort).toBe('name');
     expect(ids()).toEqual(['p3', 'p1', 'p2']);
-    await user.click(screen.getByRole('radio', { name: 'Needs you' }));
+    await user.click(within(screen.getByRole('group', { name: 'Sort projects' })).getByRole('button', { name: 'Needs you' }));
     expect(ids()[0]).toBe('p2'); // most waiting first
     await user.type(screen.getByRole('searchbox', { name: 'Search projects' }), 'site');
     expect(store.getState().nav.homeFilter).toBe('site');
@@ -244,12 +239,13 @@ describe('old routes land on the right place (ticket 1165)', () => {
     expect(screen.getByRole('radio', { name: /^Archived/ })).toBeInTheDocument();
   });
 
-  it('IDX-1183: one centred column, the row menu is on every row at rest and Open and Pin join it on hover', () => {
+  it('IDX-1183: one centred column; every row action, the menu included, shows on hover or focus', () => {
     renderWithIdx(<ProjectsPage />, { state });
     expect((screen.getByTestId('projects-page') as HTMLElement).style.maxWidth).toBe(`${LAYOUT.pageColumnBase}px`);
     for (const row of rowsOf()) {
       const menu = within(row).getByRole('button', { name: /^Project actions/ });
-      expect(menu.closest('[class*="opacity-0"]'), 'the menu is never inside the hover-only group').toBeNull();
+      // ticket 1259 round 2 (owner sweep): the menu shows on hover / focus like the other row actions, never at rest.
+      expect(menu.closest('[class*="opacity-0"]')).not.toBeNull();
       const open = within(row).getByTestId('projects-new-chat');
       expect(open.closest('[class*="opacity-0"]')).not.toBeNull();
     }

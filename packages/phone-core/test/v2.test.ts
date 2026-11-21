@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Attention, Permission, Session } from '@idx/protocol/schemas';
-import { activityOf, attentionLoad, firstPending, inboxV2Of, nextWaiting, riskKind, swipeApprovable, swipeDecision } from '../src/index.ts';
+import { activityOf, attentionLoad, firstPending, inboxV2Of, nextWaiting, riskKind, swipeApprovable, swipeDecision, needsSwipeRight, needsSwipeLeft, elapsedText } from '../src/index.ts';
 
 const session = (id: string, over: Partial<Session> = {}): Session =>
   ({ id, projectId: 'p', kind: 'claude', title: id, status: 'idle', archived: false, lastEventAt: 1, ...over } as unknown as Session);
@@ -167,5 +167,28 @@ describe('nextWaiting (answer one, see the next)', () => {
   });
   it('is null when nothing else waits', () => {
     expect(nextWaiting({ ...base, sessions, attention: [attn('a', 'permission', 1), attn('d', 'done', 2)] } as never, 'a')).toBeNull();
+  });
+});
+
+describe('swipes on a needs-you card (IDX-1247)', () => {
+  const p = (over: Record<string, unknown> = {}) => ({ id: 'p', sessionId: 'a', tool: 'Bash', input: { command: 'ls' }, ts: 1, risk: { level: 'safe', reason: 'x' }, ...over }) as never;
+  it('a right swipe allows only a Low request; Medium confirms; High, held, questions and plans never allow', () => {
+    expect(needsSwipeRight(p(), 'allow')).toBe('allow');
+    expect(needsSwipeRight(p({ risk: { level: 'caution', reason: 'x' } }), 'allow')).toBe('confirm');
+    expect(needsSwipeRight(p({ input: { command: 'rm -rf /' } }), 'allow')).toBe('confirm');
+    expect(needsSwipeRight(p({ risk: { level: 'serious', reason: 'x' } }), 'review')).toBe('review');
+    expect(needsSwipeRight(p({ held: { reason: 'r', label: 'l', key: 'k' } }), 'allow')).toBe('review');
+    expect(needsSwipeRight(p({ isQuestion: true }), 'answer')).toBe('answer');
+    expect(needsSwipeRight(undefined, 'checking')).toBeNull();
+  });
+  it('a left swipe is Deny for a tool request only', () => {
+    expect(needsSwipeLeft(p())).toBe('deny');
+    expect(needsSwipeLeft(p({ risk: { level: 'serious', reason: 'x' } }))).toBe('deny');
+    expect(needsSwipeLeft(p({ isQuestion: true }))).toBeNull();
+    expect(needsSwipeLeft(p({ tool: 'ExitPlanMode' }))).toBeNull();
+    expect(needsSwipeLeft(undefined)).toBeNull();
+  });
+  it('elapsedText ticks in seconds, then minutes', () => {
+    expect([0, 42_000, 72_000, 16 * 60_000, 3_900_000].map(elapsedText)).toEqual(['0s', '42s', '1m 12s', '16m', '1h 05m']);
   });
 });

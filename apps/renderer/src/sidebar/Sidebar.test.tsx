@@ -59,15 +59,20 @@ describe('Sidebar nightly line (IDX-1113)', () => {
 });
 
 describe('Sidebar (ticket 66): project-first', () => {
-  it('New chat, Inbox (IDX-1163) and Projects first, then every project (not quick chats), then a collapsed Quick chats section; no status groups', () => {
+  it('New chat, Search and Projects first (no Inbox or Activity row), then every project (not quick chats), then a collapsed Quick chats section; no status groups', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, attention: [], sessions: { ...base.sessions, c: { ...base.sessions.c!, status: 'idle' } } } });
     expect(screen.getAllByRole('button', { name: /^New chat/ })[0]).toHaveAttribute('aria-current', 'true');
     const projectsBtn = screen.getByRole('button', { name: /^Projects/ });
     expect(projectsBtn).not.toHaveAttribute('aria-current');
     // ticket 817: no count on the Projects entry (it read as the count of the list below it).
     expect(projectsBtn.textContent).not.toMatch(/Projects \d/);
-    expect(screen.getByRole('button', { name: /^Inbox/ })).not.toHaveAttribute('aria-current');
-    // IDX-1163: Home and Board are one Inbox row now.
+    // ticket 1259: the nav is New chat, Search, Projects, in that order; Inbox and Activity are no longer rows.
+    const nav = screen.getByRole('navigation', { name: 'Sidebar' });
+    const top = [screen.getAllByRole('button', { name: /^New chat/ })[0]!, screen.getByRole('button', { name: /^Search/ }), projectsBtn];
+    top.slice(1).forEach((el, i) => expect(top[i]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+    expect(within(nav).queryByTestId('nav-inbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Inbox/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Activity/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^(Home|Board)/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'New quick chat' })).toBeNull();
     const list = screen.getByRole('list', { name: 'Open projects' });

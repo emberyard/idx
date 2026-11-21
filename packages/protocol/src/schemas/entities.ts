@@ -417,6 +417,8 @@ export const Session = z.object({
   lastActivityAt: Timestamp.optional(),
   /** IDX-1163: when the running turn began; set only while the chat is working. Absent = not working, or a host before this field (readers fall back to lastActivityAt). */
   turnStartedAt: Timestamp.optional(),
+  /** The running turn's latest tool step in plain present tense ("Running pnpm test") and when it began. Set only while the chat is working; absent on an older host (readers say "Working" and count from the turn start). */
+  activity: z.object({ step: z.string().max(200), since: Timestamp }).optional(),
   pinned: z.boolean(),
   archived: z.boolean(),
   /** IDX-174: when it was archived and why. Absent = archived before the host recorded it. */

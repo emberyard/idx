@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Animated, Easing, StyleSheet } from 'react-native';
-import { HAIRLINE, HIT, MOTION, SHADOW, SPACE, useReduceMotion, useTheme } from '../theme';
+import { HIT, MOTION, SPACE, liftStyle, useReduceMotion, useTheme } from '../theme';
 import { Icon, type IconName } from './base';
 import { Press } from './Press';
+import { TopLight } from './Surfaces';
 
 /**
  * Phone v2 chat parts (spec MOBILE-V2-SPEC 3.2 and 3.3): the 32 pt round control of the message box and the jump-to-latest button.
@@ -32,7 +33,7 @@ export function RoundButton({ icon, label, onPress, testID, tone = 'quiet', disa
  * and leaves the tree once it is gone, so nothing invisible can be touched.
  */
 export function JumpButton({ visible, label, onPress, bottom, testID = 'jump-latest' }: { visible: boolean; label: string; onPress: () => void; bottom: number; testID?: string }) {
-  const { c } = useTheme();
+  const { c, name } = useTheme();
   const reduce = useReduceMotion();
   const o = useRef(new Animated.Value(visible ? 1 : 0)).current;
   const [mounted, setMounted] = useState(visible);
@@ -44,7 +45,8 @@ export function JumpButton({ visible, label, onPress, bottom, testID = 'jump-lat
   if (!mounted) return null;
   return (
     <Animated.View pointerEvents="box-none" style={[st.jumpWrap, { bottom, opacity: o }]}>
-      <Press label={label} onPress={onPress} testID={testID} hitSlop={SPACE.xs} style={[st.jump, SHADOW.float, { backgroundColor: c.raised, borderColor: c.hairline }]}>
+      <Press label={label} onPress={onPress} testID={testID} hitSlop={SPACE.xs} style={[st.jump, liftStyle(c, name, 'lift')]}>
+        <TopLight radius={SPACE.xxl} />
         <Icon name="arrow-down" color={c['foreground-strong']} size={SPACE.lg + SPACE.xs} />
       </Press>
     </Animated.View>
@@ -54,5 +56,5 @@ export function JumpButton({ visible, label, onPress, bottom, testID = 'jump-lat
 const st = StyleSheet.create({
   round: { width: ROUND_PT, height: ROUND_PT, borderRadius: ROUND_PT / 2, alignItems: 'center', justifyContent: 'center' },
   jumpWrap: { position: 'absolute', right: SPACE.lg, alignItems: 'flex-end' },
-  jump: { width: SPACE.xxl + SPACE.xs * 2, height: SPACE.xxl + SPACE.xs * 2, borderRadius: SPACE.xxl, borderWidth: HAIRLINE, alignItems: 'center', justifyContent: 'center' },
+  jump: { width: SPACE.xxl + SPACE.xs * 2, height: SPACE.xxl + SPACE.xs * 2, borderRadius: SPACE.xxl, alignItems: 'center', justifyContent: 'center' },
 });

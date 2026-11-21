@@ -1,5 +1,4 @@
 import { createElement, isValidElement, memo, useContext, useMemo, useRef, type ReactNode } from 'react';
-import { useWideBlockCentre } from './wideBlockCentre';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { preload } from '../host/preload';
@@ -34,7 +33,7 @@ const components: Components = {
   // ticket 222: a markdown table is a real, aligned table that scrolls sideways when it is wider than the transcript (never squeezed
   // into broken text, never widening the page).
   table: ({ children }) => (
-    <div data-block data-table data-wide-block tabIndex={0} role="region" aria-label={ANSWER_MARKUP.copy.table} className="max-w-full overflow-x-auto overscroll-x-contain rounded-lg border border-border focus-ring">
+    <div data-block data-table data-wide-block tabIndex={0} role="region" aria-label={ANSWER_MARKUP.copy.table} className="max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-ring">
       <table>{children}</table>
     </div>
   ),
@@ -68,7 +67,7 @@ const components: Components = {
     if (typeof marked === 'string') return <FileLink path={marked}>{children}</FileLink>;
     // ticket 634: [Grok](file:///Users/…/Application%20Support/…/grok.html) and [spec](docs/spec.md): any local target, checked on disk.
     const t = linkTarget(href);
-    if (t.kind === 'web') return <WebLink url={t.url}>{children}</WebLink>;
+    if (t.kind === 'web') return <WebLink url={t.url} smart>{children}</WebLink>;
     if (t.kind === 'file') return <FileLink path={t.path}>{children}</FileLink>;
     if (t.kind === 'mail') {
       return (
@@ -161,13 +160,11 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const links = useChatLinks();
   // Hooks stay above the plain-prose return: a token can flip a sentence into a path or a list.
   const known = useMemo(() => (links && !(plainProse(text) && !text.includes('/')) ? knownPaths(text) : []), [links, text]);
-  const root = useRef<HTMLDivElement>(null);
-  useWideBlockCentre(root, text);
   if (plainProse(text) && !text.includes('/')) {
     return <div className="prose-idx text-foreground"><p dir="auto" className="whitespace-pre-wrap">{text}</p></div>;
   }
   return (
-    <div ref={root} className="prose-idx text-foreground">
+    <div className="prose-idx text-foreground">
       <KnownPathsContext.Provider value={known}>
         <ReactMarkdown remarkPlugins={links ? WITH_PATHS : PLAIN} rehypePlugins={REHYPE} components={components} urlTransform={urlTransform}>{fixImagePaths(text)}</ReactMarkdown>
       </KnownPathsContext.Provider>

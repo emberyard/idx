@@ -4,6 +4,7 @@ import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Sidebar } from '../sidebar/Sidebar';
 import { ProjectStrip } from '../shell/ProjectStrip';
+import { StatusStrip } from '../shell/StatusStrip';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 
@@ -15,18 +16,18 @@ const sessions = {
 const attention = [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'permission', summary: 'Allow Bash?' })];
 
 describe('the shell on Home (IDX-25)', () => {
-  it('the sidebar pins Needs you (one list, IDX-1163) and has one Inbox row, no Board', () => {
+  it('the sidebar pins Needs you (one list, IDX-1163); no Inbox or Board row (owner, 21 Nov: the status strip and the group say what needs you)', () => {
     renderWithIdx(<Sidebar />, { state: { activeProjectId: null, windowProjectIds: ['p1', 'p2'], projects, sessions, attention } });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(nav).toHaveAttribute('data-new-chat');
     expect(within(nav).getByRole('region', { name: 'Needs you' })).toBeInTheDocument();
-    expect(within(nav).getByRole('button', { name: /^Inbox/ })).toBeInTheDocument();
+    expect(within(nav).queryByRole('button', { name: /^Inbox/ })).toBeNull();
     expect(within(nav).queryByRole('button', { name: 'Board' })).toBeNull();
     expect(within(nav).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
   });
-  it('the Inbox is one click from the sidebar', async () => {
-    const { user, store } = renderWithIdx(<Sidebar />, { state: { activeProjectId: null, windowProjectIds: ['p1'], projects, sessions, attention } });
-    await user.click(screen.getByRole('button', { name: /^Inbox/ }));
+  it('the Inbox is one click from the status strip', async () => {
+    const { user, store } = renderWithIdx(<StatusStrip />, { state: { activeProjectId: null, windowProjectIds: ['p1'], projects, sessions, attention } });
+    await user.click(document.querySelector('[data-status-counts]') as HTMLElement);
     expect(store.getState().view).toBe('home');
   });
   it('the strip keeps every tab and shows none active', () => {

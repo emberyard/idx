@@ -14,7 +14,7 @@
 //      the extra one says "Nothing to close"; the chat, the project tabs and the window are untouched.
 //   7. Terminal panel: the same walk with terminal tabs.
 //   8. Chat area (panel open): ⌘W closes the chat view, then "Nothing to close" twice; the panel, project tabs and window stay.
-//   9. Project tabs (strip focused): ⌘W closes the focused project tab, focus moves to the next tab, then "Nothing to close".
+//   9. Projects (IDX-1259: no header tabs, no strip focus area): ⌘W closes no project and no window; with none left it says "Nothing to close".
 // Exit 0 only when every check passes. Results (JSON) go to outDir.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -140,7 +140,9 @@ try {
 
   // ---------- IDX-633 walks ----------
   const cmdW = () => key('w', 'KeyW', 87, META);
-  const stripCount = () => M.eval(`document.querySelectorAll('[role=tablist][aria-label="Projects"] [role=tab]').length`);
+  // IDX-1259: the header draws no project tabs; "the project tabs are untouched" is now "the open projects are unchanged" (the same count the sidebar lists).
+  const stripCount = () => M.eval(`window.__idxTest.getState().windowProjectIds.length`);
+  const headerStrip = () => M.eval(`!!document.querySelector('header [data-strip-tab]')`);
   const winOpen = async () => (await run.main.eval('__idxWindows.list()')).some((w) => w.id === first.id);
   const area = () => M.eval(`(() => { const a = document.activeElement; if (!a || a === document.body) return 'body'; return a.closest('[data-close-pane]')?.getAttribute('data-close-pane') ?? 'main'; })()`);
   const noteShown = () => M.eval(`[...document.querySelectorAll('[role=status], [role=alert], [data-toast], li')].some((n) => n.textContent?.includes('Nothing to close')) || document.body.innerText.includes('Nothing to close')`);
@@ -224,31 +226,33 @@ try {
     check('chat area: two more ⌘W say "Nothing to close"; panel, project tabs and window untouched', more.every((x) => x.panel && x.strip === strip0 && x.win && x.note && x.area === 'main'), more);
   }
 
-  // 9. Project tabs: the strip focused.
+  // 9. Projects (IDX-1259: the header has no project tabs and so no strip focus area): ⌘W with focus in the page never closes a project or the window.
   {
     const betaPath = join(DIR, 'projects', 'beta');
     mkdirSync(betaPath, { recursive: true });
     const p2 = await host.call('project.create', { path: betaPath });
     await openProject(M, p2.id);
-    await until('two project tabs', async () => (await stripCount()) === 2, 8000);
+    await until('two open projects', async () => (await stripCount()) === 2, 8000);
     await waitNoteGone();
-    await M.eval(`document.querySelector('[data-strip-tab="${p2.id}"]')?.focus()`);
-    await cmdW();
-    // Ticket 1160: one open project has no tab, so the strip count drops to 0 when the focused tab closes and one project remains.
-    const projects = () => M.eval(`window.__idxTest.getState().windowProjectIds`);
-    await until('beta left the window', async () => { const ids = await projects(); return ids.includes(p1.id) && !ids.includes(p2.id); }, 6000).catch(() => null);
-    await sleep(400);
-    const a1 = { strip: await stripCount(), area: await area(), projects: await projects(), active: await M.eval(`window.__idxTest.getState().activeProjectId`) };
-    check('project tabs: ⌘W on the focused project tab closes it; the other project stays open and the strip hides', a1.projects.length === 1 && a1.projects[0] === p1.id && a1.active === p1.id && a1.strip === 0, a1);
-    await cmdW();
-    await until('alpha left the window', async () => (await projects()).length === 0, 6000).catch(() => null);
-    await sleep(400);
-    const a2 = { strip: await stripCount(), win: await winOpen(), projects: await projects() };
-    check('project tabs: the next ⌘W closes the last project and the window stays', a2.projects.length === 0 && a2.strip === 0 && a2.win, a2);
+    await M.eval(`document.activeElement?.blur?.(); true`);
     await cmdW();
     await sleep(600);
-    const a3 = { strip: await stripCount(), win: await winOpen(), note: await noteShown(), projects: await projects() };
-    check('project tabs: with no project left, ⌘W says "Nothing to close" and the window stays', a3.projects.length === 0 && a3.strip === 0 && a3.win && a3.note, a3);
+    const projects = () => M.eval(`window.__idxTest.getState().windowProjectIds`);
+    const a1 = { open: await stripCount(), header: await headerStrip(), win: await winOpen(), note: await noteShown(), projects: await projects() };
+    check('projects: ⌘W closes no project and no window, the header draws no project tab, and it says "Nothing to close"', a1.open === 2 && !a1.header && a1.win && a1.note, a1);
+    // Closing a project is the sidebar row menu: use the action it ends in (no confirm; the chats here are idle).
+    await M.eval(`window.__idxTest.actions.closeProjectNow(${JSON.stringify(p2.id)})`);
+    await until('beta left the window', async () => { const ids = await projects(); return ids.includes(p1.id) && !ids.includes(p2.id); }, 6000).catch(() => null);
+    await M.eval(`window.__idxTest.actions.closeProjectNow(${JSON.stringify(p1.id)})`);
+    await until('alpha left the window', async () => (await projects()).length === 0, 6000).catch(() => null);
+    await sleep(400);
+    const a2 = { open: await stripCount(), win: await winOpen(), projects: await projects() };
+    check('projects: closing the last project through the action leaves the window open', a2.projects.length === 0 && a2.win, a2);
+    await waitNoteGone();
+    await cmdW();
+    await sleep(600);
+    const a3 = { open: await stripCount(), win: await winOpen(), note: await noteShown(), projects: await projects() };
+    check('projects: with no project left, ⌘W says "Nothing to close" and the window stays', a3.projects.length === 0 && a3.win && a3.note, a3);
   }
   host.close();
 } catch (err) {

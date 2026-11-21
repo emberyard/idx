@@ -24,6 +24,10 @@ export const SF_SYMBOL = {
   shield: 'shield',
   warn: 'exclamationmark.triangle',
   octagon: 'exclamationmark.octagon',
+  /** A chat that failed (the state glyph beside the red word). */
+  failed: 'exclamationmark.circle.fill',
+  /** A chat on an account near its limit. */
+  gauge: 'gauge.with.dots.needle.67percent',
   /** A question or a plan waits on you. */
   question: 'questionmark.circle',
   plan: 'list.bullet.clipboard',

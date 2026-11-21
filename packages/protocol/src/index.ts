@@ -24,6 +24,7 @@ export * from './config-correct-course.js';
 export * from './config-layered-defaults.js';
 export * from './layered-defaults.js';
 export * from './command-steps.js';
+export * from './step-line.js';
 export * from './config-db-safety.js';
 export * from './config-project-cards.js';
 export * from './config-found-folders.js';

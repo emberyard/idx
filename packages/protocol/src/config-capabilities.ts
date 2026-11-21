@@ -7,6 +7,9 @@ import { CLI_FEATURES, LIMIT_CARD, REWIND, SEND_MODE, USAGE_READERS, sendingCopy
  * plan-usage readers listed below, so the table cannot drift from what the chat actually does. A test fails when any agent lacks a
  * capability without a plain reason. `app` = the agent has no such feature of its own and the app supplies an equivalent.
  */
+/** The agents the app can set a thinking effort on (each lists its own levels). Read by the composer and by this table. */
+export const EFFORT_CLIS: readonly AgentFeatureAgent[] = ['claude', 'grok', 'antigravity', 'codex', 'opencode', 'dsh'];
+
 export type AgentFeatureState = 'yes' | 'app' | 'no';
 export interface AgentFeatureCell { state: AgentFeatureState; note: string }
 export type AgentFeatureAgent = (typeof CLI_FEATURES.clis)[number];
@@ -70,7 +73,7 @@ function cell(agent: AgentFeatureAgent, id: AgentFeatureId): AgentFeatureCell {
       return a.state === 'controlled' ? { state: 'yes', note: C.askYes } : { state: 'no', note: a.state === 'unverified' ? C.askUnchecked(name) : C.askNot(name) };
     }
     case 'effort':
-      return (CLI_FEATURES.effortFrom as readonly string[]).includes(agent) ? { state: 'yes', note: C.effortYes } : { state: 'no', note: CLI_FEATURES.effort[agent] ?? '' };
+      return EFFORT_CLIS.includes(agent) ? { state: 'yes', note: C.effortYes } : { state: 'no', note: CLI_FEATURES.effort[agent] ?? '' };
     case 'context':
       return (CLI_FEATURES.contextFrom as readonly string[]).includes(agent) ? { state: 'yes', note: C.contextYes } : { state: 'no', note: CLI_FEATURES.contextNotReportedHelp(name) };
     case 'fork':

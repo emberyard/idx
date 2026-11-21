@@ -20,3 +20,20 @@ describe('IDX-1271 phase 2: which agents\' approvals the app controls', () => {
     expect(approvalControlOf('shell')).toBe('unverified');
   });
 });
+
+describe('IDX-1271 phase 2: the server in ACP shape, and read tools by any agent naming', () => {
+  it('acpMcpServers: stdio with env as name/value pairs; none = empty list', async () => {
+    const { acpMcpServers } = await import('../src/driver.js');
+    expect(acpMcpServers(undefined)).toEqual([]);
+    expect(acpMcpServers({ name: 'idx', command: '/n', args: ['/b.js', '--data-dir', '/d'], env: { IDX_CHAT_ID: 'c', IDX_CHAT_TOKEN: 't' }, readTools: [] }))
+      .toEqual([{ name: 'idx', command: '/n', args: ['/b.js', '--data-dir', '/d'], env: [{ name: 'IDX_CHAT_ID', value: 'c' }, { name: 'IDX_CHAT_TOKEN', value: 't' }] }]);
+  });
+  it('idxReadToolOf: only the app server\'s read tools, under the three namings agents use', async () => {
+    const { idxReadToolOf } = await import('../src/config-control.js');
+    const reads = ['idx_swarm', 'idx_workers'];
+    for (const n of ['mcp__idx__idx_swarm', 'mcp_idx_idx_swarm', 'idx__idx_swarm', 'idx-idx_swarm:']) expect(idxReadToolOf(n, 'idx', reads)).toBe('idx_swarm');
+    expect(idxReadToolOf('mcp__idx__idx_worker_start', 'idx', reads)).toBeNull();
+    expect(idxReadToolOf('mcp__other__idx_swarm', 'idx', reads)).toBeNull();
+    expect(idxReadToolOf('Bash', 'idx', reads)).toBeNull();
+  });
+});

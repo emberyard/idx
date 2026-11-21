@@ -4,8 +4,8 @@ import type { VoiceEngine } from '@idx/protocol/config-voice';
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
-import type { ScheduleListResult } from '@idx/protocol/schemas';
-export type { ScheduleListResult };
+import type { ScheduleListResult, AgentUpdatesState, AgentUpdateRow } from '@idx/protocol/schemas';
+export type { ScheduleListResult, AgentUpdatesState, AgentUpdateRow };
 import type { ActivityExportParams, ActivityQuery, ActivityResult, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
 export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
@@ -256,7 +256,7 @@ export interface RpcMap {
   'context.remove': { params: { entryId: string }; result: { ok: true } };
   'context.refresh': { params: { chatId: string }; result: ContextRecord };
   /** ticket 460 A3: Fork to another CLI: the hand-off pack, the link once the fork exists, and a chat's fork links. */
-  'context.pack': { params: { chatId: string }; result: ForkPack };
+  'context.pack': { params: { chatId: string; before?: string }; result: ForkPack };
   'context.linkFork': { params: { parentId: string; childId: string }; result: { ok: true } };
   'context.forks': { params: { chatId: string }; result: ForkLinks };
   /** Ticket 757 slice 3: Details ▸ Layers for the open project. */
@@ -497,6 +497,9 @@ export interface RpcMap {
   'limitResume.list': { params: Empty; result: LimitResume[] };
   'limitResume.arm': { params: { sessionId: string; at: number }; result: LimitResume };
   'limitResume.clear': { params: { sessionId: string }; result: { ok: true } };
+  /** Ticket 1113: the update centre's agent rows. */
+  'agentUpdates.get': { params: { fresh?: boolean }; result: AgentUpdatesState };
+  'agentUpdates.run': { params: { ids?: string[] }; result: AgentUpdatesState };
   'snooze.list': { params: Empty; result: Snooze[] };
   'snooze.set': { params: { sessionId: string; wakeAt: number | null }; result: Snooze[] };
   'snooze.wake': { params: { sessionId: string; quiet?: boolean }; result: { ok: true } };
@@ -614,6 +617,7 @@ export interface EventMap {
   'attention.changed': { items: AttentionItem[] };
   'snooze.changed': { items: Snooze[] };
   'limitResume.changed': { items: LimitResume[] };
+  'agentUpdates.changed': { state: AgentUpdatesState };
   /** ticket 1166: a chat's pull request or its checks changed; read this, never poll. */
   pr: PrEvent;
   /** Ticket 521: a warning kept repeating. */

@@ -1,4 +1,4 @@
-import { CLI_FEATURES } from '#config';
+import { CLI_FEATURES, EFFORT_CLIS } from '#config';
 import type { MenuEntry } from '../ui';
 
 /**
@@ -23,7 +23,7 @@ export function featureState(cli: ChatCli, control: FeatureControl): FeatureStat
   const name = CLI_FEATURES.names[cli];
   // ticket 499: Grok takes an effort level over ACP (session/set_config_option); the per-model levels are checked by the caller.
   // Codex reads its levels from the model list; OpenCode and DeepSeek Harness from a fixed select (CLI_FEATURES.fixedEffortLevels).
-  if (control === 'effort') return (CLI_FEATURES.effortFrom as readonly string[]).includes(cli) ? { supported: true } : { supported: false, reason: CLI_FEATURES.effort[cli] ?? '' };
+  if (control === 'effort') return EFFORT_CLIS.includes(cli) ? { supported: true } : { supported: false, reason: CLI_FEATURES.effort[cli] ?? '' };
   if (control === 'context') return (CLI_FEATURES.contextFrom as readonly string[]).includes(cli) ? { supported: true } : { supported: false, reason: CLI_FEATURES.contextNotReportedHelp(name) };
   if (cli === 'codex' && (CLI_FEATURES.codexAlso as readonly string[]).includes(control)) return { supported: true };
   if (isClaudeOnly(control) && cli !== 'claude') return { supported: false, reason: CLI_FEATURES.claudeOnlyReason[control](name) };

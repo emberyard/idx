@@ -1,0 +1,7 @@
+{
+  "headline": "Agent activity reads in plain words",
+  "fixed": [
+    "Agent activity in Settings > Connections names what an agent did (Start a worker, Every chat and worker now) and which chat asked, once for a run of calls. A refusal shows why in a small label, and long lists fold after twelve rows.",
+    "Memory waiting for you says who suggested each memory and what it is for."
+  ]
+}

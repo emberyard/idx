@@ -71,7 +71,9 @@ describe('shell: panel docks or floats by window width', () => {
   it('IDX-1183 R2-64: under 1200 the panel takes the chat\'s place (the chat stays mounted but hidden), with no resize handle and no scrim', () => {
     mockMatchMedia(() => false);
     setWindow(1199);
-    renderWithIdx(shell, { state: panelOpen });
+    // ticket 1274: a panel restored open at launch is put away on a narrow window; asking for it is what puts it in the chat's place.
+    const { store } = renderWithIdx(shell, { state: ready });
+    act(() => { store.setState({ rightPanel: { open: true, tab: 'files' } }); });
     const aside = screen.getByRole('complementary', { name: 'Panel' });
     expect(aside).toHaveAttribute('data-placement', 'replace');
     expect(aside).not.toHaveClass('absolute');
@@ -84,10 +86,35 @@ describe('shell: panel docks or floats by window width', () => {
     setWindow(1024);
     const user = userEvent.setup();
     const views = { files: <div>files</div>, browser: <div>b</div>, diff: <div>d</div>, terminal: <div>t</div>, details: <div>x</div> };
-    renderWithIdx(<AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} />, { state: panelOpen });
+    const { store } = renderWithIdx(<AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} />, { state: ready });
+    act(() => { store.setState({ rightPanel: { open: true, tab: 'files' } }); });
     expect(screen.getByText('chat').closest('main')).toHaveAttribute('hidden');
     await user.click(screen.getByRole('button', { name: 'Chat' }));
     await waitFor(() => expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden'));
+  });
+
+  it('ticket 1274: a panel open at launch on a minimum-size window leaves the chat on screen, and comes back when the window is wide again', () => {
+    mockMatchMedia(() => false);
+    setWindow(LAYOUT.window.minWidth);
+    const { store } = renderWithIdx(shell, { state: panelOpen });
+    expect(screen.queryByRole('complementary', { name: 'Panel' })).toBeNull();
+    expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden');
+    expect(store.getState().rightPanel.open).toBe(false);
+    mockMatchMedia(() => true);
+    setWindow(1920);
+    expect(store.getState().rightPanel.open).toBe(true);
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
+  });
+
+  it('ticket 1274: narrowing a window with the panel open puts the panel away instead of covering the chat', () => {
+    mockMatchMedia(() => true);
+    setWindow(1920);
+    const { store } = renderWithIdx(shell, { state: panelOpen });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
+    mockMatchMedia(() => false);
+    setWindow(LAYOUT.window.minWidth);
+    expect(store.getState().rightPanel.open).toBe(false);
+    expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden');
   });
 
   it('a dragged width is kept; the window-scaled default applies only to an undragged panel', () => {
@@ -220,7 +247,7 @@ describe('chat column: fluid, centred reading width', () => {
 describe('top bar: labelled buttons go icon-only when very narrow', () => {
   it(`below ${LAYOUT.topBarCompactMaxWidth}px "New chat" drops its label, keeps its name (the Search button left the bar: ticket 1160)`, async () => {
     const { TopBar } = await import('./TopBar');
-    renderWithIdx(<TopBar strip={<div />} />, { state: { ...ready, sidebarOpen: false } });
+    renderWithIdx(<TopBar />, { state: { ...ready, sidebarOpen: false } });
     expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
     ro.resizeAll(LAYOUT.topBarCompactMaxWidth - 1);
     expect(screen.getByRole('banner')).toHaveAttribute('data-compact', 'true');

@@ -127,6 +127,15 @@ export const CONTROL_LIMITS = {
   /** IDX-1271: idx_swarm reads this many newest rows of each working chat to say what it is doing. */
   swarmScanRows: 12,
   swarmLineChars: 160,
+  /** Phase 2: idx_worker_review steps per page, text per step, files listed; idx_brief size (characters, about 4 per token). */
+  reviewStepsDefault: 20,
+  reviewStepsMax: 80,
+  reviewScanRows: 200,
+  reviewStepChars: 240,
+  reviewFilesMax: 50,
+  briefMinChars: 1_000,
+  briefDefaultChars: 6_000,
+  briefMaxChars: 24_000,
   /** IDX-1271: bytes of the identity secret; lessons quoted by idx_memory_search; suggestions listed in Settings; load shown to one decimal. */
   secretBytes: 32,
   memoryLessonsMax: 10,
@@ -135,6 +144,18 @@ export const CONTROL_LIMITS = {
   hourMs: 60 * 60 * 1000,
   dayMs: 24 * 60 * 60 * 1000,
 } as const;
+
+/**
+ * Phase 2: the idx read tool an agent's approval request is about, whatever naming the agent uses, or null. Seen 21 Nov: Claude and Kimi
+ * `mcp__idx__x`, Cursor `idx-x:` (its title is `idx-x: x`); Gemini `mcp_idx_x` and Grok `idx__x` per their docs.
+ */
+export function idxReadToolOf(tool: string, server: string, readTools: readonly string[]): string | null {
+  const t = tool.trim().replace(/:$/, '');
+  for (const pre of [`mcp__${server}__`, `mcp_${server}_`, `${server}__`, `${server}-`]) {
+    if (t.startsWith(pre)) { const name = t.slice(pre.length); return readTools.includes(name) ? name : null; }
+  }
+  return null;
+}
 
 /** IDX-1271: permission modes from strictest to most permissive. A mode an agent asks for is clamped to the strictest of its limits. */
 export const MODE_STRICTNESS = ['plan', 'ask', 'accept-edits', 'auto', 'dont-ask', 'bypass'] as const;
@@ -148,6 +169,11 @@ export function stricterMode(a: string, b: string): ModeId {
 /** IDX-1271: words for the orchestration tools, the audit list and memory proposals. */
 export const ORCH_MCP = {
   startTool: 'idx_worker_start',
+  /**
+   * Phase 2: agents handed the app's own server when a chat starts (Claude through its SDK, the rest in ACP `session/new`). Not Codex
+   * (MCP servers make the app refuse its write modes), not Grok (owned by the harness-parity work), not Antigravity (terminal by default).
+   */
+  serverAgents: ['claude', 'gemini', 'cursor', 'kimi', 'opencode', 'dsh'] as readonly string[],
   /** Phase 2: a worker only on an agent whose approvals the app controls (config-approval-control.ts). */
   uncontrolledCaution: 'This agent may run commands without asking.',
   notControlled: (agent: string, state: string) => state === 'not_controlled'
@@ -155,6 +181,9 @@ export const ORCH_MCP = {
     : `Workers cannot run on ${agent} yet: the app has not checked that its commands come to the person for approval. Pick another agent.`,
   notVerified: 'This tool works only from a chat the app started (its id and token come from the app). Run it from a chat in the app.',
   notYourWorker: 'That worker belongs to another lead chat.',
+  giveOne: 'Give chatId or workerId.',
+  otherProject: 'That chat is in another project.',
+  briefCut: 'Cut to fit maxChars: ask for more with a bigger maxChars or fetch detail by id.',
   workerCannotLead: 'A worker chat cannot start workers of its own.',
   ownApproval: 'A lead cannot answer requests of its own workers. They come to the person.',
   orchestrationOff: 'Orchestration is off in Labs. Ask the person to turn it on.',
@@ -164,9 +193,22 @@ export const ORCH_MCP = {
   auditTitle: 'Agent activity',
   auditNone: 'No agent calls yet.',
   auditHelp: 'Every call an agent made to the app, newest first. Reads are listed once a minute per tool.',
-  auditUnverified: 'unknown caller',
+  auditUnverified: 'Unknown caller',
+  auditShownFirst: 12,
+  callerTitleChars: 60,
+  auditShowAll: (n: number) => `Show all ${n}`,
+  auditShowFewer: 'Show fewer',
+  auditTimes: (n: number) => `${n} times`,
+  /** What a refusal or failure code means, in the person's words (ok shows nothing). */
+  outcome: {
+    off: 'Refused: agent connection off', switch_off: 'Refused: switch off', not_allowed: 'Refused', not_verified: 'Refused: unknown caller',
+    bad_input: 'Wrong input', not_found: 'Not found', conflict: 'Already changed', rate_limited: 'Slowed down', too_big: 'Answer too big',
+    needs_person: 'Waiting for you', not_running: 'App not running', failed: 'Failed',
+  } as Record<string, string>,
   memoryTitle: 'Memory waiting for you',
   memoryNone: 'No suggestions.',
+  memoryHelp: 'What agents asked the app to remember. Nothing is used until you keep it.',
+  suggestedBy: 'from',
   memoryKeep: 'Keep', memoryDismiss: 'Dismiss', memoryKept: 'Kept', memoryDismissed: 'Dismissed',
   scope: { user: 'For you', project: 'For this project' } as Record<string, string>,
   activity: {

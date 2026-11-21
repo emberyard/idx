@@ -91,8 +91,8 @@ import { DetailsView } from '../details/DetailsView';
 import { ChatInfoView } from '../info/ChatInfoView';
 import { FilesView } from '../panel/FilesView';
 import { PanesFollowChat, RightPanel } from '../panel/RightPanel';
+import { PaneViewsContext, type PaneViews } from '../panes/paneViews';
 import { AppShell } from '../shell/AppShell';
-import { ProjectStrip } from '../shell/ProjectStrip';
 import { TopBar } from '../shell/TopBar';
 import { WindowDrop } from '../shell/WindowDrop';
 import { Sidebar } from '../sidebar/Sidebar';
@@ -256,11 +256,6 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   const windowsKey = useIdx((s) => Object.keys(s.openByWindow).sort().join(','));
   const lockActions = useActions();
   useEffect(() => { void lockActions.refreshWindowLocks().catch(() => {}); }, [windowsKey, lockActions]);
-  // ticket 383: Settings ▸ General ▸ Project tabs (on by default, ticket 964; off: the sidebar alone lists the projects).
-  // ticket 1160: the tab strip needs two or more open projects, and Settings never shows it.
-  const tabsPref = usePrefs((p) => p.showProjectTabs);
-  const enoughForTabs = useIdx((s) => s.windowProjectIds.length >= 2 && s.view !== 'settings');
-  const showTabs = tabsPref && enoughForTabs;
   useBrowserPrefsSync(); // ticket 527
   // ticket 1165: under LAYOUT.settingsTopNavBelow the Settings list is a Select at the top of the page, so the sidebar slot stays empty.
   const settingsReturn = useIdx((s) => s.settingsReturn);
@@ -278,24 +273,18 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <BootVeil />
       <UsageTimelineRecorder />
       <PanesFollowChat />
+      <PaneViewsContext.Provider value={paneViews}>
       <AppShell
-        topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
+        topBar={<TopBar />}
         sidebar={<Sidebar />}
         main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
         panel={projectId ? (
           <ErrorBoundary label="This panel">
-            <RightPanel views={{
-              files: <FilesView projectId={projectId} />,
-              browser: <LazySlot label="Loading browser"><LazyBrowserView projectId={projectId} /></LazySlot>,
-              reports: <LazySlot label="Loading reports"><LazyBrowserView projectId={projectId} kind="reports" /></LazySlot>,
-              diff: <LazySlot label="Loading changes"><LazyDiffView projectId={projectId} /></LazySlot>,
-              terminal: <LazySlot label="Loading terminal"><LazyTerminalPanel projectId={projectId} /></LazySlot>,
-              details: <DetailsView projectId={projectId} />,
-              info: <ChatInfoView />,
-            }} />
+            <RightPanel views={paneViews(projectId)} />
           </ErrorBoundary>
         ) : null}
       />
+      </PaneViewsContext.Provider>
       {reconnecting ? (
         <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-foreground">
           Reconnecting to the host…
@@ -415,6 +404,17 @@ function Wired({ client, store: injectedStore, queued }: { client: HostClient; s
     </IdxProvider>
   );
 }
+
+/** ticket 1273: the panes' views for a project (the window panel and every chat group draw from here). */
+const paneViews: PaneViews = (projectId) => ({
+  files: <FilesView projectId={projectId} />,
+  browser: <LazySlot label="Loading browser"><LazyBrowserView projectId={projectId} /></LazySlot>,
+  reports: <LazySlot label="Loading reports"><LazyBrowserView projectId={projectId} kind="reports" /></LazySlot>,
+  diff: <LazySlot label="Loading changes"><LazyDiffView projectId={projectId} /></LazySlot>,
+  terminal: <LazySlot label="Loading terminal"><LazyTerminalPanel projectId={projectId} /></LazySlot>,
+  details: <DetailsView projectId={projectId} />,
+  info: <ChatInfoView />,
+});
 
 export function App({ client, store, connect = defaultConnect }: { client?: HostClient; store?: IdxStore; connect?: Connect } = {}) {
   useDisplaySize(); // ticket 211: Display size: the window's page zoom, from Settings (every window kind, even while it starts)

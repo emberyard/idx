@@ -1145,4 +1145,18 @@ export const migrations: readonly string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX limit_resumes_due ON limit_resumes(reset_at) WHERE state = 'waiting';
   `,
+  // v59 (IDX-1113): the update centre's agent updates. One row per step IDX took on an agent (`updated` with both versions, or `failed` with the plain reason).
+  // Additive: one new table, nothing existing is touched. Local only; the command's own output is never kept.
+  `
+  CREATE TABLE agent_updates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts INTEGER NOT NULL,
+    agent TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('updated', 'failed')),
+    from_version TEXT,
+    to_version TEXT,
+    detail TEXT
+  );
+  CREATE INDEX agent_updates_ts ON agent_updates(ts);
+  `,
 ];

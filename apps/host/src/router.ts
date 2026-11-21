@@ -31,6 +31,7 @@ import { runningProcesses } from './proc/running.js';
 import type { WindowService } from './windows/window-service.js';
 import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
+import type { AgentUpdatesService } from './agent-updates/agent-updates-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { UsageSamples } from './usage/usage-samples.js';
 import type { UsageMonitor } from './usage/usage-monitor.js';
@@ -125,6 +126,8 @@ export interface HostServices {
   snooze?: SnoozeService | undefined;
   /** Ticket 800, IDX-897: one Continue at a limit reset, kept in the host database. */
   resumeAt?: ResumeAtReset | undefined;
+  /** IDX-1113: the update centre's agent rows (real app only). */
+  agentUpdates?: AgentUpdatesService | undefined;
   /** IDX-516: comments on Browser pages. */
   annotations?: AnnotationService | undefined;
   /** IDX-729: child chats under a main chat (Labs ▸ Orchestration). */
@@ -231,7 +234,7 @@ export function registerCoreHandlers(
   server.handle('context.remove', (p) => { memory().remove(p.entryId); return ok; });
   server.handle('context.refresh', (p) => { memory().rebuild(p.chatId); return memory().read({ chatId: p.chatId }); });
   // IDX-460 A3: Fork to another CLI. The transcript path comes from the recap (only the session service knows the account's folder).
-  server.handle('context.pack', async (p) => { const r = await s.sessions.recap(p.chatId); return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths)); });
+  server.handle('context.pack', async (p) => { const r = await s.sessions.recap(p.chatId); return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths, p.before)); });
   server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
   server.handle('context.forks', (p) => memory().forks(p.chatId));
   server.handle('context.layers', (p) => {
@@ -258,6 +261,10 @@ export function registerCoreHandlers(
   server.handle('limitResume.list', () => resumeAt().list());
   server.handle('limitResume.arm', (p) => resumeAt().arm(p.sessionId, p.at));
   server.handle('limitResume.clear', (p) => { resumeAt().clear(p.sessionId); return ok; });
+  // IDX-1113: a host without the real CLIs (tests) answers with nothing to update.
+  const noUpdates = { rows: [], running: false, done: 0, total: 0, current: null, checkedAt: null };
+  server.handle('agentUpdates.get', (p) => s.agentUpdates?.get(p) ?? noUpdates);
+  server.handle('agentUpdates.run', (p) => s.agentUpdates?.run(p) ?? noUpdates);
   server.handle('snooze.list', () => snooze().list());
   server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
   // IDX-516: comments on Browser pages (Labs > Annotate).

@@ -193,7 +193,7 @@ const world: Partial<IdxState> = {
 };
 const ui = (
   <>
-    <AppShell topBar={<TopBar strip={null} />} sidebar={<Sidebar />} panel={null} main={<div>main</div>} />
+    <AppShell topBar={<TopBar />} sidebar={<Sidebar />} panel={null} main={<div>main</div>} />
     <CommandPalette />
   </>
 );

@@ -89,6 +89,10 @@ export type LabScene =
   | 'panes-two'
   | 'panes-four'
   | 'panes-tabs'
+  | 'panes-opened-empty'
+  | 'panes-groups-2'
+  | 'panes-groups-3'
+  | 'panes-groups-4'
   | 'agy-new'
   | 'limit-wait'
   | DictationScene
@@ -325,7 +329,8 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     makeSession({ id: 'r2', projectId: 'p2', title: 'Index search results by project', status: 'idle', createdAt: ago(CAPTURE_FIXTURE.dayMs), updatedAt: ago(CAPTURE_FIXTURE.dayMs), lastEventAt: ago(CAPTURE_FIXTURE.dayMs), lastActivityAt: ago(CAPTURE_FIXTURE.dayMs) }),
     makeSession({ id: 'r3', projectId: 'p1', title: 'Release notes for 0.1.88', status: 'done', createdAt: ago(CAPTURE_FIXTURE.dayMs * 3), updatedAt: ago(CAPTURE_FIXTURE.dayMs * 3), lastEventAt: ago(CAPTURE_FIXTURE.dayMs * 3), lastActivityAt: ago(CAPTURE_FIXTURE.dayMs * 3) }),
   ] : [];
-  const sessions = [session, ...sidebarSessions, ...recentSessions];
+  const groups = groupFixture(scene, now);
+  const sessions = [session, ...sidebarSessions, ...recentSessions, ...groups.sessions];
   const projects = sidebar || fresh ? { p1: project, p2: project2 } : { p1: project };
   const sidebarAttention = [{ sessionId: 's4', projectId: 'p1', kind: 'done' as const, since: ago(180_000) }];
   const user = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Make the message box flat and keep the time on the row.')], ts: now - CAPTURE_FIXTURE.twoMinMs });
@@ -437,22 +442,23 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const store = createIdxStore('w1', {
     connection: 'open',
     projects,
-    profiles: sw ? switchProfiles() : limitWait ? limitProfiles : [profile],
+    profiles: sw ? switchProfiles() : limitWait ? limitProfiles : [profile, ...groups.profiles],
     windowProjectIds: sidebar ? ['p1', 'p2'] : ['p1'],
+    ...(groups.columns ? { columns: { p1: groups.columns } } : {}),
     activeProjectId: 'p1',
     ...(scene === 'claude-missing' ? { claudeNotice: { key: 'p1', cli: 'claude' as const } } : {}),
     sessions: Object.fromEntries(sessions.map((s) => [s.id, s])),
     activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' },
     ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'], otherOpen: true } } : {}),
-    messages: { s1: messages },
-    messagesLoad: { s1: { status: 'ready', error: null } },
-    permissions: deckWait ? { r1: [deckWait] } : permission ? { s1: [permission] } : {},
-    attention: deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : []),
+    messages: { s1: messages, ...groups.messages },
+    messagesLoad: { s1: { status: 'ready', error: null }, ...Object.fromEntries(Object.keys(groups.messages).map((k) => [k, { status: 'ready' as const, error: null }])) },
+    permissions: deckWait ? { r1: [deckWait] } : permission ? { s1: [permission] } : groups.permissions,
+    attention: deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : groups.attention as never),
     sidebarOpen: scene !== 'sidebar-hidden',
     view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
     projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
-    rightPanel: panes ? { open: true, tab: 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
+    rightPanel: panes ? { open: true, tab: scene === 'panes-opened-empty' ? 'details' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
       : { model: sw ? 'sonnet' : 'claude-opus', mode: 'ask', profileId: sw ? 'work' : 'personal' },
@@ -464,7 +470,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
 const READY_MS: Partial<Record<LabScene, number>> = {
   inbox: 700, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
-  'panes-details': 900, 'panes-details-total': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100,
+  'panes-details': 900, 'panes-details-total': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100, 'panes-groups-2': 1400, 'panes-groups-3': 1500, 'panes-groups-4': 1600,
   labs: 900, remove: 900, model: 1200, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };
 
@@ -491,8 +497,9 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
           settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
           activeProjectId: scene === 'all-chats' || scene === 'all-chats-saved' ? null : 'p1',
           projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
-          rightPanel: scene.startsWith('panes-') ? { open: true, tab: 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
+          rightPanel: scene.startsWith('panes-') ? { open: true, tab: scene === 'panes-opened-empty' ? 'details' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
           ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
+          ...(scene.startsWith('panes-groups-') ? { columns: boot.store.getState().columns.p1 ? boot.store.getState().columns : { p1: groupFixture(scene, Date.now()).columns! }, activeSessionByProject: { p1: groupFixture(scene, Date.now()).columns!.slots[groupFixture(scene, Date.now()).columns!.focus] ?? 's1' } } : {}),
           // ticket 1266: a new chat that continues another agent's chat, before the first message: the carried exchanges and the hand-over line.
           ...(scene === 'carry-draft' ? {
             carryBySession: { s1: { text: carriedPack('r1'), chars: 2_200, turns: 1, omitted: 3, title: 'Fix the flaky upload test', cli: 'Gemini', model: 'Gemini Argon' } },
@@ -685,9 +692,11 @@ function seedPanes(scene: LabScene, now: number): void {
       { id: 'c2', size: 0.37, stacks: [stack('s2', ['reports'], 0.55), stack('s3', ['files'], 0.45)] },
       { id: 'c3', size: 0.37, stacks: [stack('s4', ['terminal'], 0.45), stack('s5', ['diff'], 0.55)] },
     ] },
+    // ticket 1274: restored from an older window with an empty Opened pane between Details and Changes (real-app sweep 16).
+    'panes-opened-empty': { columns: [{ id: 'c1', size: 0.3, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.35, stacks: [stack('s2', ['details'])] }, { id: 'c3', size: 0.35, stacks: [stack('s3', ['diff'])] }] },
     'panes-tabs': { columns: [{ id: 'c1', size: 0.38, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.62, stacks: [{ id: 's2', tabs: ['diff', 'files', 'terminal'], active: 'diff', size: 1 }] }] },
   };
-  usePaneStore.setState({ byChat: { 'chat:s1': layouts[scene]! } });
+  usePaneStore.setState({ byChat: scene.startsWith('panes-groups-') ? groupLayouts(scene) : { 'chat:s1': layouts[scene]! }, hidden: {} });
   useAccountMeta.setState({
     loaded: true,
     details: { personal: { plan: 'Max', email: 'ada@example.com' } },
@@ -695,4 +704,37 @@ function seedPanes(scene: LabScene, now: number): void {
       personal: { accountId: 'personal', updatedAt: now - 120_000, check: { at: now - 120_000, source: 'sdk-usage', basis: 'measured', ok: true }, windows: [{ id: 'five_hour', percent: 34, resetsAt: now + 3 * CAPTURE_FIXTURE.hourMs + 20 * CAPTURE_FIXTURE.minuteMs }, { id: 'seven_day', percent: 61, resetsAt: now + 3 * CAPTURE_FIXTURE.dayMs }] },
     },
   } as never);
+}
+
+// ticket 1273: chats side by side, each with its own panes (owner's reference: two chats, each with its own pane). Invented work, mixed agents.
+const GROUP_CHATS = [
+  { id: 'g2', kind: 'codex', profileId: 'codex', title: 'Port the billing export to the new payments API', ask: 'Move the CSV export onto the v3 payments endpoint and keep the column order.', answer: 'Done: the export reads from /v3/payments, pages by cursor, and keeps the old column order. 14 tests pass; the slow one is now 2.1 s.' },
+  { id: 'g3', kind: 'gemini', profileId: 'gemini', title: 'Check the onboarding copy for jargon', ask: 'Read the onboarding screens and flag any word a new user would not know.', answer: 'Three words stand out: "workspace token", "sync scope" and "webhook". I can rewrite them in plain words before you ship.' },
+  { id: 'g4', kind: 'claude', profileId: 'personal', title: 'Why the nightly build is 40% slower', ask: 'Compare last week\'s nightly build with today\'s and tell me where the time went.', answer: 'Most of it is the image step: it now resizes every asset on every run. Caching by content hash brings it back to 6 min.' },
+] as const;
+
+function groupFixture(scene: LabScene, now: number) {
+  const n = scene === 'panes-groups-2' ? 2 : scene === 'panes-groups-3' ? 3 : scene === 'panes-groups-4' ? 4 : 0;
+  const chats = GROUP_CHATS.slice(0, Math.max(0, n - 1));
+  const sessions = chats.map((c, i) => makeSession({ id: c.id, projectId: 'p1', profileId: c.profileId, kind: c.kind as never, title: c.title, status: c.id === 'g3' ? 'needs_you' : 'idle',
+    createdAt: now - CAPTURE_FIXTURE.hourMs * (i + 2), updatedAt: now - CAPTURE_FIXTURE.minuteMs * (i + 3), lastEventAt: now - CAPTURE_FIXTURE.minuteMs * (i + 3) }));
+  const messages = Object.fromEntries(chats.map((c, i) => [c.id, [
+    makeMessage({ id: `${c.id}-u`, sessionId: c.id, role: 'user', parts: [textPart(c.ask)], ts: now - CAPTURE_FIXTURE.minuteMs * (i + 6) }),
+    makeMessage({ id: `${c.id}-a`, sessionId: c.id, role: 'assistant', parts: [
+      { type: 'tool_use', id: `${c.id}-t1`, name: 'Grep', input: { pattern: 'export' } }, { type: 'tool_result', id: `${c.id}-t1`, output: 'ok', isError: false },
+      { type: 'tool_use', id: `${c.id}-t2`, name: 'Edit', input: { file_path: `/private/tmp/idx-lab/repo/src/${c.id}.ts`, old_string: 'a', new_string: 'b' } }, { type: 'tool_result', id: `${c.id}-t2`, output: 'ok', isError: false },
+      textPart(c.answer)] as never, ts: now - CAPTURE_FIXTURE.minuteMs * (i + 4) }),
+  ]]));
+  // The Gemini chat waits for an approval while another chat is focused: visible in its own group and counted in Needs you.
+  const wait = n >= 3 ? makePermission({ id: 'g3-perm', sessionId: 'g3', tool: 'Bash', input: { command: 'pnpm run lint:copy --fix' }, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs, risk: { level: 'caution', reason: 'Changes files in the project' } }) : null;
+  const profiles = n > 0 ? [makeProfile({ id: 'codex', label: 'Codex', provider: 'codex' as never, kind: 'codex-default' }), makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })] : [];
+  const columns = n > 0 ? { slots: ['s1', ...chats.map((c) => c.id)], focus: n === 4 ? 1 : 0 } : null;
+  return { sessions, messages, permissions: wait ? { g3: [wait] } : {}, attention: wait ? [{ sessionId: 'g3', projectId: 'p1', kind: 'permission', since: wait.ts }] : [], profiles, columns };
+}
+
+function groupLayouts(scene: LabScene): Record<string, PaneLayout> {
+  const one = (id: string, tabs: PaneLayout['columns'][number]['stacks'][number]['tabs']): PaneLayout => ({ columns: [{ id: `c-${id}`, size: 1, stacks: [stack(`s-${id}`, tabs)] }] });
+  const out: Record<string, PaneLayout> = { 'chat:s1': one('s1', ['info']), 'chat:g2': one('g2', ['diff', 'files']) };
+  if (scene === 'panes-groups-4') out['chat:g4'] = one('g4', ['info']);
+  return out;
 }

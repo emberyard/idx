@@ -63,7 +63,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
     if (dismissKeys.some((k) => matchShortcut(e, k)) && !isActive(ref)) { e.preventDefault(); e.stopPropagation(); focusComposer(); }
   };
   return (
-    <Card padded={false} data-subagent data-status={task?.status ?? (item.live ? 'running' : 'completed')} className={cn('min-w-0', active && 'border-ring')}>
+    <Card padded={false} data-subagent data-status={task?.status ?? (item.live ? 'running' : 'completed')} className={cn('min-w-0 border-transparent', active && 'border-ring')}>
       <div className="flex min-w-0 items-start gap-2">
       <Tooltip label={hint} className="min-w-0 flex-1">
       <Row variant="selectable" size="lg" title={type} {...(description ? { description } : {})} leading={<Bot aria-hidden />} selected={active} onClick={onClick}

@@ -1,6 +1,6 @@
 import { FOLDER_DROP, RENDERER } from '#config';
 import { runFoldAllInRegion } from '../store/foldRegions';
-import { JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
+import { countArrivals, JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
 import { jumpPrompt } from '../chat/promptJump';
 import { PromptRail } from '../chat/PromptRail';
 import { usePrependOnly } from '../chat/useHistoryPaging';
@@ -33,7 +33,7 @@ import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
-import { type DragEvent, useEffect, useRef, useState } from 'react';
+import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { RewindPanel } from '../rewind/RewindPanel';
 import { useRewind } from '../rewind/rewindStore';
 import { FindBar } from '../chat/FindBar';
@@ -74,7 +74,9 @@ export function ChatView() {
   const olderOnly = usePrependOnly(messages);
   // Polish A: each chat reopens where it was left (this run and after a relaunch).
   const firstPageIn = useIdx((s) => (sessionId ? s.messagesLoad[sessionId]?.status === 'ready' : false));
-  const follow = useFollowLatest(scroller, [messages, pending, empty, firstPageIn], sessionId, working, olderOnly, { store: scrollMemory, ready: firstPageIn });
+  // The jump control counts what arrived since the reader scrolled away: their messages and the agent's replies (not each step).
+  const arrivals = useMemo(() => countArrivals(messages), [messages]);
+  const follow = useFollowLatest(scroller, [messages, pending, empty, firstPageIn], sessionId, working, olderOnly, { store: scrollMemory, ready: firstPageIn }, arrivals);
   // Sending a message (typed, queued, or sent now) from the composer takes the reader to the bottom, like the CLI: it never leaves them reading old output with their own message below the fold.
   useEffect(() => {
     const on = (e: Event) => { if (sessionId && (e as CustomEvent<string>).detail === sessionId) follow.jump(); };
@@ -217,7 +219,7 @@ export function ChatView() {
           className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', (centred || hug) && 'flex flex-col justify-end')}>
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty && sessionId ? <NewChatHero project={project} /> : empty ? null : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
           </div>
-          {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
+          {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} count={follow.newCount} /> : null}
         </div>
         {!centred && sessionId && !empty ? <PromptRail scroller={scroller} /> : null}
       {!centred && sessionId ? <RewindPanel sessionId={sessionId} boundary={chatRoot} /> : null}

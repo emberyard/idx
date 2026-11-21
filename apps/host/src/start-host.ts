@@ -114,6 +114,7 @@ import { answerContextReview } from './context/context-review.js';
 import { ContextIntelService } from './sync/context-intel-service.js';
 import { SnoozeService } from './snooze/snooze-service.js';
 import { LimitResumeService } from './sessions/resume-at-reset.js';
+import { AgentUpdatesService } from './agent-updates/agent-updates-service.js';
 import { HealthService } from './health/health-service.js';
 import { chatTimeline } from './health/chat-timeline.js';
 import type { RepeatNotice } from '@idx/protocol/log-dedupe';
@@ -444,6 +445,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     resetFor: (profileId) => resetForResume?.(profileId),
     changed: (items) => deps.broadcast('limitResume.changed', { items }),
   });
+  // IDX-1113: the update centre's agent rows (real app only, like the CLI pre-flights: a test host never reaches for the machine's CLIs). Reads versions; runs only when asked.
+  const agentUpdates = options.claudePreflight ? new AgentUpdatesService({
+    db, now, log: (m, e) => log(m, e),
+    changed: (state) => deps.broadcast('agentUpdates.changed', { state }),
+    busy: () => new Set(snoozeStore.listSessions({}).filter((x) => x.status === 'working').map((x) => x.kind)),
+  }) : undefined;
   const rules = new RulesService({ db: deps.db, now: deps.now, settings });
   const intel = new IntelService({ paths: deps.paths, now: deps.now, log: deps.log, settings, projects });
   const usage = new UsageLedger({
@@ -620,14 +627,15 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     cli: (id) => { try { return sessionsRef?.get(id).kind ?? null; } catch { return null; } },
   });
   let copies: WorktreeService | undefined;
-  // IDX-1271: every agent program the app starts learns which chat it is (id + token); Claude chats also get the app's own server.
+  // IDX-1271: every agent program the app starts learns which chat it is (id + token); the agents in ORCH_MCP.serverAgents also get the app's own server.
   const callerIdentity = new CallerIdentity(db);
   const readToolNames = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
   const chatLaunch = (session: { id: string; kind: string }) => {
     if (!labs.allows(CLI_BRIDGE.labId)) return null;
     const token = callerIdentity.token(session.id);
     const env = { [ENV_CONTROL_CALLER]: session.id, [ENV_CONTROL_TOKEN]: token };
-    return { env, ...(session.kind === 'claude' ? { idxServer: { ...idxServerSpec({ dataDir: paths.root, chatId: session.id, token }), readTools: readToolNames } } : {}) };
+    // The session service decides which agents take the server (ORCH_MCP.serverAgents).
+    return { env, idxServer: { ...idxServerSpec({ dataDir: paths.root, chatId: session.id, token }), readTools: readToolNames } };
   };
   const sessions = new SessionService({
     chatLaunch,
@@ -888,7 +896,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try { lines = memory.read({ chatId: p.chatId }).entries.map((e) => ({ kind: e.kind, text: e.text, at: e.writtenAt })); } catch { lines = []; }
     }
     return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
-  }, keepAwake, snooze, resumeAt: limitResume, annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv }, {
+  }, keepAwake, snooze, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind, name: macDisplayName() },
   });
@@ -1129,6 +1137,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   };
   sendForResume = (sessionId, text) => sessions.send(sessionId, { text });
   phase('limit resume', () => { limitResume.start(); }, undefined);
+  phase('agent updates', () => { agentUpdates?.start(); }, undefined);
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
   void accounts.warm().catch((err: unknown) => { log('account model warm-up failed', err); });
@@ -1179,6 +1188,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
         snooze.stop();
         limitResume.stop();
+        agentUpdates?.stop();
         orchestration.stop_();
         outside.stop();
         recall.stop();

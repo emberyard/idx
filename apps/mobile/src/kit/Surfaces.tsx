@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { HAIRLINE, HIT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from '../theme';
+import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, liftStyle, useTheme, type ShadowLevel } from '../theme';
 import { Icon, T, type IconName } from './base';
 import { Button } from './Button';
 
@@ -8,6 +8,38 @@ import { Button } from './Button';
  * IDX-1164 (wave 3, lane K5): the native surfaces on the shared contract: Card, Notice, Meter, EmptyState, Loader, Skeleton and Toast. Each one has the
  * variant and size table the manifest (`kit/index.ts`) reads, and one look for the whole app.
  */
+/** The 1 pt top light of a lifted thing: a bright line along the top edge, kept off the rounded corners. Decorative, hidden from VoiceOver. */
+export function TopLight({ radius = RADIUS.card }: { radius?: number }) {
+  const { c } = useTheme();
+  return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[st.topLight, { left: radius * 0.6, right: radius * 0.6, backgroundColor: c.highlight }]} />;
+}
+
+/**
+ * A lifted sheet: a fill one step above the desk, one rim, a 1 pt top light and a long soft drop. Everything that floats or is grouped is one of these;
+ * a card inside a Lift is fill-only (no rim, no shadow), so there is never a box in a box. The shadow lives on the outer view and the clip on the inner,
+ * because iOS clips a shadow drawn on a view that also clips its children.
+ */
+export function Lift({ children, radius = RADIUS.card, level = 'sheet', fill, style, innerStyle, testID }: {
+  children: ReactNode; radius?: number; level?: ShadowLevel; fill?: 'card' | 'lift'; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle>; testID?: string | undefined;
+}) {
+  const { c, name } = useTheme();
+  // On the phone the screen itself is the sheet: a card in it (grouped list, request card) is fill-only, one step up, with no rim, light or shadow.
+  // Only what floats over the screen (composer, toasts, sheets, the jump and New chat buttons; level `lift`) is lifted.
+  if (level === 'sheet') {
+    return <View testID={testID} style={[{ borderRadius: radius, backgroundColor: fill === 'lift' ? c.lift : c.raised }, style]}><View style={[st.clip, { borderRadius: radius }, innerStyle]}>{children}</View></View>;
+  }
+  const look = liftStyle(c, name, level, fill);
+  const { backgroundColor, borderColor, borderWidth, ...shadow } = look;
+  return (
+    <View testID={testID} style={[{ borderRadius: radius, backgroundColor, ...shadow }, style]}>
+      <View style={[st.clip, { borderRadius: radius, borderColor, borderWidth }, innerStyle]}>
+        <TopLight radius={radius} />
+        {children}
+      </View>
+    </View>
+  );
+}
+
 export const CARD_VARIANTS = ['plain', 'raised'] as const;
 export const CARD_SIZES = { md: SPACE.lg } as const;
 export type CardVariant = (typeof CARD_VARIANTS)[number];
@@ -15,8 +47,9 @@ export type CardVariant = (typeof CARD_VARIANTS)[number];
 /** A padded surface. `raised` sits above the page (the pinned approval) (ticket 1183: no `alert` edge variant; a status is a chip). */
 export function Card({ children, variant = 'plain', testID, padded = true, style }: { children: ReactNode; variant?: CardVariant; testID?: string; padded?: boolean; style?: object }) {
   const { c } = useTheme();
-  const look = { backgroundColor: c.raised, borderColor: c.hairline };
-  return <View testID={testID} style={[st.card, padded ? st.padded : null, look, style]}>{children}</View>;
+  // `raised` is a lifted sheet (rim, top light, soft drop); `plain` is fill-only so it can sit inside a sheet.
+  if (variant === 'raised') return <Lift testID={testID} style={style as StyleProp<ViewStyle>} innerStyle={padded ? st.padded : null}>{children}</Lift>;
+  return <View testID={testID} style={[st.card, padded ? st.padded : null, { backgroundColor: c.raised }, style]}>{children}</View>;
 }
 
 export const NOTICE_VARIANTS = ['info', 'warning', 'error', 'action'] as const;
@@ -26,7 +59,8 @@ export type NoticeVariant = (typeof NOTICE_VARIANTS)[number];
 /** A line the reader should not miss, in words: a failure (red), a warning (amber edge), news, or an action. Read out when it appears. */
 export function Notice({ text, variant = 'info', action, testID, title }: { text: string; variant?: NoticeVariant; action?: { label: string; onPress: () => void; testID: string }; testID?: string; title?: string }) {
   const { c } = useTheme();
-  const look = variant === 'error' ? { backgroundColor: c['danger-surface'], borderColor: c['danger-text'] } : variant === 'warning' ? { backgroundColor: c.raised, borderColor: c['attn-border'] } : { backgroundColor: c.raised, borderColor: c.hairline };
+  // Fill only; a status edge (red or amber) is the one border it may have.
+  const look = variant === 'error' ? { backgroundColor: c['danger-surface'], borderColor: c['danger-text'] } : variant === 'warning' ? { backgroundColor: c.raised, borderColor: c['attn-border'] } : { backgroundColor: c.raised, borderColor: 'transparent' };
   const ink = variant === 'error' ? c['danger-text'] : c.foreground;
   return (
     <View style={[st.notice, look]} accessibilityRole={variant === 'error' ? 'alert' : 'text'} accessibilityLiveRegion="polite" testID={testID}>
@@ -118,10 +152,12 @@ export function Toast({ note, onAction, actionLabel, variant = 'undo', testID, a
   const { c } = useTheme();
   if (!note) return null;
   return (
-    <View style={[st.toast, SHADOW.float, { backgroundColor: c.raised, borderColor: c.hairline }]} accessibilityRole="alert" testID={testID}>
-      <T style={[TYPE.subhead, st.grow, { color: variant === 'error' ? c['danger-text'] : c.foreground }]}>{note}</T>
-      {onAction && actionLabel ? <Button variant="ghost" label={actionLabel} onPress={onAction} testID={actionTestID ?? `${testID}-undo`} /> : null}
-    </View>
+    <Lift level="lift" fill="lift" style={st.toastOuter} innerStyle={st.toast} testID={testID}>
+      <View style={st.toastRow} accessibilityRole="alert">
+        <T style={[TYPE.subhead, st.grow, { color: variant === 'error' ? c['danger-text'] : c.foreground }]}>{note}</T>
+        {onAction && actionLabel ? <Button variant="ghost" label={actionLabel} onPress={onAction} testID={actionTestID ?? `${testID}-undo`} /> : null}
+      </View>
+    </Lift>
   );
 }
 
@@ -129,7 +165,9 @@ const st = StyleSheet.create({
   grow: { flex: 1 },
   semi: { fontWeight: '600' },
   center: { textAlign: 'center' },
-  card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE },
+  card: { borderRadius: RADIUS.card },
+  clip: { overflow: 'hidden' },
+  topLight: { position: 'absolute', top: 0, height: HAIRLINE, zIndex: 1 },
   padded: { padding: CARD_SIZES.md, gap: SPACE.md },
   notice: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: NOTICE_SIZES.md, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
   track: { height: METER_SIZES.bar, borderRadius: RADIUS.pill, overflow: 'hidden' },
@@ -146,5 +184,7 @@ const st = StyleSheet.create({
   line: { position: 'absolute', top: 0, left: SPACE.lg, right: 0, height: HAIRLINE },
   bone: { height: SPACE.md, borderRadius: RADIUS.well, marginVertical: SPACE.xs / 2 },
   boneShort: { width: '40%', height: SPACE.sm + SPACE.xs / 2 },
-  toast: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, marginHorizontal: SPACE.lg, marginBottom: SPACE.sm, paddingLeft: SPACE.lg, paddingRight: SPACE.xs, minHeight: HIT + SPACE.xs, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
+  toastOuter: { marginHorizontal: SPACE.lg, marginBottom: SPACE.sm },
+  toast: {},
+  toastRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingLeft: SPACE.lg, paddingRight: SPACE.xs, minHeight: HIT + SPACE.xs },
 });
