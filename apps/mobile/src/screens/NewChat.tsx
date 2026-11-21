@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, has, type Connection } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId, type PhoneKind } from '@idx/protocol/config';
 import { back, go, upsertSession, useApp } from '../store';
-import { MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
+import { CHROME_SCALE, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
 import { ConnectionLine, Screen, s, useKeyboardUp } from '../ui';
-import { Chevron, MenuSheet, NavBar, Row, Section, T, type MenuItem } from '../kit';
+import { Icon, MenuSheet, NavBar, Press, T, type IconName, type MenuItem } from '../kit';
 import { Composer, type ComposerChip } from '../chat/Composer';
 import { modeChoices } from '../chat/modes';
 import { useShotFocus, useShotMenu } from '../shotFixture';
@@ -98,6 +98,11 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
     ...choices.map((p) => ({ id: p.id as string | null, label: p.quick ? GLOSSARY.noProject : p.name })),
   ];
 
+  // Inside the box: the model (with the agent's own mark) and the mode, as quiet chips.
+  const boxChips: ComposerChip[] = [
+    ...(models.length > 0 ? [{ label: modelLabel, a11y: `${V.model}: ${modelLabel}`, testID: 'model-picker', ...(agent ? { mark: agent } : {}), bg: 'transparent', onPress: () => pick('model') }] : []),
+    { label: modeLabel, a11y: `${A.mode}: ${modeLabel}`, testID: 'mode-picker', bg: 'transparent', onPress: () => pick('mode') },
+  ];
   // The choices of whichever picker is open, as menu rows (a check on the current one).
   const menuItems: MenuItem[] = open === 'project' ? projectOptions.map((p) => ({ id: p.id ?? 'none', title: p.label, selected: pid === p.id, testID: p.id ? `project-${p.id}` : 'project-none', onPress: () => setProjectId(p.id) }))
     : open === 'agent' ? agents.map((k) => ({ id: k, title: AGENT_CHOICE_LABEL[k], selected: agent === k, testID: `agent-${k}`, onPress: () => setKind(k) }))
@@ -106,28 +111,25 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
     : [];
   return (
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
-      <NavBar title={GLOSSARY.newChat} onBack={back} backLabel={A.back} />
+      <NavBar title="" onBack={back} backLabel={A.back} />
       <ConnectionLine />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView style={s.fill} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-          {/* The choices, each a row with its value at the right; a tap opens a sheet of selectable rows. */}
-          <Section first grouped testID="new-chat-setup">
-            <SetupRow first label={N.project} value={projectLabel} onPress={() => pick('project')} testID="project-picker" />
-            {agents.length > 1 ? <SetupRow label={A.agent} value={agent ? AGENT_CHOICE_LABEL[agent] : ''} onPress={() => pick('agent')} testID="agent-picker" /> : null}
-            {models.length > 0 ? <SetupRow label={V.model} value={modelLabel} onPress={() => pick('model')} testID="model-picker" /> : null}
-            <SetupRow label={A.mode} value={modeLabel} onPress={() => pick('mode')} testID="mode-picker" />
-          </Section>
+        {/* IDX-1113 look pass (phone drawing): the heading centred on the page, the chips (project, agent) above the rounded box, the model and mode inside it. */}
+        <View style={st.hero}>
+          <T style={[TYPE.title, st.heading, { color: c['foreground-strong'] }]} accessibilityRole="header">{V.heading}</T>
+          {/* The starters stay, as quiet chips under the heading: a tap fills the box and starts nothing. */}
+          <View style={st.starters}>{V.templatesList.map((t) => <Chip key={t.id} label={t.label} a11y={t.label} testID={`template-${t.id}`} onPress={() => setText(t.text)} />)}</View>
           {agents.length === 0 ? <T style={[TYPE.secondary, st.note, { color: c['ink-2'] }]}>{A.noAgents}</T> : null}
-          <Section title={V.templates}>
-            {V.templatesList.map((t, i) => (
-              <Row key={t.id} first={i === 0} variant="nav" title={t.label} onPress={() => setText(t.text)} testID={`template-${t.id}`} />
-            ))}
-          </Section>
           {error ? <View style={st.note}><RpcNote raw={error} testID="new-chat-error" /></View> : null}
-        </ScrollView>
+        </View>
+        <View style={st.chipsRow}>
+          <Chip icon="folder" label={projectLabel} a11y={`${N.project}: ${projectLabel}`} testID="project-picker" onPress={() => pick('project')} strong />
+          {agents.length > 1 ? <Chip label={agent ? AGENT_CHOICE_LABEL[agent] : ''} a11y={`${A.agent}: ${agent ? AGENT_CHOICE_LABEL[agent] : ''}`} testID="agent-picker" onPress={() => pick('agent')} /> : null}
+          <Chip label={V.thisMac} a11y={V.thisMac} testID="new-chat-host" />
+        </View>
         <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm), backgroundColor: c.background }}>
           <Composer key={focused ? 'focused' : 'idle'} value={text} onChangeText={setText} placeholder={A.firstMessagePlaceholder} onSend={() => void start()} sendEnabled={canStart} sendLabel={busy ? A.starting : A.start}
-            working={false} onStop={noop} optionsLabel={GLOSSARY.newChat} onOptions={noop} chips={NO_CHIPS} autoFocus={focused}
+            working={false} onStop={noop} optionsLabel={GLOSSARY.newChat} onOptions={noop} chips={boxChips} autoFocus={focused}
             notice={why ? <T style={[TYPE.meta, st.why, { color: c['ink-2'] }]} testID="start-why">{why}</T> : undefined} />
         </View>
       </KeyboardAvoidingView>
@@ -138,36 +140,26 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
 
 type Picker = 'project' | 'agent' | 'model' | 'mode';
 const noop = (): void => undefined;
-const NO_CHIPS: readonly ComposerChip[] = [];
 
-/** A setup row: the name (quiet) and its chosen value (strong) side by side; with large text the value goes under the name (never a word cut in two). */
-function SetupRow({ label, value, onPress, testID, first }: { label: string; value: string; onPress: () => void; testID: string; first?: boolean }) {
+/** A quiet glass chip above the box (the project, the agent, where it runs). Without `onPress` it only informs. */
+function Chip({ icon, label, a11y, testID, onPress, strong }: { icon?: IconName; label: string; a11y: string; testID: string; onPress?: () => void; strong?: boolean }) {
   const { c } = useTheme();
-  const big = useWindowDimensions().fontScale >= 1.3;
-  if (!big) return <Row variant="nav" first={first} title={label} accessory={<Value text={value} />} onPress={onPress} testID={testID} accessibilityLabel={`${label}: ${value}`} />;
-  return (
-    <Row variant="nav" first={first} onPress={onPress} testID={testID} accessibilityLabel={`${label}: ${value}`}>
-      <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{label}</T>
-      <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{value}</T>
-    </Row>
+  const inner = (
+    <>
+      {icon ? <Icon name={icon} color={c['ink-2']} size={SPACE.md + SPACE.xs} /> : null}
+      <T style={[TYPE.secondary, strong ? MEDIUM : null, { color: strong ? c['foreground-strong'] : c['ink-2'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
+    </>
   );
-}
-
-/** The chosen value at the end of a setup row, in strong ink, then the chevron. */
-function Value({ text }: { text: string }) {
-  const { c } = useTheme();
-  return (
-    <View style={st.value}>
-      <T style={[TYPE.rowTitle, st.valueText, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk maxFontSizeMultiplier={MAX_SCALE}>{text}</T>
-      <Chevron color={c['ink-3']} dir="right" size={SPACE.md} />
-    </View>
-  );
+  if (!onPress) return <View style={[st.chip, { backgroundColor: c.fill }]} accessible accessibilityLabel={a11y} testID={testID}>{inner}</View>;
+  return <Press onPress={onPress} testID={testID} label={a11y} hitSlop={SPACE.xs} style={[st.chip, { backgroundColor: c.fill }]}>{inner}</Press>;
 }
 
 const st = StyleSheet.create({
-  page: { paddingTop: SPACE.sm, paddingBottom: SPACE.lg },
+  hero: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.xl },
+  heading: { textAlign: 'center' },
+  starters: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: SPACE.sm, marginTop: SPACE.lg },
+  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
+  chip: { height: SPACE.xl + SPACE.sm + SPACE.xs, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.md, maxWidth: '100%' },
   note: { marginHorizontal: SPACE.lg, marginTop: SPACE.md },
-  value: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, maxWidth: '60%' },
-  valueText: { flexShrink: 1 },
   why: { marginHorizontal: SPACE.sm },
 });

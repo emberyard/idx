@@ -12,19 +12,15 @@ appId: dev.emberyard.idx.phone
 - assertVisible:
     id: sheet-model
 - assertVisible:
-    id: sheet-mode
-- tapOn:
-    id: sheet-mode
-- assertVisible:
-    id: settings-back
-- assertVisible:
-    id: settings-done
-- assertVisible:
     id: mode-ask
-- tapOn:
-    id: settings-back
+- assertVisible:
+    id: mode-bypass
 - tapOn:
     id: sheet-model
+- assertVisible:
+    id: settings-back
+- tapOn:
+    id: settings-back
 - assertVisible:
     id: settings-done
 - tapOn:

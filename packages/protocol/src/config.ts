@@ -1945,6 +1945,9 @@ export const PHONE_REMOTE = {
       modelsNone: 'This account lists no models. It starts on its default.',
       mode: 'Mode',
       prompt: 'What should it do?',
+      /** IDX-1113 look pass: the centred heading of a new chat, and the chip that says where it runs. */
+      heading: 'What should we work on?',
+      thisMac: 'This Mac',
       templates: 'Start from',
       noProjects: 'No projects yet. Add one first.',
       /** Run on several agents: a placeholder until its meaning is decided; never starts anything. */
@@ -15114,7 +15117,7 @@ export const PHONE_CHAT_V2 = {
     send: 'Send',
     /** Phone v2: the failed-run sentence, and the chat details sheet's rows. */
     runFailed: 'The run stopped with an error.',
-    chatDetails: 'Chat details',
+    chatDetails: 'This chat',
     detailsOpen: 'Open chat details',
     agentRow: 'Agent',
     limitsRow: 'Limits',

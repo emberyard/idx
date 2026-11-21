@@ -32,11 +32,11 @@ export function runChoice(groups: readonly MenuGroup[], id: string): boolean {
  * IDX-1247: a bare 44 pt icon in a navigation bar that opens a native menu on tap (Filter, More). `marked` puts a small accent dot on the icon
  * (a filter is on). The label is for VoiceOver.
  */
-export function MenuButton({ icon, label, groups, testID, marked }: { icon: IconName; label: string; groups: readonly MenuGroup[]; testID: string; marked?: boolean }) {
+export function MenuButton({ icon, label, groups, testID, marked, glass }: { icon: IconName; label: string; groups: readonly MenuGroup[]; testID: string; marked?: boolean; /** A round glass disc (white at 8%): the bar's corner button. */ glass?: boolean }) {
   const { c } = useTheme();
   return (
     <MenuView actions={menuActions(groups)} onPressAction={({ nativeEvent }) => { runChoice(groups, nativeEvent.event); }}>
-      <View style={st.box} testID={testID} accessible accessibilityRole="button" accessibilityLabel={label} accessibilityState={marked ? { selected: true } : {}}>
+      <View style={[st.box, glass ? { backgroundColor: c.fill, borderRadius: HIT / 2 } : null]} testID={testID} accessible accessibilityRole="button" accessibilityLabel={label} accessibilityState={marked ? { selected: true } : {}}>
         <Icon name={icon} color={c.foreground} size={SPACE.lg + SPACE.xs + SPACE.xs / 2} />
         {marked ? <View style={[st.dot, { backgroundColor: c.accent, borderColor: c.background }]} testID={`${testID}-marked`} /> : null}
       </View>

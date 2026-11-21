@@ -48,12 +48,10 @@ describe('native words parity', () => {
     useApp.setState({ conn: 'online', hosts: [], homeLoaded: true, homeAt: Date.now(), offlineSince: null, v2: true, tab: 'inbox', waiting: { a: perm('safe') }, inboxNote: null, route: { name: 'inbox' }, projects: [], snoozes: [],
       sessions: { a: session('a', { status: 'needs_you' }), r: session('r', { status: 'working' }), d: session('d'), e: session('e', { status: 'error' }) }, attention: [{ sessionId: 'a', projectId: 'p', kind: 'permission', since: 1 } as never, { sessionId: 'e', projectId: 'p', kind: 'error', since: 2 } as never] });
     await render(wrap(<InboxV2 />));
-    await act(async () => { fireEvent(screen.getByTestId('needs-measure-a', { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: [{ text: 'x' }] } }); });
     const texts = visibleText();
     expect(dropped(texts)).toEqual([]);
-    expect(texts).toContain(PHONE_WORDS.buttons.allow);
-    expect(texts).toContain(PHONE_WORDS.buttons.deny);
-    expect(texts).toContain(PHONE_WORDS.buttons.later);
+    // IDX-1113 look pass: the list rows carry no buttons (Allow and Deny live on the card in the chat).
+    expect(texts).not.toContain(PHONE_WORDS.buttons.allow);
     expect(texts).toContain(PHONE_WORDS.groups.working);
   });
 

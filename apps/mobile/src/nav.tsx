@@ -72,28 +72,6 @@ function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams
   }
 }
 
-/** IDX-1185 PH-67: the system search bar under the large Inbox title. */
-export function inboxSearchOptions(): NativeStackNavigationOptions {
-  return {
-    headerShown: true,
-    headerLargeTitleEnabled: true,
-    headerLargeTitleShadowVisible: false,
-    title: PHONE_REMOTE.native.copy.inbox,
-    headerBackVisible: false,
-    // Filter and the ⋯ menu (Projects, Usage, Settings): the native bar, so they sit where the system puts them.
-    headerRight: () => <InboxHeaderActions />,
-    headerSearchBarOptions: {
-      placeholder: PHONE_V2.copy.search.placeholder,
-      hideWhenScrolling: false,
-      // IDX-1113: on iOS 26 the default (`automatic`) docks the search bar at the BOTTOM of the screen, where it overlapped the New chat dock and the list. Stacked = under the large title, as the spec says.
-      placement: 'stacked',
-      allowToolbarIntegration: false,
-      autoCapitalize: 'none',
-      onChangeText: (e) => useApp.setState({ inboxQuery: e.nativeEvent.text }),
-    },
-  };
-}
-
 /** The pushed Projects list: the system bar with a large title and the back chevron (its own filter field stays in the screen). */
 export function projectsOptions(): NativeStackNavigationOptions {
   return { headerShown: true, headerLargeTitleEnabled: true, title: PHONE_V2.copy.projects.title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false };
@@ -188,7 +166,7 @@ export function PhoneNav({ conn }: { conn: Connection }) {
         }}
       >
         <Stack.Navigator initialRouteName="root" screenOptions={screenOptions}>
-          <Stack.Screen name="root" component={RootScreen} options={inboxSearchOptions()} />
+          <Stack.Screen name="root" component={RootScreen} options={{ headerShown: false }} />
           <Stack.Screen name="chat" component={ChatScreenNav} options={{ gestureEnabled: true, headerBackButtonDisplayMode: 'minimal' }} />
           <Stack.Screen name="projects" component={ProjectsNav} options={projectsOptions()} />
           <Stack.Screen name="project" component={ProjectScreenNav} />

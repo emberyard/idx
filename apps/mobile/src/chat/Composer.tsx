@@ -19,7 +19,7 @@ export interface ComposerChip {
  * `voice` replaces the text and the bottom row while a note is being recorded or written down. `micSlot` stays mounted in every phase
  * (a held press must not lose its button), so it hides itself when it is not wanted.
  */
-export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, working, onStop, optionsLabel, onOptions, chips, micSlot, notice, voice, autoFocus }: {
+export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, working, onStop, optionsLabel, onOptions, chips, micSlot, notice, voice, autoFocus, compact }: {
   value: string; onChangeText: (t: string) => void; placeholder: string;
   onSend: () => void; sendEnabled: boolean; sendLabel: string;
   working: boolean; onStop: () => void;
@@ -33,10 +33,35 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
   voice?: ReactNode;
   /** Opens with the keyboard up. */
   autoFocus?: boolean | undefined;
+  /** IDX-1113 look pass: ONE floating pill (the chat): round +, the text, round mic, round send. The model and mode live in "This chat". */
+  compact?: boolean;
 }) {
   const { c } = useTheme();
   const showStop = working && value.trim() === '';
   const hasText = value.trim() !== '';
+  if (compact) {
+    return (
+      <View style={st.wrap} testID="composer-wrap">
+        <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.pillBox}>
+          {notice ? <View style={st.notice}>{notice}</View> : null}
+          <View style={st.pill}>
+            {voice ?? (
+              <>
+                <RoundButton icon="attach" label={optionsLabel} onPress={onOptions} testID="composer-options" />
+                <View style={st.pillInput}>
+                  <Textarea value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
+                    style={[st.input, st.inputPill, { color: c['foreground-strong'], backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} />
+                </View>
+              </>
+            )}
+            {micSlot ? <View key="mic" testID="composer-mic-slot">{micSlot}</View> : null}
+            {voice ? null : showStop ? <StopButton label={PHONE_REMOTE.app.stop} onPress={onStop} />
+              : <RoundButton icon="arrow-up" label={sendLabel} onPress={onSend} testID="send" tone={hasText ? 'accent' : 'quiet'} disabled={!sendEnabled} />}
+          </View>
+        </Lift>
+      </View>
+    );
+  }
   return (
     <View style={st.wrap} testID="composer-wrap">
       <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.box}>
@@ -79,6 +104,10 @@ const st = StyleSheet.create({
   wrap: { paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm },
   box: { paddingHorizontal: SPACE.xs, paddingTop: SPACE.xs, paddingBottom: SPACE.xs },
   notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
+  pillBox: { padding: SPACE.xs + SPACE.xs / 2 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT + SPACE.xs },
+  pillInput: { flex: 1, minWidth: 0 },
+  inputPill: { paddingHorizontal: SPACE.xs, minHeight: HIT },
   input: { minHeight: HIT, maxHeight: TYPE.body.lineHeight! * 6 + SPACE.md, paddingHorizontal: SPACE.md, paddingTop: SPACE.sm + SPACE.xs / 2, paddingBottom: SPACE.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT, paddingHorizontal: SPACE.xs },
   chips: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, overflow: 'hidden' },
