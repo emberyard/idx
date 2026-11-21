@@ -13,12 +13,16 @@ let acked = null;
 let failed = null;
 // Text the app measured as cut on the current scene (shots build only; see src/truncation.ts).
 let truncated = [];
+let perf = [];
 const port = Number(process.env.EXPO_PUBLIC_SHOT_PORT ?? 8765);
 const server = createServer((req, res) => {
   const u = new URL(req.url ?? '/', 'http://x');
   const json = (body) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)); };
   if (u.pathname === '/scene') return json({ id, n });
   if (u.pathname === '/set') { id = u.searchParams.get('id') ?? id; n += 1; acked = null; failed = null; truncated = []; return json({ id, n }); }
+  // Frame samples from the pictures build's probe (one per second); /perf-read returns them and starts a new list.
+  if (u.pathname === '/perf') { perf.push({ frames: Number(u.searchParams.get('frames')), ms: Number(u.searchParams.get('ms')), long: Number(u.searchParams.get('long')), max: Number(u.searchParams.get('max')) }); res.end('ok'); return undefined; }
+  if (u.pathname === '/perf-read') { const out = perf; perf = []; return json(out); }
   if (u.pathname === '/ack') { acked = u.searchParams.get('id'); res.end('ok'); return undefined; }
   if (u.pathname === '/fail') { failed = { id: u.searchParams.get('id'), why: u.searchParams.get('why') ?? '' }; res.end('ok'); return undefined; }
   if (u.pathname === '/truncated') {
