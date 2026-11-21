@@ -74,8 +74,8 @@ module.exports = ({ config }) => {
     name: NIGHTLY.name,
     slug: NIGHTLY.slug,
     scheme: NIGHTLY.scheme,
-    // Same mark as the desktop Nightly app (it reuses the non-stable glyph with the band).
-    icon: '../desktop/build/icon-dev.png',
+    // The Nightly mark (IDX-1113 icons, #1168): 1024 px, full bleed, no alpha, so iOS masks it and it fills the tile.
+    icon: '../desktop/build/icon-nightly.icon/Assets/nightly.png',
     // The native fingerprint. Scripts resolve it once and pass it in, so the binary and every bundle agree exactly.
     runtimeVersion: process.env.IDX_NIGHTLY_RUNTIME || { policy: 'fingerprint' },
     updates,
@@ -83,6 +83,8 @@ module.exports = ({ config }) => {
     android: {
       ...config.android,
       package: NIGHTLY.bundleId,
+      // The Nightly mark is full bleed, so it is not an adaptive foreground: Android uses it as the plain icon.
+      adaptiveIcon: undefined,
       intentFilters: (config.android?.intentFilters ?? []).map((f) => ({ ...f, data: (f.data ?? []).map((d) => ({ ...d, scheme: NIGHTLY.scheme })) })),
     },
     extra: { ...config.extra, idxVariant: 'nightly' },
