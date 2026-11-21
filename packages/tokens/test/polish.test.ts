@@ -69,8 +69,8 @@ describe('states (R7)', () => {
       expect(c('primary-hover')).toBeGreaterThan(c('primary-pressed'));
     }
   });
-  it('the disabled content opacity is 64%', () => {
-    expect(toCss()).toContain('--idx-effect-disabled-opacity: 0.64');
+  it('the disabled content opacity is 60% (design v4)', () => {
+    expect(toCss()).toContain('--idx-effect-disabled-opacity: 0.60');
   });
 });
 
