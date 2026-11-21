@@ -264,7 +264,8 @@ export function registerCoreHandlers(
   // IDX-460 A3: Fork to another CLI. The transcript path comes from the recap (only the session service knows the account's folder).
   server.handle('context.pack', async (p) => {
     const r = await s.sessions.recap(p.chatId);
-    if (p.toProfileId) return known(() => previewHandoverPack({ sessions: s.sessions, ledger: memory() }, p.chatId, p.toProfileId, r.transcriptPath));
+    const toProfileId = p.toProfileId;
+    if (toProfileId) return known(() => previewHandoverPack({ sessions: s.sessions, ledger: memory() }, p.chatId, toProfileId, r.transcriptPath));
     return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths, p.before));
   });
   server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
