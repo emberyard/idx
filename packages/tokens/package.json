@@ -10,7 +10,8 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
-    "./tokens.css": "./dist/tokens.css"
+    "./tokens.css": "./dist/tokens.css",
+    "./directions.css": "./dist/directions.css"
   },
   "scripts": {
     "build": "node --experimental-strip-types src/build.ts",
