@@ -82,7 +82,7 @@ describe('delegate dialog', () => {
     expect(client.calls.some((c) => c.method === 'orchestration.delegate')).toBe(false);
     await user.type(within(dlg).getByPlaceholderText(C.taskPlaceholder), 'Write the tests');
     await user.click(within(dlg).getByRole('combobox', { name: new RegExp(C.cliLabel) }));
-    await user.click(await screen.findByRole('option', { name: 'gemini' }));
+    await user.click(await screen.findByRole('option', { name: 'Gemini' }));
     await user.click(within(dlg).getByRole('button', { name: C.start }));
     await waitFor(() => expect(client.calls.find((c) => c.method === 'orchestration.delegate')?.params).toEqual({ mainId: U(0), task: 'Write the tests', cli: 'gemini' }));
   });

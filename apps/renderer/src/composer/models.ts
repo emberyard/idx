@@ -417,7 +417,7 @@ export const savedCustomModels = (account: Pick<Profile, 'provider' | 'config'> 
   account?.provider === 'gemini' ? parseModelIds(account.config?.models, ACCOUNTS.custom.modelsMax) : [];
 
 /** ticket 98: the chat's account (live session's, else the draft's) and whether its agent is Gemini. */
-export function useChatAgent(): { accountId: string | null; gemini: boolean; grok: boolean; cursor: boolean; codex: boolean; kimi: boolean; opencode: boolean; dsh: boolean; antigravity: boolean; agent: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' } {
+export function useChatAgent(): { accountId: string | null; gemini: boolean; grok: boolean; cursor: boolean; codex: boolean; kimi: boolean; opencode: boolean; dsh: boolean; acp: boolean; antigravity: boolean; agent: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' } {
   const id = useChatSessionId();
   const accountId = useIdx((s) => (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId ?? null);
   // Gemini parity: the list belongs to the chat's CLI. A Gemini chat/draft must not keep showing Claude's models.
@@ -434,9 +434,10 @@ export function useChatAgent(): { accountId: string | null; gemini: boolean; gro
   const opencode = useIdx((s) => (id ? s.sessions[id]?.kind === 'opencode' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'opencode'));
   // DeepSeek Harness (preview) is its own agent: its own model list, and only the modes the app can do for it.
   const dsh = useIdx((s) => (id ? s.sessions[id]?.kind === 'dsh' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'dsh'));
+  const acp = useIdx((s) => (id ? s.sessions[id]?.kind === 'acp' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'acp'));
   // ticket 734: Antigravity is a Gemini-kind chat on an Antigravity account; `agent` stays 'gemini' for the model lists and memory, `antigravity` picks its mode list.
   const antigravity = useIdx((s) => { const pid = (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId; return gemini && isAntigravityAgent(s.profiles.find((p) => p.id === pid)); });
-  return { accountId, gemini, grok, cursor, codex, kimi, opencode, dsh, antigravity, agent: kimi ? 'kimi' : opencode ? 'opencode' : dsh ? 'dsh' : cursor ? 'cursor' : grok ? 'grok' : gemini ? 'gemini' : 'claude' };
+  return { accountId, gemini, grok, cursor, codex, kimi, opencode, dsh, acp, antigravity, agent: kimi ? 'kimi' : opencode ? 'opencode' : dsh ? 'dsh' : cursor ? 'cursor' : grok ? 'grok' : gemini ? 'gemini' : 'claude' };
 }
 
 /** ticket 532: what the host said about a remembered Grok / Cursor list: when it was taken, whether it is old, a refresh running, why a probe failed. */
@@ -453,7 +454,7 @@ export function useChatModels(): {
   const sessionId = useChatSessionId();
   const models = useIdx((s) => s.models);
   const draftProfileId = useIdx((s) => s.draft.profileId);
-  const { accountId, gemini: isGemini, grok, cursor, agent } = useChatAgent();
+  const { accountId, gemini: isGemini, grok, cursor, acp, agent } = useChatAgent();
   const gemini = isGemini || grok || cursor; // not Claude: the list comes from that CLI only, never Claude's cache
   const [freshness, setFreshness] = useState<ModelsFreshness>(NO_FRESHNESS);
   const load = useAsync(async () => {
@@ -470,7 +471,8 @@ export function useChatModels(): {
       modes = res?.modes ?? null;
       if (store.getState().modelsAccount === accountId) setFreshness(res ? { at: res.at, stale: res.stale === true, refreshing: res.refreshing === true, detail: res.detail } : NO_FRESHNESS);
     } else setFreshness(NO_FRESHNESS);
-    if (list.length === 0) {
+    // A new chat on an added agent has no session yet. The account's own list is the only one; a session-less read would be another agent's.
+    if (list.length === 0 && !(acp && !sessionId)) {
       list = await client.call('session.models', sessionId ? { sessionId } : gemini && draftProfileId ? { profileId: draftProfileId } : {});
     }
     // A late answer for an account the composer has since left is dropped.
@@ -478,7 +480,7 @@ export function useChatModels(): {
     if (list.length > 0 || gemini) store.setState({ models: list, agentModes: modes });
     if (grok) rememberGrokModels(list); // ticket 499: Settings and the project menu offer the models Grok last listed
     return list;
-  }, [sessionId, draftProfileId, accountId, gemini]);
+  }, [sessionId, draftProfileId, accountId, gemini, acp]);
   // ticket 532: while the host refreshes a remembered list in the background, ask again until it has (bounded), so the menu swaps in the new list on its own.
   const polls = useRef(0);
   const { retry } = load;

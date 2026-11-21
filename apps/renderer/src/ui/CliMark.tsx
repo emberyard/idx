@@ -1,5 +1,5 @@
 import { CLI_MARK, DEFAULT_PROFILE_ID, MODELS, type AgentChoice } from '#config';
-import { BRAND_COLOUR } from '@idx/protocol/brand-icons';
+import { BRAND_COLOUR, brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from './BrandIcon';
 import type { Profile, Session } from '../host/rpc';
 import { isUnresolvedModelId, modelLabel } from '../composer/models';
@@ -82,11 +82,16 @@ export function CliMark({ session, agent: given, className, always = false, size
   if (!agent || (!always && agent === defaultAgent(profiles, defaultId))) return null;
   const label = session ? cliMarkLabel(agent, session, profiles, models) : CLI_MARK.copy.label(CLI_MARK.products[agent]);
   const coloured = colourOn && (surface === 'sidebar' || surface === 'panel');
-  const ink = coloured && BRAND_COLOUR[agent]?.kind !== 'flat' && BRAND_COLOUR[agent]?.kind !== 'art';
+  const brand = brandIconForAgent(agent);
+  const painted = brand ? BRAND_COLOUR[brand] : undefined;
+  const ink = coloured && painted?.kind !== 'flat' && painted?.kind !== 'art';
+  const icon = brand
+    ? <BrandIcon id={brand} size="icon" tone={coloured ? 'auto' : 'mono'} />
+    : <span className="text-[10px] font-medium leading-none">{CLI_MARK.marks[agent]}</span>;
   return (
     <span data-cli-mark={agent} data-cli-tone={coloured ? 'colour' : 'mono'} role="img" aria-label={label} title={label}
       className={cn('inline-flex size-4 shrink-0 select-none items-center justify-center font-medium tracking-normal', words && 'w-auto gap-1', bare ? 'text-muted-foreground' : cn(SIZE[size], !coloured && MONO[surface], ink && INK_TINT[agent]), className)}>
-      {(() => { const icon = <BrandIcon id={agent} size="icon" tone={coloured ? 'auto' : 'mono'} />; return words ? <>{icon}{CLI_MARK.products[agent].replace(/ CLI$/, '')}</> : icon; })()}
+      {words ? <>{icon}{CLI_MARK.products[agent].replace(/ CLI$/, '')}</> : icon}
     </span>
   );
 }

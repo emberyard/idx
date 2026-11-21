@@ -1,4 +1,4 @@
-import { CLI_READINESS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId } from '#config';
+import { CLI_READINESS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { Check, Circle, Ellipsis, Plus, TriangleAlert, CircleAlert } from 'lucide-react';
@@ -19,6 +19,7 @@ import { glanceEntries, glanceText } from '../accounts/info';
 import { WizardChoices, WizardNotes, kindOptionLabel, kindsOf } from '../accounts/AddAccountWizard';
 import { ExistingFolder } from '../accounts/ExistingFolder';
 import { ShareSetup } from '../accounts/ShareSetup';
+import { isolationOf, ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
 import { CapabilityFold, UsageArea } from '../accounts/capabilities';
 import { AccountFolder, RetiredFolders } from '../accounts/AccountFolder';
 import { dropSignInsExcept, startSignIn, useSignIn } from '../accounts/signin';
@@ -86,6 +87,13 @@ const FIELDS: Record<AccountKindId, Field[]> = {
     { key: 'googleApiKey', label: 'Vertex API key (express mode)', secret: true, advanced: true },
     { key: 'gcpCredentialsFile', label: 'Credentials file', advanced: true },
   ],
+  'codex-home': [],
+  'kimi-home': [],
+  'grok-home': [],
+  'cursor-home': [],
+  'opencode-config': [],
+  'acp': [],
+  'acp-home': [],
 };
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -270,7 +278,7 @@ export function defaultAccountName(kind: AccountKindId, existing: readonly Pick<
   const info = ACCOUNT_KIND_INFO[kind];
   const taken = new Set(existing.map((a) => a.label.trim().toLowerCase()));
   for (let n = 2; ; n++) {
-    const name = info.signIn ? ACCOUNTS.copy.newAccountName(info.provider, n) : n === 2 ? info.label : `${info.label} ${n}`;
+    const name = info.signIn && info.provider !== 'acp' ? ACCOUNTS.copy.newAccountName(info.provider, n) : n === 2 ? info.label : `${info.label} ${n}`;
     if (!taken.has(name.toLowerCase())) return name;
   }
 }
@@ -379,7 +387,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   const [renaming, setRenaming] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const cancelRemove = useRef<HTMLButtonElement>(null);
-  const builtIn = !info.addable;
+  const builtIn = !info.addable && !(ACP_OWN_FOLDER_KINDS as readonly string[]).includes(kind);
   const details = useAccountMeta((s) => s.details[account.id]);
   const usage = useAccountMeta((s) => s.usage[account.id]);
   const signedIn = status?.state === 'signed-in' || (status?.state === 'configured' && info.signIn);
@@ -465,6 +473,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           <StatusLine status={status} pending={checking} hideDetail={Boolean(status?.problem)} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
           {problem}
           <AccountFolder account={account} hideSameIdentity={Boolean(sameEmailAs)} />
+          {isolationOf(kind) ? <p data-testid="account-isolation" className="text-xs text-muted-foreground">{isolationOf(kind)}</p> : null}
           {/* ticket 290: accounts from before the name guard can share a name; say so once, with the way out. */}
           {sameNameAs && !renaming ? (
             <span data-testid="account-duplicate-name" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -573,10 +582,10 @@ export function useAccountsRefresh(): { refresh(): void } {
 }
 
 /** The accounts of every CLI card, capped with "Show all N" and a filter once there are many (ticket 76). */
-export function AccountList({ provider }: { provider: 'claude' | 'gemini' | 'antigravity' }) {
+export function AccountList({ provider, match, title }: { provider: AgentChoice; match?: (a: Profile) => boolean; title?: string }) {
   const { accounts, row } = useAccountsCtx();
-  const mine = accounts.filter((a) => kindInfo(a).agent === provider);
-  const name = AGENT_CHOICE_LABEL[provider];
+  const mine = accounts.filter((a) => kindInfo(a).agent === provider && (match ? match(a) : true));
+  const name = title ?? AGENT_CHOICE_LABEL[provider];
   const list = useCappedList(mine, { cap: LIST_CAPS.accounts, text: accountText });
   if (mine.length === 0) return null;
   return (

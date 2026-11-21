@@ -148,7 +148,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   alwaysBypass: state(NEW_CHATS_START),
   alwaysBypassIntroduced: state('Set once when the Always run without asking card was shown.'),
   lastModel: state(REMEMBERED), lastMode: state(REMEMBERED), lastGeminiMode: state(REMEMBERED), lastGrokMode: state(REMEMBERED),
-  lastCursorMode: state(REMEMBERED), lastKimiMode: state(REMEMBERED), lastOpenCodeMode: state(REMEMBERED), lastDshMode: state(REMEMBERED),
+  lastCursorMode: state(REMEMBERED), lastKimiMode: state(REMEMBERED), lastOpenCodeMode: state(REMEMBERED), lastDshMode: state(REMEMBERED), lastAcpMode: state(REMEMBERED),
   newChatCli: set('general', 'New chats', 'New chats open in', 'The agent a new chat starts on. Last used follows you.'),
   newChatCliByProject: place('project-menu', 'Project ⋯ agent for new chats'),
   grokStart: state('Holds the Grok model and effort rows (grokStart.model, grokStart.effort).'),

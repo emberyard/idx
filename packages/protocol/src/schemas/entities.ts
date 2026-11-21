@@ -41,7 +41,7 @@ export const Project = z.object({
 });
 export type Project = z.infer<typeof Project>;
 
-export const Provider = z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']);
+export const Provider = z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'acp']);
 export type Provider = z.infer<typeof Provider>;
 /** IDX-68: what kind of sign-in an account is (see ACCOUNT_KIND_INFO). */
 export const AccountKind = z.enum(ACCOUNT_KINDS);
@@ -92,6 +92,14 @@ export const AccountConfig = z.object({
   googleEmail: ConfigText.optional(),
   /** IDX-285 gemini-google: `yes` = the user notes this Google account has a Code Assist Standard / Enterprise licence (never checked). */
   codeAssistLicence: ConfigText.optional(),
+  /** An added agent's id (the row that names its command). */
+  acpAgentId: ConfigText.optional(),
+  /** The name shown for an added agent. */
+  acpName: ConfigText.optional(),
+  /** Two-letter mark for an added agent. */
+  acpMark: ConfigText.optional(),
+  /** Optional variable that points at this account's folder. */
+  acpHomeEnv: ConfigText.optional(),
 });
 export type AccountConfig = z.infer<typeof AccountConfig>;
 
@@ -128,7 +136,7 @@ export type Profile = z.infer<typeof Profile>;
 /** Ticket 282: what the host can add to the info panel; everything else comes from the account row and the CLI's own check. */
 export const AccountInfo = z.object({
   id: Id,
-  agent: z.enum(['claude', 'codex', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']),
+  agent: z.enum(['claude', 'codex', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'acp']),
   version: z.string().optional(),
   usedBy: z.object({ projects: z.number().int().nonnegative(), chats: z.number().int().nonnegative(), lastUsedAt: Timestamp.optional() }),
   models: z.object({ count: z.number().int().nonnegative(), listedAt: Timestamp }).optional(),
@@ -346,7 +354,7 @@ export const UsageRecheckRow = z.object({ accountId: Id, ok: z.boolean(), check:
 export type UsageRecheckRow = z.infer<typeof UsageRecheckRow>;
 export const AccountLabel = z.string().trim().min(1).max(ACCOUNTS.labelMax);
 
-export const SessionKind = z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'shell']);
+export const SessionKind = z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'acp', 'shell']);
 export type SessionKind = z.infer<typeof SessionKind>;
 export const SessionStatus = z.enum(['idle', 'working', 'needs_you', 'done', 'error']);
 export type SessionStatus = z.infer<typeof SessionStatus>;

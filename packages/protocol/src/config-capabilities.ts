@@ -1,3 +1,4 @@
+import { ACP_USAGE } from './config-acp-agents.js';
 import { APPROVAL_CONTROL } from './config-approval-control.js';
 import { CLI_FEATURES, LIMIT_CARD, REWIND, SEND_MODE, USAGE_READERS, sendingCopy } from './config.js';
 
@@ -18,9 +19,9 @@ export type AgentFeatureId = 'askFirst' | 'effort' | 'context' | 'fork' | 'rewin
 /** The agents that have a plan-usage reader today (apps/host/src/start-host.ts, `usageMonitor` read). The others say why. */
 const PLAN_READERS: readonly AgentFeatureAgent[] = ['claude', 'codex', 'grok', 'cursor', 'antigravity', 'kimi'];
 const NO_PLAN_READER: Readonly<Partial<Record<AgentFeatureAgent, string>>> = {
-  gemini: 'Gemini does not report a plan window, and the app does not ask Google for your quota with a saved sign-in.',
-  opencode: USAGE_READERS.notRead,
-  dsh: USAGE_READERS.notRead,
+  gemini: ACP_USAGE.gemini,
+  opencode: ACP_USAGE.opencode,
+  dsh: ACP_USAGE.dsh,
 };
 
 /** Antigravity's chat view is a Gemini-kind chat: it shares Gemini's limit codes and message handling. */

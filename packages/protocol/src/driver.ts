@@ -338,7 +338,7 @@ export interface SendInput {
 export interface RemoteControlInfo { enabled: boolean; sessionUrl?: string | undefined }
 
 export interface SessionDriver {
-  readonly kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'shell';
+  readonly kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp' | 'shell';
   readonly sessionId: string;
   readonly events: EventEmitter<DriverEvents>;
   readonly status: SessionStatus;

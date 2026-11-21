@@ -438,7 +438,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
       const allMissing = later.every((g) => g.missing);
       entries.push({ kind: 'label', id: 'not-ready', label: allMissing ? CLI_READINESS.notInstalledGroup : CLI_READINESS.notSetUpGroup });
       for (const g of later) {
-        entries.push({ kind: 'item', id: `not-ready:${g.provider}`, label: g.name, glyph: <BrandIcon id={g.provider} size="icon" />, tooltip: g.missing ? CLI_READINESS.notInstalledRowHint(g.name) : CLI_READINESS.notSetUpRowHint(g.name), onSelect: openSetUp });
+        entries.push({ kind: 'item', id: `not-ready:${g.provider}`, label: g.name, glyph: g.provider === 'acp' ? <span aria-hidden className="inline-flex size-4 items-center justify-center text-[10px] font-medium leading-none">Aa</span> : <BrandIcon id={g.provider} size="icon" />, tooltip: g.missing ? CLI_READINESS.notInstalledRowHint(g.name) : CLI_READINESS.notSetUpRowHint(g.name), onSelect: openSetUp });
       }
     }
     // One group action. The group title already says these are not installed, so the rows do not repeat it.
@@ -476,7 +476,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
             // ticket 1157: a fixed CLI is read at full strength (the disabled fade failed contrast) with a lock, not grey text.
             className={cn(chipFor('profile'), locked && !canSwitch && 'disabled:opacity-100', metered && 'text-foreground [&_svg]:text-foreground')}>
             {/* ticket 813: the account chip carries that account's company mark (ticket 793 kept a terminal glyph here, which hid the mark). A compact slab drops the name; a started chat keeps it. */}
-            {current ? <BrandIcon id={cli} size="icon" tone={metered ? 'mono' : 'auto'} className={cn(metered && 'text-foreground')} /> : <UserRound />}
+            {current ? (cli === 'acp' ? <span aria-hidden data-agent-mark={current.config?.acpMark || 'Aa'} className="inline-flex size-4 shrink-0 items-center justify-center text-[10px] font-medium leading-none">{(current.config?.acpMark || 'Aa').slice(0, 2)}</span> : <BrandIcon id={cli} size="icon" tone={metered ? 'mono' : 'auto'} className={cn(metered && 'text-foreground')} />) : <UserRound />}
             {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? <Lock data-testid="cli-locked-icon" aria-hidden /> : <ChevronDown />}
           </Button>
           </Tooltip>
