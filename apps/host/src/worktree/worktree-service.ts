@@ -1,11 +1,13 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { WORKTREE_TASK, copyIsIdle, resolvePrompt, setupCommand } from '@idx/protocol/config-worktree';
+import { WORKTREE_TASK, copyIsIdle, effectivePatterns, parseIncludeText, resolvePrompt, safeCopyRel, setupCommand } from '@idx/protocol/config-worktree';
 import type { OrchBringIn, OrchWorkFile, Session } from '@idx/protocol/schemas';
 import { isProtectedBranch } from '../git/git-allow.js';
 import type { Db } from '../db/database.js';
+import { cloneFile, seedCopy } from './copy-seed.js';
 
 const W = WORKTREE_TASK;
 
@@ -90,6 +92,7 @@ export class WorktreeService {
   private readonly undos = new Map<string, UndoRow>();
   /** Set only for the remove that already checked the copy is idle. */
   private allowRemove = false;
+  private sweepTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(private readonly d: WorktreeDeps) {
     this.git = (cwd, args, allowRemove = false) => {
@@ -117,22 +120,40 @@ export class WorktreeService {
     return { command: parsed.command };
   }
 
-  /** A new chat in a git project gets its own worktree, when the switch allows it. Never throws for "not a git repo". */
-  async prepare(session: Pick<Session, 'id' | 'projectId' | 'kind'>): Promise<void> {
+  /**
+   * A new chat in a git project gets its own worktree, when the switch allows it. Never throws for "not a git repo".
+   * `ownCopy: false` stays in the project folder. `fromDir` is the folder the copy is made from (a director's copy);
+   * the new branch points at that folder's HEAD, then unsaved and listed files are copied on top, uncommitted.
+   */
+  async prepare(session: Pick<Session, 'id' | 'projectId' | 'kind'>, opts?: { fromDir?: string; ownCopy?: boolean }): Promise<void> {
     if (session.kind === 'shell') return;
+    if (opts?.ownCopy === false) return;
     if (!this.d.allows(session.projectId)) return;
     if (this.pathFor(session.id) || this.lane(session.id)) return;
     const project = this.d.projects.get(session.projectId);
+    let source = project.path;
+    if (opts?.fromDir && opts.fromDir !== project.path) {
+      try {
+        if ((await this.git(opts.fromDir, ['rev-parse', '--is-inside-work-tree'])).trim() === 'true') source = opts.fromDir;
+      } catch { /* the director folder is not a work tree: use the project */ }
+    }
+    let sha = '';
     try {
-      const inside = (await this.git(project.path, ['rev-parse', '--is-inside-work-tree'])).trim();
-      if (inside !== 'true') return;
-      await this.git(project.path, ['rev-parse', '--verify', 'HEAD']);
+      if ((await this.git(source, ['rev-parse', '--is-inside-work-tree'])).trim() !== 'true') return;
+      sha = (await this.git(source, ['rev-parse', '--verify', 'HEAD'])).trim();
     } catch { return; }
+    if (!sha) return;
     const dir = join(this.d.root, W.folder, session.id);
     const branch = `${W.branchPrefix}${session.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, W.branchSlugChars)}`;
     mkdirSync(join(this.d.root, W.folder), { recursive: true });
-    await this.git(project.path, ['worktree', 'add', '-b', branch, dir, 'HEAD']);
+    await this.git(source, ['worktree', 'add', '-b', branch, dir, sha]);
     this.d.db.prepare('INSERT INTO chat_copies (session_id, project_id, path, branch, removed_at) VALUES (?, ?, ?, ?, NULL)').run(session.id, session.projectId, dir, branch);
+    try {
+      const seeded = await seedCopy((cwd, args) => this.git(cwd, args), source, dir, { maxBytes: W.seed.maxBytes, projectPath: project.path });
+      if (seeded.warning) {
+        try { this.d.note(session.id, W.seed.noteTitle, seeded.warning, false, 0); } catch (e) { this.d.log('copy note failed', e); }
+      }
+    } catch (e) { this.d.log('copy seed failed', e); }
   }
 
   /** After a chat starts: run the project's setup command once, if this folder is a linked worktree. Never throws. */
@@ -205,19 +226,27 @@ export class WorktreeService {
 
   /**
    * Merge a worker's branch into the lead's folder: git merge only, never a push. Unsaved changes of the lead in the way, a protected
-   * branch or a conflict stop it with nothing changed (a started merge is aborted) and the files are named. On success the worker's
-   * copy is removed; its branch stays.
+   * branch or a conflict stop it with nothing changed (a started merge is aborted) and the files are named. On a protected branch the
+   * first call changes nothing and offers to apply the files as unsaved work; `asUncommitted` does that and commits nothing on the
+   * protected branch. On success the worker's copy is removed; its branch stays.
    */
-  async bringIn(workerSessionId: string, leadFolder: string): Promise<OrchBringIn> {
+  async bringIn(workerSessionId: string, leadFolder: string, opts?: { asUncommitted?: boolean }): Promise<OrchBringIn> {
     const B = W.bring;
-    const no = (reason: Extract<OrchBringIn, { ok: false }>['reason'], message: string, files: string[] = []): OrchBringIn => ({ ok: false, reason, files, message });
+    const no = (reason: Extract<OrchBringIn, { ok: false }>['reason'], message: string, files: string[] = [], offerUncommitted?: boolean): OrchBringIn =>
+      ({ ok: false, reason, files, message, ...(offerUncommitted ? { offerUncommitted: true } : {}) });
     const copy = this.copyOf(workerSessionId);
     if (!copy) return no('nowork', B.noCopy);
     if (this.working(copy.path)) return no('working', B.working);
     try {
       const branch = (await this.git(leadFolder, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
       if (branch === 'HEAD' || branch === '') return no('failed', B.detached);
-      if (isProtectedBranch(branch, await this.defaultBranch(leadFolder))) return no('protected', B.protectedTarget(branch));
+      if (isProtectedBranch(branch, await this.defaultBranch(leadFolder))) {
+        if (opts?.asUncommitted !== true) {
+          const files = await this.previewNames(copy.path, copy.branch, leadFolder);
+          return no('protected', B.protectedTarget(branch), files, true);
+        }
+        return await this.applyUnsaved(copy, leadFolder, workerSessionId);
+      }
       if (await this.git(leadFolder, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false)) return no('busy', B.busy);
       await this.commitUnsaved(copy.path);
       const alreadyIn = await this.git(leadFolder, ['merge-base', '--is-ancestor', copy.branch, 'HEAD']).then(() => true, () => false);
@@ -260,6 +289,116 @@ export class WorktreeService {
     }
   }
 
+  /** Names of committed and unsaved changes, without committing. */
+  private async previewNames(copyPath: string, branch: string, leadFolder: string): Promise<string[]> {
+    const names = new Set<string>();
+    try {
+      const base = (await this.git(leadFolder, ['merge-base', branch, 'HEAD'])).trim();
+      if (base) for (const f of await this.changedFiles(leadFolder, base, branch)) names.add(f.path);
+    } catch { /* no shared history yet */ }
+    const porcelain = await this.git(copyPath, ['status', '--porcelain', '--no-renames']).catch(() => '');
+    for (const raw of porcelain.split('\n')) {
+      const line = raw.replace(/\r$/, '');
+      if (line.length < 4) continue;
+      const path = safeCopyRel(line.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, ''));
+      if (path) names.add(path);
+    }
+    return [...names];
+  }
+
+  /**
+   * Put the worker's changes into the lead's work tree and leave them unsaved. The lead's HEAD does not move.
+   * A file the lead also changed is merged; a conflict writes nothing. Unsaved lead work on a touched file stops it first.
+   */
+  private async applyUnsaved(copy: { path: string; branch: string }, leadFolder: string, workerSessionId: string): Promise<OrchBringIn> {
+    const B = W.bring;
+    const no = (reason: Extract<OrchBringIn, { ok: false }>['reason'], message: string, files: string[] = []): OrchBringIn => ({ ok: false, reason, files, message });
+    const preview = await this.previewNames(copy.path, copy.branch, leadFolder);
+    const unsaved = (await this.git(leadFolder, ['status', '--porcelain', '--no-renames'])).split('\n').map((l) => l.replace(/\r$/, '')).filter((l) => l.length > 3)
+      .map((l) => safeCopyRel(l.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, '')) ?? '');
+    const clash = preview.filter((f) => unsaved.some((u) => u === f || (u.endsWith('/') && f.startsWith(u))));
+    if (clash.length > 0) return no('dirty', B.dirty(clash), clash);
+    await this.commitUnsaved(copy.path);
+    const base = (await this.git(leadFolder, ['merge-base', copy.branch, 'HEAD'])).trim();
+    const files = await this.changedFiles(copy.path, base, copy.branch);
+    const conflicts: string[] = [];
+    const plans: { path: string; op: 'copy' | 'delete' | 'merge'; body?: string }[] = [];
+    for (const f of files) {
+      const rel = safeCopyRel(f.path);
+      if (!rel) continue;
+      const touched = await this.leadTouched(leadFolder, base, rel);
+      if (!touched) { plans.push({ path: rel, op: f.status === 'deleted' ? 'delete' : 'copy' }); continue; }
+      if (f.status === 'deleted') { conflicts.push(rel); continue; }
+      const body = await this.mergeThree(leadFolder, copy.path, base, rel);
+      if (body === null) conflicts.push(rel);
+      else plans.push({ path: rel, op: 'merge', body });
+    }
+    if (conflicts.length > 0) return no('conflict', B.conflict(conflicts), conflicts);
+    for (const p of plans) {
+      if (p.op !== 'delete') continue;
+      const abs = inside(leadFolder, p.path);
+      if (abs) { try { rmSync(abs, { force: true }); } catch { /* already gone */ } }
+    }
+    for (const p of plans) {
+      if (p.op === 'delete') continue;
+      const abs = inside(leadFolder, p.path);
+      if (!abs) continue;
+      if (p.op === 'merge') { mkdirSync(dirname(abs), { recursive: true }); writeFileSync(abs, p.body ?? ''); }
+      else cloneFile(join(copy.path, p.path), abs);
+    }
+    this.cache.clear();
+    let copyRemoved = false;
+    try { await this.remove(workerSessionId); copyRemoved = true; } catch (e) { this.d.log('bring in: could not remove the worker copy', e); }
+    const paths = files.map((f) => f.path);
+    return { ok: true, branch: copy.branch, files: paths, alreadyIn: paths.length === 0, copyRemoved, uncommitted: true, message: B.appliedUnsaved(paths.length, copy.branch) };
+  }
+
+  /** True when the lead has committed a change to this path since `base`. A throw (the path differs, or git failed) counts as changed. */
+  private async leadTouched(lead: string, base: string, rel: string): Promise<boolean> {
+    try {
+      await this.git(lead, ['diff', '--quiet', base, 'HEAD', '--', rel]);
+      return false;
+    } catch { return true; }
+  }
+
+  /** Three-way merge of one file. Null when the files do not merge cleanly (nothing is written by the caller). */
+  private async mergeThree(lead: string, worker: string, base: string, rel: string): Promise<string | null> {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-merge-'));
+    try {
+      const current = await this.git(lead, ['show', `HEAD:${rel}`]);
+      const ancestor = await this.git(lead, ['show', `${base}:${rel}`]);
+      writeFileSync(join(dir, 'current'), current);
+      writeFileSync(join(dir, 'base'), ancestor);
+      return await this.git(lead, ['merge-file', '-p', join(dir, 'current'), join(dir, 'base'), join(worker, rel)]);
+    } catch { return null; } finally {
+      try { rmSync(dir, { recursive: true, force: true }); } catch { /* temp */ }
+    }
+  }
+
+  private includePath(projectId: string): string {
+    return join(this.d.projects.get(projectId).path, ...W.seed.includeFile.split('/'));
+  }
+
+  private prefsFile(): string { return join(this.d.root, 'copy-prefs.json'); }
+
+  private readPrefs(): { keepDays?: number; choice?: Record<string, 'copy' | 'folder'> } {
+    try {
+      const parsed = JSON.parse(readFileSync(this.prefsFile(), 'utf8')) as { keepDays?: unknown; choice?: unknown };
+      const choice: Record<string, 'copy' | 'folder'> = {};
+      if (parsed.choice && typeof parsed.choice === 'object') {
+        for (const [k, v] of Object.entries(parsed.choice as Record<string, unknown>)) {
+          if (v === 'copy' || v === 'folder') choice[k] = v;
+        }
+      }
+      return { ...(typeof parsed.keepDays === 'number' ? { keepDays: parsed.keepDays } : {}), choice };
+    } catch { return {}; }
+  }
+
+  private writePrefs(prefs: { keepDays?: number; choice?: Record<string, 'copy' | 'folder'> }): void {
+    mkdirSync(this.d.root, { recursive: true });
+    writeFileSync(this.prefsFile(), JSON.stringify(prefs));
+  }
+
   private async startOf(path: string, branch: string, leadFolder: string): Promise<string | null> {
     try { return (await this.git(leadFolder, ['merge-base', branch, 'HEAD'])).trim() || null; } catch { /* the lead's folder is not in this repository */ }
     try { return (await this.git(path, ['rev-list', '--max-parents=0', branch])).trim().split('\n')[0] || null; } catch { return null; }
@@ -294,11 +433,13 @@ export class WorktreeService {
     return { files, prompt: files.length > 0 ? resolvePrompt(files) : '' };
   }
 
-  /** Every live chat copy, with the install and build folders it could drop and whether it has sat unused. */
-  copies(): { copies: { sessionId: string; title: string; branch: string; idle: boolean; bytes: number; paths: string[] }[] } {
+  /** Every live chat copy, with the install and build folders it could drop and whether it has sat unused. Does not delete anything. */
+  copies(): { keepDays: number; copies: { sessionId: string; title: string; branch: string; idle: boolean; bytes: number; paths: string[]; totalBytes: number; usedAt: number; sizePartial?: boolean }[] } {
+    const keepDays = this.keepGet().days;
     const rows = this.d.db.prepare('SELECT session_id, path, branch FROM chat_copies WHERE removed_at IS NULL').all() as { session_id: string; path: string; branch: string }[];
     const copies = rows.map((row) => {
       const found = reclaimable(row.path);
+      const size = measureTree(row.path, W.seed.measureFiles);
       return {
         sessionId: row.session_id,
         title: this.titleOf(row.session_id) || row.branch,
@@ -306,9 +447,110 @@ export class WorktreeService {
         idle: copyIsIdle(this.usedAt(row.session_id), this.d.now()),
         bytes: found.reduce((n, f) => n + f.bytes, 0),
         paths: found.map((f) => f.rel),
+        totalBytes: size.bytes,
+        usedAt: this.usedAt(row.session_id),
+        ...(size.partial ? { sizePartial: true } : {}),
       };
     });
-    return { copies };
+    return { keepDays, copies };
+  }
+
+  /** Drop finished and idle copies older than the saved number of days. 0 keeps them. A working chat stays. The branch stays. */
+  async sweep(): Promise<number> {
+    const days = this.keepGet().days;
+    if (days <= 0) return 0;
+    const cutoff = this.d.now() - days * 24 * 60 * 60 * 1000;
+    const rows = this.d.db.prepare('SELECT session_id, path FROM chat_copies WHERE removed_at IS NULL').all() as { session_id: string; path: string }[];
+    let n = 0;
+    for (const row of rows) {
+      const chat = this.d.chats().find((c) => c.id === row.session_id);
+      if (chat && (chat.status === 'working' || chat.status === 'needs_you')) continue;
+      if (this.working(row.path)) continue;
+      let at = this.usedAt(row.session_id);
+      if (at <= 0) {
+        try { at = statSync(row.path).mtimeMs; } catch { continue; }
+      }
+      if (at > cutoff) continue;
+      try { await this.remove(row.session_id); n += 1; } catch (e) { this.d.log('copy sweep skipped one', e); }
+    }
+    return n;
+  }
+
+  startSweep(): void {
+    this.stopSweep();
+    const run = (): void => { void this.sweep().catch((e: unknown) => this.d.log('copy sweep failed', e)); };
+    run();
+    this.sweepTimer = setInterval(run, W.keep.everyMs);
+    this.sweepTimer.unref?.();
+  }
+
+  stopSweep(): void {
+    if (this.sweepTimer) clearInterval(this.sweepTimer);
+    this.sweepTimer = undefined;
+  }
+
+  /** `undefined` when this project has not chosen: today's default (a copy when the lab is on). */
+  ownsCopy(projectId: string): boolean | undefined {
+    const mode = this.readPrefs().choice?.[projectId];
+    if (mode === 'folder') return false;
+    if (mode === 'copy') return true;
+    return undefined;
+  }
+
+  choiceGet(projectId: string): { mode: 'copy' | 'folder' } {
+    return { mode: this.ownsCopy(projectId) === false ? 'folder' : 'copy' };
+  }
+
+  choiceSet(projectId: string, mode: 'copy' | 'folder'): { mode: 'copy' | 'folder' } {
+    const prefs = this.readPrefs();
+    prefs.choice = { ...(prefs.choice ?? {}), [projectId]: mode };
+    this.writePrefs(prefs);
+    return { mode };
+  }
+
+  includeGet(projectId: string): { text: string; saved: boolean; patterns: string[] } {
+    const file = this.includePath(projectId);
+    try {
+      const text = readFileSync(file, 'utf8');
+      const parsed = parseIncludeText(text);
+      if (parsed.ok) return { text, saved: true, patterns: parsed.patterns };
+    } catch { /* no file yet: the defaults */ }
+    const patterns = [...effectivePatterns(null)];
+    return { text: `${patterns.join('\n')}\n`, saved: false, patterns };
+  }
+
+  includeSet(projectId: string, text: string): { text: string; patterns: string[] } {
+    const parsed = parseIncludeText(text);
+    if (!parsed.ok) throw new Error(parsed.reason);
+    const root = resolve(this.d.projects.get(projectId).path);
+    const dir = join(root, '.idx');
+    const file = join(dir, 'copy-include');
+    const rel = relative(root, file);
+    if (rel.startsWith('..') || rel.startsWith('/') || rel.split(sep).includes('..')) throw new Error(W.seed.badPattern);
+    try {
+      if (lstatSync(dir).isSymbolicLink()) throw new Error(W.seed.badPattern);
+    } catch (e) {
+      if (e instanceof Error && e.message === W.seed.badPattern) throw e;
+      const code = (e as { code?: string }).code;
+      if (code !== 'ENOENT') throw e;
+    }
+    mkdirSync(dir, { recursive: true });
+    const body = parsed.patterns.length > 0 ? `${parsed.patterns.join('\n')}\n` : '';
+    writeFileSync(file, body);
+    return { text: body, patterns: parsed.patterns };
+  }
+
+  keepGet(): { days: number } {
+    const n = this.readPrefs().keepDays;
+    return { days: clampDays(n) };
+  }
+
+  keepSet(days: number): { days: number } {
+    const d = clampDays(days);
+    const prefs = this.readPrefs();
+    prefs.keepDays = d;
+    this.writePrefs(prefs);
+    return { days: d };
   }
 
   /**
@@ -470,6 +712,45 @@ export class WorktreeService {
     }
     return { dirtyLines, unpushed, unpushedNote };
   }
+}
+
+function clampDays(n: number | undefined): number {
+  if (n === undefined || !Number.isFinite(n)) return W.keep.defaultDays;
+  return Math.min(W.keep.maxDays, Math.max(W.keep.minDays, Math.floor(n)));
+}
+
+/** A path that stays inside `root`. */
+function inside(root: string, rel: string): string | null {
+  const base = resolve(root);
+  const abs = resolve(root, rel);
+  if (abs !== base && !abs.startsWith(base + sep)) return null;
+  if (rel.split('/').includes('..') || rel.split('/').includes('.git')) return null;
+  return abs;
+}
+
+/** Bytes in a copy, stopping after `cap` files so a large install does not stall the list. */
+function measureTree(root: string, cap: number): { bytes: number; partial: boolean } {
+  let bytes = 0;
+  let seen = 0;
+  let partial = false;
+  const walk = (dir: string): void => {
+    if (partial) return;
+    let entries: Dirent[];
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (seen >= cap) { partial = true; return; }
+      seen += 1;
+      if (e.isSymbolicLink() || e.name === '.git') continue;
+      const abs = join(dir, e.name);
+      if (e.isDirectory()) walk(abs);
+      else {
+        try { bytes += lstatSync(abs).size; } catch { /* skip */ }
+      }
+    }
+  };
+  try { if (lstatSync(root).isSymbolicLink()) return { bytes: 0, partial: false }; } catch { return { bytes: 0, partial: false }; }
+  walk(root);
+  return { bytes, partial };
 }
 
 interface ReclaimHit { rel: string; abs: string; bytes: number }

@@ -249,7 +249,7 @@ export function registerCoreHandlers(
   server.handle('orchestration.delegate', (p) => orch().delegate(p));
   server.handle('orchestration.stop', async (p) => { await orch().stop(p.childId); return ok; });
   server.handle('orchestration.collect', (p) => orch().collect(p.childId));
-  server.handle('orchestration.bringIn', (p) => orch().bringIn(p.childId));
+  server.handle('orchestration.bringIn', (p) => orch().bringIn(p.childId, p.asUncommitted));
   // IDX-522: the lessons ledger. Without the service (old test wiring) the RPC is a Conflict; with Labs ▸ Lessons Off the service says so.
   const lessons = (): LessonsService => { if (!s.lessons) throw new RpcError(RpcErrorCode.Conflict, 'Lessons is not available'); return s.lessons; };
   server.handle('lesson.search', (p) => lessons().search(p));
@@ -587,6 +587,11 @@ export function registerCoreHandlers(
   server.handle('worktree.conflicts', (p) => copyCall(() => copies().conflicts(p.id)));
   server.handle('worktree.copies', () => copyCall(() => copies().copies()));
   server.handle('worktree.reclaim', (p) => copyCall(() => copies().reclaim(p.id, p.paths)));
+  server.handle('worktree.includeGet', (p) => copyCall(() => copies().includeGet(p.projectId)));
+  server.handle('worktree.includeSet', (p) => copyCall(() => copies().includeSet(p.projectId, p.text)));
+  server.handle('worktree.choiceGet', (p) => copyCall(() => copies().choiceGet(p.projectId)));
+  server.handle('worktree.choiceSet', (p) => copyCall(() => copies().choiceSet(p.projectId, p.mode)));
+  server.handle('worktree.keepSet', (p) => copyCall(() => copies().keepSet(p.days)));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
   server.handle('session.runShell', (p) => s.sessions.runShell(p.id, p.command));
   server.handle('session.stopShell', async (p) => {

@@ -649,7 +649,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
     copyWorkspace: (sessionId) => copies?.pathFor(sessionId) ?? null,
-    prepareCopy: (session) => copies?.prepare(session) ?? Promise.resolve(),
+    prepareCopy: (session, opts) => copies?.prepare(session, opts) ?? Promise.resolve(),
+    copyChoice: (projectId) => copies?.ownsCopy(projectId),
+    rememberCopyChoice: (projectId, own) => { copies?.choiceSet(projectId, own ? 'copy' : 'folder'); },
     afterLaunch: (session) => copies?.maybeSetup(session),
     lastUsed: new LastUsedStore(db),
     ...deps, spendGate: () => {
@@ -697,13 +699,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     cwd: (session) => sessions.cwdFor(session),
     note: (sessionId, command, output, failed, durationMs) => sessions.recordSetup(sessionId, command, output, failed, durationMs),
   });
+  copies.startSweep();
   // IDX-729: Orchestration (Labs, Limited by a cap). Constructing it reads nothing; a child starts only when the person presses Start child.
   const orchestration = new OrchestrationService({
     db, now, log,
     lab: () => { const row = labs.row(ORCHESTRATION.labId); return { on: labs.allows(ORCHESTRATION.labId, { count: 0 }), cap: row ? Math.min(ORCHESTRATION.perMainMax, labCap(row) || ORCHESTRATION.perMainDefault) : ORCHESTRATION.perMainDefault }; },
     session: (id) => { try { return sessions.get(id); } catch { return undefined; } },
     recent: (id, limit) => sessions.messages(id, { limit }).messages,
-    createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent }),
+    createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent, copyFromSessionId: p.fromSessionId, ownCopy: true }),
     send: (id, text) => sessions.send(id, { text }),
     interrupt: (id) => sessions.interrupt(id),
     accounts: () => {
@@ -718,7 +721,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     work: {
       leadFolder: (mainId) => sessions.cwdFor(sessions.get(mainId)),
       seal: (id, lead) => copies!.seal(id, lead),
-      bringIn: (id, lead) => copies!.bringIn(id, lead),
+      bringIn: (id, lead, opts) => copies!.bringIn(id, lead, opts),
     },
   });
   orchestrationRef = orchestration;
@@ -1059,7 +1062,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     orchestration: {
       on: () => labs.allows(ORCHESTRATION.labId, { count: 0 }),
       delegate: (p) => orchestration.delegate(p), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id),
-      stop: (id) => orchestration.stop(id), bringIn: (id) => orchestration.bringIn(id), mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
+      stop: (id) => orchestration.stop(id), bringIn: (id, asUncommitted) => orchestration.bringIn(id, asUncommitted), mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
     },
     machine: () => ({ load1: loadavg()[0] ?? 0, cores: cpus().length }),
   });
@@ -1206,6 +1209,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         snooze.stop();
         limitResume.stop();
         agentUpdates?.stop();
+        copies?.stopSweep();
         orchestration.stop_();
         outside.stop();
         recall.stop();

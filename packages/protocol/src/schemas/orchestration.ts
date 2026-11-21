@@ -89,7 +89,7 @@ export type OrchDelegateResult = z.infer<typeof OrchDelegateResult>;
 
 /** Bringing a worker's branch into the lead's folder: merged files, or why nothing changed (conflicts name their files). Nothing is pushed. */
 export const OrchBringIn = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), branch: z.string(), files: z.array(z.string()), alreadyIn: z.boolean(), copyRemoved: z.boolean(), message: z.string() }).strict(),
-  z.object({ ok: z.literal(false), reason: z.enum(['conflict', 'dirty', 'protected', 'working', 'nowork', 'busy', 'failed']), files: z.array(z.string()), message: z.string() }).strict(),
+  z.object({ ok: z.literal(true), branch: z.string(), files: z.array(z.string()), alreadyIn: z.boolean(), copyRemoved: z.boolean(), message: z.string(), uncommitted: z.boolean().optional() }).strict(),
+  z.object({ ok: z.literal(false), reason: z.enum(['conflict', 'dirty', 'protected', 'working', 'nowork', 'busy', 'failed']), files: z.array(z.string()), message: z.string(), offerUncommitted: z.boolean().optional() }).strict(),
 ]);
 export type OrchBringIn = z.infer<typeof OrchBringIn>;
