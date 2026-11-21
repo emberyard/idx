@@ -295,6 +295,8 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     }
     case 'authenticate': log({ event: 'authenticate', methodId: p.methodId }); send({ id: m.id, result: {} }); break;
     case 'session/new': {
+      const servers = Array.isArray(p.mcpServers) ? p.mcpServers : [];
+      log({ event: 'session_new', mcp: servers.length, mcpName: servers[0]?.name ?? null });
       const id = randomUUID();
       for (const phase of ['auth', 'resolve_workspace', 'mcp_merge', 'agent_build']) send({ method: '_x.ai/session/setup', params: { method: 'session/new', phase, sessionId: phase === 'auth' ? null : id } });
       send({ method: '_x.ai/mcp/init_progress', params: { total: 0, connected: 0, sessionId: id } });
@@ -302,7 +304,11 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       update(id, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review changes.', input: null }] });
       break;
     }
-    case 'session/load': send({ id: m.id, result: setup(p.sessionId, p._meta) }); update(p.sessionId, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review changes.' }] }); break;
+    case 'session/load': {
+      const servers = Array.isArray(p.mcpServers) ? p.mcpServers : [];
+      log({ event: 'session_load', mcp: servers.length, mcpName: servers[0]?.name ?? null });
+      send({ id: m.id, result: setup(p.sessionId, p._meta) }); update(p.sessionId, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review changes.' }] }); break;
+    }
     case 'session/set_mode': { const s = sessions.get(p.sessionId); if (s) s.mode = p.modeId; log({ event: 'set_mode', modeId: p.modeId }); send({ id: m.id, result: {} }); break; }
     case 'session/set_model': {
       if (!MODELS.some((x) => x.modelId === p.modelId)) { send({ id: m.id, error: { code: -32602, message: `unknown model ${p.modelId}` } }); break; }

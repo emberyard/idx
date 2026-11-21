@@ -63,6 +63,8 @@ import { locateLoaded } from './loaded-paths.js';
 import type { CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
 import { isRecallTool, RECALL } from '@idx/protocol/config-recall';
 import { idxReadToolOf, ORCH_MCP } from '@idx/protocol/config-control';
+import { LEAD, isWorkerStartTool } from '@idx/protocol/config-lead';
+import { WorkerBatch } from './worker-batch.js';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 
 const IDX_READ_TOOLS = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
@@ -132,7 +134,11 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-897: continue at the limit reset. Hears every fresh limit notice and every turn start; an archived chat's wait goes. Absent in tests that do not use it. */
   readonly limitResume?: Pick<LimitResumeService, 'limitHit' | 'turnStarted' | 'forget'> | undefined;
   /** IDX-729: Orchestration hears every status change, so a child chat's turn ending becomes its result. Absent in tests that do not use it. */
-  readonly orchestration?: { statusChanged(sessionId: string, status: SessionStatus): void } | undefined;
+  readonly orchestration?: {
+    statusChanged(sessionId: string, status: SessionStatus): void;
+    /** True when this chat was started as a worker. After a restart the in-memory mark is gone, so a later launch asks this. */
+    isChild?(sessionId: string): boolean;
+  } | undefined;
   /** IDX-460: the chat memory record, rebuilt shortly after a turn ends (off the send path; it never throws). */
   readonly memory?: { schedule(sessionId: string): void } | undefined;
   /** Ticket 757: a context snapshot after a turn or a compaction (off the send path; it never throws). */
@@ -285,6 +291,11 @@ export interface CreateSessionInput {
   phoneName?: string | undefined;
   /** Hand-over: keep working in this earlier chat's folder instead of a fresh copy. */
   continueFrom?: string | undefined;
+  /**
+   * Set only by the lead when it starts a worker. `session.create` does not include this field, so a client cannot set it.
+   * A worker does not receive the lead's tool server (it cannot start workers of its own).
+   */
+  worker?: boolean | undefined;
 }
 
 /** How to bring a driver up: fresh, or from a provider transcript (optionally forked). */
@@ -434,6 +445,10 @@ export class SessionService {
   pastChats: ((sessionId: string) => PastChatTools) | undefined;
   pastChatsOn: (() => boolean) | undefined;
   private readonly store: SessionStore;
+  /** One approval covers the workers a lead starts in the same reply. */
+  private readonly workerBatch = new WorkerBatch();
+  /** Chats this process started as workers. The first launch happens before the worker row stores the chat id. */
+  private readonly workerSessions = new Set<string>();
   private readonly jobLedger: JobLedger;
   private readonly recapReader: ChatRecapReader;
   private readonly resultReader: ChatResultReader;
@@ -739,6 +754,7 @@ export class SessionService {
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
+    if (input.worker === true) this.workerSessions.add(session.id);
     if (session.permissionMode === 'bypass') this.noteBypassFromPhone(session.id, input.phoneName);
     this.rememberLastUsed(session.kind, { ...(input.model !== undefined && session.model ? { model: session.model } : {}), ...(input.permissionMode !== undefined ? { mode: session.permissionMode } : {}), ...(input.chatOptions?.effort ? { effort: input.chatOptions.effort } : {}) });
     this.graduateIfMany(project.id, session.kind);
@@ -3354,8 +3370,9 @@ export class SessionService {
       const own = this.deps.chatLaunch?.(session) ?? null;
       if (own) {
         opts.profileEnv = { ...opts.profileEnv, ...own.env };
-        // Phase 2: the agents that take the server at chat start (ORCH_MCP.serverAgents); an Antigravity chat never (terminal by default).
-        if (own.idxServer && ORCH_MCP.serverAgents.includes(session.kind) && !this.agyAgent(session)) opts.idxServer = own.idxServer;
+        // The agents that take the server at chat start. A worker never does: it would ask to start workers of its own. Antigravity never does (terminal by default).
+        const worker = this.workerSessions.has(session.id) || this.deps.orchestration?.isChild?.(session.id) === true;
+        if (own.idxServer && !worker && ORCH_MCP.serverAgents.includes(session.kind) && !this.agyAgent(session)) opts.idxServer = own.idxServer;
       }
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
@@ -3410,6 +3427,7 @@ export class SessionService {
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
         // IDX-625: the turn's end snapshot (every CLI); a wait on a permission is still the same turn.
         if (st.status === 'idle' || st.status === 'done' || st.status === 'error') {
+          this.workerBatch.endTurn(sessionId);
           const ended = this.turnSnaps.endTurn(sessionId);
           // IDX-1166 (decision 12): a CLI that reported no file edits still gets its turn's files, read from the shadow store.
           if (ended) void ended.then((r) => (r ? this.noteSnapshotFiles(sessionId, r.messageId) : undefined)).catch((err: unknown) => this.deps.log(`files of the turn for ${sessionId} dropped`, err));
@@ -3691,6 +3709,19 @@ export class SessionService {
     };
     const earlier = this.store.getPermission(permission.id);
     if (earlier) { this.onPermissionRevised(sessionId, earlier, p); return; }
+    if (permission.elicitation === undefined && isWorkerStartTool(permission.tool)) {
+      const seen = this.workerBatch.see(sessionId, permission.id);
+      if (seen === 'allow') {
+        this.store.insertPermission(permission);
+        void this.answerPermission(sessionId, permission.id, 'allow').catch((err) => this.deps.log(`worker batch allow failed for ${sessionId}`, err));
+        return;
+      }
+      if (seen === 'fold') {
+        this.store.insertPermission(permission);
+        return;
+      }
+      permission.description = permission.description ? `${permission.description}\n${LEAD.batchCard}` : LEAD.batchCard;
+    }
     this.store.insertPermission(permission);
     // The app's own reading tools never get a card, in any mode; the decision line names which rule allowed it:
     // IDX-920 past chats (each read already shows as its own line; Settings switch), and IDX-1271 the app's agent server read tools
@@ -3824,6 +3855,15 @@ export class SessionService {
     if (!current || current.sessionId !== sessionId) return undefined;
     if (current.resolvedAs !== undefined) return current;
     const resolved = this.store.resolvePermission(permissionId, resolution);
+    if (isWorkerStartTool(current.tool)) {
+      const extras = this.workerBatch.takeFolded(sessionId, permissionId);
+      const allow = resolution === 'allow' || resolution === 'always';
+      if (allow) this.workerBatch.grantTurn(sessionId);
+      else this.workerBatch.revoke(sessionId);
+      for (const id of extras) {
+        void this.answerPermission(sessionId, id, allow ? 'allow' : 'deny').catch((err) => this.deps.log(`worker batch answer failed for ${sessionId}`, err));
+      }
+    }
     const offer = this.deps.approvals?.resolved(permissionId, resolution);
     // IDX-739: the third Allow of one held kind in this project: offer once, quietly, in the chat.
     if (offer) this.guard(sessionId, 'bypass offer', () => {

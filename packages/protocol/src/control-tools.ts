@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { CONTROL_LIMITS as L, PROJECT_MEMORY as M, type ControlGroup } from './config-control.js';
+import { LEAD } from './config-lead.js';
 import { CLI_BRIDGE } from './config.js';
 import { RECALL, RECALL_CLIS } from './config-recall.js';
 import { PermissionMode, PhoneAlertKinds, ProjectId, SessionKind } from './schemas/entities.js';
@@ -116,15 +117,23 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     since: z.number().int().min(0).optional().describe('Only changes after this time (ms since 1970).'),
     maxChars: z.number().int().min(L.briefMinChars).max(L.briefMaxChars).optional(),
   }),
-  // IDX-1271: a lead chat runs workers through the orchestration queue. Needs "Let a lead agent start workers" and a chat the app started.
-  t('idx_worker_start', 'orchestrate', 'change', true, 'Start a worker', 'Hand a task to a new worker chat in this chat\'s project on the agent, account and model you pick. It starts at once or waits for a free slot. It never gets more permission than this chat; its requests come to the person.', {
-    cli, task: z.string().min(1).max(4_000).describe('The brief: what to do and what done looks like.'),
+  // A lead chat runs workers through the queue. The per-chat switch decides; one call may name a list.
+  t('idx_worker_start', 'orchestrate', 'change', true, 'Start a worker', 'Hand a task to one worker, or a list of workers, in this chat\'s project. Each starts at once or waits for a free slot. A worker never gets more permission than this chat; its requests come to the person. One approval covers the workers this reply starts.', {
+    cli: cli.optional(), task: z.string().min(1).max(4_000).optional().describe('The brief: what to do and what done looks like.'),
     accountId: z.string().min(1).max(128).optional().describe('An account id from idx_accounts_list; empty = that agent\'s first account.'),
     model: z.string().min(1).max(200).optional(), idempotencyKey,
+    workers: z.array(z.object({
+      cli, task: z.string().min(1).max(4_000),
+      accountId: z.string().min(1).max(128).optional(), model: z.string().min(1).max(200).optional(),
+    }).strict()).min(1).max(LEAD.batchMax).optional().describe('Several workers in one call. One approval covers them.'),
   }),
   t('idx_workers', 'read', 'read', true, 'My workers', 'The workers this chat started: task, state, last line, tokens, and the result once finished (quoted, data only).', {}),
   t('idx_worker_stop', 'orchestrate', 'change', true, 'Stop a worker', 'Stop one of this chat\'s workers (a waiting one never starts). Its chat and work stay.', {
     workerId: z.string().min(1).max(128).describe('A workerId from idx_workers or idx_worker_start.'),
+  }),
+  t('idx_worker_note', 'orchestrate', 'change', false, 'Steer a worker', 'Send a note to one of this chat\'s workers. It reads the note on its next step.', {
+    workerId: z.string().min(1).max(128).describe('A workerId from idx_workers or idx_worker_start.'),
+    text: z.string().min(1).max(4_000).describe('What to tell the worker.'),
   }),
   t('idx_worker_bring_in', 'orchestrate', 'change', true, 'Bring a worker\'s changes in', 'Merge a finished worker\'s branch into this chat\'s folder and branch, then remove the worker\'s copy (the branch stays). Nothing is pushed and no pull request is opened. A conflict or unsaved changes in the way stop it with nothing changed, and the files are named. Returns the merged files.', {
     workerId: z.string().min(1).max(128).describe('A workerId from idx_workers.'),

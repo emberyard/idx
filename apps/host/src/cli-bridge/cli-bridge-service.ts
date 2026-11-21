@@ -5,6 +5,7 @@ import {
   type ControlGroup, type SettingRow,
 } from '@idx/protocol/config-control';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
+import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
 import { approvalAgentOf, pickWorkerAccount } from '@idx/protocol/config-approval-control';
 import { CONTROL_TOOLS, controlTool, type ControlTool } from '@idx/protocol/control-tools';
 import { RECALL } from '@idx/protocol/config-recall';
@@ -58,11 +59,14 @@ export interface CliBridgeDeps {
   /** IDX-1271: the orchestration queue (Labs), so a lead's workers get its caps, quota check and mode ceiling. */
   orchestration?: {
     on(): boolean;
+    /** Per-chat switch. Absent means on, so an older wiring still starts workers. */
+    leadOn?(sessionId: string): boolean;
     delegate(p: OrchDelegateParams): Promise<OrchDelegateResult>;
     board(mainId: string): OrchBoard;
     collect(childId: string): OrchRow;
     stop(childId: string): Promise<void>;
     bringIn(childId: string): Promise<OrchBringIn>;
+    note?(childId: string, text: string): Promise<void>;
     mainOf(sessionId: string): { mainId: string; childId: string; task: string } | undefined;
     isChild(sessionId: string): boolean;
   } | undefined;
@@ -182,15 +186,17 @@ export class CliBridge {
     const def = controlTool(tool);
     const legacy = def ? undefined : CLI_BRIDGE.tools.find((t) => t.name === tool);
     if (!def && !legacy) return fail(CLI_BRIDGE.copy.unknownTool(tool.slice(0, CLI_BRIDGE.idMaxChars)), 'not_found');
-    if (!this.d.allowed()) return fail(CLI_BRIDGE.copy.off, 'off');
+    // Lead tools follow the per-chat switch (checked in lead()), not the connection switches.
+    const leadGate = def ? isLeadGate(def.name) : false;
+    if (!leadGate && !this.d.allowed()) return fail(CLI_BRIDGE.copy.off, 'off');
     const sw = this.switches();
-    if (!sw.read) return fail(CLI_BRIDGE.copy.readOff, 'switch_off');
+    if (!leadGate && !sw.read) return fail(CLI_BRIDGE.copy.readOff, 'switch_off');
     if (!def) return this.finish(() => this.legacy(tool, args));
     const parsed = def.input.safeParse(args);
     if (!parsed.success) return fail(clip(z.prettifyError(parsed.error), L.errorChars), 'bad_input');
     const a = parsed.data as Record<string, unknown>;
     // idx_undo needs the switch the change needed; it is checked against the change itself.
-    if (def.name !== 'idx_undo' && !sw[def.group]) return fail(CONTROL_COPY.switchOff(CONTROL_GROUPS[def.group].label), 'switch_off');
+    if (!leadGate && def.name !== 'idx_undo' && !sw[def.group]) return fail(CONTROL_COPY.switchOff(CONTROL_GROUPS[def.group].label), 'switch_off');
     const wait = this.rate.take(def.group, L.perMinute[def.group]);
     if (wait !== null) return fail(CONTROL_COPY.rateLimited(Math.ceil(wait / UNITS.secondMs)), 'rate_limited', wait);
     const key = typeof a.idempotencyKey === 'string' ? `${def.name}\u0000${a.idempotencyKey}` : null;
@@ -291,6 +297,7 @@ export class CliBridge {
       case 'idx_worker_start': return this.workerStart(a, caller);
       case 'idx_workers': return this.workers(caller);
       case 'idx_worker_stop': return this.workerStop(s('workerId')!, caller);
+      case 'idx_worker_note': return this.workerNote(s('workerId')!, s('text')!, caller);
       case 'idx_worker_bring_in': return this.workerBringIn(s('workerId')!, caller);
       case 'idx_worker_review': return this.review(a, caller);
       case 'idx_brief': return this.brief(a, sw.chatText, caller);
@@ -786,7 +793,7 @@ export class CliBridge {
     if (!caller) throw new ControlError('not_verified', ORCH_MCP.notVerified);
     const o = this.d.orchestration;
     if (!o) throw new ControlError('failed', CONTROL_COPY.failed);
-    if (!o.on()) throw new ControlError('switch_off', ORCH_MCP.orchestrationOff);
+    if (o.leadOn && !o.leadOn(caller)) throw new ControlError('switch_off', LEAD.switchOff);
     return o;
   }
 
@@ -805,24 +812,73 @@ export class CliBridge {
   private async workerStart(a: Record<string, unknown>, caller: string | undefined): Promise<Data> {
     const o = this.lead(caller);
     if (o.isChild(caller!)) throw new ControlError('not_allowed', ORCH_MCP.workerCannotLead);
+    const batch = Array.isArray(a.workers) ? a.workers as Array<Record<string, unknown>> : null;
+    if (batch) return this.startBatch(batch, caller!, o);
+    if (typeof a.cli !== 'string' || typeof a.task !== 'string') throw new ControlError('bad_input', LEAD.needOne);
+    return this.startOne({ cli: a.cli, task: a.task, accountId: a.accountId, model: a.model }, caller!, o);
+  }
+
+  private takeStart(caller: string): void {
     const wait = this.rate.take(`worker:${caller}`, L.workerStartsPerMinute);
     if (wait !== null) throw new ControlError('rate_limited', CONTROL_COPY.rateLimited(Math.ceil(wait / UNITS.secondMs)), wait);
-    // Phase 2: only on an agent whose commands reach the person's approval card (APPROVAL_CONTROL); the account decides Antigravity.
+  }
+
+  /** One worker. `record` is false for a batch, which records once. */
+  private async startOne(w: Record<string, unknown>, caller: string, o: NonNullable<CliBridgeDeps['orchestration']>, record = true): Promise<Data> {
+    this.takeStart(caller);
+    const cli = w.cli as string;
     const profiles = await this.rpc()('profile.list', {}).catch(() => []);
-    // A named account is used as given; otherwise the agent's own first account that can run a worker (never Antigravity for Gemini).
-    const { account, control } = pickWorkerAccount(a.cli as string, profiles, typeof a.accountId === 'string' ? a.accountId : undefined);
+    const { account, control } = pickWorkerAccount(cli, profiles, typeof w.accountId === 'string' ? w.accountId : undefined);
     if (control !== 'controlled') {
-      const agent = approvalAgentOf(a.cli as string, account?.kind ?? null);
-      throw new ControlError('not_allowed', ORCH_MCP.notControlled(agent ? AGENT_CHOICE_LABEL[agent as AgentChoice] ?? agent : (a.cli as string), control));
+      const agent = approvalAgentOf(cli, account?.kind ?? null);
+      throw new ControlError('not_allowed', ORCH_MCP.notControlled(agent ? AGENT_CHOICE_LABEL[agent as AgentChoice] ?? agent : cli, control));
     }
     this.brake('create');
     const r = await o.delegate({
-      mainId: caller!, task: a.task as string, cli: a.cli as 'claude',
-      ...(account ? { profileId: account.id } : typeof a.accountId === 'string' ? { profileId: a.accountId } : {}), ...(typeof a.model === 'string' ? { model: a.model } : {}),
+      mainId: caller, task: w.task as string, cli: cli as 'claude',
+      ...(account ? { profileId: account.id } : typeof w.accountId === 'string' ? { profileId: w.accountId } : {}), ...(typeof w.model === 'string' ? { model: w.model } : {}),
     });
     if (r.status === 'ask') throw new ControlError('needs_person', ORCH_MCP.quotaAsk(r.message));
-    this.record({ key: 'idx_worker_start', tool: 'idx_worker_start', what: `Started a ${AGENT_CHOICE_LABEL[a.cli as AgentChoice] ?? (a.cli as string)} worker`, caller, group: 'orchestrate' });
+    if (record) this.record({ key: 'idx_worker_start', tool: 'idx_worker_start', what: `Started a ${AGENT_CHOICE_LABEL[cli as AgentChoice] ?? cli} worker`, caller, group: 'orchestrate' });
     return { status: r.status, ...this.workerRow(r.row) };
+  }
+
+  /** A list. A later rate limit keeps the ones already started and names the rest. If none start, the first refusal is thrown. */
+  private async startBatch(list: Array<Record<string, unknown>>, caller: string, o: NonNullable<CliBridgeDeps['orchestration']>): Promise<Data> {
+    const workers: Data[] = [];
+    const refused: Data[] = [];
+    for (let i = 0; i < list.length; i++) {
+      const w = list[i]!;
+      try {
+        workers.push(await this.startOne(w, caller, o, false));
+      } catch (e) {
+        const err = e instanceof ControlError ? e : new ControlError('failed', (e as Error).message);
+        const row = { cli: typeof w.cli === 'string' ? w.cli : '', task: typeof w.task === 'string' ? w.task : '', error: err.message, code: err.code };
+        if (err.code === 'rate_limited') {
+          refused.push(row);
+          for (const rest of list.slice(i + 1)) refused.push({ cli: typeof rest.cli === 'string' ? rest.cli : '', task: typeof rest.task === 'string' ? rest.task : '', error: err.message, code: 'rate_limited' });
+          break;
+        }
+        refused.push(row);
+      }
+    }
+    if (workers.length === 0) {
+      const first = refused[0];
+      throw new ControlError((first?.code as ControlError['code']) ?? 'failed', String(first?.error ?? LEAD.needOne), undefined);
+    }
+    this.record({ key: 'idx_worker_start', tool: 'idx_worker_start', what: `Started ${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}`, caller, group: 'orchestrate' });
+    return { workers, refused };
+  }
+
+  private async workerNote(workerId: string, text: string, caller: string | undefined): Promise<Data> {
+    const o = this.lead(caller);
+    let row: OrchRow;
+    try { row = o.collect(workerId); } catch { throw new ControlError('not_found', CONTROL_COPY.notFound('worker', clip(workerId, L.echoIdChars))); }
+    if (row.mainId !== caller) throw new ControlError('not_allowed', ORCH_MCP.notYourWorker);
+    if (!o.note) throw new ControlError('failed', CONTROL_COPY.failed);
+    await o.note(workerId, text);
+    this.record({ key: 'idx_worker_note', tool: 'idx_worker_note', what: 'Sent a note to a worker', caller, group: 'orchestrate' });
+    return { workerId, sent: true };
   }
 
   private workers(caller: string | undefined): Data {

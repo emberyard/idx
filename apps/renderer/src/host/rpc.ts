@@ -495,6 +495,10 @@ export interface RpcMap {
   'orchestration.stop': { params: { childId: string }; result: { ok: true } };
   'orchestration.collect': { params: { childId: string }; result: OrchRow };
   'orchestration.bringIn': { params: { childId: string }; result: OrchBringIn };
+  'orchestration.note': { params: { childId: string; text: string }; result: { ok: true } };
+  'orchestration.stopAll': { params: { mainId: string }; result: { ok: true } };
+  'orchestration.rerun': { params: { childId: string }; result: OrchDelegateResult };
+  'orchestration.setLead': { params: { mainId: string; on: boolean }; result: { on: boolean } };
   /** Ticket 800: one Continue at the reset. Not saved. */
   'limitResume.list': { params: Empty; result: LimitResume[] };
   'limitResume.arm': { params: { sessionId: string; at: number }; result: LimitResume };

@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { LEAD } from '@idx/protocol/config-lead';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import type { OrchBoard, OrchRow } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
@@ -65,7 +66,7 @@ describe('children board', () => {
   it('an empty board says how to start one and starts nothing', async () => {
     const client = createFakeHost({ 'orchestration.board': () => board([]) });
     view(client);
-    expect(await screen.findByText(C.none)).toBeInTheDocument();
+    expect(await screen.findByText(LEAD.empty)).toBeInTheDocument();
     expect(client.calls.some((c) => c.method === 'orchestration.delegate')).toBe(false);
   });
 });
@@ -77,7 +78,7 @@ describe('delegate dialog', () => {
       'orchestration.delegate': (p) => ({ status: 'started', row: row(5, { task: p.task }) }),
     });
     const { user } = view(client);
-    await user.click(await screen.findByRole('button', { name: C.delegate }));
+    await user.click(await screen.findByRole('button', { name: LEAD.hand }));
     const dlg = await screen.findByRole('dialog');
     expect(client.calls.some((c) => c.method === 'orchestration.delegate')).toBe(false);
     await user.type(within(dlg).getByPlaceholderText(C.taskPlaceholder), 'Write the tests');
@@ -94,7 +95,7 @@ describe('delegate dialog', () => {
       'orchestration.delegate': (p) => (p.confirmQuota ? { status: 'started', row: row(6) } : (n++, { status: 'ask', reason: 'quota', profileId: 'acc1', message: C.quotaAsk('Work', '5-hour', 92), window: 'five_hour', percent: 92 })),
     });
     const { user } = view(client);
-    await user.click(await screen.findByRole('button', { name: C.delegate }));
+    await user.click(await screen.findByRole('button', { name: LEAD.hand }));
     const dlg = await screen.findByRole('dialog');
     await user.type(within(dlg).getByPlaceholderText(C.taskPlaceholder), 'Do it');
     await user.click(within(dlg).getByRole('button', { name: C.start }));
