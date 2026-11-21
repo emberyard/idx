@@ -61,7 +61,7 @@ function LineRow({ row, cursor }: { row: Extract<Row, { t: 'line' }>; cursor: bo
           <span className={diffNum}>{l.newNo ?? ''}</span>
         </div>
       </div>
-      <span className={cn('min-w-0 flex-1', b.wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')}>{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}{l.text}</span>
+      <span className={cn('min-w-0 flex-1 pr-2', b.wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')}>{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}{l.text}</span>
     </div>
   );
 }
@@ -77,7 +77,7 @@ function Half({ row, line, side }: { row: Extract<Row, { t: 'split' }>; line: im
     <div data-testid="split-cell" data-kind={line.kind} className={cn('flex min-w-0 flex-1 overflow-hidden', diffTone[line.kind], commentable && inRange(b, row.fm.path, side, no) && 'bg-overlay-selected')}>
       <AddSlot path={row.fm.path} side={side} line={commentable ? no : null} hunkHash={row.hunk.hash} pins={commentable ? pins : []} />
       <span className={diffNum}>{no ?? ''}</span>
-      <span className={cn('min-w-0 flex-1', b.wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')}>{line.text}</span>
+      <span className={cn('min-w-0 flex-1 pr-2', b.wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')}>{line.text}</span>
     </div>
   );
 }
@@ -146,6 +146,8 @@ export interface DiffBodyProps {
   flat: Flat;
   ctx: BodyCtx;
   setViewport: (w: number) => void;
+  /** The measured width of one code character, px. */
+  setCharWidth?: (px: number) => void;
   onSend: () => void;
   canSend: boolean;
   handle?: Ref<DiffBodyHandle>;
@@ -158,21 +160,29 @@ export interface DiffBodyProps {
  * (20 per line; a wrapped line is estimated from the view's one measured character width), so nothing is measured per line and nothing jumps. A
  * pinned header names the file under the top edge. Keys work only while focus is inside the body and never while typing (spec 3 "Accept and revert").
  */
-export function DiffBody({ flat, ctx, setViewport, onSend, canSend, handle, dim = false, label }: DiffBodyProps) {
+const PROBE = 'M'.repeat(VIEW.probeChars);
+
+export function DiffBody({ flat, ctx, setViewport, setCharWidth, onSend, canSend, handle, dim = false, label }: DiffBodyProps) {
   const scroller = useRef<HTMLDivElement>(null);
+  const probe = useRef<HTMLSpanElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [scrollLeft, setScrollLeft] = useState(0);
   const [view, setView] = useState<{ h: number }>({ h: LISTS.fallbackViewportPx });
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const measure = (): void => { if (el.clientHeight > 0) setView({ h: el.clientHeight }); if (el.clientWidth > 0) setViewport(el.clientWidth); };
+    const measure = (): void => {
+      if (el.clientHeight > 0) setView({ h: el.clientHeight });
+      if (el.clientWidth > 0) setViewport(el.clientWidth);
+      const w = probe.current?.getBoundingClientRect().width ?? 0;
+      if (w > 0 && setCharWidth) setCharWidth(w / VIEW.probeChars);
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [setViewport]);
+  }, [setViewport, setCharWidth]);
   const frame = useRef(0);
   const onScroll = useCallback(() => {
     if (frame.current) return;
@@ -255,6 +265,7 @@ export function DiffBody({ flat, ctx, setViewport, onSend, canSend, handle, dim 
       <div ref={scroller} onScroll={onScroll} onKeyDown={onKeyDown} tabIndex={0} role="region" aria-label={label} data-testid="diff-body" data-rendered={end - start} data-total={rows.length}
         style={dim ? { opacity: VIEW.dimmedOpacity } : undefined}
         className="relative min-h-0 flex-1 overflow-auto overscroll-contain bg-card focus-ring-inset">
+        <span ref={probe} aria-hidden className="pointer-events-none invisible absolute left-0 top-0 whitespace-pre type-code">{PROBE}</span>
         {pinned ? (
           <div data-testid="pinned-file" className="sticky top-0 left-0 z-2 -mb-8 h-8" style={{ width: ctx.viewportW }}>
             <FileHeader fm={pinned} collapsed={false} cursor={false} pinned />

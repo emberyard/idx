@@ -1,4 +1,5 @@
-import { ACTION_COPY, FILES_PANEL, FOLDS, LAYOUT } from '#config';
+import { ACTION_COPY, FILES_PANEL, FOLDS, LAYOUT, PANES } from '#config';
+import { withTimeout } from '../lib/withTimeout';
 import { ChevronRight, File, FileText, FolderTree, Search } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import { poppedElsewhere } from '../store/selectors';
@@ -48,7 +49,7 @@ export function FilesView({ projectId }: { projectId: string }) {
   const selectedRef = useRef<string | null>(null);
   selectedRef.current = selected;
   const [scanGen, setScanGen] = useState(0);
-  const tree = useAsync(() => (root ? client.call('files.tree', { root }) : Promise.resolve([])), [root, version]);
+  const tree = useAsync(() => (root ? withTimeout(client.call('files.tree', { root }), PANES.loadTimeoutMs, PANES.copy.tooSlow) : Promise.resolve([])), [root, version]);
   const listed = useRef<FileList | null>(null);
   listed.current = overlay ?? tree.data;
   const listing = useRef(false);

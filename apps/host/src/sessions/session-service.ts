@@ -34,6 +34,7 @@ import type {
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
 import type { SnoozeService } from '../snooze/snooze-service.js';
+import type { LimitResumeService } from './resume-at-reset.js';
 import type { GeminiCliService } from '../gemini/gemini-cli-service.js';
 import type { GrokCliService } from '../grok/grok-cli-service.js';
 import type { CursorCliService } from '../cursor/cursor-cli-service.js';
@@ -60,6 +61,10 @@ import { commandsOnlyLoaded } from '@idx/protocol/cli-loaded';
 import { locateLoaded } from './loaded-paths.js';
 import type { CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
 import { isRecallTool, RECALL } from '@idx/protocol/config-recall';
+import { idxReadToolOf, ORCH_MCP } from '@idx/protocol/config-control';
+import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
+
+const IDX_READ_TOOLS = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
 
 /** Driver `CommandInfo` → protocol `SlashCommand` (empty hints dropped; the terminal-only flag kept for the menu). */
 const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.map((c) => ({
@@ -123,6 +128,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly attention: AttentionService;
   /** IDX-698: snoozed chats: "Until it replies" wakes when a turn ends; an archived chat's snooze goes. Absent in tests that do not use it. */
   readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
+  /** IDX-897: continue at the limit reset. Hears every fresh limit notice and every turn start; an archived chat's wait goes. Absent in tests that do not use it. */
+  readonly limitResume?: Pick<LimitResumeService, 'limitHit' | 'turnStarted' | 'forget'> | undefined;
   /** IDX-729: Orchestration hears every status change, so a child chat's turn ending becomes its result. Absent in tests that do not use it. */
   readonly orchestration?: { statusChanged(sessionId: string, status: SessionStatus): void } | undefined;
   /** IDX-460: the chat memory record, rebuilt shortly after a turn ends (off the send path; it never throws). */
@@ -786,6 +793,7 @@ export class SessionService {
     await this.stop(id);
     this.setStatus(id, 'idle');
     this.deps.snooze?.forget(id);
+    this.deps.limitResume?.forget(id);
     return this.update(id, { archived: true, archivedAt: this.deps.now(), archivedReason: 'you', lastEventAt });
   }
 
@@ -3305,7 +3313,8 @@ export class SessionService {
       const own = this.deps.chatLaunch?.(session) ?? null;
       if (own) {
         opts.profileEnv = { ...opts.profileEnv, ...own.env };
-        if (own.idxServer && session.kind === 'claude') opts.idxServer = own.idxServer;
+        // Phase 2: the agents that take the server at chat start (ORCH_MCP.serverAgents); an Antigravity chat never (terminal by default).
+        if (own.idxServer && ORCH_MCP.serverAgents.includes(session.kind) && !this.agyAgent(session)) opts.idxServer = own.idxServer;
       }
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
@@ -3607,6 +3616,15 @@ export class SessionService {
     }).catch((err: unknown) => this.deps.log(`turn diff for ${sessionId} failed`, err));
   }
 
+  /** Phase 2: an approval request for one of the app's own read tools, from a chat the app handed its server (by name only). */
+  private idxReadTool(sessionId: string, tool: string): string | null {
+    if (!this.deps.chatLaunch) return null;
+    let session: Session;
+    try { session = this.get(sessionId); } catch { return null; }
+    if (!ORCH_MCP.serverAgents.includes(session.kind) || this.agyAgent(session)) return null;
+    return idxReadToolOf(tool, CLI_BRIDGE.serverName, IDX_READ_TOOLS);
+  }
+
   private onPermission(sessionId: string, p: DriverPermission): void {
     const permission: Permission = {
       id: p.id, sessionId, tool: p.tool, input: p.input, suggestions: p.suggestions, ts: this.deps.now(),
@@ -3621,9 +3639,14 @@ export class SessionService {
     const earlier = this.store.getPermission(permission.id);
     if (earlier) { this.onPermissionRevised(sessionId, earlier, p); return; }
     this.store.insertPermission(permission);
-    // IDX-920: reading past chats only reads (and each read already shows as its own line in the chat): never a card, in any mode.
-    if (permission.elicitation === undefined && isRecallTool(permission.tool, CLI_BRIDGE.serverName) && (this.pastChatsOn?.() ?? false)) {
-      void this.answerPermission(sessionId, permission.id, 'allow', { rule: APPROVAL_CARD.copy.rule.pastChats }).catch((err) => this.deps.log(`past-chats allow failed for ${sessionId}`, err));
+    // The app's own reading tools never get a card, in any mode; the decision line names which rule allowed it:
+    // IDX-920 past chats (each read already shows as its own line; Settings switch), and IDX-1271 the app's agent server read tools
+    // (only for chats the app handed the server; every call is in Settings > Connections > Agent activity; Claude's SDK pre-allows the same).
+    const ownRead = permission.elicitation !== undefined ? null
+      : isRecallTool(permission.tool, CLI_BRIDGE.serverName) && (this.pastChatsOn?.() ?? false) ? APPROVAL_CARD.copy.rule.pastChats
+      : ((t) => (t ? `${CLI_BRIDGE.serverName}: ${t}` : null))(this.idxReadTool(sessionId, permission.tool));
+    if (ownRead) {
+      void this.answerPermission(sessionId, permission.id, 'allow', { rule: ownRead }).catch((err) => this.deps.log(`own read tool allow failed for ${sessionId}`, err));
       return;
     }
     // IDX-660 / IDX-739: a Bypass chat's request is answered Allow once here, with no card, unless it is on the held list (then the
@@ -4411,6 +4434,8 @@ export class SessionService {
     if (before.status !== status) { try { this.deps.orchestration?.statusChanged(id, status); } catch (e) { this.deps.log(`orchestration status hook failed: ${(e as Error).message}`); } }
     // IDX-422: a turn running again (here or in the terminal) ends the interruption mark.
     if (status === 'working' && before.status !== 'working') this.restart.clear(id);
+    // IDX-897: a turn running again ends a wait the person did not start (they took over); the host's own continue is kept.
+    if (status === 'working' && before.status !== 'working') { try { this.deps.limitResume?.turnStarted(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } }
     if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else this.workingSince.delete(id);
     if (before.status !== status) this.deps.workChanged?.();
     return this.withTurnStart(this.store.getSession(id) ?? session);
@@ -4432,5 +4457,28 @@ export class SessionService {
   private emit(sessionId: string, event: SessionEvent): void {
     this.live.get(sessionId)?.deltas.flush();
     this.deps.broadcast('session.event', { sessionId, event });
+    if (event.type === 'message' && this.deps.limitResume) this.noteLimitForResume(sessionId, event.message);
+  }
+
+  /**
+   * IDX-897: a usage-limit notice that says the turn was refused (Claude's own `rate_limit_event`, or a CLI failure the driver classified)
+   * arms a continue at the reset. Extra usage alone never blocks, so its notice arms nothing. The line sent is Continue, except when a
+   * CLI other than Claude refused the prompt before answering anything: then the prompt itself goes again (Claude keeps a refused prompt in
+   * its transcript; the others may not). Fault-isolated: a failure here is logged and dropped.
+   */
+  private noteLimitForResume(sessionId: string, message: Message): void {
+    try {
+      const n = message.parts.find((p): p is Extract<Message['parts'][number], { type: 'notice' }> => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected');
+      if (!n || /extra usage|overage/i.test(n.title)) return;
+      const kind = this.store.getSession(sessionId)?.kind;
+      let text: string | undefined;
+      if (kind && kind !== 'claude') {
+        const tail = this.store.listMessages(sessionId, { limit: LIMIT_CARD.resume.tailRows }).filter((m) => m.parentToolUseId === undefined && m.queued !== true);
+        const lastUser = [...tail].reverse().find((m) => m.role === 'user' && m.parts.some((p) => p.type === 'text'));
+        const answered = lastUser ? tail.some((m) => m.ts >= lastUser.ts && m.id !== lastUser.id && (m.role === 'assistant' || m.role === 'tool')) : true;
+        if (lastUser && !answered) text = lastUser.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() || undefined;
+      }
+      this.deps.limitResume?.limitHit(sessionId, { resetsAt: n.resetsAt, ts: message.ts, text });
+    } catch (e) { this.deps.log(`session ${sessionId}: limit resume note failed: ${(e as Error).message}`); }
   }
 }
