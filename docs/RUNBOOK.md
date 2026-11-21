@@ -90,6 +90,8 @@ The gate leaves out `RELEASE_POST_PUBLISH` (`display`, `colour`, `calm`, `consis
 
 ## Publish
 
+GitHub Actions is off (IDX-1282): cut a stable build with `scripts/release/local-release.sh` and upload it with `scripts/release/local-publish.sh`; see [RELEASING-LOCALLY.md](RELEASING-LOCALLY.md). The workflow description below is the history of what those scripts replace.
+
 `.github/workflows/release.yml` runs on a tag `v*` on the self-hosted macOS ARM64 runner: install, typecheck, build, then tests only when CI's `gate` is not already green on that commit. It signs, notarizes, staples, and uploads to a draft on `emberyard/idx-releases`. With `RELEASE_PARALLEL=true` the upload stays a draft and a later step asks `promote.yml` when the gate is green. The release notes come from the changelog entry (`scripts/release-notes.ts`).
 
 `workflow_dispatch` on that workflow runs only when the input `dry_run` is true. That path builds and prints step timings. It does not sign, notarize, upload, or touch the feed. The workflow says GitHub offers the input once the workflow on the default branch has it.
