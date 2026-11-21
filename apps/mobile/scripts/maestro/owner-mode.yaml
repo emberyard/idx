@@ -4,10 +4,10 @@ appId: dev.emberyard.idx.phone
 ---
 - extendedWaitUntil:
     visible:
-      id: chip-mode
+      id: chat-details
     timeout: 15000
 - tapOn:
-    id: chip-mode
+    id: chat-details
 - assertVisible:
     id: mode-bypass
 - assertVisible: ".*Run without asking.*"
@@ -16,11 +16,12 @@ appId: dev.emberyard.idx.phone
     id: mode-plan
 - tapOn:
     id: settings-done
-- assertVisible: ".*Plan only.*"
 - tapOn:
-    id: chip-mode
+    id: chat-details
+- assertVisible: ".*Plan only.*"
 - tapOn:
     id: mode-ask
 - tapOn:
     id: settings-done
-- assertVisible: ".*Ask first.*"
+- assertNotVisible:
+    id: settings-done

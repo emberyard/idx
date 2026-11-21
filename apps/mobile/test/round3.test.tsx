@@ -62,8 +62,8 @@ describe('request card, same rating and words as the desktop', () => {
   it('a plan card is amber with the shared title', async () => {
     useApp.setState({ conn: 'online' });
     await render(wrap(<Approval p={{ id: 'p', tool: 'ExitPlanMode', input: { plan: 'Step one' } } as unknown as Permission} sessionId="s" conn={conn} />));
-    const stripe = StyleSheet.flatten(screen.getByTestId('risk-stripe', { includeHiddenElements: true }).props.style).backgroundColor;
-    expect([PALETTES.light.attn, PALETTES.dark.attn]).toContain(stripe);
+    // IDX-1113 look pass: no side stripe; the risk is the amber words on the card's first line.
+    expect(screen.queryByTestId('risk-stripe', { includeHiddenElements: true })).toBeNull();
     expect(screen.getByText(APPROVAL_CARD.copy.titles.plan)).toBeTruthy();
     expect(screen.getByTestId('risk-pill')).toHaveProp('accessibilityLabel', PHONE_WORDS.risk.plan);
   });

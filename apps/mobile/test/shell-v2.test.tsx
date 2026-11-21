@@ -70,123 +70,37 @@ describe('v2 Inbox', () => {
     expect(screen.getByTestId('mac-card-lists')).toHaveTextContent(PHONE_NATIVE.mac.listsFrom(clock(at)));
     view.unmount();
   });
-  it('offline: Allow, Deny and Later are off on a needs-you card', async () => {
-    useApp.setState({ conn: 'offline', homeAt: Date.now(), waiting: { a: perm() } });
+  // IDX-1113 look pass: a request that needs you is a plain row (mark, title, one amber line, the dot). Allow and Deny live on the card in the chat; nothing here can allow.
+  it('a needs-you request is a plain row: one amber line, no Allow or Deny, a tap opens the chat', async () => {
+    useApp.setState({ waiting: { a: perm({ tool: 'Bash', input: { command: 'pnpm test' } }) } });
     await render(wrap(<InboxV2 />));
-    for (const id of ['allow-a', 'deny-a']) expect(screen.getByTestId(id).props.accessibilityState).toMatchObject({ disabled: true });
-    expect(screen.queryByTestId('later-a')).toBeNull();
+    expect(screen.getByTestId('needs-a')).toBeTruthy();
+    for (const id of ['allow-a', 'deny-a', 'review-a', 'risk-stripe']) expect(screen.queryByTestId(id, { includeHiddenElements: true })).toBeNull();
+    await fireEvent.press(screen.getByTestId('needs-a'));
+    expect(useApp.getState().route).toEqual({ name: 'chat', id: 'a' });
+  });
+  it('a swipe right on a needs-you row opens the chat and never sends an answer', async () => {
+    const created = jest.spyOn(PanResponder, 'create');
+    const { conn, calls } = answerFake(only());
+    await render(wrap(<InboxV2 conn={conn} />));
+    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: 240 }); });
+    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+    expect(useApp.getState().route).toEqual({ name: 'chat', id: 'a' });
+    created.mockRestore();
+  });
+  it('offline: a needs-you row cannot be swiped to Deny', async () => {
+    useApp.setState({ conn: 'offline', homeAt: Date.now(), waiting: { a: perm() } });
+    const created = jest.spyOn(PanResponder, 'create');
+    await render(wrap(<InboxV2 />));
+    expect(created.mock.calls.length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('deny-a')).toBeNull();
+    created.mockRestore();
   });
   it('unpaired: the Mac card offers Pair again', async () => {
     useApp.setState({ conn: 'unpaired' });
     await render(wrap(<InboxV2 />));
     expect(screen.getByTestId('pair-again')).toBeTruthy();
     expect(screen.getByTestId('mac-card-unpaired')).toHaveTextContent(PHONE_NATIVE.mac.removed, { exact: false });
-  });
-  it('a serious request gets Review (opens the hold sheet), never Allow, and shows its whole command line', async () => {
-    const waitingPerm = perm({ input: { command: 'git reset --hard && rm -rf ./build' }, risk: { level: 'serious', reason: 'x' } });
-    const { conn } = fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [waitingPerm] }) });
-    useApp.setState({ waiting: { a: waitingPerm } });
-    await render(wrap(<InboxV2 conn={conn} />));
-    expect(screen.queryByTestId('allow-a')).toBeNull();
-    expect(screen.getByTestId('review-a')).toHaveTextContent(PHONE_NATIVE.needs.review);
-    // The command is not shown at rest; a tap on the card opens it in place.
-    expect(screen.queryByTestId('needs-command-a-text')).toBeNull();
-    await act(async () => { fireEvent.press(screen.getByTestId('needs-open-a')); });
-    expect(screen.getByTestId('needs-command-a-text')).toHaveTextContent('git reset --hard && rm -rf ./build');
-    await fireEvent.press(screen.getByTestId('review-a'));
-    expect(useApp.getState().route).toEqual({ name: 'inbox' });
-    expect(screen.getByTestId('allow-serious')).toBeTruthy();
-  });
-  it('shows the risk and Allow for a low risk request, and no Allow for a high one', async () => {
-    useApp.setState({ waiting: { a: perm() } });
-    await render(wrap(<InboxV2 />));
-    expect(screen.getByTestId('allow-a')).toBeTruthy();
-    expect(screen.getByTestId('risk-a')).toHaveTextContent(PHONE_V2.copy.risk.low, { exact: false });
-    await act(async () => { useApp.setState({ waiting: { a: perm({ risk: { level: 'serious', reason: 'x' } }) } }); });
-    await waitFor(() => expect(screen.queryByTestId('allow-a')).toBeNull());
-    expect(screen.queryByText(PHONE_NATIVE.needs.seriousHint)).toBeNull();
-    expect(screen.getByTestId('risk-a')).toHaveTextContent(PHONE_V2.copy.risk.high, { exact: false });
-    expect(screen.getByTestId('review-a')).toBeTruthy();
-  });
-  it('Allow on a low risk row waits for Undo, then answers', async () => {
-    jest.useFakeTimers();
-    const { conn, calls } = fakeConn({
-      'session.messages': () => ({ messages: [], pendingPermissions: [perm()] }),
-      'session.answerPermission': (p) => { expect(p).toEqual({ id: 'a', permissionId: 'perm1', decision: 'allow' }); return {}; },
-    });
-    useApp.setState({ waiting: { a: perm() } });
-    await render(wrap(<InboxV2 conn={conn} />));
-    await act(async () => { fireEvent.press(screen.getByTestId('allow-a')); });
-    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
-    expect(screen.getByTestId('allow-undo')).toBeTruthy();
-    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
-    expect(calls.map((c) => c[0])).toContain('session.answerPermission');
-  });
-  it('Undo on a low risk Allow sends nothing', async () => {
-    jest.useFakeTimers();
-    const { conn, calls } = fakeConn({
-      'session.messages': () => ({ messages: [], pendingPermissions: [perm()] }),
-      'session.answerPermission': () => ({}),
-    });
-    useApp.setState({ waiting: { a: perm() } });
-    await render(wrap(<InboxV2 conn={conn} />));
-    await act(async () => { fireEvent.press(screen.getByTestId('allow-a')); });
-    await act(async () => { fireEvent.press(screen.getByTestId('allow-undo-btn')); });
-    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
-    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
-  });
-  it('a medium risk Allow opens a sheet with the command and sends only from that sheet', async () => {
-    const command = 'rm build';
-    const { conn, calls } = fakeConn({
-      'session.messages': () => ({ messages: [], pendingPermissions: [perm({ input: { command }, risk: { level: 'caution', reason: 'x' } })] }),
-      'session.answerPermission': () => ({}),
-    });
-    useApp.setState({ waiting: { a: perm({ input: { command }, risk: { level: 'caution', reason: 'x' } }) } });
-    await render(wrap(<InboxV2 conn={conn} />));
-    await layoutLines('a', 1);
-    await act(async () => { fireEvent.press(screen.getByTestId('allow-a')); });
-    expect(screen.getByTestId('inbox-confirm-command-text')).toHaveTextContent(command);
-    expect(screen.getByTestId('risk-pill')).toBeTruthy();
-    expect(screen.getByTestId('inbox-confirm-reason')).toHaveTextContent('x');
-    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
-    await act(async () => { fireEvent.press(screen.getByTestId('inbox-confirm-send')); });
-    await waitFor(() => expect(calls.map((c) => c[0])).toContain('session.answerPermission'));
-  });
-  it('the card decides from its own text layout: unmeasured is Review, fits is Allow, more lines than shown is Review (word wrap, large text)', async () => {
-    // Three 21-character tokens: 65 characters, which a character count calls two lines, but word wrap needs three or more at a narrow card.
-    const command = ['aaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbb', 'ccccccccccccccccccccc'].join(' ');
-    const asked = perm({ input: { command }, risk: { level: 'caution', reason: 'x' } });
-    const { conn } = fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [asked] }) });
-    useApp.setState({ waiting: { a: asked } });
-    await render(wrap(<InboxV2 conn={conn} />));
-    expect(screen.queryByTestId('allow-a')).toBeNull();
-    expect(screen.getByTestId('review-a')).toBeTruthy();
-    await layoutLines('a', 2);
-    expect(screen.getByTestId('allow-a')).toBeTruthy();
-    await layoutLines('a', 7);
-    expect(screen.queryByTestId('allow-a')).toBeNull();
-    await act(async () => { fireEvent.press(screen.getByTestId('needs-open-a')); });
-    expect(screen.getByTestId('needs-more-a')).toBeTruthy();
-    expect(screen.getByTestId('review-a')).toBeTruthy();
-    await layoutLines('a', 1);
-    expect(screen.getByTestId('allow-a')).toBeTruthy();
-  });
-  it('a cut medium command opens the confirm sheet with the risk and reason; Allow and Deny are off offline; Decide later sends nothing', async () => {
-    const command = 'x'.repeat(200);
-    const asked = perm({ input: { command }, risk: { level: 'caution', reason: 'Writes files.' } });
-    const { conn, calls } = fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [asked] }), 'session.answerPermission': () => ({}) });
-    useApp.setState({ waiting: { a: asked } });
-    await render(wrap(<InboxV2 conn={conn} />));
-    await layoutLines('a', 9);
-    await act(async () => { fireEvent.press(screen.getByTestId('review-a')); });
-    expect(screen.getByTestId('inbox-confirm-reason')).toHaveTextContent('Writes files.');
-    expect(screen.getByTestId('risk-pill')).toBeTruthy();
-    await act(async () => { useApp.setState({ conn: 'offline' }); });
-    for (const id of ['inbox-confirm-send', 'inbox-confirm-deny']) expect(screen.getByTestId(id).props.accessibilityState).toMatchObject({ disabled: true });
-    await act(async () => { useApp.setState({ conn: 'online' }); });
-    await act(async () => { fireEvent.press(screen.getByTestId('inbox-confirm-later')); });
-    expect(screen.queryByTestId('inbox-confirm-command-text')).toBeNull();
-    expect(calls.map((x) => x[0])).not.toContain('session.answerPermission');
   });
   /** The card's swipe, driven through the responder config its Swipe created (the only chat on screen). */
   const swipeOf = (created: jest.SpiedFunction<typeof PanResponder.create>) => created.mock.calls.map((c) => c[0]).filter((c) => !!c.onPanResponderTerminate).at(-1) as { onPanResponderRelease?: (e: unknown, g: { dx: number }) => void };
@@ -196,48 +110,6 @@ describe('v2 Inbox', () => {
     return asked;
   };
   const answerFake = (asked: Permission) => fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [asked] }), 'session.answerPermission': () => ({}), 'snooze.set': () => [] });
-  it('a swipe right on a Low request allows through the same Undo window as the button, never a direct send', async () => {
-    jest.useFakeTimers();
-    const created = jest.spyOn(PanResponder, 'create');
-    const asked = only();
-    const { conn, calls } = answerFake(asked);
-    await render(wrap(<InboxV2 conn={conn} />));
-    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: 240 }); });
-    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
-    expect(screen.getByTestId('allow-undo')).toBeTruthy();
-    await act(async () => { fireEvent.press(screen.getByTestId('allow-undo-btn')); });
-    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
-    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
-    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: 240 }); });
-    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
-    expect(calls.map((c) => c[0])).toContain('session.answerPermission');
-    created.mockRestore();
-  });
-  it('a swipe right on a Medium request opens the confirm sheet and never sends an allow', async () => {
-    jest.useFakeTimers();
-    const created = jest.spyOn(PanResponder, 'create');
-    const medium = only({ input: { command: 'rm build' }, risk: { level: 'caution', reason: 'x' } });
-    const m = answerFake(medium);
-    await render(wrap(<InboxV2 conn={m.conn} />));
-    await layoutLines('a', 1);
-    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: 240 }); });
-    expect(screen.getByTestId('inbox-confirm-command-text')).toHaveTextContent('rm build');
-    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs * 3); });
-    expect(m.calls.map((c) => c[0])).not.toContain('session.answerPermission');
-    created.mockRestore();
-  });
-  it('a swipe right on a High request opens Review and never sends an allow', async () => {
-    jest.useFakeTimers();
-    const created = jest.spyOn(PanResponder, 'create');
-    const high = only({ input: { command: 'git reset --hard' }, risk: { level: 'serious', reason: 'x' } });
-    const h = answerFake(high);
-    await render(wrap(<InboxV2 conn={h.conn} />));
-    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: 240 }); });
-    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs * 3); });
-    expect(screen.getByTestId('allow-serious')).toBeTruthy();
-    expect(h.calls.map((c) => c[0])).not.toContain('session.answerPermission');
-    created.mockRestore();
-  });
   for (const [name, over] of [['held', { held: { reason: 'r', label: 'l', key: 'k' } }], ['question', { isQuestion: true }]] as const) {
     it(`a ${name} request gets no allow swipe`, async () => {
       jest.useFakeTimers();

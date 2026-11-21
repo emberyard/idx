@@ -1,7 +1,10 @@
 appId: dev.emberyard.idx.phone
 ---
 - launchApp
-- tapOn: "Search chats, projects, messages"
+- tapOn:
+    id: "inbox-search"
+- tapOn:
+    id: "inbox-search-field"
 - inputText: "nothing-matches-xyz"
 - assertVisible:
     id: "screen-inbox"

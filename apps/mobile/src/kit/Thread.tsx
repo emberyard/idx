@@ -71,11 +71,11 @@ export function CodeWell({ text, onCopy, copyLabel, lines, testID = 'code-well',
  * The card a request (or a pinned state) sits in: a lifted sheet (fill, one rim, top light, soft drop). `stripe` is the 3 pt risk edge on the left.
  * `flat` (inside a sheet) is fill-only with no rim or shadow of its own, so a card never sits in a card with a box around it.
  */
-export function StripeCard({ stripe, children, testID, flat }: { stripe?: string | undefined; children: ReactNode; testID?: string; /** Inside a sheet: no surface of its own. */ flat?: boolean; /** Kept for callers: a list card is the same lifted sheet. */ borderless?: boolean }) {
+export function StripeCard({ stripe: _stripe, children, testID, flat }: { stripe?: string | undefined; children: ReactNode; testID?: string; /** Inside a sheet: no surface of its own. */ flat?: boolean; /** Kept for callers: a list card is the same lifted sheet. */ borderless?: boolean }) {
   if (flat) return <View style={[st.card, st.flat]} testID={testID}>{children}</View>;
   return (
-    <Lift testID={testID} innerStyle={st.card}>
-      {stripe ? <View style={[st.stripe, { backgroundColor: stripe }]} testID="risk-stripe" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : null}
+    // IDX-1113 look pass: the request card is a plain card surface (radius 20) with no side stripe: the risk is the amber or red words on its first line.
+    <Lift testID={testID} radius={RADIUS.groupCard} innerStyle={st.card}>
       {children}
     </Lift>
   );

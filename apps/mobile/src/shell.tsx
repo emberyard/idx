@@ -33,7 +33,23 @@ export function moreGroups(): MenuGroup[] {
   ] }];
 }
 
-/** Filter and ⋯, at the right of the Inbox title (the native bar and the picture fixture draw the same two). */
+/** IDX-1113 look pass: the list's menu button (Projects, Usage, Settings), a round glass disc at the left of the bar. */
+export function InboxMenuButton() {
+  const moreMenu = useMemo(() => moreGroups(), []);
+  return <MenuButton glass icon="menu" label={V.inbox.more} groups={moreMenu} testID="inbox-more" />;
+}
+
+/** The filter (project, agent), a glass disc beside the search field. */
+export function InboxFilterButton() {
+  const filter = useApp((x) => x.inboxFilter);
+  const projects = useApp((x) => x.projects);
+  const sessions = useApp((x) => x.sessions);
+  const kinds = useMemo(() => [...new Set(Object.values(sessions).map((s) => s.kind))].sort(), [sessions]);
+  const filterMenu = useMemo(() => filterGroups(filter, projects, kinds, (next) => useApp.setState({ inboxFilter: next })), [filter, projects, kinds]);
+  return <MenuButton glass icon="filter" label={V.inbox.filter} groups={filterMenu} testID="inbox-filter" marked={!!filter.projectId || !!filter.kind} />;
+}
+
+/** Filter and ⋯ (kept for the picture fixture). */
 export function InboxHeaderActions() {
   const filter = useApp((x) => x.inboxFilter);
   const projects = useApp((x) => x.projects);

@@ -6,8 +6,12 @@ appId: dev.emberyard.idx.phone
     id: "screen-inbox"
 - assertVisible:
     id: "new-chat"
+- tapOn:
+    id: "inbox-search"
 - assertVisible:
     id: "inbox-filter"
+- tapOn:
+    id: "inbox-search"
 - assertVisible:
     id: "inbox-more"
 - assertNotVisible:

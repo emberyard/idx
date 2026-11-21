@@ -22,12 +22,14 @@ import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } 
 import { bindAllowSender, pendingAllows, PendingAllowToast, UndoToast, useArmedAction } from '../safeAllow';
 import { copyText } from './ChatParts';
 import { narrowInbox } from '../links';
-import { InboxHeaderActions } from '../shell';
+import { InboxFilterButton, InboxMenuButton } from '../shell';
 import { go, upsertSession, useApp } from '../store';
 import { HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { ConnectionLine, LargeHeader, Screen, UsageGlance, ago, clock, s, statusWord, useCompactHeader } from '../ui';
-import { Button, buttonColors, CodeWell, EmptyState, FloatingAction, MacCard, MenuSheet, Press, Row, Section, Skeleton, T, Textarea, TextButton, type MenuItem } from '../kit';
+import { Button, buttonColors, CodeWell, EmptyState, FloatingAction, GlassButton, Input, MacCard, NavBar, MenuSheet, Press, Row, Section, Skeleton, T, Textarea, TextButton, type MenuItem } from '../kit';
 
+/** The list's title in the phone drawing. */
+const CHATS_TITLE = 'Chats';
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
 const V = PHONE_V2.copy;
@@ -133,76 +135,23 @@ export function cardAction(error: boolean, p: Permission | undefined, commandLin
   return { kind: 'review' };
 }
 
-/** The compact answer button of a list card: 36 pt tall, with 4 pt of slop each side so the target is still 44 pt. */
-function Mini({ label, a11y, variant, onPress, onLongPress, disabled, testID, stretch }: { label: string; a11y: string; variant: 'primary' | 'secondary'; onPress: () => void; onLongPress?: () => void; disabled?: boolean; testID: string; stretch?: boolean }) {
-  const { c } = useTheme();
-  const { bg, fg } = disabled && variant === 'primary' ? { bg: c.fill, fg: c['ink-3'] } : buttonColors(variant, c);
-  return (
-    <Press onPress={onPress} {...(onLongPress ? { onLongPress } : {})} testID={testID} label={a11y} disabled={!!disabled} hitSlop={SPACE.xs}
-      style={[st.mini, stretch ? st.miniStretch : null, { backgroundColor: bg, opacity: disabled ? 0.38 : 1 }]}>
-      <T style={[TYPE.secondary, SEMIBOLD, { color: fg }]} numberOfLines={1}>{label}</T>
-    </Press>
-  );
-}
-
 /**
- * One request as a compact raised card with a 3 pt risk stripe, about 110 pt tall so four or five fit one screen:
- * line 1 the risk (shape and word), project and age; line 2 the chat title on one line; line 3 the plain ask on the left and Deny / Allow on the
- * SAME row at the right (a second button row would add 44 pt and push the card past 132; the ask is cut at the tail, never the buttons).
- * The command is not shown at rest. A tap on the card opens it in place (the whole title, the command in its well, the reason) and a second tap
- * closes it. Low and medium: Deny and Allow (Allow waits on Undo, or a sheet with the whole command). Serious and held: Review. Questions and
- * plans: Answer. Errors: Open. Offline: everything off. A swipe right allows ONLY a Low request, through the same Undo window as the button; a swipe
- * left denies behind its own Undo. Long press: Open, Later, Deny with a note. At large text the ask gets two lines and the buttons stack under it.
+ * IDX-1113 look pass (phone drawing): a request that needs you is a plain row: the agent's mark, the chat title, ONE amber line saying what it wants
+ * (red when the chat failed) and the amber dot at the right. No card, no buttons: a tap opens the chat, where the request card carries Allow and Deny
+ * with the whole command (every safety rule lives there). A swipe left denies behind its own Undo; a swipe right opens the chat. Long press: Open,
+ * Later, Deny with a note. "Allow all safe" in the section header still carries the batch of Low requests.
  */
-function NeedsCard({ r, p, online, commandLines, onAllow, onDeny, onSwipeDeny, onDenyNote, onReview, onLater }: { r: NeedsYouRow; p: Permission | undefined; online: boolean; commandLines: number; onAllow: () => void; onDeny: () => void; onSwipeDeny: () => void; onDenyNote: () => void; onReview: (cut: boolean) => void; onLater: () => void }) {
-  const { c } = useTheme();
+function NeedsRow({ r, p, online, first, onSwipeDeny, onDenyNote, onLater }: { r: NeedsYouRow; p: Permission | undefined; online: boolean; first: boolean; onSwipeDeny: () => void; onDenyNote: () => void; onLater: () => void }) {
   const id = r.session.id;
   const error = r.item.kind === 'error';
-  const command = p ? requestDetail(p.input) ?? p.description : undefined;
-  // How many lines the whole command needs at this card's real width and text size, read from a hidden copy of the same text.
-  const [needed, setNeeded] = useState<number | null>(null);
-  const [showAll, setShowAll] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [menu, setMenu] = useState(false);
-  useEffect(() => { setNeeded(null); setShowAll(false); setOpen(false); }, [command, id]);
-  const first = cardAction(error, p, commandLines, command && !error ? needed : undefined);
-  // The shared rating can raise the Mac's level (never lower it): a request it rates High is reviewed in the chat, never allowed from the list.
-  const action: CardAction = first.kind === 'allow' && p && tierOf(p) === 'high' ? { kind: 'review' } : first;
-  const cut = !!command && commandCutByLayout(needed, commandLines);
   const risk = error ? null : riskKind(p);
   const title = r.why === 'checks' ? PHONE_WEB.copy.needs.checks : r.why === 'send' ? PHONE_WEB.copy.needs.sendFailed : (r.session.title || GLOSSARY.newChat);
-  const what = error ? (r.item.summary ?? PHONE_WORDS.state.failed) : action.kind === 'answer' ? action.label : p ? cardTitle(p) : (r.item.summary ?? A.waiting);
-  const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
+  const asks = risk === 'question' || risk === 'plan';
+  const what = error ? (r.item.summary ?? PHONE_WORDS.state.failed) : asks ? (risk === 'plan' ? ND.review : ND.answer) : p ? cardTitle(p) : (r.item.summary ?? A.waiting);
   const openChat = () => go({ name: 'chat', id });
-  // The same rating, words and 3 pt stripe as the card in the chat and on the Mac: said once, in words, with the stripe repeating it for the eye.
-  const kind: CardKind | null = error ? 'high' : risk === 'question' || risk === 'plan' ? risk : p && risk !== 'unknown' ? tierOf(p) : null;
-  const stripe = kind ? kindInk(c, kind).stripe : c['ink-3'];
-  const word = error ? PHONE_WORDS.state.failed : kind ? '' : V.risk.unknown;
-  // Large Dynamic Type: the answers stack instead of squeezing.
-  const big = useWindowDimensions().fontScale >= STACK_SCALE;
-  const toggle = () => setOpen((v) => !v);
-  const label = `${title}, ${what}`;
-  const right = needsSwipeRight(p, action.kind);
   const left = needsSwipeLeft(p);
-  const swipeRight: SwipeAction | undefined = !online || right === null ? undefined
-    : right === 'allow' || right === 'confirm' ? { word: PHONE_WORDS.buttons.allow, run: onAllow }
-      : right === 'review' ? { word: ND.review, run: () => onReview(cut) }
-        : { word: right === 'answer' ? ND.answer : ND.open, run: openChat };
   const swipeLeft: SwipeAction | undefined = !online || left === null || error ? undefined : { word: PHONE_WORDS.buttons.deny, run: onSwipeDeny };
-  const buttons = action.kind === 'allow' ? (
-    <>
-      <Mini variant="secondary" label={PHONE_WORDS.buttons.deny} a11y={`${PHONE_WORDS.buttons.deny}: ${title}`} onPress={() => { denyHaptic(); onDeny(); }} onLongPress={onDenyNote} disabled={!online} testID={`deny-${id}`} stretch={big} />
-      <Mini variant="primary" label={PHONE_WORDS.buttons.allow} a11y={`${PHONE_WORDS.buttons.allow}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} stretch={big} />
-    </>
-  ) : action.kind === 'review' ? (
-    <Mini variant="secondary" label={ND.review} a11y={`${ND.review}: ${title}`} onPress={() => onReview(cut)} testID={`review-${id}`} stretch={big} />
-  ) : action.kind === 'answer' ? (
-    <Mini variant="secondary" label={ND.answer} a11y={`${ND.answer}: ${title}`} onPress={openChat} testID={`answer-${id}`} stretch={big} />
-  ) : action.kind === 'open' ? (
-    <Mini variant="secondary" label={ND.open} a11y={`${ND.open}: ${title}`} onPress={openChat} testID={`open-${id}`} stretch={big} />
-  ) : (
-    <T style={[TYPE.meta, { color: c['ink-2'] }]} testID={`checking-${id}`}>{ND.checking}</T>
-  );
+  const swipeRight: SwipeAction = { word: ND.open, run: openChat };
   const menuItems: MenuItem[] = [
     { id: 'open', title: ND.open, icon: 'open', onPress: openChat },
     { id: 'later', title: V.later, icon: 'later', onPress: onLater },
@@ -210,33 +159,7 @@ function NeedsCard({ r, p, online, commandLines, onAllow, onDeny, onSwipeDeny, o
   ];
   return (
     <Swipe right={swipeRight} left={swipeLeft}>
-      <View style={[st.card, { backgroundColor: c.raised }]} testID={`needs-${id}`}>
-        <View style={[st.stripe, { backgroundColor: stripe }]} testID="risk-stripe" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-        {/* The command's whole length at the card's width, drawn invisibly where the well's text sits when the card is open. */}
-        {command && !error ? <T style={[TYPE.code, st.measure]} onTextLayout={(e) => setNeeded(e.nativeEvent.lines.length)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" testID={`needs-measure-${id}`}>{command}</T> : null}
-        <Press label={label} state={{ expanded: open }} onPress={toggle} onLongPress={() => { denyHaptic(); setMenu(true); }} testID={`needs-open-${id}`} hitSlop={0} style={st.cardTop}>
-          {kind && !error ? <RiskLabel kind={kind} facts={`${project}  ·  ${ago(r.item.since)}`} testID={`risk-${id}`} /> : <T style={[TYPE.metaStrong, { color: error ? c['danger-text'] : c['ink-2'] }]} numberOfLines={1} testID={`risk-${id}`}>{word}<T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{`  ·  ${project}  ·  ${ago(r.item.since)}`}</T></T>}
-          <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} numberOfLines={open ? undefined : big ? 2 : 1} cutOk>{title}</T>
-        </Press>
-        {open ? (
-          <View style={st.cardOpen}>
-            {command && !error ? (
-              <CodeWell text={command} lines={showAll ? undefined : commandLines} testID={`needs-command-${id}`}
-                footer={cut && needed ? <TextButton inline align="flex-start" expanded={showAll} label={showAll ? PHONE_NATIVE.approval.showLess : `${PHONE_NATIVE.approval.showAll} · ${ND.moreLines(needed - commandLines)}`} onPress={() => setShowAll((v) => !v)} testID={`needs-more-${id}`} /> : undefined} />
-            ) : risk === 'high' && !error && p?.risk?.reason ? (
-              <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID={`needs-why-${id}`}>{p.risk.reason}</T>
-            ) : null}
-            <TextButton inline align="flex-start" label={ND.open} accessibilityLabel={`${ND.open}: ${title}`} onPress={openChat} testID={`needs-chat-${id}`} />
-          </View>
-        ) : null}
-        <View style={[st.answers, big ? st.answersBig : null]}>
-          <Press label={label} onPress={toggle} testID={`needs-ask-${id}`} hitSlop={0} style={st.ask}>
-            <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={big || open ? 2 : 1} cutOk>{what}</T>
-          </Press>
-          <View style={[st.buttons, big ? st.buttonsBig : null]}>{buttons}</View>
-        </View>
-        <MenuSheet visible={menu} onClose={() => setMenu(false)} title={title} items={menuItems} testID={`needs-${id}-menu`} />
-      </View>
+      <Row testID={`needs-${id}`} first={first} kind={r.session.kind} title={title} detail={what} detailTone={error ? 'error' : 'needs'} accessory={null} onPress={openChat} menu={menuItems} accessibilityLabel={`${title}, ${what}`} />
     </Swipe>
   );
 }
@@ -315,7 +238,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const online = state === 'online';
   const query = useApp((x) => x.inboxQuery);
   const filter = useApp((x) => x.inboxFilter);
-  const chrome = useApp((x) => x.nativeChrome);
+  const [searching, setSearching] = useState(false);
+  const listRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const fabBottom = bottomInset + SPACE.md;
   const { fontScale } = useWindowDimensions();
@@ -412,32 +336,17 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         {hasNeeds ? (
           <Section first title={A.needsYou} count={inbox.needsYou.length} testID="needs-heading"
             action={lowBatch.length > 0 ? <TextButton align="flex-end" label={ALLOW_ALL_SAFE.copy.button(lowBatch.length)} disabled={!online} onPress={() => { if (online) pendingAllows.pressAllowAll(lowBatch); }} testID={APPROVAL_TEST_IDS.allowAll} /> : undefined}>
-            <View style={st.cards}>
-              {inbox.needsYou.map((r) => {
-                const p = waiting[r.session.id];
-                const press = () => {
-                  if (!p || !swipeApprovable(p)) return;
-                  if (riskKind(p) === 'low' && tierOf(p) === 'low') pendingAllows.pressAllow(p.id, r.session.id);
-                  else setConfirm({ id: r.session.id, permissionId: p.id, command: (requestDetail(p.input) ?? p.description ?? p.title ?? p.tool), title: p.title ?? r.session.title ?? '', ...(p.risk?.reason ? { reason: p.risk.reason } : {}) });
-                };
-                const sid = r.session.id;
-                return (
-                  <NeedsCard key={sid} r={r} p={p} online={online} commandLines={commandLines} onAllow={press} onDeny={() => { if (p) void deny(sid, p.id); }}
-                    // A swipe left is Deny too, but nothing is sent until the Undo time is up.
-                    onSwipeDeny={() => { if (p) { const pid = p.id; armed.arm(V.undoDeny, () => void deny(sid, pid)); } }}
-                    onLater={() => armed.arm(V.undoLater, () => void later(sid))}
-                    onDenyNote={() => { if (p) { setDenyText(''); setDenyNote({ id: sid, permissionId: p.id }); } }}
-                    onReview={(cut) => {
-                      if (!p) return;
-                      if (cut && riskKind(p) !== 'high' && tierOf(p) !== 'high' && !p.held) {
-                        setConfirm({ id: sid, permissionId: p.id, command: (requestDetail(p.input) ?? p.description ?? p.title ?? p.tool), title: p.title ?? r.session.title ?? '', ...(p.risk?.reason ? { reason: p.risk.reason } : {}) });
-                        return;
-                      }
-                      setReview({ id: sid, p });
-                    }} />
-                );
-              })}
-            </View>
+            {inbox.needsYou.map((r, i) => {
+              const p = waiting[r.session.id];
+              const sid = r.session.id;
+              return (
+                <NeedsRow key={sid} r={r} p={p} online={online} first={i === 0}
+                  // A swipe left is Deny, but nothing is sent until the Undo time is up.
+                  onSwipeDeny={() => { if (p) { const pid = p.id; armed.arm(V.undoDeny, () => void deny(sid, pid)); } }}
+                  onLater={() => armed.arm(V.undoLater, () => void later(sid))}
+                  onDenyNote={() => { if (p) { setDenyText(''); setDenyNote({ id: sid, permissionId: p.id }); } }} />
+              );
+            })}
           </Section>
         ) : null}
 
@@ -484,9 +393,20 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   }
 
   return (
-    <Screen testID="screen-inbox" edges={chrome ? ['left', 'right'] : ['top', 'left', 'right']}>
-      {chrome ? null : <LargeHeader quiet compact={compact.compact} title={N.inbox} action={<InboxHeaderActions />} />}
-      <ScrollView style={s.grow} contentContainerStyle={[st.list, { paddingBottom: SPACE.lg }]} testID="inbox-list" contentInsetAdjustmentBehavior={chrome ? 'automatic' : 'never'} onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
+    <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
+      {/* IDX-1113 look pass: round glass buttons at the corners (menu left, bell with the count right), the title centred between them. */}
+      <NavBar title={CHATS_TITLE} backLabel="" left={<InboxMenuButton />}
+        right={<GlassButton name="bell" label={`${A.needsYou}: ${inbox.needsYou.length}`} onPress={() => listRef.current?.scrollTo({ y: 0, animated: true })} testID="inbox-bell">
+          {inbox.needsYou.length > 0 ? <View style={[st.badge, { backgroundColor: c['attn-fill'], borderColor: c.background }]} testID="inbox-bell-count"><T style={[TYPE.caption, SEMIBOLD, { color: c['on-attn'] }]}>{String(inbox.needsYou.length)}</T></View> : null}
+        </GlassButton>} />
+      {searching ? (
+        <View style={st.searchRow}>
+          <Input value={query} onChangeText={(t) => useApp.setState({ inboxQuery: t })} placeholder={V.search.placeholder} placeholderTextColor={c['ink-3']} autoFocus autoCapitalize="none" autoCorrect={false} testID="inbox-search-field" accessibilityLabel={V.search.placeholder}
+            style={[st.searchField, TYPE.body, { backgroundColor: c.fill, color: c['foreground-strong'] }]} />
+          <InboxFilterButton />
+        </View>
+      ) : null}
+      <ScrollView ref={listRef} style={s.grow} contentContainerStyle={[st.list, { paddingBottom: SPACE.lg }]} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle} keyboardShouldPersistTaps="handled"
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined}>
         {state === 'connecting' ? <ConnectionLine /> : null}
         {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
@@ -497,8 +417,11 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         <PendingAllowToast />
         <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       </View>
-      {/* New chat sits in its own dock under the list (the list ends above it), so it never covers a card's Allow or Review. */}
+      {/* The bottom of the list: a round glass search button at the left and ONE ink New chat pill at the right. Nothing else is pinned. */}
       <View style={[st.dock, { height: FAB_HEIGHT + SPACE.md * 2 + bottomInset, backgroundColor: c.background }]} testID="inbox-dock">
+        <View style={[st.searchWrap, { bottom: fabBottom }]} pointerEvents="box-none">
+          <GlassButton name="search" label={V.search.placeholder} onPress={() => { if (searching) useApp.setState({ inboxQuery: '' }); setSearching((v) => !v); }} testID="inbox-search" />
+        </View>
         <FloatingAction label={I.compose} icon="plus" onPress={newChat} testID="new-chat" bottom={fabBottom} />
       </View>
       <Sheet visible={!!confirm} hug onClose={() => setConfirm(null)} testID="inbox-confirm"
@@ -534,6 +457,10 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
 const st = StyleSheet.create({
   dock: {},
+  searchWrap: { position: 'absolute', left: SPACE.lg },
+  badge: { position: 'absolute', top: -SPACE.xs / 2, right: -SPACE.xs / 2, minWidth: SPACE.xl, height: SPACE.xl, borderRadius: SPACE.md + SPACE.xs, borderWidth: SPACE.xs / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.xs },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
+  searchField: { flex: 1, height: HIT, borderRadius: HIT / 2, borderWidth: 0, paddingHorizontal: SPACE.lg },
   list: { flexGrow: 1 },
   note: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm },
   cards: { gap: SPACE.sm, marginHorizontal: SPACE.lg },

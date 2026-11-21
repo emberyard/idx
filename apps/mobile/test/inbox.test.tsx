@@ -28,7 +28,7 @@ describe('Inbox screen', () => {
     expect(order.indexOf('needs-b')).toBeLessThan(order.indexOf('chat-a'));
     // IDX-1214: an unread reply is marked on its own row (once) and adds nothing to Needs you.
     expect(order.filter((id) => id === 'chat-a')).toHaveLength(1);
-    expect(screen.getByText(PHONE_REMOTE.app.newReply)).toBeTruthy();
+    expect(screen.getByText(new RegExp(PHONE_REMOTE.app.newReply))).toBeTruthy();
     expect(order).not.toContain('chat-b');
     expect(order).not.toContain('chat-z');
     expect(order).toContain('away-z');

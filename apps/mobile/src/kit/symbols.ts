@@ -34,6 +34,8 @@ export const SF_SYMBOL = {
   /** Settings rows and menu rows. */
   theme: 'circle.lefthalf.filled',
   bell: 'bell',
+  /** IDX-1113: the list's menu button (the drawing's three lines). */
+  menu: 'line.3.horizontal',
   chart: 'chart.bar',
   info: 'info.circle',
   link: 'link',

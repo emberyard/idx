@@ -77,9 +77,9 @@ export function StopButton({ label, onPress }: { label: string; onPress: () => v
 }
 
 const st = StyleSheet.create({
-  btn: { minHeight: BUTTON_SIZES.regular, maxWidth: '100%', flexShrink: 1, minWidth: 0, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.control, flexDirection: 'row', gap: SPACE.sm, alignItems: 'center', justifyContent: 'center' },
+  btn: { minHeight: BUTTON_SIZES.regular, maxWidth: '100%', flexShrink: 1, minWidth: 0, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.pill, flexDirection: 'row', gap: SPACE.sm, alignItems: 'center', justifyContent: 'center' },
   label: { flexShrink: 1, textAlign: 'center' },
-  big: { minHeight: BUTTON_SIZES.big, borderRadius: RADIUS.button },
+  big: { minHeight: BUTTON_SIZES.big, borderRadius: RADIUS.pill },
   bare: { paddingHorizontal: SPACE.sm },
   icon: { width: ICON_BUTTON_SIZES.regular, height: ICON_BUTTON_SIZES.regular, borderRadius: ICON_BUTTON_SIZES.regular / 2, alignItems: 'center', justifyContent: 'center' },
   /** Phone v2: Stop is a 32 pt round button with a square, in the send button's place (44 pt target via the composer row). */

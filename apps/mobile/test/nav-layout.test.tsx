@@ -61,11 +61,13 @@ describe('back stack', () => {
 });
 
 describe('large title', () => {
-  it('says Inbox and collapses after a scroll', async () => {
+  it('the list bar says Chats between the round glass buttons', async () => {
     const view = await render(wrap(<InboxV2 />, 0));
-    expect(view.getByTestId('title-large').props.children).toBe(PHONE_REMOTE.native.copy.inbox);
-    await act(async () => { view.getByTestId('inbox-list').props.onScroll({ nativeEvent: { contentOffset: { y: 80 } } }); });
-    expect(view.getByTestId('title-compact')).toBeTruthy();
+    expect(view.getByLabelText('Chats')).toBeTruthy();
+    expect(view.getByTestId('inbox-more')).toBeTruthy();
+    expect(view.getByTestId('inbox-bell')).toBeTruthy();
+    expect(view.getByTestId('inbox-search')).toBeTruthy();
+    expect(view.getByTestId('new-chat')).toBeTruthy();
   });
 });
 

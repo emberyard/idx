@@ -282,7 +282,6 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     // The model and mode chips open their own picker; the info button opens the details with both rows.
     await fireEvent.press(screen.getByTestId('chat-details'));
     expect(screen.getByTestId('sheet-model')).toHaveTextContent(/Opus/);
-    await fireEvent.press(screen.getByTestId('sheet-mode'));
     expect(screen.queryByTestId('mode-auto')).toBeNull();
     expect(screen.queryByTestId('mode-dont-ask')).toBeNull();
     await act(async () => { await fireEvent.press(screen.getByTestId('mode-plan')); });
@@ -294,7 +293,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     // The Face ID lane (confirm on the phone) turns it back on: the desktop's confirm, then the call with `confirmBypass`.
     (PHONE_REMOTE as { bypassFromPhone: string }).bypassFromPhone = 'face-id';
     await fireEvent.press(screen.getByTestId('settings-done'));
-    await fireEvent.press(screen.getByTestId('chip-mode'));
+    await fireEvent.press(screen.getByTestId('chat-details'));
     await fireEvent.press(screen.getByTestId('mode-bypass'));
     expect(screen.getByTestId('bypass-confirm')).toBeTruthy();
     expect(calls.filter(([k]) => k === 'session.setMode')).toHaveLength(1);
@@ -309,7 +308,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     await view(conn);
     expect(screen.queryByTestId('voice')).toBeNull();
     expect(screen.getByTestId('stop')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('chip-model'));
+    await fireEvent.press(screen.getByTestId('chat-details'));
     expect(screen.queryByTestId('sheet-stop')).toBeNull();
     expect(screen.queryByTestId('sheet-continue')).toBeNull();
   });
@@ -319,8 +318,8 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     const { conn, calls } = fakeConn();
     useApp.setState({ conn: 'offline' });
     await view(conn);
-    // Send is hidden until there is text (the mic takes its place).
-    expect(screen.queryByTestId('send')).toBeNull();
+    // IDX-1113 look pass: Send is always in the pill, dimmed until there is text.
+    expect(screen.getByTestId('send').props.accessibilityState).toMatchObject({ disabled: true });
     await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
     expect(screen.getByTestId('send').props.accessibilityLabel).toBe(PHONE_NATIVE.chat.offline);
     await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
@@ -370,9 +369,10 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     }) } as unknown as Connection;
     await view(conn);
     await act(async () => { await Promise.resolve(); });
-    // The agent is the chip's mark, the model its words; VoiceOver hears both.
-    expect(screen.getByTestId('chip-model')).toHaveTextContent('Opus 4.5');
-    await fireEvent.press(screen.getByTestId('chip-model'));
+    // The model is a row in "This chat": the Mac's display name; its picker lists the full name.
+    await fireEvent.press(screen.getByTestId('chat-details'));
+    expect(screen.getByTestId('sheet-model')).toHaveTextContent(/Opus 4.5/);
+    await fireEvent.press(screen.getByTestId('sheet-model'));
     expect(screen.getByTestId(`sheet-model-${id}`)).toHaveTextContent('Opus 4.5');
   });
 
