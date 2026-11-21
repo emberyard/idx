@@ -6,7 +6,7 @@ import type { IconName } from '../src/kit/base';
 import { useApp } from '../src/store';
 
 const names: IconName[] = ['inbox', 'folder', 'search', 'pulse', 'plus', 'compose', 'desktop', 'gear', 'arrow-up', 'stop', 'close', 'x', 'mic',
-  'shield', 'warn', 'octagon', 'failed', 'gauge', 'question', 'plan', 'theme', 'bell', 'chart', 'info', 'link', 'unlink', 'qr', 'keyboard', 'later', 'archive', 'open', 'copy', 'share', 'check', 'model', 'mode', 'more', 'menu', 'filter', 'attach', 'arrow-down', 'usage', 'projects'];
+  'shield', 'warn', 'octagon', 'failed', 'gauge', 'question', 'plan', 'theme', 'bell', 'chart', 'info', 'link', 'unlink', 'qr', 'keyboard', 'later', 'archive', 'open', 'copy', 'share', 'check', 'model', 'mode', 'more', 'menu', 'photo', 'camera', 'filter', 'attach', 'arrow-down', 'usage', 'projects'];
 
 describe('native shell', () => {
   beforeEach(() => {

@@ -93,6 +93,8 @@ const bridge: IdxBridge = {
     closeSelf: () => invoke<void>(IPC.windowCloseSelf),
     showProjectMenu: (projectId) => invoke<void>(IPC.windowProjectMenu, projectId),
     onState: (cb) => subscribe<WindowState>(IPC.windowState, cb),
+    buttons: () => invoke<boolean>(IPC.windowButtons),
+    onButtons: (cb) => subscribe<boolean>(IPC.windowButtonsChanged, cb),
   },
   views: {
     popOut: (spec: ViewSpec) => invoke<PopOutOutcome>(IPC.viewPopOut, spec),

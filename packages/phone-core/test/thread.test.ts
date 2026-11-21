@@ -81,9 +81,9 @@ describe('IDX-807 phone chat behaviour', () => {
     const user = { id: 'u', sessionId: 's', role: 'user', parts: [{ type: 'text', text: 'Look' }, { type: 'image', path: '/Users/x/Library/IDX/images/shot-1.png' }], ts: 1 } as Message;
     const reply = msg('a', [{ type: 'image', path: 'C:\\tmp\\chart.png' }]);
     const items = threadItems([user, reply], toolCardsOf([user, reply]), [], false);
-    expect(items[0]).toMatchObject({ kind: 'user', text: `Look\n${PHONE_NATIVE.chat.pictureOnMac('shot-1.png')}` });
+    expect(items[0]).toMatchObject({ kind: 'user', text: 'Look', pictures: [{ index: 0, name: 'shot-1.png' }] });
     expect(threadItems([user, reply], toolCardsOf([user, reply]), [], false)[0]).toBe(items[0]);
-    expect(items[1]).toMatchObject({ kind: 'agent', pieces: [{ kind: 'note', text: PHONE_NATIVE.chat.pictureOnMac('chart.png') }] });
+    expect(items[1]).toMatchObject({ kind: 'agent', pieces: [{ kind: 'picture', index: 0, name: 'chart.png' }] });
     expect(threadItems([user, reply], toolCardsOf([user, reply]), [], false)[1]).toBe(items[1]);
   });
 

@@ -48,6 +48,7 @@ const stub = {
   onWindowState: off,
   onNewChatIn: off,
   onUnlockPrompt: off,
+  windowButtons: { current: async () => true, onChange: off },
   onMenuCommand: off,
   onHost: off,
   recovery: { current: null, onChange: off },
