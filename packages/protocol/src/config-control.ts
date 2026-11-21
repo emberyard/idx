@@ -127,6 +127,13 @@ export const CONTROL_LIMITS = {
   /** IDX-1271: idx_swarm reads this many newest rows of each working chat to say what it is doing. */
   swarmScanRows: 12,
   swarmLineChars: 160,
+  /** IDX-1271: bytes of the identity secret; lessons quoted by idx_memory_search; suggestions listed in Settings; load shown to one decimal. */
+  secretBytes: 32,
+  memoryLessonsMax: 10,
+  memoryPendingShown: 50,
+  loadDecimals: 10,
+  hourMs: 60 * 60 * 1000,
+  dayMs: 24 * 60 * 60 * 1000,
 } as const;
 
 /** IDX-1271: permission modes from strictest to most permissive. A mode an agent asks for is clamped to the strictest of its limits. */

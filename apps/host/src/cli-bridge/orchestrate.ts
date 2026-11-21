@@ -19,7 +19,7 @@ export class CallerIdentity {
     const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(CallerIdentity.key) as { value: string } | undefined;
     let hex = row ? (JSON.parse(row.value) as unknown) : null;
     if (typeof hex !== 'string' || !/^[a-f0-9]{64}$/.test(hex)) {
-      hex = randomBytes(32).toString('hex');
+      hex = randomBytes(L.secretBytes).toString('hex');
       this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(CallerIdentity.key, JSON.stringify(hex));
     }
     this.secret = Buffer.from(hex as string, 'hex');
@@ -73,7 +73,7 @@ export class MemoryItems {
   propose(p: { scope: 'user' | 'project'; projectId: string | null; text: string; why?: string | undefined; expiresInDays?: number | undefined; caller: string | null; cli: string | null }): MemoryItem {
     const id = randomUUID();
     const at = this.now();
-    const exp = p.expiresInDays ? at + p.expiresInDays * 24 * 60 * 60 * 1000 : null;
+    const exp = p.expiresInDays ? at + p.expiresInDays * L.dayMs : null;
     this.db.prepare('INSERT INTO memory_items (id, scope, project_id, text, why, state, caller, cli, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, p.scope, p.scope === 'project' ? p.projectId : null, p.text, p.why ?? null, 'pending', p.caller, p.cli, at, exp);
     return this.get(id)!;
@@ -86,10 +86,11 @@ export class MemoryItems {
 
   /** Suggestions from one caller in the last hour (the brake). */
   recentBy(caller: string): number {
-    return (this.db.prepare('SELECT COUNT(*) AS n FROM memory_items WHERE caller = ? AND created_at > ?').get(caller, this.now() - 60 * 60 * 1000) as { n: number }).n;
+    return (this.db.prepare('SELECT COUNT(*) AS n FROM memory_items WHERE caller = ? AND created_at > ?')
+      .get(caller, this.now() - L.hourMs) as { n: number }).n;
   }
 
-  pending(limit = 50): MemoryItem[] {
+  pending(limit: number = L.memoryPendingShown): MemoryItem[] {
     return (this.db.prepare("SELECT * FROM memory_items WHERE state = 'pending' ORDER BY created_at DESC LIMIT ?").all(limit) as ItemRow[]).map(item);
   }
 
