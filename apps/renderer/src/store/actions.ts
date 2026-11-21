@@ -28,12 +28,13 @@ import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity,
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
+import { paneKey, usePaneStore } from '../panes/paneStore';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } from './closeFocused';
 import { focusAreaItem, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting } from './needsYou';
-import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectChatHasChanges, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
@@ -363,10 +364,12 @@ export function activeChats(s: { windowProjectIds: readonly string[]; activeSess
   return out;
 }
 
-/** ticket 1178: the tab a closed panel opens on (see `togglePanel`). */
+/**
+ * ticket 1178, ticket 1265 (owner, 21 Nov: he directs agents and manages by exception): a closed panel opens on this chat's own panes, the
+ * pane in front of its first stack; a chat with none opens on Details. Changes, Files and Terminal are one click away and never the default.
+ */
 function openingTab(s: IdxState): PanelTab {
-  if (selectChatHasChanges(s)) return 'diff';
-  return s.rightPanel.tab === 'diff' ? 'files' : s.rightPanel.tab;
+  return usePaneStore.getState().get(paneKey(s)).columns[0]?.stacks[0]?.active ?? 'info';
 }
 
 export function createActions(client: HostClient, store: IdxStore): Actions {

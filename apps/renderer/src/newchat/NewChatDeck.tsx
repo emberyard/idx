@@ -8,7 +8,7 @@ import { useNewChatText } from '../store/newChatText';
 import { homeTargetProject, isListedProject, isSandbox, projectLabel } from '../store/selectors';
 
 import { PlaceIcon } from '../shell/PlaceIcon';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 import { HomeBoard } from './HomeBoard';
 
 /** A folder under another tool's `sandboxes` (or a `scratch`) folder is a throwaway, not a place to start in. */
@@ -57,10 +57,12 @@ function Starts() {
         <section aria-label={PROJECTS_PAGE.startInHeading} data-deck-places className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
           <span className="px-2 type-caption text-subtle-foreground">{PROJECTS_PAGE.startInHeading}</span>
           {places.map((p) => (
-            <Button key={p.id} size="sm" variant="quiet" data-deck-place={p.id} aria-label={PROJECTS_PAGE.startInOpen(projectLabel(p))} title={p.path}
-              onClick={() => actions.placeNewChat(p.id)} className="max-w-56 text-muted-foreground hover:text-foreground">
-              <PlaceIcon project={p} className="size-icon-sm shrink-0" /><span className="truncate">{projectLabel(p)}</span>
-            </Button>
+            <Tooltip key={p.id} label={p.path}>
+              <Button size="sm" variant="quiet" data-deck-place={p.id} aria-label={PROJECTS_PAGE.startInOpen(projectLabel(p))}
+                onClick={() => actions.placeNewChat(p.id)} className="max-w-56 text-muted-foreground hover:text-foreground">
+                <PlaceIcon project={p} className="size-icon-sm shrink-0" /><span className="truncate">{projectLabel(p)}</span>
+              </Button>
+            </Tooltip>
           ))}
         </section>
       ) : null}

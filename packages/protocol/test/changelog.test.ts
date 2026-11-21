@@ -36,6 +36,8 @@ describe('IDX-331: the changelog', () => {
     expect(parseHeadlines(md)).toEqual(changelogEntry('0.1.25')!.headlines);
     expect(parseHeadlines('<p>HTML from the feed</p>')).toEqual([]);
     expect(parseHeadlines(undefined)).toEqual([]);
+    expect(parseHeadlines('**One**\n**Two**\n**Three**', 0)).toEqual([]);
+    expect(parseHeadlines('**One**\n**Two**\n**Three**', 1)).toEqual(['One']);
   });
   it('writes releaseNotes into latest-mac.yml and replaces an old block', () => {
     const yml = 'version: 0.1.28\nfiles:\n  - url: a.zip\n    sha512: x\npath: a.zip\nreleaseDate: "2026-10-18"\n';

@@ -210,12 +210,26 @@ describe('classify-changes dev lane (IDX-1113)', () => {
     expect(lane({ branch: 'feat/IDX-1-x', title: 'IDX-1 x', sameRepo: true, nameStatus: 'M\tdocs/design/design-language.md\n', diff: '' })).toBe('full');
     const r = devPr(['docs/design/design-language.md'], { deps: { '@idx/renderer': ['@idx/tokens'], '@idx/phone': ['@idx/tokens'] } });
     expect(r).toMatchObject({ lane: 'light', heavy: false, packages: '@idx/tokens', dependents: '', renderer: false });
-    expect(devPr(['docs/design/design-language.md', 'docs/DEVELOPING.md']).lane).toBe('full');
+    // IDX-1207: another doc next to it no longer forces the full lane; the tests that name that doc run instead.
+    expect(devPr(['docs/design/design-language.md', 'docs/DEVELOPING.md'])).toMatchObject({ lane: 'light', packages: '@idx/tokens' });
     expect(lib.classify({ branch: 'feat/IDX-1-x', title: 'IDX-1 x', sameRepo: true, nameStatus: 'M\tdocs/design/a.html\n', diff: '' }).lane).toBe('notes');
   });
   it('a lockfile or a workflow file on a dev pull request stays full', () => {
     expect(devPr(['packages/protocol/src/config.ts', 'pnpm-lock.yaml']).lane).toBe('full');
     expect(devPr(['.github/workflows/ci.yml']).lane).toBe('full');
+    expect(devPr(['apps/host/src/a.ts', 'scripts/ci/classify-changes.mjs']).lane).toBe('full');
+    expect(devPr(['apps/host/src/a.ts', 'scripts/release/release.mjs']).lane).toBe('full');
+    expect(devPr(['apps/host/src/a.ts', 'README.md']).lane).toBe('full');
+  });
+  it('IDX-1207: a doc, a fragment or a live script next to package files keeps the light lane and adds no package', () => {
+    const r = devPr(['apps/renderer/src/App.tsx', 'docs/KT.md', 'packages/protocol/changelog.d/IDX-1113.json', 'scripts/live/menu-check.mjs']);
+    expect(r).toMatchObject({ lane: 'light', heavy: false, renderer: true, packages: '@idx/renderer' });
+    const only = devPr(['scripts/live/menu-check.mjs', 'packages/protocol/changelog.d/IDX-1113.json']);
+    expect(only).toMatchObject({ lane: 'light', packages: '', dependents: '', renderer: false });
+    expect(lib.outsideNeedle('scripts/live/a-check.mjs')).toBe('scripts/live/');
+    expect(lib.outsideNeedle('packages/protocol/changelog.d/IDX-1.json')).toBe('changelog.d');
+    expect(lib.outsideNeedle('docs/KT.md')).toBe('docs/KT.md');
+    for (const f of ['scripts/lint.mjs', 'scripts/ci/x.mjs', 'README.md', 'package.json', '.github/workflows/ci.yml', 'packages/protocol/changelog.d/x/y.json']) expect(lib.outsideNeedle(f)).toBe('');
   });
   it('the same package change into main stays full', () => {
     expect(devPr(['packages/protocol/src/config.ts'], { base: 'main' }).lane).toBe('full');
@@ -239,7 +253,7 @@ describe('ci.yml gate script (IDX-844)', () => {
   })();
   const results = ['success', 'failure', 'cancelled', 'skipped'];
   const run = (env: Record<string, string>) => {
-    const merged: Record<string, string> = { PATH: process.env.PATH ?? '', LIGHT: 'false', RLIGHT: 'false', GUARDS: '', REGRESSION: 'false', LIGHT_JOB: 'skipped', RLIGHT_JOB: 'skipped', GUARDS_JOB: 'skipped', PROMO: 'skipped', ...env };
+    const merged: Record<string, string> = { PATH: process.env.PATH ?? '', LIGHT: 'false', RLIGHT: 'false', GUARDS: '', REGRESSION: 'false', LIGHT_JOB: 'skipped', RLIGHT_JOB: 'skipped', GUARDS_JOB: 'skipped', PROMO: 'skipped', FRAG: 'skipped', BASE_REF: '', ...env };
     // The loop below varies CHECK and LIGHT_JOB. The build jobs must follow them unless a case sets them apart.
     if (!Object.prototype.hasOwnProperty.call(env, 'CHECK_BUILD')) merged.CHECK_BUILD = merged.CHECK ?? '';
     if (!Object.prototype.hasOwnProperty.call(env, 'LIGHT_BUILD')) merged.LIGHT_BUILD = merged.LIGHT_JOB ?? 'skipped';
@@ -310,26 +324,36 @@ describe('ci.yml gate script (IDX-844)', () => {
     expect(pass({ ...light, LIGHT_JOB: 'success', LIGHT_BUILD: 'failure' })).toBe(false);
     expect(pass({ ...light, LIGHT_JOB: 'success', LIGHT_BUILD: 'skipped' })).toBe(false);
     expect(pass({ ...light, LIGHT_JOB: 'success', LIGHT_BUILD: 'success' })).toBe(true);
+    // IDX-1207: a pull request into dev needs the changelog-fragment job green; anywhere else that job must not have run.
+    const lightDev = { ...light, LIGHT_JOB: 'success', LIGHT_BUILD: 'success', BASE_REF: 'dev' };
+    expect(pass({ ...lightDev, FRAG: 'success' })).toBe(true);
+    for (const r of ['failure', 'cancelled', 'skipped', '']) expect(pass({ ...lightDev, FRAG: r })).toBe(false);
+    expect(pass({ ...full, CHECK_BUILD: 'success', BASE_REF: 'dev', FRAG: 'failure' })).toBe(false); // the full lane into dev too
+    expect(pass({ ...full, CHECK_BUILD: 'success', BASE_REF: 'dev', FRAG: 'success' })).toBe(true);
+    expect(pass({ ...full, CHECK_BUILD: 'success', BASE_REF: 'main', FRAG: 'success' })).toBe(false); // ran where it never should
+    expect(pass({ ...full, CHECK_BUILD: 'success', BASE_REF: 'main', FRAG: 'skipped' })).toBe(true);
   });
 });
 
 describe('ci.yml wiring (IDX-844)', () => {
   it('the fast job needs changes, runs only on fast=true, and gate needs it', () => {
     expect(workflow).toMatch(/\n  release-bump-fast:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.fast == 'true'\n/);
-    expect(workflow).toMatch(/\n  gate:\n    needs: \[changes, check, check-build, renderer-test, release-bump-fast, light, light-build, renderer-test-light, guards, promotion-regression\]\n/);
+    expect(workflow).toMatch(/\n  gate:\n    needs: \[changes, check, check-build, renderer-test, release-bump-fast, light, light-build, renderer-test-light, guards, promotion-regression, changelog-fragment\]\n/);
     expect(workflow).toContain("needs.changes.outputs.light == 'true'");
     // IDX-1169: the light lane's renderer tests are sharded 4 ways like the full lane's, and run only when asked for.
     expect(workflow).toMatch(/\n  renderer-test-light:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.light == 'true' && needs\.changes\.outputs\.renderer == 'true'\n/);
     expect(workflow).toMatch(/\n  guards:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.light == 'true' && needs\.changes\.outputs\.guards != ''\n/);
     expect(workflow).toContain('node scripts/ci/run-guards.mjs "$GUARDS"');
-    expect(workflow.split('vitest run --shard=${{ matrix.shard }}/4').length - 1).toBe(2);
+    // IDX-1207: the full lane runs the whole renderer suite in 4 shards; the light lane runs the related renderer tests in 4 shards.
+    expect(workflow.split('vitest run --shard=${{ matrix.shard }}/4').length - 1).toBe(1);
+    expect(workflow).toContain('node scripts/ci/related-tests.mjs --files "$RUNNER_TEMP/ci-files.txt" --packages "$PACKAGES" --only @idx/renderer --shard ${{ matrix.shard }}/4');
     expect(workflow).toContain('node scripts/ci/promotion-check.mjs');
     expect(workflow).not.toContain('regression.sh');
   });
 
   it('typecheck and build are separate jobs from the tests (IDX-1174: the desktop build rewrites the notices file for Linux)', () => {
     const lightJob = workflow.slice(workflow.indexOf('\n  light:\n'), workflow.indexOf('\n  light-build:\n'));
-    expect(lightJob).toContain('"${test_args[@]}" test');
+    expect(lightJob).toContain('node scripts/ci/related-tests.mjs');
     expect(lightJob).not.toContain('"${with_deps[@]}" build');
     const lightBuild = workflow.slice(workflow.indexOf('\n  light-build:\n'), workflow.indexOf('\n  guards:\n'));
     expect(lightBuild).toContain('"${build_args[@]}" typecheck');

@@ -1,0 +1,9 @@
+{
+  "headline": "Chats stay up when a CLI stream errors, a permission is already cancelled, or the first message is large.",
+  "behind": [
+    "A Claude permission or question that was already cancelled no longer sits forever. A host error while showing the card no longer leaves it pending.",
+    "Cursor, Codex and the other ACP chats no longer crash when the CLI's error stream reports an error, and a message that could not be sent fails at once.",
+    "A large first line from Claude is still counted, so a slow start is not reported as silence. A line that is too long is skipped whole, so the next line is read correctly.",
+    "A model check that runs out of time no longer leaves a rejected promise behind, and an edit whose path arrives after the tool starts is still snapshotted."
+  ]
+}

@@ -883,7 +883,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-new-chat-page][data-placement='center'] { overflow-y: auto; scrollbar-gutter: stable; }
 [data-new-chat-page][data-placement='center']:has([data-home-board], [data-home-teach])::before { flex-basis: max(calc(var(--idx-size-spacing) * 6), calc(24% - var(--new-chat-lead))); }
 [data-new-chat-page][data-placement='center'] > * { flex-shrink: 0; }
-@container (min-width: 1500px) {
+@container (min-width: 94rem) {
   [data-new-chat-page][data-placement='center'] > :not([data-new-chat-deck]),
   [data-new-chat-page][data-placement='center'] [data-home-starts] { --chat-measure: calc(var(--idx-size-spacing) * 200); }
 }

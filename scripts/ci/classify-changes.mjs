@@ -94,12 +94,26 @@ export function withDependents(changed, deps) {
   return [...out].sort();
 }
 
+/**
+ * IDX-1207: files outside the packages that a pull request into dev may carry and stay on the fast lane. They add no package; the
+ * fast lane runs every test that names them instead (scripts/ci/related-tests.mjs): a doc (docs/KT.md is read by the in-app guide test),
+ * a changelog fragment (the fragment tests, plus the `changelog-fragment` job), a live suite script (the host and protocol tests that
+ * import scripts/live, plus `live:stale` and a syntax check). Returns the text such a test contains, or '' for any other file.
+ */
+export function outsideNeedle(path) {
+  if (/^scripts\/live\/[A-Za-z0-9._/-]+$/.test(path)) return 'scripts/live/';
+  if (FRAGMENT_RE.test(path)) return 'changelog.d';
+  if (/^docs\/[A-Za-z0-9._/-]+$/.test(path)) return path;
+  return '';
+}
+
 /** Pure: package names for a dev PR, or null when any file is outside a known package (that PR stays full). */
 export function changedPackages(files) {
   const names = new Set();
   for (const f of files) {
     const doc = DOC_READS.find(([path]) => path === f);
     if (doc) { names.add(doc[1]); continue; }
+    if (outsideNeedle(f)) continue;
     const hit = LIGHT_PACKAGES.find(([prefix]) => f.startsWith(prefix));
     if (!hit) return null;
     names.add(hit[1]);
