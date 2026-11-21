@@ -38,7 +38,7 @@ export interface ThreadMarkerProps {
   defaultOpen?: boolean;
   /** `sm`: a same-agent model change or a minor event; `md`: an agent change, a limit, a compaction. */
   size?: 'sm' | 'md';
-  /** `attention` for a limit that stopped the chat; everything else is quiet ink. Never red: a marker reports, it does not alarm. */
+  /** `attention` (stronger ink) for a limit that stopped the chat; everything else is quiet ink. Never amber or red: a marker reports, it does not ask. */
   tone?: 'quiet' | 'attention';
   className?: string;
   /** Extra data attributes for tests and live checks. */
@@ -71,8 +71,8 @@ export function ThreadMarker({ kind, label, from, to, detail, action, children, 
   const name = threadMarkerText({ label, from, to, detail });
   const words = (
     <>
-      <Glyph aria-hidden className={cn('shrink-0', size === 'sm' ? 'size-icon-status' : 'size-icon-sm', tone === 'attention' && 'text-attn-text')} />
-      <span className={cn('shrink-0', tone === 'attention' ? 'text-attn-text' : 'text-muted-foreground')}>{label}</span>
+      <Glyph aria-hidden className={cn('shrink-0', size === 'sm' ? 'size-icon-status' : 'size-icon-sm', tone === 'attention' && 'text-foreground')} />
+      <span className={cn('shrink-0', tone === 'attention' ? 'font-medium text-foreground' : 'text-muted-foreground')}>{label}</span>
       {from ? <Side side={from} /> : null}
       {from && to ? <ArrowRight aria-hidden className="size-icon-status shrink-0" /> : null}
       {to ? <Side side={to} /> : null}

@@ -14,10 +14,12 @@ export const VIEW = {
   column: 280,
   /** One monospace character at the code size (px): used once per view to size horizontal scroll and to estimate wrapped lines. */
   charPx: 7.8,
+  /** ticket 1274 (real-app sweep D41): the code font is measured on this many characters (the Display size changes it), so a wrapped line's height is right and its text never runs past the pane edge. */
+  probeChars: 64,
   /** Line-number gutters (characters, minimum) and the pin slot (px). */
   numberCh: 4,
   /** ticket 1247: columns kept spare when estimating how many rows a wrapped line takes. */
-  wrapSpareCh: 2,
+  wrapSpareCh: 3,
   pinSlot: 20,
   /** Below this panel width the per-piece buttons show their icon only (the name stays whole). */
   compactBelow: 520,

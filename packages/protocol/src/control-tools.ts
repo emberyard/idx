@@ -119,7 +119,9 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   }),
   // Settings
   t('idx_settings_set', 'settings', 'undoable', true, 'Change a setting', 'Change one setting. The value is checked against the setting\'s allowed values. Returns old and new value and a change id for idx_undo. Setting the value it already has changes nothing.', {
-    key: settingKey, value: z.json().describe('The new value: true/false, a number, a word from the allowed list, or an object/list as idx_settings_get describes.'), idempotencyKey,
+    // Phase 2: not z.json(): its schema refers to itself, and Gemini's API refuses the whole chat on a tool schema with a $ref loop
+    // (seen 21 Nov: "ref loops are only supported if they incl..."). One level here (the string ceiling is loose on purpose: the host answers too_big first); the host checks the value against the setting itself.
+    key: settingKey, value: z.union([z.boolean(), z.number(), z.string().max(L.valueMaxBytes * 2), z.null(), z.array(z.unknown()).max(L.listMax), z.record(z.string().max(CLI_BRIDGE.idMaxChars), z.unknown())]).describe('The new value: true/false, a number, a word from the allowed list, or an object/list as idx_settings_get describes.'), idempotencyKey,
   }),
   t('idx_settings_reset', 'settings', 'undoable', true, 'Reset a setting', 'Put one setting back to its default. Returns old value, default and a change id for idx_undo.', { key: settingKey, idempotencyKey }),
   t('idx_alerts_set', 'settings', 'undoable', true, 'Change phone alerts', 'Turn a paired phone\'s alerts on or off, or switch alert kinds. Mac notification switches are settings (notifyAttention, notifySound, notifyFinished).', {

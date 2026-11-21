@@ -16,7 +16,7 @@ import { kindInfo } from '../store/profiles';
 import { errorMessage } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
-import { selectActiveSessionId } from '../store/selectors';
+import { useChatSessionId } from '../store/chatScope';
 import { EMPTY_MESSAGES } from '../store/store';
 import { stripAccounts } from '../usage/stripModel';
 import { setUsagePanelOpen } from '../usage/usagePanel';
@@ -31,7 +31,8 @@ import { barSegments, contextView, projectRelative, type ContextView, type Slice
  * CLI or the host; a CLI that reports less says so.
  */
 export function ChatInfoView() {
-  const sessionId = useIdx(selectActiveSessionId);
+  // ticket 1273: inside a chat group, that group's chat; else the chat in front.
+  const sessionId = useChatSessionId();
   const exists = useIdx((s) => (sessionId ? s.sessions[sessionId] !== undefined : false));
   if (!sessionId || !exists) return <p className="p-4 text-sm text-muted-foreground">{CHAT_INFO.noChat}</p>;
   return <ChatInfo key={sessionId} sessionId={sessionId} />;
@@ -287,7 +288,7 @@ function LimitsSection({ sessionId }: { sessionId: string }) {
   const ownTop = top ? `${top.label} ${top.pct}%` : !own?.planWindows ? CHAT_INFO.summary.notReported : undefined;
   return (
     <Section id="limits" title={CHAT_INFO.sections.limits} summary={ownTop}
-      action={<Button size="sm" variant="quiet" onClick={() => setUsagePanelOpen(true)}>{CHAT_INFO.limits.open}</Button>}>
+      action={<Tooltip label={CHAT_INFO.limits.openHelp}><Button size="sm" variant="quiet" onClick={() => setUsagePanelOpen(true)}>{CHAT_INFO.limits.open}</Button></Tooltip>}>
       <p className="text-xs font-medium text-muted-foreground">{CHAT_INFO.usage.title}</p>
       <ChatUsage sessionId={sessionId} cliName={name} />
       {!own || !own.planWindows ? <Note>{CHAT_INFO.limits.notReported(name)}</Note> : (
@@ -330,15 +331,15 @@ function ChatUsage({ sessionId, cliName }: { sessionId: string; cliName: string 
   const totals = useIdx((s) => chatTotals(s.messages[sessionId] ?? EMPTY_MESSAGES, now));
   if (totals.turns === 0) return <Note>{CHAT_INFO.usage.none}</Note>;
   const cost = totals.reported || totals.estimated ? `${formatUsd(totals.costUsd)}${totals.estimated && !totals.reported ? ` (${CHAT_INFO.usage.estimate})` : ''}` : undefined;
-  const rows: [string, string][] = [
-    [CHAT_INFO.usage.input, formatTokens(totals.inputTokens)],
-    [CHAT_INFO.usage.output, formatTokens(totals.outputTokens)],
+  const rows: [string, string, string?][] = [
+    [CHAT_INFO.usage.input, formatTokens(totals.inputTokens), CHAT_INFO.usage.inputHelp],
+    [CHAT_INFO.usage.output, formatTokens(totals.outputTokens), CHAT_INFO.usage.outputHelp],
     [CHAT_INFO.usage.replies, String(totals.turns)],
     ...(cost ? [[CHAT_INFO.usage.cost, cost] as [string, string]] : []),
   ];
   return (
     <dl data-testid="info-usage" aria-label={`${CHAT_INFO.usage.title} (${cliName})`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 text-sm tabular-nums">
-      {rows.map(([k, v]) => <div key={k} className="contents"><dt className="flex h-7 items-center text-muted-foreground">{k}</dt><dd className="flex h-7 items-center justify-end text-foreground">{v}</dd></div>)}
+      {rows.map(([k, v, help]) => <div key={k} className="contents"><dt className="flex h-7 items-center text-muted-foreground">{help ? <Tooltip label={help}><span aria-description={help}>{k}</span></Tooltip> : k}</dt><dd className="flex h-7 items-center justify-end text-foreground">{v}</dd></div>)}
     </dl>
   );
 }
@@ -422,11 +423,23 @@ function ConnectorsSection({ sessionId }: { sessionId: string }) {
   const { key, name } = useChatCli(sessionId);
   const claude = key === 'claude';
   const { servers, running, error, reload } = useMcpServers(sessionId, claude);
+  // ticket 1274: a chat that is not running still lists the servers it used (the section above counts them), instead of "start the chat".
+  const items = useChatTimeline(sessionId);
+  const usedServers = useMemo(() => usedInChat(allCalls(items).map((c) => c.call)).servers, [items]);
+  const idleUsed = claude && !error && !running && usedServers.length > 0;
   return (
     <Section id="connectors" title={CHAT_INFO.sections.connectors}
-      summary={!claude ? CHAT_INFO.summary.notReported : servers ? (servers.filter((x) => x.status === 'failed' || x.status === 'needs-auth').length > 0 ? CHAT_INFO.summary.toFix(servers.filter((x) => x.status === 'failed' || x.status === 'needs-auth').length) : String(servers.length)) : undefined}>
+      summary={!claude ? CHAT_INFO.summary.notReported : idleUsed ? String(usedServers.length) : servers ? (servers.filter((x) => x.status === 'failed' || x.status === 'needs-auth').length > 0 ? CHAT_INFO.summary.toFix(servers.filter((x) => x.status === 'failed' || x.status === 'needs-auth').length) : String(servers.length)) : undefined}>
       {!claude ? <Note>{CHAT_INFO.connectors.notReported(name)}</Note>
         : error ? <p role="alert" className="py-1 text-sm text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p>
+        : idleUsed ? (
+          <>
+            <ul data-testid="info-servers-used" className="flex flex-col">
+              {usedServers.map((x) => <li key={x.name} className="flex h-7 items-center text-sm text-foreground"><Truncate text={x.name} /></li>)}
+            </ul>
+            <Note>{CHAT_INFO.connectors.usedNotRunning(usedServers.length)}</Note>
+          </>
+        )
         : !running ? <Note>{CHAT_INFO.connectors.notRunning}</Note>
         : servers && servers.length === 0 ? <Note>{CHAT_INFO.connectors.none}</Note>
         : servers ? <ServerList sessionId={sessionId} servers={servers} onChanged={reload} /> : null}

@@ -136,6 +136,18 @@ export const CONTROL_LIMITS = {
   dayMs: 24 * 60 * 60 * 1000,
 } as const;
 
+/**
+ * Phase 2: the idx read tool an agent's approval request is about, whatever naming the agent uses, or null. Seen 21 Nov: Claude and Kimi
+ * `mcp__idx__x`, Cursor `idx-x:` (its title is `idx-x: x`); Gemini `mcp_idx_x` and Grok `idx__x` per their docs.
+ */
+export function idxReadToolOf(tool: string, server: string, readTools: readonly string[]): string | null {
+  const t = tool.trim().replace(/:$/, '');
+  for (const pre of [`mcp__${server}__`, `mcp_${server}_`, `${server}__`, `${server}-`]) {
+    if (t.startsWith(pre)) { const name = t.slice(pre.length); return readTools.includes(name) ? name : null; }
+  }
+  return null;
+}
+
 /** IDX-1271: permission modes from strictest to most permissive. A mode an agent asks for is clamped to the strictest of its limits. */
 export const MODE_STRICTNESS = ['plan', 'ask', 'accept-edits', 'auto', 'dont-ask', 'bypass'] as const;
 export type ModeId = (typeof MODE_STRICTNESS)[number];
@@ -148,9 +160,16 @@ export function stricterMode(a: string, b: string): ModeId {
 /** IDX-1271: words for the orchestration tools, the audit list and memory proposals. */
 export const ORCH_MCP = {
   startTool: 'idx_worker_start',
-  /** Agents whose approval path the app does not fully control in every mode (IDX-1272: Grok ran `rm` in Ask first without a card). */
-  approvalsNotControlled: ['grok'] as readonly string[],
+  /**
+   * Phase 2: agents handed the app's own server when a chat starts (Claude through its SDK, the rest in ACP `session/new`). Not Codex
+   * (MCP servers make the app refuse its write modes), not Grok (owned by the harness-parity work), not Antigravity (terminal by default).
+   */
+  serverAgents: ['claude', 'gemini', 'cursor', 'kimi', 'opencode', 'dsh'] as readonly string[],
+  /** Phase 2: a worker only on an agent whose approvals the app controls (config-approval-control.ts). */
   uncontrolledCaution: 'This agent may run commands without asking.',
+  notControlled: (agent: string, state: string) => state === 'not_controlled'
+    ? `Workers cannot run on ${agent}: it runs commands without the app's approval card.`
+    : `Workers cannot run on ${agent} yet: the app has not checked that its commands come to the person for approval. Pick another agent.`,
   notVerified: 'This tool works only from a chat the app started (its id and token come from the app). Run it from a chat in the app.',
   notYourWorker: 'That worker belongs to another lead chat.',
   workerCannotLead: 'A worker chat cannot start workers of its own.',
@@ -263,6 +282,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   shellModeExplained: { access: 'hidden', default: false, help: '' },
   autoContinueInterrupted: { access: 'change', default: false, help: 'After a restart, chats that were working carry on by themselves.' },
   autoContinueByProject: { access: 'change', default: null, help: 'Per project (id), override of autoContinueInterrupted.' },
+  limitAutoContinue: { access: 'change', default: true, help: 'A chat that hits a usage limit continues once by itself at the reset (not in Run without asking or Auto).' },
   workingRulesEnabled: { access: 'change', default: true, help: 'Send the working rules pack to chats.' },
   workingRules: { access: 'dangerous', default: null, help: 'Your edits to the working rules (rule id -> on, text). Sent to every chat.' },
   workingRulesByProject: { access: 'dangerous', default: null, help: 'Per project edits to the working rules.' },

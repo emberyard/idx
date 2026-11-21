@@ -2,12 +2,13 @@ import { USAGE_ACTIVITY } from '#config';
 import { ArrowDown, ArrowUp, Info } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '../lib/cn';
-import { Button, Card as KitCard, Tooltip, VirtualList } from '../ui';
+import { Button, Tooltip, VirtualList } from '../ui';
 
 const P = USAGE_ACTIVITY.page;
 
 /** A card: the one surface every region on the page uses (card fill, hairline, radius lg, no shadow). */
-export const Card = ({ children, className, ...rest }: { children: ReactNode; className?: string } & Record<`data-${string}`, string | number | undefined>) => <KitCard padded={false} className={className} {...rest}>{children}</KitCard>;
+/** ticket 1259 round 2: a block inside a region sits on the page (no second box inside the region); a hairline above it is the only edge. */
+export const Card = ({ children, className, ...rest }: { children: ReactNode; className?: string } & Record<`data-${string}`, string | number | undefined>) => <div data-activity-block className={cn('min-w-0 border-t border-border', className)} {...rest}>{children}</div>;
 
 /** A titled block inside a fold. */
 export const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="flex flex-col gap-2"><h3 className="group-label text-muted-foreground">{title}</h3>{children}</section>;
@@ -26,9 +27,8 @@ export function Region({ id, title, note, actions, children, className, card = t
       {children}
     </>
   );
-  return card
-    ? <KitCard data-testid={id} role="region" aria-label={label} className={cn('flex min-w-0 flex-col gap-3', className)}>{content}</KitCard>
-    : <section data-testid={id} aria-label={label} className={cn('flex min-w-0 flex-col gap-3', className)}>{content}</section>;
+  // ticket 1259 round 2: no card around a region: its title and a hairline above it separate it from the one before (boxes inside boxes read as an admin panel).
+  return <section data-testid={id} role="region" aria-label={label} data-region-card={card || undefined} className={cn('flex min-w-0 flex-col gap-3', className)}>{content}</section>;
 }
 
 /** A figure the host did not supply is the plain words, quiet, never a zero. */
