@@ -2,7 +2,7 @@
 // IDX-544: the whole release in one command. Bump PR -> merge -> tag -> watch, no hand-edited files.
 //   node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--no-regression] [--skip-pretag] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]
 // Steps (the same ones docs/DEVELOPING.md "Release" lists, in order):
-//   1 preflight   clean tree, origin/main fetched with tags, version is newer than package.json, tag not taken, a NEXT entry or changelog fragments exist
+//   1 preflight   clean tree, origin/main fetched with tags, version is newer than package.json, tag not taken
 //   2 branch      feat/IDX-n-release-v<version> off origin/main
 //   3 bump        the 12 package.json files the release flow bumps (BUMPED), README header line, changelog NEXT -> <version>, previous version into ROLLBACK.knownSchemas
 //   4 check       check-readme-version, check-rollback-schemas, release-notes --check, phone protocol snapshot. pnpm typecheck / test / build only with --local-tests (CI runs them on the PR). --skip-gate forces those three off.
@@ -110,10 +110,9 @@ export function bumpReadme(text, from, to) {
 
 /**
  * Pure: turns the changelog's NEXT entry into `version`. The entry is the `{` right after a `// NEXT (not yet released)` comment line; its
- * `version: '...', date: '...'` line gets the real version and day and the comment line goes. Throws when there is no NEXT marker and no
- * fragments, more than one marker, the entry does not follow the marker, or the version already has an entry. With no fragments, everything
- * else is kept byte for byte. With fragments, those lines are folded in (headlines capped, extras become New). No NEXT marker and fragments:
- * the entry is built from the fragments and inserted at the top of the array.
+ * `version: '...', date: '...'` line gets the real version and day and the comment line goes. Throws when there is more than one marker, the entry does not follow the marker, or the version already has an entry. With no fragments, everything
+ * else is kept byte for byte. With fragments, those lines are folded in (headlines capped, extras become New). No NEXT marker: the entry is built from the
+ * fragments (or, with none, one behind-the-scenes line) and inserted at the top of the array.
  */
 function quoteLine(s) {
   return `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
@@ -159,8 +158,10 @@ export function rewriteChangelogNext(text, version, date, fragments = []) {
   const markers = text.match(new RegExp(RELEASE.nextMarker.source, 'gm')) ?? [];
   if (markers.length > 1) throw new Error('changelog has more than one NEXT marker');
   if (markers.length === 0) {
-    if (fragments.length === 0) throw new Error('changelog has no "// NEXT (not yet released)" entry and no changelog fragments to build one');
-    const folded = entryFromFragments(fragments, version, date, CHANGELOG_LIMITS.maxHeadlines);
+    // No fragments is fine (a PR need not add one): the release lists one plain behind-the-scenes line.
+    const folded = fragments.length === 0
+      ? { version, date, headlines: [], behind: ['Internal changes only.'] }
+      : entryFromFragments(fragments, version, date, CHANGELOG_LIMITS.maxHeadlines);
     const marker = text.match(/^export const CHANGELOG\b[^=\n]*=\s*\[/m); // the array literal after `=`, not the `[]` of the type annotation
     if (!marker) throw new Error('changelog array not found');
     const bracket = marker.index + marker[0].length;

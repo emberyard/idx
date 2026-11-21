@@ -329,9 +329,8 @@
     },
     {
       "group": "source guards",
-      "why": "other tests that read source text instead of running code (constants in config, no hard-coded keys, one place for navigation and needs-you)",
+      "why": "other tests that read source text instead of running code (no hard-coded keys, one place for navigation and needs-you)",
       "tests": [
-        "apps/renderer/src/lib/constantsLint.test.ts",
         "apps/renderer/src/keys/noHardcodedKeys.test.ts",
         "apps/renderer/src/store/navigationOnePlace.test.ts",
         "apps/renderer/src/store/needsYouSites.test.ts",

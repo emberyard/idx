@@ -83,7 +83,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 
 ## Release
 
-- A feature PR adds `packages/protocol/changelog.d/<ticket>.json`. It does not edit the unreleased changelog entry and it does not bump the version.
+- A feature PR may add `packages/protocol/changelog.d/<ticket>.json` (not required). It does not edit the unreleased changelog entry and it does not bump the version.
 - The version bump is its own PR. `node scripts/release/release.mjs <version> --ticket <ticket>` folds the fragments, runs the checks, opens the PR, and tags after CI is green.
 - The steps in full are in `docs/DEVELOPING.md` under Release.
 - Trust & permissions and Labs are Settings pages, not release gates.

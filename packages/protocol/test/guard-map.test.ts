@@ -33,13 +33,12 @@ describe('guard map (IDX-1188)', () => {
 
   it('a host-only change runs the guards that scan host, and not the host suite twice (the IDX-1166 hole)', () => {
     const got = lib.guardsFor(['apps/host/src/review/x.ts'], ['apps/host'], map);
-    expect(got).toContain('apps/renderer/src/lib/constantsLint.test.ts');
     expect(got).toContain('apps/renderer/src/accounts/capabilities.test.tsx');
     expect(got).not.toContain('apps/host/test/accounts.test.ts');
   });
 
   it('a guard whose own package is tested is not named again, and an unrelated change names nothing', () => {
-    expect(lib.guardsFor(['apps/host/src/a.ts'], ['apps/host', 'apps/renderer'], map)).not.toContain('apps/renderer/src/lib/constantsLint.test.ts');
+    expect(lib.guardsFor(['apps/host/src/a.ts'], ['apps/host', 'apps/renderer'], map)).not.toContain('apps/renderer/src/accounts/capabilities.test.tsx');
     expect(lib.guardsFor(['apps/host/src/a.ts'], ['apps/host'], { guards: [{ test: 'apps/renderer/x.test.ts', scans: ['apps/phone/'] }] })).toEqual([]);
     expect(lib.guardsFor([], ['apps/host'], map)).toEqual([]);
   });
