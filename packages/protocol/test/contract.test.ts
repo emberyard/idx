@@ -57,6 +57,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'lesson.search', 'lesson.add', 'lesson.update', 'lesson.setStatus', 'lesson.check', 'lesson.context' /* IDX-522 */,
   'branch.badges', 'worktree.setupGet', 'worktree.setupSet', 'worktree.preview', 'worktree.remove', 'worktree.undo' /* IDX-625 */,
   'worktree.conflicts', 'worktree.copies', 'worktree.reclaim' /* IDX-804 */,
+  'worktree.includeGet', 'worktree.includeSet', 'worktree.choiceGet', 'worktree.choiceSet', 'worktree.keepSet',
   'memory.page', 'memory.save', 'memory.update', 'memory.remove', 'memory.setEnabled', 'memory.given', 'memory.pending', 'memory.decide', 'memory.importCopy'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 

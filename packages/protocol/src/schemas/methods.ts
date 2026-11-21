@@ -533,6 +533,12 @@ export const methods = {
       asPicked: z.boolean().optional(),
       /** IDX-1113: set by the phone gateway from the paired device when a phone starts a chat in Run without asking, never trusted from the client. */
       phoneName: z.string().min(1).max(60).optional(),
+      /** Own copy, or the project folder. Omitted keeps today's default for this project. */
+      ownCopy: z.boolean().optional(),
+      /** Remember `ownCopy` for the next chat in this project. */
+      rememberCopy: z.boolean().optional(),
+      /** Make the copy from this chat's folder (same project only). */
+      copyFromSessionId: Id.optional(),
       /** Hand-over: this chat continues in that chat's folder. */
       continueFrom: Id.optional(),
     }),
@@ -909,7 +915,7 @@ export const methods = {
   'orchestration.stop': { params: z.object({ childId: Id }), result: Ok },
   'orchestration.collect': { params: z.object({ childId: Id }), result: OrchRow },
   /** Merge a finished worker's branch into the lead's folder (no push), then remove the worker's copy. A conflict leaves nothing half merged. */
-  'orchestration.bringIn': { params: z.object({ childId: Id }), result: OrchBringIn },
+  'orchestration.bringIn': { params: z.object({ childId: Id, asUncommitted: z.boolean().optional() }), result: OrchBringIn },
   /** IDX-698: snoozed chats (a time, or until the chat replies). Kept in the host database; `snooze.changed` follows every change. */
   /** IDX-522: the lessons ledger (Labs ▸ Lessons). On demand only; entries are never deleted. */
   'lesson.search': { params: LessonSearchParams, result: z.array(Lesson) },
@@ -1205,6 +1211,7 @@ export const methods = {
   'worktree.copies': {
     params: Empty,
     result: z.object({
+      keepDays: z.number().int().nonnegative().optional(),
       copies: z.array(z.object({
         sessionId: Id,
         title: z.string(),
@@ -1212,6 +1219,9 @@ export const methods = {
         idle: z.boolean(),
         bytes: z.number().int().nonnegative(),
         paths: z.array(z.string()).max(200),
+        totalBytes: z.number().int().nonnegative().optional(),
+        usedAt: z.number().int().nonnegative().optional(),
+        sizePartial: z.boolean().optional(),
       })),
     }),
   },
@@ -1220,6 +1230,21 @@ export const methods = {
     params: z.object({ id: Id, paths: z.array(z.string().max(500)).max(200) }),
     result: z.object({ freed: z.number().int().nonnegative() }),
   },
+  /** The project's include list (defaults when the file is absent). */
+  'worktree.includeGet': {
+    params: z.object({ projectId: ProjectId }),
+    result: z.object({ text: z.string(), saved: z.boolean(), patterns: z.array(z.string()).max(WORKTREE_TASK.seed.maxPatterns) }),
+  },
+  /** Write the include list into the project. A bad line writes nothing. */
+  'worktree.includeSet': {
+    params: z.object({ projectId: ProjectId, text: z.string().max(20_000) }),
+    result: z.object({ text: z.string(), patterns: z.array(z.string()).max(WORKTREE_TASK.seed.maxPatterns) }),
+  },
+  /** Where the next chat in this project works. Unset reads as an own copy (the lab still decides). */
+  'worktree.choiceGet': { params: z.object({ projectId: ProjectId }), result: z.object({ mode: z.enum(['copy', 'folder']) }) },
+  'worktree.choiceSet': { params: z.object({ projectId: ProjectId, mode: z.enum(['copy', 'folder']) }), result: z.object({ mode: z.enum(['copy', 'folder']) }) },
+  /** How many days a finished copy is kept. 0 keeps them. */
+  'worktree.keepSet': { params: z.object({ days: z.number().int().min(0).max(WORKTREE_TASK.keep.maxDays) }), result: z.object({ days: z.number().int().nonnegative() }) },
   /** IDX-114 (temporary): Pick projects from Yantra. */
   ...yantraImportMethods,
   /** IDX-169/170: trust levels' folder trust, Always-allow rules, macOS permission guide. */

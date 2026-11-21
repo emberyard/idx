@@ -200,7 +200,7 @@ export interface RpcMap {
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
-    params: { projectId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean; deferStart?: boolean; asPicked?: boolean; continueFrom?: string };
+    params: { projectId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean; deferStart?: boolean; asPicked?: boolean; ownCopy?: boolean; rememberCopy?: boolean; copyFromSessionId?: string; continueFrom?: string };
     result: Session;
   };
   'session.send': {
@@ -503,7 +503,7 @@ export interface RpcMap {
   'orchestration.delegate': { params: OrchDelegateParams; result: OrchDelegateResult };
   'orchestration.stop': { params: { childId: string }; result: { ok: true } };
   'orchestration.collect': { params: { childId: string }; result: OrchRow };
-  'orchestration.bringIn': { params: { childId: string }; result: OrchBringIn };
+  'orchestration.bringIn': { params: { childId: string; asUncommitted?: boolean }; result: OrchBringIn };
   /** Ticket 800: one Continue at the reset. Not saved. */
   'limitResume.list': { params: Empty; result: LimitResume[] };
   'limitResume.arm': { params: { sessionId: string; at: number }; result: LimitResume };
@@ -594,8 +594,13 @@ export interface RpcMap {
   'worktree.remove': { params: { id: string }; result: { undoId: string; branch: string } };
   'worktree.undo': { params: { undoId: string }; result: { restored: boolean } };
   'worktree.conflicts': { params: { id: string }; result: { files: { path: string; markers: number }[]; prompt: string } };
-  'worktree.copies': { params: Empty; result: { copies: { sessionId: string; title: string; branch: string; idle: boolean; bytes: number; paths: string[] }[] } };
+  'worktree.copies': { params: Empty; result: { keepDays?: number; copies: { sessionId: string; title: string; branch: string; idle: boolean; bytes: number; paths: string[]; totalBytes?: number; usedAt?: number; sizePartial?: boolean }[] } };
   'worktree.reclaim': { params: { id: string; paths: string[] }; result: { freed: number } };
+  'worktree.includeGet': { params: { projectId: string }; result: { text: string; saved: boolean; patterns: string[] } };
+  'worktree.includeSet': { params: { projectId: string; text: string }; result: { text: string; patterns: string[] } };
+  'worktree.choiceGet': { params: { projectId: string }; result: { mode: 'copy' | 'folder' } };
+  'worktree.choiceSet': { params: { projectId: string; mode: 'copy' | 'folder' }; result: { mode: 'copy' | 'folder' } };
+  'worktree.keepSet': { params: { days: number }; result: { days: number } };
   /** Notes the app keeps and gives to every agent. */
   'memory.page': { params: { scope: 'you' | 'project'; projectId?: string; query?: string }; result: AppMemoryPage };
   'memory.save': { params: { text: string; scope: 'you' | 'project'; projectId?: string; sessionId?: string; messageId?: string; title?: string; agent?: string; kind?: 'note' | 'decision'; origin?: 'remember' | 'suggestion' | 'import' | 'manual' }; result: AppMemoryItem };

@@ -725,6 +725,10 @@
           "minLength": 1,
           "maxLength": 128,
           "description": "A workerId from idx_workers."
+        },
+        "asUncommitted": {
+          "description": "When this chat is on a protected branch, apply the worker's changes as unsaved work. Nothing is committed on that branch.",
+          "type": "boolean"
         }
       },
       "required": [

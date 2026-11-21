@@ -102,6 +102,7 @@ import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
+import { copyWanted } from '@idx/protocol/config-worktree';
 import { APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
@@ -119,7 +120,11 @@ export interface SessionServiceDeps extends HostDeps {
   /** Ticket 625: this chat's own copy (a worktree). Null = none. */
   readonly copyWorkspace?: ((sessionId: string) => string | null) | undefined;
   /** Ticket 625: make the copy before the first launch. Absent = the chat stays in the project folder. */
-  readonly prepareCopy?: ((session: Session, shareFrom?: string) => Promise<void>) | undefined;
+  readonly prepareCopy?: ((session: Session, opts?: string | { fromDir?: string; ownCopy?: boolean; shareFrom?: string }) => Promise<void>) | undefined;
+  /** Saved per project. `undefined` means the person has not chosen (today's default). */
+  readonly copyChoice?: ((projectId: string) => boolean | undefined) | undefined;
+  /** Remember the person's choice for the next chat in this project. */
+  readonly rememberCopyChoice?: ((projectId: string, own: boolean) => void) | undefined;
   /** Ticket 625: the setup command, after a launch. Never throws. */
   readonly afterLaunch?: ((session: Session) => void) | undefined;
   readonly drivers: DriverRegistry;
@@ -293,6 +298,12 @@ export interface CreateSessionInput {
   asPicked?: boolean | undefined;
   /** IDX-1113: the paired phone that asked for Run without asking (set by the gateway): the chat gets a line saying so. */
   phoneName?: string | undefined;
+  /** Own copy (`true`) or the project folder (`false`). Omitted uses the saved choice, or today's default. */
+  ownCopy?: boolean | undefined;
+  /** Write `ownCopy` as the choice for the next chat in this project. A worker does not. */
+  rememberCopy?: boolean | undefined;
+  /** Make this chat's copy from that chat's folder (the director), when it is the same project. */
+  copyFromSessionId?: string | undefined;
   /** Hand-over: keep working in this earlier chat's folder instead of a fresh copy. */
   continueFrom?: string | undefined;
 }
@@ -756,7 +767,25 @@ export class SessionService {
     this.deps.usage?.recordEvent('open', 'chat.new', { sessionId: session.id, projectId: session.projectId, cli: session.kind });
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     if (input.deferStart !== true && session.kind !== 'shell') {
-      try { await this.deps.prepareCopy?.(session, input.continueFrom); } catch (err) { this.deps.log('per-chat copy was not made', err); }
+      try {
+        if (input.continueFrom) {
+          await this.deps.prepareCopy?.(session, input.continueFrom);
+        } else {
+          const worker = input.copyFromSessionId !== undefined;
+          const remembered = this.deps.copyChoice?.(project.id);
+          if (input.rememberCopy === true && input.ownCopy !== undefined && !worker) this.deps.rememberCopyChoice?.(project.id, input.ownCopy);
+          if (copyWanted({ ownCopy: input.ownCopy, remembered, worker })) {
+            let fromDir: string | undefined;
+            if (worker && input.copyFromSessionId) {
+              try {
+                const other = this.get(input.copyFromSessionId);
+                if (other.projectId === project.id) fromDir = this.cwdFor(other);
+              } catch { /* unknown chat: the copy starts from the project */ }
+            }
+            await this.deps.prepareCopy?.(session, { ...(fromDir ? { fromDir } : {}), ownCopy: true });
+          }
+        }
+      } catch (err) { this.deps.log('per-chat copy was not made', err); }
     }
     if (input.deferStart === true) return this.get(session.id);
     try {
