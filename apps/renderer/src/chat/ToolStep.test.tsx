@@ -8,6 +8,9 @@ import { buildTimeline, type ToolCall, type TimelineItem } from './timeline';
 import { ProjectRootContext, ToolStep } from './ToolStep';
 import { WorkRow } from './WorkRow';
 
+/** The turn's one work line (its header button): it reads as verbs ("Ran 2 commands · 1m 34s"), so it is found by place, not by a word. */
+const workLine = (): HTMLElement => { const b = document.querySelector<HTMLElement>('[data-work-head] button'); if (!b) throw new Error('no work line'); return b; };
+
 const call = (o: Partial<ToolCall>): ToolCall => ({ id: 't', name: 'Bash', input: {}, output: null, isError: false, ...o });
 const step = (c: Partial<ToolCall>, opts: { live?: boolean; now?: number; root?: string } = {}) =>
   render(
@@ -152,7 +155,7 @@ describe('recorded parity transcripts render as readable steps', () => {
     // between them, the sentence the agent wrote is a row of its own, in the flow (not inside a fold)
     expect(all.some((i) => i.kind === 'text' && i.interim === true && /Appended "there"/.test(i.text))).toBe(true);
     const { container } = renderWithIdx(<ProjectRootContext.Provider value="/repo">{works.map((w) => <WorkRow key={w.id} item={w} now={0} />)}</ProjectRootContext.Provider>);
-    const heads = screen.getAllByRole('button', { name: /^(Worked|Thought)\b/ });
+    const heads = [...container.querySelectorAll<HTMLElement>('[data-work-head] button')];
     expect(heads).toHaveLength(works.length);
     for (const h of heads) await user.click(h);
     const names = [...container.querySelectorAll('[data-tool-step]')].map((s) => s.getAttribute('data-tool-step'));
@@ -176,7 +179,7 @@ describe('recorded parity transcripts render as readable steps', () => {
     const user = userEvent.setup();
     const [work] = workItems(buildTimeline(parityB, false));
     const { container } = renderWithIdx(<WorkRow item={work!} now={0} />);
-    await user.click(screen.getByRole('button', { name: /Worked/ }));
+    await user.click(workLine());
     const plan = container.querySelector('[data-tool-step="ExitPlanMode"]')!;
     expect(plan).toHaveAttribute('data-status', 'error');
     expect(await within(plan as HTMLElement).findByRole('heading', { name: 'Context' }, { timeout: 5000 })).toBeInTheDocument();
@@ -186,9 +189,9 @@ describe('recorded parity transcripts render as readable steps', () => {
     const user = userEvent.setup();
     const [work] = workItems(buildTimeline(parityC, false));
     renderWithIdx(<WorkRow item={work!} now={0} />);
-    await user.click(screen.getByRole('button', { name: /Worked/ }));
+    await user.click(workLine());
     expect(screen.queryByText('exit 0')).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Ran/ }));
+    await user.click(within(document.querySelector('[data-steps]') as HTMLElement).getByRole('button', { name: /Ran/ }));
     expect(screen.getByText(/\?\? perm-test\.txt/)).toBeInTheDocument();
   });
 });

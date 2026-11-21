@@ -2231,9 +2231,9 @@ export const STOPPED_ASK = {
     resumeHelp: 'What happens next',
     sendAnswer: 'Resume and send answer',
     sendAnswers: 'Resume and send answers',
-    /** The buttons stay Allow and Deny. The line under them says the chat will start again. */
-    allow: 'Allow',
-    deny: 'Deny',
+    /** Real-app sweep D35: a stopped chat's card says what each button really does: the chat starts again, then the answer is sent. */
+    allow: 'Resume and allow',
+    deny: 'Resume and deny',
     denyWhy: 'Resume and send',
     resuming: 'Resuming…',
     resume: 'Resume',
@@ -5234,7 +5234,7 @@ export const BACKGROUND_JOBS = {
   copy: {
     /** IDX-398: the quiet row when a detached job's process is gone. Its exit code cannot be known (it is not IDX's child). */
     ended: (name: string): string => `Background job ended: ${name}`,
-    endedDetail: 'Exit code not reported: the job was started with & in a shell command, so only its end can be seen.',
+    endedDetail: 'Its exit code is not known: it ran in the background, so only its end can be seen.',
     /** IDX-403: the Needs you line and the notification when a background job fails. */
     failed: (name: string): string => `Background job failed: ${name}`,
     /** IDX-398: Stop on a detached job ends its process (SIGTERM), like Stop on any other job. */
@@ -12951,6 +12951,25 @@ export const FOLDS = {
  * IDX-405: the closed work row's counts ("Worked for 1m · 5 steps · 1 failed · 2 retried · 2 files"). A failure that a later identical
  * step then passed is counted as retried, beside (not instead of) the failures nobody fixed.
  */
+/** Short forms of web addresses in answers (apps/renderer/src/links/smartLink.ts). */
+export const SMART_LINKS = {
+  /** Longest page name kept after "site ›". */
+  pageMaxChars: 44,
+  /** A commit is shown by this many characters of its id; the hover shows `titleShaChars`. */
+  shortShaChars: 7,
+  titleShaChars: 12,
+  /** A finished task's first line repeats its name when it holds this many of the name's first characters. */
+  repeatNameChars: 24,
+  /** A job note this short stays on the closed row; a longer one waits behind the arrow. */
+  inlineNoteMaxChars: 60,
+} as const;
+
+/** The floating control that takes the reader back to the newest output. */
+export const JUMP_LATEST = {
+  /** What arrived since the reader scrolled away ("3 new"). */
+  newCount: (n: number): string => `${n} new`,
+} as const;
+
 export const WORK_ROW = {
   /** A row names the run. The clock sits in a fixed slot on the same line. */
   working: 'Working',
@@ -12967,6 +12986,20 @@ export const WORK_ROW = {
   /** A live run shows this many newest steps; the rest sit behind one row. */
   liveTail: 6,
   earlierSteps: (n: number): string => `Show ${n} earlier ${n === 1 ? 'step' : 'steps'}`,
+  /** The closed work line says what the turn did, in verbs ("Read 3 files · ran 2 commands · edited 2 files"). */
+  verbs: {
+    read: (n: number): string => `read ${n} ${n === 1 ? 'file' : 'files'}`,
+    ran: (n: number): string => `ran ${n} ${n === 1 ? 'command' : 'commands'}`,
+    edited: (n: number): string => `edited ${n} ${n === 1 ? 'file' : 'files'}`,
+    changed: (n: number): string => `changed ${n} ${n === 1 ? 'file' : 'files'}`,
+    searched: (n: number): string => `searched ${n} ${n === 1 ? 'time' : 'times'}`,
+    web: (n: number): string => `looked up ${n} ${n === 1 ? 'page' : 'pages'}`,
+    agents: (n: number): string => `started ${n} ${n === 1 ? 'agent' : 'agents'}`,
+    other: (n: number): string => `${n} other ${n === 1 ? 'step' : 'steps'}`,
+    steps: (n: number): string => `${n} ${n === 1 ? 'step' : 'steps'}`,
+  },
+  /** Lines added and removed by the turn's edits, as a tooltip on the +N −M. */
+  linesTitle: (add: number, del: number): string => `${add} ${add === 1 ? 'line' : 'lines'} added, ${del} removed by the edits in this reply`,
 } as const;
 
 export const DETAILS = {
