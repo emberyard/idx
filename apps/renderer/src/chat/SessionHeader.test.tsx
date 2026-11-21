@@ -1,4 +1,4 @@
-import { ATTENTION_STATE, CHAT_TERMINAL, HEADER_TITLE } from '#config';
+import { ATTENTION_STATE, CHAT_ACTIONS, CHAT_TERMINAL, HEADER_TITLE } from '#config';
 import { contrast, effect, lookPalette, paint } from '@idx/tokens';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -151,7 +151,7 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
 });
 
 describe('SessionHeader', () => {
-  it('Gemini parity: a Gemini session offers Show terminal + `gemini --resume <uuid>`, and Fork is left out (ticket 632, was dimmed per 473); no "≈ $" when the CLI gave no cost', async () => {
+  it('Gemini parity: a Gemini session offers Show terminal + `gemini --resume <uuid>`, and Fork opens a new Gemini chat from a summary (the app fork); no "≈ $" when the CLI gave no cost', async () => {
     const g = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'Gem', providerSessionId: 'gemini:abc-123' });
     const usage = { type: 'usage' as const, inputTokens: 7000, outputTokens: 300, durationMs: 43000, costUsd: 0, totalCostUsd: 0, totalTokens: 7300 };
     const { user } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: g },
@@ -162,7 +162,7 @@ describe('SessionHeader', () => {
     const menu = await openMenu(user);
     const labels = within(menu).getAllByRole('menuitem').map((m) => m.textContent ?? '');
     // ticket 632: an action this CLI cannot do is left out (no dimmed explanation row).
-    expect(labels.some((l) => l.startsWith('Fork'))).toBe(false);
+    expect(labels.find((l) => l.startsWith('Fork'))).toContain(CHAT_ACTIONS.reasons.forkBySummary('Gemini'));
     expect(within(await openGroup(user, 'More')).getAllByRole('menuitem').some((m) => (m.textContent ?? '').startsWith('Show terminal'))).toBe(true); // ticket 632: under More ▸
     await user.keyboard('{Escape}');
     await openMenu(user);
