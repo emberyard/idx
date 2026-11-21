@@ -27,6 +27,14 @@ describe('release step timings (IDX-545)', () => {
       'Install dependencies\t45\tsuccess',
       'Still running\t\t',
     ].join('\n'));
+    const skewed = {
+      jobs: [{ name: 'build-mac', steps: [{ name: 'Clock skew', conclusion: 'success', started_at: '2026-11-01T05:39:05Z', completed_at: '2026-11-01T05:39:00Z' }] }],
+    };
+    expect(timings.stepDurations(skewed)[0]!.seconds).toBeNull();
+    const instant = {
+      jobs: [{ name: 'build-mac', steps: [{ name: 'Zero', conclusion: 'success', started_at: '2026-11-01T05:39:05Z', completed_at: '2026-11-01T05:39:05Z' }] }],
+    };
+    expect(timings.stepDurations(instant)[0]!.seconds).toBe(0);
   });
 
   it('the release workflow pins the store outside the workspace and does not publish on a dry run', () => {
