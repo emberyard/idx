@@ -13461,6 +13461,8 @@ export const CHAT_FORK = {
   /** IDX-1266: turns left out to fit are listed by number and their first words, so the new agent can ask for or read them. */
   omittedListMax: 12,
   omittedAskChars: 80,
+  /** At most this share of the budget is kept for that list, so a small budget still carries exchanges word for word. */
+  omittedListShare: 0.1,
   /** Files the chat changed (from its recap) when the record has none of its own. */
   filesMax: 20,
   /** Record lines per kind in the pack (newest first). */

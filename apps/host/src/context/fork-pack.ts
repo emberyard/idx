@@ -84,7 +84,7 @@ export function buildForkPack(p: PackInput): ForkPack {
   // Room kept for the turns heading, the left-out count and "and N more" lines and the closing line, so the tail always fits once turns
   // are picked. The listed left-out exchanges then take whatever room is left (newest first).
   // A tenth of the budget at most is kept for that list, so a small budget still carries turns word for word.
-  const listRoom = Math.min(Math.min(all.length, CHAT_FORK.omittedListMax) * (len(P.omittedItem(all.length, '')) + CHAT_FORK.omittedAskChars + 1), Math.floor(budget / 10));
+  const listRoom = Math.min(Math.min(all.length, CHAT_FORK.omittedListMax) * (len(P.omittedItem(all.length, '')) + CHAT_FORK.omittedAskChars + 1), Math.floor(budget * CHAT_FORK.omittedListShare));
   let used = len(text) + len(`## ${P.turns}\n`) + len(`${P.omitted(all.length)}\n`) + len(`${P.omittedMore(all.length)}\n`) + 2 + len(`\n${P.next}`) + listRoom;
   const picked: string[] = [];
   for (let i = all.length - 1; i >= 0 && picked.length < CHAT_FORK.turns; i--) {

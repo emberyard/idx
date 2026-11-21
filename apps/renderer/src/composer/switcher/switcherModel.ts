@@ -5,6 +5,7 @@ import {
 } from '#config';
 import type { AccountUsage, ModelInfo, PermissionMode, Profile } from '../../host/rpc';
 import { capabilitiesOf } from '../../accounts/capabilities';
+import { formatTokens } from '../../lib/format';
 import { headroom } from '../../accounts/info';
 import { reachFromUsage } from '../../accounts/limit';
 import { topWindow } from '../../accounts/meta';
@@ -253,10 +254,7 @@ export function carryMode(a: { resolved: PermissionMode; offered: readonly strin
 }
 
 /** "9k" from the pack's characters (the same estimate the budget uses). */
-export const tokensText = (chars: number): string => {
-  const t = Math.round(chars / CHAT_FORK.charsPerToken);
-  return t >= 1000 ? `${Math.round(t / 1000)}k` : String(t);
-};
+export const tokensText = (chars: number): string => formatTokens(Math.round(chars / CHAT_FORK.charsPerToken));
 
 export const isCurrentRow = (row: PickRow, currentAccountId: string | null, current: string, menu: ModelMenu | undefined): boolean =>
   row.accountId === currentAccountId && (row.auto ? (menu ? isAutoChoice(current, menu) : false) : row.value === current && !(menu && isAutoChoice(current, menu)));

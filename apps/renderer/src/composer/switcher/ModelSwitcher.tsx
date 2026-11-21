@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo } from '#config';
+import { AGENT_CHOICE_LABEL, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo } from '#config';
 import { relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
@@ -15,7 +15,7 @@ import { errorMessage } from '../../lib/useAsync';
 import { useActions, useClient, useIdx, useIdxStore } from '../../store/context';
 import { useChatSessionId } from '../../store/chatScope';
 import { agentOf, bypassConfirmed, resolveMode } from '../../store/modes';
-import { chatCli, consentedIn } from '../../store/profiles';
+import { chatCli, consentedIn, setProjectDefaultAccount } from '../../store/profiles';
 import { usePrefs } from '../../theme/prefs';
 import { BrandIcon } from '../../ui/BrandIcon';
 import { Button, Dialog, IconButton, Kbd, Listbox, type ListboxOption, Loader, Row, SearchField, Segmented, Tooltip, toast } from '../../ui';
@@ -77,6 +77,7 @@ export function SwitchChip({ scope, compact = false }: { scope: string; compact?
     else st.open(scope, want);
   };
   const locked = chatId !== null;
+  const agentTitle = `${name}${locked ? `. ${CLI_CHIP.fixed(cliName)}` : ''}`;
   // ticket 98 / ticket 472 (kept from the old model menu): a new chat keeps only a model its agent offers, and a billed model that came
   // back from memory is not used silently; both fall back to Auto. Never for a started chat (its model is the chat's).
   const store = useIdxStore();
@@ -92,8 +93,8 @@ export function SwitchChip({ scope, compact = false }: { scope: string; compact?
   const modelText = effort ? `${label} ${effortWord(effort)}` : label;
   return (
     <>
-      <Tooltip label={`${name}${locked ? `. ${CLI_CHIP.fixed(cliName)}` : ''}`} className="min-w-0 max-w-full shrink">
-        <Button variant="ghost" data-picker="profile" data-cli={cli} data-locked={locked || undefined} aria-label={`${CLI_CHIP.ariaPrefix}: ${name}`}
+      <Tooltip label={agentTitle} className="min-w-0 max-w-full shrink">
+        <Button variant="ghost" data-picker="profile" data-cli={cli} data-locked={locked || undefined} aria-label={`${CLI_CHIP.ariaPrefix}: ${name}`} aria-description={agentTitle}
           aria-haspopup="dialog" aria-expanded={open && start === 'rail'} aria-controls={open ? trayId(scope) : undefined}
           onClick={() => toggle('rail')} className={`${chipClass} shrink-1000000!`}>
           {profile || locked ? <BrandIcon id={cli} size="icon" /> : null}
@@ -124,11 +125,12 @@ export function SwitchTray({ scope, typed, takeText, focusComposer }: { scope: s
   const open = useSwitcher((s) => s.scope === scope);
   // A composer that goes away (another chat in front, a closed column) takes its open tray with it.
   useEffect(() => () => { if (useSwitcher.getState().scope === scope) useSwitcher.getState().close(); }, [scope]);
-  if (!open) return null;
-  return <TrayBody scope={scope} typed={typed} takeText={takeText} focusComposer={focusComposer} />;
+  // The account move's warning outlives the tray (the tray closes as the move is asked).
+  const flow = useSwitchFlow(useChatSessionId());
+  return <>{open ? <TrayBody scope={scope} typed={typed} takeText={takeText} focusComposer={focusComposer} askAccount={flow.ask} /> : null}{flow.dialogs}</>;
 }
 
-function TrayBody({ scope, typed, takeText, focusComposer }: { scope: string; typed: string; takeText: () => void; focusComposer: () => void }) {
+function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope: string; typed: string; takeText: () => void; focusComposer: () => void; askAccount: (p: Profile) => void }) {
   const client = useClient();
   const actions = useActions();
   const store = useIdxStore();
@@ -201,6 +203,7 @@ function TrayBody({ scope, typed, takeText, focusComposer }: { scope: string; ty
   const stats = useMemo(() => tallyModelUse(sessions, messages, projectId), [sessions, messages, projectId]);
 
   const [rail, setRail] = useState<string>(currentId ?? 'fav');
+  const defaultHere = usePrefs((p) => (projectId ? p.defaultAccountByProject[projectId] : undefined));
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState(false);
   const railAccount = accounts.find((a) => a.id === rail);
@@ -238,7 +241,6 @@ function TrayBody({ scope, typed, takeText, focusComposer }: { scope: string; ty
   }, [start, nonce]);
 
   // ---------- picking ----------
-  const flow = useSwitchFlow(chatId);
   const [askBilled, setAskBilled] = useState<{ row: PickRow; effort: string | null } | null>(null);
   const [askMetered, setAskMetered] = useState<{ profile: Profile; row: PickRow | null; effort: string | null } | null>(null);
   const [carry, setCarry] = useState<{ row: PickRow; account: SwitchAccount; effort: string | null } | null>(null);
@@ -246,7 +248,7 @@ function TrayBody({ scope, typed, takeText, focusComposer }: { scope: string; ty
   const done = () => { close(); focusComposer(); };
   const remember = (id: string) => {
     const cur = usePrefs.getState().recentModelIds.filter((x) => x !== id);
-    usePrefs.getState().update({ recentModelIds: [id, ...cur].slice(0, 8) });
+    usePrefs.getState().update({ recentModelIds: [id, ...cur].slice(0, MODEL_MENU.copy.recentMax) });
   };
   const applyHere = (row: PickRow, effort: string | null) => {
     const menu = menus.get(row.accountId)!;
@@ -270,12 +272,14 @@ function TrayBody({ scope, typed, takeText, focusComposer }: { scope: string; ty
       applyHere(row, effort);
       return;
     }
-    if (p.kind === 'account') { close(); flow.ask(a.profile); return; }
+    if (p.kind === 'account') { close(); askAccount(a.profile); return; }
     setCarry({ row, account: a, effort });
   };
   /** A rail row: in a new chat it picks that account at once (as the old agent menu did); in a chat it only shows that agent's models. */
   const pickRail = (a: SwitchAccount) => {
     setRail(a.id); setQuery(''); setExpanded(false);
+    // In a started chat, another account of the same agent moves the chat (whole history, after the warning), as the agent menu did.
+    if (chatId !== null && a.id !== currentId && a.agent === currentAgent) { close(); askAccount(a.profile); return; }
     if (chatId !== null || a.id === currentId) return;
     const p = plan(a);
     if (p.kind === 'blocked') { toast({ title: p.reason }); return; }
@@ -284,7 +288,7 @@ function TrayBody({ scope, typed, takeText, focusComposer }: { scope: string; ty
   };
   const toggleStar = (row: PickRow) => {
     const cur = usePrefs.getState().pinnedModels;
-    const next = cur.includes(row.value) ? cur.filter((x) => x !== row.value) : [row.value, ...cur].slice(0, 24);
+    const next = cur.includes(row.value) ? cur.filter((x) => x !== row.value) : [row.value, ...cur].slice(0, MODEL_MENU.copy.pinnedMax);
     usePrefs.getState().update({ pinnedModels: next });
   };
   // ⌘1–⌘9 pick the first nine rows as drawn; the app's project switch yields while the tray is open.
@@ -385,6 +389,19 @@ function TrayBody({ scope, typed, takeText, focusComposer }: { scope: string; ty
             })}
           </div>
         ))}
+        {chatId === null && projectId && currentProfile ? (
+          <div className="mt-auto border-t border-border px-1 pt-1.5">
+            {currentProfile && (accounts.find((a) => a.id === currentId)?.metered ?? false)
+              ? <p className="px-1 type-meta text-muted-foreground">{CAPABILITY_COPY.projectDefault.meteredNo}</p>
+              : (
+                <Tooltip label={CAPABILITY_COPY.projectDefault.hint} className="w-full">
+                  <Row variant="selectable" size="sm" className="w-full" title={defaultHere === currentId ? CAPABILITY_COPY.projectDefault.isDefault(currentProfile.label) : CAPABILITY_COPY.projectDefault.make(currentProfile.label)}
+                    selected={defaultHere === currentId} trailing={defaultHere === currentId ? <Check aria-hidden /> : undefined} trailingOnHover={false}
+                    onClick={() => setProjectDefaultAccount(projectId, defaultHere === currentId ? null : currentProfile.id)} controlProps={{ 'data-project-default': '' }} />
+                </Tooltip>
+              )}
+          </div>
+        ) : null}
       </nav>
       {/* Models */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -453,7 +470,6 @@ function TrayBody({ scope, typed, takeText, focusComposer }: { scope: string; ty
           <span className="flex flex-wrap items-center gap-1"><Kbd size="sm" keys="↑↓" /><Kbd size="sm" keys="↵" /><Kbd size="sm" keys="⌘1–9" /><Kbd size="sm" keys="Esc" /></span>
         </div>
       </aside>
-      {flow.dialogs}
       {customAccount ? (
         <CustomModelDialog open={customOpen} account={customAccount} saved={savedCustomModels(customAccount)} listed={modelsOf(customAccount.id).map((x) => x.value)}
           onClose={() => setCustomOpen(false)}
