@@ -113,14 +113,15 @@ describe('Sidebar (ticket 66): project-first', () => {
     for (const b of buttons) expect(`${b.getAttribute('title') ?? ''}${b.getAttribute('aria-label') ?? ''}${b.textContent ?? ''}`).not.toMatch(/⌘/);
   });
 
-  it('an open waiting chat is current once, in Needs you, and still filled under the project', () => {
+  it('design v5: an open waiting chat is current once, in its project list, with the amber dot and no Needs you group', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'], activeSessionByProject: { p1: 'a' }, nav: { ...DEFAULT_NAV, expanded: ['p1'] }, attention: [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'question', since: now })] } });
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
     const current = screen.getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'true' && /Fix login/.test(b.textContent ?? ''));
     expect(current).toHaveLength(1);
-    expect(current[0]!.closest('[data-needs-row]')).not.toBeNull();
+    expect(current[0]!.closest('[data-chat-row="a"]')).not.toBeNull();
+    expect(current[0]!.closest('[data-chat-row]')!.querySelector('[data-row-mark-kind="needs"]')).not.toBeNull();
     const projectBtn = document.querySelector('[data-chat-row="a"] button')!;
     expect(projectBtn).toHaveAttribute('data-selected', 'true');
-    expect(projectBtn).not.toHaveAttribute('aria-current');
   });
 
   it('the project in front is expanded; clicking a chat opens that chat', async () => {
@@ -191,13 +192,13 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     expect(rows()).toHaveLength(12);
   });
 
-  it('IDX-1183: a quick chat waiting on you is listed once, in the Needs you group, not again in its own list', () => {
+  it('design v5: a quick chat waiting on you stays in its own list with the amber dot (there is no Needs you group)', () => {
     const st = many();
     st.sessions.s5 = { ...st.sessions.s5!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: { ...ready, ...st, attention: [{ sessionId: 's5', projectId: 'c5', kind: 'question', since: now }] } });
     expect(screen.getByRole('button', { name: /^Chats/ })).not.toHaveTextContent('waiting');
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getAllByRole('button')[0]).toBeInTheDocument();
-    expect(document.querySelector('[data-quick-chat="c5"]')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    expect(document.querySelector('[data-quick-chat="c5"] [data-row-mark-kind="needs"]')).not.toBeNull();
   });
 
   it('untitled chats read "New chat", never "New session"', () => {
@@ -238,5 +239,18 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
     renderWithIdx(<Sidebar />, { state: { ...ready, projects, sessions: {}, activeProjectId: null, windowProjectIds: [] } });
     expect(document.querySelector('[data-sidebar-section="other-projects"]')).not.toBeNull();
     expect(document.querySelector('[data-open-projects-empty]')).not.toBeNull();
+  });
+
+  it('design v5: the top nav is exactly New chat, Search and Projects, keys at the right; the footer is settings, usage, the bell', () => {
+    renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
+    const rows = [...document.querySelectorAll('[data-sidebar-edge] > div > [data-kit="row"], [data-sidebar-edge] > div [data-kit="row"][data-variant="nav"]')].map((r) => r.querySelector('[data-row-title]')?.textContent);
+    expect(rows).toEqual(['New chat', 'Search', 'Projects']);
+    expect(screen.getByTestId('sidebar-new-chat').querySelector('[data-nav-key]')).toHaveTextContent('⌘N');
+    expect(screen.getByTestId('nav-search').querySelector('[data-nav-key]')).toHaveTextContent('⌘K');
+    expect(screen.queryByRole('button', { name: /^Inbox/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Activity/ })).toBeNull();
+    const footer = screen.getByTestId('sidebar-footer');
+    expect(footer).toHaveClass('h-11');
+    expect([...footer.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'))).toEqual(['settings-button', 'activity-button', 'attention-bell']);
   });
 });

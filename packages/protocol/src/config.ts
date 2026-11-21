@@ -2978,7 +2978,7 @@ export function permissionModeInfo(id: PermissionModeId): PermissionModeInfo {
 
 export const LAYOUT = {
   /** Left sidebar width. Default matches the `sidebar` size token (IDX-1191: 280px, Claude's measured column). */
-  sidebar: { min: 200, max: 420, default: 280, /** ticket 1176: an undragged sidebar is this wide under `compactBelow` window px, and the minimum under `narrowBelow`. */ compact: 240, compactBelow: 1280, narrowBelow: 1100, /** ticket 1164 (K2): the undragged width under `narrowBelow`: 200 cut chat titles to about 10 characters at 1024; a dragged width is still free down to `min`. */ narrow: 224, /** ticket 1183 (R2A2): under `narrowBelow` the sidebar is this icon rail (px), and the full sidebar opens over the page. */ railWidth: 56 },
+  sidebar: { min: 200, max: 420, default: 268, /** ticket 1176: an undragged sidebar is this wide under `compactBelow` window px, and the minimum under `narrowBelow`. */ compact: 240, compactBelow: 1280, narrowBelow: 1100, /** ticket 1164 (K2): the undragged width under `narrowBelow`: 200 cut chat titles to about 10 characters at 1024; a dragged width is still free down to `min`. */ narrow: 224, /** ticket 1183 (R2A2): under `narrowBelow` the sidebar is this icon rail (px), and the full sidebar opens over the page. */ railWidth: 56 },
   /** Right panel width; max is a fraction of the window width. Default matches the `panel` size token. */
   rightPanel: {
     /** IDX-1259 polish: 0.375 so an undragged panel at 1440 (540 px) holds all five tabs and More in its row, measured. */
@@ -2999,7 +2999,7 @@ export const LAYOUT = {
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
    * right panel (Files / Diff / Terminal beside the chat). Only an undragged size follows these; a dragged one wins.
    */
-  wide: { minWidth: 2200, /** IDX-1259 (large display): 320 from 2200 px, so chat titles in the sidebar stop truncating at about 25 characters while 2000 px of the window sit empty (it was 280, Claude's laptop column). */ sidebarDefault: 320, /** IDX-1191: a fresh 2560 window was on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3 },
+  wide: { minWidth: 2200, /** Design v5 (owner's mock at 2226 px): the same 268 as every other width; it was 320 from 2200 px. */ sidebarDefault: 268, /** IDX-1191: a fresh 2560 window was on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3 },
   /*
    * IDX-18: below `sidebar.default + mainMin + rightPanel.min` the three columns cannot all sit side by side; the
    * sidebar docks only at or above `breakpoints.wide` (tokens), and a right panel that would push the chat column
@@ -4418,7 +4418,7 @@ export const ALL_CHATS = {
     findInProject: (project: string): string => `Find a chat in ${project}`,
     newChatIn: (project: string): string => `New chat in ${project}`,
     pinnedGroup: 'Pinned',
-    settledGroup: 'Settled',
+    settledGroup: 'Earlier',
     settledHint: 'Finished chats that have been quiet for two days, or whose pull request merged. One comes back here by itself when something happens in it.',
     pinnedHint: 'Chats you pinned, from every project, newest activity first. Unpin one from its menu.',
     foldHint: 'Click to show or hide this group.',
@@ -14394,11 +14394,31 @@ export const STATUS_STRIP = {
   more: (n: number): string => `+${n}`,
   meterAria: (account: string, state: string, reset: string): string => [account, state, reset].filter(Boolean).join(', '),
   limits: 'Limits',
+  nightly: 'Nightly',
   compactBelowPx: 1100,
 } as const;
 
 /** IDX-1259 (owner, 08:02): the sidebar footer is one quiet icon row. */
 export const SIDEBAR_FOOTER = { settings: 'Settings', insights: 'Usage and activity' } as const;
+
+/** Design v5 (owner, 21 Nov): the bell in the sidebar footer lists every chat that waits on you; a request is answered from there with the same steps as its card. */
+export const ATTENTION_BELL = {
+  label: 'Needs you',
+  header: (n: number): string => `Needs you \u00b7 ${n}`,
+  allowAll: 'Allow all low-risk',
+  openChat: 'Open chat',
+  deny: 'Deny',
+  allow: 'Allow',
+  /** The second press of a request that is not low risk (the card asks the same). */
+  confirm: 'Allow this?',
+  /** The count of an Undo window (low risk), as the card says it. */
+  allowing: (seconds: number): string => `Allowing in ${seconds} s`,
+  undo: 'Undo',
+  sent: { allow: 'Allowed', deny: 'Denied' },
+  /** What the one plain sentence says when the agent gave none. */
+  fallback: { permission: 'Wants to run a command.', question: 'Has a question for you.', error: 'Stopped and needs a decision.' },
+  popover: 'Chats that need you',
+} as const;
 
 export const USAGE_STRIP = {
   /** A window at this percent is used up (the strip says Limit reached even before the agent reports it). */

@@ -42,7 +42,6 @@ describe('ticket 1264 Pinned group', () => {
     expect([...pinned.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))).toEqual(['c', 'b']);
     expect([...pinned.querySelectorAll('[data-row-place]')].map((e) => e.textContent)).toEqual(['website', 'idx']);
     expect(document.querySelector('[data-sidebar-section="this-project"] [data-chat-row="b"]')).toBeNull();
-    expect(within(pinned).getByText('2')).toBeInTheDocument();
   });
   it('folds, and the fold is remembered', async () => {
     const user = userEvent.setup();
@@ -55,15 +54,6 @@ describe('ticket 1264 Pinned group', () => {
     expect(pinnedChatIds({ sessions, projects, pendingArchive: {} }, new Set(['c']))).toEqual(['b']);
     expect(pinnedChatIds({ sessions, projects, pendingArchive: {} }, new Set(), null, 'p2')).toEqual(['c']);
     expect(pinnedChatIds({ sessions, projects, pendingArchive: { b: true } }, new Set())).toEqual(['c']);
-  });
-  it('Needs you folds too (remembered) and keeps its count in the header', async () => {
-    const user = userEvent.setup();
-    renderWithIdx(<Sidebar />, { state });
-    await user.click(screen.getByTestId('needs-you-fold'));
-    const group = screen.getByRole('region', { name: 'Needs you' });
-    expect(group.querySelector('[data-needs-row]')).toBeNull();
-    expect(group.querySelector('[data-group-count="1"]')).not.toBeNull();
-    expect(usePrefs.getState().sidebarFolds.needsYou).toBe(false);
   });
 });
 

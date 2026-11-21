@@ -16,8 +16,8 @@ import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { Sidebar } from './Sidebar';
 
 /*
- * IDX-1163 (lane C): ONE number, ONE list, everywhere. The sidebar's pinned group, its Inbox row, the header pill, the palette section and the
- * Dock badge all read `useNeedsYouList()` (store/attention.ts). This seeds chats in EVERY state and asserts every surface shows the same set.
+ * IDX-1163 (lane C): ONE number, ONE list, everywhere. The footer bell and its popover, the status strip, the palette section and the
+ * Dock badge all read `useNeedsYouList()` (store/attention.ts). (Design v5 replaced the sidebar's Needs you group with the bell.) This seeds chats in EVERY state and asserts every surface shows the same set.
  */
 const now = Date.now();
 const MIN = 60_000;
@@ -80,6 +80,7 @@ const ui = (
 );
 const strip = () => screen.getByTestId('status-strip').querySelector('[data-status-counts]') as HTMLElement;
 const idsIn = (nodes: Element[], attr: string) => nodes.map((n) => n.getAttribute(attr)!).sort();
+const bellBlocks = () => [...document.querySelectorAll('[data-bell-block]')];
 
 beforeEach(() => {
   localStorage.clear();
@@ -88,16 +89,18 @@ beforeEach(() => {
 });
 
 describe('IDX-1163: one number, one list, everywhere', () => {
-  it('sidebar group, status strip count, header pill, palette section and Dock badge show the same five chats', () => {
-    renderWithIdx(ui, { state: world });
+  it('bell, status strip count, header pill, palette section and Dock badge show the same five chats', async () => {
+    const { user } = renderWithIdx(ui, { state: world });
     const want = WAITING;
     // the single store function
     expect(screen.getByTestId('probe')).toHaveAttribute('data-count', '5');
     expect(screen.getByTestId('probe')).toHaveAttribute('data-ids', want.join(','));
-    // 1. sidebar pinned group
-    const group = screen.getByTestId('needs-you-group');
-    expect(group).toHaveAttribute('data-count', '5');
-    expect(idsIn([...group.querySelectorAll('[data-needs-row]')], 'data-needs-row')).toEqual(want);
+    // 1. the bell: its count, and the popover's blocks (the sidebar no longer has a group of its own)
+    expect(screen.queryByTestId('needs-you-group')).toBeNull();
+    expect(screen.getByTestId('attention-badge')).toHaveTextContent('5');
+    await user.click(screen.getByTestId('attention-bell'));
+    expect(screen.getByTestId('bell-header')).toHaveTextContent('Needs you · 5');
+    expect(idsIn(bellBlocks(), 'data-bell-block')).toEqual(want);
     // 2. the window status strip's count (the Inbox nav row is gone, ticket 1259)
     expect(screen.queryByTestId('nav-inbox')).toBeNull();
     expect(strip()).toHaveTextContent('5 need you');
@@ -114,23 +117,25 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(vi5(pm().reportNeedsYou)).toHaveLength(5);
   });
 
-  it('a snoozed waiting chat is still counted everywhere (the rule is unchanged)', () => {
-    renderWithIdx(ui, { state: world });
-    expect(within(screen.getByTestId('needs-you-group')).getByText('Snoozed but waiting')).toBeInTheDocument();
+  it('a snoozed waiting chat is still counted everywhere (the rule is unchanged)', async () => {
+    const { user } = renderWithIdx(ui, { state: world });
+    await user.click(screen.getByTestId('attention-bell'));
+    expect(within(screen.getByTestId('bell-popover')).getByText('Snoozed but waiting')).toBeInTheDocument();
     expect(screen.getByTestId('probe').getAttribute('data-ids')).toContain('snoozed');
   });
 
-  it('a working chat with a stale item, a finished reply, an archived and a mid-undo chat are not in any of them', () => {
-    renderWithIdx(ui, { state: world });
+  it('a working chat with a stale item, a finished reply, an archived and a mid-undo chat are not in any of them', async () => {
+    const { user } = renderWithIdx(ui, { state: world });
+    await user.click(screen.getByTestId('attention-bell'));
     for (const gone of ['workingStale', 'done', 'idle', 'working', 'archived', 'leaving']) {
-      expect(document.querySelector(`[data-needs-row="${gone}"]`)).toBeNull();
+      expect(document.querySelector(`[data-bell-block="${gone}"]`)).toBeNull();
       expect(document.querySelector(`[data-testid="palette-needs-you"][data-session="${gone}"]`)).toBeNull();
     }
   });
 
-  it('at 0 the group, the pill, the status strip count and the palette section are all gone', () => {
+  it('at 0 the bell count, the pill, the status strip count and the palette section are all gone', () => {
     renderWithIdx(ui, { state: { ...world, attention: [], permissions: {}, sessions: { idle: sessions.idle, working: sessions.working } } });
-    expect(screen.queryByTestId('needs-you-group')).toBeNull();
+    expect(screen.queryByTestId('attention-badge')).toBeNull();
     expect(screen.queryByTestId('needs-you-count')).toBeNull();
     expect(strip()).not.toHaveTextContent(/need(s)? you/);
     expect(screen.queryByRole('group', { name: 'Needs you' })).toBeNull();
@@ -140,17 +145,16 @@ describe('IDX-1163: one number, one list, everywhere', () => {
   it('they move together: one more chat asks, all surfaces say 6; it is answered, all say 5 again', () => {
     const { store } = renderWithIdx(ui, { state: world });
     act(() => store.setState({ attention: [...attention, makeAttention({ sessionId: 'idle', projectId: 'p2', kind: 'question', since: now })] }));
-    expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '6');
+    expect(screen.getByTestId('attention-badge')).toHaveTextContent('6');
     expect(strip()).toHaveTextContent('6 need you');
     expect(screen.getAllByTestId('palette-needs-you')).toHaveLength(6);
     act(() => store.setState({ attention }));
-    expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '5');
+    expect(screen.getByTestId('attention-badge')).toHaveTextContent('5');
     expect(screen.getAllByTestId('palette-needs-you')).toHaveLength(5);
   });
 
   it('with the sidebar hidden on a wide window the sidebar toggle carries the one count; with it docked there is no second count', () => {
     const hidden = renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: false } });
-    expect(screen.queryByTestId('needs-you-group')).toBeNull();
     expect(screen.queryByTestId('needs-you-count')).toBeNull();
     const badge = screen.getByTestId('sidebar-toggle-badge');
     expect(badge).toHaveTextContent('5');
@@ -174,15 +178,16 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(strip()).toHaveTextContent('5 need you');
     act(() => store.setState({ attention: [attention[2]!], permissions: {}, snoozes: {}, sessions: { err: sessions.err, idle: sessions.idle } }));
     expect(strip()).toHaveTextContent('1 needs you');
-    expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '1');
+    expect(screen.getByTestId('attention-badge')).toHaveTextContent('1');
     expect(screen.queryByTestId('nav-inbox')).toBeNull();
   });
 
-  it('the status strip counts button opens the Inbox; a group row opens its chat', async () => {
+  it('the status strip counts button opens the Inbox; a bell block opens its chat', async () => {
     const { user, store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false } });
     await user.click(strip());
     expect(store.getState().view).toBe('home');
-    await user.click(within(screen.getByTestId('needs-you-group')).getByRole('button', { name: /^Deploy preview\./ }));
+    await user.click(screen.getByTestId('attention-bell'));
+    await user.click(within(document.querySelector('[data-bell-block="err"]') as HTMLElement).getByTestId('bell-title'));
     expect(store.getState().activeSessionByProject.p2).toBe('err');
   });
 

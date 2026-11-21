@@ -151,21 +151,21 @@ describe('snooze in the sidebar', () => {
     expect(screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(1)) })).toBeInTheDocument();
   });
 
-  it('a chat that needs you is in the Needs you group, not in its list, while snoozed (Needs you always overrides)', () => {
+  it('a chat that needs you stays in its list, with the amber dot, while snoozed (Needs you always overrides)', () => {
     const sessions = { a: s('a', { createdAt: now - 1000, status: 'needs_you' }), b: s('b', { createdAt: now - 2000 }) };
     renderWithIdx(<Sidebar />, { state: base(sessions, { snoozes: { a: z('a'), b: z('b') }, attention: [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'permission' })] }) });
-    expect(rows()).toEqual([]); // IDX-1183: listed once, in the Needs you group
-    expect(screen.getByTestId('needs-you-group')).toHaveTextContent('Chat a');
+    expect(rows()).toEqual(['a']); // design v5: it keeps its row and wears the amber dot
+    expect(document.querySelector('[data-chat-row="a"] [data-row-mark-kind="needs"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(1)) })).toBeInTheDocument();
   });
 
   it('a snoozed chat that has a New reply shows no dot until it wakes, and wakes with the dot', () => {
     const sessions = { a: s('a', { createdAt: now - 1000 }), b: s('b', { createdAt: now - 2000 }) };
     const { store } = renderWithIdx(<Sidebar />, { state: base(sessions, { snoozes: { b: z('b') }, live: { a: true, b: true }, attention: [makeAttention({ sessionId: 'b', projectId: 'p1', kind: 'done' })] }) });
-    expect(document.querySelector('[data-glyph="unread"]')).toBeNull(); // the fold is closed and the other chat has no reply
+    expect(document.querySelector('[data-chat-row="b"]')).toBeNull(); // the fold is closed
     act(() => store.setState({ snoozes: {} })); // the host woke it
     expect(rows()).toEqual(['a', 'b']);
-    expect(document.querySelector('[data-chat-row="b"] [data-glyph="done"]')).not.toBeNull(); // it came back with the New reply dot
+    expect(document.querySelector('[data-chat-row="b"]')).not.toBeNull(); // it came back (design v5: a new reply is a brighter title, no mark)
   });
 
   it('a snoozed chat offers Bring back (not Put away) in its menu', async () => {

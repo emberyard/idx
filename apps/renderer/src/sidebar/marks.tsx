@@ -43,18 +43,18 @@ export function ModeBadge({ info }: { info: ModeBadgeInfo; /** Kept so older cal
   );
 }
 
-/** Section header: the one style for This project, Other projects, Chats and Needs you (sentence case, muted, count after a space). */
+/** Section header: the one style for the sidebar's groups (design v5: small caps, tertiary ink; the count shows only where the group has to say how many are hidden in it). */
 export function SectionLabel({ label, count }: { label: string; count?: ReactNode }) {
   return (
     <>
-      <span className="type-caption shrink-0 whitespace-nowrap text-muted-foreground">{label}</span>
-      {count !== undefined && count !== null ? <span data-section-count className="min-w-0 truncate whitespace-nowrap type-caption tabular-nums text-muted-foreground">{' '}{count}</span> : null}
+      <span className="sidebar-head shrink-0 whitespace-nowrap">{label}</span>
+      {count !== undefined && count !== null ? <span data-section-count className="min-w-0 truncate whitespace-nowrap type-caption tabular-nums">{' '}{count}</span> : null}
     </>
   );
 }
 
 /** The header row geometry shared by every section (folds pass the same classes to Fold's header). */
-export const SECTION_HEADER = 'h-control-sm min-h-0 overflow-hidden pl-1.5 text-sidebar-muted-foreground hover:text-sidebar-foreground';
+export const SECTION_HEAD = 'h-control-sm min-h-0 overflow-hidden pl-1.5 text-sidebar-header-foreground hover:text-sidebar-foreground';
 
 /**
  * ticket 1159: the state mark of a chat row, drawn the same in the sidebar, Home and the chat lists. A shaped icon (the 12-point status box)
@@ -76,6 +76,34 @@ export function ChatMark({ kind, label, title, quiet, hollow = false, className 
   // octagon that reads as Failed), and a finished chat with a new reply wears the green Done check (the old white dot meant nothing).
   const shown = listGlyph(kind);
   return <StatusGlyph kind={shown} label={label} {...(title ? { title } : {})} {...(quiet ? { quiet } : {})} />;
+}
+
+/**
+ * Design v5: the ONE state mark at the right of a chat row, and nothing else at rest. Running = a 12 px ring turning in the accent; needs you = a 7 px amber
+ * dot with a soft halo; failed = a red dot. Every other state (idle, done, a new reply, stopped) draws nothing. The label is the plain state word (hover text and screen readers).
+ */
+export type RowMarkKind = 'running' | 'needs' | 'failed';
+export function rowMarkKind(kind: GlyphKind): RowMarkKind | null {
+  if (kind === 'working' || kind === 'running') return 'running';
+  if (kind === 'error') return 'failed';
+  if (kind === 'idle' || kind === 'done' || kind === 'unread') return null;
+  return 'needs';
+}
+export function RowMark({ kind, label, quiet = false, title }: { kind: RowMarkKind; label: string; quiet?: boolean | undefined; title?: string | undefined }) {
+  if (kind === 'running') {
+    return (
+      <svg role="img" aria-label={label} data-row-mark-kind="running" data-loader-mark={quiet ? 'quiet' : 'moving'} viewBox="0 0 16 16" fill="none"
+        className={cn('size-icon-status shrink-0', quiet ? 'opacity-(--idx-effect-disabled-opacity)' : 'animate-loader')}>
+        {title ? <title>{title}</title> : null}
+        <circle cx="8" cy="8" r="6.5" strokeWidth="1.5" className="stroke-foreground/15" />
+        <path d="M8 1.5a6.5 6.5 0 0 1 6.5 6.5" strokeWidth="1.5" strokeLinecap="round" className="stroke-accent-text" />
+      </svg>
+    );
+  }
+  return (
+    <span role="img" aria-label={label} data-row-mark-kind={kind} {...(title ? { title } : {})}
+      className={cn('size-dot-state shrink-0 rounded-full', kind === 'needs' ? 'bg-attn ring-3 ring-attn/15' : 'bg-danger')} />
+  );
 }
 
 /** The short state word beside a chat row's time (where the row has room): Needs you, Working, Failed, Done. Idle has none. */

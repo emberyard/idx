@@ -1,6 +1,5 @@
 import { hintSwitch } from '../keys/hints';
 import { ALL_CHATS, RENDERER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
-import { FoldChevron } from '../ui/Fold';
 import { useSidebarFold } from './layout';
 import { Plus } from 'lucide-react';
 import { Button, Row, Tooltip, Truncate } from '../ui';
@@ -16,9 +15,9 @@ import { RowActions } from './RowActions';
 import { PROJECT_CHATS, PROJECT_CHATS_NESTED, ProjectMarks } from './ProjectRow';
 import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { StartedElsewhereRow } from './StartedElsewhereRow';
-import { ICON_SLOT, ROW_PAD, ROW_NESTED } from './geometry';
+import { ROW_NESTED } from './geometry';
 import { SessionRow } from './SessionRow';
-import { notPinned, useWaitingIds, withoutWaiting } from './waitingOnce';
+import { notPinned } from './waitingOnce';
 import { useSettledIds } from './settled';
 import { useSectionIndex } from './sections';
 import { rollupFor, useAttentionByProject } from '../store/attention';
@@ -52,8 +51,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const dots = useRef<HTMLButtonElement | null>(null);
   const sectioned = useSectionIndex(); // ticket 1264: a chat in a section the person made is listed there
   const settled = useSettledIds(); // ticket 1264: finished, quiet chats are in the Settled group
-  const waiting = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
-  const chats = useMemo(() => withoutWaiting(projectChats({ sessions, pendingArchive: pending }, projectId).filter((x) => notPinned(x) && !settled.has(x.id) && !sectioned.has(x.id)), waiting, activeSession), [sessions, pending, projectId, waiting, activeSession, settled, sectioned]);
+  const chats = useMemo(() => projectChats({ sessions, pendingArchive: pending }, projectId).filter((x) => notPinned(x) && !settled.has(x.id) && !sectioned.has(x.id)), [sessions, pending, projectId, settled, sectioned]);
   const list = useProjectChatList(projectId, chats, activeSession, now);
   const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
@@ -63,7 +61,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   useRowFlip(listRef, [...pinnedIds, ...order].join('\n'));
   const row = (group: RowReorder) => (id: string) => {
     const x = byId.get(id);
-    return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} yieldMark onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
+    return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
   };
   if (!project) return null;
   const noun = placeNoun(project);
@@ -88,9 +86,8 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
               <h2 data-section-head className={cn('group-label flex h-control-sm items-center gap-2 rounded-md pr-2 transition-quick group-hover:pr-24 group-focus-within:pr-24 group-data-[menu-open]:pr-24')}>
                 <Tooltip label={SIDEBAR_LAYOUT.copy.foldHint} className="flex min-w-0 flex-1">
                   <Button variant="quiet" size="xs" aria-expanded={fold.open} onClick={() => fold.set(!fold.open)}
-                    className="min-w-0 flex-1 justify-start gap-2 text-sidebar-subtle-foreground hover:text-sidebar-foreground">
-                    <span className={ICON_SLOT}><FoldChevron open={fold.open} /></span>
-                    <Truncate text={name} className="min-w-0 group-label text-sidebar-muted-foreground" />
+                    className="min-w-0 flex-1 justify-start gap-2 text-sidebar-header-foreground hover:text-sidebar-foreground">
+                    <Truncate text={name} className="min-w-0 sidebar-head" />
                     <ProjectMarks project={project} />
                     {fold.open ? null : <SectionRollup rollup={rollupFor(byProject, [projectId])} />}
                   </Button>

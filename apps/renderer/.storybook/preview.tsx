@@ -9,7 +9,7 @@ const theme: Decorator = (Story, ctx) => {
   const root = document.documentElement;
   root.dataset.theme = name;
   localStorage.setItem(RENDERER.storage.theme, name);
-  const screen = ctx.title.startsWith('Screens');
+  const screen = ctx.title.startsWith('Screens') || ctx.title === 'Shell';
   return (
     <div style={screen ? { height: '100vh', minHeight: '100vh' } : { padding: 24 }}>
       <Story />

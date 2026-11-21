@@ -12,6 +12,7 @@ import { useMergedChats } from './autoPark';
 import { useMergedPrs, useSettledIds } from './settled';
 import { pinnedChatIds } from './pinned';
 import { Button, DropdownMenu, IconButton, Tooltip } from '../ui';
+import { cn } from '../lib/cn';
 import { InlineEdit } from '../ui/InlineEdit';
 import { usePrefs } from '../theme/prefs';
 import { sectionOps, useSectionIndex, useSectionRename } from './sections';
@@ -21,21 +22,25 @@ import { useSidebarFold } from './layout';
 import { SectionRollup } from './RollupMark';
 import { SessionRow } from './SessionRow';
 import { useStableOrder } from './stableOrder';
-import { useWaitingIds } from './waitingOnce';
+import { NO_IDS } from './waitingOnce';
 
-/** The header of a sidebar group: fold chevron, label, count, and (folded) the roll-up of what is inside; actions sit at the right. Remembered per id. */
-export function GroupHead({ label, count, open, onToggle, icon, rollup, actions, testId }: {
-  label: string; count?: number | undefined; open: boolean; onToggle(): void; icon?: ReactNode; rollup?: ReactNode; actions?: ReactNode; testId?: string;
+/**
+ * The header of a sidebar group. Design v5: the label is small caps in the tertiary ink, no icon and no count at rest; the fold chevron shows on hover or
+ * focus and a folded group keeps its roll-up. `quiet` is the one folded line at the end of the list ("Earlier · N"): a chevron, plain case, the count after a dot.
+ */
+export function GroupHead({ label, count, open, onToggle, icon, rollup, actions, testId, quiet = false }: {
+  label: string; count?: number | undefined; open: boolean; onToggle(): void; icon?: ReactNode; rollup?: ReactNode; actions?: ReactNode; testId?: string; quiet?: boolean;
 }) {
   return (
     <div className="group/head relative flex h-control-sm items-center gap-1" data-group-head={testId}>
       <Tooltip label={ALL_CHATS.copy.foldHint} className="flex min-w-0 flex-1">
         <Button variant="quiet" size="sm" aria-expanded={open} onClick={onToggle} data-testid={testId ? `${testId}-fold` : undefined}
-          className="min-w-0 flex-1 justify-start gap-2 pl-2 text-sidebar-subtle-foreground hover:text-sidebar-foreground">
-          <span className={ICON_SLOT}>{icon ? <><span className="group-hover/head:hidden group-focus-within/head:hidden">{icon}</span><span className="hidden group-hover/head:inline-flex group-focus-within/head:inline-flex"><FoldChevron open={open} /></span></> : <FoldChevron open={open} />}</span>
-          <span className="min-w-0 truncate group-label">{label}</span>
-          {count !== undefined ? <span className="tabular-nums text-sidebar-muted-foreground" data-group-count={count}>{count}</span> : null}
+          className="min-w-0 flex-1 justify-start gap-1.5 text-sidebar-header-foreground hover:text-sidebar-foreground">
+          {quiet ? <FoldChevron open={open} size="sm" className="text-sidebar-header-foreground" /> : icon ? <span className={ICON_SLOT}>{icon}</span> : null}
+          <span className={cn('min-w-0 truncate', quiet ? 'type-meta' : 'sidebar-head')}>{label}</span>
+          {count !== undefined && quiet ? <span className="tabular-nums" data-group-count={count}>{'\u00b7'} {count}</span> : null}
           {open ? null : rollup}
+          {!quiet ? <span aria-hidden className="ml-auto opacity-0 transition-quick group-hover/head:opacity-100 group-focus-within/head:opacity-100"><FoldChevron open={open} size="sm" className="text-sidebar-header-foreground" /></span> : null}
         </Button>
       </Tooltip>
       {actions ? <span className="flex shrink-0 items-center gap-0.5 pr-1 opacity-0 transition-quick group-hover/head:opacity-100 group-focus-within/head:opacity-100">{actions}</span> : null}
@@ -47,7 +52,7 @@ export function PinnedSection() {
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
   const fold = useSidebarFold('pinned');
-  const waiting = useWaitingIds();
+  const waiting = NO_IDS;
   const openId = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
   const sessions = useIdx((s) => s.sessions);
   const projects = useIdx((s) => s.projects);
@@ -64,8 +69,7 @@ export function PinnedSection() {
   if (shown.length === 0) return null;
   return (
     <section aria-label={ALL_CHATS.copy.pinnedGroup} data-sidebar-section="pinned" data-testid="pinned-group" data-count={shown.length} className="mb-2 flex flex-col">
-      <GroupHead testId="pinned" label={ALL_CHATS.copy.pinnedGroup} count={shown.length} open={fold.open} onToggle={() => fold.set(!fold.open)}
-        icon={<Pin aria-hidden className="size-icon-sm" />} rollup={<SectionRollup rollup={rollup} />} />
+      <GroupHead testId="pinned" label={ALL_CHATS.copy.pinnedGroup} open={fold.open} onToggle={() => fold.set(!fold.open)} rollup={<SectionRollup rollup={rollup} />} />
       {fold.open ? (
         <div className="flex flex-col">
           {shown.map((id) => {
@@ -106,7 +110,7 @@ export function SettledSection() {
   if (ids.length === 0) return null;
   return (
     <section aria-label={ALL_CHATS.copy.settledGroup} data-sidebar-section="settled" data-testid="settled-group" data-count={ids.length} className="mt-2 flex flex-col">
-      <GroupHead testId="settled" label={ALL_CHATS.copy.settledGroup} count={ids.length} open={fold.open} onToggle={() => fold.set(!fold.open)}
+      <GroupHead testId="settled" quiet label={ALL_CHATS.copy.settledGroup} count={ids.length} open={fold.open} onToggle={() => fold.set(!fold.open)}
         actions={<Tooltip label={ALL_CHATS.copy.settledHint}><IconButton label={ALL_CHATS.copy.settledGroup} size="xs" variant="quiet" onClick={() => actions.openAllChats(null, 'settled')}><ListFilter /></IconButton></Tooltip>} />
       {fold.open ? ids.slice(0, shownCount).map((id) => {
         const x = sessions[id]!;
@@ -135,7 +139,7 @@ function UserSection({ id }: { id: string }) {
   const sessions = useIdx((s) => s.sessions);
   const projects = useIdx((s) => s.projects);
   const pendingArchive = useIdx((s) => s.pendingArchive);
-  const waiting = useWaitingIds();
+  const waiting = NO_IDS;
   const openId = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
   const renaming = useSectionRename((r) => r.id === id);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -150,8 +154,7 @@ function UserSection({ id }: { id: string }) {
           <InlineEdit value={section.name} label={C.renameLabel} className="w-full" onDone={(next) => { useSectionRename.getState().set(null); if (next) sectionOps.rename(id, next); }} />
         </div>
       ) : (
-        <GroupHead testId={`section-${id}`} label={section.name} count={ids.length} open={section.open} onToggle={() => sectionOps.setOpen(id, !section.open)}
-          icon={<Folder aria-hidden className="size-icon-sm" />}
+        <GroupHead testId={`section-${id}`} label={section.name} open={section.open} onToggle={() => sectionOps.setOpen(id, !section.open)}
           actions={<DropdownMenu label={C.menu(section.name)} align="end" open={menuOpen} onOpenChange={setMenuOpen}
             entries={menuOpen ? [
               { kind: 'item', id: 'rename', label: C.rename, icon: Pencil, onSelect: () => useSectionRename.getState().set(id) },

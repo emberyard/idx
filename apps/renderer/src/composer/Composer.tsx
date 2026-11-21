@@ -152,7 +152,7 @@ export function bypassNoticeDue(chatKey: string): boolean { return !bypassNotice
 export function settleBypassNotice(chatKey: string): void { bypassNoticeSeen.add(chatKey); }
 export function rearmBypassNotice(chatKey: string): void { bypassNoticeSeen.delete(chatKey); }
 /**
- * IDX-1259 (real-app sweep D02): New chat opens in the mode the person set as the default, so the page itself is no news. Its sentence
+ * (real-app sweep D02): New chat opens in the mode the person set as the default, so the page itself is no news. Its sentence
  * shows only after the mode is chosen there (the chip's glyph says the rest). A started chat shows it on first sight, as before.
  */
 const draftNoticeArmed = new Set<string>();

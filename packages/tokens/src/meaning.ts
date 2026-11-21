@@ -35,7 +35,7 @@ export const MEANINGS: readonly Meaning[] = [
   },
   {
     id: 'attn', name: 'Waits on you',
-    tokens: ['attn', 'attn-text', 'attn-surface', 'attn-border'],
+    tokens: ['attn', 'attn-text', 'attn-surface', 'attn-border', 'on-attn'],
     shapes: ['triangle', 'square', 'diamond', 'gauge'],
     words: ['Needs you', 'Question', 'Plan', 'Limit', 'Medium risk', 'Near limit'],
     mayAppear: 'sidebar glyph and word, header pill, Inbox column, card rail, waiting count badge, near-limit meter',
