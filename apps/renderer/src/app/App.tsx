@@ -8,11 +8,14 @@ import { YantraPickerHost } from '../yantra-import/YantraPicker';
 import { CompareDialogHost } from '../compare/CompareDialog';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
+import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { createHostClient, type ReconnectingHostClient, untypedClient } from '../host/client';
+import { bindHostClient, endpointOf, forgetHost, notifyHostSwitch, onHostSwitch, stickTo, stuckHost, useHostUi } from '../host/hostSession';
 import { preload } from '../host/preload';
 import type { HostClient } from '../host/rpc';
 import { PastChatViewer } from '../recall/PastChatViewer';
 import { CommandPalette } from '../palette/CommandPalette';
+import { RememberDialog } from '../memory/RememberDialog';
 import { ShortcutsGuide } from '../keys/ShortcutsGuide';
 import { InAppGuide } from '../guide/InAppGuide';
 import { StopChatDialogs } from '../chat/stopChat';
@@ -83,8 +86,11 @@ function useHostDown(status: string): { show: boolean; trying: boolean } {
 }
 
 const ActivityPage = lazy(() => import('../activity/ActivityPage').then((m) => ({ default: m.ActivityPage })));
+const MemoryPage = lazy(() => import('../memory/MemoryPage').then((m) => ({ default: m.MemoryPage })));
+const ScheduledPage = lazy(() => import('../schedules/ScheduledPage').then((m) => ({ default: m.ScheduledPage })));
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
 const ChatsPage = lazy(() => import('../browse/AllChatsPage').then((m) => ({ default: m.AllChatsPage })));
+const OutputsPage = lazy(() => import('../browse/OutputsPage').then((m) => ({ default: m.OutputsPage })));
 const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { InboxPage } from '../inbox/InboxPage';
@@ -123,6 +129,7 @@ import { Button, EmptyState, Fold, ToastViewport } from '../ui';
 import { Truncate } from '../ui/Truncate';
 import { readLastKnownChats, useLastKnownChatsSnapshot } from './lastKnownChats';
 import { BootSkeleton, BootVeil } from '../shell/BootSkeleton';
+import { CapabilitiesNotice } from '../shell/CapabilitiesNotice';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
 import { StartedElsewhere } from '../shell/StartedElsewhere';
@@ -148,6 +155,8 @@ import { useObservability } from '../obs/useObservability';
 import { ReportIssueDialog } from '../obs/ReportIssueDialog';
 import { LazyBrowserView, LazyDiffView, LazySettingsShell, LazySlot, LazyTerminalDrawer, LazyTerminalPanel, preloadBrowserView } from './lazySurfaces';
 import { LazyFallback } from '../ui/LazyFallback';
+import { CloneDialog } from '../shell/CloneDialog';
+import { HostsDialog } from '../shell/HostsDialog';
 
 function useHydration() {
   const client = useClient();
@@ -160,6 +169,10 @@ function useHydration() {
     void hydrate(client, store).then((f) => { if (cancelled) f(); else off = f; });
     return () => { cancelled = true; off(); };
   }, [client, store, nonce]);
+  useEffect(() => onHostSwitch(() => {
+    forgetHost(store);
+    setNonce((n) => n + 1);
+  }), [store]);
   // After a reconnect (host restart or socket drop) quietly re-sync; the boot skeleton is not shown again.
   const connection = useIdx((s) => s.connection);
   const wasClosed = useRef(false);
@@ -251,6 +264,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
     if (boot.status !== 'ready' || !queued || queued.length === 0) return;
     for (const q of queued.splice(0)) runShortcut(q.id, q.index);
   }, [boot.status, queued]);
+  const remoteHost = useHostUi((s) => s.remote);
   const connection = useIdx((s) => s.connection);
   const reconnecting = useReconnectNotice(connection);
   const view = useIdx((s) => s.view);
@@ -266,7 +280,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (
-      <BootSkeleton label={`Starting ${productName()}`} />
+      <BootSkeleton label={remoteHost ? REMOTE_HOST.copy.catchingUp : `Starting ${productName()}`} />
     );
   }
   if (down.show) return <HostDown detail={boot.status === 'error' ? boot.error : null} trying={down.trying} onRetry={retry} />;
@@ -279,7 +293,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar />}
         sidebar={<Sidebar />}
-        main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
+        main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'memory' ? <Suspense fallback={<LazyFallback />}><MemoryPage /></Suspense> : shown === 'scheduled' ? <Suspense fallback={<LazyFallback />}><ScheduledPage /></Suspense> : shown === 'outputs' ? <Suspense fallback={<LazyFallback />}><OutputsPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
         panel={projectId ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={paneViews(projectId)} />
@@ -298,6 +312,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         </div>
       ) : null}
       <CommandPalette />
+      <RememberDialog />
       <PastChatViewer />
       <StartedElsewhere />
       <Lessons />
@@ -325,14 +340,17 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <ToastViewport />
       <WorktreeDialogs />
       <WhatsNewCard />
+      <CapabilitiesNotice />
       <LinkBridge />
       <LinkChooser />
       <TerminalLinkMenu />
+      <HostsDialog />
+      <CloneDialog />
     </>
   );
 }
 
-type Endpoint = { port: number; token: string | null };
+type Endpoint = { port: number; token: string | null; address?: string };
 /** A host client that may follow a restarted host (the real one does; test fakes need not). */
 type Connect = (ep: Endpoint) => HostClient & Partial<Pick<ReconnectingHostClient, 'setEndpoint'>>;
 const defaultConnect: Connect = (ep) => createHostClient(ep);
@@ -367,13 +385,30 @@ function Connected({ endpoint, connect, store: injectedStore, queued }: { endpoi
     const c = connect(endpoint);
     let last = endpoint;
     // A host restart moves the endpoint; the wake-up for an early window repeats the current one (ignored).
+    // A local restart must not pull a window off the machine it chose.
     preload().onHost((h) => {
-      if (h.port === last.port && h.token === last.token) return;
-      last = h;
-      c.setEndpoint?.(h.port, h.token);
+      const stuck = stuckHost();
+      const hostsApi = preload().hosts;
+      if (stuck && h.hostId !== stuck && hostsApi) {
+        void hostsApi.use(stuck);
+        return;
+      }
+      const next = endpointOf(h);
+      const prev = useHostUi.getState();
+      const remote = h.remote === true;
+      const hostId = remote ? (h.hostId ?? null) : null;
+      const changed = remote !== prev.remote || hostId !== prev.hostId;
+      if (h.label || h.remote !== undefined || h.hostId !== undefined) {
+        useHostUi.getState().apply({ label: h.label ?? (remote ? prev.label : REMOTE_HOST.copy.thisMac), remote, hostId });
+      }
+      if (changed && (prev.hostId !== null || remote)) notifyHostSwitch();
+      if (next.port === last.port && next.token === last.token && next.address === last.address) return;
+      last = next;
+      c.setEndpoint?.(next.port, next.token, next.address);
     });
     return c;
   });
+  useEffect(() => { bindHostClient(() => client); }, [client]);
   return <Wired client={client} store={injectedStore} queued={queued} />;
 }
 
@@ -427,12 +462,36 @@ const paneViews: PaneViews = (projectId) => ({
 export function App({ client, store, connect = defaultConnect }: { client?: HostClient; store?: IdxStore; connect?: Connect } = {}) {
   useDisplaySize(); // ticket 211: Display size: the window's page zoom, from Settings (every window kind, even while it starts)
   const [queued] = useState<Queued[]>(() => []);
+  const hostsApi = !client && preload().hosts ? preload().hosts : null;
   const [endpoint, setEndpoint] = useState<Endpoint | null>(() =>
-    client || preload().hostReady === false ? null : { port: preload().hostPort, token: preload().hostToken });
+    client || preload().hostReady === false || hostsApi ? null : { port: preload().hostPort, token: preload().hostToken });
   useEffect(() => {
-    if (client || endpoint) return undefined;
-    return preload().onHost((h) => setEndpoint({ port: h.port, token: h.token }));
-  }, [client, endpoint]);
+    if (client || endpoint || hostsApi) return undefined;
+    return preload().onHost((h) => setEndpoint(endpointOf(h)));
+  }, [client, endpoint, hostsApi]);
+  useEffect(() => {
+    if (client || !hostsApi || endpoint) return undefined;
+    let cancelled = false;
+    let off = (): void => {};
+    void (async () => {
+      const cur = await hostsApi.current().catch(() => ({ hostId: null, label: REMOTE_HOST.copy.thisMac, remote: false }));
+      if (cancelled) return;
+      if (cur.remote && cur.hostId) {
+        stickTo(cur.hostId);
+        const choice = await hostsApi.use(cur.hostId).catch(() => null);
+        if (cancelled || !choice) return;
+        useHostUi.getState().apply({ label: choice.label, remote: choice.remote, hostId: choice.hostId });
+        setEndpoint(endpointOf(choice));
+        return;
+      }
+      if (preload().hostReady === false) {
+        off = preload().onHost((h) => { if (!cancelled) setEndpoint(endpointOf(h)); off(); });
+        return;
+      }
+      setEndpoint({ port: preload().hostPort, token: preload().hostToken });
+    })();
+    return () => { cancelled = true; off(); };
+  }, [client, endpoint, hostsApi]);
   // ticket 549: the host refused idx.db (damaged, empty, newer…): the Recovery screen replaces everything until the person has acted.
   const [recovery, setRecovery] = useState<RecoveryReport | null>(() => (client ? null : preload().recovery.current));
   useEffect(() => (client ? undefined : preload().recovery.onChange(setRecovery)), [client]);

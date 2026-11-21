@@ -242,6 +242,9 @@ importers:
       '@idx/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp
+      '@idx/phone-relay':
+        specifier: workspace:*
+        version: link:../../packages/phone-relay
       '@idx/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -795,6 +798,40 @@ importers:
       '@types/node':
         specifier: 22.20.5
         version: 22.20.5
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.0.3
+        version: 5.0.3(@types/node@22.20.5)(jsdom@30.1.2(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15))
+
+  packages/phone-relay:
+    dependencies:
+      '@idx/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@noble/ciphers':
+        specifier: 2.4.0
+        version: 2.4.0
+      '@noble/curves':
+        specifier: 2.4.0
+        version: 2.4.0
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
+      ws:
+        specifier: 8.22.0
+        version: 8.22.0
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 5.20261110.1
+        version: 5.20261110.1
+      '@types/node':
+        specifier: 22.20.5
+        version: 22.20.5
+      '@types/ws':
+        specifier: 8.18.2
+        version: 8.18.2
       typescript:
         specifier: 7.0.2
         version: 7.0.2

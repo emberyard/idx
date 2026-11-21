@@ -18,7 +18,7 @@ const SPEC_METHODS = [
 const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'account.status', 'account.consent', 'account.usage', 'account.details', 'account.lastStatus', 'account.diagnose', 'account.repair', 'account.info', 'account.setNote', 'account.validateFolder', 'account.sharing', 'account.setSharing', 'account.relinkShare', 'account.revealFolder', 'account.folderState', 'account.retiredFolders', 'account.revealRetired', 'account.deleteFolder', 'account.dismissFolder', 'account.models', 'account.checkEndpoint', 'session.setAccount', 'session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'settings.reset', 'rules.get', 'rules.forChat', 'defaults.get', 'defaults.set', 'defaults.texts', 'intel.preview', 'intel.apply', 'intel.remove', 'session.setPinned',
   'session.unarchive', 'project.unarchive', 'archive.takeNotice', 'project.saveAsProject', 'project.delete', 'project.setPinned', 'project.reorderPinned', 'profile.setEnv', 'session.search', 'search.status', 'search.setEnabled', 'search.rebuild', 'prompt.history', 'session.revert', 'mcp.status', 'session.contextMap', 'session.contextChanges', 'session.cliLoaded', 'mcp.reconnect', 'mcp.toggle', 'mcp.call', 'mcp.state', 'mcp.undo', 'mcp.memory.decide', 'connections.overview', 'session.setChatOptions', 'session.moveToBackground', 'session.chatOptionsInfo', 'session.smartSummarise', // IDX-1132
-  'secrets.status', 'secrets.provide', 'secrets.reset', 'host.info', 'claude.check', 'gemini.check', 'gemini.adoptShellKey', 'grok.check', 'cursor.check', 'codex.safety', 'codex.verify', 'kimi.check', 'opencode.check', 'opencode.providers', 'opencode.saveProvider', 'dsh.check', 'shellEnv.status', 'shellEnv.refresh',
+  'secrets.status', 'secrets.provide', 'secrets.reset', 'host.info', 'host.previewPorts', 'project.clone', 'claude.check', 'gemini.check', 'gemini.adoptShellKey', 'grok.check', 'cursor.check', 'codex.safety', 'codex.verify', 'kimi.check', 'opencode.check', 'opencode.providers', 'opencode.saveProvider', 'dsh.check', 'shellEnv.status', 'shellEnv.refresh',
   'view.list', 'view.open', 'view.move', 'view.close', 'view.locate',
   'session.continueAfterRestart', 'session.dismissRestart', 'runstate.snapshot', // IDX-422
   'session.stopTask', 'session.jobTail', 'session.runShell', 'session.stopShell', 'draft.editCreate', 'draft.editRead', 'draft.editDiscard', 'terminal.rerun', 'terminal.foreground', 'terminal.clear',
@@ -31,7 +31,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'project.cards', // IDX-706
   'instructions.status', 'instructions.preview', 'instructions.apply', // IDX-736
   'syncCheck.run', // IDX-520
-  'compare.list', 'compare.start', 'compare.get', 'compare.runTests', 'compare.keep', 'compare.discard', // IDX-597
+  'compare.list', 'compare.start', 'compare.get', 'compare.runTests', 'compare.keep', 'compare.discard', 'compare.steer', 'compare.stop', 'compare.note', 'compare.pick', 'compare.archive', 'compare.keepRun', 'compare.cleanup', // IDX-597
   'bgAgents.list', 'bgAgents.stop', 'bgAgents.peek', // IDX-236
   'found.list', 'found.scan', 'found.ignore', 'found.restore', 'found.config', 'found.setConfig', // IDX-725
   'jira.status', 'jira.save', 'jira.clear', 'jira.issue', 'jira.tag', 'jira.chat', 'pr.status', // IDX-726 / IDX-627
@@ -43,11 +43,11 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   // IDX-157: chat process lifecycle.
   'processes.list', 'processes.stop', 'session.release', 'session.liveIds', 'project.releaseIdle',
   // IDX-624: the phone remote.
-  'phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'phone.folders', 'phone.usage',
+  'phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'phone.unpairAll', 'phone.folders', 'phone.usage',
   // IDX-624 S2: phone alerts.
   'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
   'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe',
-  'health.summary', 'session.timeline' /* IDX-521 */, 'orchestration.board', 'orchestration.delegate', 'orchestration.stop', 'orchestration.collect' /* IDX-729 */, 'orchestration.bringIn' /* IDX-1286 */, 'limitResume.list', 'limitResume.arm', 'limitResume.clear' /* IDX-800 */, 'agentUpdates.get', 'agentUpdates.run' /* IDX-1113 */, 'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'frecency.record', 'frecency.scores', 'frecency.forget' /* IDX-539 */, 'annotate.list', 'annotate.add', 'annotate.resolve', 'annotate.remove' /* IDX-516 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */, 'session.result', 'session.results' /* IDX-674 */,
+  'health.summary', 'session.timeline' /* IDX-521 */, 'orchestration.board', 'orchestration.delegate', 'orchestration.stop', 'orchestration.collect' /* IDX-729 */, 'orchestration.bringIn', 'orchestration.note', 'orchestration.stopAll', 'orchestration.rerun', 'orchestration.setLead' /* IDX-1286 */, 'orchestration.waiting', 'limitResume.list', 'limitResume.arm', 'limitResume.clear' /* IDX-800 */, 'agentUpdates.get', 'agentUpdates.run' /* IDX-1113 */, 'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'frecency.record', 'frecency.scores', 'frecency.forget' /* IDX-539 */, 'annotate.list', 'annotate.add', 'annotate.resolve', 'annotate.remove' /* IDX-516 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */, 'session.result', 'session.results' /* IDX-674 */,
   'outside.list', 'outside.preview', 'outside.open', 'outside.hide' /* IDX-716 */, 'recall.search', 'recall.read', 'recall.status', 'recall.rebuild' /* IDX-920 */, 'recall.recent' /* IDX-1165 */,
 
   'context.read', 'context.append', 'context.update', 'context.remove', 'context.refresh' /* IDX-460 */,
@@ -56,7 +56,12 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'context.layers' /* IDX-757 slice 3 */,
   'lesson.search', 'lesson.add', 'lesson.update', 'lesson.setStatus', 'lesson.check', 'lesson.context' /* IDX-522 */,
   'branch.badges', 'worktree.setupGet', 'worktree.setupSet', 'worktree.preview', 'worktree.remove', 'worktree.undo' /* IDX-625 */,
-  'worktree.conflicts', 'worktree.copies', 'worktree.reclaim' /* IDX-804 */];
+  'worktree.conflicts', 'worktree.copies', 'worktree.reclaim' /* IDX-804 */,
+  'output.list', 'output.preview', 'output.reveal', 'output.open', 'output.continue',
+  'worktree.includeGet', 'worktree.includeSet', 'worktree.choiceGet', 'worktree.choiceSet', 'worktree.keepSet',
+  'memory.page', 'memory.save', 'memory.update', 'memory.remove', 'memory.setEnabled', 'memory.given', 'memory.pending', 'memory.decide', 'memory.importCopy',
+  'schedules.list', 'schedules.save', 'schedules.remove', 'schedules.setPaused', 'schedules.runNow' /* IDX-738 */,
+  'toolbox.status', 'toolbox.scan', 'toolbox.import', 'toolbox.add', 'toolbox.set', 'toolbox.remove', 'toolbox.probe', 'toolbox.preview', 'toolbox.apply', 'toolbox.bridge'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {
@@ -69,7 +74,7 @@ describe('rpc contract', () => {
     for (const m of PHONE_REMOTE.methods) expect(methods).toHaveProperty([m]);
     for (const e of PHONE_REMOTE.events) expect(events).toHaveProperty([e]);
     const phone = new Set<string>(PHONE_REMOTE.methods);
-    for (const m of ['phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'settings.set', 'settings.reset', 'safety.set', 'labs.set', 'secrets.provide', 'terminal.open', 'terminal.write', 'files.read', 'session.runShell', 'account.delete', 'profile.setEnv', 'project.delete']) {
+    for (const m of ['phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'phone.unpairAll', 'settings.set', 'settings.reset', 'safety.set', 'labs.set', 'secrets.provide', 'terminal.open', 'terminal.write', 'files.read', 'session.runShell', 'account.delete', 'profile.setEnv', 'project.delete']) {
       expect(phone.has(m)).toBe(false);
     }
     // IDX-679: Bypass is allowed from a phone (with its confirmation); Don't ask and Auto stay on the Mac, and so does writing safety prefs.

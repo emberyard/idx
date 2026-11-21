@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { IntelSettings } from '../IntelSettings';
 import { LayeredDefaults } from '../LayeredDefaults';
 import { LessonsRow } from '../LessonsRow';
+import { PlacedLabs } from '../LabsSettings';
 import { AdvancedFold, Sections } from '../row';
 import { SharedInstructions } from '../SharedInstructions';
 import { WorkingRules } from '../WorkingRules';
@@ -19,6 +20,7 @@ export function Rules() {
       <SharedInstructions />
       <IntelSettings />
       <LessonsRow />
+      <PlacedLabs home="rules" name="Memory" />
       <AdvancedFold count={advancedCount('rules')}>
         <LayeredDefaults projectId={scope === 'user' ? undefined : scope} />
       </AdvancedFold>

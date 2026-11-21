@@ -69,9 +69,9 @@ export interface ProfileServiceOptions {
   home?: string | undefined;
   env?: Readonly<Record<string, string | undefined>> | undefined;
   /** IDX-68: makes an account's own CLI folder (and shares the user's Claude chat history into it). */
-  /** Unused. Kimi is listed like Cursor. Kept so older callers still compile. */
+  /** When this returns false, Kimi is hidden. Absent, or true, means listed. */
   kimiEnabled?: (() => boolean) | undefined;
-  /** Unused. OpenCode is listed like Cursor. Kept so older callers still compile. */
+  /** When this returns false, OpenCode is hidden. Absent, or true, means listed. */
   opencodeEnabled?: (() => boolean) | undefined;
   /** IDX-1167: is Codex offered as an agent (Labs > Codex as an agent)? Absent = offered (unit tests of accounts). The host always passes it. */
   codexOffered?: (() => boolean) | undefined;
@@ -158,10 +158,14 @@ export class ProfileService {
     return (this.deps.db.prepare('SELECT * FROM profiles ORDER BY label').all() as ProfileRow[]).map((r) => this.toPublic(r));
   }
 
-  /** What `profile.list` sends to windows. Every built-in tool is listed. */
+  /** What `profile.list` sends to windows. A missing callback keeps the account listed. */
   listPublic(): Profile[] {
-    // IDX-1167: Codex is not offered anywhere while its Labs switch is Off: no picker row, no account card, no phone start.
-    return this.opts.codexOffered && !this.opts.codexOffered() ? this.list().filter((p) => p.provider !== 'codex') : this.list();
+    let rows = this.list();
+    // Codex stays off the picker while its switch is Off.
+    if (this.opts.codexOffered && !this.opts.codexOffered()) rows = rows.filter((p) => p.provider !== 'codex');
+    if (this.opts.kimiEnabled && !this.opts.kimiEnabled()) rows = rows.filter((p) => p.provider !== 'kimi');
+    if (this.opts.opencodeEnabled && !this.opts.opencodeEnabled()) rows = rows.filter((p) => p.provider !== 'opencode');
+    return rows;
   }
 
   /** The Settings switch for DeepSeek Harness (read on every list). Set once by the host. */

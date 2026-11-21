@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -108,13 +108,26 @@ describe('Bring changes in', () => {
     expect(git(h.project, ['status', '--porcelain']).trim()).toBe('M a.txt');
   });
 
-  it('refuses on a protected branch and when the worker has no copy', async () => {
+  it('offers unsaved apply on a protected branch and writes nothing until asked', async () => {
     const h = rig();
     const copy = await h.copyOf('w1');
     writeFileSync(join(copy, 'b.txt'), 'b\n');
     git(h.project, ['switch', 'main']);
-    expect(await h.svc.bringIn('w1', h.project)).toMatchObject({ ok: false, reason: 'protected' });
+    const head = git(h.project, ['rev-parse', 'HEAD']);
+    const offer = await h.svc.bringIn('w1', h.project);
+    expect(offer).toMatchObject({ ok: false, reason: 'protected', offerUncommitted: true });
+    expect(offer.ok ? [] : offer.files).toContain('b.txt');
     expect(existsSync(join(h.project, 'b.txt'))).toBe(false);
+    expect(git(h.project, ['rev-parse', 'HEAD'])).toBe(head);
+    expect(git(h.project, ['rev-parse', '--abbrev-ref', 'HEAD']).trim()).toBe('main');
+    const applied = await h.svc.bringIn('w1', h.project, { asUncommitted: true });
+    expect(applied).toMatchObject({ ok: true, uncommitted: true, files: ['b.txt'] });
+    expect(readFileSync(join(h.project, 'b.txt'), 'utf8')).toBe('b\n');
+    expect(git(h.project, ['status', '--porcelain'])).toContain('b.txt');
+    expect(git(h.project, ['rev-parse', 'HEAD'])).toBe(head);
+    expect(git(h.project, ['log', '-1', '--format=%s']).trim()).toBe('init');
+    expect(git(h.project, ['rev-parse', '--abbrev-ref', 'HEAD']).trim()).toBe('main');
+    expect(existsSync(copy)).toBe(false);
     expect(await h.svc.bringIn('nobody', h.project)).toMatchObject({ ok: false, reason: 'nowork' });
   });
 });

@@ -3,11 +3,12 @@ import { join } from 'node:path';
 import { existsSync, rmSync } from 'node:fs';
 import { DAY_MS } from '@idx/protocol/config';
 import { holdsSecret, RECALL, RECALL_CLI_NAMES, scrubSecrets, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
+import { LIBRARY } from '@idx/protocol/config-search';
 import type { PastChatTools } from '@idx/protocol/driver';
 import type { HostSettings, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from '@idx/protocol/schemas';
 import { RecallSearchParams as SearchSchema, RecallCli as CliSchema } from '@idx/protocol/schemas';
 import { notFound } from '../errors.js';
-import { RecallIndex, type PassResult } from './recall-index.js';
+import { RecallIndex, type PassResult, type RecallLine, type SearchLinesArgs } from './recall-index.js';
 import { recallHomes, type RecallHomes } from './sources.js';
 
 /**
@@ -40,6 +41,9 @@ const day = (ms: number): string => (ms > 0 ? new Date(ms).toISOString().split('
 export class RecallService {
   private idx: RecallIndex | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private pokeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A pass was already running when new text arrived: run once more when it finishes. */
+  private pokeAgain = false;
   private running: Promise<PassResult | null> | null = null;
   private stopped = false;
   private lastUnreadable: PassResult['unreadable'] = [];
@@ -86,8 +90,36 @@ export class RecallService {
     const idx = this.index();
     if (!idx) return Promise.resolve(null);
     this.running = idx.pass(this.homes()).then((r) => { this.lastUnreadable = r.unreadable; return r; }, (err: unknown) => { this.d.log('past chats: a pass failed', err); return null; })
-      .finally(() => { this.running = null; });
+      .finally(() => { this.running = null; if (this.pokeAgain) { this.pokeAgain = false; this.poke(); } });
     return this.running;
+  }
+
+  /** New chat text was stored. Read only the new bytes, after a short quiet spell, so the index stays current. */
+  poke(): void {
+    if (this.stopped || !this.enabled()) return;
+    if (this.pokeTimer) clearTimeout(this.pokeTimer);
+    this.pokeTimer = setTimeout(() => {
+      this.pokeTimer = null;
+      if (this.running) { this.pokeAgain = true; return; }
+      void this.passNow();
+    }, LIBRARY.pokeMs);
+    this.pokeTimer.unref?.();
+  }
+
+  /** One row per matching message, with the lines on either side. Empty when the index is off. */
+  searchLines(p: SearchLinesArgs): Array<RecallLine & { held?: { sessionId: string; projectId: string; messageId?: string }; projectId?: string }> {
+    const idx = this.index();
+    if (!idx) return [];
+    return idx.searchLines(p).map((line) => {
+      const held = this.d.heldBy?.(line.cli, line.nativeId);
+      const projectId = held?.projectId ?? this.d.projectOf?.(line.folder);
+      const messageId = held ? this.d.nearestMessage?.(held.sessionId, line.role, line.ts) : undefined;
+      return {
+        ...line,
+        ...(held ? { held: { sessionId: held.sessionId, projectId: held.projectId, ...(messageId ? { messageId } : {}) } } : {}),
+        ...(projectId ? { projectId } : {}),
+      };
+    });
   }
 
   status(): RecallStatus {
@@ -135,6 +167,7 @@ export class RecallService {
   stop(): void {
     this.stopped = true;
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    if (this.pokeTimer) { clearTimeout(this.pokeTimer); this.pokeTimer = null; }
     this.idx?.stop();
     try { this.idx?.close(); } catch { /* closed */ }
     this.idx = null;

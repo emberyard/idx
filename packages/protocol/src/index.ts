@@ -29,6 +29,7 @@ export * from './config-db-safety.js';
 export * from './config-project-cards.js';
 export * from './config-found-folders.js';
 export * from './config-recall.js';
+export * from './config-search.js';
 export * from './config-settings-search.js';
 export * from './config-bg-agents.js';
 export * from './config-try-n-ways.js';
@@ -39,6 +40,10 @@ export * from './config-supervisor.js';
 export * from './config-sync-check.js';
 export * from './config-shared-instructions.js';
 export * from './shared-instructions.js';
+export * from './config-toolbox.js';
+export * from './toolbox.js';
+export * from './config-memory.js';
+export * from './app-memory.js';
 export * from './sync-check.js';
 export * from './context-intel.js';
 export * from './jira-links.js';
@@ -47,6 +52,7 @@ export * from './config-allow-all-safe.js';
 export * from './config-time-ledger.js';
 export * from './config-usage-timeline.js';
 export * from './config-acp-agents.js';
+export * from './config-remote-host.js';
 // Names declared by both the zod schemas and the driver contract (structurally identical).
 // The explicit re-export resolves the star-export ambiguity in favour of the schema (value + type).
 export { AttentionKind, ChatOptions, EffortId, FileChange, Part, PermissionResolution, SessionStatus } from './schemas/index.js';

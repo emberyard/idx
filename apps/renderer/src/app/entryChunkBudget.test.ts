@@ -32,6 +32,7 @@ const FORBIDDEN_FILES = [
   'settings/pages/index.ts',
   'review/ChangesView.tsx',
   'activity/ActivityPage.tsx',
+  'schedules/ScheduledPage.tsx',
   'activity/CostRegion.tsx',
   'activity/TimeRegion.tsx',
   'chat/MermaidBlock.tsx',

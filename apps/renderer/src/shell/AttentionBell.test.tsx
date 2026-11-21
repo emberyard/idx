@@ -48,10 +48,11 @@ describe('the bell: its count', () => {
     renderWithIdx(<AttentionBell />, { state: world() });
     expect(screen.getByTestId('attention-badge')).toHaveTextContent('4');
   });
-  it('opens nothing with nothing waiting', async () => {
+  it('opens a quiet all-clear when nothing is waiting', async () => {
     const { user } = renderWithIdx(<AttentionBell />, { state: world({ attention: [], permissions: {} }) });
     await open(user);
-    expect(screen.queryByTestId('bell-popover')).toBeNull();
+    expect(screen.getByTestId('bell-popover')).toHaveTextContent('All clear');
+    expect(document.querySelector('[data-bell-block]')).toBeNull();
   });
 });
 

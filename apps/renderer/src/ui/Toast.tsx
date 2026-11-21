@@ -224,8 +224,8 @@ function ToastCard({ t, onDismiss, onHold, inline = false }: { t: ToastItem; onD
       {/* Neutral and success stay as words. Needs you keeps its triangle. A warning keeps an ink triangle. An error keeps the alert. */}
       {!t.line ? <ToastMark tone={tone} /> : null}
       <div className={cn('min-w-0 flex-1', t.line && !inline && 'truncate')}>
-        <p className={cn(inline ? 'text-xs' : 'text-sm', t.line && !inline && 'truncate')}>{lead ? <span className="sr-only">{lead}</span> : null}{t.title}</p>
-        {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
+        <p className={cn('wrap-anywhere', inline ? 'text-xs' : 'text-sm', t.line && !inline && 'truncate')}>{lead ? <span className="sr-only">{lead}</span> : null}{t.title}</p>
+        {t.description ? <p className="wrap-anywhere text-xs text-muted-foreground">{t.description}</p> : null}
         {t.action || t.secondaryAction ? (
           // ticket 631: the actions wrap in a narrow card instead of running past its edge (a clipped "Turn off all hints").
           <div data-toast-actions className="mt-2 flex flex-wrap gap-2">

@@ -1,9 +1,10 @@
 /**
- * IDX-1113: the ways a phone can reach one Mac. A Mac has a home address (same Wi-Fi) and may have an away address (Tailscale, a tunnel,
- * a relay: whatever the person set up). The phone keeps both, tries them in order and says which one it is using. Pure: no network here.
+ * IDX-1113: the ways a phone can reach one Mac. A Mac has a home address (same Wi-Fi) and may have Tailscale, a relay, and an away address.
+ * The phone keeps them, tries them in order and says which one it is using. Pure: no network here.
  */
+import { PHONE_RELAY, isRelayLoopback } from './config-phone-relay.js';
 
-export type Way = 'home' | 'tailscale' | 'away';
+export type Way = 'home' | 'tailscale' | 'relay' | 'away';
 
 const octets = (host: string): number[] | null => {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
@@ -39,8 +40,22 @@ const parse = (origin: string): URL | null => {
   }
 };
 
-/** Which way an address is: the home network, Tailscale, or something else reached over the internet. */
+/** A stored relay address: `relay+wss://host/v1/rooms/<id>` (or `relay+ws://` on this computer). */
+function relayUrl(origin: string): URL | null {
+  if (!origin.startsWith(PHONE_RELAY.originPrefix)) return null;
+  try {
+    const u = new URL(origin.slice(PHONE_RELAY.originPrefix.length));
+    if (u.protocol === 'wss:') return u;
+    if (u.protocol === 'ws:' && isRelayLoopback(u.hostname)) return u;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Which way an address is: home, Tailscale, the relay, or something else reached over the internet. */
 export function wayOf(origin: string): Way {
+  if (origin.startsWith(PHONE_RELAY.originPrefix)) return relayUrl(origin) ? 'relay' : 'away';
   const u = parse(origin);
   if (!u) return 'away';
   if (isLocalHost(u.hostname)) return 'home';
@@ -52,7 +67,9 @@ export function wayOf(origin: string): Way {
  * `bad` = not an address at all, or carries a login or path; `plain` = http to somewhere that is not home or Tailscale.
  */
 export function addressProblem(address: string): 'bad' | 'plain' | null {
-  const u = parse(address.trim());
+  const trimmed = address.trim();
+  if (trimmed.startsWith(PHONE_RELAY.originPrefix)) return relayUrl(trimmed) ? null : 'bad';
+  const u = parse(trimmed);
   if (!u || u.username || u.password || !u.hostname) return 'bad';
   if (u.pathname !== '/' || u.search || u.hash) return 'bad';
   if (u.protocol === 'http:' && !isLocalHost(u.hostname) && !isTailscaleHost(u.hostname)) return 'plain';
@@ -61,17 +78,23 @@ export function addressProblem(address: string): 'bad' | 'plain' | null {
 
 /** The origin of a good address (`https://mac.example.com`), or null when `addressProblem` would refuse it. */
 export function cleanAddress(address: string): string | null {
+  const trimmed = address.trim();
+  if (trimmed.startsWith(PHONE_RELAY.originPrefix)) {
+    const u = relayUrl(trimmed);
+    if (!u || !PHONE_RELAY.roomPath.test(u.pathname)) return null;
+    return `${PHONE_RELAY.originPrefix}${u.protocol}//${u.host}${u.pathname.replace(/\/$/, '')}`;
+  }
   if (addressProblem(address) !== null) return null;
-  const u = parse(address.trim())!;
+  const u = parse(trimmed)!;
   return `${u.protocol}//${u.host}`;
 }
 
 /**
- * The addresses to try, in order: home first, then Tailscale, then the rest, each once. Anything that fails `addressProblem` is
- * dropped, so a damaged or downgraded entry can never make the phone speak plain http to the internet.
+ * The addresses to try, in order: home first, then Tailscale, then the relay, then the rest, each once. Anything that fails
+ * `addressProblem` is dropped, so a damaged or downgraded entry can never make the phone speak plain http to the internet.
  */
 export function orderedOrigins(primary: string, extra: readonly string[] = []): string[] {
-  const rank: Record<Way, number> = { home: 0, tailscale: 1, away: 2 };
+  const rank: Record<Way, number> = { home: 0, tailscale: 1, relay: 2, away: 3 };
   const seen = new Set<string>();
   const all = [primary, ...extra].map(cleanAddress).filter((o): o is string => o !== null).filter((o) => !seen.has(o) && !!seen.add(o));
   return all.map((o, i) => ({ o, i })).sort((a, b) => rank[wayOf(a.o)] - rank[wayOf(b.o)] || a.i - b.i).map((x) => x.o);
@@ -87,6 +110,7 @@ export const WAY_COPY = {
     if (state === 'offline') return WAY_COPY.mac;
     if (state !== 'online' || way === null) return 'Connecting';
     if (way === 'home') return WAY_COPY.home;
+    if (way === 'relay') return 'Away, connected through relay';
     return `Away, connected through ${way === 'tailscale' ? WAY_COPY.tailscale : WAY_COPY.away}`;
   },
   plain: 'That address is not encrypted. Use an https address, or one on your home network.',

@@ -1,0 +1,37 @@
+{
+  "name": "@idx/phone-relay",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Phone relay: an opaque room that forwards sealed frames, plus the phone-to-Mac handshake. Runs as a Node process or, later, a Cloudflare Durable Object. Nothing here is deployed.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@idx/source": "./src/index.ts",
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./client": {
+      "@idx/source": "./src/client.ts",
+      "types": "./src/client.ts",
+      "default": "./src/client.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@idx/protocol": "workspace:*",
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "ws": "8.22.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261110.1",
+    "@types/node": "22.20.5",
+    "@types/ws": "8.18.2",
+    "typescript": "7.0.2",
+    "vitest": "5.0.3"
+  }
+}

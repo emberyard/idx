@@ -21,9 +21,11 @@ it('draws only the outer edge and horizontal hairlines, with 28 or 36 rows', () 
   const table = container.querySelector('table')!;
   expect(table.className).toMatch(/border-collapse/);
   expect(table.className).not.toMatch(/divide-x|border-x|\[&_td\]:border-l/);
-  expect(table.className).toMatch(/\[&_tr\]:h-control-sm/);
+  expect(table.className).toMatch(/\[&_tr\]:min-h-control-sm/);
   rerender(sample({ size: 'md' }));
-  expect(container.querySelector('table')!.className).toMatch(/\[&_tr\]:h-row-slim/);
+  expect(container.querySelector('table')!.className).toMatch(/\[&_tr\]:min-h-row-slim/);
+  expect(screen.getByText('One').className).toMatch(/whitespace-normal/);
+  expect(screen.getByText('One').className).toMatch(/overflow-wrap:anywhere/);
 });
 it('a sortable header is a button with aria-sort that sorts from the keyboard', async () => {
   const user = userEvent.setup();

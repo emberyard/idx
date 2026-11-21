@@ -4,6 +4,8 @@ The IDX host is a plain Node process. With `--headless` it runs on its own, with
 on a remote machine once clients can connect to more than one host (B2). Without `--headless` nothing changes: the
 Mac app spawns the same file and talks to it over loopback.
 
+`idx-host start` is the same host, plus a token, a health check and detach. See [REMOTE-HOST.md](REMOTE-HOST.md).
+
 ## Run it
 
 ```sh

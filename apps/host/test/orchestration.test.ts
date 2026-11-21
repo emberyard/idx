@@ -1,3 +1,4 @@
+import { LEAD } from '@idx/protocol/config-lead';
 import { ORCHESTRATION, type GateAccount } from '@idx/protocol/config-orchestration';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import type { Message, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
@@ -21,7 +22,7 @@ describe('migration v42 (IDX-729)', () => {
 
 const MIN = 60_000;
 
-function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; failCreate?: boolean; work?: OrchestrationDeps['work'] } = {}) {
+function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; failCreate?: boolean; work?: OrchestrationDeps['work']; brief?: (mainId: string) => string; antigravity?: (mainId: string) => boolean } = {}) {
   const db = new Database(':memory:');
   for (const m of migrations) db.exec(m);
   let t = 1_000_000;
@@ -55,6 +56,8 @@ function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; fai
     accounts: () => accounts,
     post: (_m, message) => { posted.push(message); },
     changed: (m) => { changed.push(m); },
+    ...(opts.brief ? { brief: opts.brief } : {}),
+    ...(opts.antigravity ? { antigravity: opts.antigravity } : {}),
     work: opts.work,
   });
   const finish = (id: string, text: string, status: SessionStatus = 'done', files: string[] = []) => {
@@ -110,6 +113,21 @@ describe('OrchestrationService', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(h.sent.map((s) => s[1])).toEqual(['first', 'second']);
     expect(h.svc.board('main').rows.map((r) => r.state)).toEqual(['done', 'working', 'queued']);
+  });
+
+  it('waiting lists a queued worker and a worker that needs you, newest first, and leaves a working child out', async () => {
+    const h = setup({ cap: 1 });
+    const a = await h.svc.delegate(task({ task: 'first' }));
+    h.advance(5);
+    const b = await h.svc.delegate(task({ task: 'second' }));
+    expect(a.status).toBe('started');
+    expect(b.status).toBe('queued');
+    expect(h.svc.waiting().rows.map((r) => r.task)).toEqual(['second']);
+    expect(h.svc.waiting().rows[0]).toMatchObject({ state: 'queued', projectId: 'p1', ahead: 0 });
+    const working = h.svc.board('main').rows.find((r) => r.state === 'working');
+    h.mk(working!.sessionId!, { ...h.sessions.get(working!.sessionId!)!, status: 'needs_you' });
+    const rows = h.svc.waiting().rows;
+    expect(rows.map((r) => [r.task, r.state])).toEqual([['second', 'queued'], ['first', 'needs_you']]);
   });
 
   it('holds the machine-wide cap across main chats', async () => {
@@ -288,5 +306,84 @@ describe('work comes back (IDX-1286)', () => {
     h.finish('child1', 'done');
     await flush();
     await expect(h.svc.bringIn(childId)).rejects.toThrow(ORCHESTRATION.errors.noBranch);
+  });
+
+  it('sends a briefing ahead of the task, and still sends the task when the briefing throws', async () => {
+    const h = setup({ brief: () => 'Goal: parse it' });
+    await h.svc.delegate(task());
+    expect(h.sent[0]?.[1]).toContain('Goal: parse it');
+    expect(h.sent[0]?.[1]).toContain('Task:\nWrite the parser tests');
+    const thrown = setup({ brief: () => { throw new Error('nope'); } });
+    await thrown.svc.delegate(task());
+    expect(thrown.sent).toEqual([['child1', 'Write the parser tests']]);
+  });
+
+  it('the per-chat switch defaults on, and off refuses a new worker', async () => {
+    const h = setup();
+    expect(h.svc.leadOn('main')).toBe(true);
+    expect(h.svc.board('main').leadOn).toBe(true);
+    h.svc.setLead('main', false);
+    expect(h.svc.board('main').leadOn).toBe(false);
+    await expect(h.svc.delegate(task())).rejects.toThrow(LEAD.switchOff);
+    h.svc.setLead('main', true);
+    expect((await h.svc.delegate(task())).status).toBe('started');
+  });
+
+  it('a note is sent to a started worker and refused for one still queued', async () => {
+    const h = setup({ cap: 1 });
+    await h.svc.delegate(task({ task: 'first' }));
+    const second = await h.svc.delegate(task({ task: 'second' }));
+    if (second.status !== 'queued') throw new Error('expected queued');
+    const started = h.svc.board('main').rows.find((r) => r.state === 'working')!;
+    await h.svc.note(started.childId, '  look at the tests  ');
+    expect(h.sent.at(-1)).toEqual(['child1', 'look at the tests']);
+    await expect(h.svc.note(second.row.childId, 'wait')).rejects.toThrow(LEAD.notStarted);
+  });
+
+  it('stop all interrupts the running worker and does not start the queued one', async () => {
+    const h = setup({ cap: 1 });
+    await h.svc.delegate(task({ task: 'first' }));
+    await h.svc.delegate(task({ task: 'second' }));
+    await h.svc.stopAll('main');
+    expect(h.interrupted).toEqual(['child1']);
+    expect(h.sent.map((s) => s[1])).toEqual(['first']);
+    expect(h.svc.board('main').rows.map((r) => r.state)).toEqual(['stopped', 'stopped']);
+  });
+
+  it('re-run sends the same task again', async () => {
+    const h = setup();
+    const first = await h.svc.delegate(task());
+    if (first.status !== 'started') throw new Error('expected started');
+    h.finish('child1', 'done');
+    const again = await h.svc.rerun(first.row.childId);
+    expect(again.status).toBe('started');
+    expect(h.sent.at(-1)?.[1]).toBe('Write the parser tests');
+  });
+
+  it('needs you posts one notice, and a later wait posts again', async () => {
+    const h = setup();
+    await h.svc.delegate(task());
+    const titles = () => h.posted.filter((m) => m.parts.some((p) => p.type === 'notice' && p.title === LEAD.needsYouTitle));
+    h.svc.statusChanged('child1', 'needs_you');
+    h.svc.statusChanged('child1', 'needs_you');
+    expect(titles()).toHaveLength(1);
+    expect(titles()[0]?.parts[0]).toMatchObject({ type: 'notice', tone: 'warning', linkSessionId: 'child1' });
+    h.svc.statusChanged('child1', 'working');
+    h.svc.statusChanged('child1', 'needs_you');
+    expect(titles()).toHaveLength(2);
+  });
+
+  it('says what a worker is doing, and which agents can start workers themselves', async () => {
+    const h = setup();
+    await h.svc.delegate(task());
+    h.mk('child1', { ...h.sessions.get('child1')!, status: 'working', activity: { step: 'Reading src/a.ts', since: 1 } });
+    expect(h.svc.board('main').rows[0]?.doing).toBe('Reading src/a.ts');
+    h.mk('main', { ...h.sessions.get('main')!, kind: 'codex' });
+    expect(h.svc.board('main')).toMatchObject({ via: 'hand', cannot: LEAD.cannotCodex });
+    h.mk('main', { ...h.sessions.get('main')!, kind: 'claude' });
+    expect(h.svc.board('main')).toMatchObject({ via: 'tools', cannot: null });
+    expect(h.svc.board('missing')).toMatchObject({ via: 'tools', cannot: null });
+    const agy = setup({ antigravity: () => true });
+    expect(agy.svc.board('main')).toMatchObject({ via: 'hand', cannot: LEAD.cannotAntigravity });
   });
 });

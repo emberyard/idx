@@ -19,25 +19,29 @@ function setup(lists: AttentionItem[][], pending: { id: string; tool: string; in
     focusSession: vi.fn(),
     pendingPermission: vi.fn(async () => pending),
     allowOnce: vi.fn(async () => true),
+    denyOnce: vi.fn(async () => true),
     log: () => {},
   };
   return { n: new AttentionNotifier(deps), deps, shown };
 }
 
 describe('notification actions (IDX-30)', () => {
-  it('a permission notification names the request and offers Allow once (that exact permission) and Open', async () => {
+  it('a permission notification names the request and offers Allow, Deny and Open while nothing is focused', async () => {
     const { n, deps, shown } = setup([[], [a('s1')]]);
     await n.refresh();
     await n.refresh();
+    expect(deps.viewing()).toBeNull();
     expect(shown[0]?.copy).toEqual({ title: 'idx', body: 'Fix login: Needs your permission: Bash: pnpm test' });
-    expect(shown[0]?.actions.map((x) => x.label)).toEqual(['Allow once', 'Open']);
+    expect(shown[0]?.actions.map((x) => x.label)).toEqual(['Allow', 'Deny', 'Open']);
     await shown[0]?.actions[0]?.run();
     expect(deps.allowOnce).toHaveBeenCalledWith('s1', 'perm1');
     expect(deps.focusSession).not.toHaveBeenCalled();
-    shown[0]?.actions[1]?.run();
+    await shown[0]?.actions[1]?.run();
+    expect(deps.denyOnce).toHaveBeenCalledWith('s1', 'perm1');
+    shown[0]?.actions[2]?.run();
     expect(deps.focusSession).toHaveBeenCalledWith('p1', 's1');
   });
-  it('if Allow once is refused (already answered), it opens the session instead', async () => {
+  it('if Allow is refused (already answered), it opens the session instead', async () => {
     const { n, deps, shown } = setup([[], [a('s1')]]);
     vi.mocked(deps.allowOnce).mockResolvedValue(false);
     await n.refresh();

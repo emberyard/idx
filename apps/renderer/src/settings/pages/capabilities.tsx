@@ -1,0 +1,175 @@
+import { CAPABILITIES, CAPABILITIES_PAGE, CAPABILITIES_REVISION, CAPABILITIES_SEEN_KEY, unsetMeans, type Capability, type CapGroup } from '@idx/protocol/config-default-on';
+import { useEffect, useState } from 'react';
+import { openCompare } from '../../compare/CompareDialog';
+import { useActions, useClient, useIdx } from '../../store/context';
+import { setLab, useLabsStore } from '../../store/labs';
+import { useSubagentBoard } from '../../subagents/boardStore';
+import { Switch, TextLink, toast } from '../../ui';
+import { useSettingReveal } from '../reveal';
+import { Section, Sections, SettingRow, useHostSettings } from '../row';
+import type { SettingsSection } from '../../store/store';
+
+type CapState = 'on' | 'off' | 'needs' | 'always';
+interface PhoneSnap { enabled?: boolean; lan?: boolean; awayAddress?: string | null }
+interface Read {
+  settings: Record<string, unknown> | null;
+  settingsReady: boolean;
+  labsLoad: 'loading' | 'ready' | 'unreachable';
+  labs: ReadonlyArray<{ id: string; state: string }>;
+  phone: PhoneSnap | null;
+}
+
+const GROUPS: readonly CapGroup[] = ['agents', 'chats', 'needs'];
+
+function capState(cap: Capability, read: Read): CapState {
+  if (cap.control.kind === 'always') return 'always';
+  if (cap.control.kind === 'note') return 'needs';
+  if (cap.control.kind === 'phone') {
+    if (!read.phone) return 'off';
+    if (cap.control.field === 'away') return read.phone.awayAddress ? 'on' : 'off';
+    if (cap.control.field === 'lan') return read.phone.lan === true ? 'on' : 'off';
+    return read.phone.enabled === true ? 'on' : 'off';
+  }
+  if (cap.control.kind === 'lab') {
+    if (read.labsLoad !== 'ready') return cap.defaultOn ? 'on' : 'off';
+    const row = read.labs.find((f) => f.id === (cap.control.kind === 'lab' ? cap.control.labId : ''));
+    if (!row) return cap.defaultOn ? 'on' : 'off';
+    return row.state === 'off' ? 'off' : 'on';
+  }
+  if (cap.control.kind === 'setting') {
+    if (!read.settingsReady || !read.settings) return cap.defaultOn ? 'on' : 'off';
+    return unsetMeans(read.settings[cap.control.key], cap.defaultOn) ? 'on' : 'off';
+  }
+  return 'off';
+}
+
+function showCapability(cap: Capability, actions: ReturnType<typeof useActions>, projectId: string | null): void {
+  const target = cap.show;
+  if (target.kind === 'activity') { actions.closeSettings(); actions.openActivity(); return; }
+  if (target.kind === 'past') { actions.closeSettings(); actions.openProjects('past'); return; }
+  if (target.kind === 'subagents') {
+    actions.closeSettings();
+    useSubagentBoard.getState().set(true);
+    actions.openPanel('details');
+    return;
+  }
+  if (target.kind === 'compare') {
+    if (!projectId) { toast({ title: 'Open a project first' }); return; }
+    actions.closeSettings();
+    openCompare(projectId);
+    return;
+  }
+  const section = target.section as SettingsSection;
+  actions.openSettings(section);
+  if (target.key || target.sectionName) useSettingReveal.getState().showRoute(section, { ...(target.key ? { key: target.key } : {}), ...(target.sectionName ? { section: target.sectionName } : {}) });
+}
+
+function Rows({ read, onToggle }: { read: Read; onToggle(cap: Capability, next: boolean): void }) {
+  const actions = useActions();
+  const projectId = useIdx((s) => s.activeProjectId);
+  return (
+    <>
+      {GROUPS.map((group) => (
+        <Section key={group} name={CAPABILITIES_PAGE.groups[group]}>
+          <ul aria-label={CAPABILITIES_PAGE.groups[group]}>
+            {CAPABILITIES.filter((c) => c.group === group).map((cap) => {
+              const state = capState(cap, read);
+              const locked = cap.control.kind === 'always' || cap.control.kind === 'note';
+              const checked = state === 'on' || state === 'always';
+              const help = cap.line;
+              return (
+                <li key={cap.id} data-capability={cap.id} data-capability-state={state}>
+                  <SettingRow label={cap.name} help={help}>
+                    <span className="flex items-center gap-3">
+                      <span className={state === 'needs' ? 'type-meta text-attn-text' : 'type-meta text-muted-foreground'}>{CAPABILITIES_PAGE.states[state]}</span>
+                      <Switch aria-label={cap.name} checked={checked} disabled={locked} onChange={(e) => onToggle(cap, e.target.checked)} />
+                      <TextLink aria-label={`${CAPABILITIES_PAGE.showMe}: ${cap.name}`} onClick={() => showCapability(cap, actions, projectId)}>{CAPABILITIES_PAGE.showMe}</TextLink>
+                    </span>
+                  </SettingRow>
+                </li>
+              );
+            })}
+          </ul>
+        </Section>
+      ))}
+    </>
+  );
+}
+
+/** Defaults only. Nothing is read on mount, so a first run can show the list before any setting is loaded. */
+export function CapabilityCatalogue() {
+  const client = useClient();
+  const actions = useActions();
+  const read: Read = { settings: null, settingsReady: false, labsLoad: 'loading', labs: [], phone: null };
+  const onToggle = (cap: Capability, next: boolean): void => {
+    if (cap.control.kind === 'phone' && cap.control.field === 'away' && next) { actions.openSettings('phone'); return; }
+    void writeCapability(client, cap, next);
+  };
+  return (
+    <section aria-label={CAPABILITIES_PAGE.firstRunHeading} className="flex max-h-[40vh] flex-col gap-2 overflow-y-auto" data-capability-catalogue>
+      <h3 className="group-label text-muted-foreground">{CAPABILITIES_PAGE.firstRunHeading}</h3>
+      <p className="text-muted-foreground">{CAPABILITIES_PAGE.intro}</p>
+      <Rows read={read} onToggle={onToggle} />
+    </section>
+  );
+}
+
+async function writeCapability(client: ReturnType<typeof useClient>, cap: Capability, next: boolean, patch?: (p: Record<string, unknown>) => void, setPhone?: (s: PhoneSnap) => void): Promise<void> {
+  const control = cap.control;
+  if (control.kind === 'always' || control.kind === 'note') return;
+  if (control.kind === 'setting') {
+    const body = { [control.key]: next };
+    if (patch) patch(body);
+    else await client.call('settings.set', body);
+    return;
+  }
+  if (control.kind === 'lab') {
+    await setLab({ id: control.labId, state: next ? 'on' : 'off' });
+    return;
+  }
+  if (control.field === 'away') {
+    if (next) return;
+    const status = await client.call('phone.configure', { away: null });
+    if (status) setPhone?.({ enabled: status.enabled, lan: status.lan, awayAddress: status.awayAddress ?? null });
+    return;
+  }
+  const status = await client.call('phone.configure', { [control.field]: next });
+  if (status) setPhone?.({ enabled: status.enabled, lan: status.lan, awayAddress: status.awayAddress ?? null });
+}
+
+/** The settings page: live switches. A missing value uses the catalogue default. A stored off stays off. */
+export function Capabilities() {
+  const host = useHostSettings();
+  const snap = useLabsStore((s) => s.snapshot);
+  const load = useLabsStore((s) => s.load);
+  const client = useClient();
+  const actions = useActions();
+  const [phone, setPhone] = useState<PhoneSnap | null>(null);
+  useEffect(() => {
+    let stop = false;
+    void client.call('phone.status', {}).then((s) => {
+      if (stop || !s) return;
+      setPhone({ enabled: s.enabled, lan: s.lan, awayAddress: s.awayAddress ?? null });
+    }).catch(() => undefined);
+    return () => { stop = true; };
+  }, [client]);
+  const read: Read = {
+    settings: (host.data ?? null) as Record<string, unknown> | null,
+    settingsReady: host.ready,
+    labsLoad: load,
+    labs: snap?.features ?? [],
+    phone,
+  };
+  const onToggle = (cap: Capability, next: boolean): void => {
+    if (cap.control.kind === 'phone' && cap.control.field === 'away' && next) { actions.openSettings('phone'); return; }
+    void writeCapability(client, cap, next, (body) => { void host.patch(body as never); }, setPhone);
+  };
+  return (
+    <Sections>
+      <p className="type-meta text-muted-foreground">{CAPABILITIES_PAGE.intro}</p>
+      <Rows read={read} onToggle={onToggle} />
+    </Sections>
+  );
+}
+
+export const markCapabilitiesSeen = (): void => { try { localStorage.setItem(CAPABILITIES_SEEN_KEY, CAPABILITIES_REVISION); } catch { /* shown again next launch */ } };

@@ -1,3 +1,4 @@
+import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { QUIT_GUARD } from '@idx/protocol/config-desktop';
 import type { KeepAwakeWork } from '@idx/protocol/config';
@@ -18,6 +19,27 @@ export interface ProjectSummary {
   kind?: 'repo' | 'sandbox'; quick?: boolean; pinned?: boolean; pinRank?: number; lastOpenedAt?: number;
 }
 export interface PendingPermission { id: string; tool: string; input: unknown }
+
+/** A usage limit or a waiting worker, for a banner and the menu bar. */
+export interface InboxNotice {
+  id: string;
+  projectId: string;
+  sessionId: string;
+  kind: 'limit' | 'worker';
+  title: string;
+  body: string;
+}
+
+/** A worker the menu can list. A queued worker has no chat of its own yet. */
+export interface WaitingWorker {
+  childId: string;
+  mainId: string;
+  sessionId?: string;
+  projectId: string;
+  task: string;
+  state: 'queued' | 'needs_you';
+  createdAt: number;
+}
 
 /** The slice of the protocol RPC client the desktop uses. Adapted from @idx/protocol/rpc in protocol-client.ts. */
 export interface RpcLike {
@@ -46,8 +68,12 @@ export interface HostApi {
   viewClose(id: string): Promise<void>;
   viewLocate(q: { sessionId?: string; terminalId?: string }): Promise<ViewRecord | null>;
   attentionList(): Promise<AttentionItem[]>;
-  /** IDX-416: Settings ▸ General notification choices (absent = on / off). */
-  notifyPrefs(): Promise<{ enabled: boolean; sound: boolean; finished: boolean }>;
+  /** Notification choices. A missing kind means on. Quiet hours are off until both hours are set. */
+  notifyPrefs(): Promise<{
+    enabled: boolean; sound: boolean; finished: boolean;
+    approval: boolean; question: boolean; failure: boolean; limit: boolean; worker: boolean;
+    quietStart: number | null; quietEnd: number | null;
+  }>;
   projectList(): Promise<ProjectSummary[]>;
   /** IDX-390: adds a folder as a project (the host reuses an existing one for the same folder). */
   projectCreate(path: string): Promise<ProjectSummary | null>;
@@ -62,8 +88,17 @@ export interface HostApi {
   readonly hostDown: boolean;
   /** The session's oldest unresolved permission (notification Allow once), or null. */
   pendingPermission(sessionId: string): Promise<PendingPermission | null>;
-  /** Answers exactly that permission with "allow"; false when the host refuses. */
+  /** Answers exactly that permission with allow or deny; false when the host refuses. */
   allowOnce(sessionId: string, permissionId: string): Promise<boolean>;
+  denyOnce(sessionId: string, permissionId: string): Promise<boolean>;
+  /** Chats that are working right now. */
+  workingCount(): Promise<number>;
+  /** Chats put away for a while. A failure is an empty list. */
+  snoozedIds(): Promise<string[]>;
+  /** Queued workers and workers that already need you. A failure is an empty list. */
+  waitingWorkers(): Promise<WaitingWorker[]>;
+  /** Limits waiting to reset, and waiting workers, as banner rows. */
+  inboxNotices(): Promise<InboxNotice[]>;
   onEvent(event: HostEvent, cb: () => void): () => void;
   /** Runs after every (re)connect, e.g. to hand a restarted host the secrets key again (IDX-34). */
   onConnected(cb: () => void): () => void;
@@ -301,9 +336,15 @@ export class HostConnection implements HostApi {
   async attentionList(): Promise<AttentionItem[]> {
     return listFrom(await this.call('attention.list', {}), 'items').map(toAttention).filter(notNull);
   }
-  async notifyPrefs(): Promise<{ enabled: boolean; sound: boolean; finished: boolean }> {
+  async notifyPrefs(): Promise<{ enabled: boolean; sound: boolean; finished: boolean; approval: boolean; question: boolean; failure: boolean; limit: boolean; worker: boolean; quietStart: number | null; quietEnd: number | null }> {
     const r = await this.call('settings.get', {});
-    return { enabled: !isObj(r) || r['notifyAttention'] !== false, sound: isObj(r) && r['notifySound'] === true, finished: isObj(r) && r['notifyFinished'] === true };
+    const on = (key: string): boolean => !isObj(r) || r[key] !== false;
+    const hour = (key: string): number | null => (isObj(r) && typeof r[key] === 'number' ? r[key] as number : null);
+    return {
+      enabled: on('notifyAttention'), sound: isObj(r) && r['notifySound'] === true, finished: on('notifyFinished'),
+      approval: on('notifyKindApproval'), question: on('notifyKindQuestion'), failure: on('notifyKindFailure'), limit: on('notifyKindLimit'), worker: on('notifyKindWorker'),
+      quietStart: hour('notifyQuietStart'), quietEnd: hour('notifyQuietEnd'),
+    };
   }
   async projectList(): Promise<ProjectSummary[]> {
     return listFrom(await this.call('project.list', {}), 'projects').map(toProject).filter(notNull);
@@ -345,12 +386,57 @@ export class HostConnection implements HostApi {
     return { id: first['id'], tool: first['tool'], input: first['input'] };
   }
   async allowOnce(sessionId: string, permissionId: string): Promise<boolean> {
+    return this.answerPermission(sessionId, permissionId, 'allow');
+  }
+  async denyOnce(sessionId: string, permissionId: string): Promise<boolean> {
+    return this.answerPermission(sessionId, permissionId, 'deny');
+  }
+  private async answerPermission(sessionId: string, permissionId: string, decision: 'allow' | 'deny'): Promise<boolean> {
     try {
-      await this.call('session.answerPermission', { id: sessionId, permissionId, decision: 'allow' });
+      await this.call('session.answerPermission', { id: sessionId, permissionId, decision });
       return true;
     } catch {
       return false;
     }
+  }
+  async workingCount(): Promise<number> {
+    const rows = listFrom(await this.call('session.list', {}), 'sessions');
+    return rows.filter((r) => isObj(r) && r['archived'] !== true && r['status'] === 'working').length;
+  }
+  async snoozedIds(): Promise<string[]> {
+    try {
+      return listFrom(await this.call('snooze.list', {}), 'items').flatMap((r) => (isObj(r) && typeof r['sessionId'] === 'string' ? [r['sessionId']] : []));
+    } catch {
+      return [];
+    }
+  }
+  async waitingWorkers(): Promise<WaitingWorker[]> {
+    try {
+      return listFrom(await this.call('orchestration.waiting', {}), 'rows').flatMap((r): WaitingWorker[] => {
+        if (!isObj(r) || typeof r['childId'] !== 'string' || typeof r['mainId'] !== 'string' || typeof r['projectId'] !== 'string' || typeof r['task'] !== 'string') return [];
+        if (r['state'] !== 'queued' && r['state'] !== 'needs_you') return [];
+        const createdAt = typeof r['createdAt'] === 'number' ? r['createdAt'] : 0;
+        return [{ childId: r['childId'], mainId: r['mainId'], ...(typeof r['sessionId'] === 'string' ? { sessionId: r['sessionId'] } : {}), projectId: r['projectId'], task: r['task'], state: r['state'], createdAt }];
+      });
+    } catch {
+      return [];
+    }
+  }
+  async inboxNotices(): Promise<InboxNotice[]> {
+    const out: InboxNotice[] = [];
+    try {
+      for (const r of listFrom(await this.call('limitResume.list', {}), 'items')) {
+        if (!isObj(r) || r['state'] !== 'waiting' || typeof r['sessionId'] !== 'string') continue;
+        out.push({ id: `limit:${r['sessionId']}`, projectId: typeof r['projectId'] === 'string' ? r['projectId'] : '', sessionId: r['sessionId'], kind: 'limit', title: ATTENTION_INBOX.copy.limit, body: ATTENTION_INBOX.copy.limit });
+      }
+    } catch { /* a missing method is an empty list */ }
+    for (const w of await this.waitingWorkers()) {
+      out.push({
+        id: `worker:${w.childId}`, projectId: w.projectId, sessionId: w.sessionId ?? w.mainId, kind: 'worker',
+        title: w.state === 'queued' ? ATTENTION_INBOX.copy.workerQueued : ATTENTION_INBOX.copy.workerNeeds, body: w.task,
+      });
+    }
+    return out;
   }
 
   private onClientClosed(client: RpcLike): void {

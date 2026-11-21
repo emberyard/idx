@@ -1,0 +1,251 @@
+import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
+import type { WebSocketLike } from '@idx/protocol/rpc';
+import { asBytes, b64urlEncode, pskFromB64, text, utf8, wipe } from './bytes.js';
+import { KIND_CLOSE, KIND_DATA, KIND_HELLO, decodeRelay, encodeRelay, type RelayFrame } from './frame.js';
+import { RelayCryptoError, startPhoneSession, type RelaySession } from './session.js';
+
+export { b64urlEncode, pskFromB64 } from './bytes.js';
+export { keyIdOf } from './session.js';
+
+/** A socket that can carry binary frames. Node's `ws` and the browser WebSocket both fit. */
+export interface RawSocket {
+  readonly readyState: number;
+  send(data: Uint8Array): void;
+  close(code?: number, reason?: string): void;
+  addEventListener(type: 'open' | 'close' | 'error' | 'message', listener: (event: unknown) => void): void;
+}
+
+export interface PairRelayOptions {
+  socket: RawSocket;
+  psk: Uint8Array;
+  roomId: string;
+  code: string;
+  name: string;
+  appVersion: string;
+  protocol: { current: number; min: number };
+  features: readonly string[];
+  timeoutMs: number;
+}
+
+export type PairRelayResult =
+  | { ok: true; token: string; deviceId: string; addresses: string[]; psk: string }
+  | { ok: false; error: string };
+
+class Frames {
+  private q: RelayFrame[] = [];
+  private waiters: ((f: RelayFrame | null) => void)[] = [];
+  private dead = false;
+  push(f: RelayFrame): void {
+    const w = this.waiters.shift();
+    if (w) w(f);
+    else this.q.push(f);
+  }
+  end(): void {
+    this.dead = true;
+    for (const w of this.waiters.splice(0)) w(null);
+  }
+  next(): Promise<RelayFrame | null> {
+    const first = this.q.shift();
+    if (first) return Promise.resolve(first);
+    if (this.dead) return Promise.resolve(null);
+    return new Promise((resolve) => this.waiters.push(resolve));
+  }
+}
+
+function attach(socket: RawSocket): Frames {
+  const frames = new Frames();
+  socket.addEventListener('message', (event) => {
+    const data = typeof event === 'object' && event !== null && 'data' in event ? (event as { data: unknown }).data : undefined;
+    void asBytes(data).then((bytes) => {
+      if (!bytes) { socket.close(); frames.end(); return; }
+      const frame = decodeRelay(bytes);
+      if (!frame) { socket.close(); frames.end(); return; }
+      frames.push(frame);
+    });
+  });
+  socket.addEventListener('close', () => frames.end());
+  socket.addEventListener('error', () => frames.end());
+  return frames;
+}
+
+function waitOpen(socket: RawSocket): Promise<void> {
+  if (socket.readyState === 1) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    socket.addEventListener('open', () => resolve());
+    socket.addEventListener('close', () => reject(new Error('closed')));
+    socket.addEventListener('error', () => reject(new Error('closed')));
+  });
+}
+
+function sendData(socket: RawSocket, conn: bigint, payload: Uint8Array): void {
+  if (socket.readyState === 1) socket.send(encodeRelay(KIND_DATA, conn, payload));
+}
+
+async function handshake(socket: RawSocket, frames: Frames, psk: Uint8Array, roomId: string): Promise<{ session: RelaySession; conn: bigint }> {
+  let conn: bigint | null = null;
+  let session: RelaySession | null = null;
+  let hello: Uint8Array | null = null;
+  for (;;) {
+    const frame = await frames.next();
+    if (!frame) throw new Error('closed');
+    if (frame.kind === KIND_CLOSE) throw new Error('closed');
+    if (conn === null) {
+      if (frame.kind !== KIND_HELLO) continue;
+      conn = frame.conn;
+      const started = startPhoneSession({ psk, roomId });
+      session = started.session;
+      hello = started.hello;
+      sendData(socket, conn, hello);
+      continue;
+    }
+    if (frame.kind !== KIND_DATA || !session) continue;
+    let out: { reply: Uint8Array[]; messages: Uint8Array[] };
+    try { out = session.receive(frame.payload); } catch (e) {
+      if (e instanceof RelayCryptoError) throw e;
+      throw new RelayCryptoError('refused');
+    }
+    for (const reply of out.reply) sendData(socket, conn, reply);
+    if (session.ready) return { session, conn };
+  }
+}
+
+async function nextPlain(socket: RawSocket, frames: Frames, session: RelaySession, conn: bigint): Promise<unknown | null> {
+  for (;;) {
+    const frame = await frames.next();
+    if (!frame || frame.kind === KIND_CLOSE) return null;
+    if (frame.kind !== KIND_DATA) continue;
+    const out = session.receive(frame.payload);
+    for (const reply of out.reply) sendData(socket, conn, reply);
+    const msg = out.messages[0];
+    if (!msg) continue;
+    try { return JSON.parse(text(msg)) as unknown; } catch { return null; }
+  }
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e: unknown) => { clearTimeout(t); reject(e); });
+  });
+}
+
+/**
+ * Pair through an already-opening phone socket. Closes it when finished.
+ * The returned `psk` is the rotated one; the QR secret is not kept.
+ */
+export async function pairThroughRelay(opts: PairRelayOptions): Promise<PairRelayResult> {
+  const frames = attach(opts.socket);
+  try {
+    return await withTimeout(runPair(opts, frames), opts.timeoutMs);
+  } catch {
+    return { ok: false, error: 'failed' };
+  } finally {
+    try { opts.socket.close(); } catch { /* already closed */ }
+    wipe(opts.psk);
+  }
+}
+
+async function runPair(opts: PairRelayOptions, frames: Frames): Promise<PairRelayResult> {
+  await waitOpen(opts.socket);
+  const { session, conn } = await handshake(opts.socket, frames, opts.psk, opts.roomId);
+  sendData(opts.socket, conn, session.send(utf8(JSON.stringify({
+    t: 'pair', code: opts.code, name: opts.name, client: 'native', appVersion: opts.appVersion, protocol: opts.protocol, features: opts.features,
+  }))));
+  const paired = await nextPlain(opts.socket, frames, session, conn);
+  if (!paired || typeof paired !== 'object') return { ok: false, error: 'failed' };
+  const row = paired as { t?: unknown; error?: unknown; token?: unknown; deviceId?: unknown; addresses?: unknown };
+  if (row.t === 'error') return { ok: false, error: typeof row.error === 'string' ? row.error : 'failed' };
+  if (row.t !== 'paired' || typeof row.token !== 'string' || typeof row.deviceId !== 'string') return { ok: false, error: 'failed' };
+  const rotate = await nextPlain(opts.socket, frames, session, conn);
+  const next = rotate && typeof rotate === 'object' ? (rotate as { t?: unknown; psk?: unknown }) : null;
+  if (!next || next.t !== 'rotate' || typeof next.psk !== 'string' || !PHONE_RELAY.pskRe.test(next.psk)) return { ok: false, error: 'failed' };
+  sendData(opts.socket, conn, session.send(utf8(JSON.stringify({ t: 'rotated' }))));
+  const addresses = Array.isArray(row.addresses) ? row.addresses.filter((a): a is string => typeof a === 'string') : [];
+  session.wipe();
+  return { ok: true, token: row.token, deviceId: row.deviceId, addresses, psk: next.psk };
+}
+
+export interface SealOptions {
+  psk: Uint8Array;
+  roomId: string;
+  token: string;
+  timeoutMs: number;
+  onUnpaired?: () => void;
+}
+
+/**
+ * A phone socket that speaks the Mac's JSON API. `open` fires only after the seal and the device token are accepted.
+ */
+export function sealPhoneSocket(raw: RawSocket, opts: SealOptions): WebSocketLike {
+  const st = { ready: 0 };
+  const listeners = new Map<string, Set<(event: unknown) => void>>();
+  const emit = (type: string, event?: unknown): void => {
+    for (const fn of listeners.get(type) ?? []) fn(event ?? {});
+  };
+  let session: RelaySession | null = null;
+  let conn: bigint | null = null;
+  const sendPlain = (plain: Uint8Array): void => {
+    if (session && conn !== null && st.ready === 1) sendData(raw, conn, session.send(plain));
+  };
+  const fail = (unpaired = false): void => {
+    if (st.ready === 3) return;
+    st.ready = 3;
+    if (unpaired) opts.onUnpaired?.();
+    session?.wipe();
+    try { raw.close(); } catch { /* already closed */ }
+    emit('close');
+  };
+  const api: WebSocketLike = {
+    get readyState() { return st.ready; },
+    send(data: string) { sendPlain(utf8(data)); },
+    close() { fail(false); },
+    addEventListener(type, listener) {
+      const set = listeners.get(type) ?? new Set();
+      set.add(listener);
+      listeners.set(type, set);
+    },
+  };
+  const frames = attach(raw);
+  void (async () => {
+    let authed = false;
+    try {
+      await withTimeout((async () => {
+        await waitOpen(raw);
+        const opened = await handshake(raw, frames, opts.psk, opts.roomId);
+        session = opened.session;
+        conn = opened.conn;
+        sendPlainWait(raw, conn, session, utf8(JSON.stringify({ t: 'auth', token: opts.token })));
+        const reply = await nextPlain(raw, frames, session, conn);
+        const row = reply && typeof reply === 'object' ? reply as { t?: unknown; error?: unknown } : null;
+        if (!row || row.t === 'error') {
+          fail(row?.error === 'unauthorized');
+          return;
+        }
+        if (row.t !== 'authed') { fail(false); return; }
+        authed = true;
+      })(), opts.timeoutMs);
+    } catch {
+      fail(false);
+      return;
+    }
+    if (!authed || !session || conn === null || st.ready === 3) return;
+    st.ready = 1;
+    emit('open');
+    try {
+      for (;;) {
+        const msg = await nextPlain(raw, frames, session, conn);
+        if (msg === null) { fail(false); return; }
+        emit('message', { data: typeof msg === 'string' ? msg : JSON.stringify(msg) });
+      }
+    } catch {
+      fail(false);
+    }
+  })();
+  return api;
+}
+
+function sendPlainWait(raw: RawSocket, conn: bigint, session: RelaySession, plain: Uint8Array): void {
+  sendData(raw, conn, session.send(plain));
+}
+
+

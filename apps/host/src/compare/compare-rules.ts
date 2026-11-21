@@ -80,6 +80,42 @@ export function portFor(n: number): number { return Math.min(T.port.max, T.port.
 
 export function branchFor(runId: string, n: number): string { return `${T.branch.prefix}${runId.replace(/-/g, '').slice(0, T.branch.idChars)}-${n}`; }
 
+/** The first sentence of an answer, or a short slice when it has no sentence yet. */
+export function summaryOf(answer: string | null): string | null {
+  if (!answer) return null;
+  const first = sentencesOf(answer)[0];
+  if (first) return first;
+  const t = answer.replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  return t.length > T.agreement.maxSentenceChars ? `${t.slice(0, T.agreement.maxSentenceChars - 1)}…` : t;
+}
+
+export type PkgRunner = 'pnpm' | 'yarn' | 'bun' | 'npm';
+
+/** Which runner a project folder uses, from the lockfile names present (pnpm, then yarn, then bun, else npm). */
+export function runnerFromLocks(names: readonly string[]): PkgRunner {
+  if (names.includes('pnpm-lock.yaml')) return 'pnpm';
+  if (names.includes('yarn.lock')) return 'yarn';
+  if (names.includes('bun.lock') || names.includes('bun.lockb')) return 'bun';
+  return 'npm';
+}
+
+/**
+ * Dev and test scripts from a package.json. Dev prefers `dev`, then `start`.
+ * The npm placeholder that only says no test is specified is not a test command. Nothing here is started.
+ */
+export function commandsFromPackage(pkg: unknown, runner: PkgRunner): { dev: string | null; test: string | null } {
+  const scripts = pkg && typeof pkg === 'object' && 'scripts' in pkg && (pkg as { scripts?: unknown }).scripts && typeof (pkg as { scripts?: unknown }).scripts === 'object'
+    ? (pkg as { scripts: Record<string, unknown> }).scripts : {};
+  const script = (name: string): string | null => { const v = scripts[name]; return typeof v === 'string' && v.trim() ? v : null; };
+  const devName = script('dev') ? 'dev' : script('start') ? 'start' : null;
+  const testRaw = script('test');
+  return {
+    dev: devName ? `${runner} run ${devName}` : null,
+    test: testRaw && !/no test specified/i.test(testRaw) ? `${runner} run test` : null,
+  };
+}
+
 export function laneTitle(n: number, total: number, task: string): string {
   const one = task.replace(/\s+/g, ' ').trim();
   const short = one.length > T.titleTaskChars ? `${one.slice(0, T.titleTaskChars - 1)}…` : one;

@@ -21,6 +21,10 @@ describe('which way an address is, and what is refused (IDX-1113)', () => {
     expect(wayOf('http://100.101.2.3:47624')).toBe('tailscale');
     expect(wayOf('https://mac.example.com')).toBe('away');
     expect(wayOf('http://100.200.0.1')).toBe('away'); // outside 100.64.0.0/10
+    const room = `relay+wss://relay.example/v1/rooms/${'ab'.repeat(16)}`;
+    expect(wayOf(room)).toBe('relay');
+    expect(wayOf(`relay+ws://127.0.0.1:9/v1/rooms/${'ab'.repeat(16)}`)).toBe('relay');
+    expect(wayOf(`relay+ws://relay.example/v1/rooms/${'ab'.repeat(16)}`)).toBe('away');
   });
   it('refuses plain http to anywhere that is not home or Tailscale, and anything that is not a bare address', () => {
     expect(addressProblem('http://mac.example.com')).toBe('plain');
@@ -36,13 +40,19 @@ describe('which way an address is, and what is refused (IDX-1113)', () => {
     expect(cleanAddress('http://mac.example.com')).toBeNull();
   });
   it('orders home first, then Tailscale, then away; drops duplicates and refused entries', () => {
-    expect(orderedOrigins('https://mac.example.com', ['http://192.168.1.4:47624', 'http://evil.example.com', 'https://studio.tail1.ts.net', 'https://mac.example.com']))
-      .toEqual(['http://192.168.1.4:47624', 'https://studio.tail1.ts.net', 'https://mac.example.com']);
+    const room = `relay+wss://relay.example/v1/rooms/${'ab'.repeat(16)}`;
+    expect(orderedOrigins('https://mac.example.com', ['http://192.168.1.4:47624', 'http://evil.example.com', 'https://studio.tail1.ts.net', room, 'https://mac.example.com']))
+      .toEqual(['http://192.168.1.4:47624', 'https://studio.tail1.ts.net', room, 'https://mac.example.com']);
     expect(orderedOrigins('http://evil.example.com')).toEqual([]);
+    expect(orderedOrigins(`relay+ws://relay.example/v1/rooms/${'ab'.repeat(16)}`)).toEqual([]);
+    expect(cleanAddress(room)).toBe(room);
+    expect(addressProblem(room)).toBeNull();
+    expect(addressProblem(`relay+ws://relay.example/v1/rooms/${'ab'.repeat(16)}`)).toBe('bad');
   });
   it('words the state line', () => {
     expect(WAY_COPY.line('online', 'home')).toBe('On home network');
     expect(WAY_COPY.line('online', 'tailscale')).toBe('Away, connected through Tailscale');
+    expect(WAY_COPY.line('online', 'relay')).toBe('Away, connected through relay');
     expect(WAY_COPY.line('online', 'away')).toBe('Away, connected through your away address');
     expect(WAY_COPY.line('offline', 'home')).toBe('Mac not reachable');
   });

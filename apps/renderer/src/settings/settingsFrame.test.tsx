@@ -28,7 +28,8 @@ describe('IDX-1165: the frame', () => {
     expect(entries.map((e) => e.textContent)).toEqual(SETTINGS_NAV.entries.map((e) => e.label));
     const nav = screen.getByTestId('settings-nav');
     const order = [...nav.querySelectorAll('[data-testid^="settings-nav-"]')].map((e) => e.getAttribute('data-testid'));
-    expect(order.slice(0, 11)).toEqual([...SETTINGS_NAV.entries.map((e) => `settings-nav-${e.id}`), 'settings-nav-advanced']);
+    expect(order[0]).toBe('settings-nav-capabilities');
+    expect(order.slice(1, 12)).toEqual([...SETTINGS_NAV.entries.map((e) => `settings-nav-${e.id}`), 'settings-nav-advanced']);
     expect(screen.getByTestId('settings-nav-advanced')).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByTestId('settings-nav-labs')).toBeNull();
     await user.click(screen.getByTestId('settings-nav-advanced'));
@@ -113,16 +114,16 @@ describe('IDX-1165: the row components', () => {
     usePrefs.getState().update({ chatWidth: 'auto' });
   });
   it('a host row waits for settings.get (disabled until loaded), marks a changed value, and resets through settings.reset {keys:[key]}', async () => {
-    const client = host({ notifyFinished: true });
-    const { user } = renderWithIdx(<HostSettingsProvider><SwitchRow k="notifyFinished" /></HostSettingsProvider>, { client });
-    const sw = screen.getByRole('switch', { name: 'Notify when a chat finishes' });
+    const client = host({ notifySound: true });
+    const { user } = renderWithIdx(<HostSettingsProvider><SwitchRow k="notifySound" /></HostSettingsProvider>, { client });
+    const sw = screen.getByRole('switch', { name: 'Play a sound with notifications' });
     expect(sw).toBeDisabled();
     await waitFor(() => expect(sw).toBeEnabled());
     expect(sw).toBeChecked();
-    const row = document.querySelector('[data-setting-key="notifyFinished"]') as HTMLElement;
+    const row = document.querySelector('[data-setting-key="notifySound"]') as HTMLElement;
     expect(row.querySelector('[data-changed-dot]')).not.toBeNull();
     await user.click(within(row).getByTestId('setting-reset'));
-    expect(client.calls.find((c) => c.method === 'settings.reset')?.params).toEqual({ keys: ['notifyFinished'] });
+    expect(client.calls.find((c) => c.method === 'settings.reset')?.params).toEqual({ keys: ['notifySound'] });
     await waitFor(() => expect(sw).not.toBeChecked());
   });
   it('a number row rejects a value out of range (the help line becomes the reason), keeps the saved one, and an empty field puts the default back', async () => {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { appendFileSync, existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { LIMIT_SIM, LIMIT_SIM_LINES } from '@idx/protocol/config-limit-continue';
 import type {
   CommandInfo, DriverEvents, McpServerInfo, DriverPermission, IdxPermissionMode, ModelOption, Part, PermissionAnswer, ResumeOptions, SendInput, SessionDriver,
   SessionStatus, StartOptions, StatusEvent,
@@ -125,6 +126,8 @@ export class FakeDriver implements SessionDriver {
     this.record('start', opts);
     if (this.failStart) throw this.failStart;
     this.started = opts;
+    // A start is a new process. The crash belonged to the one that exited, and it must not stick.
+    this.current = { status: 'idle' };
     this.adopt(`fake-${this.sessionId}`);
   }
 
@@ -135,6 +138,7 @@ export class FakeDriver implements SessionDriver {
     const { providerSessionId, fork: _fork, ...start } = opts;
     this.started = start;
     this.resumedFrom = { providerSessionId, fork };
+    this.current = { status: 'idle' };
     this.adopt(fork ? `fake-fork-${this.sessionId}` : providerSessionId);
   }
 
@@ -202,6 +206,34 @@ export class FakeDriver implements SessionDriver {
     if (input.text.trim().startsWith('!crash')) {
       const message = input.text.trim().slice('!crash'.length).trim() || 'The agent stopped.';
       this.crash(message);
+      return { messageId: id };
+    }
+    // A simulated usage limit: the sentence the agent would print, then the turn ends in error. No second echo.
+    const trimmed = input.text.trim();
+    if (trimmed === LIMIT_SIM.prefix || trimmed.startsWith(`${LIMIT_SIM.prefix} `)) {
+      const key = trimmed.slice(LIMIT_SIM.prefix.length).trim().toLowerCase();
+      const line = LIMIT_SIM_LINES[key];
+      if (!line) {
+        this.crash(`Unknown limit fixture: ${key}`);
+        return { messageId: id };
+      }
+      this.setStatus({ status: 'working' });
+      this.events.emit('message', {
+        id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', ts: this.now(),
+        parts: [{ type: 'text', text: LIMIT_SIM.working }],
+      });
+      if (line.tool) {
+        const toolId = `lim-${randomUUID()}`;
+        this.events.emit('message', {
+          id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', ts: this.now(),
+          parts: [{ type: 'tool_use', id: toolId, name: 'Bash', input: { command: 'sleep 30' } }],
+        });
+      }
+      this.events.emit('message', {
+        id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', ts: this.now(),
+        parts: [{ type: 'text', text: line.text }],
+      });
+      this.crash(line.text, line.code);
       return { messageId: id };
     }
     if (this.permissionPrefix !== undefined && input.text.trim().startsWith(this.permissionPrefix)) {

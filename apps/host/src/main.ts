@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { APPROVALS, COMPOSER, COVERAGE_FLUSH_MS, NEXT_STEPS, ENV_DATA_DIR, HEADLESS, hostUrl, GROK_CLI, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { readClaudeDefaults } from './claude/user-settings.js';
 import { ShellEnvService } from './env/shell-env.js';
@@ -18,6 +19,9 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { historyImageSaver } from './sessions/history-images.js';
 import { parseHostArgs } from './headless/options.js';
+import { checkHealth } from './headless/health.js';
+import { detachAndWait } from './headless/detach.js';
+import { HostAlreadyRunningError } from './lockfile.js';
 import { headlessSecretsKey } from './secrets/headless-key.js';
 
 // IDX-774: Node writes NODE_V8_COVERAGE only on a normal exit. The live harness stops this process by signal, so flush on a timer while coverage is on.
@@ -32,8 +36,33 @@ if (process.env.NODE_V8_COVERAGE) {
 const args = parseHostArgs(process.argv.slice(2), process.env, homedir());
 if (args.kind === 'help' || args.kind === 'error') {
   if (args.kind === 'error') process.stderr.write(`idx-host: ${args.message}\n`);
-  process.stderr.write(`${HEADLESS.copy.usage}\n`);
+  process.stderr.write(`${REMOTE_HOST.usage}\n${HEADLESS.copy.usage}\n`);
   process.exit(args.kind === 'error' ? 2 : 0);
+}
+if (args.kind === 'health') {
+  const result = await checkHealth(args.address, args.port);
+  process.stdout.write(result.body);
+  process.exit(result.ok ? 0 : 1);
+}
+if (args.kind === 'headless' && args.options.detach) {
+  if (args.options.port === 0) {
+    process.stderr.write(`idx-host: ${REMOTE_HOST.copy.detachPort}\n`);
+    process.exit(2);
+  }
+  const detached = await detachAndWait({
+    execPath: process.execPath,
+    execArgv: process.execArgv,
+    script: process.argv[1] ?? '',
+    argv: process.argv.slice(2),
+    address: args.options.bind,
+    port: args.options.port,
+  });
+  if (!detached.ok) {
+    process.stderr.write(`idx-host: ${detached.message}\n`);
+    process.exit(1);
+  }
+  process.stdout.write(`${JSON.stringify({ type: 'detached', port: args.options.port })}\n`);
+  process.exit(0);
 }
 const headless = args.kind === 'headless' ? args.options : null;
 
@@ -68,8 +97,8 @@ let host!: Awaited<ReturnType<typeof startHost>>;
 try {
   host = await startHost({
     logRepeats: obs,
-    // IDX-742: a brand-new data folder starts new chats in Autonomous (IDX_AUTONOMOUS_DEFAULT=0 for tests that expect the old default).
-    autonomousDefault: process.env.IDX_AUTONOMOUS_DEFAULT !== '0',
+    // A fresh folder keeps Run without asking as a choice on each chat. IDX_AUTONOMOUS_DEFAULT=1 writes the old first-run choice.
+    autonomousDefault: process.env.IDX_AUTONOMOUS_DEFAULT === '1',
     drivers: ({ claudeCli, settings, paths, labs, shipHold }) => defaultDrivers(process.env, { saveImage: historyImageSaver(join(paths.root, COMPOSER.imageStoreDir)), claudeExecutable: () => claudeCli.currentPath(), macAutomationAllowed: () => settings.get().agentsControlMacApps === true, agentProgressSummaries: () => settings.get().agentProgressSummaries !== false, promptSuggestions: () => labs.state(NEXT_STEPS.labId) !== 'off', bypassPolicy: (sessionId) => ({ askSecrets: true, alwaysAsk: settings.get().approvalAlwaysAsk ?? [], heldCategories: settings.get().approvalBypassHeld ?? BYPASS_HELD.defaultHeld, shipHold: (tool, input) => shipHold(sessionId, tool, input) }) }),
     claudePreflight: process.env[ENV_FAKE_DRIVER] !== '1',
     // IDX-63: new chats start like a terminal `claude` (defaultMode, thinking summaries, Remote Control at startup).
@@ -78,6 +107,8 @@ try {
     accountProbe: ({ claudeCli, paths }) => defaultAccountProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
     // IDX-747: plan usage with no chat (the SDK's experimental usage call); absent under the fake driver.
     usageReader: ({ claudeCli, paths, resolveLaunch }) => defaultUsageReader(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root, resolveLaunch }),
+    // A fake-driver run lists nothing from a real agent. Those probes start the real binary.
+    ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : {
     geminiProbe: ({ geminiCli, paths }) => defaultGeminiProbe(process.env, { geminiPath: () => geminiCli.path(), dataRoot: paths.root }),
     // IDX-532: Grok and Cursor lists with no chat and no prompt (initialize + session/new in an empty folder, then killed).
     grokProbe: ({ grokCli, settings, paths }) => defaultGrokProbe(process.env, {
@@ -88,10 +119,12 @@ try {
     kimiProbe: ({ kimiCli, paths }) => defaultKimiProbe(process.env, { kimiPath: () => kimiCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
     opencodeProbe: ({ opencodeCli, paths }) => defaultOpenCodeProbe(process.env, { opencodePath: () => opencodeCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
     cursorProbe: ({ cursorCli, paths }) => defaultCursorProbe(process.env, { cursorPath: () => cursorCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
+    }),
     shellEnv, secretsProviderToken, ...(dataDir ? { dataDir } : {}),
     log: obs.log, errors: obs.errors,
     ...(headless ? {
       headless: true, bind: headless.bind, port: headless.port,
+      ...(headless.token ? { token: headless.token } : {}),
       secretsSelfProvide: () => headlessSecretsKey({
         root: headless.dataDir, mode: headless.secrets,
         warn: (m) => { process.stderr.write(`[idx-host] ${m}\n`); obs.log(m); },
@@ -100,6 +133,10 @@ try {
   });
 } catch (err) {
   starting = false; // the failure is handled here, not by the last-resort catch
+  if (headless && err instanceof HostAlreadyRunningError && err.lock) {
+    process.stdout.write(`${JSON.stringify({ type: 'already', port: err.lock.port })}\n`);
+    process.exit(0);
+  }
   stopNow(handleStartFailure(err, { dataDir: dataDir ?? hostDataPaths(homedir(), process.platform, process.env).root, log: obs.log, stdout: (line) => process.stdout.write(line) }));
   await new Promise<never>(() => undefined); // wait for the exit; nothing below runs
 }

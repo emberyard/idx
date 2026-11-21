@@ -12,6 +12,8 @@ import type { AccountProbe, AccountServiceDeps } from './accounts/account-servic
 import type { LaunchEnv } from './accounts/account-env.js';
 import { procContext } from '@idx/protocol/proc';
 import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CODEX_CLI, KIMI_CLI, OPENCODE_CLI, USAGE_SAMPLES } from '@idx/protocol/config';
+import { LIMIT_SIM } from '@idx/protocol/config-limit-continue';
+import type { SessionKind } from '@idx/protocol/schemas';
 import { MODELS } from '@idx/protocol/config';
 import type { HeldCategory } from '@idx/protocol/config-bypass';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -30,7 +32,14 @@ export function defaultDrivers(
 ): DriverRegistry {
   if (env[ENV_FAKE_DRIVER] === '1') {
     const holdSteps = Number(env.IDX_FAKE_HOLD_STEPS);
-    return { claude: (sessionId) => Object.assign(new FakeDriver(sessionId, { autoReply: true, permissionPrefix: FAKE_DRIVER_PERMISSION_PROMPT, holdPrefix: FAKE_DRIVER_HOLD_PROMPT, checkpoints: env[ENV_FAKE_CHECKPOINTS] === '1', ...(Number.isInteger(holdSteps) && holdSteps >= 2 ? { holdSteps } : {}), ...(env.IDX_FAKE_HOLD_MATCH ? { holdMatch: env.IDX_FAKE_HOLD_MATCH } : {}) }), { commands: FAKE_DEV_COMMANDS, models: FAKE_DEV_MODELS }) };
+    const fakeOpts = { autoReply: true, permissionPrefix: FAKE_DRIVER_PERMISSION_PROMPT, holdPrefix: FAKE_DRIVER_HOLD_PROMPT, checkpoints: env[ENV_FAKE_CHECKPOINTS] === '1', ...(Number.isInteger(holdSteps) && holdSteps >= 2 ? { holdSteps } : {}), ...(env.IDX_FAKE_HOLD_MATCH ? { holdMatch: env.IDX_FAKE_HOLD_MATCH } : {}) };
+    const claude = (sessionId: string) => Object.assign(new FakeDriver(sessionId, fakeOpts), { commands: FAKE_DEV_COMMANDS, models: FAKE_DEV_MODELS });
+    // Both flags: every agent is the in-memory fake, so a simulated limit can hand work over without starting a real agent.
+    if (env[LIMIT_SIM.env] === '1') {
+      const one = (kind: SessionKind) => (sessionId: string) => new FakeDriver(sessionId, { ...fakeOpts, kind });
+      return { claude, gemini: one('gemini'), grok: one('grok'), cursor: one('cursor'), codex: one('codex'), kimi: one('kimi'), opencode: one('opencode'), dsh: one('dsh') };
+    }
+    return { claude };
   }
   const cfg = claudeDriverConfig({ env });
   return {

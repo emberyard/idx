@@ -1,3 +1,5 @@
+import { LIMIT_CONTINUE } from './config-limit-continue.js';
+
 /**
  * IDX-1165 (wave 4, lane L0): every stored setting has exactly ONE home. The Settings search index, the reachability test (keyHomes.test.tsx),
  * the row primitives (`useHomeValue`) and the section reset all read this one record, so a key cannot sit in two places or in none.
@@ -14,7 +16,7 @@
 /** The 10 entries, then the 3 of the Advanced group. Internal ids are the surviving ones (`shortcuts` is labelled Keyboard). */
 export type SettingsEntryId =
   | 'general' | 'notifications' | 'appearance' | 'shortcuts' | 'profiles' | 'connections' | 'phone' | 'rules' | 'permissions' | 'data'
-  | 'labs' | 'diagnostics' | 'about';
+  | 'labs' | 'diagnostics' | 'about' | 'capabilities';
 
 export type HomePlace = 'activity' | 'projects' | 'project-menu' | 'footer-menu' | 'chat-menu';
 
@@ -55,14 +57,15 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   mcpControlChats: set('connections', 'Let agents talk to IDX', 'Run chats', 'Let an agent start and steer chats.'),
   mcpDangerous: set('connections', 'Let agents talk to IDX', 'Act for me', 'Let an agent do things that cannot be undone.'),
   mcpProposeMemory: set('connections', 'Let agents talk to IDX', 'Suggest memories', 'An agent may suggest something to remember; nothing is kept until you keep it.'),
-  mcpOrchestrate: set('connections', 'Let agents talk to IDX', 'Let a lead agent start workers', 'A chat may start and stop workers, never with more permission than itself.'),
+  mcpOrchestrate: retired('Replaced by the per-chat switch Let this chat start workers. The stored value is kept and no longer gates workers.'),
+  workersAtOnce: set('connections', 'Workers', 'Workers at once', 'How many workers one chat runs at once. Extra workers wait.'),
   projectMemory: set('connections', 'Let agents talk to IDX', 'Project memory', 'A chat may search its own project’s chats and text files.'),
   recallTools: set('connections', 'Past chats tools', 'Chats can look up past chats', 'Gives a chat two read-only tools for past chats.'),
   recallIndex: set('data', 'Search', 'Search all past chats on this Mac', 'Reads other agents’ saved chats so they can be found.'),
   smartTitles: set('general', 'Chats', 'Chat titles and summaries', 'Who writes a chat’s short title and summary.'),
   grokUseClaudeSetup: set('profiles', 'Grok', 'Use my Claude Code setup in Grok chats', 'Grok also loads your Claude servers, skills and hooks.'),
-  kimiEnabled: set('profiles', 'More agents', 'Offer Kimi in the agent picker', 'Off until you turn it on.'),
-  opencodeEnabled: set('profiles', 'More agents', 'Offer OpenCode in the agent picker', 'Off until you turn it on.'),
+  kimiEnabled: set('profiles', 'More agents', 'Offer Kimi in the agent picker', 'Kimi is listed. Turn this off to hide it.'),
+  opencodeEnabled: set('profiles', 'More agents', 'Offer OpenCode in the agent picker', 'OpenCode is listed. Turn this off to hide it.'),
   dshEnabled: retired('No control: DeepSeek Harness leaves in wave 6. The stored value is honoured.'),
   readAgyUsage: set('profiles', 'Antigravity', 'Read plan usage', 'Shows plan limits on Activity. Usage unknown until a check succeeds.'),
   readGrokUsage: set('profiles', 'Grok', 'Read plan usage', 'Reads Grok plan usage from your saved sign-in.'),
@@ -105,8 +108,15 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   supervisorOff: set('diagnostics', 'Supervisor', 'Supervisor rules', 'Four rules watch for stuck, failing, looping and costly chats.'),
   supervisorLimits: set('diagnostics', 'Supervisor', 'Supervisor thresholds', 'When each rule speaks up.'),
   notifyAttention: set('notifications', 'On this Mac', 'Notify when a chat needs me', 'A banner and a Dock bounce while you are elsewhere.'),
-  notifyFinished: set('notifications', 'On this Mac', 'Notify when a chat finishes', 'Off by default; only Needs you notifies.'),
+  notifyFinished: set('notifications', 'On this Mac', 'Notify when a chat finishes', 'A notification when a reply finishes in a chat you are not looking at.'),
   notifySound: set('notifications', 'On this Mac', 'Play a sound with notifications', 'Do Not Disturb silences it.'),
+  notifyKindApproval: set('notifications', 'On this Mac', 'Approvals', 'A banner when a chat waits for an OK.'),
+  notifyKindQuestion: set('notifications', 'On this Mac', 'Questions', 'A banner when a chat waits for an answer.'),
+  notifyKindFailure: set('notifications', 'On this Mac', 'Failures', 'A banner when a chat stops with an error.'),
+  notifyKindLimit: set('notifications', 'On this Mac', 'Limit hit', 'A banner when an account hits a limit.'),
+  notifyKindWorker: set('notifications', 'On this Mac', 'Workers waiting', 'A banner when a worker is waiting.'),
+  notifyQuietStart: set('notifications', 'On this Mac', 'Quiet hours start', 'Banners stay quiet from this hour.'),
+  notifyQuietEnd: set('notifications', 'On this Mac', 'Quiet hours end', 'Banners start again at this hour.'),
   keepAwake: set('general', 'This Mac', 'Keep the Mac awake while chats work', 'A closed lid or a manual sleep still sleeps the Mac.'),
   agentsControlMacApps: set('permissions', 'Agents on this Mac', 'Let agents control other Mac apps (AppleScript)', 'Off by default.'),
   agentProgressSummaries: adv('general', 'Sub-agent progress lines', 'Sub-agent progress lines', 'A short model-written line on a running sub-agent.'),
@@ -114,7 +124,10 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   composerVim: set('shortcuts', 'Message box', 'Vim keys in the message box', 'Off until turned on, because it changes what typing does.'),
   shellModeExplained: state('Set once when the first-use explanation of ! shell mode is accepted.'),
   autoContinueInterrupted: set('general', 'After a restart', 'Auto-continue interrupted work after restart', 'Only chats that were working carry on.'),
-  limitAutoContinue: adv('general', 'Usage limits', 'Continue chats when a usage limit resets', 'Sends Continue once at the reset, even after a restart.'),
+  limitAutoContinue: retired('The Usage limits row is now When a limit hits. This stored switch is kept and no longer starts a wait by itself.'),
+  limitContinueMode: adv('general', 'Usage limits', LIMIT_CONTINUE.label, LIMIT_CONTINUE.help, { more: LIMIT_CONTINUE.terms }),
+  limitOnHitByProject: place('project-menu', 'Project ⋯ "When a limit hits"'),
+  limitFallbackByProject: place('project-menu', 'Project ⋯ "Fallback order"'),
   autoContinueByProject: place('project-menu', 'Project ⋯ "After a restart: Follow / Continue / Don’t"'),
   workingRulesEnabled: set('rules', 'Working rules', 'Send working rules to chats', 'One pack of short rules sent with every chat.'),
   workingRules: set('rules', 'Working rules', 'Each working rule', 'Turn a rule on or off, or edit its text.'),

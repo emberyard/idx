@@ -187,15 +187,17 @@ describe('IDX-1165 card ⋯: Forget remembered choices… clears one agent and n
 });
 
 describe('IDX-1165 settings writes keep their payloads', () => {
-  it('the Kimi switch writes kimiEnabled: true; the OpenCode switch writes opencodeEnabled', async () => {
+  it('the Kimi and OpenCode switches start on; turning one off writes false', async () => {
     const { user, client } = setup();
     const kimi = await screen.findByRole('switch', { name: 'Offer Kimi in the agent picker' });
     await waitFor(() => expect(kimi).not.toBeDisabled());
-    expect(kimi).not.toBeChecked();
+    expect(kimi).toBeChecked();
     await user.click(kimi);
-    await waitFor(() => expect(calls(client, 'settings.set')).toContainEqual({ method: 'settings.set', params: { kimiEnabled: true } }));
-    await user.click(screen.getByRole('switch', { name: 'Offer OpenCode in the agent picker' }));
-    await waitFor(() => expect(calls(client, 'settings.set')).toContainEqual({ method: 'settings.set', params: { opencodeEnabled: true } }));
+    await waitFor(() => expect(calls(client, 'settings.set')).toContainEqual({ method: 'settings.set', params: { kimiEnabled: false } }));
+    const opencode = screen.getByRole('switch', { name: 'Offer OpenCode in the agent picker' });
+    expect(opencode).toBeChecked();
+    await user.click(opencode);
+    await waitFor(() => expect(calls(client, 'settings.set')).toContainEqual({ method: 'settings.set', params: { opencodeEnabled: false } }));
   });
 
   it('Read plan usage is on by default on Grok, Cursor and Antigravity; switching it off writes false, as before', async () => {

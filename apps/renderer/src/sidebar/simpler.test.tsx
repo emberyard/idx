@@ -202,7 +202,8 @@ describe('Settings sections', () => {
     const { user } = renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     const labels = within(nav).getAllByRole('button').map((b) => b.textContent);
-    expect(labels.slice(0, SETTINGS_NAV.entries.length)).toEqual(SETTINGS_NAV.entries.map((g) => g.label));
+    expect(labels[0]).toBe('What IDX can do');
+    expect(labels.slice(1, 1 + SETTINGS_NAV.entries.length)).toEqual(SETTINGS_NAV.entries.map((g) => g.label));
     expect(labels).not.toContain('Labs');
     expect(labels).not.toContain('Diagnostics');
     await user.click(screen.getByTestId('settings-nav-advanced'));

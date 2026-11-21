@@ -1,6 +1,8 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { LEAD } from '@idx/protocol/config-lead';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import type { OrchBoard, OrchRow } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -65,7 +67,7 @@ describe('children board', () => {
   it('an empty board says how to start one and starts nothing', async () => {
     const client = createFakeHost({ 'orchestration.board': () => board([]) });
     view(client);
-    expect(await screen.findByText(C.none)).toBeInTheDocument();
+    expect(await screen.findByText(LEAD.empty)).toBeInTheDocument();
     expect(client.calls.some((c) => c.method === 'orchestration.delegate')).toBe(false);
   });
 });
@@ -77,7 +79,7 @@ describe('delegate dialog', () => {
       'orchestration.delegate': (p) => ({ status: 'started', row: row(5, { task: p.task }) }),
     });
     const { user } = view(client);
-    await user.click(await screen.findByRole('button', { name: C.delegate }));
+    await user.click(await screen.findByRole('button', { name: LEAD.hand }));
     const dlg = await screen.findByRole('dialog');
     expect(client.calls.some((c) => c.method === 'orchestration.delegate')).toBe(false);
     await user.type(within(dlg).getByPlaceholderText(C.taskPlaceholder), 'Write the tests');
@@ -94,7 +96,7 @@ describe('delegate dialog', () => {
       'orchestration.delegate': (p) => (p.confirmQuota ? { status: 'started', row: row(6) } : (n++, { status: 'ask', reason: 'quota', profileId: 'acc1', message: C.quotaAsk('Work', '5-hour', 92), window: 'five_hour', percent: 92 })),
     });
     const { user } = view(client);
-    await user.click(await screen.findByRole('button', { name: C.delegate }));
+    await user.click(await screen.findByRole('button', { name: LEAD.hand }));
     const dlg = await screen.findByRole('dialog');
     await user.type(within(dlg).getByPlaceholderText(C.taskPlaceholder), 'Do it');
     await user.click(within(dlg).getByRole('button', { name: C.start }));
@@ -156,6 +158,30 @@ describe('summary card: where the work is and Bring changes in (IDX-1286)', () =
     await user.click(screen.getByRole('button', { name: C.cardBring }));
     expect(await screen.findByRole('alert')).toHaveTextContent('These files conflict: a.txt.');
     expect(screen.getByRole('button', { name: C.cardBring })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: WORKTREE_TASK.bring.applyUnsaved })).toBeNull();
+    expect(screen.getByRole('alert').className).toContain('text-error-foreground');
+  });
+
+  it('a protected branch offers to apply the changes unsaved, and the second click sends that', async () => {
+    let n = 0;
+    const client = createFakeHost({
+      'orchestration.collect': () => row(1, { state: 'done' }),
+      'orchestration.bringIn': () => {
+        n += 1;
+        if (n === 1) return { ok: false as const, reason: 'protected' as const, files: ['b.txt'], message: 'main is a protected branch, so nothing was committed there.', offerUncommitted: true };
+        return { ok: true as const, branch: 'idx/6258635679a7', files: ['b.txt'], alreadyIn: false, copyRemoved: true, uncommitted: true, message: 'Applied.' };
+      },
+    });
+    const { user } = renderWithIdx(<ChildResultRow part={part(result())} sessionId={U(0)} />, { client, state: state as never });
+    await user.click(screen.getByRole('button', { name: C.cardBring }));
+    expect(client.calls.find((c) => c.method === 'orchestration.bringIn')?.params).toEqual({ childId: U(1) });
+    const alert = await screen.findByRole('alert');
+    expect(alert.className).toContain('text-attn-text');
+    await user.click(screen.getByRole('button', { name: WORKTREE_TASK.bring.applyUnsaved }));
+    expect(client.calls.filter((c) => c.method === 'orchestration.bringIn').map((c) => c.params)).toEqual([
+      { childId: U(1) },
+      { childId: U(1), asUncommitted: true },
+    ]);
   });
 
   it('already brought in (the host says so on open): no button; a worker with no changes: "No files changed" and no button', async () => {

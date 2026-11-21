@@ -9,7 +9,7 @@ import { useActions, useClient, useIdxStore } from '../store/context';
 import { useOptionalTerminalRegistry } from '../terminal/TerminalRegistryContext';
 import { sendToTerminal, type NotSent, type SentTo } from '../terminal/sendToTerminal';
 import { DropdownMenu, Tooltip, type MenuEntry } from '../ui';
-import { LinkHoverButtons, onLinkClick, onLinkKeyDown, useLinkMenuEntries } from '../links/LinkParts';
+import { LINK_TIP_GAP, LinkHoverButtons, onLinkClick, onLinkKeyDown, useLinkMenuEntries } from '../links/LinkParts';
 import { redactUrl } from '../links/classify';
 import { isRawAddress, smartLink, type SmartLinkKind } from '../links/smartLink';
 import { fileMenu, openFile, pathWithLine, splitTarget, type OpenOptions } from '../files/openFile';
@@ -137,7 +137,8 @@ export function ChatLinksProvider({ projectId, root, children }: { projectId: st
 export const MESSAGE_LINK = 'rounded-sm text-accent-text no-underline decoration-accent-text/60 underline-offset-2 [overflow-wrap:anywhere] transition-quick [box-decoration-break:clone] hover:underline active:bg-overlay-pressed focus-ring';
 const LINK_CLASS = MESSAGE_LINK;
 /** v5: a smart link (a ticket, a pull request, a repo, a page named short) is a small inline chip: 14 px text on a 22 px line, radius sm, a faint fill, primary ink. Plain links stay accent text. */
-const CHIP_LINK = 'type-ui inline-flex items-center rounded-sm bg-overlay-hover px-2 py-px align-baseline text-foreground no-underline transition-quick hover:bg-overlay-pressed active:bg-overlay-pressed focus-ring';
+/** A smart link is a small inline chip. The keyboard ring is drawn inside the chip so it does not paint onto the words beside it. */
+const CHIP_LINK = 'type-ui inline-flex items-center rounded-sm bg-overlay-hover px-2 py-0.5 align-baseline text-foreground no-underline transition-quick hover:bg-overlay-pressed active:bg-overlay-pressed focus-ring-inset';
 
 /** The context menu a link opens on right-click (Ctrl-click). */
 function LinkMenu({ anchor, open, onOpenChange, entries, label }: {
@@ -170,11 +171,7 @@ export function WebLink({ url, children, smart = false }: { url: string; childre
     </a>
   );
   return (
-    <span className="group/link relative">
-      {s && short ? <Tooltip label={`${s.title} \u00b7 ${redactUrl(url)}`}>{anchor}</Tooltip> : anchor}
-      <LinkHoverButtons url={url} openInPanel={openInPanel} />
-      {menu ? <LinkMenu anchor={ref} open={menu} onOpenChange={setMenu} entries={entries} label={url} /> : null}
-    </span>
+    <span className="group/link relative inline-block max-w-full align-baseline">{s && short ? <Tooltip label={`${s.title} \u00b7 ${redactUrl(url)}`} gap={LINK_TIP_GAP}>{anchor}</Tooltip> : anchor}<LinkHoverButtons url={url} openInPanel={openInPanel} />{menu ? <LinkMenu anchor={ref} open={menu} onOpenChange={setMenu} entries={entries} label={url} /> : null}</span>
   );
 }
 

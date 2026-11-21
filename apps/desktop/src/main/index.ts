@@ -19,7 +19,9 @@ import { IPC } from '../shared/ipc';
 import { DockMenuController, type DockAction, type DockRow } from './attention/dock-menu';
 import { bounceDock, setDockBadge, setDockMenu, showNotification } from './attention/electron';
 import { createReminders } from './attention/reminders';
+import { menuChats, needsCount } from './attention/menu-bar';
 import { AttentionNotifier } from './attention/notifier';
+import { startMenuBar } from './attention/tray';
 import { BrowserManager, type SavedBrowser } from './browser/browser-manager';
 import { readBrowserState, writeBrowserState } from './browser/browser-state';
 import { readReportsState, ReportsStore, type SavedReports, writeReportsState } from './browser/reports';
@@ -61,6 +63,7 @@ import { flushRendererStorage } from './windows/flush-storage';
 import { wireSleepWake } from './power/sleep-wake';
 import { PresenceReporter } from './power/presence';
 import { KeepAwakeController } from './power/keep-awake';
+import { createHostsController } from './hosts/controller';
 import { createShutdown, startApp } from './startup';
 import { nightlyBuildFile, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
 import { CopyStableError, seedFromStable } from './nightly/copy-stable';
@@ -607,7 +610,8 @@ async function main(): Promise<void> {
     emit: (projectId, servers) => { const wid = windows.windowOf(projectId); if (wid) windows.send(wid, IPC.browserDevServersChanged, { projectId, servers }); },
   }, C.DEV_SERVER.scanIntervalMs);
   devScanner.start();
-  app.on('will-quit', () => { devScanner.stop(); saveBrowserState.flush(); reports.stop(); saveReports.flush(); });
+  let stopMenuBar: (() => void) | null = null;
+  app.on('will-quit', () => { stopMenuBar?.(); devScanner.stop(); saveBrowserState.flush(); reports.stop(); saveReports.flush(); });
   windows.onEvent((e) => {
     if (e.type === 'resized') browser.onWindowResized(e.windowId);
     else if (e.type === 'closed') browser.onWindowClosed(e.windowId);
@@ -714,11 +718,37 @@ async function main(): Promise<void> {
     sessionTitles: () => host.sessionTitles(),
     pendingPermission: (sessionId) => host.pendingPermission(sessionId),
     allowOnce: (sessionId, permissionId) => host.allowOnce(sessionId, permissionId),
+    denyOnce: (sessionId, permissionId) => host.denyOnce(sessionId, permissionId),
+    snoozedIds: () => host.snoozedIds(),
+    extra: () => host.inboxNotices(),
     projectName: (id) => projectNames.get(id),
     focusSession,
     appName: IDENTITY.notificationTitle,
     log: createLogger('attention'),
   });
+
+  const menuBar = startMenuBar({
+    working: () => host.workingCount(),
+    needs: async () => needsCount(await host.attentionList()),
+    chats: async () => {
+      const attention = await host.attentionList();
+      const [titles, workers] = await Promise.all([host.sessionTitles().catch(() => ({})), host.waitingWorkers()]);
+      const pending: Record<string, string | undefined> = {};
+      await Promise.all(attention.filter((i) => i.kind === 'permission').slice(0, 12).map(async (i) => {
+        const p = await host.pendingPermission(i.sessionId).catch(() => null);
+        if (p) pending[i.sessionId] = p.id;
+      }));
+      return menuChats({ attention, titles, pending, workers });
+    },
+    projectName: (id) => projectNames.get(id),
+    act: (a) => {
+      if (a.type === 'allow') { void host.allowOnce(a.sessionId, a.permissionId); return; }
+      if (a.type === 'deny') { void host.denyOnce(a.sessionId, a.permissionId); return; }
+      if (a.type === 'open') { focusSession(a.projectId, a.sessionId); return; }
+      sendMenuCommand('go-inbox');
+    },
+  });
+  stopMenuBar = () => menuBar.stop();
 
   // IDX-41/48: one running-chats guard for ⌘Q and for "Restart to Update" (both stop the host mid-turn).
   const confirmStopChats = (confirmButton: string, detail?: string): Promise<boolean> => mayQuit({
@@ -736,7 +766,16 @@ async function main(): Promise<void> {
   const hintFile = join(userData, C.WINDOW_HINT_FILE);
   const saveHint = (): void => { const h = windows.hint(); if (h) writeWindowHint(hintFile, h); };
   let windowsReady = false;
-  const shutdown = createShutdown({ windows, persister, supervisor, host, saveHint, log: (m) => createLogger('shutdown')('warn', m) });
+  const hostsController = createHostsController({
+    dir: join(userData, 'remote-hosts'),
+    send: (windowId, info) => windows.send(windowId, IPC.hostChanged, info),
+    listWindows: () => windows.describe().map((w) => w.id),
+    local: () => {
+      const ep = supervisor.currentEndpoint;
+      return ep ? toHostInfo(ep) : null;
+    },
+  });
+  const shutdown = createShutdown({ windows, persister, supervisor, host, saveHint, releaseRemotes: () => hostsController.close(), log: (m) => createLogger('shutdown')('warn', m) });
   // IDX-41: "Check for Updates…" answers like a Mac app; a downloaded update asks for a restart (it used to show
   // only inside Settings ▸ About, so a ready update went unnoticed).
   const N = C.UPDATE_NOTICE;
@@ -907,10 +946,21 @@ async function main(): Promise<void> {
     windowHint: { read: () => readWindowHint(hintFile), write: (h) => writeWindowHint(hintFile, h) },
     markWindowsReady: () => { windowsReady = true; },
     attention,
+    menuBar,
     updater,
     log,
+    deliverHost: (info) => hostsController.deliverLocal(info),
     registerIpc: () => registerIpc(ipcMain, {
       windows, drag, browser, updater: nightlyAwareUpdater, showProjectMenu, views,
+      hosts: {
+        list: () => hostsController.list(),
+        current: (windowId) => hostsController.current(windowId),
+        addAddress: (input) => hostsController.addAddress(input),
+        addSsh: (input) => hostsController.addSsh(input),
+        remove: (id) => hostsController.remove(id),
+        use: (windowId, id) => hostsController.use(windowId, id),
+        preview: (windowId, port) => hostsController.preview(windowId, port),
+      },
       openExternal: (url) => shell.openExternal(url),
       reminders,
       attention: { report: (windowId, ids) => attention.report(windowId, ids) },

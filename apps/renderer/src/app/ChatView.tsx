@@ -50,6 +50,7 @@ import { DockFlip, useExitHold } from './useDockFlip';
 import { ChatTerminal, useChatTerminalTab } from '../chat/ChatTerminal';
 import { focusedTerminalView } from '../terminal';
 import { AntigravityChat, AntigravityStart, useIsAntigravityChat, useIsAntigravityDraft } from '../antigravity/AntigravityChat';
+import { LeadStrip } from '../orchestration/LeadStrip';
 
 export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
@@ -183,6 +184,7 @@ export function ChatView() {
       <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
         {inViewWindow ? null : <SessionHeader />}
         {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
+        <LeadStrip sessionId={sessionId} />
         <AntigravityChat projectId={projectId} sessionId={sessionId} />
       </div>
     );
@@ -192,6 +194,7 @@ export function ChatView() {
       <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
         {inViewWindow ? null : <SessionHeader />}
         {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
+        {sessionId ? <LeadStrip sessionId={sessionId} /> : null}
         <ChatTerminal projectId={projectId} tab={chatTerm} />
       </div>
     );
@@ -235,6 +238,7 @@ export function ChatView() {
         </div>
       ) : null}
       <div ref={composerSlot} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
+        {!centred && sessionId ? <LeadStrip sessionId={sessionId} /> : null}
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}

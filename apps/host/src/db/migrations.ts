@@ -1159,10 +1159,70 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX agent_updates_ts ON agent_updates(ts);
   `,
-  // v60: a profile's provider and a chat's kind may now be 'acp'. Same rebuild as v56 (foreign keys are off while migrate runs).
+  // v60: a copy of each report, picture, page or document a chat wrote. No foreign keys: the copy stays when the chat
+  // or its working tree is removed. `source_path` is the file the chat wrote; `copy_path` is the copy in the app data folder.
+  `
+  CREATE TABLE chat_outputs (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    chat_title TEXT NOT NULL DEFAULT '',
+    source_path TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    copy_path TEXT NOT NULL,
+    excerpt TEXT,
+    source_mtime REAL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (session_id, source_path)
+  );
+  CREATE INDEX chat_outputs_project ON chat_outputs(project_id, created_at DESC);
+  CREATE INDEX chat_outputs_session ON chat_outputs(session_id);
+  `,
+  // v61: schedules the host starts while it is open. One row per schedule, one row per run. Additive: two new tables, no foreign keys
+  // (a chat that is gone is skipped when read). An older build ignores the tables.
+  `
+  CREATE TABLE work_schedules (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    profile_id TEXT,
+    permission_mode TEXT NOT NULL,
+    allow_without_asking INTEGER NOT NULL DEFAULT 0,
+    cadence_json TEXT NOT NULL,
+    where_chat TEXT NOT NULL CHECK (where_chat IN ('new','same')),
+    session_id TEXT,
+    skip_if_running INTEGER NOT NULL DEFAULT 1,
+    stop_after_min INTEGER,
+    pause_near_limit INTEGER NOT NULL DEFAULT 1,
+    catch_up INTEGER NOT NULL DEFAULT 1,
+    shape TEXT NOT NULL CHECK (shape IN ('one','try','lead')),
+    try_count INTEGER,
+    worker_count INTEGER,
+    paused INTEGER NOT NULL DEFAULT 0,
+    pause_reason TEXT,
+    paused_by TEXT CHECK (paused_by IS NULL OR paused_by IN ('you','limit')),
+    next_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE work_schedule_runs (
+    id TEXT PRIMARY KEY,
+    schedule_id TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    finished_at INTEGER,
+    state TEXT NOT NULL,
+    reason TEXT,
+    session_ids TEXT NOT NULL DEFAULT '[]'
+  );
+  CREATE INDEX work_schedule_runs_sched ON work_schedule_runs(schedule_id, started_at DESC);
+  `,
+  // v62: a profile's provider and a chat's kind may now be 'acp'. Same rebuild as v56 (foreign keys are off while migrate runs).
   // acp_agents holds an agent added by command: the command, its arguments, its environment, and the mark shown in the picker.
   `
-  CREATE TABLE profiles_v60 (
+  CREATE TABLE profiles_v62 (
     id TEXT PRIMARY KEY,
     label TEXT NOT NULL,
     provider TEXT NOT NULL CHECK (provider IN ('claude','codex','gemini','grok','cursor','kimi','opencode','dsh','acp')),
@@ -1170,12 +1230,12 @@ export const migrations: readonly string[] = [
     model TEXT, kind TEXT NOT NULL DEFAULT 'claude-default', config TEXT NOT NULL DEFAULT '{}', folder TEXT, folder_origin TEXT,
     folder_created_at INTEGER, last_checked_at INTEGER, sharing_mode TEXT, sharing_items TEXT, note TEXT
   );
-  INSERT INTO profiles_v60 (id, label, provider, env, model, kind, config, folder, folder_origin, folder_created_at, last_checked_at, sharing_mode, sharing_items, note)
+  INSERT INTO profiles_v62 (id, label, provider, env, model, kind, config, folder, folder_origin, folder_created_at, last_checked_at, sharing_mode, sharing_items, note)
   SELECT id, label, provider, env, model, kind, config, folder, folder_origin, folder_created_at, last_checked_at, sharing_mode, sharing_items, note FROM profiles;
   DROP TABLE profiles;
-  ALTER TABLE profiles_v60 RENAME TO profiles;
+  ALTER TABLE profiles_v62 RENAME TO profiles;
 
-  CREATE TABLE sessions_v60 (
+  CREATE TABLE sessions_v62 (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES projects(id),
     profile_id TEXT NOT NULL REFERENCES profiles(id),
@@ -1194,12 +1254,12 @@ export const migrations: readonly string[] = [
     phone_access INTEGER, transcript_mark TEXT, preview TEXT, handoff TEXT, archived_at INTEGER, archived_reason TEXT,
     title_source TEXT, title_full TEXT, chat_options TEXT, restart_interrupt TEXT, origin_project_name TEXT, last_activity_at INTEGER, labels TEXT, smart TEXT
   );
-  INSERT INTO sessions_v60 (id, project_id, profile_id, kind, title, status, provider_session_id, model, permission_mode, last_error, created_at, updated_at,
+  INSERT INTO sessions_v62 (id, project_id, profile_id, kind, title, status, provider_session_id, model, permission_mode, last_error, created_at, updated_at,
     last_event_at, pinned, archived, phone_access, transcript_mark, preview, handoff, archived_at, archived_reason, title_source, title_full, chat_options, restart_interrupt, origin_project_name, last_activity_at, labels, smart)
   SELECT id, project_id, profile_id, kind, title, status, provider_session_id, model, permission_mode, last_error, created_at, updated_at,
     last_event_at, pinned, archived, phone_access, transcript_mark, preview, handoff, archived_at, archived_reason, title_source, title_full, chat_options, restart_interrupt, origin_project_name, last_activity_at, labels, smart FROM sessions;
   DROP TABLE sessions;
-  ALTER TABLE sessions_v60 RENAME TO sessions;
+  ALTER TABLE sessions_v62 RENAME TO sessions;
   CREATE INDEX sessions_project ON sessions(project_id, last_event_at DESC);
   CREATE INDEX sessions_recent ON sessions(kind, archived, last_event_at DESC);
 
