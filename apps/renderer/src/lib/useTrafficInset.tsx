@@ -1,23 +1,23 @@
 import { useEffect, useState } from 'react';
+import { preload } from '../host/preload';
 
-/** True when the native window fills the whole screen (macOS full screen): the window buttons are gone then. */
-function fillsScreen(): boolean {
-  const s = window.screen;
-  return s.width > 0 && s.height > 0 && window.innerWidth >= s.width && window.innerHeight >= s.height;
-}
-
-const onMac = (): boolean => /Mac/i.test(navigator.platform || navigator.userAgent);
-
-/** Whether the header must leave room for the macOS window buttons: on a Mac, outside full screen. Read again whenever the window resizes. */
+/**
+ * Whether the header must leave room for the native window buttons. Main knows (a Mac window that is not in native full screen: zoomed and tiled
+ * windows keep the buttons); the page asks once and follows the change events. Until main answers, an app window assumes they are there; a page with
+ * no app around it (the browser version) has none.
+ */
 export function useTrafficInset(): boolean {
-  const [needed, setNeeded] = useState(() => onMac() && !fillsScreen());
+  const [shown, setShown] = useState(() => typeof window !== 'undefined' && (window as { idx?: unknown }).idx !== undefined);
   useEffect(() => {
-    const on = (): void => setNeeded(onMac() && !fillsScreen());
-    on();
-    window.addEventListener('resize', on);
-    return () => window.removeEventListener('resize', on);
+    let live = true;
+    let api: ReturnType<typeof preload>['windowButtons'] | undefined;
+    try { api = preload().windowButtons; } catch { return undefined; }
+    if (!api) return undefined;
+    void api.current().then((v) => { if (live) setShown(v); }, () => {});
+    const off = api.onChange((v) => { if (live) setShown(v); });
+    return () => { live = false; off(); };
   }, []);
-  return needed;
+  return shown;
 }
 
 /** The gap that clears the window buttons (80 px), or nothing where there are none. */

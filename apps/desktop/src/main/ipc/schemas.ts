@@ -81,6 +81,7 @@ export const IPC_ARGS = {
   [IPC.displaySetZoom]: z.tuple([z.number().finite()]),
   [IPC.displaySetTheme]: z.tuple([z.enum(['system', 'light', 'dark'])]),
   [IPC.displayCurrent]: z.tuple([]),
+  [IPC.windowButtons]: z.tuple([]),
   [IPC.reminderSet]: z.tuple([z.strictObject({
     key: z.string().min(1).max(IPC_LIMITS.idChars), at: z.number().finite(),
     title: z.string().min(1).max(REMINDERS.titleChars), body: z.string().max(REMINDERS.bodyChars),

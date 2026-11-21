@@ -10,6 +10,7 @@ import type { Log } from '../log';
 import type { UpdaterController } from '../updater/updater';
 import type { DragCoordinator } from '../windows/drag';
 import type { WindowManager } from '../windows/window-manager';
+import { windowButtonsShown } from '../windows/window-buttons';
 import type { ViewController } from '../windows/view-controller';
 import { parseArgs, type IpcArgs, type IpcChannel } from './schemas';
 import type { PreparedAttachment } from '../shell/attachments';
@@ -188,6 +189,10 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     return f;
   });
   handle(IPC.displaySetTheme, (_e, [pref]) => { d.setThemePreference?.(pref); });
+  handle(IPC.windowButtons, (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    return windowButtonsShown(process.platform, !!win && !win.isDestroyed() && win.isFullScreen());
+  });
   handle(IPC.displayCurrent, (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const bounds = win && !win.isDestroyed() ? win.getBounds() : { x: 0, y: 0, width: 1, height: 1 };
