@@ -11,6 +11,7 @@ import { HAIRLINE, HIT, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
 import { Sheet } from './Sheet';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { modeChoices, type ModeChoice } from './modes';
+import { BypassConfirmBody } from './BypassConfirm';
 import { prLine } from './ShipCard';
 
 const C = PHONE_CHAT_V2.copy;
@@ -50,7 +51,8 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
   // Not memoised: the Mac's rule for Run without asking is read every time the list is drawn.
   const choices = modeChoices(session?.kind, safety.bypassHeld);
   const choose = (mode: PermissionModeId) => {
-    if (mode === 'bypass' && session && !bypassConfirmedFor(safety, session.projectId)) { setConfirming(true); return; }
+    // Run without asking is confirmed on this phone every time (the Mac asks for the proof with each change).
+    if (mode === 'bypass') { setConfirming(true); return; }
     onMode(mode, false);
   };
   const close = () => { setConfirming(false); onClose(); };
@@ -68,13 +70,7 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
         <View style={st.side} />
       </View>
       {confirming ? (
-        <View style={st.gap} testID="bypass-confirm">
-          <T style={[TYPE.reading, { color: c.foreground }]}>{DANGER_DIALOGS.bypass.body}</T>
-          <View style={st.buttons}>
-            <Button size="big" label={DANGER_DIALOGS.cancel} onPress={() => setConfirming(false)} testID="bypass-cancel" style={st.flex} />
-            <Button size="big" variant="primary" label={DANGER_DIALOGS.bypass.confirm} onPress={() => { setConfirming(false); onMode('bypass', true); }} testID="bypass-ok" style={st.flex} />
-          </View>
-        </View>
+        <BypassConfirmBody onCancel={() => setConfirming(false)} onConfirmed={() => { setConfirming(false); onMode('bypass', true); }} />
       ) : page === 'model' ? (
         <Picker footer={error}>
           <Grouped testID="sheet-model">

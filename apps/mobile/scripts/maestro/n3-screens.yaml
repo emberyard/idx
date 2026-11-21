@@ -1,10 +1,11 @@
-# IDX-1185 native screens. testID only. Needs the shots build (EXPO_PUBLIC_PHONE_SHOTS=1) or a paired Mac. Projects and Settings open from the More menu.
+# IDX-1185 native screens. testID only. Needs the shots build (EXPO_PUBLIC_PHONE_SHOTS=1) or a paired Mac. Projects and Settings open from the drawer (menu button at the top-left of home). Fixture scene: home.
 appId: dev.emberyard.idx.phone
 ---
 - launchApp
 - tapOn:
-    id: "inbox-more"
-- tapOn: "Projects"
+    id: "drawer-open"
+- tapOn:
+    id: "drawer-projects"
 - assertVisible:
     id: "screen-projects"
 - swipe:
@@ -17,8 +18,9 @@ appId: dev.emberyard.idx.phone
     from:
       point: "2%,50%"
 - tapOn:
-    id: "inbox-more"
-- tapOn: "Settings"
+    id: "drawer-open"
+- tapOn:
+    id: "drawer-settings"
 - assertVisible:
     id: "settings-usage"
 - tapOn:

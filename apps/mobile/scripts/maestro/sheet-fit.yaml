@@ -2,11 +2,12 @@ appId: dev.emberyard.idx.phone
 ---
 - launchApp
 - tapOn:
-    id: "inbox-more"
-- tapOn: "Settings"
+    id: "drawer-open"
+- tapOn:
+    id: "drawer-settings"
 - assertVisible:
     id: "screen-settings"
 - tapOn:
     id: "bar-back"
 - assertVisible:
-    id: "screen-inbox"
+    id: "drawer-open"

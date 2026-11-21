@@ -15101,7 +15101,7 @@ export const PHONE_CHAT_V2 = {
     settings: 'Chat settings', close: 'Done', model: 'Model', modeHeading: 'Mode',
     modelNote: 'Shown as the Mac reports it. Change the model on your Mac.',
     modelUnknown: 'Chosen by the agent',
-    bypassNote: 'Run without asking needs your confirmation once for each project. Auto and Don\'t ask can only be set on the Mac.',
+    bypassNote: 'Run without asking needs Face ID or your passcode on this phone each time. Auto and Don\'t ask can only be set on the Mac.',
     stop: 'Stop', continue: 'Continue', continueText: 'Continue',
     /** Kept for when voice input exists. The composer does not show it until then. */
     voice: 'Voice', voiceSoon: 'Voice input is not available yet.',

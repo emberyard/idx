@@ -80,12 +80,14 @@ describe('IDX-1113 New chat', () => {
     expect(await screen.findByTestId('new-chat-error')).toHaveTextContent(/^This account is billed per token\. Start it on the Mac the first time\./);
   });
 
-  it('the mode picker lists all four modes in the desktop words; Run without asking is dimmed with its reason', async () => {
+  it('the mode picker lists all four modes in the desktop words; Run without asking can be picked (after the confirmation on the phone)', async () => {
     const conn = { call: jest.fn(async () => ({ models: [] })) } as unknown as Connection;
     await render(wrap(<NewChatScreen conn={conn} />));
     await act(async () => { fireEvent.press(screen.getByTestId('mode-picker')); });
     for (const id of ['ask', 'accept-edits', 'plan', 'bypass']) expect(screen.getByTestId(`mode-${id}`)).toBeTruthy();
     expect(screen.getByTestId('mode-bypass')).toHaveTextContent(/Run without asking/);
-    expect(screen.getByTestId('mode-bypass').props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByTestId('mode-bypass').props.accessibilityState).toMatchObject({ disabled: false });
+    await act(async () => { fireEvent.press(screen.getByTestId('mode-bypass')); });
+    expect(screen.getByTestId('bypass-confirm')).toBeTruthy();
   });
 });

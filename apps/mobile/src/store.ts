@@ -63,9 +63,11 @@ export interface AppState extends CoreState {
   nativeChrome: boolean;
   /** Inbox search text from the system search bar. */
   inboxQuery: string;
+  /** IDX-1113: the chat list is a drawer over the home screen; this says whether it is open. */
+  drawerOpen: boolean;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, nativeChrome: false, inboxQuery: '' }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, nativeChrome: false, inboxQuery: '', drawerOpen: false }));
 
 /**
  * The native stack (nav.tsx) registers these while it is mounted. Tests render screens without it, so `go` and `back` stay on this store.
@@ -94,6 +96,9 @@ export const back = (): void => {
   });
 };
 /** Kept for old callers: there are no tabs, so this only returns to the Inbox. */
+/** Open and close the chat-list drawer. */
+export const openDrawer = (): void => useApp.setState({ drawerOpen: true });
+export const closeDrawer = (): void => { if (useApp.getState().drawerOpen) useApp.setState({ drawerOpen: false }); };
 export const goTab = (tab: Tab): void => useApp.setState({ tab, route: { name: 'inbox' }, history: [] });
 
 export function setHome(d: Pick<CoreState, 'projects' | 'attention' | 'profiles' | 'snoozes'> & { sessions: Session[] }, at: number = Date.now()): void {

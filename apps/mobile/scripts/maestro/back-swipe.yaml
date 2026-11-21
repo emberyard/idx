@@ -1,13 +1,16 @@
 appId: dev.emberyard.idx.phone
 ---
 - launchApp
+# Home is New chat. Settings opens from the drawer, and the left-edge swipe goes back to home.
 - tapOn:
-    id: "new-chat"
+    id: "drawer-open"
+- tapOn:
+    id: "drawer-settings"
 - assertVisible:
     id: "bar-back"
 - swipe:
     direction: RIGHT
     from:
-      id: "bar-back"
+      point: "2%,50%"
 - assertVisible:
-    id: "screen-inbox"
+    id: "drawer-open"

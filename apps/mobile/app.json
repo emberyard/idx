@@ -80,6 +80,12 @@
           "microphonePermission": false
         }
       ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Face ID confirms Run without asking, which lets an agent run commands on your Mac without asking you first."
+        }
+      ],
       "expo-secure-store",
       [
         "expo-speech-recognition",

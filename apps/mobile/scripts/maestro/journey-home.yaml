@@ -1,0 +1,21 @@
+appId: dev.emberyard.idx.phone
+# IDX-1113: the app opens on New chat (heading, box); the menu button slides the chat list in; a row closes it. Fixture scene: home.
+---
+- extendedWaitUntil:
+    visible:
+      id: drawer-open
+    timeout: 15000
+- assertVisible:
+    id: composer
+- tapOn:
+    id: drawer-open
+- extendedWaitUntil:
+    visible:
+      id: drawer
+    timeout: 8000
+- tapOn:
+    id: drawer-usage
+- assertNotVisible:
+    id: drawer
+- assertVisible:
+    id: drawer-open

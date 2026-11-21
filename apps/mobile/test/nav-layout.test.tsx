@@ -61,13 +61,11 @@ describe('back stack', () => {
 });
 
 describe('large title', () => {
-  it('the list bar says Chats between the round glass buttons', async () => {
+  it('the drawer has the app name, the bell and search, a New chat row, and Settings and Usage at the foot', async () => {
     const view = await render(wrap(<InboxV2 />, 0));
-    expect(view.getByLabelText('Chats')).toBeTruthy();
-    expect(view.getByTestId('inbox-more')).toBeTruthy();
-    expect(view.getByTestId('inbox-bell')).toBeTruthy();
-    expect(view.getByTestId('inbox-search')).toBeTruthy();
-    expect(view.getByTestId('new-chat')).toBeTruthy();
+    expect(view.getByTestId('drawer-title')).toHaveTextContent('IDX');
+    for (const id of ['inbox-bell', 'inbox-search', 'new-chat', 'drawer-all-chats', 'drawer-projects', 'drawer-settings', 'drawer-usage']) expect(view.getByTestId(id)).toBeTruthy();
+    expect(view.queryByTestId('inbox-more')).toBeNull();
   });
 });
 

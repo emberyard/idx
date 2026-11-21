@@ -24,7 +24,9 @@ import { ChangesScreen } from './screens/Changes';
 import { Gallery } from './screens/Gallery';
 import { putPr, usePrs } from './ship';
 import { setChat, useApp, type AppState } from './store';
+import { DrawerHost } from './Drawer';
 import { pickers } from './chat/attach';
+import { deviceAuth } from './chat/deviceAuth';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
@@ -277,6 +279,8 @@ const DIFF = [
 let pendingFor: Record<string, Permission[]> = {};
 let attachSeq = 0;
 // The fixture build attaches a bundled picture instead of opening the system picker.
+// The fixture build confirms Run without asking without a face.
+deviceAuth.current = { level: async () => 'device', confirm: async () => true };
 pickers.current = { library: async () => [{ uri: SHOT_PICTURE_URI, width: SHOT_PICTURE.width, height: SHOT_PICTURE.height }], camera: async () => ({ uri: SHOT_PICTURE_URI, width: SHOT_PICTURE.width, height: SHOT_PICTURE.height }) };
 let waitingSeed: Record<string, Permission> = {};
 const conn = {
@@ -327,7 +331,7 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens the chat's model and mode sheet. */ modeSheet?: boolean; page?: 'root' | 'model' | 'mode'; newPicker?: 'project' | 'agent' | 'model' | 'mode' };
+type SceneDef = { drawer?: boolean; pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens the chat's model and mode sheet. */ modeSheet?: boolean; page?: 'root' | 'model' | 'mode'; newPicker?: 'project' | 'agent' | 'model' | 'mode' };
 /** There is no tab bar any more: a screen is drawn as it is. Kept as one name so every scene reads the same. */
 const tabbed = (node: React.ReactNode) => node;
 const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
@@ -413,6 +417,9 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-voice-working': { data: base, screen: () => { previewVoice({ phase: 'working', where: 'mac' }); return chat('d1')(); } },
   'chat-voice-error': { data: base, screen: () => { previewVoice({ phase: 'error', error: VOICE_NOTES.copy.errors.unreachable, canRetry: true }); return chat('d1')(); } },
   new: { data: base, screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
+  /** IDX-1113: the app's home (New chat with the menu button), and the chat list drawer open over it. */
+  home: { data: base, screen: () => <DrawerHost conn={conn as never}><NewChatScreen conn={conn} autoFocus={false} home /></DrawerHost> },
+  drawer: { data: base, drawer: true, screen: () => <DrawerHost conn={conn as never}><NewChatScreen conn={conn} autoFocus={false} home /></DrawerHost> },
   projects: { data: base, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
   project: { data: base, tab: 'projects', screen: () => tabbed(<ProjectDetail id="p" conn={conn} />) },
   results: { data: base, screen: () => <ResultsScreen conn={conn} /> },
@@ -439,6 +446,7 @@ export function seed(id: string): void {
   useShotSheet.setState({ sheet: sc.sheet ?? null });
   useShotMenu.setState({ modeSheet: !!sc.modeSheet, page: sc.page ?? null, newPicker: sc.newPicker ?? null });
   useShotFocus.setState({ focus: !!sc.focus });
+  useApp.setState({ drawerOpen: !!sc.drawer });
   for (const [cid, v] of Object.entries(prFor)) putPr(cid, { pr: v.pr, checks: v.checks, loaded: true });
   waitingSeed = d.waiting;
   const loaded = sc.loaded ?? true;

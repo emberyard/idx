@@ -14,7 +14,7 @@ appId: dev.emberyard.idx.phone
       id: allow-undo
     timeout: 8000
 - tapOn:
-    id: bar-back
+    id: drawer-open
 - extendedWaitUntil:
     visible:
       id: allow-undo
