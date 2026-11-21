@@ -120,10 +120,13 @@ export const chatTitle = (row: Pick<ChatRow, 'project' | 'session'>): string => 
   return t && t !== DEFAULT_SESSION_TITLE ? t : projectLabel(row.project) || DEFAULT_SESSION_TITLE;
 };
 /** ticket 66: a chat's title on screen. A pre-rename default ("New session") or a blank title reads "New chat". */
-export const sessionLabel = (x: Pick<Session, 'title' | 'titleSource' | 'smart'>): string => {
+export const sessionLabel = (x: Pick<Session, 'title' | 'titleSource' | 'smart'> & { preview?: string | undefined }): string => {
   const t = smartDisplayTitle(x).trim();
+  // ticket 1264 (sweep 20): a title that is a folder id ("chat-egem77 · Antigravity 10:13", an import's name) is not a name: the first message is.
+  if (RAW_ID_TITLE.test(t)) return x.preview?.trim() || DEFAULT_SESSION_TITLE;
   return !t || LEGACY_DEFAULT_SESSION_TITLES.includes(t) ? DEFAULT_SESSION_TITLE : t;
 };
+const RAW_ID_TITLE = new RegExp(`^${QUICK_CHAT_NAME_PREFIX}-[a-z0-9]{${QUICK_CHAT_ID_LENGTH}}(?:\\b|$)`);
 
 /**
  * Home's "Recent": sessions from every project and sandbox merged, newest activity first. Archived sessions,

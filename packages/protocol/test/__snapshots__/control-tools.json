@@ -667,8 +667,35 @@
           "description": "A setting key from idx_settings_list."
         },
         "value": {
-          "description": "The new value: true/false, a number, a word from the allowed list, or an object/list as idx_settings_get describes.",
-          "$ref": "#/$defs/__schema0"
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "maxLength": 64000
+            },
+            {
+              "type": "null"
+            },
+            {
+              "maxItems": 200,
+              "type": "array",
+              "items": {}
+            },
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "additionalProperties": {}
+            }
+          ],
+          "description": "The new value: true/false, a number, a word from the allowed list, or an object/list as idx_settings_get describes."
         },
         "idempotencyKey": {
           "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
@@ -681,40 +708,7 @@
         "key",
         "value"
       ],
-      "additionalProperties": false,
-      "$defs": {
-        "__schema0": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "number"
-            },
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            },
-            {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/__schema0"
-              }
-            },
-            {
-              "type": "object",
-              "propertyNames": {
-                "type": "string"
-              },
-              "additionalProperties": {
-                "$ref": "#/$defs/__schema0"
-              }
-            }
-          ]
-        }
-      }
+      "additionalProperties": false
     }
   },
   {

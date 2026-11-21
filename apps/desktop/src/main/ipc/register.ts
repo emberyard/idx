@@ -1,6 +1,6 @@
 import { BrowserWindow, screen, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import type { BridgeBootstrap, EditorChoice, EditorId, MarkdownRead, PathInfo, PickFolderOptions, RecoveryResult, RecoveryRun, SaveTextResult } from '../../shared/bridge';
-import { DISPLAY, resolveSearchTemplate, resolveStartUrl } from '@idx/protocol/config';
+import { DISPLAY, resolveSearchTemplate, resolveStartUrl, type NightlyAction, type NightlyInfo } from '@idx/protocol/config';
 import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
 import { isSafeExternalUrl } from '../browser/url';
@@ -87,6 +87,8 @@ export interface IpcDeps {
   recovery?: { run(action: RecoveryRun, name?: string): Promise<RecoveryResult>; restoreBackup(name: string): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }> };
   /** IDX-708: Install previous version (absent in tests that predate it). */
   rollback?: Pick<import('../updater/rollback').RollbackController, 'info' | 'install' | 'openDmg' | 'restoreAndQuit'>;
+  /** IDX-1113: the Nightly app only. */
+  nightly?: { info(): NightlyInfo; run(action: NightlyAction): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }>; seedNote(): string | null } | undefined;
   /** Host endpoint (null while booting) + app version for the preload; a refused sender gets null. */
   bootstrap(): BridgeBootstrap;
   isTrusted(url: string): boolean;
@@ -298,6 +300,11 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.updateInstall, (e) => { who(e); return d.updater.install(); });
   handle(IPC.updateSkip, (e) => { who(e); d.updater.skip(); });
   handle(IPC.updateGetStatus, (e) => { who(e); return d.updater.getStatus(); });
+  const nightly = d.nightly;
+  if (nightly) {
+    handle(IPC.nightlyInfo, (e) => { who(e); return nightly.info(); });
+    handle(IPC.nightlyRun, (e, [action]) => { who(e); return nightly.run(action); });
+  }
   const rollback = d.rollback;
   if (rollback) {
     handle(IPC.rollbackInfo, (e) => { who(e); return rollback.info(); });

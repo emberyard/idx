@@ -403,6 +403,67 @@ export function nightlyStatusLine(): string {
   return `Chats stay in ${nightly.dataDirName}. Not in ${stable.dataDirName} or ${dev.dataDirName}.`;
 }
 
+/**
+ * IDX-1113 (21 Nov): the Nightly channel on the owner's Mac. `scripts/nightly/update.mjs` builds from dev, keeps the previous
+ * build for one-step rollback and writes `manifest.json` in `dir` (under ~/Library/Caches). The app bakes `buildInfoFile`
+ * into its Resources, writes `activityFile` so the script never swaps it under a running chat, and on first start copies the
+ * stable app's projects, chats and settings into its own folder (one way: it reads the stable folder, never writes it).
+ */
+export const NIGHTLY_CHANNEL = {
+  /** Under the home folder. */
+  dir: 'Library/Caches/idx-nightly',
+  manifestFile: 'manifest.json',
+  activityFile: 'activity.json',
+  logFile: 'nightly.log',
+  stagedDir: 'staged',
+  previousDir: 'previous',
+  /** Inside Contents/Resources of a Nightly build. */
+  buildInfoFile: 'nightly-build.json',
+  /** Install location (under the home folder), never /Applications. */
+  installDir: 'Applications',
+  /** In the Nightly data folder: what the last copy from the stable app brought, and the "copy again on next start" request. */
+  seedRecord: 'nightly-seed.json',
+  seedRequest: 'nightly-seed.request',
+  /** Files next to the database that carry settings. Never the provider token, locks, caches or the live database. */
+  seedFiles: ['permissions.json', 'theme-preference', 'window-roster.json', 'window-hint.json', 'browser-state.json'],
+  activityEveryMs: 30_000,
+  /** The script installs by itself only when no window has been in front for this long and nothing is running. */
+  idleBeforeInstallMs: 5 * 60_000,
+  /** The phone bundle namespace on the Nightly host (reserved; IDX-1113 phone half). */
+  hostRoutePrefix: '/nightly/',
+  maxChanges: 40,
+  words: {
+    section: 'Nightly',
+    line: (short: string, built: string) => `Nightly · ${short} · built ${built}`,
+    what: 'The newest dev build. It updates many times a day and may break. Stable releases are tested and signed.',
+    flow: 'Data flows one way: from the stable app into Nightly. Nightly never writes to the stable app’s folder.',
+    changesLabel: 'Changed since the previous Nightly',
+    noChanges: 'No list of changes for this build.',
+    updateNow: 'Update now',
+    updateReady: 'Update ready',
+    updateReadyHelp: 'A newer Nightly is built. It installs and reopens Nightly.',
+    checkNow: 'Check for updates',
+    checking: 'Checking. Nightly reopens if a newer build installs.',
+    rollBack: 'Roll back to the previous Nightly',
+    rollBackHelp: (short: string) => `Goes back to ${short} and reopens Nightly.`,
+    noPrevious: 'No previous Nightly kept yet.',
+    bringData: 'Bring my data over again',
+    bringDataHelp: 'Copies projects, chats and settings from the stable app again, then reopens Nightly.',
+    bringDataWarn: 'This replaces the projects, chats and settings in Nightly. Chats you made only in Nightly are set aside in its folder, not kept in the list.',
+    bringDataConfirm: 'Replace and reopen',
+    seededFrom: (what: string, when: string) => `Last copied from the stable app: data of ${when}, from ${what}.`,
+    seedBackup: 'its newest backup, because the stable app was open',
+    seedLive: 'its closed database',
+    noScript: 'The update script was not found. Run node scripts/nightly/update.mjs in the Nightly worktree.',
+    started: 'Started. Nightly reopens when it is done.',
+  },
+} as const;
+/** `signing`: 'adhoc' or 'developer-id:<team>'. macOS keeps permission grants per signing identity, so the drift memory follows it. */
+export interface NightlyBuildInfo { sha: string; short: string; builtAt: string; protocolVersion: number; prs: Array<{ number: number; title: string }>; repo: string; previous: { sha: string; builtAt: string } | null; signing?: string }
+export interface NightlySeedRecord { at: number; source: 'backup' | 'live'; name: string; files: string[] }
+export interface NightlyInfo { build: NightlyBuildInfo | null; staged: { sha: string; builtAt: string } | null; previous: { sha: string; builtAt: string } | null; seed: NightlySeedRecord | null }
+export type NightlyAction = 'update' | 'apply' | 'rollback' | 'reseed';
+
 export const DEV_MARKER = {
   word: 'DEV',
   titleSep: ' · ',
@@ -2219,7 +2280,7 @@ export const TOP_BAR = {
    */
   panelToggles: ['info', 'diff', 'files', 'browser', 'terminal'] as const,
   panelLabelsFrom: 900,
-  viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
+  viewTitle: { settings: 'Settings', chats: 'All chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
     toggleSidebar: 'Toggle sidebar',
@@ -3124,14 +3185,18 @@ export const MODELS = {
   },
   /**
    * IDX-153: publicly available models the CLI's own list may not carry yet, so nobody types ids. Curated here (the one
-   * place a model id may be written); verified live against the vendor's model docs on 2026-10-14. A row is dropped
-   * automatically once the CLI lists the same id (dedupe by id). `name` is the vendor's display name.
+   * place a model id may be written). A row is dropped automatically once the CLI lists the same id (dedupe by id). `name` is the
+   * vendor's display name. IDX-1270 (21 Nov 2026): Gemini CLI 0.68.0 (and 0.70.0 / 0.71.0-preview.0) lists no Gemini 4 model, yet answered
+   * a one-word prompt with each id below (`gemini -m <id> -p`, its stats named that model); vendor: aistudio.google.com/docs/pricing and
+   * ai.google.dev/gemini-api/docs/models. Paid API tier only except Hydrogen. `pnpm check:models` says when a CLI lists one itself.
    */
   early: {
     tag: 'Early',
     gemini: [
-      // https://ai.google.dev/gemini-api/docs/models: "Gemini 4 Argon", model id `gemini-4-argon`.
+      { id: 'gemini-4-neon', name: 'Gemini 4 Neon', note: 'Newest mid-size reasoning model' },
+      { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', note: 'Largest, for long, hard work' },
       { id: 'gemini-4-argon', name: 'Gemini 4 Argon', note: 'Flagship reasoning model' },
+      { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', note: 'Fast everyday model' },
     ] as readonly EarlyModel[],
     claude: [] as readonly EarlyModel[],
     grok: [] as readonly EarlyModel[],
@@ -3182,14 +3247,15 @@ export const MODELS = {
  * model shows that row in the main list too, tagged Older.
  * `families`: empty = every family's newest row (short lists: Claude, Gemini, Grok). Cursor lists about 25 families, so its table
  * names the ones Cursor itself features (cursor.com/docs/models, read 31 Oct 2026: Composer, Grok, Opus, Fable, GPT-5.6 Sol and
- * Luna, Gemini 4 Argon and Flash, Sonnet, Haiku). Family words, not ids.
+ * Luna, Gemini 4 Argon and Flash, Sonnet, Haiku; IDX-1270, 21 Nov 2026: Gemini 4 Neon added, listed by cursor-agent 2026.11.19).
+ * Family words, not ids. `pnpm check:models` warns when a family here is no longer listed.
  * TODO(IDX-509): no layered (remotely updatable) defaults exist yet, so this table ships with the app. When IDX-509 lands, move
  * `families` and `maxLatest` into the layered defaults so a new family can be featured without a release.
  */
 export const MODEL_MENU = {
   /** IDX-1183 (UX-04): the Recent / Most used / A-Z tabs show only from this many models. */
   sortMinModels: 8,
-  verifiedOn: '2026-10-31',
+  verifiedOn: '2026-11-21',
   /** Removed from an id before its family is read (Cursor's effort / fast variants, Gemini's preview suffixes). Never the first word. */
   variantWords: ['low', 'medium', 'high', 'xhigh', 'max', 'none', 'minimal', 'extra', 'fast', 'thinking', 'preview', 'customtools', 'exp', 'latest'] as readonly string[],
   families: {
@@ -3199,7 +3265,7 @@ export const MODEL_MENU = {
     kimi: [] as readonly string[],
     codex: [] as readonly string[],
     opencode: [] as readonly string[],
-    cursor: ['composer', 'grok', 'claude-opus', 'claude-fable', 'gpt-sol', 'gemini-argon', 'claude-sonnet', 'claude-haiku', 'gpt-luna', 'gemini-flash'] as readonly string[],
+    cursor: ['composer', 'grok', 'claude-opus', 'claude-fable', 'gemini-neon', 'gpt-sol', 'gemini-argon', 'claude-sonnet', 'claude-haiku', 'gpt-luna', 'gemini-flash'] as readonly string[],
     dsh: [] as readonly string[],
   },
   /** At most this many rows under Latest (the rest of the newest rows go to More). */
@@ -3925,6 +3991,22 @@ export const PROJECTS_PAGE = {
     },
   },
   recentOpen: (title: string, place: string, age: string): string => `Open ${title}, ${place}, ${age}`,
+  /** IDX-1259 round 2: one project's page (beside the list on a big window, instead of it on a small one). */
+  page: {
+    chats: 'Chats',
+    chatsMax: 12,
+    noChats: 'No chats here yet. Start one above.',
+    allChats: (n: number): string => `All ${n} chats`,
+    about: 'What this project has',
+    rulesNote: 'What every chat here is told',
+    scheduledNone: 'Nothing scheduled',
+    scheduledCount: (n: number): string => `${n} scheduled`,
+    results: 'Finished today',
+    noResults: 'Nothing finished here today.',
+    open: 'Open',
+    pick: 'Pick a project to see its chats',
+    sandboxLine: 'Sandbox',
+  },
 } as const;
 
 /**
@@ -11602,7 +11684,7 @@ export const CHAT_HEADER_METER = {
  * 1 Jan 2027 (`from` / `then`).
  */
 export const PRICE_TABLE = {
-  checked: '2026-11-04',
+  checked: '2026-11-21',
   /** The prices below are per this many tokens. */
   perTokens: 1_000_000,
   sources: {
@@ -11611,6 +11693,11 @@ export const PRICE_TABLE = {
     grok: 'https://docs.x.ai/docs/models',
   },
   rows: [
+    // IDX-1270, aistudio.google.com/docs/pricing read 21 Nov 2026: Gemini 4 (paid tier; no higher price above 200k prompt tokens).
+    { match: 'gemini-4-neon', name: 'Gemini 4 Neon', in: 3, cached: 0.15, out: 15 },
+    { match: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', in: 1.5, cached: 0.075, out: 7.5 },
+    { match: 'gemini-4-carbon', name: 'Gemini 4 Carbon', in: 2, cached: 0.1, out: 10, then: { from: '2026-12-01', in: 4, cached: 0.2, out: 20 } },
+    { match: 'gemini-4-argon', name: 'Gemini 4 Argon', in: 2, cached: 0.1, out: 10, then: { from: '2026-12-01', in: 4, cached: 0.2, out: 20 } },
     { match: 'gemini-3\\.8-flash|gemini-flash-latest', name: 'Gemini 3.8 Flash', in: 0.75, cached: 0.075, out: 3.75, then: { from: '2027-01-01', in: 1.5, cached: 0.15, out: 7.5 } },
     { match: 'gemini-3\\.6-flash', name: 'Gemini 3.6 Flash', in: 0.75, cached: 0.075, out: 3.75, then: { from: '2027-01-01', in: 1.5, cached: 0.15, out: 7.5 } },
     { match: 'gemini-3\\.5-flash-lite|gemini-flash-lite-latest', name: 'Gemini 3.5 Flash-Lite', in: 0.3, cached: 0.03, out: 2.5 },
@@ -14969,7 +15056,7 @@ export const SETTINGS_NAV = {
     advanced: 'Advanced',
     /** The close button in the dialog header: where it and Esc go. `place` is the view the person came from. */
     backTo: (place: string) => `Back to ${place}`,
-    places: { chat: 'chat', home: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'Chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
+    places: { chat: 'chat', home: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'All chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
     /** The 1024 fallback: the nav is a Select at the top of the column and search is an icon that opens its field in place. */
     topNavLabel: 'Settings page',
     searchOpen: 'Search settings',
