@@ -86,7 +86,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
   };
   return (
     <div role="tablist" aria-label={label} onKeyDown={onKeyDown} data-kit="tabs" data-variant={variant} data-size={variant === 'segmented' ? 'xs' : 'sm'}
-      className={cn(variant === 'segmented' ? 'inline-flex items-center gap-0.5 rounded-lg bg-input/40 p-0.5' : 'flex min-w-0 items-stretch gap-1 self-stretch overflow-x-auto', className)}>
+      className={cn(variant === 'segmented' ? 'inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-input/40 p-0.5' : 'flex min-w-0 items-stretch gap-1 self-stretch overflow-x-auto', className)}>
       {items.map((t) => {
         const selected = t.value === value;
         const Icon = t.icon;
