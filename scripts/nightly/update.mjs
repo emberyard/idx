@@ -155,7 +155,8 @@ async function rollback() {
 
 function prsBetween(from, to) {
   let range;
-  try { range = from ? git('log', '--first-parent', '--format=%s', `${from}..${to}`) : git('log', '--first-parent', '--format=%s', '-15', to); } catch { range = git('log', '--first-parent', '--format=%s', '-15', to); }
+  // Not --first-parent: a build of a branch with dev merged in must still list dev's squash-merged PRs. Only subjects ending in (#n) count.
+  try { range = from ? git('log', '--format=%s', `${from}..${to}`) : git('log', '--first-parent', '--format=%s', '-15', to); } catch { range = git('log', '--first-parent', '--format=%s', '-15', to); }
   return range.split('\n').filter(Boolean).map((s) => { const m = /^(.*) \(#(\d+)\)$/.exec(s); return m ? { number: Number(m[2]), title: m[1] } : null; }).filter(Boolean);
 }
 
