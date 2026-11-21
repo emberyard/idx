@@ -1434,6 +1434,46 @@ export const PHONE_REMOTE = {
   },
   /** Per device: a token bucket of RPC calls, connections at once, and the largest frame accepted. */
   limits: { callsPerSecond: 20, burst: 60, connectionsPerDevice: 4, maxFrameBytes: 1_000_000, lastSeenWriteMs: 60_000, preAuthTimeoutMs: 10_000, heartbeatMs: 30_000 },
+  /**
+   * IDX-1113: pictures sent from a phone. The Mac checks everything here itself (a phone's own checks are a courtesy). A picture is cut into
+   * pieces of at most `chunkBytes` so every frame stays under `limits.maxFrameBytes`; the reply to the last piece carries the picture's id.
+   * An id is good for `idTtlMs`, for one send, and only for the phone and chat that made it.
+   */
+  attachments: {
+    /** What the bytes must be (read from the file itself, never from what the phone says). */
+    types: ['image/jpeg', 'image/png', 'image/heic', 'image/webp'] as const,
+    maxBytes: 8 * 1024 * 1024,
+    /** Unused pictures one phone may hold for one chat, and so the most it can put on one message. */
+    maxPerMessage: 6,
+    /** Bytes a phone may add per rolling hour (counted when a picture is accepted). */
+    maxBytesPerHour: 40 * 1024 * 1024,
+    hourMs: 3_600_000,
+    /** An id not sent within this long is dead. */
+    idTtlMs: 15 * 60_000,
+    /** Raw bytes per piece: base64 of this stays under `limits.maxFrameBytes`. */
+    chunkBytes: 600_000,
+    /** A picture whose pieces stop arriving for this long is dropped; pictures being received at once, per phone. */
+    partIdleMs: 60_000,
+    maxOpenPerDevice: 2,
+    /** Folder under the image store (`COMPOSER.imageStoreDir`) that holds what phones send. */
+    subDir: 'phone',
+    /** The picture the phone reads back for a chat: longest side and the most it may weigh (it travels in one frame). */
+    previewLongEdgePx: 1024,
+    previewMaxBytes: 600_000,
+    copy: {
+      badType: 'That is not a picture IDX can use. Send a JPEG, PNG, HEIC or WebP photo.',
+      empty: 'That picture is empty.',
+      tooBig: 'That picture is bigger than 8 MB. Choose a smaller one.',
+      tooMany: 'A message can hold 6 pictures. Send this one in the next message.',
+      hourly: 'This phone has sent a lot of pictures this hour. Try again in a little while.',
+      incomplete: 'The picture did not arrive in full. Try again.',
+      busy: 'Too many pictures are being sent at once. Wait a moment and try again.',
+      unknownChat: 'That chat is not available.',
+      expired: 'A picture was sent too long ago or already used. Add it again.',
+      mac: 'The Mac could not save that picture. Try again.',
+      noPreview: 'This picture cannot be shown on the phone.',
+    },
+  },
   /** The only app files served without a paired device: the Home Screen icon and manifest (no data; fetched without cookies). */
   publicFiles: ['/icon.png', '/manifest.webmanifest', '/sw.js'] as const,
   /** The pairing POST body (code + name) is tiny; anything bigger is refused. */
@@ -1550,9 +1590,12 @@ export const PHONE_REMOTE = {
     'voice.status', 'voice.transcribe',
     // IDX-897: read-only. Which chats wait for a usage limit to reset (and when they continue), for the chat list. Arm and Cancel stay on the Mac.
     'limitResume.list',
+    // IDX-1113: pictures from a phone. `phone.attachment.put` stores one picture the Mac checks and renames (device scoped); `session.image` reads a
+    // chat's picture back as a small preview by message and position, never by path. `session.send` then takes `input.attachments` (ids).
+    'phone.attachment.put', 'session.image',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
-  deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe'] as const,
+  deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe', 'phone.attachment.put'] as const,
   /** Host events a phone receives. */
   events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'limitResume.changed', 'pr'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */

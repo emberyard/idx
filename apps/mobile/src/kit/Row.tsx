@@ -104,8 +104,9 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
   const second = eyebrow || detail;
   const body = (
     <>
-      {railColor ? <StateRail color={railColor} breathe={detailTone === 'running'} /> : null}
-      {!first ? <View style={[st.line, { backgroundColor: c.hairline }, marked || kind ? st.lineInset : null, icon ? st.lineIcon : null]} /> : null}
+      {/* IDX-1113 look pass: list rows (chats) have no divider lines and no side rail: the state is the dot, the ring or the words. Grouped cards keep their inner hairlines. */}
+      {railColor && variant !== 'list' ? <StateRail color={railColor} breathe={detailTone === 'running'} /> : null}
+      {!first && variant !== 'list' ? <View style={[st.line, { backgroundColor: c.hairline }, marked || kind ? st.lineInset : null, icon ? st.lineIcon : null]} /> : null}
       {icon ? <IconTile name={icon} color={c.foreground} fill={c.fill} /> : null}
       <View style={st.main}>
         {children ?? (

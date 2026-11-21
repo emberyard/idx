@@ -45,7 +45,9 @@ describe('theme', () => {
       const p: Palette = PALETTES[t];
       for (const ink of ['foreground-strong', 'foreground', 'ink-2', 'ink-3'] as const) {
         for (const surface of ['background', 'raised', 'lift', 'bubble', 'popover'] as const) {
-          const ratio = contrast(rgb(p[ink]), rgb(p[surface]));
+          // A translucent surface (the dark bubble is white at 7%) is read over the page, as it is drawn.
+          const under = (v: string) => { const m = /rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/.exec(v)!; const al = Number(m[4]); if (al >= 1) return rgb(v); const bg = /rgba\((\d+), (\d+), (\d+)/.exec(p.background)!; return rgb(`rgba(${[1, 2, 3].map((i) => Math.round(Number(m[i]) * al + Number(bg[i]) * (1 - al))).join(', ')}, 1)`); };
+          const ratio = contrast(rgb(p[ink]), under(p[surface]));
           seen[`${t} ${ink} on ${surface}`] = Number(ratio.toFixed(2));
           expect({ t, ink, surface, ok: ratio >= 4.5 }).toMatchObject({ ok: true });
         }

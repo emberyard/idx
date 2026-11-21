@@ -103,11 +103,11 @@ export function Loader({ size = 'small', testID }: { size?: 'small' | 'large' | 
   if (size === 'tiny') {
     return (
       <View style={st.tiny}>
-        <View style={st.tinyScale}><ActivityIndicator size="small" color={c['ink-2']} testID={testID} accessibilityRole="progressbar" /></View>
+        <View style={st.tinyScale}><ActivityIndicator size="small" color={c.link} testID={testID} accessibilityRole="progressbar" /></View>
       </View>
     );
   }
-  return <ActivityIndicator size={size} color={c['ink-2']} testID={testID} accessibilityRole="progressbar" />;
+  return <ActivityIndicator size={size} color={c.link} testID={testID} accessibilityRole="progressbar" />;
 }
 
 export const EMPTY_VARIANTS = ['page', 'compact'] as const;
