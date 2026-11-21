@@ -7,9 +7,10 @@ import { unreadablePictures } from '@idx/protocol'
 import { GROK_CLI, GROK_ERRORS, INTERRUPT, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
-import type {
-  CommandInfo, DriverEvents, EffortId, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
-  PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
+import {
+  type CommandInfo, type DriverEvents, type EffortId, type DriverMessage, type DriverPermission, type FileChange, type IdxPermissionMode, type ModelOption, type Part,
+  type PermissionAnswer, type ResumeOptions, type SendInput, type SessionDriver, type SessionStatus, type StartOptions,
+  acpMcpServers,
 } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
 import type {
@@ -454,10 +455,10 @@ export class GrokDriver implements SessionDriver {
       if (init.agentCapabilities?.loadSession !== true) throw new Error('This Grok cannot reopen chats (no session/load); update it with `grok update`.')
       this.#replaying = true
       this.#acpSessionId = loadId
-      setup = await conn.request<AcpSessionSetup>('session/load', { sessionId: loadId, cwd: opts.cwd, mcpServers: [], _meta: meta }, ms)
+      setup = await conn.request<AcpSessionSetup>('session/load', { sessionId: loadId, cwd: opts.cwd, mcpServers: acpMcpServers(opts.idxServer), _meta: meta }, ms)
       this.#replayTimer = setTimeout(() => { this.#replaying = false }, this.#d.replayQuietMs ?? GROK_CLI.replayQuietMs)
     } else {
-      setup = await conn.request<AcpSessionSetup>('session/new', { cwd: opts.cwd, mcpServers: [], _meta: meta }, ms)
+      setup = await conn.request<AcpSessionSetup>('session/new', { cwd: opts.cwd, mcpServers: acpMcpServers(opts.idxServer), _meta: meta }, ms)
       if (typeof setup.sessionId !== 'string') throw new Error('grok agent returned no session id')
       this.#acpSessionId = setup.sessionId
     }

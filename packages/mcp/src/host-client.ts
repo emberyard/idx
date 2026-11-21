@@ -4,7 +4,7 @@ import { CLI_BRIDGE, ENV_DATA_DIR, hostDataPaths, hostUrl, idxPathsFromRoot } fr
 import { createRpcClient } from '@idx/protocol/rpc';
 import { HostLock } from '@idx/protocol/schemas';
 import { WebSocket } from 'ws';
-import type { BridgeCall } from './server.js';
+import type { BridgeCall, BridgeExtra } from './server.js';
 
 /** The data folder: `--data-dir`, else the app's env override, else the default one. */
 export function dataRoot(argv: readonly string[], env: Record<string, string | undefined>, platform = 'darwin'): string {
@@ -37,4 +37,20 @@ export function hostCall(root: string, caller?: string, callerToken?: string): B
       client.close();
     }
   };
+}
+
+/** Tools the app wants this connection to offer, besides (or instead of) the control catalogue. A missing app keeps today's control tools. */
+export async function hostBridge(root: string, caller?: string, callerToken?: string): Promise<{ control: boolean; tools: BridgeExtra[] }> {
+  try {
+    const lock = readHost(root);
+    const client = createRpcClient(new WebSocket(hostUrl(lock.port, lock.token, lock.address)));
+    try {
+      await client.ready;
+      return await client.call('toolbox.bridge', { ...(caller ? { caller } : {}), ...(caller && callerToken ? { callerToken } : {}) });
+    } finally {
+      client.close();
+    }
+  } catch {
+    return { control: true, tools: [] };
+  }
 }

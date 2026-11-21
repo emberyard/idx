@@ -45,6 +45,8 @@ import type { PushTransport } from './phone/web-push.js';
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { registerTrust } from './trust/index.js';
 import { SharedInstructionsService } from './instructions/shared-instructions-service.js';
+import { ToolboxService } from './toolbox/toolbox-service.js';
+import { agentGetsGateway } from '@idx/protocol/config-toolbox';
 import { ApprovalService } from './approvals/approval-service.js';
 import { BypassNotifier, type EmailTransport } from './approvals/bypass-notifier.js';
 import { EventMailer } from './approvals/event-mailer.js';
@@ -636,15 +638,23 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-1271: every agent program the app starts learns which chat it is (id + token); the agents in ORCH_MCP.serverAgents also get the app's own server.
   const callerIdentity = new CallerIdentity(db);
   const readToolNames = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
+  const toolboxRef: { current: ToolboxService | null } = { current: null };
   const chatLaunch = (session: { id: string; kind: string }) => {
-    if (!labs.allows(CLI_BRIDGE.labId)) return null;
+    const lab = labs.allows(CLI_BRIDGE.labId);
+    const box = toolboxRef.current;
+    const want = !!box && agentGetsGateway(session.kind) && box.hasGatewayWork(session.kind, session.id);
+    if (!lab && !want) return null;
     const token = callerIdentity.token(session.id);
     const env = { [ENV_CONTROL_CALLER]: session.id, [ENV_CONTROL_TOKEN]: token };
-    // The session service decides which agents take the server (ORCH_MCP.serverAgents).
-    return { env, idxServer: { ...idxServerSpec({ dataDir: paths.root, chatId: session.id, token }), readTools: readToolNames } };
+    const read = [...(lab ? readToolNames : []), ...(box?.readNames(session.id, session.kind) ?? [])];
+    const seen = new Set<string>();
+    const readTools = read.filter((name) => (seen.has(name) ? false : (seen.add(name), true)));
+    return { env, idxServer: { ...idxServerSpec({ dataDir: paths.root, chatId: session.id, token }), readTools } };
   };
   const sessions = new SessionService({
     chatLaunch,
+    toolboxHandsServer: (kind) => toolboxRef.current?.handsServer(kind) === true,
+    toolboxCommands: (kind, projectId) => toolboxRef.current?.commands(kind, projectId) ?? [],
     ship: shipStore,
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
@@ -1046,6 +1056,22 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('instructions.status', (p) => sharedInstructions.status(p));
   server.handle('instructions.preview', (p) => sharedInstructions.preview(p));
   server.handle('instructions.apply', (p) => sharedInstructions.apply(p));
+  const toolbox = new ToolboxService({
+    dataDir: paths.root, home: homedir(), projects, secrets, quiet: quietFiles, now, log,
+    controlOn: () => labs.allows(CLI_BRIDGE.labId), identity: callerIdentity,
+    sessions: { get: (id) => { try { const s = sessions.get(id); return { id: s.id, kind: s.kind, projectId: s.projectId }; } catch { return undefined; } } },
+  });
+  toolboxRef.current = toolbox;
+  server.handle('toolbox.status', (p) => toolbox.status(p.chatId));
+  server.handle('toolbox.scan', () => toolbox.scan());
+  server.handle('toolbox.import', (p) => toolbox.import(p.keys));
+  server.handle('toolbox.add', (p) => toolbox.add(p));
+  server.handle('toolbox.set', (p) => toolbox.set(p));
+  server.handle('toolbox.remove', (p) => toolbox.remove(p.id));
+  server.handle('toolbox.probe', (p) => toolbox.probe(p.id));
+  server.handle('toolbox.preview', (p) => toolbox.preview(p));
+  server.handle('toolbox.apply', (p) => toolbox.apply(p));
+  server.handle('toolbox.bridge', (p) => toolbox.bridge(p));
   // Ticket 831: the CLI server's one door. The Labs switch, the three switches and the allow-list are all checked inside CliBridge.
   const projectMemory = new ProjectMemory({ db, search: sessions.searchIndex(), embeddingsOn: () => labs.allows(PROJECT_MEMORY.labId) });
   const cliBridge = new CliBridge({
@@ -1062,6 +1088,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       stop: (id) => orchestration.stop(id), bringIn: (id) => orchestration.bringIn(id), mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
     },
     machine: () => ({ load1: loadavg()[0] ?? 0, cores: cpus().length }),
+    toolbox: (tool, args, chatId) => toolbox.handle(tool, args, chatId),
   });
   server.handle('mcp.call', (p) => cliBridge.call(p.tool, p.args, p.caller, p.callerToken));
   server.handle('mcp.memory.decide', (p) => {
@@ -1124,6 +1151,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)
     recall.start(); // IDX-920: first pass after RECALL.schedule.firstMs, then only new bytes every few minutes
   } catch (err) {
+    toolbox.stop();
     await subsystemE.dispose();
     await server.close();
     db.close();
@@ -1209,6 +1237,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         orchestration.stop_();
         outside.stop();
         recall.stop();
+        toolbox.stop();
         time.close();
         macPresence.stop();
         await phone.close();

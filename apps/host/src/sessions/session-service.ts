@@ -63,9 +63,6 @@ import { locateLoaded } from './loaded-paths.js';
 import type { CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
 import { isRecallTool, RECALL } from '@idx/protocol/config-recall';
 import { idxReadToolOf, ORCH_MCP } from '@idx/protocol/config-control';
-import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
-
-const IDX_READ_TOOLS = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
 
 /** Driver `CommandInfo` → protocol `SlashCommand` (empty hints dropped; the terminal-only flag kept for the menu). */
 const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.map((c) => ({
@@ -178,6 +175,10 @@ export interface SessionServiceDeps extends HostDeps {
    * agent) and, for Claude, the app's own server. Absent or null = nothing added (the agent connection is off).
    */
   readonly chatLaunch?: ((session: Session) => { env: Record<string, string>; idxServer?: IdxServerSpec | undefined } | null) | undefined;
+  /** True when this agent should take the app server because the Toolbox has something for it, and it is not already on the server list. */
+  readonly toolboxHandsServer?: ((kind: string) => boolean) | undefined;
+  /** Slash commands and skill text from the Toolbox, merged under the agent's own commands. */
+  readonly toolboxCommands?: ((kind: string | null, projectId: string | undefined) => SlashCommand[]) | undefined;
   /** IDX-63: Claude transcript access (terminal chats, history, change marks); the real SDK functions when absent. */
   readonly claudeSessions?: SessionStoreFns | undefined;
   /** IDX-67: per-day aggregate usage counters (never content). Absent in tests that don't check them. */
@@ -1928,14 +1929,18 @@ export class SessionService {
     const session = id ? this.get(id) : undefined;
     const project = session?.projectId ?? projectId;
     const driver = id ? this.usableDriver(id) : undefined;
-    if (driver && !isClaude(driver) && hasCatalog(driver)) return toSlashCommands(await driver.supportedCommands());
-    if (session && session.kind !== 'claude') return []; // the cache holds Claude's commands
-    if (driver && isClaude(driver) && project) {
+    let list: SlashCommand[];
+    if (driver && !isClaude(driver) && hasCatalog(driver)) list = toSlashCommands(await driver.supportedCommands());
+    else if (session && session.kind !== 'claude') list = []; // the cache holds Claude's commands
+    else if (driver && isClaude(driver) && project) {
       const live = toSlashCommands(await driver.supportedCommands());
       this.commandCache.write(project, live);
-      if (live.length > 0) return live;
-    }
-    return this.commandCache.read(project);
+      list = live.length > 0 ? live : this.commandCache.read(project);
+    } else list = this.commandCache.read(project);
+    const extra = this.deps.toolboxCommands?.(session?.kind ?? null, project) ?? [];
+    if (extra.length === 0) return list;
+    const taken = new Set(list.map((c) => c.name));
+    return [...list, ...extra.filter((c) => !taken.has(c.name))];
   }
 
   /**
@@ -3352,8 +3357,9 @@ export class SessionService {
       const own = this.deps.chatLaunch?.(session) ?? null;
       if (own) {
         opts.profileEnv = { ...opts.profileEnv, ...own.env };
-        // Phase 2: the agents that take the server at chat start (ORCH_MCP.serverAgents); an Antigravity chat never (terminal by default).
-        if (own.idxServer && ORCH_MCP.serverAgents.includes(session.kind) && !this.agyAgent(session)) opts.idxServer = own.idxServer;
+        // The agents on the server list, plus any other agent the Toolbox has something for. An Antigravity chat never (terminal by default).
+        const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind) === true;
+        if (own.idxServer && hand && !this.agyAgent(session)) opts.idxServer = own.idxServer;
       }
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
@@ -3672,8 +3678,11 @@ export class SessionService {
     if (!this.deps.chatLaunch) return null;
     let session: Session;
     try { session = this.get(sessionId); } catch { return null; }
-    if (!ORCH_MCP.serverAgents.includes(session.kind) || this.agyAgent(session)) return null;
-    return idxReadToolOf(tool, CLI_BRIDGE.serverName, IDX_READ_TOOLS);
+    const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind) === true;
+    if (!hand || this.agyAgent(session)) return null;
+    const spec = this.deps.chatLaunch(session);
+    if (!spec?.idxServer) return null;
+    return idxReadToolOf(tool, CLI_BRIDGE.serverName, spec.idxServer.readTools);
   }
 
   private onPermission(sessionId: string, p: DriverPermission): void {

@@ -11,6 +11,7 @@ import { McpServers } from './McpServers';
 import { PageActions } from './pages/headSlot';
 import { PastChatsToolsCard } from './RecallToolsRow';
 import { Section, Sections } from './row';
+import { ToolboxCard } from './Toolbox';
 
 /**
  * Settings ▸ Connections (audit Later, ticket 201; rows, ticket 1165): the MCP servers a running Claude chat sees (a switch and ⋯ Reconnect per server),
@@ -32,6 +33,7 @@ export function Connections() {
       </Section>
       <JiraCard />
       <CliBridge />
+      <ToolboxCard />
       <PastChatsToolsCard />
     </Sections>
   );
