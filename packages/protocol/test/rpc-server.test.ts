@@ -1,3 +1,5 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { RpcError, RpcErrorCode } from '../src/rpc/wire.js';
@@ -67,5 +69,33 @@ describe('rpc server', () => {
     expect(await b.next()).toEqual(frame);
     expect(() => server!.broadcast('project.changed', { project: {} } as never)).toThrow();
     a.ws.close(); b.ws.close();
+  });
+
+  it('answers /health with no token, and proxies a preview only with the token', async () => {
+    const upstream = http.createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('preview-ok'); });
+    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', () => resolve()));
+    const upPort = (upstream.address() as AddressInfo).port;
+    server = await startRpcServer({
+      host: '127.0.0.1', port: 0, token: TOKEN,
+      health: () => ({ ok: true, hostId: 'h', version: '0', token: TOKEN }),
+    });
+    const health = await fetch(`http://127.0.0.1:${server.port}/health`);
+    const healthBody = await health.json() as { ok: boolean; token?: string };
+    expect(health.status).toBe(200);
+    expect(healthBody.ok).toBe(true);
+    expect(healthBody.token).toBeUndefined();
+    expect(JSON.stringify(healthBody)).not.toContain(TOKEN);
+
+    const denied = await fetch(`http://127.0.0.1:${server.port}/preview/${upPort}/`);
+    expect(denied.status).toBe(401);
+    expect(await denied.text()).not.toContain(TOKEN);
+
+    const allowed = await fetch(`http://127.0.0.1:${server.port}/preview/${upPort}/`, { headers: { authorization: `Bearer ${TOKEN}` } });
+    expect(allowed.status).toBe(200);
+    expect(await allowed.text()).toBe('preview-ok');
+
+    const own = await fetch(`http://127.0.0.1:${server.port}/preview/${server.port}/`, { headers: { authorization: `Bearer ${TOKEN}` } });
+    expect(own.status).toBe(403);
+    await new Promise<void>((resolve) => upstream.close(() => resolve()));
   });
 });

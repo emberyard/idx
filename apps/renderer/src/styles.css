@@ -711,8 +711,10 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   /* ticket 222 / ticket 801: a wide table scrolls; the first column stays put; rows alternate so cells stay readable. */
   & table { border-collapse: separate; border-spacing: 0; width: auto; min-width: 0; font-size: var(--idx-text-ui); line-height: var(--idx-leading-ui); font-variant-numeric: tabular-nums; }
   /* ticket 1177 T2: one outer hairline and radius lg on the wrapper, horizontal rules only, no vertical lines, no zebra, transparent cells, 8 12 padding. */
-  & th, & td { border: 0; border-bottom: var(--idx-size-hairline) solid var(--idx-border); padding: calc(var(--idx-size-spacing) * 2) calc(var(--idx-size-spacing) * 3); overflow-wrap: normal; word-break: normal; vertical-align: top; text-align: start; background: transparent; }
-  & th { font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); font-weight: 500; color: var(--idx-muted-foreground); white-space: nowrap; }
+  /* A cell wraps inside its column, including one unbroken word. A wider table scrolls in its own box. */
+  & th, & td { border: 0; border-bottom: var(--idx-size-hairline) solid var(--idx-border); padding: calc(var(--idx-size-spacing) * 2) calc(var(--idx-size-spacing) * 3); overflow-wrap: anywhere; word-break: normal; white-space: normal; vertical-align: top; text-align: start; background: transparent; }
+  & th { font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); font-weight: 500; color: var(--idx-muted-foreground); }
+  & img { max-width: 100%; height: auto; }
   & tbody tr:last-child > td { border-bottom: 0; }
   & td.num, & th.num { text-align: end; font-variant-numeric: tabular-nums; }
   & th:first-child, & td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--idx-background); }
@@ -721,8 +723,6 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & th, & td { min-width: 7em; }
   & td { max-width: 32em; }
   & th:first-child { z-index: 2; }
-  /* ticket 944: the first column names the row (a model id, a file, a name): one line, never broken at its hyphens ("gemini-/x-pro-0"). */
-  & td:first-child { white-space: nowrap; }
   & th[align='center'], & td[align='center'] { text-align: center; }
   & th[align='right'], & td[align='right'] { text-align: end; }
   & hr { border-color: var(--idx-border); }
@@ -1064,3 +1064,36 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-composer-row] button[data-picker="model"] { padding-inline-start: calc(var(--idx-size-spacing) * 0.5); }
 button[data-picker] .lucide-chevron-down { display: none; }
 /* Details and every pane that is alone in its stack: its name is the title (14 px, medium, primary ink), not a tab with a bar under it. */
+
+/*
+ * Open and copy for an inline link sit above that link's own line. The cluster used to be taken out of
+ * flow at the chip's right edge, so the two icons painted on the words that follow. The bar stays in the
+ * tab order. It takes pointer hits only while it is shown, and the strip under it bridges the gap so the
+ * pointer can move from the link onto the icons. A chip at the line end hugs the end of the column
+ * (data-align) so the bar is not clipped by the transcript's sideways clip.
+ */
+[data-link-actions] {
+  --link-actions-gap: calc(var(--idx-size-focus-ring) + var(--idx-size-focus-offset) + var(--idx-size-spacing));
+  position: absolute;
+  z-index: 30;
+  inset-inline-start: 0;
+  inset-block-end: calc(100% + var(--link-actions-gap));
+  inline-size: max-content;
+  white-space: nowrap;
+}
+[data-link-actions][data-align='end'] {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+[data-link-actions]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 100%;
+  block-size: var(--link-actions-gap);
+}
+[data-show-link-actions] [data-link-actions],
+[data-demo-actions] [data-link-actions] {
+  opacity: 1;
+  pointer-events: auto;
+}

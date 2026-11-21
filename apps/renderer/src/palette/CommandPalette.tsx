@@ -10,9 +10,10 @@ import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWi
 import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
-import { keysFor, GUIDE, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE, LESSONS } from '#config';
+import { APP_MEMORY, keysFor, GUIDE, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE, LESSONS } from '#config';
 import { isGuideOn, labs } from '../store/labs';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
+import { SCHEDULES } from '@idx/protocol/config-schedules';
 import { openCompare } from '../compare/CompareDialog';
 import { openLessons } from '../lessons/lessonsUi';
 import { usePrefs, tuned } from '../theme/prefs';
@@ -270,6 +271,8 @@ export function CommandPalette() {
       sc('settings.open', 'Open settings', () => actions.openSettings()),
       // ticket 1165: Activity (limits, cost, scheduled work, time) and Past chats are places; "Usage", "Time ledger" and "Archive" below open them too.
       sc('activity.go', 'Activity', () => actions.openActivity()),
+      cmd('memory', APP_MEMORY.copy.pageTitle, () => actions.openMemory()),
+      cmd('scheduled', SCHEDULES.copy.palette, () => actions.openScheduled()),
       cmd('past-chats', 'Past chats', () => actions.openProjects('past')),
       // ticket 522: the lessons ledger (Labs ▸ Lessons), on demand only.
       ...(labs.allows(LESSONS.labId, { projectId: st.activeProjectId }) ? [{ ...cmd('lessons', LESSONS.copy.palette, openLessons), hint: LESSONS.copy.paletteHint }] : []),

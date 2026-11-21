@@ -6,6 +6,7 @@ import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
 import { CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, Plus, Search, SquareTerminal } from 'lucide-react';
+import { HostChip } from './HostsDialog';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -154,6 +155,7 @@ export function TopBar() {
       {/* ticket 1273: with chats side by side each chat has its own pane buttons in its header. */}
       {chatView && !groupsOn ? <PanelToggles /> : null}
       {/* The chat's ⋯ menu draws here (SessionHeader portals into this slot), so ⋯ is always the last control. */}
+      <HostChip />
       <span ref={useHeaderSlot.getState().setMoreEl} data-testid="topbar-more-slot" className="flex shrink-0 items-center empty:hidden" />
       {claimed ? null : (
         <DropdownMenu label="More" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen}

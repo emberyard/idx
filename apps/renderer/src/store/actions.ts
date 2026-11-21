@@ -12,6 +12,8 @@ import { type DockedView, preload, type ViewSpec } from '../host/preload';
 import { claudeNotFoundDetail, cliNotFound } from '../host/client';
 import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
+import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
+import { useHostUi } from '../host/hostSession';
 import { toast } from '../ui/Toast';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
@@ -27,6 +29,7 @@ import { chatTerminalTab } from '../chat/chatTerminalTab';
 import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, isAntigravityAgent, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
+import { pendingCopyChoice } from '../composer/copyChoiceMemory';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
 import { paneKey, usePaneStore } from '../panes/paneStore';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } from './closeFocused';
@@ -38,7 +41,7 @@ import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isList
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
-import type { BrowserSpec, CarriedChat, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, TerminalTab } from './store';
+import type { BrowserSpec, CarriedChat, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, RememberDraft, TerminalTab } from './store';
 import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
 import { preloadBrowserView, preloadTerminalView } from '../app/lazySurfaces';
 
@@ -328,6 +331,15 @@ export interface Actions {
   closeSettings(): void;
   /** ticket 1165: the Activity place; `region: 'time'` scrolls its Time region into view. */
   openActivity(region?: 'time'): void;
+  /** The memory page. `scope` picks You or This project; omitted keeps the level already showing. */
+  openMemory(scope?: 'you' | 'project'): void;
+  /** Opens the remember dialog for one message, or for a blank note from the page. */
+  openRemember(draft: RememberDraft): void;
+  closeRemember(): void;
+  /** A note changed. The page reads again and the dialog closes. */
+  touchMemory(): void;
+  /** The Scheduled place: a prompt the host starts on a cadence while it is open. */
+  openScheduled(): void;
   /** ticket 1165: Projects ▸ Archived (the toast's View archived, the project menu, ⌘K ▸ Show archived). */
   openArchive(opts?: { query?: string }): void;
   /** ticket 174: archived chats in a project (for its menu). */
@@ -340,6 +352,8 @@ export interface Actions {
    */
   newSandbox(opts?: { gitInit?: boolean }): Promise<void>;
   addFolder(): Promise<void>;
+  /** A git URL cloned on the machine this window is using. */
+  cloneUrl(url: string, parent?: string, name?: string): Promise<boolean>;
   /** ticket 99: folders dropped on the sidebar or Home's Projects become projects (the last one opens); files are refused. */
   addFolders(paths: readonly string[]): Promise<void>;
   /** Opens a terminal tab; with a session id it hands that Claude session to the CLI (terminal-only commands). */
@@ -655,6 +669,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 476: Grok and Cursor start as their own terminal UI only from the terminal Start card (explicit); Claude also by the project's surface.
     setDraftStartFailure(null);
     const ticket = s.ticketPending && s.ticketPending.projectId === s.activeProjectId ? s.ticketPending.key : null; // ticket 726: read before the await; the box empties meanwhile
+    const copyChoice = pendingCopyChoice(s.activeProjectId);
     const inTerminal = canStartInTerminal(draftProfile) && !agy && (kind === 'claude' ? (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal' : opts.as === 'terminal');
     if (inTerminal) void preloadTerminalView();
     try {
@@ -671,6 +686,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         ...((kind === 'claude' && !agyAgent) || kind === 'grok' ? sendableOptions(s.draft.chatOptions, kind) : agyAgent ? sendableOptions(s.draft.chatOptions, 'antigravity') : {}),
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
+        ...(copyChoice ? { ownCopy: copyChoice === 'copy', rememberCopy: true } : {}),
       });
       openedDrafts.delete(session.projectId);
       set((st) => ({
@@ -1017,6 +1033,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
   const unsubLayout = store.subscribe((s) => {
     if (s.boot.status !== 'ready') return; // hydrate sets these from the host; don't echo partial state
+    if (useHostUi.getState().remote) return; // a remote window's projects live on that machine; this Mac keeps its own window list
     if (s.windowKind === 'view') return; // ticket 7: a view window owns no strip or layout (main keeps only its bounds)
     if (s.resizing) return; // a drag writes once, on release
     const state = windowState(s);
@@ -2383,6 +2400,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     closeSettings: () => set((s) => ({ view: s.settingsReturn && s.settingsReturn !== 'settings' ? s.settingsReturn : 'chat', settingsReturn: null })),
     openActivity: (region) => set((s) => ({ view: 'activity', activityRegion: region ?? null, paletteOpen: false, settingsReturn: s.view === 'settings' ? s.settingsReturn : s.settingsReturn })),
+    openMemory: (scope) => set((s) => ({ view: 'memory', memoryScope: scope ?? s.memoryScope, paletteOpen: false })),
+    openRemember: (remember) => set({ remember }),
+    closeRemember: () => set({ remember: null }),
+    touchMemory: () => set((s) => ({ memoryTick: s.memoryTick + 1, remember: null })),
+    openScheduled: () => set((s) => ({ view: 'scheduled', paletteOpen: false, settingsReturn: s.view === 'settings' ? s.settingsReturn : s.settingsReturn })),
     archivedCount: (projectId) => get().archiveByProject[projectId] ?? 0,
     openArchive(opts) {
       // A chat still inside its Undo window is archived on the host now, so the page lists it.
@@ -2395,12 +2417,26 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (p) await openAdded(p);
     },
     async addFolder() {
+      if (useHostUi.getState().remote) {
+        useHostUi.getState().setCloneOpen(true);
+        return;
+      }
       const path = await preload().pickFolder();
       if (!path) return;
       const p = await client.call('project.create', { path }).catch(fail("Couldn't add the folder"));
       if (p) await openAdded(p);
     },
+    async cloneUrl(url, parent, name) {
+      const p = await client.call('project.clone', { url, ...(parent ? { parent } : {}), ...(name ? { name } : {}) }).catch(fail(REMOTE_HOST.copy.cloneFailed));
+      if (!p) return false;
+      await openAdded(p);
+      return true;
+    },
     async addFolders(paths) {
+      if (useHostUi.getState().remote) {
+        toast({ title: REMOTE_HOST.copy.dropRefused, tone: 'warning' });
+        return;
+      }
       const added: Project[] = [];
       const refused: { name: string; message: string }[] = [];
       for (const path of paths) {

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { CLI_BRIDGE, MCP, CONNECTIONS } from '#config';
+import { LEAD } from '@idx/protocol/config-lead';
 import { useLabsStore } from '../store/labs';
 import { createFakeHost } from '../test/fakeHost';
 import { makeSession } from '../test/fixtures';
@@ -84,9 +85,10 @@ describe('Settings ▸ Connections (audit Later)', () => {
     } as never);
     renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'connections' } });
     await screen.findByRole('switch', { name: 'Act for me' });
-    for (const k of ['mcpReadTools', 'mcpReadChats', 'mcpWriteSettings', 'mcpControlChats', 'mcpDangerous', 'projectMemory', 'recallTools']) {
+    for (const k of ['mcpReadTools', 'mcpReadChats', 'mcpWriteSettings', 'mcpControlChats', 'mcpDangerous', 'projectMemory', 'recallTools', 'workersAtOnce']) {
       expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
     }
+    expect(document.querySelector('[data-settings-section="Workers"]')).toHaveTextContent(LEAD.capLabel);
     const titles = [...document.querySelectorAll('[data-settings-section]')].map((e) => (e as HTMLElement).dataset.settingsSection);
     expect(titles.slice(0, 4)).toEqual([MCP.copy.title, 'Jira', CLI_BRIDGE.copy.section, CLI_BRIDGE.copy.changesTitle]);
     expect(titles.at(-1)).toBe('Past chats tools');

@@ -64,7 +64,7 @@ export function CliBridge() {
   const undo = (id: string) => {
     client.call('mcp.undo', { id }).then(() => { toast({ title: C.undone }); refresh(); }, () => { toast({ title: C.undoFailed, tone: 'error' }); refresh(); });
   };
-  const groups = st?.groups ?? [];
+  const groups = (st?.groups ?? []).filter((g) => g.id !== 'orchestrate');
   const differing = groups.filter((g) => !g.isDefault);
   const label = (g: Group): string => g.label;
   /** What the reset changes, said once: "Chat titles and text: on → off". */

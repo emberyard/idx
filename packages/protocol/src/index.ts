@@ -39,6 +39,8 @@ export * from './config-supervisor.js';
 export * from './config-sync-check.js';
 export * from './config-shared-instructions.js';
 export * from './shared-instructions.js';
+export * from './config-memory.js';
+export * from './app-memory.js';
 export * from './sync-check.js';
 export * from './context-intel.js';
 export * from './jira-links.js';
@@ -46,6 +48,7 @@ export * from './config-phone-v2.js';
 export * from './config-allow-all-safe.js';
 export * from './config-time-ledger.js';
 export * from './config-usage-timeline.js';
+export * from './config-remote-host.js';
 // Names declared by both the zod schemas and the driver contract (structurally identical).
 // The explicit re-export resolves the star-export ambiguity in favour of the schema (value + type).
 export { AttentionKind, ChatOptions, EffortId, FileChange, Part, PermissionResolution, SessionStatus } from './schemas/index.js';

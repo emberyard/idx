@@ -1,6 +1,8 @@
 import type { IntelService } from './intel/intel-service.js';
 import { emptyActivity } from './usage/usage-activity.js';
 import type { RulesService } from './rules/rules-service.js';
+import type { AppMemoryService } from './memory/app-memory-service.js';
+import { APP_MEMORY } from '@idx/protocol/config-memory';
 import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
 import { ACCOUNTS, AGY_CHAT, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
@@ -67,7 +69,16 @@ import type { PrService } from './links/pr-service.js';
 import type { SyncCheckService } from './sync/sync-check-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { children } from '@idx/protocol/proc';
+import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import type { RecallService } from './recall/recall-service.js';
+import { invalid } from './errors.js';
+import { cloneGitRepo } from './projects/clone.js';
+import { listChildListenPorts } from './preview/ports.js';
+import type { ScheduleService } from './schedules/schedule-service.js';
+import { SCHEDULES } from '@idx/protocol/config-schedules';
 
 export interface HostServices {
   profiles: ProfileService;
@@ -82,6 +93,8 @@ export interface HostServices {
   settings: SettingsService;
   /** IDX-547 (optional so older test wiring keeps compiling; startHost always passes it). */
   rules?: RulesService | undefined;
+  /** Notes the app keeps for every agent. Optional so older test wiring keeps compiling. */
+  appMemory?: AppMemoryService | undefined;
   layered?: LayeredDefaultsService | undefined;
   /** Ticket 487 (optional so older test wiring keeps compiling; startHost always passes it). */
   intel?: IntelService | undefined;
@@ -173,6 +186,8 @@ export interface HostServices {
   contextReview?: ((p: ContextReviewParams) => ContextReviewResult) | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
+  /** Host-owned schedules (optional so older test wiring keeps compiling; startHost always passes it). */
+  schedules?: ScheduleService | undefined;
 }
 
 const ok = { ok: true as const };
@@ -249,7 +264,11 @@ export function registerCoreHandlers(
   server.handle('orchestration.delegate', (p) => orch().delegate(p));
   server.handle('orchestration.stop', async (p) => { await orch().stop(p.childId); return ok; });
   server.handle('orchestration.collect', (p) => orch().collect(p.childId));
-  server.handle('orchestration.bringIn', (p) => orch().bringIn(p.childId));
+  server.handle('orchestration.bringIn', (p) => orch().bringIn(p.childId, p.asUncommitted));
+  server.handle('orchestration.note', async (p) => { await orch().note(p.childId, p.text); return ok; });
+  server.handle('orchestration.stopAll', async (p) => { await orch().stopAll(p.mainId); return ok; });
+  server.handle('orchestration.rerun', (p) => orch().rerun(p.childId));
+  server.handle('orchestration.setLead', (p) => { orch().setLead(p.mainId, p.on); return { on: orch().leadOn(p.mainId) }; });
   // IDX-522: the lessons ledger. Without the service (old test wiring) the RPC is a Conflict; with Labs ▸ Lessons Off the service says so.
   const lessons = (): LessonsService => { if (!s.lessons) throw new RpcError(RpcErrorCode.Conflict, 'Lessons is not available'); return s.lessons; };
   server.handle('lesson.search', (p) => lessons().search(p));
@@ -297,6 +316,15 @@ export function registerCoreHandlers(
     return s.usage.exportActivity(p);
   });
   server.handle('schedule.list', () => ({ items: s.sessions.scheduleList() }));
+  const schedules = (): ScheduleService => {
+    if (!s.schedules) throw new RpcError(RpcErrorCode.Conflict, SCHEDULES.copy.unavailable);
+    return s.schedules;
+  };
+  server.handle('schedules.list', () => schedules().list());
+  server.handle('schedules.save', (p) => schedules().save(p));
+  server.handle('schedules.remove', (p) => schedules().remove(p.id));
+  server.handle('schedules.setPaused', (p) => schedules().setPaused(p.id, p.paused));
+  server.handle('schedules.runNow', (p) => schedules().runNow(p.id));
   server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
   server.handle('supervisor.list', () => s.supervisor?.list() ?? { enabled: false, watching: 0, checkedAt: null, chats: [] });
   // IDX-732: the time ledger (same switch as the usage ledger; local only, ids and times).
@@ -338,6 +366,10 @@ export function registerCoreHandlers(
   }));
   // IDX-701: which machine this is (the `host` of `{ host, path }`).
   server.handle('host.info', () => ({ hostId: 'unknown', platform: process.platform, headless: false, address: HOST_BIND_ADDRESS, ...info.machine, version: info.version }));
+  server.handle('host.previewPorts', async () => {
+    const ports = await listChildListenPorts(children.list());
+    return { ports: ports.map((row) => ({ port: row.port, pid: row.pid, address: row.address })) };
+  });
   server.handle('profile.list', () => s.profiles.listPublic());
   server.handle('profile.setEnv', (p) => {
     // Leaving the Antigravity chat view would end the live turn and cancel its waiting request: refuse until it is answered.
@@ -454,6 +486,13 @@ export function registerCoreHandlers(
   server.handle('compare.runTests', (p) => needCompare().runTests(p.id, p.n));
   server.handle('compare.keep', (p) => needCompare().keep(p.id, p.n));
   server.handle('compare.discard', (p) => needCompare().discard(p.id, p.n));
+  server.handle('compare.steer', (p) => needCompare().steer(p.id, p.n, p.text));
+  server.handle('compare.stop', (p) => needCompare().stop(p.id, p.n));
+  server.handle('compare.note', (p) => needCompare().note(p.id, p.text));
+  server.handle('compare.pick', (p) => needCompare().pick(p.id, p.n));
+  server.handle('compare.archive', (p) => needCompare().archive(p.id));
+  server.handle('compare.keepRun', (p) => needCompare().keepRun(p.id));
+  server.handle('compare.cleanup', () => needCompare().cleanup());
   // IDX-725: Found folders (Labs). Off answers an empty list and does no work; nothing here adds a project or writes in a folder.
   const noFound = { enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } };
   // IDX-539: frecency. Without the service (old test wiring) records are dropped and the list is empty.
@@ -511,6 +550,16 @@ export function registerCoreHandlers(
   server.handle('found.config', () => s.foundFolders?.config() ?? { roots: [], excludes: [], depth: 4, isDefault: true });
   server.handle('found.setConfig', (p) => s.foundFolders?.setConfig(p) ?? { roots: [], excludes: [], depth: 4, isDefault: true });
   server.handle('project.create', (p) => s.projects.create(p));
+  server.handle('project.clone', async (p) => {
+    const parent = p.parent ?? join(homedir(), 'src');
+    let dest: string;
+    try {
+      dest = await cloneGitRepo({ url: p.url, parent, ...(p.name ? { name: p.name } : {}) });
+    } catch (err) {
+      throw invalid(err instanceof Error ? err.message : REMOTE_HOST.copy.cloneFailed);
+    }
+    return s.projects.create({ path: dest, ...(p.name ? { name: p.name } : {}) });
+  });
   server.handle('project.createSandbox', (p) => s.projects.createSandbox(p));
   server.handle('project.promote', async (p) => {
     await s.sessions.stopProject(p.id);
@@ -587,6 +636,11 @@ export function registerCoreHandlers(
   server.handle('worktree.conflicts', (p) => copyCall(() => copies().conflicts(p.id)));
   server.handle('worktree.copies', () => copyCall(() => copies().copies()));
   server.handle('worktree.reclaim', (p) => copyCall(() => copies().reclaim(p.id, p.paths)));
+  server.handle('worktree.includeGet', (p) => copyCall(() => copies().includeGet(p.projectId)));
+  server.handle('worktree.includeSet', (p) => copyCall(() => copies().includeSet(p.projectId, p.text)));
+  server.handle('worktree.choiceGet', (p) => copyCall(() => copies().choiceGet(p.projectId)));
+  server.handle('worktree.choiceSet', (p) => copyCall(() => copies().choiceSet(p.projectId, p.mode)));
+  server.handle('worktree.keepSet', (p) => copyCall(() => copies().keepSet(p.days)));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
   server.handle('session.runShell', (p) => s.sessions.runShell(p.id, p.command));
   server.handle('session.stopShell', async (p) => {
@@ -716,6 +770,19 @@ export function registerCoreHandlers(
     const session = s.sessions.get(p.sessionId);
     return s.rules.forChat(session.id, session.kind, session.projectId);
   });
+  const appMemory = (): AppMemoryService => {
+    if (!s.appMemory) throw new RpcError(RpcErrorCode.InternalError, APP_MEMORY.copy.unavailable);
+    return s.appMemory;
+  };
+  server.handle('memory.page', (p) => appMemory().page(p.scope, p.projectId, p.query));
+  server.handle('memory.save', (p) => appMemory().save(p));
+  server.handle('memory.update', (p) => appMemory().update(p.id, p));
+  server.handle('memory.remove', (p) => { appMemory().remove(p.id); return ok; });
+  server.handle('memory.setEnabled', (p) => appMemory().setEnabled(p.id, p.enabled));
+  server.handle('memory.given', (p) => appMemory().given(p.sessionId));
+  server.handle('memory.pending', (p) => appMemory().pending(p.sessionId));
+  server.handle('memory.decide', (p) => appMemory().decide(p.sessionId, p.accept, p.reject, p.scope ?? 'project'));
+  server.handle('memory.importCopy', (p) => appMemory().importCopy(p.id, p.scope, p.projectId));
   // Ticket 487: opt-in context pointer files (preview, write for one project, take back).
   const intel = (): IntelService => { if (!s.intel) throw new Error('Context pointers are not available'); return s.intel; };
   server.handle('intel.preview', (p) => intel().preview(p.projectId));

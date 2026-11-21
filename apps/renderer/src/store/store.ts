@@ -30,7 +30,18 @@ export const failed = (e: unknown): Load => ({ status: 'error', error: errorMess
 /** ticket 456: 'projects' is the Projects page (the launch page); 'chat' with no project is the New chat page. */
 /** ticket 727: 'home' is Home, where a main window lands with nothing in front (Projects stays one click / ⌘0 away). */
 /** ticket 1165: 'activity' is the Activity place (limits, cost, scheduled work, time). 'archive' is kept as a view id and shows Projects ▸ Archived. */
-export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'activity' | 'projects' | 'home' | 'tiles';
+export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'activity' | 'projects' | 'home' | 'tiles' | 'memory' | 'scheduled';
+/** A note the person is about to save. The dialog stays closed while this is null. */
+export interface RememberDraft {
+  text: string;
+  sessionId: string;
+  messageId: string | null;
+  projectId: string | null;
+  agent: string | null;
+  title: string | null;
+  /** The level the page was on when Add a note was used. A message leaves this unset. */
+  scope?: 'you' | 'project';
+}
 /** ticket 1165: Projects · Past chats · Archived. A stored 'noProject' or 'found' reads as 'projects' (`normalizeProjectsTab`). */
 export type ProjectsTab = 'projects' | 'idx' | 'past' | 'archived';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
@@ -168,6 +179,12 @@ export interface IdxState {
   settingsReturn: View | null;
   /** ticket 1165: the part of Activity a link asked to scroll to. */
   activityRegion: 'time' | null;
+  /** Which level of the memory page is showing. */
+  memoryScope: 'you' | 'project';
+  /** The note dialog. Null while it is closed. */
+  remember: RememberDraft | null;
+  /** Bumped after a save so the memory page reads again. */
+  memoryTick: number;
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
   composerFocus: number;
@@ -320,6 +337,9 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     settingsSub: null,
     settingsReturn: null,
     activityRegion: null,
+    memoryScope: 'you',
+    remember: null,
+    memoryTick: 0,
     paletteOpen: false,
     composerFocus: 0,
     claudeCheckNonce: 0,
