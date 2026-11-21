@@ -33,8 +33,8 @@ export function BypassNotice({ onGotIt, onChangeMode, onDismiss }: { onGotIt: ()
             <Button size="sm" variant="quiet" data-testid="bypass-got-it" onClick={onGotIt}>Got it</Button>
           </span>
         )}>
-        <Tooltip label={sentence} className="min-w-0">
-          <span data-testid="bypass-asks" className="block min-w-0 truncate text-muted-foreground">{sentence}</span>
+        <Tooltip label={sentence} className="block min-w-0 max-w-full">
+          <span data-testid="bypass-asks" className="block truncate text-muted-foreground">{sentence}</span>
         </Tooltip>
       </Notice>
     </div>
