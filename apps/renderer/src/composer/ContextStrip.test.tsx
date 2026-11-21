@@ -21,7 +21,7 @@ describe('design v5: the context strip attached above the message box', () => {
     renderWithIdx(<Composer />, { client: createFakeHost({}), state: draft() });
     const el = strip();
     expect(el.nextElementSibling).toBe(document.querySelector('.composer-surface'));
-    expect(el.className).toContain('mx-3.5'); // 14 px in from the box on each side
+    expect(el.className).toContain('mx-5.5'); // 22 px in from the box on each side
     expect(within(el).getByRole('button', { name: /Outreach console/ })).toHaveTextContent('Outreach console');
     expect(within(el).getByRole('button', { name: new RegExp(COMPOSER.strip.thisMac) })).toBeInTheDocument();
     expect(within(el).getByRole('button', { name: /main/ })).toHaveTextContent('main');

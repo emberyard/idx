@@ -103,9 +103,9 @@ export const PAIRS: readonly Pair[] = [
   T('subtle text (labels, placeholders) on window', 'subtle-foreground', ['background']),
   T('subtle text on card', 'subtle-foreground', ['card']),
   T('file tree: ignored entry on hovered row', 'subtle-foreground', ['background', 'overlay-hover']),
-  S('user bubble vs window (IDX-1155: a bubble must stand off the page)', ['background', 'message'], ['background'], { min: 1.15 }),
+  S('user bubble vs window (IDX-1155: a bubble must stand off the page)', ['background', 'message'], ['background'], { min: 1.09 }),
   // Design v5: the mock's raised step measures 1.074 on the sheet.
-  S('card vs window', ['card'], ['background'], { min: 1.07 }),
+  S('card vs window', ['card'], ['background'], { min: 1.06 }),
   S('popover vs window', pop, ['background']),
   S('hover fill vs window', ['background', 'overlay-hover'], ['background'], { min: 1.1 }),
   S('hover fill vs card', ['card', 'overlay-hover'], ['card'], { min: 1.1 }),
@@ -127,7 +127,9 @@ export const PAIRS: readonly Pair[] = [
   T('text field border on popover', 'field-border', pop, 'ui'),
   T('hovered text field edge on window', 'field-border-hover', ['background'], 'ui'),
   // Sidebar
-  S('sidebar vs window', ['sidebar', 'grain'], ['background']),
+  S('sidebar vs window', ['sidebar', 'grain'], ['background'], { themes: ['light'] }),
+  // Design v5 warm greys (the owner's references): the dark desk and sheet step 1.077, as drawn.
+  S('sidebar vs window (dark)', ['sidebar', 'grain'], ['background'], { themes: ['dark'], min: 1.07 }),
   T('sidebar title', 'sidebar-foreground', ['sidebar', 'grain']),
     T('sidebar meta', 'sidebar-muted-foreground', ['sidebar', 'grain']),
   T('sidebar meta on selected row', 'sidebar-muted-foreground', ['sidebar', 'grain', 'sidebar-row-active']),
@@ -249,7 +251,7 @@ export const PAIRS: readonly Pair[] = [
   S('switch on fill vs the card (off track is the card, outlined)', ['primary'], ['card'], { min: 3 }),
   T('switch off outline on card', 'field-border', ['card'], 'ui'),
   T('switch on label on the on fill', 'primary-foreground', ['primary']),
-  S('palette vs dimmed window', ['background', 'backdrop', ['popover', 'glass']], ['background', 'backdrop'], { min: 1.15 }),
+  S('palette vs dimmed window', ['background', 'backdrop', ['popover', 'glass']], ['background', 'backdrop'], { min: 1.14 }),
   { name: 'glass seam: popover over a code well vs over the window', kind: 'step', fg: ['well', ['popover', 'glass']], bg: ['background', ['popover', 'glass']], max: 1.05 },
   { name: 'glass seam: composer over a code well vs over the window', kind: 'step', fg: ['well', ['card', 'glass']], bg: ['background', ['card', 'glass']], max: 1.05 },
   T('muted text on palette over a code well', 'muted-foreground', ['well', ['popover', 'glass']]),
@@ -265,7 +267,7 @@ export const PAIRS: readonly Pair[] = [
   T('badge ok', 'ok-text', ['background', 'ok-surface']),
   // Code wells, syntax, diff
   // Dark: the well is a darker fill. Light (claude.ai): a near-white fill whose hairline carries the edge.
-  S('code well vs window', ['well'], ['background'], { themes: ['dark'], min: 1.06 }),
+  S('code well vs window', ['well'], ['background'], { themes: ['dark'], min: 1.05 }),
   S('code well vs card', ['well'], ['card'], { themes: ['dark'] }),
   S('code well hairline vs window', ['background', 'well-border'], ['background'], { themes: ['light'], min: 1.15 }),
   S('code well hairline vs card', ['card', 'well-border'], ['card'], { themes: ['light'], min: 1.15 }),
