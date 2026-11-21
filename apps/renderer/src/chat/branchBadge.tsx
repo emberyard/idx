@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BRANCH_BADGE } from '#config';
+import { BRANCH_BADGE, COMPOSER } from '#config';
 import { WORKTREE_TASK, branchBadgeText } from '@idx/protocol/config-worktree';
 import { useClient, useIdxStore } from '../store/context';
 import { cn } from '../lib/cn';
@@ -82,6 +82,9 @@ export function shortBranch(branch: string): string {
   // ticket 1183 (R2-03): a long name is cut in the MIDDLE ('feat/ticket-12-a…ted-helper'), where an end cut hid the part that tells branches apart; the full name is the hover.
   return cut.length > BRANCH_BADGE.maxChars ? `${cut.slice(0, BRANCH_BADGE.head)}\u2026${cut.slice(-BRANCH_BADGE.tail)}` : cut;
 }
+
+/** A chat's app-made working copy: the host says so (`copy`), or the branch is `<project>/<hex id>`. Its raw name is shown nowhere but the "Copy branch name" menu row. */
+export const isOwnCopyBranch = (b: { copy: boolean; branch: string }): boolean => b.copy || COMPOSER.ownCopyPattern.test(b.branch);
 
 /** The small branch badge: name, clean or unsaved, ahead and behind. */
 export function BranchBadge({ sessionId, className }: { sessionId: string; className?: string }) {

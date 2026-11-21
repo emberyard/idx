@@ -47,6 +47,37 @@ describe('Details column (v5)', () => {
     expect(document.querySelector('[data-limit-near]')).toBeNull();
   });
 
+  const geminiState = (messages: unknown[]) => base('claude', {
+    profiles: [makeProfile({ id: 'g', label: 'Gemini', provider: 'gemini' as never, kind: 'gemini-default' as never })],
+    sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'g', kind: 'gemini' as never }) },
+    messages: { s1: messages },
+  });
+  const reading = makeMessage({ id: 'c', sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'context', usedTokens: 50_000, maxTokens: 1_000_000, percentage: 5 }] as never });
+
+  it('Context for an agent with no breakdown shows the same total as the ring, never "Not reported"', () => {
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: geminiState([reading]) });
+    const block = section('Context');
+    expect(block).toHaveTextContent('5.0% used');
+    expect(block.querySelector('[data-context-window]')).toHaveTextContent('50k / 1M');
+    expect(within(block).queryByText(/Not reported/)).toBeNull();
+    expect(block.querySelector('[data-context-estimate]')).toBeNull();
+  });
+
+  it('Context for an agent with no breakdown splits the total from the chat itself and marks it as an estimate', () => {
+    const talk = [
+      makeMessage({ id: 'u', sessionId: 's1', role: 'user', parts: [{ type: 'text', text: 'x'.repeat(4000) }] as never }),
+      makeMessage({ id: 'a', sessionId: 's1', role: 'assistant', parts: [{ type: 'text', text: 'y'.repeat(8000) }] as never }),
+      reading,
+    ];
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: geminiState(talk) });
+    const block = section('Context');
+    expect(block.querySelector('[data-context-estimate]')).toHaveTextContent('estimate');
+    expect(block.querySelector('[data-bucket-row="yours"]')).toHaveTextContent('Your messages');
+    expect(block.querySelector('[data-bucket-row="replies"]')).toHaveTextContent('Agent replies');
+    expect(block.querySelector('[data-bucket-row="other"]')).toHaveTextContent('Everything else');
+    expect(block.querySelector('[data-bucket-row="free"]')).toBeInTheDocument();
+  });
+
   it('Context: "N% used" with used / window in mono at the label, ONE stacked bar, a row per plain-word bucket and the free space last', async () => {
     const ctx = makeMessage({ id: 'c', sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'context', usedTokens: 134_500, maxTokens: 1_000_000, percentage: 13.5 }] as never });
     const client = createFakeHost({
@@ -61,6 +92,7 @@ describe('Details column (v5)', () => {
     expect(await within(block).findByText('Memory and instructions')).toBeInTheDocument();
     expect(within(block).getByText('13% used')).toBeInTheDocument();
     expect(block.querySelector('[data-context-window]')).toHaveTextContent('134.5k / 1M');
+    expect(block.querySelector('[data-context-estimate]')).toBeNull(); // reported by the agent: no tag
     const rows = [...block.querySelectorAll('[data-bucket-row]')].map((r) => r.getAttribute('data-bucket-row'));
     expect(rows).toEqual(['messages', 'memory', 'servers', 'tools', 'other', 'free']);
     expect(within(block).getByText('Free')).toBeInTheDocument();

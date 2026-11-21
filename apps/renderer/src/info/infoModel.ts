@@ -1,5 +1,5 @@
 import { CHAT_INFO, CONTEXT_MAP } from '#config';
-import type { ContextMap } from '../host/rpc';
+import type { ContextMap, Message } from '../host/rpc';
 import type { ToolCall } from '../chat/timeline';
 import { mcpName, str } from '../chat/toolSteps';
 
@@ -18,8 +18,10 @@ export const SLICE_TONE: Readonly<Record<SliceKey, SliceTone>> = {
 
 export interface ContextRow { key: string; slice: SliceKey; label: string; tokens: number; share: string; tone: SliceTone; items?: { name: string; tokens: number }[] | undefined; more?: number | undefined }
 export interface ContextView {
-  /** breakdown = every category; total = used and window only; none = the CLI reports nothing; waiting = a breakdown CLI not running yet. */
-  level: 'breakdown' | 'total' | 'none' | 'waiting';
+  /** breakdown = every category; total = used and window only; none = nothing known; waiting = a breakdown CLI not running yet; estimate = the total, split by what the app itself knows of the chat. */
+  level: 'breakdown' | 'total' | 'none' | 'waiting' | 'estimate';
+  /** Only on `estimate`: the parts the app worked out itself, summing to `used` (the rest is `other`). */
+  estimate?: { id: BucketId; tokens: number }[] | undefined;
   used?: number | undefined;
   max?: number | undefined;
   /** "19%" (one decimal under 10). */
@@ -43,7 +45,8 @@ export function contextView(map: ContextMap | null, total: { usedTokens: number;
     if (!total || total.maxTokens <= 0) return { level: level === 'none' ? 'none' : 'total', rows: [], reserve: [], groups: [] };
     return { level: 'total', used: total.usedTokens, max: total.maxTokens, usedShare: CHAT_INFO.context.share(total.usedTokens, total.maxTokens), usedPercent: pctOf(total.usedTokens, total.maxTokens), rows: [], reserve: [], groups: [] };
   };
-  if (level === 'none') return { level: 'none', rows: [], reserve: [], groups: [] };
+  // A total the app already has (the ring shows it) is shown even for an agent that never reports a breakdown.
+  if (level === 'none') return totals();
   if (level === 'total' || !map || map.level !== 'breakdown') return totals();
   if (map.waiting || map.slices.length === 0) return total ? { ...totals(), level: 'waiting' } : { level: 'waiting', rows: [], reserve: [], groups: [] };
   // The window: the CLI's own max, else the sum of every slice (free space included, so the shares still add up to 100).
@@ -67,8 +70,10 @@ export function contextView(map: ContextMap | null, total: { usedTokens: number;
 }
 
 /** The five plain-word buckets of the Context block, in drawing order, and the one for the space that is left. */
-export type BucketId = 'messages' | 'memory' | 'servers' | 'tools' | 'other' | 'free';
+export type BucketId = 'messages' | 'memory' | 'servers' | 'tools' | 'other' | 'free' | 'yours' | 'replies' | 'results';
 export const BUCKET_ORDER = ['messages', 'memory', 'servers', 'tools', 'other'] as const satisfies readonly BucketId[];
+/** The estimate's own order: what you sent, what the agent said, what tools and files gave back, instruction files, the rest. */
+const ESTIMATE_ORDER = ['yours', 'replies', 'results', 'memory', 'other'] as const satisfies readonly BucketId[];
 const BUCKET_OF: Readonly<Record<SliceKey, BucketId>> = { messages: 'messages', rules: 'memory', mcp: 'servers', tools: 'tools', system: 'other', skills: 'other', agents: 'other', other: 'other', buffer: 'free', free: 'free' };
 export interface Bucket { id: BucketId; label: string; tokens: number; share: string; percent: number }
 
@@ -77,6 +82,16 @@ export interface Bucket { id: BucketId; label: string; tokens: number; share: st
  * used, so it is counted in the free row. Shares come from the window; nothing is estimated.
  */
 export function contextBuckets(view: ContextView): Bucket[] {
+  if (view.level === 'estimate' && view.estimate && view.max && view.used !== undefined) {
+    const max = view.max;
+    const out: Bucket[] = ESTIMATE_ORDER.flatMap((id) => {
+      const tokens = view.estimate!.find((e) => e.id === id)?.tokens ?? 0;
+      return tokens > 0 ? [{ id, label: CHAT_INFO.context.buckets[id], tokens, share: CHAT_INFO.context.share(tokens, max), percent: pctOf(tokens, max) }] : [];
+    });
+    const free = Math.max(0, max - view.used);
+    out.push({ id: 'free', label: CHAT_INFO.context.buckets.free, tokens: free, share: CHAT_INFO.context.share(free, max), percent: pctOf(free, max) });
+    return out;
+  }
   if (view.level !== 'breakdown' || !view.max || view.used === undefined) return [];
   const max = view.max;
   const sums = new Map<BucketId, number>();
@@ -90,11 +105,50 @@ export function contextBuckets(view: ContextView): Bucket[] {
   return out;
 }
 
+/** Rough tokens of a text: four characters to a token. Only ever used for an estimate, and the estimate says so. */
+export const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
+
+/**
+ * For an agent that reports only a total: split that total by what the app itself holds of the chat. Your messages, the agent's replies, what tools
+ * and files gave back, and the instruction files it read are counted from the transcript; "everything else" is the total minus those, so the parts
+ * always add up to the total. Tool and tool-server definitions are not known to the app, so they sit inside "everything else". When the counted
+ * parts are more than the total, they are scaled down to fit. Nothing counted (or no total) gives null: show the total alone.
+ */
+export function estimatedContext(view: ContextView, messages: readonly Pick<Message, 'role' | 'parts'>[]): ContextView | null {
+  if (view.level !== 'total' || view.used === undefined || view.max === undefined || view.used <= 0) return null;
+  const readPath = new Map<string, string>();
+  for (const m of messages) for (const p of m.parts) {
+    if (p.type === 'tool_use' && READ_TOOLS.has(p.name)) {
+      const path = str(p.input, 'file_path') ?? str(p.input, 'path');
+      if (path && INSTRUCTION_FILE.test(path)) readPath.set(p.id, path);
+    }
+  }
+  const raw: Record<'yours' | 'replies' | 'results' | 'memory', number> = { yours: 0, replies: 0, results: 0, memory: 0 };
+  for (const m of messages) for (const p of m.parts) {
+    if (p.type === 'text') raw[m.role === 'user' ? 'yours' : 'replies'] += estimateTokens(p.text);
+    else if (p.type === 'thinking') raw.replies += estimateTokens(p.text);
+    else if (p.type === 'tool_use') raw.results += estimateTokens(JSON.stringify(p.input ?? ''));
+    else if (p.type === 'tool_result') raw[readPath.has(p.id) ? 'memory' : 'results'] += estimateTokens(p.output);
+  }
+  const counted = raw.yours + raw.replies + raw.results + raw.memory;
+  if (counted <= 0) return null;
+  const scale = counted > view.used ? view.used / counted : 1;
+  const parts: { id: BucketId; tokens: number }[] = (['yours', 'replies', 'results', 'memory'] as const).map((id) => ({ id, tokens: Math.floor(raw[id] * scale) })).filter((e) => e.tokens > 0);
+  const known = parts.reduce((n, e) => n + e.tokens, 0);
+  if (known <= 0) return null;
+  if (view.used - known > 0) parts.push({ id: 'other', tokens: view.used - known });
+  return { ...view, level: 'estimate', estimate: parts };
+}
+
 /** Bar segments in drawing order (largest first), each a width in percent of the window; free space is the empty track. */
 export function barSegments(view: ContextView): { key: string; tone: SliceTone; percent: number }[] {
   if (view.level === 'breakdown' && view.max) {
     const max = view.max;
     return [...view.rows, ...view.reserve.filter((r) => r.slice === 'buffer')].map((r) => ({ key: r.key, tone: r.tone, percent: pctOf(r.tokens, max) })).filter((s) => s.percent > 0);
+  }
+  if (view.level === 'estimate' && view.estimate && view.max) {
+    const max = view.max;
+    return ESTIMATE_ORDER.flatMap((id) => { const t = view.estimate!.find((e) => e.id === id)?.tokens ?? 0; return t > 0 ? [{ key: id, tone: 'ink-1' as const, percent: pctOf(t, max) }] : []; });
   }
   return view.usedPercent !== undefined ? [{ key: 'used', tone: 'ink-1' as const, percent: view.usedPercent }] : [];
 }

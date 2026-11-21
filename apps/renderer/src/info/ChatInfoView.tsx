@@ -1,14 +1,15 @@
-import { AGENT_CHOICE_LABEL, CHAT_INFO, CLI_MARK, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
 import { BrandIcon } from '../ui/BrandIcon';
 import { earlierLegs, type EarlierLeg } from '../chat/EarlierParts';
 import { latestUsage } from '../chat/usage';
 import { modelLabel } from '../composer/models';
-import { CircleAlert, FileText, FolderOpen, Gauge, Image as ImageIcon, ShieldAlert, GitBranch, Laptop, RefreshCw, Smartphone } from 'lucide-react';
+import { CircleAlert, Copy, FileText, FolderOpen, Gauge, Image as ImageIcon, ShieldAlert, GitBranch, Laptop, RefreshCw, Smartphone } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { ContextMap, McpServer } from '../host/rpc';
 import { useAccountMeta, planOf, resetText, shortEmail } from '../accounts/meta';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
-import { useBranchBadge, shortBranch } from '../chat/branchBadge';
+import { useBranchBadge, shortBranch, isOwnCopyBranch } from '../chat/branchBadge';
+import { copyText } from '../lib/clipboard';
 import { latestContext, latestLimit } from '../chat/timeline';
 import { detailsMemory } from '../details/detailsMemory';
 import { allCalls, chatFiles, editedPath } from '../details/itemKinds';
@@ -19,7 +20,7 @@ import { chatTotals } from '../chat/chatTotals';
 import { kindInfo } from '../store/profiles';
 import { errorMessage } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
-import { useActions, useClient, useIdx } from '../store/context';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { useChatSessionId } from '../store/chatScope';
 import { EMPTY_MESSAGES } from '../store/store';
 import { stripAccounts } from '../usage/stripModel';
@@ -28,7 +29,7 @@ import { capabilitiesOf, useAccountCapabilities } from '../accounts/capabilities
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { liveStepText } from '../chat/ToolStep';
 import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, TextLink, Tooltip, Truncate, toast } from '../ui';
-import { barSegments, contextBuckets, contextView, projectRelative, type ContextView, type SliceTone, type UsedCount, usedInChat } from './infoModel';
+import { barSegments, contextBuckets, contextView, estimatedContext, projectRelative, type ContextView, type SliceTone, type UsedCount, usedInChat } from './infoModel';
 
 /**
  * ticket 1265: the chat's Details. One scrolling column of plain sections (no cards), hairlines between them: where the chat runs, how full its
@@ -163,6 +164,7 @@ function EnvironmentSection({ sessionId }: { sessionId: string }) {
   const { name: cliName } = useChatCli(sessionId);
   const phoneCap = useAccountCapabilities(session?.profileId).view('phoneAccess');
   if (!session) return null;
+  const ownCopy = !!badge && isOwnCopyBranch(badge);
   const started = session.providerSessionId !== undefined;
   const phoneOn = phone?.status === 'on' || phone?.status === 'connecting';
   return (
@@ -173,10 +175,18 @@ function EnvironmentSection({ sessionId }: { sessionId: string }) {
         </Row>
       ) : null}
       {badge ? (
-        <Row icon={<GitBranch />} title={[badge.branch, badge.worktree ? CHAT_INFO.env.worktreeHelp : null].filter(Boolean).join(' · ')}
-          end={badge.dirty || badge.worktree ? <span>{[badge.worktree ? CHAT_INFO.env.worktree : null, badge.dirty ? CHAT_INFO.env.unsaved : null].filter(Boolean).join(' · ')}</span> : undefined}>
-          <Truncate text={shortBranch(badge.branch)} className="min-w-0 flex-1 font-mono text-sm" />
-        </Row>
+        ownCopy ? (
+          <Row icon={<GitBranch />} title={CHAT_INFO.env.worktreeHelp}
+            end={badge.dirty ? <span>{CHAT_INFO.env.unsaved}</span> : undefined}>
+            <span>{COMPOSER.ownCopy}</span>
+            <IconButton label={COMPOSER.copyBranch} size="xs" variant="quiet" onClick={() => void copyText(badge.branch, 'Branch')}><Copy /></IconButton>
+          </Row>
+        ) : (
+          <Row icon={<GitBranch />} title={[badge.branch, badge.worktree ? CHAT_INFO.env.worktreeHelp : null].filter(Boolean).join(' · ')}
+            end={badge.dirty || badge.worktree ? <span>{[badge.worktree ? CHAT_INFO.env.worktree : null, badge.dirty ? CHAT_INFO.env.unsaved : null].filter(Boolean).join(' · ')}</span> : undefined}>
+            <Truncate text={shortBranch(badge.branch)} className="min-w-0 flex-1 font-mono text-sm" />
+          </Row>
+        )
       ) : null}
       <Row icon={<Laptop />}><span className="text-muted-foreground">{CHAT_INFO.env.runsOn}</span><span>{CHAT_INFO.env.thisMac}</span></Row>
       {session.kind === 'claude' ? (
@@ -260,16 +270,21 @@ function UsageSection({ sessionId }: { sessionId: string }) {
 
 // ---------------------------------------------------------------- Context (one line)
 
-const BUCKET_TONE: Readonly<Record<string, string>> = { messages: 'bg-context-messages', memory: 'bg-context-memory', servers: 'bg-context-servers', tools: 'bg-context-tools', other: 'bg-context-other', free: 'bg-overlay-hover' };
+const BUCKET_TONE: Readonly<Record<string, string>> = { yours: 'bg-context-messages', replies: 'bg-chart-2', results: 'bg-context-tools', messages: 'bg-context-messages', memory: 'bg-context-memory', servers: 'bg-context-servers', tools: 'bg-context-tools', other: 'bg-context-other', free: 'bg-overlay-hover' };
 
 /** How full the window is and with what: "N% used", ONE stacked bar, then a row per bucket (a colour square, its plain name, tokens and share) and the space left. An agent that reports only a total gets the bar and the percentage, nothing more. */
 function ContextBlock({ sessionId }: { sessionId: string }) {
-  const { key } = useChatCli(sessionId);
+  const { key, name } = useChatCli(sessionId);
   const level = key ? CONTEXT_MAP.cli[key]?.level ?? 'none' : 'none';
   const total = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
   // Read again after every new reading from a reply (the breakdown changes with each turn).
   const { map } = useContextMap(sessionId, level === 'breakdown', total);
-  const view = useMemo(() => contextView(map, total, level), [map, total, level]);
+  const store = useIdxStore();
+  // The estimate is worked out when a new reading arrives, not on every streamed token.
+  const view = useMemo(() => {
+    const reported = contextView(map, total, level);
+    return estimatedContext(reported, store.getState().messages[sessionId] ?? EMPTY_MESSAGES) ?? reported;
+  }, [map, total, level, store, sessionId]);
   const buckets = useMemo(() => contextBuckets(view), [view]);
   const known = view.usedShare !== undefined && view.used !== undefined && view.max !== undefined;
   return (
@@ -281,6 +296,7 @@ function ContextBlock({ sessionId }: { sessionId: string }) {
           <div role="img" aria-label={`${CONTEXT_MAP.barLabel}: ${view.usedShare!}`} className="flex h-1 w-full overflow-hidden rounded-full bg-overlay-hover">
             {(buckets.length > 0 ? buckets.filter((b) => b.id !== 'free') : [{ id: 'other', percent: view.usedPercent ?? 0 }]).map((b) => <span key={b.id} data-bucket={b.id} className={cn('h-full', BUCKET_TONE[b.id])} style={{ width: `${b.percent}%` }} />)}
           </div>
+          {view.level === 'estimate' ? <p data-context-estimate className="type-meta text-subtle-foreground">{CHAT_INFO.context.estimate}</p> : null}
           {buckets.length > 0 ? (
             <ul aria-label={CONTEXT_MAP.title} className="flex flex-col gap-1.5">
               {buckets.map((b) => (
@@ -294,7 +310,7 @@ function ContextBlock({ sessionId }: { sessionId: string }) {
             </ul>
           ) : null}
         </div>
-      ) : <p className="type-meta text-subtle-foreground">{level === 'none' ? CHAT_INFO.summary.notReported : CHAT_INFO.context.noReadingYet}</p>}
+      ) : <p className="type-meta text-subtle-foreground">{level === 'none' ? CHAT_INFO.context.notReported(name) : CHAT_INFO.context.noReadingYet}</p>}
     </Block>
   );
 }

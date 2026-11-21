@@ -2,7 +2,7 @@ import { COMPOSER, PROJECTS_PAGE } from '#config';
 import { GitBranch, Laptop } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { copyText } from '../lib/clipboard';
-import { shortBranch, useBranchBadge } from '../chat/branchBadge';
+import { isOwnCopyBranch, shortBranch, useBranchBadge } from '../chat/branchBadge';
 import { ProjectMenu, useDraftBranch } from '../newchat/InRow';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useIdx } from '../store/context';
@@ -73,7 +73,9 @@ function StartedStrip({ sessionId }: { sessionId: string }) {
   if (!project) return null;
   const place = isQuickChat(project) ? PROJECTS_PAGE.noProject : projectLabel(project);
   const branchName = badge?.branch ?? cardBranch;
-  const shown = branchName ? shortBranch(branchName) : null;
+  // An app-made copy reads "Own working copy" (the second chip); its raw id is only in the menu.
+  const ownCopy = branchName ? isOwnCopyBranch({ copy: badge?.copy ?? false, branch: branchName }) : false;
+  const shown = branchName && !ownCopy ? shortBranch(branchName) : null;
   const fixed: MenuEntry[] = [{ kind: 'label', id: 'head', label: COMPOSER.whereFixed }];
   const copy: MenuEntry[] = branchName ? [{ kind: 'item', id: 'copy-branch', label: COMPOSER.copyBranch, icon: GitBranch, description: branchName, onSelect: () => void copyText(branchName, 'Branch') }] : [];
   return (
@@ -84,8 +86,8 @@ function StartedStrip({ sessionId }: { sessionId: string }) {
         </Button>
       )} />
       <DropdownMenu label={COMPOSER.whereMenu} side="bottom" entries={[...fixed, ...copy]} trigger={(p) => (
-        <Button variant="ghost" {...p} data-strip="where" aria-label={`${COMPOSER.whereMenu}: ${badge?.copy ? COMPOSER.ownCopy : COMPOSER.strip.thisMac}`} className={item}>
-          <Laptop aria-hidden className="size-icon-sm shrink-0" />{badge?.copy ? COMPOSER.ownCopy : COMPOSER.strip.thisMac}
+        <Button variant="ghost" {...p} data-strip="where" aria-label={`${COMPOSER.whereMenu}: ${ownCopy ? COMPOSER.ownCopy : COMPOSER.strip.thisMac}`} className={item}>
+          <Laptop aria-hidden className="size-icon-sm shrink-0" />{ownCopy ? COMPOSER.ownCopy : COMPOSER.strip.thisMac}
         </Button>
       )} />
       {branchName && shown ? (

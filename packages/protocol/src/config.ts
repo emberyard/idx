@@ -2614,7 +2614,9 @@ export const CHAT_INFO = {
       return n < 10 ? `${(Math.round(n * 10) / 10).toFixed(1)}%` : `${Math.round(n)}%`;
     },
     /** The Context block's rows: plain words for what fills the window, and the space left. */
-    buckets: { messages: 'Messages', memory: 'Memory and instructions', servers: 'Tool servers', tools: 'Built-in tools', other: 'Everything else', free: 'Free' } as Readonly<Record<'messages' | 'memory' | 'servers' | 'tools' | 'other' | 'free', string>>,
+    buckets: { messages: 'Messages', memory: 'Memory and instructions', servers: 'Tool servers', tools: 'Built-in tools', other: 'Everything else', free: 'Free', yours: 'Your messages', replies: 'Agent replies', results: 'Tool results and files' } as Readonly<Record<'messages' | 'memory' | 'servers' | 'tools' | 'other' | 'free' | 'yours' | 'replies' | 'results', string>>,
+    /** One quiet word on a breakdown the app worked out itself (an agent that reports only a total). A reported breakdown carries no tag. */
+    estimate: 'estimate',
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     totalOnly: (cli: string): string => `${cli} only says how full the context is, not what is in it.`,
     noReadingYet: 'The first reading arrives with the first reply.',

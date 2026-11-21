@@ -63,4 +63,15 @@ describe('design v5: the context strip attached above the message box', () => {
     expect(await screen.findByRole('menuitem', { name: new RegExp(COMPOSER.copyBranch) })).toBeInTheDocument();
     expect(within(strip()).getByRole('button', { name: /Outreach console/ })).toBeInTheDocument();
   });
+
+  it('an app-made copy shows "Own working copy" and no raw id chip; the id is only in the menu', async () => {
+    const raw = 'idx/e7d3a1b2c3d40cb8';
+    const client = createFakeHost({ 'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: raw, worktree: true, dirty: false, ahead: null, behind: null, copy: true }] }) } as never);
+    const { user } = renderWithIdx(<Composer />, { client, state: draft({ activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } }) });
+    const where = await within(strip()).findByRole('button', { name: new RegExp(COMPOSER.ownCopy) });
+    expect(strip().querySelector('[data-strip="branch"]')).toBeNull();
+    expect(strip().textContent).not.toMatch(/e7d3/);
+    await user.click(where);
+    expect(await screen.findByRole('menuitem', { name: new RegExp(COMPOSER.copyBranch) })).toBeInTheDocument();
+  });
 });
