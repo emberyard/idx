@@ -279,7 +279,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
             aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(${shape === 'model' ? '--idx-size-model-menu-max' : '--idx-size-menu-max'}), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
-            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain overflow-x-hidden border border-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-max min-w-model-menu max-w-model-menu-max rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-y-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
+            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain overflow-x-hidden border border-popover-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-max min-w-model-menu max-w-model-menu-max rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-y-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
           >
             {filtering && search ? (
               <input

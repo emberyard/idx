@@ -51,6 +51,7 @@ import { aboutLine, labelsMeta, withoutInnerCutMark } from './aboutLine';
 import { useSimpler } from '../store/labs';
 import { ICON_SLOT, ROW_NESTED, ROW_NESTED_PAD } from './geometry';
 import { useWaitingIds } from './waitingOnce';
+import { sectionMenuEntry } from './sections';
 import { displayedChatTitle } from './displayedTitle';
 
 /** ticket 599 / 617: the rail colour comes from ATTENTION_VISUAL (ui/attentionVisual.ts): amber for a blocker, red for an error, nothing else. */
@@ -75,7 +76,8 @@ export function sessionRowEntries(a: {
     rename: a.rename, openColumn: a.openColumn, copyId: () => copy(session.id, 'Chat ID'),
     copyResume: () => { const r = resumeCommand(session); if (r) copy(r, 'resume command'); },
   })) : [];
-  return buildChatMenu(acts, { inFront: a.inFront, order: a.order, extra: a.extra ?? [], ship: shipMenuEntries(session.id, () => a.actions.openPanel('diff')), surface: 'sidebar' });
+  // ticket 1264 (part 2): every chat menu can move the chat into a section the person made.
+  return buildChatMenu(acts, { inFront: a.inFront, order: a.order, extra: [sectionMenuEntry([session.id]), ...(a.extra ?? [])], ship: shipMenuEntries(session.id, () => a.actions.openPanel('diff')), surface: 'sidebar' });
 }
 
 /**
@@ -98,7 +100,9 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const worst = useIdx((st) => (attn.state === 'needs_you' ? worstRisk(st.permissions[session.id]) : null));
   // ticket 887: the dot is one pure mapping (rowDot.ts): a chat that needs you never wears the grey idle dot.
   const failedStart = useFailedStarts((s) => s.bySession[session.id]);
-  const limitTip = useLimitTip(session.profileId, session.model);
+  const limitTip = useLimitTip(session.profileId, session.model, session.id);
+  // ticket 897: the host continues this chat at its limit reset (the time, for the row's own mark and the live checks).
+  const limitWaitAt = useIdx((s) => (s.resumeAt[session.id]?.state === 'waiting' ? s.resumeAt[session.id]!.at : undefined));
   const glyph = rowDot({ status: session.status, attn, riskGlyph: attn.state === 'needs_you' && attn.reason === 'approve' && worst ? glyphOfRisk(worst) : null, unread, startFailed: failedStart !== undefined, limitTip, failedLabel: START_FAILURE.copy.sidebarState, lastError: session.lastError ?? null });
   // ticket 942: a working row's mark stands still once its work is not visibly going on (CLI not running, or quiet for a while).
   const quietMark = useQuietMark(session.id, glyph.kind === 'running' || glyph.kind === 'working');
@@ -211,7 +215,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
       <Row
         variant="list" size="md" selected={active} onClick={onSelect} accent trailingOnHover={false}
         rootRef={rowBtn}
-        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, title: yieldLevel >= 2 && chipText ? chipText : undefined, ...target } as never}
+        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, title: yieldLevel >= 2 && chipText ? chipText : undefined, ...target } as never}
         trailing={
           <RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
                   entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
@@ -222,7 +226,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         meta={
           <span className="inline-flex items-center gap-1.5">
             {showMode && mode ? <ModeBadge info={mode} /> : null}
-            {place ? <span data-row-place className="max-w-20 truncate text-xs text-sidebar-subtle-foreground group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden" title={place}>{place}</span> : null}
+            {place ? <span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground @xs:inline group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden" title={place}>{place}</span> : null}
             {/* ticket 1259: the state mark sits at the right edge at rest (title first, like a list of mail); on hover or focus it gives its place to the age and the menu. */}
             {markInRail || (markKind === 'idle' && !(glyph.hollow === true && !stopped && !interrupted)) ? null : (
               <span data-row-mark className="inline-flex group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden">

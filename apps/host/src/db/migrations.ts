@@ -1095,4 +1095,54 @@ export const migrations: readonly string[] = [
   CREATE INDEX sessions_project ON sessions(project_id, last_event_at DESC);
   CREATE INDEX sessions_recent ON sessions(kind, archived, last_event_at DESC);
   `,
+  // v57 (IDX-1271): every agent call to the app (the audit Settings shows), and memory items the app owns (agents suggest, the person keeps).
+  `
+  CREATE TABLE mcp_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    tool TEXT NOT NULL,
+    grp TEXT NOT NULL,
+    caller TEXT,
+    verified INTEGER NOT NULL DEFAULT 0,
+    outcome TEXT NOT NULL,
+    ms INTEGER NOT NULL DEFAULT 0,
+    target TEXT,
+    count INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE INDEX mcp_audit_at ON mcp_audit(at DESC);
+  CREATE TABLE memory_items (
+    id TEXT PRIMARY KEY,
+    scope TEXT NOT NULL CHECK (scope IN ('user','project')),
+    project_id TEXT,
+    text TEXT NOT NULL,
+    why TEXT,
+    state TEXT NOT NULL CHECK (state IN ('pending','kept','dismissed')),
+    caller TEXT,
+    cli TEXT,
+    created_at INTEGER NOT NULL,
+    decided_at INTEGER,
+    expires_at INTEGER
+  );
+  CREATE INDEX memory_items_state ON memory_items(state, created_at DESC);
+  `,
+  // v58 (IDX-897): continue at the limit reset, kept across a restart. One row per chat: the reset time, the account and agent it waits for,
+  // the line it will send, and its state (waiting / sent / stopped with a reason). Additive: one new table, nothing existing is touched. No
+  // foreign keys (a row of a chat that is gone is harmless; the host drops it when the chat is archived and skips it when due).
+  `
+  CREATE TABLE limit_resumes (
+    session_id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    profile_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    reset_at INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('waiting','sent','stopped')),
+    source TEXT NOT NULL CHECK (source IN ('auto','you')),
+    tries INTEGER NOT NULL DEFAULT 0,
+    reason TEXT,
+    since INTEGER NOT NULL,
+    sent_at INTEGER
+  ) WITHOUT ROWID;
+  CREATE INDEX limit_resumes_due ON limit_resumes(reset_at) WHERE state = 'waiting';
+  `,
 ];

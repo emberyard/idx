@@ -38,7 +38,7 @@ import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isList
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
-import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, TerminalTab } from './store';
+import type { BrowserSpec, CarriedChat, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, TerminalTab } from './store';
 import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
 import { preloadBrowserView, preloadTerminalView } from '../app/lazySurfaces';
 
@@ -133,6 +133,12 @@ export interface Actions {
   setPinned(sessionId: string, pinned: boolean): Promise<void>;
   /** session.fork, then opens the fork. */
   forkSession(sessionId: string): Promise<Session | null>;
+  /**
+   * ticket 1266: this chat goes on in another agent, in place. The new agent's chat is made at once (same project, title and place in
+   * the list; the earlier one is archived, restorable, and linked both ways), the box keeps what was typed, and the carried conversation
+   * rides hidden on the next message sent. Nothing is sent by this call.
+   */
+  continueChatIn(parentId: string, p: { profileId: string; model: string | null; effort: string | null; mode: PermissionMode; carry: CarriedChat; typed: string }): Promise<Session | null>;
   /**
    * ticket 227: Rewind to a prompt. A conversation rewind opens the new chat with the prompt back in its message box;
    * a code-only rewind stays in the chat. Says what happened (files restored) or why it could not. Null on failure.
@@ -955,8 +961,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
       sessionId = created.id;
     }
-    const sent = await sendTo(sessionId, out.text, out.attachments, out.mode);
+    // ticket 1266: a chat that went on in another agent carries the earlier conversation, hidden, on its next message. Kept until that
+    // message is really sent (a Retry still carries it). The bubble shows only what was typed; the chat shows one hand-over line.
+    const carry = get().carryBySession[sessionId]?.text;
+    const sent = await sendTo(sessionId, carry ? `${carry}\n${out.text}` : out.text, out.attachments, out.mode);
     if (!sent.sent) return failed(sessionId);
+    if (carry) set((s) => { const { [sessionId!]: _gone, ...rest } = s.carryBySession; return { carryBySession: rest }; });
     set((s) => ({ outgoing: removeOutgoing(s.outgoing, sessionId, out.id) }));
     return sent;
   };
@@ -1758,6 +1768,35 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         putSession({ ...(get().sessions[sessionId] ?? before), pinned: before.pinned });
         fail(pinned ? "Couldn't pin the chat" : "Couldn't unpin the chat")(e);
       }
+    },
+    async continueChatIn(parentId, p) {
+      const st = get();
+      const parent = st.sessions[parentId];
+      const target = st.profiles.find((x) => x.id === p.profileId);
+      if (!parent || !target) return null;
+      const options: ChatOptions | undefined = p.effort ? { effort: p.effort as never } : undefined;
+      let session: Session;
+      try {
+        session = await client.call('session.create', {
+          projectId: parent.projectId, profileId: target.id, kind: target.provider, permissionMode: p.mode, asPicked: true,
+          ...(p.model ? { model: p.model } : {}), ...sendableOptions(options, target.provider),
+        });
+      } catch (e) {
+        fail("Couldn't continue the chat there")(e);
+        return null;
+      }
+      set((s) => ({
+        sessions: { ...s.sessions, [session.id]: session }, messagesLoad: { ...s.messagesLoad, [session.id]: { status: 'ready', error: null } },
+        carryBySession: { ...s.carryBySession, [session.id]: p.carry },
+      }));
+      // The same place in the list: the new chat takes the title; the earlier one is archived (restorable) and linked both ways.
+      if (parent.title) void api.renameSession(session.id, parent.title).catch(() => undefined);
+      void client.call('context.linkFork', { parentId, childId: session.id }).catch(() => undefined);
+      selectSession(parent.projectId, session.id);
+      if (p.typed.trim()) set((s) => ({ composerPut: { key: session.id, text: p.typed, nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
+      set((s) => ({ composerFocus: s.composerFocus + 1 }));
+      void commitArchive(parentId);
+      return session;
     },
     async forkSession(sessionId) {
       try {

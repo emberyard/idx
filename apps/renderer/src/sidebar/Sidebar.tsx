@@ -30,7 +30,7 @@ import { FrecencyEngine } from './FrecencyEngine';
 import { ObserverEngine } from './ObserverEngine';
 import { SupervisorEngine } from './SupervisorEngine';
 import { NeedsYouRail } from './NeedsYouRail';
-import { PinnedSection, SettledSection } from './PinnedSection';
+import { PinnedSection, SettledSection, UserSections } from './PinnedSection';
 import { ViewAllChatsRow } from './ChatListTail';
 import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
@@ -160,6 +160,7 @@ export function Sidebar() {
           <NeedsYouRail />
           {/* ticket 1264: pinned chats from every project, above the project groups (a pinned chat is listed here only). */}
           {turnFiltered ? null : <PinnedSection />}
+          {turnFiltered ? null : <UserSections />}
           {turnFiltered ? <TurnList /> : null}
           <div hidden={turnFiltered}>
             {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. Owner issue 12: 8 px between sections (was 12); each section head already carries its own row of air. */}

@@ -295,6 +295,17 @@ export interface StartOptions {
    * tool's arguments and returns its answer text; the host checks the switches, the caps and removes secrets. Absent = the chat has no such tools.
    */
   pastChats?: PastChatTools | undefined;
+  /**
+   * IDX-1271: the app's own server (`idx`) for this chat, as a stdio program with the chat's id and token in its env, so a lead agent can
+   * observe and direct workers. Claude takes it through the SDK; other agents later, one by one after a live check. Absent = not offered.
+   */
+  idxServer?: IdxServerSpec | undefined;
+}
+/** IDX-1271: how to start the app's MCP server for one chat. */
+export interface IdxServerSpec {
+  name: string; command: string; args: string[]; env: Record<string, string>;
+  /** Tools that change nothing (reads), allowed without a card; every other tool of the server asks as usual. */
+  readTools: string[];
 }
 export interface PastChatTools {
   search(args: Record<string, unknown>): Promise<{ text: string; isError?: boolean | undefined }>;

@@ -15,6 +15,7 @@ export * from './compare.js';
 export * from './labs.js';
 export * from './cli-bridge.js';
 export * from './snooze.js';
+export * from './limit-resume.js';
 export * from './health.js';
 export * from './annotation.js';
 export * from './orchestration.js';
