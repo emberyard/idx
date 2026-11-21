@@ -193,9 +193,22 @@ export const ORCH_MCP = {
   auditTitle: 'Agent activity',
   auditNone: 'No agent calls yet.',
   auditHelp: 'Every call an agent made to the app, newest first. Reads are listed once a minute per tool.',
-  auditUnverified: 'unknown caller',
+  auditUnverified: 'Unknown caller',
+  auditShownFirst: 12,
+  callerTitleChars: 60,
+  auditShowAll: (n: number) => `Show all ${n}`,
+  auditShowFewer: 'Show fewer',
+  auditTimes: (n: number) => `${n} times`,
+  /** What a refusal or failure code means, in the person's words (ok shows nothing). */
+  outcome: {
+    off: 'Refused: agent connection off', switch_off: 'Refused: switch off', not_allowed: 'Refused', not_verified: 'Refused: unknown caller',
+    bad_input: 'Wrong input', not_found: 'Not found', conflict: 'Already changed', rate_limited: 'Slowed down', too_big: 'Answer too big',
+    needs_person: 'Waiting for you', not_running: 'App not running', failed: 'Failed',
+  } as Record<string, string>,
   memoryTitle: 'Memory waiting for you',
   memoryNone: 'No suggestions.',
+  memoryHelp: 'What agents asked the app to remember. Nothing is used until you keep it.',
+  suggestedBy: 'from',
   memoryKeep: 'Keep', memoryDismiss: 'Dismiss', memoryKept: 'Kept', memoryDismissed: 'Dismissed',
   scope: { user: 'For you', project: 'For this project' } as Record<string, string>,
   activity: {

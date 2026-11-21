@@ -1,19 +1,19 @@
 import { USAGE_ACTIVITY } from '#config';
 import type { ActivityQuery } from '@idx/protocol/observability';
-import { formatDuration, formatUsd } from '../lib/format';
+import { formatUsd } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Card } from '../ui';
 
 const S = USAGE_ACTIVITY.page.copy.stats;
 
 /** One figure: the number first (the stat role), its label under it in quiet ink. A figure the ledger did not report says so, never 0. */
-function Tile({ id, label, value }: { id: string; label: string; value: string | null }) {
+function Tile({ id, label, value, hint }: { id: string; label: string; value: string | null; hint?: string }) {
   return (
-    <Card data-testid={`activity-stat-${id}`} className="flex min-w-0 flex-col gap-1">
+    <div data-testid={`activity-stat-${id}`} className="flex min-w-0 flex-col gap-1 border-l border-border pl-5 first:border-l-0 first:pl-0">
       {value === null ? <span className="type-ui text-muted-foreground">{S.notReported}</span> : <span className="type-stat tabular-nums text-foreground">{value}</span>}
-      <span className="type-meta text-muted-foreground">{label}</span>
-    </Card>
+      <span className="type-meta text-muted-foreground" {...(hint ? { 'aria-description': hint } : {})}>{label}</span>
+      {hint ? <span className="type-caption text-subtle-foreground">{hint}</span> : null}
+    </div>
   );
 }
 
@@ -27,11 +27,11 @@ export function StatTiles({ query, nonce }: { query: ActivityQuery; nonce: numbe
   const t = res.data?.totals;
   if (!t || t.turns === 0) return null;
   return (
-    <section aria-label={S.label} data-testid="activity-stats" className="grid grid-cols-2 gap-3 @2xl:grid-cols-4">
-      <Tile id="cost" label={S.cost} value={t.costCliUsd === null ? null : formatUsd(t.costCliUsd)} />
+    <section aria-label={S.label} data-testid="activity-stats" className="grid grid-cols-2 gap-y-4 @2xl:grid-cols-3">
+      {/* ticket 1259 round 2 (owner sweep): the figure is an estimate at pay-per-use prices; a subscription does not pay it, so it says so. */}
+      <Tile id="cost" label={S.cost} hint={S.costHint} value={t.costCliUsd === null ? null : formatUsd(t.costCliUsd)} />
       <Tile id="chats" label={S.chats} value={t.chats.toLocaleString('en-US')} />
       <Tile id="replies" label={S.replies} value={t.turns.toLocaleString('en-US')} />
-      <Tile id="time" label={S.agentTime} value={t.durationMs === null ? null : formatDuration(t.durationMs)} />
     </section>
   );
 }

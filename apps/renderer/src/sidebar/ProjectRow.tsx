@@ -80,7 +80,7 @@ export const PROJECT_CHATS_NESTED = `${PROJECT_CHATS} relative`;
  * ticket 1259: the project line reads as a group header, not as another row: caption size (12), medium weight, tertiary ink; hover brings it to the
  * sidebar ink. The chats under it start their titles on the header's text column (the tree indent equals the header's icon column), so no guide line is needed.
  */
-export const PROJECT_HEADER = '[&_[data-row-title]]:type-caption [&_[data-row-title]]:text-sidebar-subtle-foreground hover:[&_[data-row-title]]:text-sidebar-foreground';
+export const PROJECT_HEADER = '[&_[data-row-title]]:group-label [&_[data-row-title]]:text-sidebar-muted-foreground hover:[&_[data-row-title]]:text-sidebar-foreground';
 
 /**
  * ticket 66: one project in the sidebar. The row opens the project (its newest chat); the chevron expands it in place to

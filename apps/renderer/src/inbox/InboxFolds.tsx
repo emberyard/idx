@@ -17,7 +17,7 @@ import type { TicketRow, TicketState, UnsavedRow } from './inboxModel';
 const C = HOME_PAGE.copy;
 
 /** A closed fold under Done today: the whole header is the button, the count sits after the name. */
-export function Fold({ id, label, count, children }: { id: string; label: string; count: number; children: ReactNode }) {
+export function Fold({ id, label, count, hint, children }: { id: string; label: string; count: number; hint?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   if (count === 0) return null;
@@ -26,6 +26,7 @@ export function Fold({ id, label, count, children }: { id: string; label: string
       <Button variant="quiet" size="sm" aria-expanded={open} aria-controls={panel} onClick={() => setOpen((v) => !v)} className="justify-start">
         <ChevronRight aria-hidden className={cn('transition-quick', open && 'rotate-90')} />
         <span>{label}</span><span className="tabular-nums">{count}</span>
+        {hint ? <span data-fold-hint className="min-w-0 truncate font-normal text-subtle-foreground">{hint}</span> : null}
       </Button>
       {open ? <ul id={panel} className="flex flex-col gap-px">{children}</ul> : null}
     </section>

@@ -403,6 +403,67 @@ export function nightlyStatusLine(): string {
   return `Chats stay in ${nightly.dataDirName}. Not in ${stable.dataDirName} or ${dev.dataDirName}.`;
 }
 
+/**
+ * IDX-1113 (21 Nov): the Nightly channel on the owner's Mac. `scripts/nightly/update.mjs` builds from dev, keeps the previous
+ * build for one-step rollback and writes `manifest.json` in `dir` (under ~/Library/Caches). The app bakes `buildInfoFile`
+ * into its Resources, writes `activityFile` so the script never swaps it under a running chat, and on first start copies the
+ * stable app's projects, chats and settings into its own folder (one way: it reads the stable folder, never writes it).
+ */
+export const NIGHTLY_CHANNEL = {
+  /** Under the home folder. */
+  dir: 'Library/Caches/idx-nightly',
+  manifestFile: 'manifest.json',
+  activityFile: 'activity.json',
+  logFile: 'nightly.log',
+  stagedDir: 'staged',
+  previousDir: 'previous',
+  /** Inside Contents/Resources of a Nightly build. */
+  buildInfoFile: 'nightly-build.json',
+  /** Install location (under the home folder), never /Applications. */
+  installDir: 'Applications',
+  /** In the Nightly data folder: what the last copy from the stable app brought, and the "copy again on next start" request. */
+  seedRecord: 'nightly-seed.json',
+  seedRequest: 'nightly-seed.request',
+  /** Files next to the database that carry settings. Never the provider token, locks, caches or the live database. */
+  seedFiles: ['permissions.json', 'theme-preference', 'window-roster.json', 'window-hint.json', 'browser-state.json'],
+  activityEveryMs: 30_000,
+  /** The script installs by itself only when no window has been in front for this long and nothing is running. */
+  idleBeforeInstallMs: 5 * 60_000,
+  /** The phone bundle namespace on the Nightly host (reserved; IDX-1113 phone half). */
+  hostRoutePrefix: '/nightly/',
+  maxChanges: 40,
+  words: {
+    section: 'Nightly',
+    line: (short: string, built: string) => `Nightly · ${short} · built ${built}`,
+    what: 'The newest dev build. It updates many times a day and may break. Stable releases are tested and signed.',
+    flow: 'Data flows one way: from the stable app into Nightly. Nightly never writes to the stable app’s folder.',
+    changesLabel: 'Changed since the previous Nightly',
+    noChanges: 'No list of changes for this build.',
+    updateNow: 'Update now',
+    updateReady: 'Update ready',
+    updateReadyHelp: 'A newer Nightly is built. It installs and reopens Nightly.',
+    checkNow: 'Check for updates',
+    checking: 'Checking. Nightly reopens if a newer build installs.',
+    rollBack: 'Roll back to the previous Nightly',
+    rollBackHelp: (short: string) => `Goes back to ${short} and reopens Nightly.`,
+    noPrevious: 'No previous Nightly kept yet.',
+    bringData: 'Bring my data over again',
+    bringDataHelp: 'Copies projects, chats and settings from the stable app again, then reopens Nightly.',
+    bringDataWarn: 'This replaces the projects, chats and settings in Nightly. Chats you made only in Nightly are set aside in its folder, not kept in the list.',
+    bringDataConfirm: 'Replace and reopen',
+    seededFrom: (what: string, when: string) => `Last copied from the stable app: data of ${when}, from ${what}.`,
+    seedBackup: 'its newest backup, because the stable app was open',
+    seedLive: 'its closed database',
+    noScript: 'The update script was not found. Run node scripts/nightly/update.mjs in the Nightly worktree.',
+    started: 'Started. Nightly reopens when it is done.',
+  },
+} as const;
+/** `signing`: 'adhoc' or 'developer-id:<team>'. macOS keeps permission grants per signing identity, so the drift memory follows it. */
+export interface NightlyBuildInfo { sha: string; short: string; builtAt: string; protocolVersion: number; prs: Array<{ number: number; title: string }>; repo: string; previous: { sha: string; builtAt: string } | null; signing?: string }
+export interface NightlySeedRecord { at: number; source: 'backup' | 'live'; name: string; files: string[] }
+export interface NightlyInfo { build: NightlyBuildInfo | null; staged: { sha: string; builtAt: string } | null; previous: { sha: string; builtAt: string } | null; seed: NightlySeedRecord | null }
+export type NightlyAction = 'update' | 'apply' | 'rollback' | 'reseed';
+
 export const DEV_MARKER = {
   word: 'DEV',
   titleSep: ' · ',
@@ -2219,7 +2280,7 @@ export const TOP_BAR = {
    */
   panelToggles: ['info', 'diff', 'files', 'browser', 'terminal'] as const,
   panelLabelsFrom: 900,
-  viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
+  viewTitle: { settings: 'Settings', chats: 'All chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
     toggleSidebar: 'Toggle sidebar',
@@ -2416,6 +2477,35 @@ export const PANES = {
 } as const;
 
 /**
+ * IDX-1273: the main area is a row of chat groups. A group is one chat (its own header, pane buttons, composer and close) and the
+ * panes that belong to it, to its right. Widths are CSS px after the Display size zoom. A chat never goes under `chatMin`, a pane
+ * column never under `paneMin`. When the row does not fit, a group's pane columns fold into tabs (the groups away from the focused
+ * one first), then the row scrolls sideways; nothing is crushed.
+ */
+export const GROUPS = {
+  chatMin: 430,
+  paneMin: 360,
+  /** Beside tool panes a chat aims for this much and gives the rest to its panes (Details alone leaves the chat the rest). */
+  chatIdeal: 620,
+  /** Remembered per window (on this Mac): which chats keep their panes hidden (⌘J), so they stay hidden after focus moves. */
+  hiddenKey: 'idx.paneHidden.v1',
+  /** Arrow keys on a focused divider move it this many px. */
+  keyStepPx: 32,
+  copy: {
+    focused: 'In front',
+    /** A Browser, Reports or Terminal pane shows in one chat at a time (they share the project's pages and shells). */
+    elsewhere: (pane: string, chat: string): string => `${pane} is showing beside ${chat}`,
+    elsewhereHint: 'It shows in one chat at a time, so the pages and shells are not run twice.',
+    showHere: 'Show here',
+    resize: (a: number, b: number): string => `Resize chats ${a} and ${b}`,
+    dropBeside: { left: 'Open on the left', right: 'Open on the right' } as Readonly<Record<'left' | 'right', string>>,
+    alreadyOpen: 'Already on screen',
+    scrollLeft: 'More chats on the left',
+    scrollRight: 'More chats on the right',
+  },
+} as const;
+
+/**
  * IDX-1265: the chat's Details, one scrolling column of plain sections beside the thread. Every figure is what the CLI or the host reported;
  * a CLI that reports less says so in words ("not reported by Codex"), never a made-up number.
  */
@@ -2590,7 +2680,7 @@ export const CHAT_ACTIONS = {
   popOut: { label: ACTION_COPY.popOut, shortcut: 'view.popOut', on: ALL_SURFACES },
   dockBack: { label: 'Dock back', shortcut: 'view.dockBack', on: ALL_SURFACES },
   goToWindow: { label: 'Go to its window', on: ['sidebar'] },
-  openColumn: { label: 'Open in new column', on: ['sidebar'] },
+  openColumn: { label: 'Open beside', on: ['sidebar'] },
   copyAnswer: { label: 'Copy last answer', shortcut: 'answer.copy', on: ['header', 'palette', 'menubar'] },
   copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
   copyMarkdown: { label: 'Copy chat as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
@@ -2980,12 +3070,13 @@ export const LAYOUT = {
    * IDX-217: chat columns. A project's window shows up to `max` live chats side by side (a row of columns, same project), a
    * `railWidth` approvals rail beside them, and the sidebar rows get a preview line. Every number is in CSS px after the
    * Display size zoom (so a 3840-wide window at 1.5x counts as 2560). A column is only shown when it stays at least
-   * `minWidth` wide (about 100 characters at the reading size is the most a line should hold; 640 is the least that
-   * reads comfortably): between two widths the count steps down, the columns themselves resize continuously.
+   * `minWidth` wide (IDX-1273: 430, the least a chat with its own header and composer reads at; owner's reference shows
+   * five working regions on a 2560 window). Since IDX-1273 every chat on the row stays on screen: when the row does not fit, each
+   * chat's panes fold into tabs first, then the row scrolls sideways (see GROUPS).
    * The rail needs room for two columns beside it, else its content moves to the "Needs you" sheet. A divider never leaves
    * a column under `minWidth`.
    */
-  columns: { max: 3, minWidth: 640, railWidth: 320, /** a column header also holds the close button and the "Needs you" badge or sheet: its chip threshold (headerPhoneLabelMinWidth) counts this much less width */ headerExtraPx: 160 },
+  columns: { max: 4, minWidth: 430, railWidth: 320, /** a column header also holds the close button and the "Needs you" badge or sheet: its chip threshold (headerPhoneLabelMinWidth) counts this much less width */ headerExtraPx: 160 },
   /** IDX-15: a Files panel narrower than this shows the preview in place of the tree, with a back control (below the default panel width, so the default splits). */
   filesSplitMinWidth: 520,
 } as const;
@@ -3094,14 +3185,18 @@ export const MODELS = {
   },
   /**
    * IDX-153: publicly available models the CLI's own list may not carry yet, so nobody types ids. Curated here (the one
-   * place a model id may be written); verified live against the vendor's model docs on 2026-10-14. A row is dropped
-   * automatically once the CLI lists the same id (dedupe by id). `name` is the vendor's display name.
+   * place a model id may be written). A row is dropped automatically once the CLI lists the same id (dedupe by id). `name` is the
+   * vendor's display name. IDX-1270 (21 Nov 2026): Gemini CLI 0.68.0 (and 0.70.0 / 0.71.0-preview.0) lists no Gemini 4 model, yet answered
+   * a one-word prompt with each id below (`gemini -m <id> -p`, its stats named that model); vendor: aistudio.google.com/docs/pricing and
+   * ai.google.dev/gemini-api/docs/models. Paid API tier only except Hydrogen. `pnpm check:models` says when a CLI lists one itself.
    */
   early: {
     tag: 'Early',
     gemini: [
-      // https://ai.google.dev/gemini-api/docs/models: "Gemini 4 Argon", model id `gemini-4-argon`.
+      { id: 'gemini-4-neon', name: 'Gemini 4 Neon', note: 'Newest mid-size reasoning model' },
+      { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', note: 'Largest, for long, hard work' },
       { id: 'gemini-4-argon', name: 'Gemini 4 Argon', note: 'Flagship reasoning model' },
+      { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', note: 'Fast everyday model' },
     ] as readonly EarlyModel[],
     claude: [] as readonly EarlyModel[],
     grok: [] as readonly EarlyModel[],
@@ -3152,14 +3247,15 @@ export const MODELS = {
  * model shows that row in the main list too, tagged Older.
  * `families`: empty = every family's newest row (short lists: Claude, Gemini, Grok). Cursor lists about 25 families, so its table
  * names the ones Cursor itself features (cursor.com/docs/models, read 31 Oct 2026: Composer, Grok, Opus, Fable, GPT-5.6 Sol and
- * Luna, Gemini 4 Argon and Flash, Sonnet, Haiku). Family words, not ids.
+ * Luna, Gemini 4 Argon and Flash, Sonnet, Haiku; IDX-1270, 21 Nov 2026: Gemini 4 Neon added, listed by cursor-agent 2026.11.19).
+ * Family words, not ids. `pnpm check:models` warns when a family here is no longer listed.
  * TODO(IDX-509): no layered (remotely updatable) defaults exist yet, so this table ships with the app. When IDX-509 lands, move
  * `families` and `maxLatest` into the layered defaults so a new family can be featured without a release.
  */
 export const MODEL_MENU = {
   /** IDX-1183 (UX-04): the Recent / Most used / A-Z tabs show only from this many models. */
   sortMinModels: 8,
-  verifiedOn: '2026-10-31',
+  verifiedOn: '2026-11-21',
   /** Removed from an id before its family is read (Cursor's effort / fast variants, Gemini's preview suffixes). Never the first word. */
   variantWords: ['low', 'medium', 'high', 'xhigh', 'max', 'none', 'minimal', 'extra', 'fast', 'thinking', 'preview', 'customtools', 'exp', 'latest'] as readonly string[],
   families: {
@@ -3169,7 +3265,7 @@ export const MODEL_MENU = {
     kimi: [] as readonly string[],
     codex: [] as readonly string[],
     opencode: [] as readonly string[],
-    cursor: ['composer', 'grok', 'claude-opus', 'claude-fable', 'gpt-sol', 'gemini-argon', 'claude-sonnet', 'claude-haiku', 'gpt-luna', 'gemini-flash'] as readonly string[],
+    cursor: ['composer', 'grok', 'claude-opus', 'claude-fable', 'gemini-neon', 'gpt-sol', 'gemini-argon', 'claude-sonnet', 'claude-haiku', 'gpt-luna', 'gemini-flash'] as readonly string[],
     dsh: [] as readonly string[],
   },
   /** At most this many rows under Latest (the rest of the newest rows go to More). */
@@ -8336,9 +8432,9 @@ export const SHORTCUTS = [
   { id: 'panel.narrower', keys: ['ctrl+mod+shift+right'], label: 'Make the right panel narrower', scope: 'app' },
   // IDX-217: chat columns (2-3 chats of the project side by side on a wide window). ⌥⌘C, ⌥⌘← and ⌥⌘→ were free in the app and are not
   // macOS-wide shortcuts. Opening a chat in a column from the keyboard: ⇧↵ in ⌘K / ⌘P (palette.openInColumn); ⌘W closes the focused column.
-  { id: 'column.new', keys: ['mod+alt+c'], label: 'New chat in a new column', scope: 'app', menu: 'chat', menuLabel: 'New Chat in New Column', command: 'new-column' },
-  { id: 'column.prev', keys: ['mod+alt+left'], label: 'Focus the column on the left', scope: 'app', menu: 'go', menuLabel: 'Previous Column', command: 'prev-column' },
-  { id: 'column.next', keys: ['mod+alt+right'], label: 'Focus the column on the right', scope: 'app', menu: 'go', menuLabel: 'Next Column', command: 'next-column' },
+  { id: 'column.new', keys: ['mod+alt+c'], label: 'New chat beside this one', scope: 'app', menu: 'chat', menuLabel: 'New Chat Beside', command: 'new-column' },
+  { id: 'column.prev', keys: ['mod+alt+left'], label: 'Focus the chat on the left', scope: 'app', menu: 'go', menuLabel: 'Previous Chat Beside', command: 'prev-column' },
+  { id: 'column.next', keys: ['mod+alt+right'], label: 'Focus the chat on the right', scope: 'app', menu: 'go', menuLabel: 'Next Chat Beside', command: 'next-column' },
   // IDX-298 move things to keep what you work on near the first place. ⌥⇧⌘↑ / ⌥⇧⌘↓ move the sidebar row that has focus (else the chat in front)
   // within its own group; ⌥⇧⌘← / ⌥⇧⌘→ move the focused chat column, else the project tab, one place left or right. The plain ⌥⌘ arrows are
   // taken (Previous / Next Chat, Previous / Next Column), so moving is the same chord plus ⇧ (collision check: free in the app and on macOS).
@@ -8397,7 +8493,7 @@ export const SHORTCUTS = [
   // IDX-165: same rows: a project or chat open in another window MOVES into this one (one project, one window).
   { id: 'palette.bringHere', keys: ['alt+enter'], label: 'Bring the result into this window', scope: 'palette' },
   // IDX-217: a chat result opens in a new column beside the one in focus (a wide window; else it simply opens).
-  { id: 'palette.openInColumn', keys: ['shift+enter'], label: 'Open the chat in a new column', scope: 'palette' },
+  { id: 'palette.openInColumn', keys: ['shift+enter'], label: 'Open the chat beside this one', scope: 'palette' },
   // Find bar (⌘F). Handled by chat/FindBar.tsx.
   { id: 'find.next', keys: ['enter'], label: 'Next match', scope: 'find' },
   { id: 'find.prev', keys: ['shift+enter'], label: 'Previous match', scope: 'find' },
@@ -11588,7 +11684,7 @@ export const CHAT_HEADER_METER = {
  * 1 Jan 2027 (`from` / `then`).
  */
 export const PRICE_TABLE = {
-  checked: '2026-11-04',
+  checked: '2026-11-21',
   /** The prices below are per this many tokens. */
   perTokens: 1_000_000,
   sources: {
@@ -11597,6 +11693,11 @@ export const PRICE_TABLE = {
     grok: 'https://docs.x.ai/docs/models',
   },
   rows: [
+    // IDX-1270, aistudio.google.com/docs/pricing read 21 Nov 2026: Gemini 4 (paid tier; no higher price above 200k prompt tokens).
+    { match: 'gemini-4-neon', name: 'Gemini 4 Neon', in: 3, cached: 0.15, out: 15 },
+    { match: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', in: 1.5, cached: 0.075, out: 7.5 },
+    { match: 'gemini-4-carbon', name: 'Gemini 4 Carbon', in: 2, cached: 0.1, out: 10, then: { from: '2026-12-01', in: 4, cached: 0.2, out: 20 } },
+    { match: 'gemini-4-argon', name: 'Gemini 4 Argon', in: 2, cached: 0.1, out: 10, then: { from: '2026-12-01', in: 4, cached: 0.2, out: 20 } },
     { match: 'gemini-3\\.8-flash|gemini-flash-latest', name: 'Gemini 3.8 Flash', in: 0.75, cached: 0.075, out: 3.75, then: { from: '2027-01-01', in: 1.5, cached: 0.15, out: 7.5 } },
     { match: 'gemini-3\\.6-flash', name: 'Gemini 3.6 Flash', in: 0.75, cached: 0.075, out: 3.75, then: { from: '2027-01-01', in: 1.5, cached: 0.15, out: 7.5 } },
     { match: 'gemini-3\\.5-flash-lite|gemini-flash-lite-latest', name: 'Gemini 3.5 Flash-Lite', in: 0.3, cached: 0.03, out: 2.5 },
@@ -11768,6 +11869,23 @@ export type UsageRangeId = (typeof USAGE_PAGE.ranges)[number]['id'];
  * IDX-972: the Activity panel on the Usage page. Reads only the usage ledger (turns run in IDX chats). A CLI that is new to the ledger
  * shows up by itself: the chips come from the values it holds; only the display name below is optional.
  */
+/** IDX-1259 round 2 (owner sweep): chart scales end on a round figure ($4,000, not $3,183.74): the top is the first of these × a power of ten at or above the highest bar. */
+export const CHART_AXIS = { niceSteps: [1, 2, 2.5, 5, 10] as readonly number[], base: 10 } as const;
+
+/** IDX-1259 round 2: Activity before anything was recorded: what the page will show, one step, and a small invented picture of it in use. */
+export const ACTIVITY_TEACH = {
+  title: 'Cost, limits and time, once your agents run',
+  meaning: 'Activity adds up what every chat did: what it cost, how close each account is to its limit, and where the time went.',
+  benefits: [
+    'What each agent, chat and project cost',
+    'Every account\'s limits, and when they reset',
+    'Your time and the agents\' time, day by day',
+    'Scheduled work, and when it runs next',
+  ],
+  action: 'Start a chat',
+  example: { cost: '$4.80', costLabel: 'This week', rows: [{ name: 'Checkout tests', value: '$1.90' }, { name: 'Release notes', value: '$1.20' }, { name: 'Login redirect', value: '$0.70' }], limit: 'Personal', limitPct: 62 },
+} as const;
+
 export const USAGE_ACTIVITY = {
   /** ticket 1165 (wave 4): the Breakdown's group switch. Chat first: "which chats cost it". */
   groups: [
@@ -11837,11 +11955,11 @@ export const USAGE_ACTIVITY = {
         cliMark: (cli: string) => cli,
       },
       /** ticket 1259: the headline tiles at the top of Activity, for the chosen range. Only figures the ledger has. */
-      stats: { label: 'This period', cost: 'Cost', chats: 'Chats', replies: 'Replies', agentTime: 'Agents working', notReported: 'Not reported' },
+      stats: { label: 'This period', cost: 'Estimated cost', costHint: 'What these replies would cost at pay-per-use prices. A subscription plan pays a flat fee, not this.', chats: 'Chats', replies: 'Replies', agentTime: 'Agents working', notReported: 'Not reported' },
       cost: {
         /** ticket 1259: the Daily chart with replies on fewer than two days says so instead of drawing empty bars. */
         dailySparse: (days: number) => (days === 0 ? 'No replies on any day in this range.' : 'Replies on one day only in this range. The chart shows once two days have replies.'),
-        title: 'Cost', byCli: 'By agent', daily: 'Daily', dailyTurns: 'Replies per day', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
+        title: 'Estimated cost', byCli: 'By agent', daily: 'Daily', dailyTurns: 'Replies per day', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
         total: 'Total', turns: (n: number, chats: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'reply' : 'replies'} · ${chats.toLocaleString('en-US')} ${chats === 1 ? 'chat' : 'chats'}`,
         vs: (pct: number) => `${pct > 0 ? '+' : pct < 0 ? '-' : ''}${Math.abs(pct)}% vs the period before`, noPrev: 'Nothing recorded in the period before',
         unpriced: (n: number) => (n === 1 ? '1 reply had no cost from the agent.' : `${n.toLocaleString('en-US')} replies had no cost from the agent.`),
@@ -14955,7 +15073,7 @@ export const SETTINGS_NAV = {
     advanced: 'Advanced',
     /** The close button in the dialog header: where it and Esc go. `place` is the view the person came from. */
     backTo: (place: string) => `Back to ${place}`,
-    places: { chat: 'chat', home: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'Chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
+    places: { chat: 'chat', home: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'All chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
     /** The 1024 fallback: the nav is a Select at the top of the column and search is an icon that opens its field in place. */
     topNavLabel: 'Settings page',
     searchOpen: 'Search settings',

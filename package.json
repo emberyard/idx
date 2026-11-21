@@ -28,6 +28,7 @@
     "smoke:real": "node scripts/smoke-real.mjs",
     "record:acp": "node scripts/record-acp.mjs",
     "drift:fakes": "node scripts/drift-fakes.mjs",
+    "check:models": "node scripts/check-models.mjs",
     "check:harness-versions": "node scripts/check-harness-versions.mjs",
     "live:affected": "node scripts/live/select-suites.mjs --run",
     "live:batch": "node scripts/live/batch-affected.mjs",
