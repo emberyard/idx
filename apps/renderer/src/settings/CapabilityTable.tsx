@@ -2,12 +2,13 @@ import { AGENT_FEATURES, CLI_FEATURES, agentFeatureMatrix, type AgentFeatureStat
 import { Table, Td, Th, Tooltip, Tr } from '../ui';
 import { cn } from '../lib/cn';
 
-/** How each state reads: a plain word, quiet for "No" so the table is not a wall of warnings. */
+/** How each state reads: a plain word; "No" is quieter so the table is not a wall of warnings. */
 const TONE: Record<AgentFeatureState, string> = { yes: 'text-foreground', app: 'text-foreground', no: 'text-muted-foreground' };
 
 /**
- * One table of what each agent can do in a chat, read from the same tables the chat runs on (config-capabilities). Each cell is a
- * plain word; its reason is on hover and focus and is the cell's accessible description, so every "No" and "By the app" says why.
+ * One table of what each agent can do in a chat, read from the same tables the chat runs on (config-capabilities). One row per agent,
+ * one column per capability, so it fits a settings page. Each cell is a plain word; its reason is on hover and focus and in the cell's
+ * accessible name, so every "No" and "By the app" says why.
  */
 export function CapabilityTable() {
   const rows = agentFeatureMatrix();
@@ -17,19 +18,19 @@ export function CapabilityTable() {
       <Table label={AGENT_FEATURES.title}>
         <thead>
           <tr>
-            <Th sticky>{''}</Th>
-            {CLI_FEATURES.clis.map((a) => <Th key={a}>{CLI_FEATURES.names[a]}</Th>)}
+            <Th sticky>{AGENT_FEATURES.agentColumn}</Th>
+            {rows.map((r) => <Th key={r.id} className="py-2 align-bottom">{r.label}</Th>)}
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <Tr key={r.id} data-capability={r.id}>
-              <Td sticky className="whitespace-nowrap text-foreground">{r.label}</Td>
-              {CLI_FEATURES.clis.map((a) => {
+          {CLI_FEATURES.clis.map((a) => (
+            <Tr key={a} data-agent-row={a}>
+              <Td sticky className="whitespace-nowrap font-medium text-foreground">{CLI_FEATURES.names[a]}</Td>
+              {rows.map((r) => {
                 const c = r.cells[a];
                 const word = AGENT_FEATURES.states[c.state];
                 return (
-                  <Td key={a} data-agent={a} data-state={c.state}>
+                  <Td key={r.id} data-capability={r.id} data-agent={a} data-state={c.state}>
                     <Tooltip label={c.note}>
                       <span tabIndex={0} aria-label={`${CLI_FEATURES.names[a]}, ${r.label}: ${word}. ${c.note}`} className={cn('whitespace-nowrap rounded-sm focus-ring', TONE[c.state])}>{word}</span>
                     </Tooltip>

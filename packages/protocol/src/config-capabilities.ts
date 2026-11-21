@@ -9,7 +9,7 @@ import { CLI_FEATURES, LIMIT_CARD, REWIND, SEND_MODE, USAGE_READERS, sendingCopy
 export type AgentFeatureState = 'yes' | 'app' | 'no';
 export interface AgentFeatureCell { state: AgentFeatureState; note: string }
 export type AgentFeatureAgent = (typeof CLI_FEATURES.clis)[number];
-export type AgentFeatureId = 'effort' | 'context' | 'fork' | 'rewind' | 'limitCard' | 'planLimits' | 'whileWorking';
+export type AgentFeatureId = 'askFirst' | 'effort' | 'context' | 'fork' | 'rewind' | 'limitCard' | 'planLimits' | 'whileWorking';
 
 /** The agents that have a plan-usage reader today (apps/host/src/start-host.ts, `usageMonitor` read). The others say why. */
 const PLAN_READERS: readonly AgentFeatureAgent[] = ['claude', 'codex', 'grok', 'cursor', 'antigravity'];
@@ -26,15 +26,17 @@ const chatKind = (a: AgentFeatureAgent): keyof typeof SEND_MODE => (a === 'antig
 export const AGENT_FEATURES = {
   title: 'What works with each agent',
   intro: 'The same chat works with every agent. Where an agent has no feature of its own, the app fills in where it can, and says so.',
+  agentColumn: 'Agent',
   states: { yes: 'Yes', app: 'By the app', no: 'No' } as Readonly<Record<AgentFeatureState, string>>,
   rows: [
+    { id: 'askFirst', label: 'Ask first asks' },
     { id: 'effort', label: 'Thinking effort' },
-    { id: 'context', label: 'How full the context is' },
-    { id: 'fork', label: 'Fork the chat' },
-    { id: 'rewind', label: 'Go back to an earlier message' },
-    { id: 'limitCard', label: 'Usage-limit card' },
-    { id: 'planLimits', label: 'Plan limits shown' },
-    { id: 'whileWorking', label: 'Messages while it works' },
+    { id: 'context', label: 'Context meter' },
+    { id: 'fork', label: 'Fork' },
+    { id: 'rewind', label: 'Go back' },
+    { id: 'limitCard', label: 'Limit card' },
+    { id: 'planLimits', label: 'Plan limits' },
+    { id: 'whileWorking', label: 'Messages while working' },
   ] as ReadonlyArray<{ id: AgentFeatureId; label: string }>,
   copy: {
     effortYes: 'Set in Chat options; the levels are the ones the agent lists.',
@@ -51,10 +53,32 @@ export const AGENT_FEATURES = {
   },
 } as const;
 
+/**
+ * IDX-1272: does Ask first really ask before a command that writes? Real probe, 21 Nov 2026, on the owner's Mac with his own settings: a
+ * scratch folder, the agent started as the app starts it in Ask first, "printf 'ok' > file" (and `rm -f` for Grok), every request refused.
+ * `yes` = a request reached the app and nothing was written. `no` = it ran without asking; the note says so in plain words. Unprobed agents
+ * say "not checked" and count as `no` until a probe says otherwise (never assumed safe).
+ */
+export const ASK_FIRST_PROBE: Readonly<Record<AgentFeatureAgent, { asks: boolean; note: string }>> = {
+  claude: { asks: false, note: 'Asks, except for commands your own Claude Code allow rules already permit (Settings in ~/.claude); those run without a card, as in the Claude terminal.' },
+  codex: { asks: true, note: 'Asked: the write came as an approval card (codex 0.171.0).' },
+  gemini: { asks: true, note: 'Asked: the write came as an approval card (gemini 0.68.0).' },
+  grok: { asks: true, note: 'Asked once the app sends the mode itself (grok 1.0.92). Before that, an always-approve setting in your Grok config ran rm with no card.' },
+  cursor: { asks: true, note: 'Asked: the write came as an approval card (cursor-agent 2026.10.22).' },
+  kimi: { asks: true, note: 'Asked: the write came as an approval card (kimi 0.20.1).' },
+  opencode: { asks: true, note: 'Asked, because the app starts OpenCode with its own ask rules for commands and edits (opencode 1.19.5).' },
+  dsh: { asks: false, note: 'Not checked on a real DeepSeek Harness yet (not installed here), so the app does not promise it asks.' },
+  antigravity: { asks: false, note: 'Not checked in the chat view yet, and a terminal Antigravity chat never asks through the app.' },
+};
+
 function cell(agent: AgentFeatureAgent, id: AgentFeatureId): AgentFeatureCell {
   const name = CLI_FEATURES.names[agent];
   const C = AGENT_FEATURES.copy;
   switch (id) {
+    case 'askFirst': {
+      const p = ASK_FIRST_PROBE[agent];
+      return { state: p.asks ? 'yes' : 'no', note: p.note };
+    }
     case 'effort':
       return (CLI_FEATURES.effortFrom as readonly string[]).includes(agent) ? { state: 'yes', note: C.effortYes } : { state: 'no', note: CLI_FEATURES.effort[agent] ?? '' };
     case 'context':

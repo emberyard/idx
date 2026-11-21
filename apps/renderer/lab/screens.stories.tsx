@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { LabScreen, type LabScene } from './screen';
+import { CapabilityTable } from '../src/settings/CapabilityTable';
 
 const meta = { title: 'Screens' } satisfies Meta;
 export default meta;
@@ -21,6 +22,8 @@ export const ApprovalLong: Story = scene('approval-long');
 export const InboxApproval: Story = scene('inbox-approval');
 export const Settings: Story = scene('settings');
 export const Appearance: Story = scene('appearance');
+/** What works with each agent (Settings > Accounts fold), at a settings page's width. */
+export const AgentFeatures: Story = { render: () => <div className="min-h-screen bg-background p-8 text-foreground"><div className="mx-auto max-w-4xl"><CapabilityTable /></div></div> };
 export const Sidebar: Story = scene('sidebar');
 export const SidebarBusy: Story = scene('sidebar-busy');
 export const ModelMenu: Story = scene('model');

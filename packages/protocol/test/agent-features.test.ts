@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLI_FEATURES, LIMIT_CARD, SEND_MODE } from '../src/config.js';
-import { AGENT_FEATURES, agentFeatureMatrix } from '../src/config-capabilities.js';
+import { AGENT_FEATURES, ASK_FIRST_PROBE, agentFeatureMatrix } from '../src/config-capabilities.js';
 
 describe('IDX-1269: what works with each agent', () => {
   const m = agentFeatureMatrix();
@@ -36,5 +36,14 @@ describe('IDX-1269: what works with each agent', () => {
     }
     expect(at('fork', 'claude')).toBe('yes');
     expect(at('rewind', 'claude')).toBe('yes');
+  });
+
+  it('IDX-1272: an agent is never shown as asking first unless a real probe saw it ask; every other agent says so plainly', () => {
+    const row = m.find((r) => r.id === 'askFirst')!;
+    for (const a of CLI_FEATURES.clis) {
+      const p = ASK_FIRST_PROBE[a];
+      expect(row.cells[a].state === 'yes', a).toBe(p.asks);
+      if (!p.asks) expect(row.cells[a].note, a).toMatch(/without a card|not checked|Not checked|never asks/);
+    }
   });
 });
