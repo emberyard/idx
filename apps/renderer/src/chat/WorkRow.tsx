@@ -1,7 +1,7 @@
 
 import { TURN_ACTUALS, WORK_ROW } from '#config';
 import { Brain, Ellipsis } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
 import { formatDuration, formatUsd, plural } from '../lib/format';
@@ -16,7 +16,7 @@ import { liveStepText, ToolImages, ToolStep } from './ToolStep';
 import { FOLD_HEADER, FoldChevron, useFold } from '../ui/Fold';
 import { usageLine } from './usage';
 import { TurnFooter } from './TurnFooter';
-import { thinkingLabel, workCounts } from './workSummary';
+import { editedLines, thinkingLabel, workCounts, workVerbLine, workVerbs } from './workSummary';
 import { hidesThinking, useDetailLevelInForce, useFoldDefault } from './detailLevel';
 import { useSimpler } from '../store/labs';
 import { followWorkDefault, useFollow } from './follow';
@@ -101,6 +101,10 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   // ticket 942: a live run with no step yet is only the word "Working" above an answer that is already streaming, beside the live line
   // that says the same. It shows once a step lands (or when it carries the agent's own expectation).
   const actions = useActionsOr();
+  // A finished run of tool steps reads as verbs; a running one, a thought-only one and an empty one keep their words.
+  const verbs = useMemo(() => workVerbs(item.entries), [item.entries]);
+  const verbLine = !item.live && !thoughtOnly && steps > 0 ? workVerbLine({ ...verbs, changed: files }) : '';
+  const lines = useMemo(() => (verbLine ? editedLines(item.entries) : null), [verbLine, item.entries]);
   if (empty && item.live && !exp) return null;
   const usageTitle = item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : '';
   const expectedTitle = exp ? (exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)) : '';
@@ -131,13 +135,32 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
       {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
       <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
         {/* A running block leads with the step it is on (present tense, replaced as it moves on); a finished one with "Worked for <time>". */}
-        {item.live ? (named ? <span data-live-step>{liveStepText(named)}</span> : null) : lead}
-        {!item.live && took ? <span data-work-time className={cn('tabular-nums', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
-        {steps > 0 ? <>{sep(false)}{plural(steps, 'step')}</> : null}
-        {failed > 0 ? <span data-failed-count>{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
-        {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
-        {files > 0 ? <>{sep(steps > 0 || failed > 0 || fixed > 0)}{plural(files, 'file')}</> : null}
-        {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
+        {verbLine ? (
+          // A finished turn says what it did, in verbs ("Read 3 files · ran 2 commands · edited 2 files"), then the lines its edits
+          // changed, then what went wrong (visible without opening), then the time, quietest last.
+          <>
+            <span data-work-verbs>{verbLine}</span>
+            {lines && (lines.add > 0 || lines.del > 0) ? (
+              <span data-work-lines title={WORK_ROW.linesTitle(lines.add, lines.del)} className="tabular-nums">
+                {' \u00b7 '}<span className="text-diff-add">+{lines.add}</span>{lines.del > 0 ? <span className="ml-1 text-diff-del">−{lines.del}</span> : null}
+              </span>
+            ) : null}
+            {failed > 0 ? <span data-failed-count className="text-danger-text">{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
+            {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
+            {took ? <>{' \u00b7 '}<span data-work-time className={cn('tabular-nums text-subtle-foreground', ended && 'animate-footer-in')}>{took}</span></> : null}
+            {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
+          </>
+        ) : (
+          <>
+            {item.live ? (named ? <span data-live-step>{liveStepText(named)}</span> : null) : lead}
+            {!item.live && took ? <span data-work-time className={cn('tabular-nums', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
+            {steps > 0 ? <>{sep(false)}{plural(steps, 'step')}</> : null}
+            {failed > 0 ? <span data-failed-count>{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
+            {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
+            {files > 0 ? <>{sep(steps > 0 || failed > 0 || fixed > 0)}{plural(files, 'file')}</> : null}
+            {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
+          </>
+        )}
       </span>
       {exp && expectedTitle ? (
         // ticket 739: the agent's "Expected: …" line is hidden from the reply and shown here, as a small chip.

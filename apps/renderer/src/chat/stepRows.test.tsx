@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { QUIET_WORK, WORK_ROW } from '#config';
@@ -79,15 +79,15 @@ describe('step rows', () => {
         }} now={0} sessionId="s1" />
       </ProjectRootContext.Provider>,
     );
-    const workedBtn = screen.getByRole('button', { name: /Worked for/ });
+    const workedBtn = container.querySelector<HTMLElement>('[data-work-head] button')!;
     if (workedBtn.getAttribute('aria-expanded') !== 'true') await user.click(workedBtn);
     const worked = container.querySelector('[data-work-row] [data-fold-chevron]');
     expect(worked).toHaveAttribute('data-chevron-size', 'md');
     expect(container.querySelector('[data-steps]')?.className ?? '').toContain(STEP_GRID.indent);
     const time = container.querySelector('[data-work-time]') as Element;
-    expect(container.querySelector('[data-work-label]')?.textContent).toMatch(/^Worked for 1m 34s · 1 step/);
+    expect(container.querySelector('[data-work-label]')?.textContent).toMatch(/^Ran 1 command · changed 1 file · 1m 34s/);
     expect(container.querySelector('[data-work-label]')).toContainElement(time as HTMLElement);
-    expect(screen.getByRole('button', { name: /Worked for/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Ran 1 command · changed 1 file · 1m 34s/ })).toBeInTheDocument();
     const diff = screen.getByRole('button', { name: WORK_ROW.openDiff });
     expect(diff).toHaveAttribute('data-variant', 'quiet');
     expect(diff).toHaveAttribute('data-size', 'sm');
@@ -95,7 +95,7 @@ describe('step rows', () => {
     const head = container.querySelector('[data-work-head]');
     const nodes = [...(head?.children ?? [])];
     expect(nodes.indexOf(workedBtn)).toBeLessThan(nodes.indexOf(diff));
-    await user.click(screen.getByRole('button', { name: /Ran/ }));
+    await user.click(within(container.querySelector('[data-steps]') as HTMLElement).getByRole('button', { name: /Ran/ }));
     expect(container.querySelector('[data-step-output]')?.getAttribute('class')).toContain(STEP_GRID.body);
     expect(container.querySelector('[data-tool-step] [data-fold-chevron]')).toHaveAttribute('data-chevron-size', 'md');
   });

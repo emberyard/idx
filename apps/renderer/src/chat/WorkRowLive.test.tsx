@@ -69,9 +69,9 @@ describe('failed run in an errored chat', () => {
     const failed = { kind: 'tool' as const, call: { id: 'f', name: 'Bash', input: { command: 'pnpm test' }, output: 'FAIL x', isError: true } };
     const item = work({ id: 'w-err', live: false, durationMs: 1000, entries: [failed] });
     const one = renderWithIdx(<WorkRow item={item} now={0} sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', status: 'error' }) } } });
-    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(document.querySelector<HTMLElement>('[data-work-head] button')!).toHaveAttribute('aria-expanded', 'true');
     one.unmount();
     renderWithIdx(<WorkRow item={{ ...item, id: 'w-ok' }} now={0} sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', status: 'idle' }) } } });
-    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(document.querySelector<HTMLElement>('[data-work-head] button')!).toHaveAttribute('aria-expanded', 'false');
   });
 });

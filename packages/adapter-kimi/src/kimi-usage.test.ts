@@ -41,3 +41,14 @@ describe('readKimiTurnUsage', () => {
     expect(await kimiContextWindow('other', h)).toBe(5)
   })
 })
+
+describe('IDX-1269: the usage line arrives after the turn ends', () => {
+  it('reads again until the line is there, and gives up quietly', async () => {
+    const { readKimiTurnUsageSoon } = await import('./kimi-config.js')
+    let calls = 0
+    const late = await readKimiTurnUsageSoon(async () => (++calls >= 3 ? { contextTokens: 5 } : undefined), [0, 1, 1, 1])
+    expect(late).toEqual({ contextTokens: 5 })
+    expect(calls).toBe(3)
+    expect(await readKimiTurnUsageSoon(async () => { throw new Error('no log') }, [0, 1])).toBeUndefined()
+  })
+})
