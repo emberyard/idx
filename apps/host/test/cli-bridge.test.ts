@@ -598,8 +598,11 @@ describe('IDX-1271 orchestration over the agent server', () => {
     const list = [1, 2, 3, 4, 5].map((n) => ({ cli: 'claude', task: `t${n}` }));
     const d = await ok(as('s3', 'idx_worker_start', { workers: list }));
     expect(d.workers).toHaveLength(L.workerStartsPerMinute);
-    expect(d.refused).toHaveLength(1);
-    expect(d.refused[0]).toMatchObject({ code: 'rate_limited' });
+    const refused = d.refused;
+    expect(Array.isArray(refused)).toBe(true);
+    if (!Array.isArray(refused)) return;
+    expect(refused).toHaveLength(1);
+    expect(refused[0]).toMatchObject({ code: 'rate_limited' });
     expect(delegated).toHaveLength(L.workerStartsPerMinute);
     expect(await err(as('s3', 'idx_worker_start', {}), 'bad_input')).toContain(LEAD.needOne);
   });

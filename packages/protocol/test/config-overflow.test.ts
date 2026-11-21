@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OWNER_CELL, OWNER_CELL_BOLD, OWNER_CELL_REST, OWNER_TABLE } from '../src/config-overflow.ts';
+import { OWNER_CELL, OWNER_CELL_BOLD, OWNER_CELL_REST, OWNER_TABLE } from '../src/config-overflow.js';
 
 describe('owner cell', () => {
   it('keeps the en dash, the non-breaking hyphen, the arrows, and a bold sentence', () => {

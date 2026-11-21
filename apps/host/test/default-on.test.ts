@@ -49,11 +49,12 @@ describe('unset means on (IDX-1259)', () => {
       db: env.deps.db, now: () => 1, log: () => {}, allowed: () => true, labs: () => ({ features: [] }) as never,
       settings, projects: { list: () => [] }, sessions: { list: () => [] }, attention: { list: () => [] }, version: '0', command: () => 'x',
     });
-    const on = Object.fromEntries(bridge.state().groups.map((g) => [g.id, g.on]));
+    const groups = bridge.state().groups ?? [];
+    const on = Object.fromEntries(groups.map((g) => [g.id, g.on]));
     expect(on).toMatchObject({ read: true, chatText: true, settings: true, memory: true, orchestrate: true, chats: false, dangerous: false });
     settings.set({ mcpOrchestrate: false });
-    expect(bridge.state().groups.find((g) => g.id === 'orchestrate')?.on).toBe(false);
-    expect(bridge.state().groups.find((g) => g.id === 'read')?.on).toBe(true);
+    expect(bridge.state().groups?.find((g) => g.id === 'orchestrate')?.on).toBe(false);
+    expect(bridge.state().groups?.find((g) => g.id === 'read')?.on).toBe(true);
   });
 
   it('Kimi and OpenCode stay listed unless a stored off says otherwise', () => {

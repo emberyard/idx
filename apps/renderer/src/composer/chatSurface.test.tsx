@@ -43,7 +43,8 @@ describe('the chat surface', () => {
     gone('[data-bypass-notice]');
     gone('[data-carry-chip]');
     gone('[data-copy-choice]');
-    const surface = document.querySelector('.composer-surface')!;
+    const surface = document.querySelector('.composer-surface');
+    if (!(surface instanceof HTMLElement)) throw new Error('composer surface missing');
     expect(within(surface).getByRole('textbox', { name: 'Message' })).toBeInTheDocument();
     expect(within(surface).getAllByRole('group', { name: 'Message options' })).toHaveLength(1);
     expect(box.querySelectorAll('[role="group"][aria-label="Message options"]')).toHaveLength(1);
