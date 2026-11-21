@@ -10,6 +10,8 @@ import { Button, IconButton, Tooltip } from '../ui';
 
 type ToggleTab = (typeof TOP_BAR.panelToggles)[number];
 const ICON: Record<ToggleTab, LucideIcon> = { info: ListChecks, diff: FileDiff, files: FolderTree, browser: Globe, terminal: SquareTerminal };
+/** An open pane that is not the one in front: no fill, accent ink on the icon, so one button at most reads as pressed. */
+const OPEN_NOT_FRONT = 'aria-pressed:bg-transparent aria-pressed:hover:bg-overlay-hover aria-pressed:text-foreground [&_svg]:text-accent-text';
 const KEY = { info: 'panel.info', diff: 'panel.diff', files: 'panel.files', browser: 'panel.browser', terminal: 'panel.terminal' } as const satisfies Record<ToggleTab, string>;
 
 /**
@@ -20,6 +22,8 @@ export function PanelToggles() {
   const actions = useActions();
   const open = useIdx(selectPanelOpen);
   const panes = usePaneCommands();
+  // ticket 1274 (real-app sweep 18): several panes can be open, but only the one in front reads as pressed; the others are marked open by their ink.
+  const front = useIdx((s) => s.rightPanel.tab);
   const box = useRef<HTMLDivElement>(null);
   const windowWidth = useWindowSize().width;
   // The chat header's own width decides, not the window's: with panes beside the chat a 2560 window still has a narrow header.
@@ -41,15 +45,16 @@ export function PanelToggles() {
         const Icon = ICON[t];
         const name = PANEL_MENU.tabLabel[t];
         const on = open && hasPane(panes.layout, t);
+        const mark = on && front !== t ? OPEN_NOT_FRONT : undefined;
         return (
           <Tooltip key={t} label={name} keys={keysFor(KEY[t])} side="bottom">
             {labelled ? (
-              <Button size="sm" variant="quiet" selectedTone="accent" aria-label={name} aria-pressed={on} data-panel-toggle={t} onClick={() => (on ? panes.close(t) : actions.openPanel(t))}>
+              <Button size="sm" variant="quiet" selectedTone="accent" aria-label={name} aria-pressed={on} data-panel-toggle={t} data-front={(on && front === t) || undefined} className={mark} onClick={() => (on ? panes.close(t) : actions.openPanel(t))}>
                 <Icon aria-hidden />
                 <span>{name}</span>
               </Button>
             ) : (
-              <IconButton size="sm" variant="quiet" selectedTone="accent" label={name} aria-pressed={on} data-panel-toggle={t} onClick={() => (on ? panes.close(t) : actions.openPanel(t))}>
+              <IconButton size="sm" variant="quiet" selectedTone="accent" label={name} aria-pressed={on} data-panel-toggle={t} data-front={(on && front === t) || undefined} className={mark} onClick={() => (on ? panes.close(t) : actions.openPanel(t))}>
                 <Icon aria-hidden />
               </IconButton>
             )}

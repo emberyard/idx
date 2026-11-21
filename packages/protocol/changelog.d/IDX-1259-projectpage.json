@@ -1,0 +1,11 @@
+{
+  "headline": "Projects is a plain list, and a project has its own page",
+  "new": [
+    "Picking a project shows its page: what it is, a box to start a new chat in it, its chats newest first with their status, its rules, scheduled work and what finished today. On a big window the page sits beside the list."
+  ],
+  "fixed": [
+    "The project list has no table box, no column headings and no filler column: each row is the name over its path and branch, with what waits or runs only when something does.",
+    "Sort and search are quiet; New chat and Pin show on hover, and the row menu is always there.",
+    "What a project is shows when you hover its row and at the top of its page."
+  ]
+}

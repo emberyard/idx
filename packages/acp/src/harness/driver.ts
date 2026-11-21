@@ -9,6 +9,7 @@ import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   EffortId, PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
+import { acpMcpServers } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from '../connection.js'
 import type {
   AcpContentBlock, AcpInitializeResult, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission, AcpSessionUpdate, AcpToolCall,
@@ -361,10 +362,10 @@ export class AcpHarnessDriver implements SessionDriver {
     if (rawResume !== undefined && cfg.capabilities.resume === 'session/load') {
       if (!this.#loadSession) throw new Error(`${this.#bin} cannot load a saved chat (it did not advertise loadSession)`)
       this.#acpSessionId = rawResume
-      setup = (await conn.request<typeof setup | null>('session/load', { sessionId: rawResume, cwd: opts.cwd, mcpServers: [] }, ms)) ?? {}
+      setup = (await conn.request<typeof setup | null>('session/load', { sessionId: rawResume, cwd: opts.cwd, mcpServers: acpMcpServers(opts.idxServer) }, ms)) ?? {}
       sessionId = rawResume
     } else {
-      setup = await conn.request<typeof setup>('session/new', { cwd: opts.cwd, mcpServers: [] }, ms)
+      setup = await conn.request<typeof setup>('session/new', { cwd: opts.cwd, mcpServers: acpMcpServers(opts.idxServer) }, ms)
       if (typeof setup.sessionId !== 'string') throw new Error(`${this.#bin} returned no session id`)
       sessionId = setup.sessionId
     }

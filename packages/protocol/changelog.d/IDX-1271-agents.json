@@ -1,0 +1,11 @@
+{
+  "headline": "Gemini, Cursor, Kimi, OpenCode and DeepSeek Harness chats get the app's agent tools too",
+  "new": [
+    "While Let agents talk to IDX is on, Gemini, Cursor, Kimi, OpenCode and DeepSeek Harness chats can use the app's agent tools, like Claude chats. The app knows which chat is calling.",
+    "Reading tools run without asking; tools that start, send or stop still ask you.",
+    "A lead agent can now start workers on Gemini, Cursor and Kimi too: on this Mac their commands were checked to come to you for approval."
+  ],
+  "fixed": [
+    "A Gemini chat no longer fails at the start because of the app's agent tools."
+  ]
+}

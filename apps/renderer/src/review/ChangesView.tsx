@@ -182,7 +182,7 @@ function Changes({ projectId }: { projectId: string }) {
   const toggle = (set: ReadonlySet<string>, fn: (s: Set<string>) => void, id: string): void => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); fn(n); };
 
   // ---- the diff rows ----
-  const charPx = VIEW.charPx;
+  const [charPx, setCharPx] = useState<number>(VIEW.charPx);
   // ticket 1247: a wrapped line breaks at any character (`break-all`), so its height is exactly ceil(chars / cols); one spare column keeps the estimate
   // from ever being one line short (a short estimate drew the next line on top of the wrapped one).
   const cols = Math.max(1, Math.floor((mode === 'split' ? viewportW / 2 : viewportW) / charPx) - 3 * VIEW.numberCh - VIEW.wrapSpareCh);
@@ -519,7 +519,7 @@ function Changes({ projectId }: { projectId: string }) {
           {list}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <BodyContext.Provider value={ctx}>
-              <DiffBody flat={flat} ctx={ctx} setViewport={setViewportW} handle={body} dim={changes.refreshing} label="Changes" canSend={drafts.length > 0} onSend={() => void send('queue')} />
+              <DiffBody flat={flat} ctx={ctx} setViewport={setViewportW} setCharWidth={setCharPx} handle={body} dim={changes.refreshing} label="Changes" canSend={drafts.length > 0} onSend={() => void send('queue')} />
             </BodyContext.Provider>
           </div>
         </div>
