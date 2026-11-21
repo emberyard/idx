@@ -64,7 +64,7 @@ export function IconButton({ name, label, onPress, testID, variant = 'subtle', d
 export function StopButton({ label, onPress }: { label: string; onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID="stop"
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID="stop" hitSlop={SPACE.xs + SPACE.xs / 2}
       style={({ pressed }) => [st.stop, { backgroundColor: c['foreground-strong'], opacity: pressed ? 0.7 : 1 }]}>
       <View accessibilityElementsHidden style={[st.square, { backgroundColor: c.background }]} />
     </Pressable>

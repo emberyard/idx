@@ -14,9 +14,9 @@ export function RpcNote({ raw, testID = 'chat-error' }: { raw: string; testID?: 
   const mapped = friendlyRpc(raw);
   return (
     <View testID={testID} accessibilityRole="alert">
-      <T style={[TYPE.footnote, { color: c['danger-text'] }]}>{mapped.text}</T>
+      <T style={[TYPE.meta, { color: c['danger-text'] }]}>{mapped.text}</T>
       <TextButton inline expanded={open} label={open ? C.hideDetails : C.details} onPress={() => setOpen((o) => !o)} testID={`${testID}-details`} />
-      {open ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID={`${testID}-raw`}>{mapped.detail}</T> : null}
+      {open ? <T style={[TYPE.meta, { color: c['ink-2'] }]} testID={`${testID}-raw`}>{mapped.detail}</T> : null}
     </View>
   );
 }

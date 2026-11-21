@@ -32,8 +32,8 @@ describe('Inbox screen', () => {
     expect(order).not.toContain('chat-b');
     expect(order).not.toContain('chat-z');
     expect(order).toContain('away-z');
-    expect(screen.getAllByText(PHONE_NATIVE.inbox.needYou(1)).length).toBeGreaterThan(0);
-    expect(screen.getByTestId('open-new-chat')).toBeTruthy();
+    expect(screen.getByTestId('needs-heading')).toHaveTextContent(PHONE_REMOTE.app.needsYou, { exact: false });
+    expect(screen.getByTestId('new-chat')).toBeTruthy();
   });
 
   it('IDX-743: says Loading before the first lists, offline when the Mac is away, and No chats yet when it has none', async () => {
