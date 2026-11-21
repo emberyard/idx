@@ -300,8 +300,8 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   box-shadow: var(--idx-shadow-composer);
   /* ticket 1259: a hairline you can see at rest (the input edge, not the faint divider), and it firms to the field ink on focus.
      Neutral like Claude's composer (the textarea has no outline of its own): no glow, no accent ring on a box that is focused most of the time. */
-  outline: var(--idx-size-hairline) solid var(--idx-border);
-  &:focus-within { outline-color: var(--idx-field-border); }
+  /* The rim is the drawing's 10% hairline at rest and while focused: no brighter outline, no ring around the whole box (the controls inside keep their own keyboard focus). */
+  outline: var(--idx-size-hairline) solid var(--idx-popover-border);
   /* ticket 357: shell mode (a `!` command runs on this Mac): a firmer ring, so the mode is never missed. */
   &[data-mode='shell'], &[data-mode='shell']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-ring); }
   /* ticket 1190: Bypass is the mode chip only. Focus stays the neutral input edge, never a red ring. */

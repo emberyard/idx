@@ -257,7 +257,7 @@ describe('Composer', () => {
     expect(screen.getByRole('form', { name: 'Composer' }).querySelector('.composer-surface')).not.toBeNull();
     // The slab's hairline firms to the input border while anything inside has focus (IDX-11: no 2-px halo; IDX-54: neutral, no accent).
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
-    expect(css).toMatch(/@utility composer-surface \{[^}]*outline: var\(--idx-size-hairline\) solid var\(--idx-border\);[^}]*&:focus-within \{ outline-color: var\(--idx-field-border\); \}/);
+    expect(css).toMatch(/@utility composer-surface \{[^}]*outline: var\(--idx-size-hairline\) solid var\(--idx-popover-border\);/);
   });
   it('IDX-1191: the resting slab is content height, within 19% of a 720 px window (32 px buttons, a 12 px pad and a 16 px foot, ticket 1259), with the attach row on the floor', () => {
     renderWithIdx(<Composer />, { state: state('idle') });
