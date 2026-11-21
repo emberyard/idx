@@ -7,7 +7,8 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock } from '../test/preloadMock';
 import { usePanelPopOut } from './panelPopOut';
 import { renderWithIdx } from '../test/render';
-import { dropZone, PanesFollowChat, RightPanel } from './RightPanel';
+import { dropZone, PanesFollowChat, RightPanel, withoutEmptyOpened } from './RightPanel';
+import { detailsMemory, resetDetailsMemoryForTests } from '../details/detailsMemory';
 import { AppShell } from '../shell/AppShell';
 
 beforeEach(() => { usePaneStore.setState({ byChat: {} }); });
@@ -100,7 +101,7 @@ it('UX-39: clicking Changes in a chat with no changes keeps the panel open on th
 it('IDX-1183 r3: under 1200px the Chat tab says Writing while a reply is running', () => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1100 });
   const views = { files: <p>files</p>, browser: <p>b</p>, diff: <p>d</p>, terminal: <p>t</p>, details: <p>e</p> };
-  renderWithIdx(
+  const { store } = renderWithIdx(
     <AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} />,
     { state: {
       boot: { status: 'ready', error: null },
@@ -108,9 +109,10 @@ it('IDX-1183 r3: under 1200px the Chat tab says Writing while a reply is running
       projects: { p1: makeProject({ id: 'p1' }) },
       activeSessionByProject: { p1: 's1' },
       sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) },
-      rightPanel: { open: true, tab: 'files' },
     } },
   );
+  // ticket 1274: on a narrow window the panel takes the chat's place only when asked for (not when restored at launch).
+  act(() => { store.setState({ rightPanel: { open: true, tab: 'files' } }); });
   const back = screen.getByRole('button', { name: /Writing/ });
   expect(back).toHaveAttribute('data-live', 'true');
 });
@@ -168,4 +170,35 @@ it('owner 21 Nov: panes belong to a chat; switching chats shows that chat\'s own
   act(() => store.setState({ activeSessionByProject: { p1: 'a' } }));
   expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'browser' });
   expect(usePaneStore.getState().get('chat:a').columns.flatMap((c) => c.stacks.flatMap((s) => s.tabs))).toEqual(['browser']);
+});
+
+// ticket 1274 (real-app sweep 16): an empty Opened pane, restored from an older window, took a 420 px column and squeezed the chat.
+it('an empty Opened pane holds no place beside other panes; it comes back where it was once something is opened', () => {
+  resetDetailsMemoryForTests();
+  usePaneStore.setState({ byChat: { 'chat:s1': parseLayout({ columns: [
+    { id: 'c1', size: 0.4, stacks: [{ id: 's1', size: 1, tabs: ['info'], active: 'info' }] },
+    { id: 'c2', size: 0.3, stacks: [{ id: 's2', size: 1, tabs: ['details'], active: 'details' }] },
+    { id: 'c3', size: 0.3, stacks: [{ id: 's3', size: 1, tabs: ['diff'], active: 'diff' }] },
+  ] }) } });
+  const views = { info: <p>info view</p>, details: <p>opened view</p>, diff: <p>diff view</p> };
+  // Restored at launch with Opened in front: that is not an ask.
+  renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) }, rightPanel: { open: true, tab: 'details' } } });
+  expect(screen.getAllByRole('tabpanel').map((p) => p.textContent)).toEqual(['info view', 'diff view']);
+  expect(screen.queryByRole('tab', { name: 'Opened' })).toBeNull();
+  expect(usePaneStore.getState().get('chat:s1').columns).toHaveLength(3); // the saved place is kept
+  act(() => { detailsMemory.open('s1', { kind: 'file', id: '/r/a.ts' }); });
+  expect(screen.getAllByRole('tabpanel').map((p) => p.textContent)).toContain('opened view');
+  expect(screen.getByRole('tab', { name: 'Opened' })).toBeInTheDocument();
+  expect(usePaneStore.getState().get('chat:s1').columns).toHaveLength(3);
+});
+
+it('an empty Opened pane still shows when it is the only pane, or when it was asked for', () => {
+  resetDetailsMemoryForTests();
+  const only = parseLayout({ columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['details'], active: 'details' }] }] });
+  expect(withoutEmptyOpened(only)).toBe(only);
+  usePaneStore.setState({ byChat: { 'chat:s1': parseLayout({ columns: [{ id: 'c1', size: 1, stacks: [{ id: 's1', size: 1, tabs: ['info'], active: 'info' }] }] }) } });
+  const views = { info: <p>info view</p>, details: <p>opened view</p> };
+  const { store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) }, rightPanel: { open: true, tab: 'info' } } });
+  act(() => store.setState({ rightPanel: { open: true, tab: 'details' } }));
+  expect(screen.getAllByRole('tabpanel').map((p) => p.textContent)).toContain('opened view');
 });

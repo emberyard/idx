@@ -1,0 +1,11 @@
+{
+  "headline": "Panes keep the chat in view, and Details stops contradicting itself",
+  "fixed": [
+    "An empty Opened pane no longer takes a column beside other panes and squeezes the chat; it comes back in its place when you open something in it.",
+    "On a window too narrow for the chat and a pane side by side, a pane left open from a wider window no longer covers the chat; it comes back when the window is wide again.",
+    "Details lists the tool servers a chat used even when the chat is not running, instead of saying to start it.",
+    "Details uses plain words for what the chat read and wrote, and the account link says Every account.",
+    "Only the pane in front looks pressed in the header; other open panes are marked by a coloured icon.",
+    "Close marks on pane tabs line up with the tab names."
+  ]
+}

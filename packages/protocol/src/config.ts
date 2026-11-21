@@ -2436,7 +2436,7 @@ export const CHAT_INFO = {
       return n < 10 ? `${(Math.round(n * 10) / 10).toFixed(1)}%` : `${Math.round(n)}%`;
     },
     notReported: (cli: string): string => `Not reported by ${cli}.`,
-    totalOnly: (cli: string): string => `${cli} reports how full the window is, not what fills it.`,
+    totalOnly: (cli: string): string => `${cli} only says how full the context is, not what is in it.`,
     noReadingYet: 'The first reading arrives with the first reply.',
     waiting: 'The breakdown is read from the running chat. Send a message, then it appears here.',
     reading: 'Reading…',
@@ -2449,8 +2449,11 @@ export const CHAT_INFO = {
   },
   usage: {
     title: 'This chat used',
-    input: 'Read (input, cache included)',
-    output: 'Written (output)',
+    input: 'Read',
+    /** IDX-1274: the plain word on the row, the detail on hover. */
+    inputHelp: 'Everything the agent read, counted each time it was read again',
+    output: 'Written',
+    outputHelp: 'Everything the agent wrote back',
     replies: 'Replies',
     cost: 'Cost',
     estimate: 'estimate',
@@ -2463,7 +2466,8 @@ export const CHAT_INFO = {
     none: 'No limits reported for this account yet.',
     resets: (when: string): string => `Resets ${when}`,
     reached: 'Limit reached',
-    open: 'All accounts',
+    open: 'Every account',
+    openHelp: 'Limits of every account on this Mac',
   },
   used: {
     tools: 'Tools', servers: 'Tool servers', files: 'Instruction files', agents: 'Helpers',
@@ -2478,6 +2482,8 @@ export const CHAT_INFO = {
     signInHow: 'Sign in from the terminal: type /mcp, pick the server, then come back and press Reconnect.',
     reconnect: 'Reconnect',
     notRunning: 'Start the chat to see its tool servers.',
+    /** IDX-1274: the chat is not running but used servers before: name them, and say when their state shows. */
+    usedNotRunning: (n: number): string => (n === 1 ? 'Used in this chat. Whether it is signed in shows while the chat is running.' : `These ${n} were used in this chat. Whether each is signed in shows while the chat is running.`),
     none: 'No tool servers in this chat.',
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     failed: 'Could not read the tool servers.',

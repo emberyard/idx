@@ -78,6 +78,7 @@ export type LabScene =
   | 'panes-two'
   | 'panes-four'
   | 'panes-tabs'
+  | 'panes-opened-empty'
   | 'agy-new'
   | PageScene;
 
@@ -406,7 +407,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
     projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
-    rightPanel: panes ? { open: true, tab: 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
+    rightPanel: panes ? { open: true, tab: scene === 'panes-opened-empty' ? 'details' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
       : { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
@@ -418,7 +419,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
 const READY_MS: Partial<Record<LabScene, number>> = {
   inbox: 700, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
-  'panes-details': 900, 'panes-details-total': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100,
+  'panes-details': 900, 'panes-details-total': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100,
   labs: 900, remove: 900, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };
 
@@ -443,7 +444,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
           settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
           activeProjectId: scene === 'all-chats' || scene === 'all-chats-saved' ? null : 'p1',
           projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
-          rightPanel: scene.startsWith('panes-') ? { open: true, tab: 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
+          rightPanel: scene.startsWith('panes-') ? { open: true, tab: scene === 'panes-opened-empty' ? 'details' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
           ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
         });
       }
@@ -606,6 +607,8 @@ function seedPanes(scene: LabScene, now: number): void {
       { id: 'c2', size: 0.37, stacks: [stack('s2', ['reports'], 0.55), stack('s3', ['files'], 0.45)] },
       { id: 'c3', size: 0.37, stacks: [stack('s4', ['terminal'], 0.45), stack('s5', ['diff'], 0.55)] },
     ] },
+    // ticket 1274: restored from an older window with an empty Opened pane between Details and Changes (real-app sweep 16).
+    'panes-opened-empty': { columns: [{ id: 'c1', size: 0.3, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.35, stacks: [stack('s2', ['details'])] }, { id: 'c3', size: 0.35, stacks: [stack('s3', ['diff'])] }] },
     'panes-tabs': { columns: [{ id: 'c1', size: 0.38, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.62, stacks: [{ id: 's2', tabs: ['diff', 'files', 'terminal'], active: 'diff', size: 1 }] }] },
   };
   usePaneStore.setState({ byChat: { 'chat:s1': layouts[scene]! } });

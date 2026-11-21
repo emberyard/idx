@@ -73,3 +73,4 @@ export const PanesDetailsTotalOnly: Story = scene('panes-details-total');
 export const PanesTwo: Story = scene('panes-two');
 export const PanesFour: Story = scene('panes-four');
 export const PanesTabs: Story = scene('panes-tabs');
+export const PanesOpenedEmpty: Story = scene('panes-opened-empty');
