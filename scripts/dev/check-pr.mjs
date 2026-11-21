@@ -16,6 +16,7 @@ import { isFragmentFor, line, PACKAGE_DIRS, parseArgs, plan, ticketFromBranch } 
 import { resolveBase, syncBase } from './check-pr-sync.mjs';
 import { classify, depsFromManifests, LIGHT_PACKAGES } from '../ci/classify-changes.mjs';
 import { loadGuardMap } from '../ci/guard-map.mjs';
+import { commandFor, planRelated, readTests, runnerOf } from '../ci/related-tests.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean);
@@ -95,7 +96,8 @@ if (flags.versionBump) add('rollback schema table', node(['scripts/check-rollbac
 }
 add('stale live selectors (CI check, light)', files.some((f) => /^(apps|packages)\//.test(f) || f.startsWith('scripts/live/')) ? { cmd: 'pnpm', args: ['--dir', root, 'run', 'live:stale'], cwd: root } : 'skip', 'a live suite names a test id that no longer exists: update scripts/live/*, see the output below');
 add('product docs pack (CI changes job)', files.some((f) => f.startsWith('docs/') || f.startsWith('scripts/ci/')) ? node(['--test', 'scripts/ci/product-docs.test.mjs']) : 'skip', 'the docs pack rulings (safety rules, names) are pinned by scripts/ci/product-docs.test.mjs: fix the doc or the ruling');
-add('lint (node scripts/lint.mjs)', flags.anySource ? node(['scripts/lint.mjs']) : 'skip', 'node scripts/lint.mjs shows the failing package or control');
+// IDX-1207: the control lint, as CI's `light` job runs it. The type half of scripts/lint.mjs is the typecheck steps below (changed packages and dependents).
+add('lint: raw controls (CI light)', flags.anySource ? node(['scripts/lint/raw-controls.mjs']) : 'skip', 'node scripts/lint/raw-controls.mjs shows the control; use the kit part');
 if (guardTests.length) {
   // CI job `guards`: tests in another package that read the files this PR changed (scripts/ci/guard-map.json), one vitest run per package.
   const byDir = new Map();
@@ -128,15 +130,26 @@ add('fake CLIs match captures', flags.host ? node(['scripts/drift-fakes.mjs']) :
 add('phone protocol compatible', flags.host ? node(['scripts/compat/snapshot.mjs', '--check']) : 'skip', 'a method/event/field a phone uses was removed or renamed: restore it');
 add('check:pr script tests', files.some((f) => f.startsWith('scripts/dev/check-pr')) ? node(['--test', 'scripts/dev/check-pr.test.mjs', 'scripts/dev/check-pr-sync.test.mjs']) : 'skip', 'node --test scripts/dev/check-pr.test.mjs scripts/dev/check-pr-sync.test.mjs');
 
-// Related tests: tests that are, or import, the changed files (vitest related; no network). The renderer is CI's `renderer-test` / `renderer-test-light`
-// (`vitest run`, 4 shards): here `related` on the changed files, or the whole suite with --full (about 450 files; use it for shared renderer code).
-for (const [dir, rel] of [...byPackage].sort()) {
-  const existing = rel.filter((r) => existsSync(join(root, dir, r)) && /\.(ts|tsx|js|mjs)$/.test(r));
-  if (!hasVitest(dir) || !existing.length) continue;
-  if (dir === 'apps/renderer') add('renderer tests (CI renderer-test / renderer-test-light)', opts.full ? vitest(dir, ['run']) : vitest(dir, ['related', '--run', ...existing]), opts.full ? 'pnpm --filter @idx/renderer exec vitest run' : `pnpm --dir ${dir} exec vitest related --run <file>   (or --full for the whole suite)`);
-  else add(`tests related to ${dir}`, vitest(dir, ['related', '--run', ...existing]), `pnpm --dir ${dir} exec vitest related --run <file>`);
+// Related tests, the same plan as CI's fast lane (scripts/ci/related-tests.mjs, jobs `light` / `renderer-test-light`): tests that import the
+// changed files, every file-reading test of those packages, and the tests that name a changed doc, fragment or live script. --full runs the
+// whole renderer suite as the post-merge run does.
+{
+  const pkgNames = lane.light ? (lane.packages ?? '').split(',').filter(Boolean)
+    : [...byPackage.keys()].map((d) => LIGHT_PACKAGES.find(([prefix]) => prefix === `${d}/`)?.[1]).filter(Boolean);
+  let guardList = [];
+  try { guardList = (guardMap?.guards ?? []).map((g) => g.test); } catch { /* none */ }
+  const existingFiles = files.filter((f) => existsSync(join(root, f)));
+  const plans = planRelated({ files: existingFiles, packages: pkgNames, tests: readTests(root), runner: (d) => runnerOf(root, d), guardTests: guardList });
+  for (const p of plans) {
+    const kind = runnerOf(root, p.dir);
+    const isRenderer = p.dir === 'apps/renderer';
+    const name = isRenderer ? 'renderer tests (CI renderer-test-light; --full: the post-merge renderer-test)' : `tests related to ${p.dir} (CI light)`;
+    if (isRenderer && opts.full) { add(name, vitest(p.dir, ['run']), 'pnpm --filter @idx/renderer exec vitest run'); continue; }
+    const [cmd, args] = commandFor(p, kind);
+    add(name, { cmd, args, cwd: join(root, p.dir) }, `pnpm --dir ${p.dir} ${args.join(' ').slice(0, 160)}${args.join(' ').length > 160 ? ' ...' : ''}`);
+  }
+  if (opts.full && !plans.some((p) => p.dir === 'apps/renderer') && flags.rendererGuards) add('renderer tests (CI renderer-test-light; --full: the post-merge renderer-test)', vitest('apps/renderer', ['run']), 'pnpm --filter @idx/renderer exec vitest run');
 }
-if (opts.full && !byPackage.has('apps/renderer') && flags.rendererGuards) add('renderer tests (CI renderer-test / renderer-test-light)', vitest('apps/renderer', ['run']), 'pnpm --filter @idx/renderer exec vitest run');
 // Types only where something changed (plus packages that import it).
 for (const dir of typecheck) {
   add(`typecheck ${dir}`, { cmd: 'pnpm', args: ['--dir', join(root, dir), 'run', 'typecheck'], cwd: root }, `pnpm --dir ${dir} run typecheck`);
