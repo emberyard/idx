@@ -16,6 +16,7 @@ import { trustMethods } from './trust.js';
 import { voiceMethods } from './voice.js';
 import { phoneAttachMethods } from './phone-attach.js';
 import { toolboxMethods } from './toolbox.js';
+import { scheduleMethods } from './schedules.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
@@ -1255,6 +1256,8 @@ export const methods = {
   ...phoneAttachMethods,
   /** One Toolbox for every agent: tool servers, skills, commands and plugins. */
   ...toolboxMethods,
+  /** Host-owned schedules (a prompt on a cadence). Not `schedule.list`, which reads jobs a chat made inside itself. */
+  ...scheduleMethods,
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;
