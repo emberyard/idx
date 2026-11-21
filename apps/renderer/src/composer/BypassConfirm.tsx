@@ -26,7 +26,7 @@ export function BypassNotice({ onDismiss }: { onDismiss: () => void }) {
   // ticket 1259 round 2: one quiet line under the status row, at the mode chip's side: the full sentence (never shortened), the mark, and the
   // two ways to put it away. It is not a bar between the greeting and the box any more.
   return (
-    <p role="note" data-bypass-notice className="flex min-w-0 items-start justify-end gap-2 px-1 pt-1.5 text-right type-caption text-muted-foreground">
+    <p role="note" data-bypass-notice className="flex min-w-0 items-start gap-2 px-1 pt-1.5 type-caption text-muted-foreground">
       <Info aria-hidden className="mt-0.5 size-icon-sm shrink-0" />
       <span data-testid="bypass-asks" className="min-w-0 text-pretty">{sentence}</span>
       <TextLink data-testid="bypass-notice-off" onClick={onDismiss} className="shrink-0 type-caption">Don't show again</TextLink>

@@ -9,12 +9,30 @@ describe('IDX-1271 phase 2: which agents\' approvals the app controls', () => {
     for (const r of Object.values(APPROVAL_CONTROL)) expect(r.evidence.length).toBeGreaterThan(20);
     expect(approvalControlOf('claude')).toBe('controlled');
     expect(approvalControlOf('grok')).toBe('controlled');
-    expect(approvalControlOf('gemini')).toBe('unverified');
+    expect(approvalControlOf('gemini')).toBe('controlled');
+    expect(approvalControlOf('opencode')).toBe('unverified');
   });
   it('an Antigravity account on the Gemini kind is Antigravity; unknown kinds are unverified', () => {
     expect(approvalAgentOf('gemini', 'antigravity-google')).toBe('antigravity');
     expect(approvalControlOf('gemini', 'antigravity-default')).toBe('not_controlled');
-    expect(approvalControlOf('gemini', 'gemini-default')).toBe('unverified');
+    expect(approvalControlOf('gemini', 'gemini-default')).toBe('controlled');
     expect(approvalControlOf('shell')).toBe('unverified');
+  });
+});
+
+describe('IDX-1271 phase 2: the server in ACP shape, and read tools by any agent naming', () => {
+  it('acpMcpServers: stdio with env as name/value pairs; none = empty list', async () => {
+    const { acpMcpServers } = await import('../src/driver.js');
+    expect(acpMcpServers(undefined)).toEqual([]);
+    expect(acpMcpServers({ name: 'idx', command: '/n', args: ['/b.js', '--data-dir', '/d'], env: { IDX_CHAT_ID: 'c', IDX_CHAT_TOKEN: 't' }, readTools: [] }))
+      .toEqual([{ name: 'idx', command: '/n', args: ['/b.js', '--data-dir', '/d'], env: [{ name: 'IDX_CHAT_ID', value: 'c' }, { name: 'IDX_CHAT_TOKEN', value: 't' }] }]);
+  });
+  it('idxReadToolOf: only the app server\'s read tools, under the three namings agents use', async () => {
+    const { idxReadToolOf } = await import('../src/config-control.js');
+    const reads = ['idx_swarm', 'idx_workers'];
+    for (const n of ['mcp__idx__idx_swarm', 'mcp_idx_idx_swarm', 'idx__idx_swarm', 'idx-idx_swarm:']) expect(idxReadToolOf(n, 'idx', reads)).toBe('idx_swarm');
+    expect(idxReadToolOf('mcp__idx__idx_worker_start', 'idx', reads)).toBeNull();
+    expect(idxReadToolOf('mcp__other__idx_swarm', 'idx', reads)).toBeNull();
+    expect(idxReadToolOf('Bash', 'idx', reads)).toBeNull();
   });
 });
