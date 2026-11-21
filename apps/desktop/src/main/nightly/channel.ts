@@ -17,8 +17,15 @@ export function channelDir(home: string): string { return join(home, NIGHTLY_CHA
 
 interface Manifest { sha?: string; staged?: { sha: string; builtAt: string } | null; previous?: { sha: string; builtAt: string } | null }
 
-export function readNightlyInfo(o: { resourcesPath: string; home: string; userData: string }): NightlyInfo {
-  const build = readJson<NightlyBuildInfo>(join(o.resourcesPath, NIGHTLY_CHANNEL.buildInfoFile));
+/** The build info the update script put into the bundle (inside the app folder since 21 Nov, so the signature covers it). */
+export function nightlyBuildFile(o: { resourcesPath: string; appPath: string }): string | null {
+  for (const f of [join(o.appPath, 'out', NIGHTLY_CHANNEL.buildInfoFile), join(o.resourcesPath, NIGHTLY_CHANNEL.buildInfoFile)]) if (existsSync(f)) return f;
+  return null;
+}
+
+export function readNightlyInfo(o: { resourcesPath: string; appPath: string; home: string; userData: string }): NightlyInfo {
+  const file = nightlyBuildFile(o);
+  const build = file ? readJson<NightlyBuildInfo>(file) : null;
   const m = readJson<Manifest>(join(channelDir(o.home), NIGHTLY_CHANNEL.manifestFile));
   const prevApp = join(channelDir(o.home), NIGHTLY_CHANNEL.previousDir);
   const staged = m?.staged && m.staged.sha !== build?.sha ? m.staged : null;

@@ -35,6 +35,8 @@ const ACTIVITY = join(CH, 'activity.json');
 const LOG = join(CH, 'nightly.log');
 const LOCK = join(CH, 'update.lock');
 const BUILT = join(REPO, 'apps/desktop/release/mac-arm64', `${APP_NAME}.app`);
+/** Inside the bundle; written into apps/desktop/out before packaging, so the signature covers it and nothing changes after signing. */
+const INFO_IN_APP = 'Contents/Resources/app/out/nightly-build.json';
 const MIN_GAP_MS = 30 * 60_000;
 const IDLE_MS = 5 * 60_000;
 const ACTIVITY_FRESH_MS = 90_000;
@@ -204,6 +206,15 @@ function phoneBundle(sha, protocol) {
   return { sha, protocolVersion: b.protocolVersion, path: `phone/${sha}/`, builtAt: b.builtAt };
 }
 
+/** The Developer ID Application identity on this Mac (name only; never prints a key), or IDX_NIGHTLY_IDENTITY, or null = ad hoc. */
+function signingIdentity() {
+  if (process.env.IDX_NIGHTLY_IDENTITY) return process.env.IDX_NIGHTLY_IDENTITY === 'adhoc' ? null : process.env.IDX_NIGHTLY_IDENTITY;
+  const r = spawnSync('security', ['find-identity', '-v', '-p', 'codesigning'], { encoding: 'utf8' });
+  const m = /"Developer ID Application: ([^"]+)"/.exec(r.stdout ?? '');
+  if (!m) { say('no Developer ID Application identity on this Mac: signing ad hoc (macOS will ask for permissions again after each update)'); return null; }
+  return m[1];
+}
+
 function lockHash() { return createHash('sha256').update(readFileSync(join(REPO, 'pnpm-lock.yaml'))).digest('hex'); }
 
 async function build(target) {
@@ -222,13 +233,21 @@ async function build(target) {
     writeJson(join(CH, 'build-state.json'), { ...state, lockHash: hash });
   }
   heavy('pnpm', ['--dir', REPO, '-r', '--if-present', '--filter', '!@idx/mobile', 'build']);
-  heavy('pnpm', ['--dir', join(REPO, 'apps/desktop'), 'exec', 'electron-builder', '--mac', 'dir', '--arm64', '--publish', 'never', '-c.mac.identity=null', '-c.mac.notarize=false'], { IDX_BUILD_FLAVOR: 'nightly', CSC_IDENTITY_AUTO_DISCOVERY: 'false' });
+  const identity = signingIdentity();
+  const info = { sha, short, builtAt: new Date().toISOString(), protocolVersion: protocolVersion(), prs, repo: REPO, previous: m?.sha ? { sha: m.sha, builtAt: m.builtAt } : null, signing: identity ? `developer-id:${/\(([A-Z0-9]+)\)$/.exec(identity)?.[1] ?? identity}` : `adhoc:${short}` };
+  writeFileSync(join(REPO, 'apps/desktop/out/nightly-build.json'), `${JSON.stringify(info, null, 2)}\n`);
+  // One stable signing identity for every Nightly (Developer ID, hardened runtime, the stable app's entitlements; not notarized):
+  // macOS keeps privacy grants (Full Disk Access, Accessibility, ...) by the app's designated requirement, which is then the same
+  // for every build. An ad-hoc signature's requirement is its code hash, so each build would look like a new app (TN3127).
+  const sign = identity ? [`-c.mac.identity=${identity}`] : ['-c.mac.identity=null'];
+  heavy('pnpm', ['--dir', join(REPO, 'apps/desktop'), 'exec', 'electron-builder', '--mac', 'dir', '--arm64', '--publish', 'never', ...sign, '-c.mac.notarize=false'], { IDX_BUILD_FLAVOR: 'nightly', CSC_IDENTITY_AUTO_DISCOVERY: identity ? 'true' : 'false' });
   spawnSync('bash', [join(REPO, 'scripts/unregister-built-apps.sh'), join(REPO, 'apps/desktop/release')], { stdio: 'ignore' });
   if (!existsSync(BUILT)) throw new Error(`electron-builder did not produce ${BUILT}`);
-  const info = { sha, short, builtAt: new Date().toISOString(), protocolVersion: protocolVersion(), prs, repo: REPO, previous: m?.sha ? { sha: m.sha, builtAt: m.builtAt } : null };
-  writeFileSync(join(BUILT, 'Contents/Resources/nightly-build.json'), `${JSON.stringify(info, null, 2)}\n`);
-  // Ad-hoc signature over the finished bundle (no identity, no notarization): this Mac only.
-  run('codesign', ['--force', '--deep', '--sign', '-', BUILT]);
+  if (!existsSync(join(BUILT, INFO_IN_APP))) throw new Error('the build info did not reach the bundle');
+  if (!identity) run('codesign', ['--force', '--deep', '--sign', '-', BUILT]);
+  run('codesign', ['--verify', '--deep', '--strict', BUILT]);
+  const dr = spawnSync('codesign', ['-d', '-r-', BUILT], { encoding: 'utf8' });
+  say(`designated requirement: ${(`${dr.stdout}${dr.stderr}`.match(/designated => (.*)/) ?? [])[1] ?? 'none'}`);
   const s = await smoke(BUILT);
   if (!s.ok) { logLine('smoke-failed', { sha: short, why: s.why }); throw new Error(`smoke start failed: ${s.why}`); }
   say(`smoke ok: ${s.why}`);
@@ -252,7 +271,7 @@ async function main() {
   const m = readJson(MANIFEST);
   if (args.has('--apply')) {
     if (!m?.staged || !existsSync(STAGED)) { say('nothing staged'); return; }
-    const b = readJson(join(STAGED, 'Contents/Resources/nightly-build.json'));
+    const b = readJson(join(STAGED, INFO_IN_APP));
     await install({ ...b, short: b.sha.slice(0, 9) }, 'apply');
     return;
   }
@@ -275,7 +294,7 @@ async function main() {
   }
   let info;
   if (m?.staged?.sha === (args.has('--here') ? git('rev-parse', 'HEAD') : target) && existsSync(STAGED) && !args.has('--force')) {
-    info = readJson(join(STAGED, 'Contents/Resources/nightly-build.json'));
+    info = readJson(join(STAGED, INFO_IN_APP));
     info.short = info.sha.slice(0, 9);
     say(`already built and staged: ${info.short}`);
   } else {

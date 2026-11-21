@@ -62,7 +62,7 @@ import { wireSleepWake } from './power/sleep-wake';
 import { PresenceReporter } from './power/presence';
 import { KeepAwakeController } from './power/keep-awake';
 import { createShutdown, startApp } from './startup';
-import { readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
+import { nightlyBuildFile, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
 import { CopyStableError, seedFromStable } from './nightly/copy-stable';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController, type UpdateNotice } from './updater/updater';
@@ -111,7 +111,7 @@ if (FLAVOR === 'nightly') {
 }
 
 /** IDX-1113: a Nightly built by scripts/nightly/update.mjs updates through that script, never through the GitHub feed. */
-const NIGHTLY_LOCAL = FLAVOR === 'nightly' && app.isPackaged && existsSync(join(process.resourcesPath, NIGHTLY_CHANNEL.buildInfoFile));
+const NIGHTLY_LOCAL = FLAVOR === 'nightly' && app.isPackaged && nightlyBuildFile({ resourcesPath: process.resourcesPath, appPath: app.getAppPath() }) !== null;
 
 /** IDX-1113: copy from the stable app on the first start, or when asked. Returns a line for the log, or null. */
 function seedNightlyIfAsked(userData: string): string | null {
@@ -929,7 +929,7 @@ async function main(): Promise<void> {
       },
       rollback,
       nightly: FLAVOR !== 'nightly' ? undefined : {
-        info: () => readNightlyInfo({ resourcesPath: process.resourcesPath, home: homedir(), userData }),
+        info: () => readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }),
         run: async (action) => {
           if (action === 'reseed') {
             const { response } = await dialog.showMessageBox({ type: 'warning', message: NIGHTLY_CHANNEL.words.bringData, detail: `${NIGHTLY_CHANNEL.words.bringDataWarn} ${NIGHTLY_CHANNEL.words.flow}`, buttons: [NIGHTLY_CHANNEL.words.bringDataConfirm, C.QUIT_GUARD.cancelButton], defaultId: 1, cancelId: 1 });
@@ -939,7 +939,7 @@ async function main(): Promise<void> {
             return { ok: true };
           }
           if (action !== 'update' && !(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) return { ok: false, cancelled: true, message: '' };
-          const info = readNightlyInfo({ resourcesPath: process.resourcesPath, home: homedir(), userData }).build;
+          const info = readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build;
           return startNightlyScript({ info, action, execPath: process.execPath, home: homedir() }) ? { ok: true } : { ok: false, message: NIGHTLY_CHANNEL.words.noScript };
         },
         seedNote: () => nightlySeedNote,

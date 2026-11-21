@@ -457,7 +457,8 @@ export const NIGHTLY_CHANNEL = {
     started: 'Started. Nightly reopens when it is done.',
   },
 } as const;
-export interface NightlyBuildInfo { sha: string; short: string; builtAt: string; protocolVersion: number; prs: Array<{ number: number; title: string }>; repo: string; previous: { sha: string; builtAt: string } | null }
+/** `signing`: 'adhoc' or 'developer-id:<team>'. macOS keeps permission grants per signing identity, so the drift memory follows it. */
+export interface NightlyBuildInfo { sha: string; short: string; builtAt: string; protocolVersion: number; prs: Array<{ number: number; title: string }>; repo: string; previous: { sha: string; builtAt: string } | null; signing?: string }
 export interface NightlySeedRecord { at: number; source: 'backup' | 'live'; name: string; files: string[] }
 export interface NightlyInfo { build: NightlyBuildInfo | null; staged: { sha: string; builtAt: string } | null; previous: { sha: string; builtAt: string } | null; seed: NightlySeedRecord | null }
 export type NightlyAction = 'update' | 'apply' | 'rollback' | 'reseed';
