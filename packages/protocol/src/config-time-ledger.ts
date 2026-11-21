@@ -92,7 +92,7 @@ export const TIME_LEDGER = {
     today: 'Today',
     tiles: {
       focus: 'Your time',
-      agent: 'Agents worked',
+      agent: 'Agents working',
       wait: 'Waited on you',
       review: 'Reviewing',
       notMeasured: 'Away or closed',
@@ -101,8 +101,8 @@ export const TIME_LEDGER = {
     waitOnce: 'Chats waiting at the same time count once',
     tileHint: {
       focus: (product: string, limitMin: number) => `${product} in front, with input in the last ${limitMin} min`,
-      agent: 'Summed per chat; chats working side by side each count',
-      agentWall: (wall: string) => `${wall} with at least one agent working`,
+      agent: 'Time with at least one agent working',
+      agentHours: (sum: string) => `Agent hours (all chats added up): ${sum}`,
       wait: 'From a request appearing to its answer',
       review: 'Your time on a finished reply, part of Your time',
       notMeasured: 'You were away, the screen was locked, the Mac was asleep, the app was closed or recording was off',

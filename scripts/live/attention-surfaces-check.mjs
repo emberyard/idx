@@ -121,9 +121,9 @@ try {
   const n2 = await notes();
   check('2 approval: Dock badge 1', d2.badge.at(-1) === '1', d2.badge.slice(-5));
   check('2 approval: title shows (1)', /^\(1\) /.test(s2.title), s2.title);
-  // Ticket 1183 / 1259: the amber mark left the project tab and the tabs left the header. The Needs you group and the status strip count carry it (the Inbox nav row is gone, ticket 1259).
-  const attn = await C.eval(`(() => ({ row: document.querySelector('[data-needs-row]')?.getAttribute('data-needs-row') ?? null, inbox: (document.querySelector('[data-testid=status-strip] [data-status-counts]')?.textContent ?? '').match(/^(\\d+) needs? you/)?.[1] ?? null, strip: !!document.querySelector('header [data-strip-tab]') }))()`);
-  check('2 approval: the Needs you row and the status strip count carry it, and the header draws no project tab (IDX-1259)', attn.row === ask.id && attn.inbox === '1' && !attn.strip && !s2.stripInHeader, { attn, s2 });
+  // Ticket 1183 / 1259: the amber mark left the project tab and the tabs left the header. The Needs you group and the bell count (attention-bell data-count) carry it (the Inbox nav row is gone, ticket 1259).
+  const attn = await C.eval(`(() => ({ row: document.querySelector('[data-needs-row]')?.getAttribute('data-needs-row') ?? null, inbox: document.querySelector('[data-testid=attention-bell]')?.getAttribute('data-count') ?? null, strip: !!document.querySelector('header [data-strip-tab]') }))()`);
+  check('2 approval: the Needs you row and the bell count carry it, and the header draws no project tab (IDX-1259)', attn.row === ask.id && attn.inbox === '1' && !attn.strip && !s2.stripInHeader, { attn, s2 });
   check('2 approval: exactly one notification, for the approval', n2.length === 1 && /permission/i.test(n2[0]?.body ?? ''), n2);
   check('2 approval: one Dock bounce', d2.bounce.length === 1, d2.bounce);
 

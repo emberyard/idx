@@ -128,8 +128,8 @@ try {
       let text = '';
       const ready = await until('cli menu names the CLIs that are not ready', async () => {
         await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-        await M.eval(`document.querySelector('[data-picker=profile]')?.click()`);
-        text = await M.eval(`(() => { const m = document.querySelector('[role=menu]'); return m ? (m.textContent || '').replace(/\\s+/g, ' ') : ''; })()`) || '';
+        await M.eval(`document.querySelector('[data-picker=model]')?.click()`); // ticket 1266: the agents and their "Not set up" state are the model tray's rail
+        text = await M.eval(`(() => { const m = document.querySelector('[data-model-tray]'); return m ? (m.textContent || '').replace(/\\s+/g, ' ') : ''; })()`) || '';
         return need.every((n) => text.includes(n)) && /Not (set up|installed)|cannot run/.test(text) ? text : null;
       }, 12000).catch(() => '');
       await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);

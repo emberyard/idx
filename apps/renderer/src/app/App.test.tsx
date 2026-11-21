@@ -7,10 +7,7 @@ import { createIdxStore } from '../store/store';
 import { HOST_WINDOW, PRODUCT_NAME } from '#config';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { usePrefs } from '../theme/prefs';
 
-// ticket 879: these tests drive the tab strip (on by default again, ticket 964) and set it explicitly.
-beforeEach(() => usePrefs.setState({ showProjectTabs: true, projectTabsChosen: true }));
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 const { App } = await import('./App');
