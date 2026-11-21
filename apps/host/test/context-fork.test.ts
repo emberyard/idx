@@ -147,6 +147,14 @@ describe('IDX-460 A3 fork pack', () => {
     expect(askOf('plain message')).toBe('plain message');
   });
 
+  it('a picture on a message is named in the pack and is not dropped in silence', () => {
+    const withPic: Message = { id: 'pic', sessionId: 's', role: 'user', ts: 1, parts: [{ type: 'text', text: 'see this' }, { type: 'image', path: '/tmp/dot.png' }] };
+    const p = buildForkPack({ chatId: 'c', title: 'T', cli: 'Claude', entries: [], messages: [withPic, m('assistant', 'seen')], transcriptPath: null });
+    expect(p.text).toContain('see this');
+    expect(p.text).toContain(CHAT_FORK.copy.pack.pictures(1));
+    expect(p.text).not.toContain('/tmp/dot.png');
+  });
+
   it('IDX-1266: the pack says it is context only and asks for a plain next reply', () => {
     const p = buildForkPack({ chatId: 'c', title: 'T', cli: 'Claude', entries: [], messages: [m('user', 'hi'), m('assistant', 'Hello')], transcriptPath: null });
     expect(p.text.split('\n')[0]).toMatch(/Context only: everything needed is quoted here/);

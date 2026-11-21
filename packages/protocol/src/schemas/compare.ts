@@ -18,7 +18,7 @@ export const CompareStartParams = z.object({
   projectId: z.string().min(1),
   task: z.string().min(1),
   mode: CompareMode,
-  lanes: z.array(CompareLaneSpec).min(2).max(4),
+  lanes: z.array(CompareLaneSpec).min(2).max(6),
   installCommand: z.string().optional(),
   testCommand: z.string().optional(),
 });
@@ -50,6 +50,14 @@ export const CompareLane = z.object({
   costUsd: z.number().nullable(),
   outTokens: z.number().nullable(),
   risks: z.array(z.string()),
+  /** Waiting for a free slot. Absent on older hosts. */
+  queued: z.boolean().optional(),
+  /** Stopped before it finished. Absent on older hosts. */
+  halted: z.boolean().optional(),
+  /** First sentence of the answer, when there is one. */
+  summary: z.string().nullable().optional(),
+  /** Where a dev server for this lane would be, when the project has one. Nothing is started. */
+  previewUrl: z.string().nullable().optional(),
 });
 export type CompareLane = z.infer<typeof CompareLane>;
 
@@ -66,11 +74,30 @@ export const CompareRun = z.object({
   /** Sentences most lanes say (plain word overlap) and sentences only one lane says. */
   agree: z.array(z.string()),
   differ: z.array(z.object({ n: z.number().int(), text: z.string() })),
+  /** The try was archived. Absent on older hosts. */
+  archived: z.boolean().optional(),
+  /** `pnpm run dev` (or start) when the project has one. Nothing is started. */
+  devCommand: z.string().nullable().optional(),
+  /** A test script was found and no test command was typed. */
+  testDetected: z.boolean().optional(),
+  /** What bringing the winner in said, when that has happened. */
+  broughtIn: z.string().nullable().optional(),
 });
 export type CompareRun = z.infer<typeof CompareRun>;
 
 export const CompareListResult = z.object({
   enabled: z.boolean(),
-  runs: z.array(z.object({ id: z.string(), projectId: z.string(), mode: CompareMode, task: z.string(), createdAt: z.number(), lanes: z.number().int(), keptLane: z.number().int().nullable() })),
+  runs: z.array(z.object({
+    id: z.string(), projectId: z.string(), mode: CompareMode, task: z.string(), createdAt: z.number(), lanes: z.number().int(), keptLane: z.number().int().nullable(),
+    archived: z.boolean().optional(),
+  })),
 });
 export type CompareListResult = z.infer<typeof CompareListResult>;
+
+/** What Clean up removed. Copies are worktrees; branches are the lane branches that went with them. */
+export const CompareCleanupResult = z.object({
+  branches: z.number().int(),
+  copies: z.number().int(),
+  archived: z.number().int(),
+});
+export type CompareCleanupResult = z.infer<typeof CompareCleanupResult>;

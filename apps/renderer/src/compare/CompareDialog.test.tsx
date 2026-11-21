@@ -27,22 +27,37 @@ describe('Try it N ways: a run column (IDX-597)', () => {
     expect(document.querySelector('[data-lane-diff]')!.textContent).toBe(C.notReported);
   });
 
-  it('Keep, Discard and Run tests call back; research mode offers no copy actions', () => {
-    const o = { onKeep: vi.fn(), onDiscard: vi.fn(), onTests: vi.fn(), onOpen: vi.fn(), busy: false };
+  it('Pick, Discard and Run tests call back; research mode offers no copy actions', () => {
+    const o = { onKeep: vi.fn(), onPick: vi.fn(), onDiscard: vi.fn(), onTests: vi.fn(), onOpen: vi.fn(), busy: false };
     const { unmount } = render(<LaneColumn run={run()} lane={lane()} {...o} />);
-    fireEvent.click(screen.getByText(C.keep)); fireEvent.click(screen.getByText(C.discard)); fireEvent.click(screen.getByText(C.runTests));
-    expect([o.onKeep, o.onDiscard, o.onTests].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
+    fireEvent.click(screen.getByText(C.pick)); fireEvent.click(screen.getByText(C.discard)); fireEvent.click(screen.getByText(C.runTests));
+    expect([o.onPick, o.onDiscard, o.onTests].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
     unmount();
     render(<LaneColumn run={run({ mode: 'research' })} lane={lane({ worktree: null, branch: null, port: null, diff: null })} {...o} />);
     expect(screen.queryByText(C.discard)).toBeNull();
     expect(screen.queryByText(C.runTests)).toBeNull();
-    expect(screen.getByText(C.keep)).toBeTruthy();
+    expect(screen.getByText(C.pick)).toBeTruthy();
   });
 
-  it('the kept run cannot be discarded and the others cannot be kept again', () => {
+  it('the kept run cannot be discarded and cannot be picked again', () => {
     render(<LaneColumn run={run({ keptLane: 1 })} lane={lane({ state: 'kept' })} {...ops} />);
     expect(screen.queryByText(C.discard)).toBeNull();
     expect(screen.queryByText(C.keep)).toBeNull();
+    expect(screen.queryByText(C.pick)).toBeNull();
     expect(screen.getByText(C.kept)).toBeTruthy();
+  });
+
+  it('shows the summary and the diff size, a queued lane, and a preview', () => {
+    const onPreview = vi.fn();
+    const onStop = vi.fn();
+    render(<LaneColumn run={run({ devCommand: 'pnpm run dev' })} lane={lane({ summary: 'Added the flag.', previewUrl: 'http://127.0.0.1:4100', queued: true })} {...ops} onPreview={onPreview} onStop={onStop} onSteer={() => undefined} />);
+    expect(document.querySelector('[data-lane-summary]')!.textContent).toBe('Added the flag.');
+    expect(document.querySelector('[data-lane-diff-size]')!.textContent).toBe(C.diffSize(10, 3));
+    expect(document.querySelector('[data-lane-status]')!.textContent).toBe(C.queued);
+    expect(document.querySelector('[data-lane-cost]')!.textContent).toBe(C.notReported);
+    fireEvent.click(screen.getByText(C.preview));
+    expect(onPreview).toHaveBeenCalledWith('http://127.0.0.1:4100');
+    fireEvent.click(screen.getByText(C.stopLane));
+    expect(onStop).toHaveBeenCalledOnce();
   });
 });
