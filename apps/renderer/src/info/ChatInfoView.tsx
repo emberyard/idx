@@ -68,10 +68,10 @@ export function ChatInfo({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** The label of a block: uppercase, tertiary ink (the one place the app sets uppercase). */
+/** The label of a block: capitals, tertiary ink. */
 const BLOCK_LABEL = 'type-caption uppercase tracking-wider text-subtle-foreground';
 
-/** A block of Details: a 6% hairline above it, an uppercase tertiary label (with an optional quiet action at the end), then its content. */
+/** A block of Details: a 6% hairline above it, a capitals label in tertiary ink (with an optional quiet action at the end), then its content. */
 function Block({ id, title, action, children }: { id: string; title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title} data-info-block={id} className="border-t border-separator py-3.5">
@@ -428,7 +428,7 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
                 <span data-limit-value data-low={low || undefined} className={cn('shrink-0 font-mono text-caption font-normal tabular-nums', low ? 'text-attn-text' : 'text-muted-foreground')}>{value}</span>
               </div>
               {win ? (
-                <div role="meter" aria-label={`${name}: ${win.label}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={win.pct} aria-valuetext={value} data-limit-bar data-low={low || undefined}
+                <div aria-hidden data-limit-bar data-low={low || undefined}
                   className="ml-6.5 h-bar-thin overflow-hidden rounded-full bg-overlay-hover">
                   <div className={cn('h-full rounded-full', low ? 'bg-attn' : 'bg-muted-foreground')} style={{ width: `${win.pct}%` }} />
                 </div>
@@ -627,12 +627,12 @@ function OutputsBlock({ sessionId }: { sessionId: string }) {
   const open = (path: string) => { detailsMemory.open(sessionId, { kind: 'file', id: path }); actions.openPanel('details'); };
   const row = (p: string, icon: ReactNode, title: string, label: string) => (
     <li key={p}>
-      <button type="button" data-output={title} aria-label={CHAT_INFO.outputs.open(title)} onClick={() => open(p)}
-        className="type-meta flex h-7.5 w-full min-w-0 items-center gap-2.5 rounded-md text-left text-muted-foreground transition-quick hover:text-foreground focus-ring">
+      <Button variant="quiet" size="sm" data-output={title} aria-label={CHAT_INFO.outputs.open(title)} onClick={() => open(p)}
+        className="type-meta w-full justify-start gap-2.5 font-normal text-muted-foreground hover:text-foreground">
         <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center text-subtle-foreground [&_svg]:size-icon-sm">{icon}</span>
-        <Truncate text={title} className="min-w-0 flex-1" />
+        <Truncate text={title} className="min-w-0 flex-1 text-left" />
         <span className="shrink-0 text-subtle-foreground">{label}</span>
-      </button>
+      </Button>
     </li>
   );
   return (

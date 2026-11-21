@@ -132,13 +132,11 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
     expect(middle.firstElementChild).toHaveClass('text-ellipsis');
     expect(title.closest('[class*="min-w-header-title"]')).not.toBeNull();
   });
-  it('IDX-1143: the CLI mark sits right after the title on the same line, and the title sizes to its text (a growing title box ran over the mark)', () => {
+  it('v5: the header says the project and the title only; the title sizes to its text and no agent mark follows it', () => {
     renderWithIdx(<SessionHeader />, { state });
     const title = screen.getByRole('button', { name: /^Rename chat:/ });
     const row = title.closest('.text-sm')!;
-    const mark = row.querySelector('[data-cli-mark]');
-    expect(mark).not.toBeNull();
-    expect(title.compareDocumentPosition(mark!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row.querySelector('[data-cli-mark]')).toBeNull();
     expect(title).not.toHaveClass('flex-1');
     expect(title.parentElement).not.toHaveClass('flex-1');
   });
@@ -176,7 +174,7 @@ describe('SessionHeader', () => {
     expect(header).not.toHaveTextContent('site');
     expect(within(header).getByRole('button', { name: 'Rename chat: Add farewell' })).toBeInTheDocument();
     expect(within(header).queryByText('Big Model')).toBeNull(); // IDX-1183: the model is in the message box, not a header chip
-    expect(within(header).queryAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
+    expect(within(header).queryAllByRole('img', { name: /^Runs on / })).toHaveLength(0); // v5: the agent shows on each reply and in the message box
     expect(within(header).queryByText('Plan only')).toBeNull();
     expect(within(header).queryByRole('button', { name: /Model|Mode/ })).toBeNull();
   });

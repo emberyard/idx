@@ -179,7 +179,7 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     const { store, client } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
     const line = () => screen.getByTestId('live-status');
     // v5: the words, then the time it has run in its own mono span.
-    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working');
+    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · Bash npm test');
     expect(line().querySelector('[data-live-clock]')?.textContent).toBe('9s');
     act(() => { vi.advanceTimersByTime(5000); });
     expect(line().querySelector('[data-live-clock]')?.textContent).toBe('14s');
@@ -207,7 +207,7 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     const first = spoken.textContent;
     act(() => { vi.advanceTimersByTime(3000); });
     expect(screen.getByRole('status').textContent).toBe(first);
-    expect(first).toBe('Working');
+    expect(first).toBe('Working · Bash npm test');
   });
   it('ticket 839 stalled: how long, why (the CLI\'s own note when it gave one), and Keep waiting / Stop / Diagnostics', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
@@ -261,8 +261,8 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
       </FollowContext.Provider>,
       { state: state('working', msgs) },
     );
-    expect(screen.getByTestId('live-status').textContent).not.toMatch(/npm test/);
-    expect(screen.getByTestId('live-status').textContent).toMatch(/^Working/);
+    // v5: the running line is the one place that names the step; the work row does not.
+    expect(screen.getByTestId('live-status').textContent).toMatch(/^Working · Bash npm test/);
   });
   it('ticket 755: a wait is not said again on the thread line', () => {
     renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline([prompt], true)} />, { state: state('needs_you', [prompt]) });

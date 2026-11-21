@@ -135,7 +135,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
     </p>
   ) : (
     <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty}
-      {...(usageTitle ? { 'aria-description': usageTitle } : {})} className={cn('type-meta h-auto min-h-0 justify-start py-0.5 font-normal min-w-0 max-w-full text-subtle-foreground', STEP_GRID.button)}>
+      {...(usageTitle ? { 'aria-description': usageTitle } : {})} className={cn('type-meta -my-1 justify-start font-normal min-w-0 max-w-full text-subtle-foreground', STEP_GRID.button)}>
       {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
       <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
         {/* A running block leads with the step it is on (present tense, replaced as it moves on); a finished one with "Worked for <time>". */}

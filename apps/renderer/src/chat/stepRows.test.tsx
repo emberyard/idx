@@ -82,7 +82,7 @@ describe('step rows', () => {
     const workedBtn = container.querySelector<HTMLElement>('[data-work-head] button')!;
     if (workedBtn.getAttribute('aria-expanded') !== 'true') await user.click(workedBtn);
     const worked = container.querySelector('[data-work-row] [data-fold-chevron]');
-    expect(worked).toHaveAttribute('data-chevron-size', 'md');
+    expect(worked).toHaveAttribute('data-chevron-size', 'sm');
     expect(container.querySelector('[data-steps]')?.className ?? '').toContain(STEP_GRID.indent);
     const time = container.querySelector('[data-work-time]') as Element;
     expect(container.querySelector('[data-work-label]')?.textContent).toMatch(/^Ran 1 command · changed 1 file · 1m 34s/);

@@ -7,16 +7,16 @@ import { applyReadingFrame, charsPerLine, opensChangesByItself, readingColumnPx,
 const gutter = Number.parseFloat(size.gutter);
 
 describe('reading column that grows with the window', () => {
-  it('is 760 px up to 1440 and 880 px from 1600, a straight line between', () => {
+  it('is 760 px up to 1440 and 860 px from 1600, a straight line between', () => {
     expect(readingColumnPx(800)).toBe(760);
     expect(readingColumnPx(1440)).toBe(760);
-    expect(readingColumnPx(1520)).toBe(820);
-    expect(readingColumnPx(1600)).toBe(880);
-    expect(readingColumnPx(3840)).toBe(880);
-    expect(readingColumnPx(5120)).toBe(880);
+    expect(readingColumnPx(1520)).toBe(810);
+    expect(readingColumnPx(1600)).toBe(860);
+    expect(readingColumnPx(3840)).toBe(860);
+    expect(readingColumnPx(5120)).toBe(860);
   });
   it('the measure is the column less the two gutters', () => {
-    expect(readingMeasurePx(3840)).toBe(880 - 2 * gutter);
+    expect(readingMeasurePx(3840)).toBe(860 - 2 * gutter);
   });
 });
 
@@ -85,7 +85,7 @@ describe('applyReadingFrame', () => {
   it('sets the measure and the type, and clears the type again when the window shrinks', () => {
     const root = document.documentElement;
     applyReadingFrame(root, 3840);
-    expect(root.style.getPropertyValue('--chat-measure')).toBe(`${880 - 2 * gutter}px`);
+    expect(root.style.getPropertyValue('--chat-measure')).toBe(`${860 - 2 * gutter}px`);
     expect(root.style.getPropertyValue('--idx-text-read')).toBe('18px');
     applyReadingFrame(root, 1440);
     expect(root.style.getPropertyValue('--idx-text-read')).toBe('');

@@ -21,7 +21,7 @@ describe('ticket 1273 chat group budget', () => {
 
   it('a chat with Details only gives the rest to the chat (Details stays a reading strip)', () => {
     const r = planRow(ROW.w2226, [details, tool(1)], 1, o);
-    expect(r.groups[0]!.panes).toBe(PANES.infoIdeal);
+    expect(r.groups[0]!.panes).toBe(Math.max(PANES.infoIdeal, GROUPS.paneMin));
     expect(r.groups[0]!.chat).toBeGreaterThan(r.groups[0]!.panes);
   });
 

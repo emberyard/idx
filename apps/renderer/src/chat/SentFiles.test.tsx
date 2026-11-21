@@ -88,7 +88,6 @@ describe('IDX-152 files Claude sent (SendUserFile)', () => {
     const html = screen.getByRole('button', { name: 'Open fitness-screens-v0.html' });
     expect(await within(html).findByText('HTML page \u00b7 12 KB')).toBeInTheDocument();
     expect(html).toHaveClass('h-result-chip');
-    expect(screen.getByText('2 files sent to you')).toBeInTheDocument();
   });
 
   it('ticket 380: a tall picture is cropped to its top at the configured size, a small one is never enlarged', () => {

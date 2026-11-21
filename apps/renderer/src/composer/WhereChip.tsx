@@ -26,7 +26,7 @@ export function WhereChip({ sessionId }: { sessionId: string }) {
       { kind: 'label', id: 'head', label: COMPOSER.whereFixed },
       { kind: 'item' as const, id: 'copy-branch', label: COMPOSER.copyBranch, icon: GitBranch, description: badge.branch, onSelect: () => void copyText(badge.branch, 'Branch') },
     ]} trigger={(p) => (
-      <Button {...p} variant="quiet" size="sm" data-testid="where-chip" aria-label={`${COMPOSER.whereMenu}: ${place}, ${shown === badge.branch ? COMPOSER.branchOnly(badge.branch) : `${shown}, ${COMPOSER.branchOnly(badge.branch)}`}`} className="type-meta min-w-0 max-w-full gap-1.5 px-2.5 font-normal text-subtle-foreground hover:text-foreground">
+      <Button {...p} variant="quiet" size="sm" data-testid="where-chip" aria-label={`${COMPOSER.whereMenu}: ${place}, ${shown === badge.branch ? COMPOSER.branchOnly(badge.branch) : `${shown}, ${COMPOSER.branchOnly(badge.branch)}`}`} className="type-meta min-w-0 max-w-full gap-1.5 font-normal text-subtle-foreground hover:text-foreground">
         <Truncate text={`${place} \u00b7 ${shown}`} />
       </Button>
     )} />

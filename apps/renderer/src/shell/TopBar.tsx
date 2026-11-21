@@ -9,7 +9,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { focusedProjectId, isQuickChat, projectLabel, selectActiveSessionId, selectPanelOpen } from '../store/selectors';
-import { DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
 import { useKeepAwake } from './KeepAwakeNote';
@@ -126,11 +126,10 @@ export function TopBar() {
       {!sidebarHere ? null : crumb ? (
         <Tooltip label={crumb.path} className="min-w-0 max-w-1/3 shrink">
           {/* The project is plain tertiary words, a slash and then the chat title: no icon, no box (it still opens the project switcher). */}
-          <button type="button" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))}
-            onClick={() => actions.setPaletteOpen(true, 'projects')}
-            className="app-no-drag type-ui min-w-0 max-w-full rounded-md px-1 text-subtle-foreground transition-quick hover:text-foreground focus-ring">
+          <Button variant="quiet" size="sm" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))}
+            onClick={() => actions.setPaletteOpen(true, 'projects')} className="app-no-drag min-w-0 max-w-full text-subtle-foreground hover:text-foreground">
             <Truncate text={projectLabel(crumb)} />
-          </button>
+          </Button>
         </Tooltip>
       ) : null}
       {/* ticket 1183 (R2-04): tabs or the one-project name, never both. After either, the chat title follows. */}

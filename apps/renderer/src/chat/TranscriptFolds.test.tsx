@@ -45,10 +45,10 @@ describe('transcript folds (ticket 246)', () => {
     expect(row.querySelector('[data-failed-count]')).toHaveTextContent('1 failed');
     expect(screen.queryByRole('button', { name: /Ran[\s\S]*ls/ })).toBeNull(); // closed content is not in the page (or the tab order)
   });
-  it('every header is one button named by its label: chevron first (left), aria-expanded, aria-controls when open, no Collapse/Expand wording', async () => {
+  it('every header is one button named by its label: chevron last (right), aria-expanded, aria-controls when open, no Collapse/Expand wording', async () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state('s1', turn('s1')) });
     const row = workLine();
-    expect(row.firstElementChild).toHaveAttribute('data-fold-chevron');
+    expect(row.lastElementChild).toHaveAttribute('data-fold-chevron');
     await user.click(row);
     expect(row).toHaveAttribute('aria-expanded', 'true');
     const steps = document.querySelector('[data-steps]') as HTMLElement;
@@ -56,9 +56,8 @@ describe('transcript folds (ticket 246)', () => {
     for (const b of screen.getAllByRole('button', { expanded: false }).concat(screen.getAllByRole('button', { expanded: true }))) {
       if (b.closest('[aria-label="Answer actions"]') || b.getAttribute('aria-haspopup') === 'menu') continue; // ticket 1161 / IDX-1183: answer and message menus are menu buttons, not folds
       expect(b.getAttribute('aria-label') ?? '').not.toMatch(/Collapse|Expand/);
-      // The work line leads with its chevron; a step row leads with its icon and carries its chevron after the detail.
-      if (b.closest('[data-steps]')) expect(b.querySelector('[data-fold-chevron]')).not.toBeNull();
-      else expect(b.firstElementChild).toHaveAttribute('data-fold-chevron');
+      // v5: every fold carries its chevron after its words.
+      expect(b.querySelector('[data-fold-chevron]')).not.toBeNull();
     }
   });
   it('opening the block: the failed step and the edit are open, the passing step is closed; a Thinking row counts its notes', async () => {

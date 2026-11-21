@@ -203,22 +203,14 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     expect(document.querySelector('[data-cli-mark="gemini"]')!.textContent).toBe('Gemini'); // the words never say CLI
   });
 
-  it('chat header: names the agent of every chat (the default one too), right after the title; a narrow header drops it', () => {
+  it('v5 chat header: names no agent (each reply and the message box do)', () => {
     const ro = installResizeObserver();
     try {
       const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Header chat', providerSessionId: 'prov-1', model: 'opus-x' });
       renderWithIdx(<SessionHeader />, { state: { profiles, models, activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo' }) }, sessions: { s1 } } });
       act(() => ro.resizeAll(1200));
       const header = screen.getByRole('banner', { name: 'Chat' });
-      const mark = within(header).getByRole('img', { name: 'Runs on Claude · Big Model · Personal' });
-      expect(mark).toHaveTextContent('Claude');
-      expect(mark.className).toContain('size-4');
-      const title = within(header).getByRole('button', { name: /^Rename chat/ });
-      expect(title.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      act(() => ro.resizeAll(CLI_MARK.headerHideBelow - 1));
-      // ticket 1176: a narrow header keeps the mark (it never vanishes) and drops the name.
-      const narrow = within(header).getByRole('img', { name: 'Runs on Claude · Big Model · Personal' });
-      expect(narrow).not.toHaveTextContent('Claude');
+      expect(within(header).queryByRole('img', { name: /^Runs on / })).toBeNull();
     } finally { ro.restore(); }
   });
 
@@ -236,12 +228,12 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
       const tray = [...row.querySelectorAll('span')].find((el) => el.className.includes('[&:not(:has(*))]:hidden'));
       expect(tray).toBeTruthy();
       expect(tray!.className).toContain('gap-0.5');
-      expect(within(row).getByRole('img', { name: 'Runs on Claude · Big Model · Personal' })).toHaveAttribute('data-cli-tone', 'colour');
+      expect(within(row).queryByRole('img', { name: /^Runs on / })).toBeNull();
       // IDX-1259: the terminal switch is in ⋯ (Show terminal) while the chat shows as a chat: no icon, no empty slot in the bar.
       expect(row.querySelector('[data-testid="chat-cli-slot"], [data-testid="chat-cli-toggle"]')).toBeNull();
       for (const btn of [screen.getByRole('button', { name: 'More chat actions' })]) {
-        expect(btn).toHaveAttribute('data-size', 'sm');
-        expect(btn.className).toContain('size-control-sm');
+        expect(btn).toHaveAttribute('data-size', 'md');
+        expect(btn.className).toContain('size-control');
         expect(btn.className).toContain('[&_svg]:size-icon');
         expect(btn.className).not.toContain('size-icon-sm');
         expect(btn.querySelector('svg')!.getAttribute('class') ?? '').not.toContain('size-icon-sm');
