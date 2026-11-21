@@ -41,6 +41,8 @@ export * from './config-shared-instructions.js';
 export * from './shared-instructions.js';
 export * from './config-toolbox.js';
 export * from './toolbox.js';
+export * from './config-memory.js';
+export * from './app-memory.js';
 export * from './sync-check.js';
 export * from './context-intel.js';
 export * from './jira-links.js';

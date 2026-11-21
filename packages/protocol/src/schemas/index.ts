@@ -10,6 +10,7 @@ export * from './project-card.js';
 export * from './sync-check.js';
 export * from './shared-instructions.js';
 export * from './toolbox.js';
+export * from './app-memory.js';
 export * from './jira-links.js';
 export * from './found-folder.js';
 export * from './bg-agents.js';
