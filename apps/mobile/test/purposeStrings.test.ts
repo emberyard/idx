@@ -1,0 +1,30 @@
+import { execFileSync } from 'node:child_process';
+import { describe, expect, it } from '@jest/globals';
+
+/**
+ * IDX-1113: Apple refuses a TestFlight upload (error 90683) when the generated Info.plist lacks a purpose string for a
+ * sensitive API. The expo-camera plugin with `microphonePermission: false` used to strip the microphone string the
+ * speech plugin adds, so both variants must keep every key. Resolves the real Expo config, after all plugins ran.
+ */
+const KEYS = [
+  'NSMicrophoneUsageDescription',
+  'NSPhotoLibraryUsageDescription',
+  'NSSpeechRecognitionUsageDescription',
+  'NSCameraUsageDescription',
+  'NSLocalNetworkUsageDescription',
+];
+
+function infoPlist(variant: 'stable' | 'nightly'): Record<string, unknown> {
+  const env = { ...process.env, IDX_PHONE_VARIANT: variant === 'nightly' ? 'nightly' : '' };
+  const out = execFileSync('npx', ['expo', 'config', '--type', 'introspect', '--json'], { cwd: `${__dirname}/..`, env, encoding: 'utf8', timeout: 90_000 });
+  return JSON.parse(out).ios.infoPlist;
+}
+
+describe('iOS purpose strings in the resolved Expo config', () => {
+  for (const variant of ['stable', 'nightly'] as const) {
+    it(`${variant} keeps every purpose string`, () => {
+      const plist = infoPlist(variant);
+      for (const k of KEYS) expect(typeof plist[k] === 'string' && (plist[k] as string).length > 10).toBe(true);
+    });
+  }
+}, 120_000);

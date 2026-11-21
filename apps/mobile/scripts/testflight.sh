@@ -22,14 +22,24 @@ MV="${IDX_MARKETING_VERSION:-$(node "$REPO_ROOT/scripts/release/phone-version.mj
 SAVE="$(mktemp -d)"; cp "$HERE/app.json" "$SAVE/app.json"; cp "$HERE/src/appInfo.ts" "$SAVE/appInfo.ts"
 trap 'cp "$SAVE/app.json" "$HERE/app.json"; cp "$SAVE/appInfo.ts" "$HERE/src/appInfo.ts"; rm -rf "$SAVE"' EXIT
 node "$REPO_ROOT/scripts/release/phone-version.mjs" stamp "$MV" >/dev/null || exit 1
-[ -d ios/IDX.xcworkspace ] || npx expo prebuild --platform ios --no-install
+if [ ! -d ios/IDX.xcworkspace ]; then
+  npx expo prebuild --platform ios --no-install
+  # --no-install skips CocoaPods, so there is no workspace yet. Use a clean Ruby env: an rvm GEM_PATH breaks Homebrew's pod.
+  (cd ios && env -u GEM_PATH -u GEM_HOME -u RUBYOPT -u RUBYLIB PATH="/opt/homebrew/bin:$PATH" pod install)
+fi
+[ -d ios/IDX.xcworkspace ] || { echo "no ios/IDX.xcworkspace after prebuild" >&2; exit 1; }
 AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_FILE" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
-PLIST=ios/IDX/Info.plist; OLDV="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")"
+PLIST=ios/IDX/Info.plist
+# Apple refuses the upload (90683) if a purpose string is missing: stop before spending minutes on an archive.
+for K in NSMicrophoneUsageDescription NSPhotoLibraryUsageDescription NSSpeechRecognitionUsageDescription NSCameraUsageDescription; do
+  /usr/libexec/PlistBuddy -c "Print :$K" "$PLIST" >/dev/null 2>&1 || { echo "Info.plist lacks $K: regenerate ios/ (move it aside) after fixing app.json" >&2; rm -f "$KEY_FILE"; exit 1; }
+done
+OLDV="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")"
 OLDMV="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")"
 trap '/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $OLDV" "$PLIST"; /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $OLDMV" "$PLIST"; cp "$SAVE/app.json" "$HERE/app.json"; cp "$SAVE/appInfo.ts" "$HERE/src/appInfo.ts"; rm -rf "$SAVE"' EXIT
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $MV" "$PLIST"   # prebuild may have written an older app.json version
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" "$PLIST"   # Info.plist hardcodes 1, so set it per upload
-xcodebuild -workspace ios/IDX.xcworkspace -scheme IDX -configuration Release \
+xcodebuild -jobs 8 -workspace ios/IDX.xcworkspace -scheme IDX -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$OUT/IDX.xcarchive" \
   DEVELOPMENT_TEAM=$TEAM CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD" MARKETING_VERSION="$MV" "${AUTH[@]}" archive
 cat > "$OUT/ExportOptions.plist" <<PL
