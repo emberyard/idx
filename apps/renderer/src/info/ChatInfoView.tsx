@@ -70,7 +70,7 @@ export function ChatInfo({ sessionId }: { sessionId: string }) {
  */
 function Section({ id, title, summary, action, children, defaultOpen = true }: { id: string; title: string; summary?: ReactNode; action?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
   return (
-    <section aria-label={title} data-info-section={id} className="border-b border-border px-4 py-2 last:border-b-0">
+    <section aria-label={title} data-info-section={id} className="px-4 py-3">
       <Fold id={`info.${id}`} defaultOpen={defaultOpen} headerClassName="font-medium" panelClassName="flex flex-col gap-1 pb-1 pl-5" className="group/sec"
         label={<span className="flex min-w-0 flex-1 items-center gap-2"><span className="shrink-0 text-foreground">{title}</span>{summary !== undefined ? <span data-info-summary className="ml-auto min-w-0 truncate tabular-nums text-muted-foreground group-data-open/sec:hidden">{summary}</span> : null}</span>}
         actions={action}>
@@ -417,7 +417,7 @@ function useMcpServers(sessionId: string, wanted: boolean): { servers: McpServer
   return { ...state, reload: () => setN((x) => x + 1) };
 }
 
-const STATUS_DOT: Readonly<Record<string, string>> = { connected: 'bg-ok', failed: 'bg-danger', 'needs-auth': 'bg-attn', pending: 'bg-muted-foreground', disabled: 'bg-transparent ring-1 ring-inset ring-border' };
+const STATUS_DOT: Readonly<Record<string, string>> = { connected: 'bg-transparent', failed: 'bg-danger', 'needs-auth': 'bg-attn', pending: 'bg-muted-foreground', disabled: 'bg-transparent ring-1 ring-inset ring-border' };
 
 function ConnectorsSection({ sessionId }: { sessionId: string }) {
   const { key, name } = useChatCli(sessionId);
