@@ -101,8 +101,15 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
     blankTimer = setTimeout(() => {
       blankTimer = null;
       if (wc.isDestroyed() || wc.isLoading() || wc.getURL() !== url) return;
+      // Run the probe now. requestAnimationFrame never fires on a page that is not painting, so a blank
+      // page would never be reported. The script itself forces layout (offsetHeight before innerText), so
+      // text that is already there is not judged empty. Anything but true clears a blank latched too early.
       void wc.executeJavaScriptInIsolatedWorld(BROWSER_LOAD.blankWorldId, [{ code: BLANK_PAGE_SCRIPT }])
-        .then((blank: unknown) => { if (blank === true && !wc.isDestroyed() && wc.getURL() === url) cb.onBlank(url); })
+        .then((blank: unknown) => {
+          if (wc.isDestroyed() || wc.getURL() !== url) return;
+          if (blank === true) { if (!wc.isLoading()) cb.onBlank(url); return; }
+          cb.onNotBlank?.(url);
+        })
         .catch((err: unknown) => { console.error('blank check failed', String(err)); });
     }, BROWSER_LOAD.blankCheckDelayMs);
   });

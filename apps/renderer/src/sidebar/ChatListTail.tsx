@@ -1,9 +1,11 @@
-import { CHAT_LIST, SNOOZE, resolveChatListPerProject } from '#config';
+import { ALL_CHATS, CHAT_LIST, keysFor, SNOOZE, resolveChatListPerProject } from '#config';
+import { MessagesSquare } from 'lucide-react';
+import { formatShortcut } from '../lib/format';
 import { AlarmClock, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import type { Session } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { useIdx } from '../store/context';
+import { useActions, useIdx } from '../store/context';
 import { chatSections } from '../store/selectors';
 import { effectiveChatSort } from '../store/nav';
 import { usePrefs } from '../theme/prefs';
@@ -91,8 +93,21 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
             {shown.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}<SnoozeLine sessionId={snoozedId(x)} pad={pad} /></Fragment>)}
           </>
         ) : null}
-        {total > listed + snoozed.length + older.length ? <ShowAllChats projectId={projectId} total={total} nested={nested} onExpand={() => setExtra(total)} /> : null}
+        {total > listed + snoozed.length + older.length ? <ShowAllChats projectId={projectId} total={total - listed} nested={nested} onExpand={() => setExtra(extra + CHAT_LIST.pageSize)} /> : null}
       </>
     );
   }
+}
+
+/** ticket 1264: the last row of the sidebar's chat list: every chat, in every project, on the All chats page (⌘⇧K). */
+export function ViewAllChatsRow() {
+  const actions = useActions();
+  const any = useIdx((s) => Object.values(s.sessions).some((x) => !x.archived && x.kind !== 'shell'));
+  if (!any) return null;
+  const k = keysFor('chats.go');
+  return (
+    <Row variant="list" size="sm" title={ALL_CHATS.copy.viewAll} leading={<MessagesSquare aria-hidden />} className="mt-2"
+      meta={k ? <span className="opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100"><span className="text-xs text-sidebar-muted-foreground">{formatShortcut(k)}</span></span> : undefined}
+      onClick={() => actions.openAllChats()} controlProps={{ 'data-testid': 'sidebar-view-all-chats', 'data-roving': 'chat' }} />
+  );
 }

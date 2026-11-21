@@ -1,0 +1,14 @@
+{
+  "headline": "Details beside the chat, and tools as panes you can place side by side",
+  "new": [
+    "Details shows where the chat runs, how full its context is and with what, your account's limits, what the chat used, its tool servers and the files it wrote. Open it from the header or with Control-Command-6.",
+    "A chat's context is broken down by kind where the agent reports it; other agents show the total, or say they report none.",
+    "Changes, Files, Browser, Reports, Terminal and Details are panes. On a wide window several show at once, in columns and rows.",
+    "Drag a pane by its header onto another pane to place it beside, above, below, or as a tab. Drag the line between panes to resize them.",
+    "Each chat keeps its own panes, and they come back after a restart.",
+    "The chat menu has Keep this Mac awake for this chat, which holds even while the chat is idle until you turn it off or quit."
+  ],
+  "fixed": [
+    "Opening a tool no longer hides the one you had open: both show when there is room, and fold into tabs when there is not."
+  ]
+}

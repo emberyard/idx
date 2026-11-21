@@ -6,6 +6,7 @@ import { resetRestoreMemoryForTests } from '../store/restoreMemory';
 import { resetFoldMemoryForTests } from '../store/foldMemory';
 import { resetDetailsMemoryForTests } from '../details/detailsMemory';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
+import { SETTLE_RULE } from '../sidebar/settled';
 import { useInstalledEditors } from '../lib/editor';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { resetPending } from '../approval/pending';
@@ -29,6 +30,8 @@ window.matchMedia ??= ((query: string) => ({
 })) as unknown as typeof window.matchMedia;
 
 beforeEach(() => {
+  // ticket 1264: fixtures use one fixed old time, so every chat would be settled; the Settled tests switch the rule on themselves.
+  SETTLE_RULE.on = false;
   localStorage.clear();
   resetRestoreMemoryForTests();
   resetFoldMemoryForTests();

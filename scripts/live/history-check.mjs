@@ -28,7 +28,10 @@ const DIR = mkdtempSync(join(tmpdir(), 'idx-history-scratch-'));
 const PORTS = await livePorts(['cdp', 'inspector']);
 const LAUNCH_MS = Number(process.env.IDX_LIVE_LAUNCH_MS ?? 60000);
 const { list, check } = results();
-const META = 4;
+// CDP modifier bits: Meta is 4, Ctrl is 2. `mod` is Command on darwin and Control everywhere else (shortcuts.ts).
+const META = process.platform === 'darwin' ? 4 : 2;
+const BACK_CHORD = process.platform === 'darwin' ? '⌘[' : 'Ctrl+[';
+const BACK_TIP = process.platform === 'darwin' ? /⌘\[/ : /Ctrl\+\[/;
 
 let run;
 try {
@@ -73,17 +76,25 @@ try {
   const btn = (which) => M.eval(`(() => { const b = document.querySelector('[data-history=${which}]'); return b ? { disabled: b.getAttribute('aria-disabled'), label: b.getAttribute('aria-label') } : null; })()`);
   const clickBtn = (which) => M.eval(`document.querySelector('[data-history=${which}]')?.click()`);
   const openChat = async (s, projectName) => {
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`))) { await clickButton(M, `^Expand ${projectName}$`); await sleep(300); }
-    await M.eval(`document.querySelector('[data-chat-row="${s.id}"] button')?.click()`);
+    await until(`chat row ${s.id}`, async () => {
+      if (await M.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`)) return true;
+      await clickButton(M, `^Expand ${projectName}$`);
+      await M.eval(`[...document.querySelectorAll('[data-show-all-chats]')].forEach((b) => b.click())`);
+      return null;
+    }, 8000);
+    await M.eval(`document.querySelector('[data-chat-row="${s.id}"] button').click()`);
   };
   const strip = (p) => M.eval(`(() => { const t = document.querySelector('[data-strip-tab="${p.id}"]'); t?.click(); return !!t; })()`);
 
   // Expand both projects so every row is in the DOM, then walk: alpha one, alpha two, beta (project switch), beta's chat.
-  await clickButton(M, '^Expand alpha$'); await sleep(200);
-  await clickButton(M, '^Expand beta$'); await sleep(200);
+  await clickButton(M, '^Expand alpha$');
+  await clickButton(M, '^Expand beta$');
   await openChat(a1, 'alpha');
   await front('Alpha chat one');
-  await sleep(500);
+  await until('trail start dimmed', async () => {
+    const b = await btn('back'); const f = await btn('forward');
+    return b?.disabled === 'true' && f?.disabled === 'true' ? true : null;
+  }, 8000);
   const start = { back: await btn('back'), fwd: await btn('forward') };
   check('1. at the start of the trail Back and Forward exist and both are dimmed', start.back?.disabled === 'true' && start.fwd?.disabled === 'true', start);
   await M.shot(join(OUT, 'header-dimmed.png'));
@@ -111,8 +122,10 @@ try {
   const own = async (ids) => JSON.stringify((await rows()).filter((id) => ids.includes(id)));
   await revealLists();
   const order0 = { alpha: await own([a1.id, a2.id]), beta: await own([b1.id]) };
-  await sleep(400);
-  const at3 = { back: await btn('back'), fwd: await btn('forward') };
+  const at3 = await until('three places', async () => {
+    const b = await btn('back'); const f = await btn('forward');
+    return b?.disabled === 'false' && f?.disabled === 'true' ? { back: b, fwd: f } : null;
+  }, 8000);
   check('after three places Back is lit, Forward dimmed', at3.back?.disabled === 'false' && at3.fwd?.disabled === 'true', at3);
   await M.shot(join(OUT, 'header-active.png'));
 
@@ -137,10 +150,12 @@ try {
   await clickBtn('back');
   await front('Alpha chat two');
   check('the Back button goes back', /Alpha chat two/.test(await shown()));
-  const tip = await M.eval(`(() => { const b = document.querySelector('[data-history=back]'); b?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); b?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); b?.focus(); return true; })()`);
-  await sleep(900);
-  const tipText = await M.eval(`[...document.querySelectorAll('[role=tooltip]')].map((t) => t.innerText).join(' | ')`);
-  check('the tooltip names the key (⌘[)', /⌘\[/.test(tipText), tipText || String(tip));
+  await M.eval(`(() => { const b = document.querySelector('[data-history=back]'); b?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); b?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); b?.focus(); return true; })()`);
+  const tipText = await until('back tooltip', async () => {
+    const text = await M.eval(`[...document.querySelectorAll('[role=tooltip]')].map((t) => t.innerText).join(' | ')`);
+    return BACK_TIP.test(text) ? text : null;
+  }, 4000).catch(async () => M.eval(`[...document.querySelectorAll('[role=tooltip]')].map((t) => t.innerText).join(' | ')`));
+  check(`the tooltip names the key (${BACK_CHORD})`, BACK_TIP.test(tipText), tipText);
   await revealLists();
   const order1 = { alpha: await own([a1.id, a2.id]), beta: await own([b1.id]) };
   check('the sidebar rows kept their order through every step (each project\'s chats)', JSON.stringify(order0) === JSON.stringify(order1), { before: order0, after: order1 });
@@ -210,20 +225,20 @@ try {
   if (!(await M.eval(`!!document.querySelector('aside[aria-label=Panel]')`))) await key('j', 'KeyJ', 74, META);
   await until('panel open', () => M.eval(`!!document.querySelector('aside[aria-label=Panel]')`), 5000);
   await M.eval(`(() => { const b = document.getElementById('panel-tab-browser'); b?.click(); b?.focus(); return !!b; })()`);
-  await sleep(500);
+  await until('browser tab focused', () => M.eval(`document.activeElement?.id === 'panel-tab-browser' || !!document.activeElement?.closest('#panel-tab-browser')`), 4000);
   const beforeBrowser = await here();
   await cmdBack();
   check('7. ⌘[ with the Browser panel in focus leaves the chat alone', await hold('browser keeps the chat', async () => (await here()) === beforeBrowser, 700), { beforeBrowser, now: await here() });
 
   // 9. IDX-731: numbered window-state pushes.
-  if (await M.eval(`!!document.querySelector('aside[aria-label=Panel]')`)) { await key('j', 'KeyJ', 74, META); await sleep(500); } // step 7 opened the Browser panel: close it
+  if (await M.eval(`!!document.querySelector('aside[aria-label=Panel]')`)) { await key('j', 'KeyJ', 74, META); await until('panel closed', () => M.eval(`!document.querySelector('aside[aria-label=Panel]')`), 4000); } // step 7 opened the Browser panel: close it
   await M.eval(`(() => { document.activeElement?.blur?.(); document.querySelector('[data-testid=composer-slot] textarea, [data-testid=composer-slot] [contenteditable]')?.focus(); return true; })()`); // step 7 left the Browser panel in focus: its keys are not Back / Forward
   await M.eval(`(() => { window.__fronts = []; const tick = () => { const p = window.__idxTest.getState().activeProjectId; if (window.__fronts.at(-1) !== p) window.__fronts.push(p); requestAnimationFrame(tick); }; tick(); return true; })()`);
   const fronts = () => M.eval(`window.__fronts.slice()`);
   const activeNow = () => M.eval(`window.__idxTest.getState().activeProjectId`);
   // Walk to a place in beta, then Back / Forward across the project switch several times.
   await openChat(b1, 'beta'); await front('Beta chat one');
-  await sleep(600);
+  await until('beta is the saved place', async () => { const t = await trailNow(); return t && /\*b1$/.test(t) ? t : null; }, 6000);
   let flashes = [];
   for (let i = 0; i < 6; i++) {
     const wantAlpha = i % 2 === 0;

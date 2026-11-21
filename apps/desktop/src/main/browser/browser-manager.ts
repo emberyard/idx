@@ -62,6 +62,8 @@ export interface ViewCallbacks {
   onLoadFailed(code: number, description: string, url: string): void;
   /** Ticket 524: the page finished loading and has nothing to show. */
   onBlank(url: string): void;
+  /** The same address has something to show. Drops a blank error latched before the page had laid out. */
+  onNotBlank?(url: string): void;
 }
 export interface ViewHost {
   attach(v: ViewHandle): void;
@@ -541,6 +543,13 @@ export class BrowserManager {
         this.setError(t, { kind, url: url.slice(0, BROWSER_LOAD.urlMaxChars), code, detail: description.slice(0, BROWSER_LOAD.detailMaxChars) });
       },
       onBlank: (url) => { if (!t.error) this.setError(t, { kind: 'blank', url: url.slice(0, BROWSER_LOAD.urlMaxChars), code: null, detail: '' }); },
+      onNotBlank: (url) => {
+        const kept = url.slice(0, BROWSER_LOAD.urlMaxChars);
+        if (t.error?.kind !== 'blank' || t.error.url !== kept) return;
+        t.error = null;
+        this.sync(projectId);
+        this.emit(projectId);
+      },
       onConsole: (e) => {
         t.console.push(e);
         if (t.console.length > BROWSER.consoleMax) t.console.splice(0, t.console.length - BROWSER.consoleMax);

@@ -1936,9 +1936,12 @@ export const PHONE_REMOTE = {
 export type PhoneMode = (typeof PHONE_REMOTE.modes)[number];
 /** IDX-624: a Tailscale address (IPv4 100.64.0.0/10, the CGNAT range Tailscale hands out). */
 export function isTailscaleIPv4(address: string): boolean {
-  const m = /^100\.(\d+)\./.exec(address.replace(/^::ffff:/, ''));
+  const raw = address.replace(/^::ffff:/i, '');
+  const m = /^100\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(raw);
   if (!m) return false;
-  const second = Number(m[1]);
+  const parts = [m[1]!, m[2]!, m[3]!];
+  if (parts.some((p) => String(Number(p)) !== p || Number(p) > 255)) return false;
+  const second = Number(parts[0]);
   return second >= TAILSCALE_CGNAT_SECOND.min && second <= TAILSCALE_CGNAT_SECOND.max;
 }
 const TAILSCALE_CGNAT_SECOND = { min: 64, max: 127 } as const;
@@ -2210,7 +2213,7 @@ export const TOP_BAR = {
    * IDX-1259: the right side of the header names the four panels it can open (in this order) as buttons with their shortcut on hover;
    * the button of the panel in front is selected. From a window at least `panelLabelsFrom` CSS px wide each shows its name beside the icon.
    */
-  panelToggles: ['diff', 'files', 'browser', 'terminal'] as const,
+  panelToggles: ['info', 'diff', 'files', 'browser', 'terminal'] as const,
   panelLabelsFrom: 1600,
   viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
@@ -2319,14 +2322,14 @@ export const PANEL_EMPTY = {
 
 export const PANEL_MENU = {
   label: 'Panel menu',
-  popOutWhat: { files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
+  popOutWhat: { info: 'Details has no window of its own', files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
   /**
    * IDX-1247 (owner issue 3): the panel's tabs are words, never a row of bare icons. Changes first (what the agent did), then the project's
    * Files, the Browser (web pages only), Reports (the HTML reports the agent wrote, apart from the browser), the Terminal, and Opened (what you
    * opened from a chip in the chat; the tab shows only while something is open). Tabs that do not fit go under More.
    */
-  tabLabel: { diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened' },
-  tabOrder: ['diff', 'files', 'browser', 'reports', 'terminal', 'details'] as const,
+  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened' },
+  tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details'] as const,
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
   tabsFirst: ['diff', 'files', 'browser'] as const,
   moreTabs: 'More',
@@ -2358,9 +2361,135 @@ export const PANEL_MENU = {
     { tab: 'diff', shortcut: 'panel.diff' },
     { tab: 'terminal', shortcut: 'panel.terminal' },
     { tab: 'details', shortcut: 'panel.details' },
+    { tab: 'info', shortcut: 'panel.info' },
   ] as const,
 } as const;
 export type PanelMenuCommand = (typeof PANEL_MENU)['popOutCommand'];
+
+/**
+ * IDX-1265: the right side is a workspace of panes (Details, Changes, Files, Browser, Reports, Terminal, Opened). Panes tile in columns and
+ * rows, stack as tabs, move by dragging their header and resize by their dividers. The layout is remembered per project (the tools are the
+ * project's), on this Mac, and survives a restart. How many columns and rows fit is measured from the room the workspace has.
+ */
+export const PANES = {
+  storageKey: 'idx.paneLayout.v1',
+  /** A column narrower than this does not fit (CSS px); Details is happy at `infoIdeal`. */
+  colMin: 400,
+  rowMin: 320,
+  maxCols: 3,
+  maxRows: 2,
+  /** An undragged workspace is this wide per column (Details counts `infoIdeal`), within the panel's bounds. */
+  colIdeal: 520,
+  infoIdeal: 360,
+  /** A pointer must move this far (px) before a header press becomes a drag. */
+  dragThresholdPx: 4,
+  /** The edge share of a pane that drops beside it rather than into it. */
+  dropEdge: 0.28,
+  /** A divider never leaves a pane under this share; the measured pane minimum may ask for more, up to `minShareMax`. */
+  minShare: 0.15,
+  minShareMax: 0.45,
+  /** A new Details column's share next to one tool column (about 360 beside 520). */
+  infoWeight: 0.7,
+  /** One arrow-key press on a focused divider moves it by this share. */
+  keyStep: 0.04,
+  /** The dragged pane's name follows the pointer this far below and right of it (CSS px). */
+  ghostOffsetPx: 12,
+  copy: {
+    workspace: 'Panel',
+    menu: (pane: string): string => `${pane} menu`,
+    close: (pane: string): string => `Close ${pane}`,
+    move: 'Move',
+    moveTo: { left: 'To the left', right: 'To the right', top: 'Above', bottom: 'Below' } as Readonly<Record<'left' | 'right' | 'top' | 'bottom', string>>,
+    moveHint: 'Or drag the pane by its header',
+    dropHere: { center: 'Add as a tab', left: 'Place left', right: 'Place right', top: 'Place above', bottom: 'Place below' } as Readonly<Record<'center' | 'left' | 'right' | 'top' | 'bottom', string>>,
+    resizeColumns: 'Resize panes side by side',
+    resizeRows: 'Resize panes above and below',
+    morePanes: 'More panes',
+  },
+} as const;
+
+/**
+ * IDX-1265: the chat's Details, one scrolling column of plain sections beside the thread. Every figure is what the CLI or the host reported;
+ * a CLI that reports less says so in words ("not reported by Codex"), never a made-up number.
+ */
+export const CHAT_INFO = {
+  title: 'Details',
+  label: 'Chat details',
+  noChat: 'Open a chat to see its details.',
+  sections: { waiting: 'Waiting for', environment: 'Environment', context: 'Context', limits: 'Limits', used: 'Used in this chat', connectors: 'Tool servers', outputs: 'Outputs' },
+  env: {
+    agent: 'Agent', account: 'Account', folder: 'Folder', branch: 'Branch', worktree: 'own copy', worktreeHelp: 'This chat works in its own copy of the project (a worktree)', runsOn: 'Runs on', thisMac: 'This Mac',
+    phone: 'Phone access', phoneHelp: 'Follow and answer this chat from your phone', phoneNeedsStart: 'Available after the first reply',
+    switchAccount: 'Change', unsaved: 'unsaved',
+  },
+  context: {
+    used: (pct: string): string => `${pct} used`,
+    ofWindow: (used: string, max: string): string => `${used} / ${max}`,
+    /** A row's share of the whole window: one decimal under 10%, whole numbers above. */
+    share: (tokens: number, max: number): string => {
+      if (max <= 0) return '0%';
+      const n = (tokens / max) * 100;
+      if (n > 0 && n < 0.1) return '<0.1%';
+      return n < 10 ? `${(Math.round(n * 10) / 10).toFixed(1)}%` : `${Math.round(n)}%`;
+    },
+    notReported: (cli: string): string => `Not reported by ${cli}.`,
+    totalOnly: (cli: string): string => `${cli} reports how full the window is, not what fills it.`,
+    noReadingYet: 'The first reading arrives with the first reply.',
+    waiting: 'The breakdown is read from the running chat. Send a message, then it appears here.',
+    reading: 'Reading…',
+    refresh: 'Read again',
+    failed: 'Could not read the breakdown. Try again in a moment.',
+    deferred: 'Loaded on demand',
+    deferredHelp: 'Tool descriptions kept out of the window until the agent needs them.',
+    counts: { mcp: 'MCP tools', rules: 'Memory files', agents: 'Custom agents', skills: 'Skills' } as Readonly<Record<string, string>>,
+    more: (n: number): string => `and ${n} more`,
+  },
+  usage: {
+    title: 'This chat used',
+    input: 'Read (input, cache included)',
+    output: 'Written (output)',
+    replies: 'Replies',
+    cost: 'Cost',
+    estimate: 'estimate',
+    none: 'No usage reported yet.',
+    notReported: (cli: string): string => `${cli} does not report tokens per reply.`,
+  },
+  limits: {
+    active: 'in use',
+    notReported: (cli: string): string => `Not reported by ${cli}.`,
+    none: 'No limits reported for this account yet.',
+    resets: (when: string): string => `Resets ${when}`,
+    reached: 'Limit reached',
+    open: 'All accounts',
+  },
+  used: {
+    tools: 'Tools', servers: 'Tool servers', files: 'Instruction files', agents: 'Helpers',
+    times: (n: number): string => `${n}\u00d7`,
+    nothing: 'Nothing used yet.',
+    failed: (n: number): string => `${n} failed`,
+  },
+  connectors: {
+    showMore: (n: number): string => `Show ${n} more`,
+    showLess: 'Show less',
+    signIn: 'Sign in',
+    signInHow: 'Sign in from the terminal: type /mcp, pick the server, then come back and press Reconnect.',
+    reconnect: 'Reconnect',
+    notRunning: 'Start the chat to see its tool servers.',
+    none: 'No tool servers in this chat.',
+    notReported: (cli: string): string => `Not reported by ${cli}.`,
+    failed: 'Could not read the tool servers.',
+  },
+  waiting: { you: (n: number): string => (n === 1 ? 'You: 1 question or approval' : `You: ${n} questions or approvals`), error: 'It stopped with an error' },
+  outputs: { summary: (results: number, files: number): string => [results > 0 ? `${results} result${results === 1 ? '' : 's'}` : '', files > 0 ? `${files} file${files === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '), noResults: 'No reports or pictures yet.', changed: 'Changed files', none: 'No files written yet.', open: (name: string): string => `Open ${name}`, edited: 'Edited', written: 'Written' },
+  /** The one line a folded section keeps. */
+  summary: {
+    notReported: 'Not reported',
+    used: (steps: number, servers: number): string => (servers > 0 ? `${steps} steps · ${servers} server${servers === 1 ? '' : 's'}` : `${steps} steps`),
+    toFix: (n: number): string => `${n} to reconnect`,
+  },
+  /** Rows shown before Show more (tool servers, used tools, outputs). */
+  listMax: 6,
+} as const;
 
 /**
  * ticket 639 (menus audit, ticket 635): the project menu's own words. One builder (`apps/renderer/src/shell/placeMenu.ts`) makes the
@@ -2573,6 +2702,9 @@ export const PROJECT_ROLLUP = {
   copy: {
     /** Hover text and screen-reader name of the roll-up dot. */
     newReplies: (n: number): string => (n === 1 ? '1 new reply' : `${n} new replies`),
+    /** IDX-1264: the folded group's dots, in words. */
+    waiting: (n: number): string => (n === 1 ? '1 waits on you' : `${n} wait on you`),
+    failed: (n: number): string => (n === 1 ? '1 failed' : `${n} failed`),
   },
 } as const;
 
@@ -3895,11 +4027,101 @@ export const CHAT_LIST = {
     sortManual: 'Chats: Manual (your order)',
     settingsTitle: 'Sidebar chats',
     perProjectLabel: 'Chats shown per project',
-    perProjectHelp: 'How many chats a project lists in the sidebar before See more and View all. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
+    perProjectHelp: 'How many chats a project lists in the sidebar before Show more. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
     invalid: (min: number, max: number) => `Enter a whole number from ${min} to ${max}.`,
     reset: 'Reset to default',
   },
 } as const;
+
+/**
+ * IDX-1264: the All chats page (main window, never a dialog) and the sidebar's Pinned group. One list of every chat in every project: search,
+ * filters, sort, select many and act on them. Chats are never deleted here (only archived, as everywhere else).
+ */
+export const ALL_CHATS = {
+  /** The filters across the top, in order. `active` = working or waiting on you. */
+  filters: ['all', 'active', 'needsYou', 'pinned', 'settled', 'archived'] as const,
+  /**
+   * IDX-1264 Settled: a chat settles by itself when it is finished and quiet: nothing running, nothing waiting on you, no reply you have not read, not
+   * pinned, flagged, snoozed or in front, and idle for `settleIdleMs` (or its own pull request merged and it stayed quiet `settleMergedQuietMs`). It leaves
+   * its project group for one folded "Settled N" group at the end of the sidebar list and comes back the moment it has activity. Nothing is stored,
+   * stopped or archived: Archive stays the one way to take a chat out of view.
+   */
+  settleIdleMs: 2 * 24 * 60 * 60_000,
+  settleMergedQuietMs: 60 * 60_000,
+  sorts: ['recent', 'name', 'project'] as const,
+  /** Row height (px) of the list: two lines (title, then project and preview). */
+  rowPx: 56,
+  /** The preview pane shows from this page width (px); narrower pages show the list alone. */
+  previewMinPx: 1100,
+  /** The last messages the preview pane reads for the highlighted chat, and the wait before it asks (ms) while the arrow keys move. */
+  previewMessages: 6,
+  previewDelayMs: 120,
+  /** Message search (the search index) joins in from this many characters, after this pause (ms). */
+  contentSearchDelayMs: 200,
+  contentSearchLimit: 200,
+  /** Keys of the list (the shortcut table owns the app-wide ones). */
+  keys: { selectAll: 'mod+a' },
+  copy: {
+    title: 'All chats',
+    summary: (n: number, waiting: number, working: number): string => [n === 1 ? '1 chat' : `${n.toLocaleString('en-US')} chats`, waiting > 0 ? `${waiting} need you` : '', working > 0 ? `${working} working` : ''].filter(Boolean).join(' \u00b7 '),
+    filters: { all: 'All', active: 'Active', needsYou: 'Needs you', pinned: 'Pinned', settled: 'Settled', archived: 'Archived' } as Readonly<Record<'all' | 'active' | 'needsYou' | 'pinned' | 'settled' | 'archived', string>>,
+    filterLabel: 'Show',
+    sorts: { recent: 'Recent', name: 'Name', project: 'Project' } as Readonly<Record<'recent' | 'name' | 'project', string>>,
+    sortLabel: 'Sort chats',
+    sortBy: 'Sort',
+    search: 'Search chats, projects and messages',
+    anyProject: 'Every project',
+    projectLabel: 'Project',
+    anyCli: 'Every agent',
+    cliLabel: 'Agent',
+    noProject: 'No project',
+    empty: 'No chats yet. Start one with New chat.',
+    emptyFilter: (what: string): string => `No ${what.toLowerCase()} chats.`,
+    noMatch: (q: string): string => `No chat matches \u201c${q}\u201d.`,
+    clearFilters: 'Clear search and filters',
+    loadingArchived: 'Loading archived chats\u2026',
+    messageHit: 'In a message',
+    selected: (n: number): string => (n === 1 ? '1 selected' : `${n} selected`),
+    selectRow: (title: string): string => `Select ${title}`,
+    selectAll: 'Select all shown',
+    clearSelection: 'Clear selection',
+    pin: (n: number): string => (n === 1 ? 'Pin' : `Pin ${n}`),
+    unpin: (n: number): string => (n === 1 ? 'Unpin' : `Unpin ${n}`),
+    archive: (n: number): string => (n === 1 ? 'Archive' : `Archive ${n}`),
+    restore: (n: number): string => (n === 1 ? 'Restore' : `Restore ${n}`),
+    confirmArchiveTitle: (n: number): string => `Archive ${n} chats?`,
+    confirmArchiveBody: (working: number): string => `They move to Archive, where you can restore them. Nothing is deleted.${working > 0 ? ` ${working === 1 ? '1 of them is' : `${working} of them are`} working and will be left alone.` : ''}`,
+    confirmArchiveGo: (n: number): string => (n === 1 ? 'Archive 1 chat' : `Archive ${n} chats`),
+    archivedMany: (n: number): string => (n === 1 ? 'Archived 1 chat' : `Archived ${n} chats`),
+    pinnedMany: (n: number): string => (n === 1 ? 'Pinned 1 chat' : `Pinned ${n} chats`),
+    unpinnedMany: (n: number): string => (n === 1 ? 'Unpinned 1 chat' : `Unpinned ${n} chats`),
+    cancel: 'Cancel',
+    open: 'Open',
+    openNewWindow: 'Open in new window',
+    previewTitle: 'Preview',
+    previewNone: 'Pick a chat to see its last messages here.',
+    previewEmpty: 'No messages yet.',
+    previewLoading: 'Loading the last messages\u2026',
+    previewFailed: 'Could not read this chat\u2019s messages.',
+    facts: { project: 'Project', cli: 'Agent', model: 'Model', created: 'Started', last: 'Last activity', status: 'Status' },
+    you: 'You',
+    agent: 'Agent',
+    keysHint: { move: 'Move', open: 'Open', select: 'Select', range: 'Select a range', all: 'Select all', clear: 'Clear' },
+    /** The sidebar rows that open this page. */
+    viewAll: 'View all chats',
+    viewAllIn: (project: string): string => `View all chats in ${project}`,
+    showMore: 'Show more',
+    findInProject: (project: string): string => `Find a chat in ${project}`,
+    newChatIn: (project: string): string => `New chat in ${project}`,
+    pinnedGroup: 'Pinned',
+    settledGroup: 'Settled',
+    settledHint: 'Finished chats that have been quiet for two days, or whose pull request merged. One comes back here by itself when something happens in it.',
+    pinnedHint: 'Chats you pinned, from every project, newest activity first. Unpin one from its menu.',
+    foldHint: 'Click to show or hide this group.',
+  },
+} as const;
+export type AllChatsFilter = (typeof ALL_CHATS.filters)[number];
+export type AllChatsSort = (typeof ALL_CHATS.sorts)[number];
 
 export type ChatListSort = (typeof CHAT_LIST.sorts)[number];
 
@@ -4267,7 +4489,7 @@ export const SIDEBAR_LAYOUT = {
   /** The sections that can be moved, in the default order. */
   movable: ['thisProject', 'chats', 'openProjects'] as readonly SidebarSectionId[],
   /** The sections that fold (header click), with their default state. Chats and Open projects keep their own remembered folds (nav). */
-  folds: { thisProject: true, watch: true } as Readonly<Record<string, boolean>>,
+  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false } as Readonly<Record<string, boolean>>, // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
   copy: {
     title: 'Sidebar',
     intro: 'Show or hide parts of the sidebar. Right-click a section header in the sidebar for Hide this, Move up and Move down.',
@@ -7883,6 +8105,8 @@ export const SHORTCUTS = [
   { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes', scope: 'app', menu: 'view', menuLabel: 'Changes', command: 'panel-diff' },
   { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal', scope: 'app', menu: 'view', menuLabel: 'Terminal', command: 'panel-terminal' },
   { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened', scope: 'app', menu: 'view', menuLabel: 'Opened', command: 'panel-details' },
+  // IDX-1265: the chat's Details (environment, context, limits, what it used, tool servers, outputs). ⌃⌘6 was free.
+  { id: 'panel.info', keys: ['ctrl+mod+6'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-info' },
   // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc stays with the shell; ⌃` again (hide) or ⌘L (composer.focus) returns to the composer.
   { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
   // IDX-1183 R3-07: the chat-column terminal has one way back at the top of that view. ⌘⇧. was free.
@@ -7930,6 +8154,8 @@ export const SHORTCUTS = [
   // IDX-1165: Activity (limits, cost, scheduled work and time) is a place, not a Settings page. ⌘⇧Y was free (checked by the conflict test).
   { id: 'activity.go', keys: ['mod+shift+y'], label: 'Activity', scope: 'app', menu: 'go', menuLabel: 'Activity', command: 'go-activity' },
   { id: 'inbox.go', keys: ['mod+shift+i', 'mod+shift+h'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
+  // IDX-1264: All chats, the full list of every chat (search, filters, select many). ⌘⇧K was free (checked by the conflict test); ⌘K searches everything.
+  { id: 'chats.go', keys: ['mod+shift+k'], label: 'All chats', scope: 'app', menu: 'go', menuLabel: 'All Chats', command: 'go-all-chats' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
@@ -8080,11 +8306,11 @@ export interface ShortcutGuideInfo {
 const G = (group: ShortcutGuideGroup, standard?: true): ShortcutGuideInfo => (standard ? { group, standard } : { group });
 export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   palette: G('everywhere'), 'shortcuts.guide': G('everywhere'), 'settings.open': G('everywhere', true), 'close.focused': G('everywhere', true),
-  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'projects.go': G('project'), 'inbox.go': G('project'), 'activity.go': G('project'),
+  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'projects.go': G('project'), 'inbox.go': G('project'), 'chats.go': G('project'), 'activity.go': G('project'),
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
-  'panel.files': G('files'), 'panel.browser': G('files'), 'panel.diff': G('files'), 'panel.terminal': G('files'), 'panel.details': G('files'),
+  'panel.files': G('files'), 'panel.browser': G('files'), 'panel.diff': G('files'), 'panel.terminal': G('files'), 'panel.details': G('files'), 'panel.info': G('files'),
   'chat.back': G('chat'), 'chat.showTerminal': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
@@ -13930,6 +14156,9 @@ export const KEEP_AWAKE = {
     help: 'While a chat of any agent is working, or a background job it tracks is running, the app stops the Mac from going to sleep on its own, and lets go a few seconds after the work ends. The screen may still turn off. You can always sleep the Mac yourself: the Apple menu > Sleep, and closing a MacBook lid, still sleep it.',
     modeLabels: { always: 'Always', ac: 'On power adapter only', never: 'Never' } as Readonly<Record<'always' | 'ac' | 'never', string>>,
     reset: 'Reset',
+    /** IDX-1265: the chat menu's switch. Only for this run of the app: quitting lets go. */
+    chatSwitch: 'Keep this Mac awake for this chat',
+    chatSwitchHelp: 'Even while the chat is idle, until you turn it off or quit the app',
     indicatorText: 'Keeping the Mac awake',
     indicatorTitle: (chats: number, jobs: number): string => {
       const parts = [chats > 0 ? `${chats} chat${chats === 1 ? '' : 's'} working` : '', jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'} running` : ''].filter(Boolean);
@@ -13939,7 +14168,8 @@ export const KEEP_AWAKE = {
 } as const;
 export type KeepAwakeMode = (typeof KEEP_AWAKE.modes)[number];
 /** What the host tells main (event `power.keepAwake`, method `power.keepAwake`), and what main tells the windows. */
-export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode }
+/** `held` (IDX-1265): chats the person asked to keep the Mac awake for, counted even while idle and whatever the mode (their explicit choice). */
+export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode; held?: number | undefined }
 export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -14107,6 +14337,16 @@ export const PHONE_CHAT_V2 = {
     hideDetails: 'Hide details',
     errorGeneric: 'That did not work. Try again.',
     send: 'Send',
+    /** Phone v2: the failed-run sentence, and the chat details sheet's rows. */
+    runFailed: 'The run stopped with an error.',
+    chatDetails: 'Chat details',
+    detailsOpen: 'Open chat details',
+    agentRow: 'Agent',
+    limitsRow: 'Limits',
+    changesRow: 'Changes',
+    pullRequestRow: 'Pull request',
+    noPullRequest: 'None yet',
+    filesChanged: (n: number): string => `${n} file${n === 1 ? '' : 's'} changed`,
   },
 } as const;
 

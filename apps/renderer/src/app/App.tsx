@@ -83,13 +83,14 @@ function useHostDown(status: string): { show: boolean; trying: boolean } {
 
 const ActivityPage = lazy(() => import('../activity/ActivityPage').then((m) => ({ default: m.ActivityPage })));
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
-const ChatsPage = lazy(() => import('../browse/Browser').then((m) => ({ default: m.ChatsPage })));
+const ChatsPage = lazy(() => import('../browse/AllChatsPage').then((m) => ({ default: m.AllChatsPage })));
 const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { InboxPage } from '../inbox/InboxPage';
 import { DetailsView } from '../details/DetailsView';
+import { ChatInfoView } from '../info/ChatInfoView';
 import { FilesView } from '../panel/FilesView';
-import { RightPanel } from '../panel/RightPanel';
+import { PanesFollowChat, RightPanel } from '../panel/RightPanel';
 import { AppShell } from '../shell/AppShell';
 import { ProjectStrip } from '../shell/ProjectStrip';
 import { TopBar } from '../shell/TopBar';
@@ -276,6 +277,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
     <>
       <BootVeil />
       <UsageTimelineRecorder />
+      <PanesFollowChat />
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={<Sidebar />}
@@ -289,6 +291,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
               diff: <LazySlot label="Loading changes"><LazyDiffView projectId={projectId} /></LazySlot>,
               terminal: <LazySlot label="Loading terminal"><LazyTerminalPanel projectId={projectId} /></LazySlot>,
               details: <DetailsView projectId={projectId} />,
+              info: <ChatInfoView />,
             }} />
           </ErrorBoundary>
         ) : null}
