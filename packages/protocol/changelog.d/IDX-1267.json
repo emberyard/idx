@@ -1,0 +1,11 @@
+{
+  "headline": "Fuller Claude usage, and Kimi usage at last",
+  "new": [
+    "Claude usage now lists each model's own weekly limit (for example \"Weekly limit · Fable\") beside the account's weekly limit, which stays the headline.",
+    "Claude extra usage shows as Usage credits when it is turned on; when it is off nothing extra is shown.",
+    "Kimi now shows its usage: the weekly and 5-hour limits of a Kimi Code plan, or the balance left on a Moonshot API key, read from what kimi saved on this Mac. Settings ▸ Accounts ▸ Kimi has a switch for it."
+  ],
+  "behind": [
+    "The Claude reader reads the per-model windows and extra usage where Claude's usage answer puts them today. The Kimi reader never refreshes a sign-in; an expired one says to run kimi once."
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "headline": "On the iPhone, request buttons in the Inbox stay readable at large text sizes.",
+  "fixed": [
+    "With large text on the iPhone, the Review, Allow and Deny buttons on Inbox requests stack at full width instead of being squeezed and cut."
+  ],
+  "behind": [
+    "The phone's picture build uses at most 8 compile jobs so it does not take every core of a shared Mac."
+  ]
+}

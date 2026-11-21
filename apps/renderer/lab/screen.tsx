@@ -1,7 +1,9 @@
-import { CAPTURE_FIXTURE } from '#config';
+import { CAPTURE_FIXTURE, PRODUCT_NAME } from '#config';
 import { approvalForCommand } from '@idx/protocol/approvals';
 import { useEffect, useState, type ReactNode } from 'react';
 import { App } from '../src/app/App';
+import { wordsFor, type DictationState } from '../src/composer/dictation/controller';
+import { useDictationPreview } from '../src/composer/dictation/status';
 import { useAccountMeta } from '../src/accounts/meta';
 import { installCapturePreload, setLabBridge } from '../harness/preloadStub';
 import { useInAppGuide } from '../src/guide/guideStore';
@@ -19,6 +21,7 @@ import { setUsagePanelOpen } from '../src/usage/usagePanel';
 import { usePrefs } from '../src/theme/prefs';
 import { buildPage, isPageScene, placeFor, prepLabStorage, type PageScene } from './seed';
 import { threadMessages } from './threadFixture';
+import { carriedPack, isSwitchScene, switchModels, switchProfiles, switchUsage } from './switchFixture';
 import { usePaneStore } from '../src/panes/paneStore';
 import type { PaneLayout } from '../src/panes/paneLayout';
 import type { Message, Part } from '@idx/protocol/schemas';
@@ -51,6 +54,11 @@ export type LabScene =
   | 'sidebar'
   | 'sidebar-busy'
   | 'model'
+  | 'model-search'
+  | 'model-carry'
+  | 'model-new'
+  | 'carried'
+  | 'carry-draft'
   | 'usage'
   | 'bypass'
   | 'hold-long'
@@ -82,7 +90,23 @@ export type LabScene =
   | 'panes-four'
   | 'panes-tabs'
   | 'agy-new'
+  | DictationScene
   | PageScene;
+
+/** ticket 1268: the mic in the message box, one scene per state (painted from a fixed state: no microphone in the lab). */
+export type DictationScene = 'dictation-idle' | 'dictation-recording' | 'dictation-long' | 'dictation-working' | 'dictation-done' | 'dictation-error' | 'dictation-denied' | 'dictation-new';
+const DICTATION_STATES: Record<DictationScene, DictationState | null> = {
+  'dictation-idle': null,
+  'dictation-recording': { phase: 'recording', elapsedMs: 14_200, levels: [0.22, 0.58, 0.81, 0.44, 0.67] },
+  'dictation-long': { phase: 'recording', elapsedMs: 284_000, levels: [0.4, 0.3, 0.62, 0.5, 0.2] },
+  'dictation-working': { phase: 'working', elapsedMs: 14_200 },
+  'dictation-done': { phase: 'done', atLimit: false },
+  'dictation-error': { phase: 'error', reason: 'noEngine', text: wordsFor('noEngine', PRODUCT_NAME) },
+  'dictation-denied': { phase: 'error', reason: 'micDenied', text: wordsFor('micDenied', PRODUCT_NAME) },
+  'dictation-new': { phase: 'recording', elapsedMs: 6_400, levels: [0.3, 0.7, 0.5, 0.86, 0.35] },
+};
+const isDictation = (s: LabScene): s is DictationScene => s.startsWith('dictation-');
+const DICTATED = 'Make the recorder calm: a clock, a small level meter, and Esc to cancel. Keep the text in the box so I can check it before it goes.';
 
 const COMMAND = {
   'approval-safe': 'git status',
@@ -263,13 +287,16 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
     : codex ? makeProfile({ id: 'personal', label: 'Codex', provider: 'codex' as never, kind: 'codex-default' })
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
-  const fresh = scene === 'new-chat' || scene === 'claude-missing' || scene === 'agy-new';
+  const fresh = scene === 'new-chat' || scene === 'claude-missing' || scene === 'agy-new' || scene === 'model-new' || scene === 'dictation-new';
+  const sw = isSwitchScene(scene);
+  const carried = scene === 'carried' || scene === 'carry-draft';
   const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running';
   const thread = scene === 'thread' || scene === 'thread-running' || panes;
   const sidebar = scene === 'sidebar';
   const session = makeSession({
     id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : 'Composer',
-    kind: agy ? 'gemini' : codex ? 'codex' : 'claude',
+    kind: agy || carried ? 'gemini' : codex ? 'codex' : 'claude',
+    ...(carried ? { profileId: 'gemini', model: 'gemini-argon', title: 'Fix the flaky upload test (continued)' } : sw ? { profileId: 'work', model: 'sonnet', chatOptions: { effort: 'high' as never }, title: 'Fix the flaky upload test' } : {}),
     permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
     status: running ? 'working' : 'idle',
     createdAt: now - CAPTURE_FIXTURE.hourMs,
@@ -320,7 +347,11 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   ]) : null);
   const labFiles = scene === 'changes' || scene === 'changes-one' ? LAB_FILES[scene] : null;
   if (labFiles) assistant.parts.push({ type: 'files_changed', files: labFiles.map((f) => ({ path: f.path, add: f.add, del: f.del })), diff: true } as never);
-  const messages = fresh ? [] : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : [])] : [user, assistant];
+  const carriedMessages = carried ? [
+    makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(`${carriedPack('s0')}\nAdd a test for the 30 second cap.`)], ts: now - CAPTURE_FIXTURE.twoMinMs }),
+    makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Added a test that drives five failed tries and checks the waits: 1, 2, 4, 8 and then 16 seconds, never above 30.')], ts: now - CAPTURE_FIXTURE.minuteMs }),
+  ] : null;
+  const messages = scene === 'carry-draft' ? [] : carriedMessages ?? (fresh ? [] : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : [])] : [user, assistant]);
   if (panes) seedPanes(scene, now);
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
   const command = approval ? COMMAND[approval] : null;
@@ -341,6 +372,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   if (agy) {
     useAccountMeta.setState({ loaded: true, details: { personal: { email: 'ada@example.com', plan: 'Pro' } }, usage: {} });
   }
+  if (sw) useAccountMeta.setState({ loaded: true, details: { personal: { plan: 'Max' }, work: { plan: 'Pro' } }, usage: switchUsage(now) });
   if (scene === 'usage') {
     useAccountMeta.setState({
       loaded: true,
@@ -358,9 +390,13 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   }
   const host = createFakeHost({
     'project.list': () => (sidebar ? [project, project2] : [project]),
-    'profile.list': () => [profile],
+    'profile.list': () => (sw ? switchProfiles() : [profile]),
+    ...(sw ? { 'context.pack': () => ({ chatId: 's1', text: carriedPack('s1'), chars: 9_200, budget: 64_000, entries: 0, turns: 7, omittedTurns: 3, transcriptPath: null }) } : {}),
+    // ticket 1268: the mic's tooltip names the engine the Mac would use.
+    'voice.status': () => ({ ready: true, engine: 'local' as const, reason: null, maxSeconds: 300, maxBytes: 10_485_760, chunkBytes: 524_288 }),
     ...(scene === 'claude-missing' ? { 'claude.check': () => ({ found: false, signedIn: null, tried: Array.from({ length: 20 }, (_, i) => `/opt/tools/place-${i + 1}/bin/claude`), error: 'Claude Code not found' }) } : {}),
-    'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
+    'account.models': (p: { id: string }) => (sw ? { models: switchModels(p.id), source: 'cli' as const } : { models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }) as never,
+    ...(sw ? { 'session.models': (p: { sessionId?: string; profileId?: string }) => switchModels(p.profileId ?? (carried ? 'gemini' : 'personal')) as never } : {}),
     'window.list': () => [{
       id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
       projectIds: sidebar ? ['p1', 'p2'] : ['p1'], activeProjectId: 'p1',
@@ -394,7 +430,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const store = createIdxStore('w1', {
     connection: 'open',
     projects,
-    profiles: [profile],
+    profiles: sw ? switchProfiles() : [profile],
     windowProjectIds: sidebar ? ['p1', 'p2'] : ['p1'],
     activeProjectId: 'p1',
     ...(scene === 'claude-missing' ? { claudeNotice: { key: 'p1', cli: 'claude' as const } } : {}),
@@ -412,7 +448,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     rightPanel: panes ? { open: true, tab: 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
-      : { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
+      : { model: sw ? 'sonnet' : 'claude-opus', mode: 'ask', profileId: sw ? 'work' : 'personal' },
   });
   return { host, store };
 }
@@ -422,7 +458,7 @@ const READY_MS: Partial<Record<LabScene, number>> = {
   inbox: 700, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
   'panes-details': 900, 'panes-details-total': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100,
-  labs: 900, remove: 900, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
+  labs: 900, remove: 900, model: 1200, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };
 
 /** The capture harness seed, one scene at a time, on the real App. */
@@ -450,6 +486,11 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
           projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
           rightPanel: scene.startsWith('panes-') ? { open: true, tab: 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
           ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
+          // ticket 1266: a new chat that continues another agent's chat, before the first message: the carried exchanges and the hand-over line.
+          ...(scene === 'carry-draft' ? {
+            carryBySession: { s1: { text: carriedPack('r1'), chars: 2_200, turns: 1, omitted: 3, title: 'Fix the flaky upload test', cli: 'Gemini', model: 'Gemini Argon' } },
+            composerPut: { key: 's1', text: 'Add a test for the 30 second cap.', nonce: 1 },
+          } : {}),
         });
       }
       if (scene === 'search') return;
@@ -476,8 +517,8 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
     return () => { gone = true; window.clearInterval(id); };
   }, [scene]);
   useEffect(() => {
-    if (scene !== 'model' && scene !== 'usage') return undefined;
-    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="sidebar-usage"] button, [data-testid="thin-usage-bar"] button, [data-testid="usage-strip"] button, [data-testid="plan-usage"]';
+    if (scene !== 'model' && scene !== 'usage' && scene !== 'model-search' && scene !== 'model-carry' && scene !== 'model-new') return undefined;
+    const sel = scene !== 'usage' ? '[data-picker="model"]' : '[data-testid="sidebar-usage"] button, [data-testid="thin-usage-bar"] button, [data-testid="usage-strip"] button, [data-testid="plan-usage"]';
     const id = window.setInterval(() => {
       const el = document.querySelector<HTMLElement>(sel);
       if (!el) return;
@@ -485,8 +526,34 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
       if (scene === 'usage') setUsagePanelOpen(true);
       else el.click();
       window.clearInterval(id);
+      // ticket 1266: a search typed across every agent; or a model of another agent picked, which asks before the chat continues there.
+      if (scene === 'model-search') window.setTimeout(() => {
+        const input = document.querySelector<HTMLInputElement>('[data-model-tray] input');
+        if (!input) return;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'flash');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }, 600);
+      if (scene === 'model-carry') window.setTimeout(() => {
+        document.querySelector<HTMLElement>('[data-switch-account="gemini"]')?.click();
+        window.setTimeout(() => [...document.querySelectorAll<HTMLElement>('[data-model-tray] [role="option"]')].find((o) => (o.textContent ?? '').includes('Argon'))?.click(), 500);
+      }, 600);
     }, 200);
     return () => window.clearInterval(id);
+  }, [scene]);
+  useEffect(() => {
+    if (!isDictation(scene)) return undefined;
+    useDictationPreview.setState({ state: DICTATION_STATES[scene] });
+    // Done: the dictated words are in the box (as the real insert leaves them), the caret after them.
+    const id = window.setInterval(() => {
+      const el = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]');
+      if (!el) return;
+      window.clearInterval(id);
+      if (scene !== 'dictation-done' && scene !== 'dictation-idle') return;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(el, scene === 'dictation-done' ? DICTATED : 'Tidy the recorder');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.focus();
+    }, 100);
+    return () => { window.clearInterval(id); useDictationPreview.setState({ state: null }); };
   }, [scene]);
   useEffect(() => {
     if (scene !== 'files-code' && scene !== 'files-binary') return undefined;

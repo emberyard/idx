@@ -13,6 +13,7 @@ import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { ChatMark } from '../sidebar/marks';
 import { glyphFor } from '../sidebar/status';
 import { useActions, useClient, useIdx } from '../store/context';
+import { useWaitingChats } from '../store/useWaiting';
 import { projectChats, projectLabel, sessionLabel } from '../store/selectors';
 import { Button, Kbd, Row, Tooltip, Truncate, TruncatePath } from '../ui';
 import { CliMark } from '../ui/CliMark';
@@ -35,6 +36,9 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const permissions = useIdx((s) => s.permissions);
   const attention = useIdx((s) => s.attention);
+  // What waits on you comes from the one Needs you source, never from a chat's own status.
+  const waiting = useWaitingChats();
+  const waitingIds = useMemo(() => new Set(waiting.map((w) => w.sessionId)), [waiting]);
   const chats = useMemo(() => projectChats({ sessions, pendingArchive }, projectId), [sessions, pendingArchive, projectId]);
   const shown = chats.slice(0, P.chatsMax);
   const schedule = useAsync(() => client.call('schedule.list', {}), [client]);
@@ -64,22 +68,24 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
       </header>
 
       {/* The box looks and sits like the New chat page's; pressing it opens the new chat in this project with the real box focused. */}
-      <Button variant="quiet" data-testid="projects-detail-new-chat" aria-label={PROJECTS_PAGE.detailNewChat(name)} onClick={() => void actions.newChatInProject(projectId)}
-        className="composer-surface h-auto w-full flex-col items-stretch gap-3 border border-border px-4 pt-3.5 pb-2.5 text-left font-normal hover:border-foreground/30">
-        <span className="type-read text-muted-foreground">{PROJECTS_PAGE.detailNewChat(name)}</span>
-        <span aria-hidden className="flex items-center justify-between text-muted-foreground">
+      <div className="composer-surface flex flex-col gap-1 border border-border px-2 pt-2 pb-2">
+        <Button variant="quiet" size="md" data-testid="projects-detail-new-chat" aria-label={PROJECTS_PAGE.detailNewChat(name)} onClick={() => void actions.newChatInProject(projectId)}
+          className="w-full justify-start font-normal text-muted-foreground">
+          {PROJECTS_PAGE.detailNewChat(name)}
+        </Button>
+        <span aria-hidden className="flex items-center justify-between px-2 text-muted-foreground">
           <Paperclip className="size-icon" />
           <span className="flex items-center gap-2"><Kbd keys={keysFor('chat.new')} size="sm" /><span className="grid size-7 place-items-center rounded-full bg-overlay-hover"><ArrowUp className="size-icon-sm" /></span></span>
         </span>
-      </Button>
+      </div>
 
       <div className="grid grid-cols-1 gap-x-12 gap-y-8 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
         <section aria-label={P.chats} data-project-chats className="flex min-w-0 flex-col gap-2">
-          <h3 className="flex items-baseline gap-2 type-ui font-medium text-foreground">{P.chats}{chats.length > 0 ? <span className="font-normal tabular-nums text-muted-foreground">{chats.length}</span> : null}</h3>
+          <h3 className="flex items-baseline gap-2 card-title text-foreground">{P.chats}{chats.length > 0 ? <span className="font-normal tabular-nums text-muted-foreground">{chats.length}</span> : null}</h3>
           {chats.length === 0 ? <p className="type-meta text-muted-foreground">{P.noChats}</p> : (
             <ul className="-mx-2 flex flex-col">
               {shown.map((c) => {
-                const busy = attention.some((a) => a.sessionId === c.id) || c.status === 'needs_you' ? 'needs_you' : c.status === 'working' ? 'working' : null;
+                const busy = waitingIds.has(c.id) ? 'needs_you' : c.status === 'working' ? 'working' : null;
                 const worst = busy === 'needs_you' ? worstRisk(permissions[c.id]) : null;
                 const base = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : glyphFor(c.status, false, c.lastError);
                 const g = worst ? { ...base, kind: glyphOfRisk(worst) } : base;
@@ -105,7 +111,7 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
             <p key={j.job.key} className="truncate pb-2 pl-7 type-meta text-muted-foreground" title={j.job.prompt}>{j.job.prompt}</p>
           ))}
           <div className="flex flex-col gap-1 border-t border-border pt-3">
-            <h3 className="type-ui font-medium text-foreground">{P.results}</h3>
+            <h3 className="card-title text-foreground">{P.results}</h3>
             {results.length === 0 ? <p className="type-meta text-muted-foreground">{P.noResults}</p> : (
               <ul className="-mx-2 flex flex-col">{results.slice(0, 4).map((r) => <DoneRow key={r.session.id} row={r} now={now} active={false} />)}</ul>
             )}

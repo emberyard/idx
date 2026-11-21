@@ -45,7 +45,7 @@ const pick = async (M, kind, re) => {
   await M.eval(`window.__idxMoreOpened = false; document.querySelector('[data-picker=${kind}]').click()`);
   // ticket 793: Auto and Don't ask sit under More modes, so open that group once when the row is not on the top list.
   const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => {
-    const rows = () => [...document.querySelectorAll('[role^=menuitem]')];
+    const rows = () => [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')];
     const hit = rows().find((e) => new RegExp(${JSON.stringify(re)}).test((e.innerText || '').trim()));
     if (hit) { hit.click(); return true; }
     if (!window.__idxMoreOpened) {

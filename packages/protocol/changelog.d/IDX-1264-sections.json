@@ -1,0 +1,7 @@
+{
+  "headline": "Make your own sections in the sidebar chat list",
+  "new": [
+    "Move a chat into a section of your own from its menu (Move to section), or pick many on All chats and move them together. New section starts one and lets you name it.",
+    "Each section folds and remembers it, shows Nothing here yet when empty, and can be renamed or deleted from its menu. Deleting a section puts its chats back in their projects; no chat is deleted."
+  ]
+}
