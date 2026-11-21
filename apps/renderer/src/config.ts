@@ -45,7 +45,7 @@ export type { NightlyAction, NightlyInfo, NightlyBuildInfo } from '@idx/protocol
 export { SIDEBAR_ITEMS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type SidebarItemId, type SidebarSectionId } from '@idx/protocol/config';
 export { CHAT_HISTORY } from '@idx/protocol/config';
 export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_WARM, TAB_MODE_MARK, STRIP_SLOTS, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME, revealInFolderLabel, showInFolderLabel, showHereLabel, otherClickHint } from '@idx/protocol/config';
-export { FOLDER_DROP, ACTION_COPY, PANEL_MENU, PANEL_EMPTY, CHAT_ACTIONS, CHAT_MENU, MENU_DANGER, CHAT_ACTION_SURFACES, menuBarLabel } from '@idx/protocol/config';
+export { FOLDER_DROP, ACTION_COPY, PANEL_MENU, CHAT_INFO, PANES, PANEL_EMPTY, CHAT_ACTIONS, CHAT_MENU, MENU_DANGER, CHAT_ACTION_SURFACES, menuBarLabel } from '@idx/protocol/config';
 export type { ChatActionId, ChatActionSurface, ChatMenuCommand } from '@idx/protocol/config';
 export { CLI_MARK, PROVENANCE, SNOOZE, OUTSIDE_CHATS, LESSONS } from '@idx/protocol/config';
 export type { SnoozePresetId } from '@idx/protocol/config';
@@ -74,6 +74,8 @@ export { TURN } from '@idx/protocol/config';
 export type { TurnId, TurnCause, TurnSignal, ObserverRuleId } from '@idx/protocol/config';
 export { OBSERVER, observerRuleOn, resolveObserverLimit } from '@idx/protocol/config';
 export { CHAT_IDENTITY, CHAT_LIST, resolveAboutChars, resolveChatListPerProject } from '@idx/protocol/config';
+export { ALL_CHATS } from '@idx/protocol/config';
+export type { AllChatsFilter, AllChatsSort } from '@idx/protocol/config';
 export { END_OF_TURN, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveEndOfTurnLimits } from '@idx/protocol/config';
 export { STUCK_JOBS, resolveStuckMinutes } from '@idx/protocol/config';
 export type { EndOfTurnLimits } from '@idx/protocol/config';

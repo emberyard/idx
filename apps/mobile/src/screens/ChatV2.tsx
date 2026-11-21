@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { memo } from 'react';
+import { Animated, FlatList, KeyboardAvoidingView, Platform, RefreshControl, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, stepTitle, sticksToEnd, stepTitleNow, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { commentRef, foldLabel, isReachabilityError, repairReplays, modelLabel, phoneCard, stepTitle, sticksToEnd, stepTitleNow, threadItems, toolCardsOf, pxFromEnd, type Connection, type RowPiece, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
@@ -11,24 +12,22 @@ import { Composer } from '../chat/Composer';
 import { decisionScroll } from './decisionScroll';
 import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
-import { BarPrChip, ShipCard, useChatPr } from '../chat/ShipCard';
-import { SettingsSheet } from '../chat/SettingsSheet';
-import { useShotMenu } from '../shotFixture';
-import { StopButton } from '../chat/StopButton';
+import { ShipCard, useChatPr, useChatResult } from '../chat/ShipCard';
+import { SettingsSheet, type DetailsPage } from '../chat/SettingsSheet';
+import { useShotFocus, useShotMenu } from '../shotFixture';
 import { ToolCard } from '../chat/ToolCard';
-import { VoiceLane, VoiceMic } from '../chat/VoiceNote';
+import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, sendStraightAway, useVoiceNote } from '../chat/voice';
 import { joinVoiceText } from '@idx/protocol/config-voice';
 import { voiceStatusWords } from '@idx/phone-core';
 import { loadChat, loadSafety } from '../net';
 import { sendHaptic } from '../haptic';
 import { back, go, upsertSession, useApp } from '../store';
-import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
-import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
-import { Button, Chevron, ContextMenu, Icon, Loader, Press, T, Textarea, TextButton } from '../kit';
+import { HIT, MOTION, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
+import { ConnectionLine, Screen, s, statusWord, useKeyboardUp } from '../ui';
+import { BarIcon, Bubble, Button, ContextMenu, JumpButton, NavBar, Press, StepRow, T, TextButton, WorkLine } from '../kit';
 import { Prose, copyText } from './ChatParts';
 import { phoneOutbox } from '../outbox';
-import { ModeBars, modeInk } from '../ModeMark';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -82,7 +81,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [settings, setSettings] = useState(() => useShotMenu.getState().modeSheet);
+  const [settings, setSettings] = useState<DetailsPage | null>(() => (useShotMenu.getState().modeSheet ? 'mode' : null));
+  const [scrolled, setScrolled] = useState(false);
+  const shotFocus = useShotFocus((x) => x.focus);
   const [queued, setQueued] = useState<readonly string[]>(() => phoneOutbox.replay(id));
   const [refreshing, setRefreshing] = useState(false);
   const remember = (t: string) => { phoneOutbox.enqueue(id, t); setQueued(phoneOutbox.replay(id)); };
@@ -120,7 +121,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
   const cards = useMemo(() => toolCardsOf(messages), [messages]);
   const cardList = useMemo(() => [...cards.values()], [cards]);
-  const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
+  // Stable between renders unless a stream really changed, so the rows below are not rebuilt on every unrelated state change.
+  const streamed = chat?.streaming;
+  const streaming = useMemo(() => Object.values(streamed ?? {}).filter((t) => t.trim()), [streamed]);
   // IDX-942: "Working" (and its spinner and Stop) only while the Mac can say so; offline the last known status is not shown as live.
   const working = online && session?.status === 'working';
   // The running step is the live line's (present tense, spinner); the thread holds only steps that finished or failed, so no step shows twice.
@@ -132,6 +135,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const answeredHere = useRef(false);
   if (first) answeredHere.current = true;
   useChatPr(conn, id, !!working);
+  const result = useChatResult(conn, id, !!working);
   const offline = !online;
   const who = session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] : undefined;
   const label = modelLabel(session?.model, names, who ? CN.modelDefault(who) : CN.modelFallback);
@@ -245,21 +249,41 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   // A mode this app does not know (a newer Mac) still gets a word on the chip, never an empty capsule.
   const modeLabel = mode?.label ?? CN.modeFallback;
   const sendEnabled = !!text.trim() && !sending;
+  // The thread: queued messages are drawn in the footer, the live step too, so neither is a list row.
+  const listItems = useMemo(() => items.filter((item) => item.kind !== 'working' && !(item.kind === 'user' && item.queued)), [items]);
+  // Only the newest answer carries the changes line of the last turn (the card below says it once); older turns keep their plain note.
+  const lastAgentKey = useMemo(() => [...listItems].reverse().find((item) => item.kind === 'agent')?.key ?? null, [listItems]);
+  // The files card under the thread opens with its own head row unless the newest answer already says what changed in its work line.
+  const lastChanged = useMemo(() => { const last = listItems.find((item) => item.key === lastAgentKey); return last?.kind === 'agent' && last.pieces.some((p) => p.kind === 'note' && p.text.startsWith(CHANGED_WORD)); }, [listItems, lastAgentKey]);
+  const renderItem = useCallback(({ item }: { item: ThreadItem }) => <ThreadRow item={item} />, []);
+  const summaryId = result?.summaryId && result.files.diff ? result.summaryId : null;
+  const card = result ? phoneCard(result) : null;
+  const changesLine = summaryId && card ? { text: `${card.head} \u00b7 +${card.add} \u2212${card.del}`, onPress: () => go({ name: 'changes', id, summaryId }) } : undefined;
+  // ONE line above the text: the voice problem first, then a failed send, then offline.
+  const notice = voice.st.phase === 'error' ? <VoiceNotice v={voice} />
+    : error ? <RpcNote raw={error} />
+    : offline ? <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T>
+    : null;
 
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
-      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] : null, session && session.status !== 'working' ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
-        onBack={back} action={<BarPrChip id={id} />} />
+      <View>
+        <NavBar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, who, session && session.status !== 'working' ? statusWord(session.status) : null].filter(Boolean).join(' \u00b7 ') || undefined} onBack={back} backLabel={A.back} scrolled={scrolled}
+          right={<BarIcon name="info" label={C.detailsOpen} onPress={() => setSettings('root')} testID="chat-details" />} />
+        <ConnectionLine />
+      </View>
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
         <View style={[s.fill, { overflow: 'hidden' }]}>
-          <FlatList ref={list} style={s.fill} data={items.filter((item) => item.kind !== 'working' && !(item.kind === 'user' && item.queued))} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['muted-foreground']} />}
-            ListFooterComponent={<View onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}{first ? null : <ShipCard id={id} conn={conn} working={!!working} />}{first ? <View style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : null}{first ? <ShipCard id={id} conn={conn} working={!!working} compact /> : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
-            contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
+          <FlatList ref={list} style={s.fill} data={listItems} keyExtractor={(item) => item.key} renderItem={renderItem}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['ink-2']} />}
+            ListFooterComponent={<View style={st.footer} onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.meta, { color: c['ink-3'] }]}>Queued</T><Bubble testID="queued-bubble-text"><Prose text={q} color={c['foreground-strong']} /></Bubble></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}{first ? null : <ShipCard id={id} conn={conn} working={!!working} result={result} noHead={lastChanged} />}{first ? <View style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : null}{first ? <ShipCard id={id} conn={conn} working={!!working} result={result} compact /> : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
+            contentContainerStyle={[st.thread, { paddingBottom: SPACE.xl }]} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScrollBeginDrag={() => { dragged.current = true; }}
             onScroll={(e) => {
+              const top = (e.nativeEvent.contentOffset?.y ?? 0) > 0;
+              setScrolled((cur) => (cur === top ? cur : top));
               if (!dragged.current) return;
               const ne = e.nativeEvent;
               const contentH = ne.contentSize?.height ?? 0;
@@ -274,37 +298,23 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             scrollEventThrottle={32}
             onLayout={(e) => { box.current.viewH = e.nativeEvent.layout.height; }}
             onContentSizeChange={(_w, h) => { box.current.contentH = h; followIfStuck(); }} />
-          {showJump ? (
-            <Press label={C.jumpLatest} onPress={() => { stick.current = true; setShowJump(false); list.current?.scrollToEnd({ animated: true }); }}
-              testID="jump-latest" hitSlop={0} style={[st.jump, { backgroundColor: c.card, borderColor: c.separator }]}>
-              <Chevron color={c.foreground} dir="down" size={SPACE.md} />
-              <T style={[TYPE.footnote, { color: c.foreground }]}>{C.jumpLatest}</T>
-            </Press>
-          ) : null}
+          <JumpButton visible={showJump} label={C.jumpLatest} bottom={SPACE.md} onPress={() => { stick.current = true; setShowJump(false); list.current?.scrollToEnd({ animated: true }); }} />
         </View>
         <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
-          <Composer value={text} onChangeText={setText} placeholder={A.messagePlaceholder}
+          <Composer autoFocus={shotFocus} value={text} onChangeText={setText} placeholder={A.messagePlaceholder}
             onSend={() => void send()} sendEnabled={sendEnabled} sendLabel={offline ? CN.offline : A.send}
-            working={!!working} onStop={stop} optionsLabel={CN.options} onOptions={() => setSettings(true)}
+            working={!!working} onStop={stop} optionsLabel={CN.options} onOptions={() => setSettings('root')}
             chips={[
-              { label: label.chip, a11y: `${C.model}: ${label.full}`, testID: 'chip-model' },
-              { label: modeLabel, a11y: `${C.modeHeading}: ${modeLabel}`, testID: 'chip-mode', ink: modeInk(c, mode?.id).fg, ...(modeInk(c, mode?.id).bg ? { bg: modeInk(c, mode?.id).bg } : {}),
-                ...(mode ? { trailing: <ModeBars mode={mode.id} color={modeInk(c, mode.id).fg} /> } : {}) },
+              { label: who ? `${who} \u00b7 ${label.chip}` : label.chip, a11y: `${C.model}: ${who ? `${who} \u00b7 ` : ''}${label.full}`, testID: 'chip-model', onPress: () => setSettings('model') },
+              { label: modeLabel, a11y: `${C.modeHeading}: ${modeLabel}`, testID: 'chip-mode', onPress: () => setSettings('mode') },
             ]}
             micSlot={<VoiceMic v={voice} />}
-            notice={offline || error || voice.st.phase !== 'idle' ? (
-              <View style={st.status}>
-                {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
-                {offline ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}
-                {error ? <RpcNote raw={error} /> : null}
-                {/* IDX-1247: the voice-note lane (recording, writing it down, or why it failed) sits right above the box. */}
-                <VoiceLane v={voice} />
-              </View>
-            ) : null} />
+            voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
+            notice={notice} />
         </View>
         </View>
       </KeyboardAvoidingView>
-      <SettingsSheet visible={settings} onClose={() => { setSettings(false); setSheetError(null); }} session={session} safety={safety}
+      <SettingsSheet visible={settings !== null} page={settings ?? 'root'} onClose={() => { setSettings(null); setSheetError(null); }} session={session} safety={safety} changes={changesLine}
         modelName={label.full} models={Object.entries(names).map(([modelId, modelLabelText]) => ({ id: modelId, label: modelLabelText }))}
         onModel={(model) => { void conn.call('session.setModel', { id, model }).then((next) => upsertSession(next)).catch(() => setSheetError(C.settingsFailed)); }}
         onMode={(m, ok) => void setMode(m, ok)} error={sheetError} />
@@ -312,17 +322,21 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   );
 }
 
-function ThreadRow({ item }: { item: ThreadItem }) {
+/** Same row, same look: React skips it unless the item itself changed. The item objects are cached by the thread builder, so identity is enough; a stream is compared by its text. */
+const sameRow = (a: { item: ThreadItem }, b: { item: ThreadItem }): boolean =>
+  a.item === b.item || (a.item.kind === 'stream' && b.item.kind === 'stream' && a.item.key === b.item.key && a.item.text === b.item.text);
+
+const ThreadRow = memo(function ThreadRow({ item }: { item: ThreadItem }) {
   const { c } = useTheme();
   if (item.kind === 'user') {
-    // IDX-1166: line comments sent from the Mac are one "Review comments (n)" bubble; the note put in front of a message after a revert is a muted line.
+    // Line comments sent from the Mac are one "Review comments (n)" bubble; the note put in front of a message after a revert is a muted line.
     return (
       <View style={st.userWrap}>
         {item.agentNote ? <AgentNote label={item.agentNote.label} note={item.agentNote.note} /> : null}
         {item.text ? (
-          <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user">
+          <Bubble testID="msg-user">
             {item.comments ? <ReviewBubble comments={item.comments} text={item.text} /> : <Prose text={item.text} color={c['foreground-strong']} />}
-          </View>
+          </Bubble>
         ) : null}
       </View>
     );
@@ -335,13 +349,46 @@ function ThreadRow({ item }: { item: ThreadItem }) {
       { id: 'copy', title: C.copyAnswer, onPress: () => void copyText(answer) },
       { id: 'share', title: C.share, onPress: () => void Share.share({ message: answer }) },
     ] : []}>
-      {item.pieces.map((p) => {
-        if (p.kind === 'prose') return <Prose key={p.key} text={p.text} />;
-        if (p.kind === 'card') return <ToolCard key={p.key} card={p.card} />;
-        if (p.kind === 'fold') return <FoldLine key={p.key} cards={p.cards} label={p.label} />;
-        return <T key={p.key} style={[TYPE.footnote, { color: p.tone === 'error' ? c['danger-text'] : c['muted-foreground'] }]}>{p.text}</T>;
-      })}
+      <TurnBody pieces={item.pieces} />
     </ContextMenu>
+  );
+}, sameRow);
+
+const WORKED_WORD = A.worked(0, 0).split(' ')[0]!;
+const CHANGED_WORD = A.changedFiles(0).split(' ')[0]!;
+
+/**
+ * One agent turn: the text as plain prose, and ONE quiet work line for every finished step ("Worked 1m \u00b7 3 steps"), at the place of the
+ * first step. A failed step stays in the text where the reader will see it. The "Changed N files" note is its own quiet line.
+ */
+function TurnBody({ pieces }: { pieces: readonly RowPiece[] }) {
+  const { c } = useTheme();
+  const work = pieces.flatMap((p) => (p.kind === 'card' && p.card.state === 'done' ? [p.card] : p.kind === 'fold' ? p.cards : []));
+  const workedNote = pieces.find((p) => p.kind === 'note' && p.text.startsWith(WORKED_WORD));
+  const changedNote = pieces.find((p) => p.kind === 'note' && p.text.startsWith(CHANGED_WORD));
+  const files = changedNote?.kind === 'note' ? Number(/\d+/.exec(changedNote.text)?.[0] ?? 0) : 0;
+  const firstWork = pieces.findIndex((p) => (p.kind === 'card' && p.card.state === 'done') || p.kind === 'fold');
+  const key = pieces[0]?.key ?? 'turn';
+  // What the turn did is ONE quiet line: the work, then the files it changed ("Worked 1m \u00b7 3 steps \u00b7 2 files changed").
+  const head = workedNote?.kind === 'note' ? workedNote.text : work.length > 0 ? foldLabel(work, true) : null;
+  const label = head ? (files > 0 ? `${head} \u00b7 ${C.filesChanged(files)}` : head) : files > 0 && changedNote?.kind === 'note' ? changedNote.text : null;
+  const line = label ? (
+    <WorkLine key={`${key}:work`} testID="tool-fold" label={label}>
+      {work.length > 0 ? work.map((card) => <ToolCard key={card.id} card={card} />) : undefined}
+    </WorkLine>
+  ) : null;
+  // The line sits at the first step; with no steps, at the end of the turn.
+  return (
+    <>
+      {pieces.map((p, i) => {
+        if (p.kind === 'prose') return <Prose key={p.key} text={p.text} />;
+        if (p.kind === 'card') return p.card.state === 'done' ? (i === firstWork ? line : null) : <ToolCard key={p.key} card={p.card} />;
+        if (p.kind === 'fold') return i === firstWork ? line : null;
+        if (p.text.startsWith(WORKED_WORD) || p.text.startsWith(CHANGED_WORD)) return null;
+        return <T key={p.key} style={[TYPE.secondary, { color: p.tone === 'error' ? c['danger-text'] : c['ink-2'] }]}>{p.text}</T>;
+      })}
+      {firstWork < 0 ? line : null}
+    </>
   );
 }
 
@@ -357,42 +404,32 @@ function FadeIn({ children, style }: { children: React.ReactNode; style?: object
 }
 
 function LiveLine({ messages, cards }: { messages: readonly { role: string; ts: number }[]; cards: readonly ToolCardData[] }) {
-  const { c } = useTheme();
-  const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const line = workingLine(messages, cards, now);
   const { step, age } = workingParts(messages, cards, now);
   return (
-    <View testID="live-line">
-      <Press label={line} state={{ expanded: open }} onPress={() => setOpen((o) => !o)} testID="live-line-toggle" hitSlop={0}
-        style={st.fold}>
-        <Loader size="tiny" testID="live-spinner" />
-        <T style={[TYPE.subhead, TYPE.num, s.shrink, { color: c.foreground }]} numberOfLines={1}>
-          {step}{age ? <T style={[TYPE.footnote, TYPE.num, { color: c['muted-foreground'] }]}>{` \u00b7 ${age}`}</T> : null}
-        </T>
-        <Chevron color={c['muted-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
-      </Press>
-      {open ? (
-        <View testID="live-steps" style={[st.foldBody, { borderLeftColor: c.separator }]}>
-          {cards.map((card, i) => {
-            const running = card.state === 'running' || (card.state !== 'done' && card.state !== 'failed' && i === cards.length - 1);
-            return <T key={card.id} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{running ? stepTitleNow(card.name, card.input) : stepTitle(card.name, card.input)}</T>;
-          })}
-        </View>
-      ) : null}
-    </View>
+    <WorkLine testID="live-line" running label={step} meta={age}>
+      {cards.length > 0 ? cards.map((card, i) => {
+        const running = card.state === 'running' || (card.state !== 'done' && card.state !== 'failed' && i === cards.length - 1);
+        return <StepRow key={card.id} label={running ? stepTitleNow(card.name, card.input) : stepTitle(card.name, card.input)} failed={card.state === 'failed'} />;
+      }) : undefined}
+    </WorkLine>
   );
 }
 
+/** A failed run: one plain sentence in the danger ink, then the two ways on. */
 function RunFailed({ onRetry, onAskFix }: { onRetry: () => void; onAskFix: () => void }) {
+  const { c } = useTheme();
   return (
-    <View style={st.failActions} testID="run-failed">
-      <Button variant="primary" label={C.sendAgain} onPress={onRetry} testID="error-retry" />
-      <Button label={C.askFix} onPress={onAskFix} testID="error-ask-fix" />
+    <View style={st.failed} testID="run-failed">
+      <T style={[TYPE.reading, { color: c['danger-text'] }]} accessibilityRole="alert">{C.runFailed}</T>
+      <View style={st.failActions}>
+        <Button variant="primary" label={C.sendAgain} onPress={onRetry} testID="error-retry" />
+        <Button label={C.askFix} onPress={onAskFix} testID="error-ask-fix" />
+      </View>
     </View>
   );
 }
@@ -428,44 +465,17 @@ function ReviewBubble({ comments, text }: { comments: { label: string; items: re
   );
 }
 
-function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: string }) {
-  const { c } = useTheme();
-  const [open, setOpen] = useState(false);
-  return (
-    <View testID="tool-fold">
-      <Press state={{ expanded: open }} label={label} onPress={() => setOpen((o) => !o)} testID="tool-fold-toggle" hitSlop={0}
-        style={st.fold}>
-        <T style={[TYPE.footnote, s.shrink, { color: c['muted-foreground'] }]}>{label}</T>
-        <Chevron color={c['muted-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
-      </Press>
-      {open ? <View style={[st.foldBody, { borderLeftColor: c.separator }]}>{cards.map((card) => <ToolCard key={card.id} card={card} />)}</View> : null}
-    </View>
-  );
-}
-
-const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
-  /** 24 pt between turns (DESIGN-V3), 16 pt side margins. */
+  /** 24 pt between turns, 16 pt side margins. */
   thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.xl },
-  user: { alignSelf: 'flex-end', maxWidth: '80%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
-  agent: { gap: SPACE.sm },
+  footer: { gap: SPACE.md },
+  agent: { gap: SPACE.md },
   userWrap: { alignItems: 'flex-end', gap: SPACE.xs },
   noteWrap: { maxWidth: '85%', gap: SPACE.xs, alignItems: 'flex-end' },
   noteTap: { minHeight: HIT, justifyContent: 'center' },
   commentRow: { flexDirection: 'row', gap: SPACE.sm, alignItems: 'baseline' },
-  working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT },
   /** Full width of the thread, like every other card in it. */
   flowCard: { paddingBottom: SPACE.sm },
-  composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, gap: SPACE.xs },
-  status: { paddingHorizontal: SPACE.sm },
-  box: { borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  chip: { minHeight: ROUND - SPACE.xs, maxWidth: '40%', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, flexShrink: 1 },
-  input: { minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
-  round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
-  jump: { position: 'absolute', alignSelf: 'center', bottom: SPACE.md, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT - SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
-  /** IDX-1256: the work of a turn is one quiet line (no box): a mark, the plain words, a chevron that opens the steps. 44 pt to touch. */
-  fold: { minHeight: HIT, alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  failActions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, paddingBottom: SPACE.md },
-  foldBody: { gap: SPACE.sm, marginTop: SPACE.xs, paddingLeft: SPACE.md, borderLeftWidth: HAIRLINE * 2 },
+  failed: { gap: SPACE.md, paddingBottom: SPACE.md },
+  failActions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
 });
