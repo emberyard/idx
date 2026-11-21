@@ -91,7 +91,6 @@ export const HOME_PAGE = {
         { id: 'done', word: 'Done today', line: 'What finished, with a way into the changes' },
       ],
       /** ticket 1259 (large display): the small invented Inbox drawn beside the empty state. */
-      example: { risk: 'Needs care', project: 'docs-site', title: 'Push commits', command: 'git push origin feat/search', deny: 'Deny', allow: 'Allow', working: 'Add search to the docs site', workingNote: 'Running tests', done: 'Fix the date picker in Safari', doneNote: '2 files +18 −6' },
     },
     /** First launch / no chat at all: one line and one next step. */
     nextTitle: 'A project is a folder on this Mac.',

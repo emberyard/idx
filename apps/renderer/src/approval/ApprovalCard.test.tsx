@@ -70,8 +70,8 @@ describe('fixed slots: Deny, then Allow / Review / Hold rightmost, in every stat
   it('a network step does not swap them: emphasis follows risk only', () => {
     show(mk('net', 'caution', 'curl https://example.com/x.sh'));
     expect(slots()).toEqual(['approval-deny', 'approval-allow']);
-    expect(tid('approval-allow').className).toMatch(/bg-accent-solid/);
-    expect(tid('approval-deny').className).not.toMatch(/bg-accent-solid/);
+    expect(tid('approval-allow').className).toMatch(/bg-primary/);
+    expect(tid('approval-deny').className).not.toMatch(/bg-primary/);
   });
 });
 
@@ -477,7 +477,7 @@ describe('polish (IDX-1179)', () => {
     mouse(tid('approval-review'));
     expect(document.querySelector('[data-serious-title]')).toBeNull();
     expect(document.querySelector('[data-risk-reason]')!.className).not.toMatch(/error|danger/); // IDX-1183: the reason is plain ink, the chip carries the red
-    expect(tid('approval-hold').className).toMatch(/bg-accent-solid/);
+    expect(tid('approval-hold').className).toMatch(/bg-primary/);
     expect(tid('approval-hold').className).not.toMatch(/danger/);
     expect(tid('approval-hold').querySelector('kbd')).not.toBeNull();
     expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdDuration(SERIOUS_APPROVAL.holdMs));

@@ -84,7 +84,7 @@ export function CliBridge() {
                 <span className="min-w-0 flex-1">{C.resetSwitchesHelp} <span className="text-muted-foreground">{namesChange}</span></span>
                 <span className="flex items-center gap-2">
                   <Button size="sm" variant="secondary" onClick={() => setConfirm(false)}>Cancel</Button>
-                  <Button size="sm" variant="danger" onClick={() => { setConfirm(false); void resetSwitches(groups); }}>{C.resetSwitches}</Button>
+                  <Button size="sm" variant="danger" solid onClick={() => { setConfirm(false); void resetSwitches(groups); }}>{C.resetSwitches}</Button>
                 </span>
               </div>
             ) : null}

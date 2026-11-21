@@ -324,7 +324,7 @@ const dark: Table = {
   'attn-running': n(0.6, 0.01),
   /* IDX-1259: the code well sits a step ABOVE the page (the panel level), not under it: under a .175 page a well that steps 1.08 is
      .10, a black hole (the thing IDX-1191 removed). On a raised card it reads as an inset, a step below the card. */
-  well: oklch(0.163, 0.0025, 247),
+  well: oklch(0.163, 0.0025, 68),
   ...onWellDark,
   /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
   backdrop: n(0.13, 0.005, 0.55),

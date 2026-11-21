@@ -342,7 +342,7 @@ export function KitOverlays({ dialog = false }: { dialog?: boolean }) {
       </div>
       <ToastViewport />
       <Dialog open={dialog} onOpenChange={noop} title="Delete this chat?" description="The chat and its changes are removed from this Mac." severity="danger" variant="confirm" closeLabel="Close">
-        <DialogFooter><Button variant="secondary" data-dialog-cancel>Cancel</Button><Button variant="danger">Delete</Button></DialogFooter>
+        <DialogFooter><Button variant="secondary" data-dialog-cancel>Cancel</Button><Button variant="danger" solid>Delete</Button></DialogFooter>
       </Dialog>
     </div>
   );

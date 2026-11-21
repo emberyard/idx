@@ -100,7 +100,7 @@ function ConfirmRollback({ info, onClose, onFallback }: { info: Ready; onClose: 
         {error ? <p role="alert" className="text-xs text-error-foreground">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Button ref={cancel} variant="secondary" data-dialog-cancel onClick={onClose}>{C.cancel}</Button>
-          <Button variant="danger" data-testid="rollback-confirm-button" disabled={losses === null} onClick={() => void go()}>{C.confirm(v)}</Button>
+          <Button variant="danger" solid data-testid="rollback-confirm-button" disabled={losses === null} onClick={() => void go()}>{C.confirm(v)}</Button>
         </div>
       </div>
     </Dialog>
@@ -120,7 +120,7 @@ function Fallback({ info, reason }: { info: Ready; reason: string | null }) {
       <div className="flex flex-wrap gap-2">
         {info.target.dmgUrl ? <Button size="sm" variant="secondary" onClick={() => void preload().rollback.openDmg(v)}><Download aria-hidden />{C.dmgButton(v)}</Button> : null}
         {canRestore ? (
-          <Button size="sm" variant="danger" onClick={() => void preload().rollback.restoreAndQuit(v)}>{info.restore.kind === 'required' ? C.fallbackRestore : C.fallbackNoRestore}</Button>
+          <Button size="sm" variant="danger" solid onClick={() => void preload().rollback.restoreAndQuit(v)}>{info.restore.kind === 'required' ? C.fallbackRestore : C.fallbackNoRestore}</Button>
         ) : null}
       </div>
     </div>

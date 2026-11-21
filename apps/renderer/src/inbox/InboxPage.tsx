@@ -306,7 +306,6 @@ function CalmEmpty() {
   const hasProjects = useIdx((st) => Object.values(st.projects).some(isListedProject));
   const front = useIdx((st) => st.windowProjectIds.find((id) => st.projects[id] && !st.projects[id]!.quick) ?? null);
   const kind = !hasProjects ? 'first' : front === null ? 'closed' : 'calm';
-  const EX = C.calm.example;
   // ticket 1259 (large display): what the page holds, one next step, and beside them a small Inbox in use (invented rows), not a lone line in a field.
   return (
     <div data-testid="home-next" data-home-next={kind} className="flex min-h-0 flex-1 flex-col">
@@ -316,22 +315,7 @@ function CalmEmpty() {
           ? <Button data-testid="home-start-chat" onClick={() => void actions.newChat()}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>
           : kind === 'closed'
             ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
-            : <Button data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>}
-        example={(
-          <div className="flex flex-col gap-4">
-            <p className="group-label">{C.calm.explain[0]!.word}</p>
-            <Card className="flex flex-col gap-2">
-              <span className="flex items-center gap-1.5 type-meta text-attn-text"><TriangleAlert className="size-icon-sm" />{EX.risk}<span className="text-muted-foreground">· {EX.project}</span></span>
-              <span className="card-title">{EX.title}</span>
-              <code className="rounded-md bg-well px-2 py-1 font-mono type-meta text-foreground">{EX.command}</code>
-              <span className="flex justify-end gap-2"><span className="rounded-md border border-border px-3 py-1 type-meta">{EX.deny}</span><span className="rounded-md bg-accent-solid px-3 py-1 type-meta text-accent-on">{EX.allow}</span></span>
-            </Card>
-            <p className="group-label">{C.calm.explain[1]!.word}</p>
-            <span className="flex items-center gap-2 type-ui"><Loader2 className="size-icon text-muted-foreground" />{EX.working}<span className="ml-auto type-meta text-muted-foreground">{EX.workingNote}</span></span>
-            <p className="group-label">{C.calm.explain[2]!.word}</p>
-            <span className="flex items-center gap-2 type-ui"><CheckCheck className="size-icon text-success-foreground" />{EX.done}<span className="ml-auto type-meta text-muted-foreground">{EX.doneNote}</span></span>
-          </div>
-        )} />
+            : <Button data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>} />
     </div>
   );
 }

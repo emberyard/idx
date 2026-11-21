@@ -42,7 +42,7 @@ describe('ticket 663: the bubble of a message on its way', () => {
     expect(container.querySelector('[data-outgoing=failed] [data-bubble]')).toHaveClass('border-error');
     expect(container.querySelector('[data-outgoing-error]')?.closest('[role="status"]')).toHaveClass('text-error-foreground');
     expect(container.querySelector('[data-outgoing-error]')).toHaveAttribute('aria-description', 'Session is archived');
-    expect(screen.getByRole('button', { name: SEND_LATENCY.copy.retry })).toHaveClass('border');
+    expect(screen.getByRole('button', { name: SEND_LATENCY.copy.retry })).toHaveClass('bg-overlay-hover');
     await user.click(screen.getByRole('button', { name: SEND_LATENCY.copy.retry }));
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(true);
   });

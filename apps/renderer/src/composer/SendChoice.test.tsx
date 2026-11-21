@@ -25,8 +25,8 @@ describe('SendChoice', () => {
     const { rerender } = render(<SendChoice question canAnswer={false} mode="queue" onPick={onPick} />);
     const anyway = screen.getByRole('button', { name: new RegExp(c.sendAnyway) });
     const skip = screen.getByRole('button', { name: new RegExp(c.skipCard) });
-    expect(anyway.className).toMatch(/bg-accent-solid/);
-    expect(skip.className).not.toMatch(/bg-accent-solid/);
+    expect(anyway.className).toMatch(/bg-primary/);
+    expect(skip.className).not.toMatch(/bg-primary/);
     fireEvent.click(anyway);
     fireEvent.click(screen.getByRole('button', { name: new RegExp(c.answerFirst) }));
     expect(onPick.mock.calls).toEqual([['send-anyway'], ['answer-first']]);
@@ -34,8 +34,8 @@ describe('SendChoice', () => {
     onPick.mockClear();
     rerender(<SendChoice question={false} canAnswer={false} mode="now" onPick={onPick} />);
     const skipNow = screen.getByRole('button', { name: new RegExp(c.skipCard) });
-    expect(skipNow.className).toMatch(/bg-accent-solid/);
-    expect(screen.getByRole('button', { name: new RegExp(c.sendAnyway) }).className).not.toMatch(/bg-accent-solid/);
+    expect(skipNow.className).toMatch(/bg-primary/);
+    expect(screen.getByRole('button', { name: new RegExp(c.sendAnyway) }).className).not.toMatch(/bg-primary/);
     fireEvent.click(skipNow);
     expect(onPick).toHaveBeenCalledWith('skip-card');
   });
