@@ -297,10 +297,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const sessionActions = useSessionActions();
   const askStop = useStopNow();
   const focusBox = useCallback(() => { box.current?.focus({ preventScroll: true }); }, []);
-  const toolbar = useRef<HTMLDivElement>(null);
   const hintRow = useRef<HTMLDivElement>(null);
+  // v5: the message options are the one row inside the box.
+  const toolbar = hintRow;
   const hintFits = useHintFits(hintRow);
-  const compact = useNarrowerThan(toolbar, LAYOUT.composerCompactMaxWidth);
+  const compact = useNarrowerThan(hintRow, LAYOUT.composerCompactMaxWidth);
   const readingWidth = useReadingWidth();
   // Only a NEW nudge (or this composer mounting after one) takes the caret: a column becoming the focused one because a menu
   // or the pointer went into it must not pull the caret out of that menu.
@@ -1042,12 +1043,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           aria-activedescendant={search ? (searchHits[search.active] ? optionDomId(HISTORY_SEARCH_ID, String(search.active)) : undefined) : menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? words.hint : composerPlaceholder(emptySandbox)}
+          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : composerPlaceholder(emptySandbox)}
           style={sizing.style}
           className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'pt-3 text-read')}
         />
         {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
-        <div ref={hintRow} className="relative mt-auto flex flex-nowrap items-center gap-1 px-3 pb-3">
+        <div ref={hintRow} role="group" aria-label="Message options" data-status-row data-composer-row data-compact={compact || undefined} className="relative mt-auto flex flex-nowrap items-center gap-1 px-3 pb-3">
           {/* ticket 1177 (1b-23): Attach and the ring join the chips on the left; typing mid-turn only changes the right cluster, so neither ever moves. */}
           <div data-lead className="flex shrink-0 items-center gap-1">
             {/* ticket 62: with the chat header hidden, the running tray lives here. Context is the ring beside Attach. */}
@@ -1060,8 +1061,14 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             </Tooltip>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
             {/* The header meter (or this toolbar, when the header is hidden) owns the warn state. The ring is the calm readout below that. A view with no header keeps the ring. */}
-            {sessionId && !ringYields ? <ContextRingMemo sessionId={sessionId} /> : null}
+            {!ringYields ? <ContextRingMemo sessionId={sessionId} /> : null}
           </div>
+          {/* v5: what the chat runs on, in one row with the buttons: the agent's mark and model, the mode in words, then where it runs in quiet ink. Room runs out in toolbarFit.ts order. */}
+          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) items-center">
+            <SwitchChipMemo scope={switcherScope(sessionId, projectId)} compact={compact} /><ModePickerMemo />
+          </div>
+          <div data-where className="flex min-w-0 shrink items-center">{!sessionId ? <InRowMemo /> : <WhereChipMemo sessionId={sessionId} />}</div>
+          <ChatSettingsChipMemo compact />
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           {/* ticket 1268: the mic sits just left of the send family and takes the free space (its recorder shrinks, the buttons never do), so the box never changes size. */}
@@ -1115,15 +1122,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           </div>
         </div>
       </div>
-        {/* ticket 1259 (design v3): ONE status row under the box, every item a menu. Left: where the chat runs (project, and its branch once it exists).
-            Right: what it runs on (agent, model, effort, mode). Room runs out in toolbarFit.ts order; the place gives way first. */}
-        <div ref={toolbar} role="group" aria-label="Message options" data-status-row data-compact={compact || undefined} className="relative flex flex-nowrap items-center gap-2 px-1">
-          <div data-where className="flex min-w-0 shrink items-center">{!sessionId ? <InRowMemo /> : <WhereChipMemo sessionId={sessionId} />}</div>
-          <div role="group" aria-label="Chat settings" data-pickers className="ml-auto flex min-w-(--pickers-min) items-center">
-            <SwitchChipMemo scope={switcherScope(sessionId, projectId)} compact={compact} /><ModePickerMemo />{compact ? null : <ChatSettingsChipMemo compact />}
-          </div>
-        </div>
-        <div className="hidden" data-composer-palette>{compact ? <ChatSettingsChipMemo compact={compact} /> : null}</div>
+        <div className="hidden" data-composer-palette />
       </form>
     </div>
   );

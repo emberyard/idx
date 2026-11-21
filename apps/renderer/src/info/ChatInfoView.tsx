@@ -26,6 +26,7 @@ import { stripAccounts } from '../usage/stripModel';
 import { setUsagePanelOpen } from '../usage/usagePanel';
 import { capabilitiesOf, useAccountCapabilities } from '../accounts/capabilities';
 import { agentOfSession, CliMark } from '../ui/CliMark';
+import { liveStepText } from '../chat/ToolStep';
 import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, TextLink, Tooltip, Truncate, toast } from '../ui';
 import { barSegments, contextView, projectRelative, type ContextView, type SliceTone, type UsedCount, usedInChat } from './infoModel';
 
@@ -54,27 +55,42 @@ function useChatCli(sessionId: string): { key: CliKey | null; name: string } {
 
 export function ChatInfo({ sessionId }: { sessionId: string }) {
   return (
-    <div data-testid="chat-info" aria-label={CHAT_INFO.label} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-      {/* Owner, 21 Nov: he directs agents and manages by exception, so Details leads with what he acts on: what the chat waits for,
-          the limits, the results; then what fills the context, what it used, its tool servers, and where it runs. */}
-      <WaitingSection sessionId={sessionId} />
-      <LimitsSection sessionId={sessionId} />
-      <OutputsSection sessionId={sessionId} />
-      <ContextSection sessionId={sessionId} />
-      <UsedSection sessionId={sessionId} />
-      <ConnectorsSection sessionId={sessionId} />
-      <EnvironmentSection sessionId={sessionId} />
+    <div data-testid="chat-info" aria-label={CHAT_INFO.label} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4.5 pb-4">
+      {/* v5 (owner, 21 Nov): one sheet, no boxes. He directs agents and manages by exception, so Details leads with what the chat is doing or waits for,
+          then the limits, the results, the agents, and the context in one line. Everything else waits under More. */}
+      <StatusBlock sessionId={sessionId} />
+      <LimitsBlock sessionId={sessionId} />
+      <OutputsBlock sessionId={sessionId} />
+      <AgentsBlock sessionId={sessionId} />
+      <ContextBlock sessionId={sessionId} />
+      <MoreBlock sessionId={sessionId} />
     </div>
   );
 }
 
+/** The label of a block: uppercase, tertiary ink (the one place the app sets uppercase). */
+const BLOCK_LABEL = 'type-caption uppercase tracking-wider text-subtle-foreground';
+
+/** A block of Details: a 6% hairline above it, an uppercase tertiary label (with an optional quiet action at the end), then its content. */
+function Block({ id, title, action, children }: { id: string; title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section aria-label={title} data-info-block={id} className="border-t border-separator py-3.5">
+      <div className="mb-2.5 flex min-h-4 items-center justify-between gap-2">
+        <div role="heading" aria-level={3} className={BLOCK_LABEL}>{title}</div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 /**
- * A section: its title on one line with the number that matters at the right (folded or not), then its rows. A press on the title folds
- * the section to that one line. A hairline between sections, none around. Folds are remembered on this Mac.
+ * A section of the More fold: its title on one line with the number that matters at the right (folded or not), then its rows. A press on the title folds
+ * the section to that one line. Folds are remembered on this Mac.
  */
 function Section({ id, title, summary, action, children, defaultOpen = true }: { id: string; title: string; summary?: ReactNode; action?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
   return (
-    <section aria-label={title} data-info-section={id} className="px-4 py-3">
+    <section aria-label={title} data-info-section={id} className="py-1.5">
       <Fold id={`info.${id}`} defaultOpen={defaultOpen} headerClassName="font-medium" panelClassName="flex flex-col gap-1 pb-1 pl-5" className="group/sec"
         label={<span className="flex min-w-0 flex-1 items-center gap-2"><span className="shrink-0 text-foreground">{title}</span>{summary !== undefined ? <span data-info-summary className="ml-auto min-w-0 truncate tabular-nums text-muted-foreground group-data-open/sec:hidden">{summary}</span> : null}</span>}
         actions={action}>
@@ -97,26 +113,35 @@ function Row({ icon, children, end, title }: { icon?: ReactNode; children: React
 
 const Note = ({ children }: { children: ReactNode }) => <p className="py-1 text-sm text-muted-foreground">{children}</p>;
 
-// ---------------------------------------------------------------- Waiting for
+// ---------------------------------------------------------------- Status
 
-/** What this chat waits for right now: the person (questions and approvals), a usage limit with its reset, or an error. Absent when nothing waits. */
-function WaitingSection({ sessionId }: { sessionId: string }) {
+/** The first block of Details, no label: what the chat is doing or waits for, one word in secondary ink and one plain sentence in primary ink. Colour only for a state that needs you or failed. */
+function StatusBlock({ sessionId }: { sessionId: string }) {
   const asks = useIdx((s) => s.permissions[sessionId]?.length ?? 0);
   const status = useIdx((s) => s.sessions[sessionId]?.status);
   const lastError = useIdx((s) => s.sessions[sessionId]?.lastError);
   const limit = useIdx((s) => latestLimit(s.messages[sessionId] ?? EMPTY_MESSAGES));
   const now = useNow(limit?.resetsAt ? USAGE_STRIP.tickMs : 0);
+  const items = useChatTimeline(sessionId);
+  const step = useMemo(() => {
+    const work = items.findLast((it) => it.kind === 'work' && it.live);
+    const call = work && work.kind === 'work' ? work.entries.findLast((e) => e.kind === 'tool' && e.call.output === null) : undefined;
+    if (!call || call.kind !== 'tool') return null;
+    const said = (call.call.input as { description?: unknown } | null)?.description;
+    return typeof said === 'string' && said.trim() !== '' ? said.trim() : liveStepText(call.call);
+  }, [items]);
   const limitOn = limit !== null && limit.tone !== 'info' && (limit.resetsAt === undefined || limit.resetsAt > now);
-  const rows: { id: string; icon: ReactNode; text: string; end?: string | undefined }[] = [
-    ...(asks > 0 ? [{ id: 'you', icon: <ShieldAlert />, text: CHAT_INFO.waiting.you(asks) }] : []),
-    ...(limitOn && limit ? [{ id: 'limit', icon: <Gauge />, text: limit.title, end: limit.resetsAt ? CHAT_INFO.limits.resets(resetText(limit.resetsAt, now) ?? '') : undefined }] : []),
-    ...(status === 'error' ? [{ id: 'error', icon: <CircleAlert />, text: lastError ?? CHAT_INFO.waiting.error }] : []),
-  ];
-  if (rows.length === 0) return null;
+  const c = CHAT_INFO.status;
+  const view = asks > 0 ? { word: c.needsYou, text: CHAT_INFO.waiting.you(asks), tone: 'attn' as const, calm: false }
+    : limitOn && limit ? { word: c.limit, text: limit.resetsAt ? `${limit.title} \u00b7 ${CHAT_INFO.limits.resets(resetText(limit.resetsAt, now) ?? '')}` : limit.title, tone: 'attn' as const, calm: false }
+    : status === 'error' ? { word: c.failed, text: lastError ?? CHAT_INFO.waiting.error, tone: 'danger' as const, calm: false }
+    : status === 'working' ? { word: c.working, text: step ?? c.workingNoStep, tone: 'none' as const, calm: true }
+    : { word: c.ready, text: c.readyText, tone: 'none' as const, calm: true };
   return (
-    <Section id="waiting" title={CHAT_INFO.sections.waiting} summary={rows[0]!.text}>
-      {rows.map((r) => <Row key={r.id} icon={r.icon} end={r.end}><Truncate text={r.text} /></Row>)}
-    </Section>
+    <section aria-label="Status" data-info-status data-state={status} className="pb-3.5 pt-1">
+      <p data-info-status-word className={cn('type-meta', view.tone === 'attn' ? 'text-attn-text' : view.tone === 'danger' ? 'text-danger-text' : 'text-muted-foreground')}>{view.word}</p>
+      <p className="type-ui text-foreground">{/[.!?]$/.test(view.text) ? view.text : `${view.text}.`}{view.calm ? ` ${c.nothingNeeded}` : ''}</p>
+    </section>
   );
 }
 
@@ -129,46 +154,15 @@ function EnvironmentSection({ sessionId }: { sessionId: string }) {
   const actions = useActions();
   const session = useIdx((s) => s.sessions[sessionId]);
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
-  const profiles = useIdx((s) => s.profiles);
-  const details = useAccountMeta((s) => s.details);
   const phone = useIdx((s) => s.phone[sessionId]);
   const badge = useBranchBadge(sessionId);
   const { name: cliName } = useChatCli(sessionId);
   const phoneCap = useAccountCapabilities(session?.profileId).view('phoneAccess');
-  // ticket 1266: a chat that went on in other agents lists each leg (its own chat, kept and openable), then the agent it runs on now.
-  const legsKey = useIdx((s) => JSON.stringify(earlierLegs(s, sessionId)));
-  const legs = useMemo(() => JSON.parse(legsKey) as EarlierLeg[], [legsKey]);
-  const models = useIdx((s) => s.models);
-  // The model that answers here now: the latest reply's own model, else the chat's pick.
-  const nowModel = useIdx((s) => latestUsage(s.messages[sessionId] ?? [])?.model ?? s.sessions[sessionId]?.model ?? null);
   if (!session) return null;
-  const account = profiles.find((p) => p.id === session.profileId);
-  const d = account ? details[account.id] : undefined;
-  const who = d?.email ? shortEmail(d.email) : d?.organization ?? d?.project ?? account?.label;
-  const plan = planOf(d);
   const started = session.providerSessionId !== undefined;
   const phoneOn = phone?.status === 'on' || phone?.status === 'connecting';
-  const agent = agentOfSession(session, profiles);
   return (
     <Section id="environment" title={CHAT_INFO.sections.environment} summary={project?.name ?? cliName}>
-      <Row icon={agent ? <CliMark session={session} agent={agent} always bare size="sm" /> : <Laptop />} end={<ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.env.switchAccount} />}>
-        <span className="shrink-0">{cliName}</span>
-        {who ? <Truncate text={[who, plan].filter(Boolean).join(' · ')} className="text-muted-foreground" /> : null}
-      </Row>
-      {legs.length > 0 ? (
-        <div data-agents-used className="flex flex-col">
-          <p className="px-2 pt-1 type-meta text-muted-foreground">{MODEL_SWITCHER.copy.agentsUsed}</p>
-          {legs.map((l) => (
-            <Row key={l.sessionId} icon={legAgent(l.cli) ? <BrandIcon id={legAgent(l.cli)!} size="icon" /> : <Laptop />}
-              end={project ? <TextLink onClick={() => void actions.openChat(project.id, l.sessionId)}>{MODEL_SWITCHER.copy.openLeg}</TextLink> : undefined}>
-              <Truncate text={[l.cli, l.model].filter(Boolean).join(' \u00B7 ')} />
-            </Row>
-          ))}
-          <Row icon={agent ? <CliMark session={session} agent={agent} always bare size="sm" /> : <Laptop />} end={<span className="text-muted-foreground">{MODEL_SWITCHER.copy.nowLeg}</span>}>
-            <Truncate text={[cliName, nowModel ? modelLabel(nowModel, models) : null].filter(Boolean).join(' · ')} />
-          </Row>
-        </div>
-      ) : null}
       {project ? (
         <Row icon={<FolderOpen />} title={project.path}>
           <Truncate text={project.name} />
@@ -189,6 +183,93 @@ function EnvironmentSection({ sessionId }: { sessionId: string }) {
         </Row>
       ) : null}
     </Section>
+  );
+}
+
+// ---------------------------------------------------------------- Agents
+
+/** "Claude Fable 5.2": the agent and its model on one line; a model that already starts with the agent's name ("Gemini 4 Neon") is not said twice. */
+const agentLine = (agent: string, model: string | null | undefined): string => (!model ? agent : model.toLowerCase().startsWith(agent.toLowerCase()) ? model : `${agent} ${model}`);
+
+/** The agents of this chat: the one it runs on now, then each earlier one (its own chat, kept and openable). */
+function AgentsBlock({ sessionId }: { sessionId: string }) {
+  const actions = useActions();
+  const session = useIdx((s) => s.sessions[sessionId]);
+  const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
+  const profiles = useIdx((s) => s.profiles);
+  const models = useIdx((s) => s.models);
+  const { name: cliName } = useChatCli(sessionId);
+  // ticket 1266: a chat that went on in other agents lists each leg, oldest first; here the newest comes first.
+  const legsKey = useIdx((s) => JSON.stringify(earlierLegs(s, sessionId)));
+  const legs = useMemo(() => (JSON.parse(legsKey) as EarlierLeg[]).reverse(), [legsKey]);
+  // The model that answers here now: the latest reply's own model, else the chat's pick.
+  const nowModel = useIdx((s) => latestUsage(s.messages[sessionId] ?? [])?.model ?? s.sessions[sessionId]?.model ?? null);
+  if (!session) return null;
+  const agent = agentOfSession(session, profiles);
+  return (
+    <Block id="agents" title={CHAT_INFO.sections.agents}>
+      <ul className="flex flex-col">
+        <li data-agent-leg="current" className="flex h-7.5 min-w-0 items-center gap-2.5 type-meta text-muted-foreground">
+          {agent ? <CliMark session={session} agent={agent} always bare size="sm" /> : <Laptop aria-hidden className="size-icon-sm" />}
+          <Truncate text={agentLine(cliName, nowModel ? modelLabel(nowModel, models) : null)} className="min-w-0 flex-1" />
+          <span className="shrink-0 text-subtle-foreground">{CHAT_INFO.agents.current}</span>
+        </li>
+        {legs.map((l) => (
+          <li key={l.sessionId} data-agent-leg="earlier" className="flex h-7.5 min-w-0 items-center gap-2.5 type-meta text-muted-foreground">
+            {legAgent(l.cli) ? <BrandIcon id={legAgent(l.cli)!} size="icon" /> : <Laptop aria-hidden className="size-icon-sm" />}
+            <Truncate text={agentLine(l.cli, l.model)} className="min-w-0 flex-1" />
+            {project ? <TextLink onClick={() => void actions.openChat(project.id, l.sessionId)}>{CHAT_INFO.agents.open}</TextLink> : null}
+          </li>
+        ))}
+      </ul>
+    </Block>
+  );
+}
+
+// ---------------------------------------------------------------- More
+
+/** Everything else Details held before v5, folded under one block: the usage of this chat, the context breakdown, what was used, tool servers, and where it runs. */
+function MoreBlock({ sessionId }: { sessionId: string }) {
+  return (
+    <section aria-label={CHAT_INFO.sections.more} data-info-block="more" className="border-t border-separator pt-1.5">
+      <Fold id="info.more" defaultOpen={false} headerClassName={BLOCK_LABEL} panelClassName="pb-1"
+        label={<span>{CHAT_INFO.sections.more}</span>}>
+        <UsageSection sessionId={sessionId} />
+        <ContextSection sessionId={sessionId} />
+        <UsedSection sessionId={sessionId} />
+        <ConnectorsSection sessionId={sessionId} />
+        <EnvironmentSection sessionId={sessionId} />
+      </Fold>
+    </section>
+  );
+}
+
+function UsageSection({ sessionId }: { sessionId: string }) {
+  const { name } = useChatCli(sessionId);
+  return (
+    <Section id="usage" title={CHAT_INFO.sections.usage} defaultOpen={false}>
+      <p className="text-xs font-medium text-muted-foreground">{CHAT_INFO.usage.title}</p>
+      <ChatUsage sessionId={sessionId} cliName={name} />
+    </Section>
+  );
+}
+
+// ---------------------------------------------------------------- Context (one line)
+
+function ContextBlock({ sessionId }: { sessionId: string }) {
+  const { key } = useChatCli(sessionId);
+  const level = key ? CONTEXT_MAP.cli[key]?.level ?? 'none' : 'none';
+  const total = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
+  const view = useMemo(() => contextView(null, total, level === 'breakdown' ? 'total' : level), [total, level]);
+  return (
+    <Block id="context" title={CHAT_INFO.sections.context}>
+      {view.usedShare && view.used !== undefined && view.max !== undefined ? (
+        <div className="flex items-baseline justify-between gap-3 type-meta text-muted-foreground">
+          <span>{CHAT_INFO.context.used(view.usedShare)}</span>
+          <span className="font-mono tabular-nums text-subtle-foreground">{CHAT_INFO.context.ofWindow(formatTokens(view.used), formatTokens(view.max))}</span>
+        </div>
+      ) : <p className="type-meta text-subtle-foreground">{level === 'none' ? CHAT_INFO.summary.notReported : CHAT_INFO.context.noReadingYet}</p>}
+    </Block>
   );
 }
 
@@ -230,7 +311,7 @@ function ContextSection({ sessionId }: { sessionId: string }) {
   ) : undefined;
   return (
     // Owner, 21 Nov: managed by exception, so the breakdown waits behind its one-line summary (share, used of window).
-    <Section id="context" title={CHAT_INFO.sections.context} action={action} defaultOpen={false}
+    <Section id="context" title={CHAT_INFO.context.breakdown} action={action} defaultOpen={false}
       summary={view.usedShare && view.used !== undefined && view.max !== undefined ? CHAT_INFO.context.summary(view.usedShare, formatTokens(view.used), formatTokens(view.max)) : level === 'none' ? CHAT_INFO.summary.notReported : reading ? CHAT_INFO.context.reading : undefined}>
       <ContextBody view={view} cliName={name} error={error} />
     </Section>
@@ -295,67 +376,74 @@ function Legend({ tone, label, tokens, share, quiet = false, title }: { tone: Sl
 
 // ---------------------------------------------------------------- Limits
 
-function LimitsSection({ sessionId }: { sessionId: string }) {
+/** The least that is left of an account's plan windows (the one that binds), as a whole percent; null when nothing is reported. */
+function bindingWindow(a: ReturnType<typeof stripAccounts>[number]): { pct: number; label: string; resetsAt: number | undefined; reached: boolean } | null {
+  let best: { pct: number; label: string; resetsAt: number | undefined; reached: boolean } | null = null;
+  for (const w of a.windows) {
+    if (w.percent === undefined && !w.reached) continue;
+    const pct = w.reached ? 100 : Math.round(w.percent ?? 0);
+    if (!best || pct > best.pct) best = { pct, label: w.label, resetsAt: w.resetsAt, reached: w.reached };
+  }
+  return best;
+}
+
+/** Under this share left, a plan's reading turns amber (the one hue a limit may wear). */
+const LOW_LEFT = 30;
+
+/** One row for each account: its real mark and name, what is left (or how it is billed) in mono at the right, a 3 px bar under a plan account, and for the account in use one tertiary line with its reset. */
+function LimitsBlock({ sessionId }: { sessionId: string }) {
   const profileId = useIdx((s) => s.sessions[sessionId]?.profileId);
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
   const details = useAccountMeta((s) => s.details);
   const now = useNow(USAGE_STRIP.tickMs);
-  const { name } = useChatCli(sessionId);
-  // Every account of this chat's CLI, the chat's own first: limits of the others are what a switch would land on.
-  const accounts = useMemo(() => {
-    const mine = profiles.find((p) => p.id === profileId);
-    if (!mine) return [];
-    const agent = kindInfo(mine).agent;
-    const same = profiles.filter((p) => kindInfo(p).agent === agent).sort((a, b) => Number(b.id === profileId) - Number(a.id === profileId));
-    return stripAccounts(same, usage, details, now);
-  }, [profiles, profileId, usage, details, now]);
-  const own = accounts.find((a) => a.id === profileId);
-  const top = own?.windows.filter((w) => w.percent !== undefined || w.reached).reduce<{ label: string; pct: number } | null>((m, w) => { const pct = w.reached ? 100 : Math.round(w.percent ?? 0); return !m || pct > m.pct ? { label: w.short, pct } : m; }, null);
-  const mine = profiles.find((p) => p.id === profileId);
-  const payPerUse = !!mine && capabilitiesOf(mine).billing === 'per-token';
-  const listed = accounts.filter((a) => a.planWindows);
-  const ownTop = top ? `${top.label} ${top.pct}%` : payPerUse ? CHAT_INFO.limits.payPerUse : undefined;
-  // "Every account" only when there is more than one to see; one account shows just its own meter; no limits: how it is billed, or nothing.
-  const several = listed.length > 1;
+  const strip = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
+  // The chat's own account first.
+  const rows = useMemo(() => [...profiles].sort((a, b) => Number(b.id === profileId) - Number(a.id === profileId)).flatMap((p) => {
+    const account = strip.find((a) => a.id === p.id);
+    const perUse = capabilitiesOf(p).billing === 'per-token';
+    return account || perUse ? [{ profile: p, account, perUse }] : [];
+  }), [profiles, strip, profileId]);
+  if (rows.length === 0) return null;
+  const same = (agent: string) => profiles.filter((p) => kindInfo(p).agent === agent).length > 1;
+  const several = strip.filter((a) => a.planWindows).length > 1;
   return (
-    <Section id="limits" title={CHAT_INFO.sections.limits} summary={ownTop}
-      action={several ? <Tooltip label={CHAT_INFO.limits.openHelp}><Button size="sm" variant="quiet" onClick={() => setUsagePanelOpen(true)}>{CHAT_INFO.limits.open}</Button></Tooltip> : undefined}>
-      <p className="text-xs font-medium text-muted-foreground">{CHAT_INFO.usage.title}</p>
-      <ChatUsage sessionId={sessionId} cliName={name} />
-      {!own || !own.planWindows ? (payPerUse ? <Note>{CHAT_INFO.limits.payPerUse}</Note> : null) : (
-        <ul className="flex flex-col gap-3 pt-2">
-          {listed.map((a) => <AccountLimits key={a.id} account={a} active={a.id === profileId} named={several} now={now} />)}
-        </ul>
-      )}
-    </Section>
-  );
-}
-
-function AccountLimits({ account, active, named, now }: { account: ReturnType<typeof stripAccounts>[number]; active: boolean; named: boolean; now: number }) {
-  const windows = account.windows.filter((w) => w.percent !== undefined || w.reached);
-  return (
-    <li data-limits-account={account.id} data-active={active || undefined} className="flex flex-col gap-1.5">
-      {named ? (
-        <div className="flex min-w-0 items-baseline gap-1.5 text-sm">
-          <Truncate text={account.label} className={active ? 'font-medium text-foreground' : 'text-foreground'} />
-          {active ? <span className="shrink-0 text-xs text-muted-foreground">· {CHAT_INFO.limits.active}</span> : null}
-        </div>
-      ) : null}
-      {windows.map((w) => {
-        const pct = Math.round(w.percent ?? 100);
-        const when = resetText(w.resetsAt, now);
-        return (
-          <div key={w.id} data-limit={w.id} className="flex flex-col gap-1" title={w.tooltip}>
-            <div className="flex items-baseline justify-between gap-3 text-sm tabular-nums">
-              <span className="text-muted-foreground">{w.label}{when ? <span> · {CHAT_INFO.limits.resets(when)}</span> : null}</span>
-              <span className="text-foreground">{w.reached ? CHAT_INFO.limits.reached : `${pct}%`}</span>
-            </div>
-            <Meter value={pct} label={`${account.label}: ${w.label}`} />
-          </div>
-        );
-      })}
-    </li>
+    <Block id="limits" title={CHAT_INFO.sections.limits}
+      action={several ? <Tooltip label={CHAT_INFO.limits.openHelp}><TextLink onClick={() => setUsagePanelOpen(true)}>{CHAT_INFO.limits.open}</TextLink></Tooltip> : undefined}>
+      <ul className="flex flex-col gap-2.5">
+        {rows.map(({ profile: p, account, perUse }) => {
+          const agent = kindInfo(p).agent;
+          const name = same(agent) ? `${AGENT_CHOICE_LABEL[agent]} \u00b7 ${p.label}` : AGENT_CHOICE_LABEL[agent];
+          const own = p.id === profileId;
+          const win = account?.planWindows ? bindingWindow(account) : null;
+          const left = win ? Math.max(0, 100 - win.pct) : null;
+          const low = left !== null && left < LOW_LEFT;
+          const when = win ? resetText(win.resetsAt, now) : null;
+          const value = win ? (win.reached ? CHAT_INFO.limits.reached : CHAT_INFO.limits.left(left!)) : perUse ? CHAT_INFO.limits.payPerUseShort : CHAT_INFO.limits.unknownShort;
+          return (
+            <li key={p.id} data-limits-account={p.id} data-active={own || undefined} className="flex flex-col gap-1.5">
+              <div className="flex min-w-0 items-center gap-2.5 type-meta">
+                <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center [&_svg]:size-icon-sm"><BrandIcon id={agent} size="icon" /></span>
+                <Truncate text={name} className="min-w-0 flex-1 text-foreground" />
+                <span data-limit-value data-low={low || undefined} className={cn('shrink-0 font-mono text-caption font-normal tabular-nums', low ? 'text-attn-text' : 'text-muted-foreground')}>{value}</span>
+              </div>
+              {win ? (
+                <div role="meter" aria-label={`${name}: ${win.label}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={win.pct} aria-valuetext={value} data-limit-bar data-low={low || undefined}
+                  className="ml-6.5 h-bar-thin overflow-hidden rounded-full bg-overlay-hover">
+                  <div className={cn('h-full rounded-full', low ? 'bg-attn' : 'bg-muted-foreground')} style={{ width: `${win.pct}%` }} />
+                </div>
+              ) : null}
+              {own && win ? (
+                <p className="ml-6.5 flex min-w-0 flex-wrap items-center gap-x-1.5 type-caption font-normal text-subtle-foreground">
+                  <span className="min-w-0 truncate">{when ? `${win.label} \u00b7 ${CHAT_INFO.limits.resets(when)}` : win.label}</span>
+                  <ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.limits.switchAccount} link />
+                </p>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </Block>
   );
 }
 
@@ -525,7 +613,7 @@ export function ServerList({ sessionId, servers, onChanged }: { sessionId: strin
 const RESULT_FILE = /\.(html?|md|pdf|png|jpe?g|gif|webp|svg|csv)$/i;
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp|svg)$/i;
 
-function OutputsSection({ sessionId }: { sessionId: string }) {
+function OutputsBlock({ sessionId }: { sessionId: string }) {
   const actions = useActions();
   const items = useChatTimeline(sessionId);
   const root = useIdx((s) => { const pid = s.sessions[sessionId]?.projectId; return pid ? s.projects[pid]?.path ?? '' : ''; });
@@ -537,28 +625,31 @@ function OutputsSection({ sessionId }: { sessionId: string }) {
   const [more, setMore] = useState(false);
   const shown = more ? files : files.slice(0, CHAT_INFO.listMax);
   const open = (path: string) => { detailsMemory.open(sessionId, { kind: 'file', id: path }); actions.openPanel('details'); };
+  const row = (p: string, icon: ReactNode, title: string, label: string) => (
+    <li key={p}>
+      <button type="button" data-output={title} aria-label={CHAT_INFO.outputs.open(title)} onClick={() => open(p)}
+        className="type-meta flex h-7.5 w-full min-w-0 items-center gap-2.5 rounded-md text-left text-muted-foreground transition-quick hover:text-foreground focus-ring">
+        <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center text-subtle-foreground [&_svg]:size-icon-sm">{icon}</span>
+        <Truncate text={title} className="min-w-0 flex-1" />
+        <span className="shrink-0 text-subtle-foreground">{label}</span>
+      </button>
+    </li>
+  );
   return (
-    <Section id="outputs" title={CHAT_INFO.sections.outputs} summary={all.length > 0 ? CHAT_INFO.outputs.summary(files.length, others.length) : undefined}>
-      {all.length === 0 ? <Note>{CHAT_INFO.outputs.none}</Note> : (
+    <Block id="outputs" title={CHAT_INFO.sections.outputs}>
+      {all.length === 0 ? <p className="type-meta text-subtle-foreground">{CHAT_INFO.outputs.none}</p> : (
         <div className="flex flex-col">
           <ul className="flex flex-col">
             {shown.map((p) => {
               const rel = projectRelative(p, root);
-              const slash = rel.lastIndexOf('/');
-              return (
-                <li key={p}>
-                  <KitRow title={slash >= 0 ? rel.slice(slash + 1) : rel} {...(slash > 0 ? { description: rel.slice(0, slash) } : {})} leading={IMAGE_FILE.test(p) ? <ImageIcon /> : <FileText />}
-                    meta={written.has(p) ? CHAT_INFO.outputs.written : CHAT_INFO.outputs.edited} onClick={() => open(p)}
-                    controlProps={{ 'aria-label': CHAT_INFO.outputs.open(rel), 'data-output': rel } as never} />
-                </li>
-              );
+              return row(p, IMAGE_FILE.test(p) ? <ImageIcon /> : <FileText />, rel.slice(rel.lastIndexOf('/') + 1), written.has(p) ? CHAT_INFO.outputs.written : CHAT_INFO.outputs.edited);
             })}
           </ul>
-          {files.length === 0 ? <Note>{CHAT_INFO.outputs.noResults}</Note> : null}
+          {files.length === 0 ? <p className="type-meta text-subtle-foreground">{CHAT_INFO.outputs.noResults}</p> : null}
           {others.length > 0 ? (
-            <Fold label={<span className="flex min-w-0 flex-1 items-center justify-between gap-2"><span className="truncate">{CHAT_INFO.outputs.changed}</span><span className="tabular-nums text-muted-foreground">{others.length}</span></span>} panelClassName="pl-6">
+            <Fold label={<span className="type-meta flex min-w-0 flex-1 items-center justify-between gap-2 text-muted-foreground"><span className="truncate">{CHAT_INFO.outputs.changed}</span><span className="tabular-nums text-subtle-foreground">{others.length}</span></span>} panelClassName="pl-6">
               <ul className="flex flex-col">
-                {others.map((p) => <li key={p}><KitRow title={projectRelative(p, root)} leading={<FileText />} meta={written.has(p) ? CHAT_INFO.outputs.written : CHAT_INFO.outputs.edited} onClick={() => open(p)} /></li>)}
+                {others.map((p) => row(p, <FileText />, projectRelative(p, root), written.has(p) ? CHAT_INFO.outputs.written : CHAT_INFO.outputs.edited))}
               </ul>
             </Fold>
           ) : null}
@@ -569,6 +660,6 @@ function OutputsSection({ sessionId }: { sessionId: string }) {
           ) : null}
         </div>
       )}
-    </Section>
+    </Block>
   );
 }

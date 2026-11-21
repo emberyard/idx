@@ -9,7 +9,9 @@ describe('ThreadMarker', () => {
     renderWithIdx(<ThreadMarker kind="handoff" label="Continued in" from={{ agent: 'claude', label: 'Opus' }} to={{ agent: 'codex', label: 'Codex' }} />);
     const line = screen.getByRole('separator', { name: 'Continued in Opus → Codex' });
     expect(line.closest('[data-thread-marker]')).toHaveAttribute('data-thread-marker', 'handoff');
-    expect(line.querySelectorAll('[data-cli-mark]')).toHaveLength(2);
+    // v5: a hairline each side and the names in words: no marks, no icons.
+    expect(line.querySelectorAll('[data-cli-mark], svg')).toHaveLength(0);
+    expect(line.querySelectorAll('[data-marker-side]')).toHaveLength(2);
   });
 
   it('says the detail after a middle dot and has no button without a body', () => {

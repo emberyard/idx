@@ -1,8 +1,6 @@
 import type { AgentChoice } from '#config';
-import { ArrowRight, ArrowRightLeft, Cpu, CornerDownRight, Gauge, History, type LucideIcon, Minimize2, Play, RefreshCw, Wrench } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { cn } from '../lib/cn';
-import { CliMark } from '../ui/CliMark';
 import { Button } from '../ui/Button';
 import { FoldChevron, useFold } from '../ui/Fold';
 
@@ -45,54 +43,44 @@ export interface ThreadMarkerProps {
   data?: Record<`data-${string}`, string | undefined>;
 }
 
-const GLYPH: Record<ThreadMarkerKind, LucideIcon> = {
-  handoff: ArrowRightLeft, model: Cpu, compacted: Minimize2, limit: Gauge, resumed: Play, synced: RefreshCw, self: CornerDownRight, repaired: Wrench, event: History,
-};
-
 /** The plain words of a marker, for its accessible name and for tests. */
 export function threadMarkerText({ label, from, to, detail }: Pick<ThreadMarkerProps, 'label' | 'from' | 'to' | 'detail'>): string {
   const sides = from && to ? ` ${from.label} → ${to.label}` : to ? ` ${to.label}` : from ? ` ${from.label}` : '';
   return `${label}${sides}${detail ? ` · ${detail}` : ''}`;
 }
 
+/** v5: the names on either side of a change read in secondary ink at medium weight; the words around them stay tertiary. No marks, no icons. */
 function Side({ side }: { side: ThreadMarkerSide }) {
-  return (
-    <span data-marker-side className="inline-flex min-w-0 items-center gap-1 text-muted-foreground">
-      {side.agent ? <CliMark agent={side.agent} always surface="panel" /> : null}
-      <span className="truncate">{side.label}</span>
-    </span>
-  );
+  return <span data-marker-side className="min-w-0 truncate font-medium text-muted-foreground">{side.label}</span>;
 }
 
 export function ThreadMarker({ kind, label, from, to, detail, action, children, foldId, defaultOpen = false, size = 'md', tone = 'quiet', className, data }: ThreadMarkerProps) {
   const foldable = children !== undefined && children !== null && children !== false;
   const fold = useFold(foldId ?? null, defaultOpen, { disabled: !foldable });
-  const Glyph = GLYPH[kind];
   const name = threadMarkerText({ label, from, to, detail });
   const words = (
     <>
-      <Glyph aria-hidden className={cn('shrink-0', size === 'sm' ? 'size-icon-status' : 'size-icon-sm', tone === 'attention' && 'text-foreground')} />
-      <span className={cn('shrink-0', tone === 'attention' ? 'font-medium text-foreground' : 'text-muted-foreground')}>{label}</span>
+      <span className={cn('shrink-0', tone === 'attention' ? 'font-medium text-foreground' : 'text-subtle-foreground')}>{label}</span>
       {from ? <Side side={from} /> : null}
-      {from && to ? <ArrowRight aria-hidden className="size-icon-status shrink-0" /> : null}
+      {from && to ? <span aria-hidden className="shrink-0">{'\u2192'}</span> : null}
       {to ? <Side side={to} /> : null}
-      {detail ? <span data-marker-detail className="min-w-0 truncate">{`· ${detail}`}</span> : null}
-      {foldable ? <FoldChevron open={fold.open} size="sm" /> : null}
+      {detail ? <span data-marker-detail className="min-w-0 truncate">{`\u00b7 ${detail}`}</span> : null}
+      {foldable ? <FoldChevron open={fold.open} size="sm" className="text-subtle-foreground" /> : null}
     </>
   );
   return (
     <div data-thread-marker={kind} data-marker-size={size} {...data} className={cn('flex min-w-0 flex-col gap-2', className)}>
-      <div role="separator" aria-label={name} className={cn('flex min-w-0 items-center gap-3 text-subtle-foreground', size === 'sm' ? 'type-caption' : 'type-meta')}>
-        <span aria-hidden className="h-hairline min-w-6 flex-1 bg-border" />
+      <div role="separator" aria-label={name} className="type-meta flex min-w-0 items-center gap-3 text-subtle-foreground">
+        <span aria-hidden className="h-hairline min-w-6 flex-1 bg-separator" />
         {foldable ? (
           <Button variant="quiet" size="sm" {...fold.buttonProps} className="min-w-0 max-w-full gap-1.5 font-normal text-subtle-foreground">
             {words}
           </Button>
         ) : (
-          <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 px-1.5">{words}</span>
+          <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">{words}</span>
         )}
         {action ? <span className="shrink-0">{action}</span> : null}
-        <span aria-hidden className="h-hairline min-w-6 flex-1 bg-border" />
+        <span aria-hidden className="h-hairline min-w-6 flex-1 bg-separator" />
       </div>
       {foldable && fold.open ? (
         <div {...fold.panelProps} data-marker-body className="mx-auto w-full max-w-prose-measure type-meta text-muted-foreground">

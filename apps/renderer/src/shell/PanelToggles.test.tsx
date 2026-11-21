@@ -21,7 +21,7 @@ describe('IDX-1259 header panel buttons', () => {
     for (const n of names) expect(screen.getByRole('button', { name: n })).toBeInTheDocument();
     const files = screen.getByRole('button', { name: 'Files' });
     expect(files).toHaveAttribute('aria-pressed', 'true');
-    expect(files.className).toContain('aria-pressed:bg-accent-surface');
+    expect(files.className).toContain('aria-pressed:bg-overlay-selected');
     expect(screen.getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(screen.getByRole('button', { name: 'Changes' }));
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });

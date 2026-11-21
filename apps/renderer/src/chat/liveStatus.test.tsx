@@ -178,14 +178,16 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
     const { store, client } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
     const line = () => screen.getByTestId('live-status');
-    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · 9s');
+    // v5: the words, then the time it has run in its own mono span.
+    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working');
+    expect(line().querySelector('[data-live-clock]')?.textContent).toBe('9s');
     act(() => { vi.advanceTimersByTime(5000); });
-    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · 14s');
+    expect(line().querySelector('[data-live-clock]')?.textContent).toBe('14s');
     // IDX-1177 T10: no quiet part while the agent spoke 5 s ago; it shows after 30 s of silence, in the same string, joined with " · ".
     expect(line().querySelector('[data-live-age]')).toBeNull();
     act(() => { vi.advanceTimersByTime(25_000); });
     // IDX-1183 R3-35: past 30 s the line adds the word "quiet" and does not repeat the clock.
-    expect(line().querySelector('[data-live-age]')?.textContent).toBe(' · quiet');
+    expect(line().querySelector('[data-live-age]')?.textContent).toBe('quiet');
     expect(line().textContent?.match(/quiet/g)).toEqual(['quiet']);
     expect(line().textContent).not.toMatch(/\s{2}|·\s*·/);
     expect(screen.queryByRole('button', { name: LIVE_STATUS.copy.stop })).toBeNull();
@@ -277,31 +279,27 @@ describe('the running step shows once', () => {
   // Seen on the one-line rows: the work line, the live line's visible text and the step rows (an opened step's well shows the full command by design).
   const count = () => [...document.querySelectorAll('[data-work-label], [data-live-text], [data-tool-summary]')].map((e) => e.textContent ?? '').join('|').split('sleep 600').length - 1;
 
-  it('folded steps: the work line names the step in the present tense; the status line only says Working and the clock', () => {
+  it('folded steps: the work line names no step; the one running line says it in the present tense with its clock', () => {
     run();
     const head = screen.getByRole('button', { name: /step/ });
     if (head.getAttribute('aria-expanded') === 'true') act(() => { head.click(); });
-    expect(document.querySelector('[data-live-step]')).toHaveTextContent('Running sleep 600');
-    expect(screen.getByTestId('live-status').textContent).toMatch(/^Working · \d+s/);
-    expect(count()).toBe(1);
+    expect(document.querySelector('[data-live-step]')).toBeNull();
+    expect(screen.getByTestId('live-status').querySelector('[data-live-text]')).toHaveTextContent(SENTENCE);
+    expect(screen.getByTestId('live-status').querySelector('[data-live-clock]')?.textContent).toMatch(/\d+s/);
   });
-  it('open steps: the step row says it, the work line and the status line do not', () => {
+  it('open steps: the step row lists it as history; the running line is still the one place that says it is running', () => {
     run();
     const head = screen.getByRole('button', { name: /step/ });
     if (head.getAttribute('aria-expanded') !== 'true') act(() => { head.click(); });
     expect(count()).toBe(1);
     expect(document.querySelector('[data-live-step]')).toBeNull();
-    expect(screen.getByTestId('live-status').textContent).toMatch(/^Working · \d+s/);
+    expect(screen.getByTestId('live-status').textContent).toContain(SENTENCE);
   });
-  it('while running, exactly one element on screen carries the live Working word', () => {
+  it('while running, exactly one running line is on screen and the work line never says Working', () => {
     run();
     const head = screen.getByRole('button', { name: /step/ });
-    if (head.getAttribute('aria-expanded') !== 'true') act(() => { head.click(); });
-    const seen = [...document.querySelectorAll('[data-work-label], [data-live-text], [data-steps]')].filter((e) => /\bWorking\b/.test(e.textContent ?? ''));
-    expect(seen).toHaveLength(1);
-    expect(seen[0]).toHaveAttribute('data-live-text');
-    // Folded, the status line says the task itself and the header never says Working.
-    act(() => { head.click(); });
-    expect(head.textContent).not.toMatch(/Working/);
+    expect(document.querySelectorAll('[data-testid="live-status"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-live-clock]')).toHaveLength(1);
+    expect(head.textContent).not.toMatch(/Working|Running/);
   });
 });

@@ -4,17 +4,16 @@ import { attentionBadge } from '@idx/protocol/chat-facts';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
-import { ChevronRight, CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, Plus, Search, SquareTerminal } from 'lucide-react';
+import { CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, Plus, Search, SquareTerminal } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { focusedProjectId, isQuickChat, projectLabel, selectActiveSessionId, selectPanelOpen } from '../store/selectors';
-import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
 import { useKeepAwake } from './KeepAwakeNote';
 import { PanelToggles } from './PanelToggles';
-import { PlaceIcon } from './PlaceIcon';
 import { UsageStrip } from '../usage/UsageStrip';
 import { UpdatePill } from './UpdatePill';
 import { LockToggle } from './WindowLock';
@@ -113,7 +112,7 @@ export function TopBar() {
   ];
   return (
     <header ref={bar} role="banner" data-compact={compact || undefined} data-scrolled={scrolled || undefined}
-      className={cn('app-drag flex h-topbar shrink-0 items-center gap-1 border-b border-transparent bg-background pr-3 transition-quick data-scrolled:border-border', sidebarShown ? 'pl-4' : rail ? 'pl-5' : 'pl-0')}>
+      className={cn('app-drag flex h-chat-header shrink-0 items-center gap-1 border-b border-transparent bg-background pr-3 transition-quick data-scrolled:border-border', sidebarShown ? 'pl-4' : rail ? 'pl-5' : 'pl-0')}>
       {/* Traffic lights live over the sidebar; reserve their inset only when the sidebar is hidden. With it docked, the toggle and Back / Forward sit in the sidebar's top band (SidebarBand). */}
       {sidebarHere ? null : <div aria-hidden className="w-traffic-inset shrink-0" />}
       {sidebarHere ? null : <SidebarToggle />}
@@ -126,15 +125,16 @@ export function TopBar() {
       {/* Owner (21 Nov, reference: the sidebar hidden): the header keeps the toggle, Back / Forward and the title; no project tabs squeezed into it. Projects stay one key away (⌘1–9, the palette). */}
       {!sidebarHere ? null : crumb ? (
         <Tooltip label={crumb.path} className="min-w-0 max-w-1/3 shrink">
-          <Button variant="quiet" size="sm" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))}
-            onClick={() => actions.setPaletteOpen(true, 'projects')} className="app-no-drag min-w-0 max-w-full">
-            <PlaceIcon project={crumb} className="size-icon-sm shrink-0" />
+          {/* The project is plain tertiary words, a slash and then the chat title: no icon, no box (it still opens the project switcher). */}
+          <button type="button" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))}
+            onClick={() => actions.setPaletteOpen(true, 'projects')}
+            className="app-no-drag type-ui min-w-0 max-w-full rounded-md px-1 text-subtle-foreground transition-quick hover:text-foreground focus-ring">
             <Truncate text={projectLabel(crumb)} />
-          </Button>
+          </button>
         </Tooltip>
       ) : null}
-      {/* ticket 1183 (R2-04): tabs or the one-project name, never both. After either, the chat title follows an 8 px gap and a hairline. */}
-      {sidebarHere && claimed && crumb ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
+      {/* ticket 1183 (R2-04): tabs or the one-project name, never both. After either, the chat title follows. */}
+      {sidebarHere && claimed && crumb ? <span aria-hidden className="type-ui shrink-0 text-subtle-foreground">/</span> : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
       {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}
       <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-40 flex-1 items-center" />
@@ -156,7 +156,7 @@ export function TopBar() {
         <DropdownMenu label="More" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen}
           onOpenChange={(o) => { if (o) void actions.refreshWindowLocks().catch(() => {}); setMenuOpen(o); }}
           trigger={(p) => (
-            <Tooltip label={TOP_BAR.copy.moreMenu}><IconButton {...p} label={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="sm" variant="quiet" className="app-no-drag"><Ellipsis /></IconButton></Tooltip>
+            <Tooltip label={TOP_BAR.copy.moreMenu}><IconButton {...p} label={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="md" variant="quiet" className="app-no-drag"><Ellipsis /></IconButton></Tooltip>
           )} />
       )}
     </header>

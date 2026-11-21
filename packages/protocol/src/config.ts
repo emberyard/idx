@@ -2446,7 +2446,7 @@ export const PANES = {
   maxRows: 2,
   /** An undragged workspace is this wide per column (Details counts `infoIdeal`), within the panel's bounds. */
   colIdeal: 520,
-  infoIdeal: 360,
+  infoIdeal: 348,
   /** A pointer must move this far (px) before a header press becomes a drag. */
   dragThresholdPx: 4,
   /** The edge share of a pane that drops beside it rather than into it. */
@@ -2514,7 +2514,11 @@ export const CHAT_INFO = {
   title: 'Details',
   label: 'Chat details',
   noChat: 'Open a chat to see its details.',
-  sections: { waiting: 'Waiting for', environment: 'Environment', context: 'Context', limits: 'Limits', used: 'Used in this chat', connectors: 'Tool servers', outputs: 'Outputs' },
+  sections: { waiting: 'Waiting for', environment: 'Environment', context: 'Context', limits: 'Limits', used: 'Used in this chat', connectors: 'Tool servers', outputs: 'Outputs', agents: 'Agents in this chat', more: 'More', usage: 'Usage of this chat' },
+  /** v5: the first block of Details: what the chat is doing or waiting for, one label and one plain sentence. */
+  status: { working: 'Working', needsYou: 'Needs you', failed: 'Failed', limit: 'Limit reached', ready: 'Ready', nothingNeeded: 'Nothing needs you in this chat.', workingNoStep: 'Working on your last message.', readyText: 'Waiting for your next message.' },
+  /** v5: the agents in this chat: the one it runs on now, and the earlier ones (each its own chat, openable). */
+  agents: { current: 'current', open: 'open' },
   env: {
     agent: 'Agent', account: 'Account', folder: 'Folder', branch: 'Branch', worktree: 'own copy', worktreeHelp: 'This chat works in its own copy of the project (a worktree)', runsOn: 'Runs on', thisMac: 'This Mac',
     phone: 'Phone access', phoneHelp: 'Follow and answer this chat from your phone', phoneNeedsStart: 'Available after the first reply',
@@ -2537,6 +2541,8 @@ export const CHAT_INFO = {
     waiting: 'The breakdown is read from the running chat. Send a message, then it appears here.',
     reading: 'Reading…',
     refresh: 'Read again',
+    /** v5: the title of the full breakdown under More (the Context block is one line). */
+    breakdown: 'What fills the context',
     failed: 'Could not read the breakdown. Try again in a moment.',
     deferred: 'Loaded on demand',
     deferredHelp: 'Tool descriptions kept out of the window until the agent needs them.',
@@ -2561,6 +2567,11 @@ export const CHAT_INFO = {
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     /** IDX-1259: a key-billed account has no plan limits; the section says how it is billed instead of "not reported". */
     payPerUse: 'Pay per use',
+    /** v5: the short readings on a Limits row. */
+    left: (pct: number): string => `${pct}% left`,
+    payPerUseShort: 'pay per use',
+    switchAccount: 'switch account',
+    unknownShort: 'not reported',
     resets: (when: string): string => `Resets ${when}`,
     reached: 'Limit reached',
     open: 'Every account',
@@ -4953,6 +4964,8 @@ export const COMPOSER = {
   copyBranch: 'Copy branch name',
   /** Shown while the first send is still creating the chat. */
   startingPlaceholder: 'Starting a new chat…',
+  /** v5: the box while a reply runs: the person may add to it or steer it. How Enter behaves is the form's own description. */
+  steerPlaceholder: 'Reply, or steer while it works…',
   dropToAttach: 'Drop to attach',
   attachFiles: 'Attach files',
   /** The composer control that ends the running turn. The square is the mark; this word shows on hover and focus. */
@@ -9675,6 +9688,9 @@ export const CONTEXT_RING = {
   bar: 'How full the window is',
   /** IDX-1259 (owner issue 8): the ring is always there for a chat; with no reading it is an empty ring that says so plainly. */
   unknownLabel: 'Context: not reported yet',
+  /** v5 (owner, 21 Nov): the ring is never hidden. Empty: just the outline, and these words on hover. */
+  emptyTip: 'No context used yet',
+  notReportedTip: 'This agent does not report context',
   unknownTitle: 'How full this chat is',
   /** The number beside the ring. */
   pct: (n: number): string => `${n}%`,
@@ -12898,8 +12914,8 @@ export const CHAT_WIDTH = {
    * Wide: the column (your messages, the message box) and the widest code block, table or diff (CSS px). IDX-1259 (large display): a line of
    * answer text stops at the prose measure at every width; 1040 px of 17 px text was about 130 characters a line on a 2560 window.
    */
-  wideProse: 960,
-  wideBlock: 1400,
+  wideProse: 820,
+  wideBlock: 1100,
   /** Full: the space kept each side of the chat area (CSS px). */
   fullMargin: 32,
   /** The most characters a line of answer text may reach in Auto (IDX-1259: the prose measure keeps it near 90 at every width); live:display checks it. */
@@ -12934,10 +12950,10 @@ export const CHAT_WIDTH = {
  */
 export const READING_FRAME = {
   columnMin: 760,
-  columnMax: 880,
+  columnMax: 860,
   growFrom: 1440,
   growTo: 1600,
-  typeSteps: [{ minWidth: 3840, px: 18, leading: 28 }, { minWidth: 2560, px: 17, leading: 27 }, { minWidth: 1920, px: 16, leading: 25 }] as readonly { minWidth: number; px: number; leading: number }[],
+  typeSteps: [{ minWidth: 3840, px: 18, leading: 28 }, { minWidth: 2560, px: 17, leading: 27 }, { minWidth: 1920, px: 16, leading: 26 }] as readonly { minWidth: number; px: number; leading: number }[],
   panelMinWidth: 1920,
   /** A line of answer prose stops at this many em of the text (`prose-measure` in packages/tokens): about 85 characters at every size, never more than 90. */
   proseEm: 41,

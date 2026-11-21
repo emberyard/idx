@@ -356,9 +356,9 @@ function PaneStack({ stack, views, focused, idBase, grouped, topRow, docked, cor
     <div data-stack-id={stack.id} data-pane={active} data-focused={focused || undefined} data-dragging={dragging === active || undefined}
       className="flex min-h-0 min-w-0 flex-col data-dragging:opacity-60" style={{ flex: `${stack.size} 1 0%` }}>
       {/* One header for every pane: tabs at the left, then ⋯, expand (in the corner) and close. 44 px, so the top row shares the window's header line. */}
-      <div data-panel-header={focused ? '' : undefined} data-pane-header onKeyDown={onKey}
+      <div data-panel-header={focused ? '' : undefined} data-pane-header data-single-tab={stack.tabs.length === 1 || undefined} onKeyDown={onKey}
         onPointerDown={(e) => onHeaderDown(e, stack, ((e.target as HTMLElement).closest<HTMLElement>('[data-pane-tab]')?.dataset.paneTab as PanelTab | undefined) ?? active)} onPointerMove={onHeaderMove} onPointerUp={onHeaderUp} onPointerCancel={onHeaderUp}
-        className={cn('relative flex h-topbar shrink-0 touch-none items-center gap-1 border-b border-border px-2 [&_button]:app-no-drag', topRow && docked && 'app-drag')}>
+        className={cn('relative flex h-chat-header shrink-0 touch-none items-center gap-1 border-b border-border px-2 [&_button]:app-no-drag', topRow && docked && 'app-drag')}>
         {back ? <span data-no-pane-drag><PanelBack /></span> : null}
         <div ref={fit.room} className="flex h-full min-w-0 flex-1">
         <Tabs label={focused ? 'Panel' : `${PANES.copy.workspace}: ${stack.tabs.map(label).join(', ')}`} variant="underline" idBase={idBase} className="h-full min-w-0" iconOnly={fit.icons}
