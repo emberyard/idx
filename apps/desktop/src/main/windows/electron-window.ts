@@ -5,6 +5,7 @@ import type { RendererEntry } from '../paths';
 import type { WindowFactory, WindowHandle } from './window-manager';
 import { buildWindowOptions } from './window-options';
 import { finalTitles } from './window-title';
+import { installMediaPermission } from './media-permission';
 
 export function createElectronWindowFactory(o: {
   preloadPath: string;
@@ -32,6 +33,8 @@ export function createElectronWindowFactory(o: {
       wins.set(windowId, win);
       win.on('closed', () => { wins.delete(windowId); pageTitles.delete(windowId); retitle(); });
       const wc = win.webContents;
+      // IDX-1268: the microphone for dictation, audio only, for the app's own page.
+      installMediaPermission(wc.session, o.renderer);
       wc.on('page-title-updated', (event, title) => { event.preventDefault(); pageTitles.set(windowId, title); retitle(); });
       wc.on('will-navigate', (event) => {
         if (isTrustedRendererUrl(event.url, o.renderer)) return;

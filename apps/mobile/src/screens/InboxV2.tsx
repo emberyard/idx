@@ -172,15 +172,15 @@ function NeedsCard({ r, p, online, commandLines, onAllow, onDeny, onDenyNote, on
       <View style={[st.answers, big ? st.answersBig : null]}>
         {action.kind === 'allow' ? (
           <>
-            <Button variant="secondary" label={PHONE_WORDS.buttons.deny} accessibilityLabel={`${PHONE_WORDS.buttons.deny}: ${title}`} onPress={() => { denyHaptic(); onDeny(); }} onLongPress={onDenyNote} disabled={!online} testID={`deny-${id}`} style={st.answer} />
-            <Button variant="primary" label={PHONE_WORDS.buttons.allow} accessibilityLabel={`${PHONE_WORDS.buttons.allow}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.answer} />
+            <Button variant="secondary" label={PHONE_WORDS.buttons.deny} accessibilityLabel={`${PHONE_WORDS.buttons.deny}: ${title}`} onPress={() => { denyHaptic(); onDeny(); }} onLongPress={onDenyNote} disabled={!online} testID={`deny-${id}`} style={big ? st.answerBig : st.answer} />
+            <Button variant="primary" label={PHONE_WORDS.buttons.allow} accessibilityLabel={`${PHONE_WORDS.buttons.allow}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={big ? st.answerBig : st.answer} />
           </>
         ) : action.kind === 'review' ? (
-          <Button variant="secondary" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={() => onReview(cut)} testID={`review-${id}`} style={st.answer} />
+          <Button variant="secondary" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={() => onReview(cut)} testID={`review-${id}`} style={big ? st.answerBig : st.answer} />
         ) : action.kind === 'answer' ? (
-          <Button variant="secondary" label={ND.answer} onPress={open} testID={`answer-${id}`} style={st.answer} />
+          <Button variant="secondary" label={ND.answer} onPress={open} testID={`answer-${id}`} style={big ? st.answerBig : st.answer} />
         ) : action.kind === 'open' ? (
-          <Button variant="secondary" label={ND.open} onPress={open} testID={`open-${id}`} style={st.answer} />
+          <Button variant="secondary" label={ND.open} onPress={open} testID={`open-${id}`} style={big ? st.answerBig : st.answer} />
         ) : (
           <T style={[TYPE.meta, { color: c['ink-2'] }]} testID={`checking-${id}`}>{ND.checking}</T>
         )}
@@ -465,6 +465,8 @@ const st = StyleSheet.create({
   answers: { flexDirection: 'row', gap: SPACE.sm },
   answersBig: { flexDirection: 'column' },
   answer: { flex: 1, minHeight: HIT },
+  /** Stacked (large text): full width, its own height. `flex: 1` in a column would squeeze the button to nothing and cut its label. */
+  answerBig: { alignSelf: 'stretch', minHeight: HIT },
   reveal: { position: 'absolute', left: 0, top: 0, bottom: 0, width: SWIPE_PX + SPACE.lg, justifyContent: 'center', paddingLeft: SPACE.lg },
   revealEnd: { left: undefined, right: 0, paddingLeft: 0, paddingRight: SPACE.lg, alignItems: 'flex-end' },
   prChip: { alignSelf: 'flex-start', marginTop: SPACE.xs },

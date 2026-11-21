@@ -63,6 +63,8 @@ const r = spawnSync('xcodebuild', [
   '-sdk', 'iphonesimulator',
   '-destination', 'generic/platform=iOS Simulator',
   '-derivedDataPath', derived,
+  // One Mac runs many builds at once: cap the compile jobs (IDX_XCODE_JOBS, default 8) so one build never takes every core.
+  '-jobs', String(process.env.IDX_XCODE_JOBS ?? 8),
   'CODE_SIGN_IDENTITY=-',
   'CODE_SIGNING_REQUIRED=NO',
   'CODE_SIGNING_ALLOWED=YES',
