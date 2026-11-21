@@ -9,7 +9,7 @@ afterEach(async () => { for (const e of envs.splice(0)) { await e.sessions.stopA
 
 const on: { allows(id: string): boolean } = { allows: (id: string) => id === LIMIT_CARD.labId };
 
-async function chatAs(kind: 'gemini' | 'grok' | 'cursor', labs: { allows(id: string): boolean }) {
+async function chatAs(kind: 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', labs: { allows(id: string): boolean }) {
   env = makeSessionEnv({ labs });
   envs.push(env);
   const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
@@ -22,10 +22,12 @@ describe('limit card: the host note (IDX-728)', () => {
   it('is finished (always on, not a Labs switch), and every kind it reads has a code list', () => {
     expect(finishedLab(LIMIT_CARD.labId)).toBe(true);
     expect(LABS.features.find((f) => f.id === LIMIT_CARD.labId)).toBeUndefined();
-    expect(Object.keys(LIMIT_CARD.codes).sort()).toEqual(['codex', 'cursor', 'gemini', 'grok']);
+    expect(Object.keys(LIMIT_CARD.codes).sort()).toEqual(['codex', 'cursor', 'dsh', 'gemini', 'grok', 'kimi', 'opencode']);
+    // IDX-1269: every chat-view agent but Claude (which writes its own note from rate_limit_event) has a list; none is silently missing.
+    for (const kind of ['codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']) expect(LIMIT_CARD.codes[kind]?.length, kind).toBeGreaterThan(0);
   });
 
-  it.each([['gemini', 'quota'], ['grok', 'quota'], ['cursor', 'rate_limit'], ['cursor', 'plan_blocked']] as const)('%s + %s writes one rejected limit note with no invented reset time', async (kind, code) => {
+  it.each([['gemini', 'quota'], ['grok', 'quota'], ['cursor', 'rate_limit'], ['cursor', 'plan_blocked'], ['kimi', 'rate_limit'], ['opencode', 'rate_limit'], ['dsh', 'rate_limit']] as const)('%s + %s writes one rejected limit note with no invented reset time', async (kind, code) => {
     const { s, d } = await chatAs(kind, on);
     d.crash('Quota exceeded for this account', code);
     const notes = limitNotes(s.id);
