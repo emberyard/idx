@@ -273,7 +273,6 @@ describe('the mic in the message box (fake recorder)', () => {
     await user.type(box, 'please  now');
     box.setSelectionRange(7, 7);
     const mic = screen.getByRole('button', { name: DICTATION.copy.label });
-    expect(client.calls.some((c) => c.method === 'voice.status')).toBe(false); // nothing asked until the mic is used
     await user.click(mic);
     await waitFor(() => expect(client.calls.some((c) => c.method === 'voice.status')).toBe(true));
     await waitFor(() => expect(document.querySelector('[data-dictation]')).toHaveAttribute('data-phase', 'recording'));
@@ -290,6 +289,15 @@ describe('the mic in the message box (fake recorder)', () => {
     expect(box.selectionStart).toBe('please from my voice'.length);
     expect(document.querySelector('[data-dictation-pill]')).toHaveTextContent(DICTATION.copy.added);
     expect(document.querySelector('[data-dictation] [aria-live]')).toHaveTextContent(DICTATION.copy.added);
+  });
+
+  it('with no speech key the box is text only: the mic is not drawn, and nothing is said about it', async () => {
+    setDictationDeps({ permission: async () => 'granted', open: async () => { throw new Error('unused'); }, transcribe: vi.fn() });
+    const client = createFakeHost({ 'voice.status': () => ({ ready: false, engine: null, reason: 'noEngine', maxSeconds: 300, maxBytes: 1, chunkBytes: 1 }) });
+    renderWithIdx(<Composer />, { client, state: state() });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'voice.status')).toBe(true));
+    await waitFor(() => expect(screen.queryByRole('button', { name: DICTATION.copy.label })).toBeNull());
+    expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument();
   });
 
   it('Esc cancels a recording and keeps the draft (the box is not cleared)', async () => {

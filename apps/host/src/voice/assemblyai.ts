@@ -22,6 +22,7 @@ export function assemblyaiTranscriber(key: () => Promise<string>, opts: { fetch?
       const call = async (path: string, method: string, body?: Uint8Array | string, type?: string): Promise<{ status: number; body: Record<string, unknown> }> => {
         const res = await doFetch(`${A.base}${path}`, { method, headers: headers(type ? { 'content-type': type } : {}), ...(body !== undefined ? { body } : {}), redirect: 'manual', signal: AbortSignal.timeout(A.requestTimeoutMs) });
         if (res.status === A.http.unauthorized || res.status === A.http.forbidden) throw new VoiceFailure('keyRefused');
+        if (A.http.noCredit.includes(res.status)) throw new VoiceFailure('noCredit');
         const b = (await res.json().catch(() => ({}))) as Record<string, unknown>;
         return { status: res.status, body: b ?? {} };
       };

@@ -112,7 +112,7 @@ export function VoiceNotice({ v }: { v: VoiceNote }) {
   const { c } = useTheme();
   const { st: s } = v;
   // One muted line after a note: who wrote it down.
-  if (s.phase === 'idle' && s.wrote) return <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="voice-wrote">{s.wrote === 'mac' ? V.wroteByMac : V.wroteOnPhone}</T>;
+  if (s.phase === 'idle' && s.wrote) return <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="voice-wrote">{s.wrote === 'mac' ? V.wroteByMac : s.why ? V.fellBack(s.why) : V.wroteOnPhone}</T>;
   if (s.phase !== 'error') return null;
   return (
     <View style={st.noticeRow} testID="voice-lane" accessibilityRole="alert">

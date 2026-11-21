@@ -18,7 +18,7 @@ import { SettingsSheet, type DetailsPage } from '../chat/SettingsSheet';
 import { useShotFocus, useShotMenu } from '../shotFixture';
 import { ToolCard } from '../chat/ToolCard';
 import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
-import { loadSpeech, sendStraightAway, useVoiceNote } from '../chat/voice';
+import { loadSpeech, sendStraightAway, useMacVoice, useVoiceNote } from '../chat/voice';
 import { joinVoiceText } from '@idx/protocol/config-voice';
 import { voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
 import { loadChat, loadSafety } from '../net';
@@ -250,6 +250,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const askFix = () => { void submit(C.askFixText); };
   // IDX-1247: voice notes. Apple's speech on this iPhone first; the Mac turns the recording into text when the iPhone could not.
   const speech = useMemo(() => loadSpeech(), []);
+  const macVoice = useMacVoice(() => conn.call('voice.status', {}));
   const voice = useVoiceNote({
     speech,
     call: (m, p, opts) => conn.call(m, p, opts),
@@ -348,7 +349,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
               { label: label.chip, ...(session?.kind ? { mark: session.kind } : { label: who ? `${who} \u00b7 ${label.chip}` : label.chip }), a11y: `${C.model}: ${who ? `${who} \u00b7 ` : ''}${label.full}`, testID: 'chip-model', onPress: () => setSettings('model') },
               { label: modeLabel, a11y: `${C.modeHeading}: ${modeLabel}`, testID: 'chip-mode', onPress: () => setSettings('mode') },
             ]}
-            micSlot={<VoiceMic v={voice} />}
+            micSlot={macVoice === false ? undefined : <VoiceMic v={voice} />}
             voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
             notice={notice} />
         </View>

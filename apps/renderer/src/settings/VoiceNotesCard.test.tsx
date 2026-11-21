@@ -31,12 +31,42 @@ describe('Settings ▸ Phone ▸ Voice notes (ticket 1247)', () => {
     expect(screen.getByRole('button', { name: S.remove })).toBeInTheDocument();
   });
 
-  it('says the Labs switch is off, and the engine choice goes to the host', async () => {
+  it('says the Labs switch is off, and with no key says voice turns on when one is added', async () => {
     useLabsStore.setState({ snapshot: { features: [labRow('off')] }, load: 'ready' });
-    const client = createFakeHost({ 'voice.config': () => cfg({ enabled: false }), 'voice.save': () => cfg({ engine: 'local' }) });
-    const { user } = renderWithIdx(<VoiceNotesCard />, { client });
+    const client = createFakeHost({ 'voice.config': () => cfg({ enabled: false }) });
+    renderWithIdx(<VoiceNotesCard />, { client });
     expect(await screen.findByText(S.labOff)).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: S.engines.local }));
-    expect(client.calls.find((c) => c.method === 'voice.save')?.params).toEqual({ engine: 'local' });
+  });
+
+  it('with no key saved, the card says voice is off until a speech key is added', async () => {
+    useLabsStore.setState({ snapshot: { features: [labRow('on')] }, load: 'ready' });
+    renderWithIdx(<VoiceNotesCard />, { client: createFakeHost({ 'voice.config': () => cfg() }) });
+    expect(await screen.findByText(S.notReady)).toBeInTheDocument();
+    expect(screen.getByText(/Speech key/)).toBeInTheDocument();
+  });
+
+  it('Test shows the words heard, or the provider reason, or asks for a key first', async () => {
+    useLabsStore.setState({ snapshot: { features: [labRow('on')] }, load: 'ready' });
+    const none = createFakeHost({ 'voice.config': () => cfg() });
+    const a = renderWithIdx(<VoiceNotesCard />, { client: none });
+    await screen.findByText(S.notReady);
+    await a.user.click(screen.getByRole('button', { name: S.test }));
+    expect(await screen.findByText(S.testNoKey)).toBeInTheDocument();
+    expect(none.calls.some((c) => c.method === 'voice.test')).toBe(false);
+    a.unmount();
+
+    const keyed = cfg({ keyHint: '••••cdef', status: status(true, 'assemblyai') });
+    const ok = createFakeHost({ 'voice.config': () => keyed, 'voice.test': () => ({ ok: true, text: 'Testing one two three', engine: 'assemblyai', ms: 2300, message: null }) });
+    const b = renderWithIdx(<VoiceNotesCard />, { client: ok });
+    await screen.findByText(S.ready('AssemblyAI'));
+    await b.user.click(screen.getByRole('button', { name: S.test }));
+    expect(await screen.findByText(S.testOk('Testing one two three', '2.3'))).toBeInTheDocument();
+    b.unmount();
+
+    const bad = createFakeHost({ 'voice.config': () => keyed, 'voice.test': () => ({ ok: false, text: null, engine: null, ms: 400, message: VOICE_NOTES.copy.errors.keyRefused }) });
+    const c = renderWithIdx(<VoiceNotesCard />, { client: bad });
+    await screen.findByText(S.ready('AssemblyAI'));
+    await c.user.click(screen.getByRole('button', { name: S.test }));
+    expect(await screen.findByText(VOICE_NOTES.copy.errors.keyRefused)).toBeInTheDocument();
   });
 });
