@@ -41,7 +41,7 @@ const DC = 0.0015;
 export const COLOR_ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover',
   'primary', 'primary-foreground', 'primary-hover', 'primary-pressed', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground', 'composer-placeholder',
-  'hover', 'message', 'border', 'input', 'field-border', 'field-border-hover', 'ring', 'selection',
+  'hover', 'message', 'border', 'popover-border', 'input', 'field-border', 'field-border-hover', 'ring', 'selection',
   'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'success-surface',
   'warning', 'warning-foreground', 'warning-surface', 'warning-border',
   'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-border',
@@ -232,7 +232,7 @@ const light: Table = {
   message: n(0.92, 0.011),
   /* IDX-1259 r2: the message box is raised: white with a hairline and the composer shadow (your sent message keeps `message`). */
   composer: n(1, 0),
-  border: n(0.87, 0.012), input: n(0.82, 0.013),
+  border: n(0.87, 0.012), 'popover-border': n(0.87, 0.012), input: n(0.82, 0.013),
   /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
   'field-border': n(0.62, 0.012),
   /* A text field under the pointer: one step darker than its resting edge. */
@@ -282,6 +282,9 @@ const dark: Table = {
   composer: n(0.285, DC),
   /* Hairlines are 12% white (10% measured 1.27:1 on the new window, under the 1.3 floor).  */
   border: n(0.97, 0.004, 0.12), input: n(0.97, 0.004, 0.16),
+  /* The rim of a floating surface (menu, popover, tooltip). The measured reference draws it at about 3% white and lets the shadow
+     carry the edge; a full 12% hairline read as a bright frame. 6% stays visible over a code well and on the lifted popover. */
+  'popover-border': n(0.97, 0.004, 0.06),
   'field-border': n(0.95, 0.01, 0.46),
   'field-border-hover': n(0.95, 0.01, 0.72),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),

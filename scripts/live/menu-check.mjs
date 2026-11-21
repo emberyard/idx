@@ -293,7 +293,9 @@ try {
   if ((await M.eval(`document.querySelector('button[data-panel-toggle="files"]')?.getAttribute('aria-pressed')`)) !== 'true') {
     await M.eval(`document.querySelector('button[data-panel-toggle="files"]')?.click()`);
   }
-  await M.eval(`[...document.querySelectorAll('button, [role=tab]')].find((x) => /^files$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim()))?.click()`);
+  // IDX-1207: the header's Files button shares the name; a second click on it closed the panel. Pick the Files TAB of the panel.
+  await until('panel tabs', () => M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]') || null`), 6000).catch(() => null);
+  await M.eval(`[...document.querySelectorAll('[role=tablist][aria-label=Panel] [role=tab]')].find((x) => /^files$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim()))?.click()`);
   await until('file row', () => M.eval(`!!document.querySelector('[role=tree] [role=treeitem], [data-file-row]')`), 8000);
   await probe(M, { tag: '[panel Files]' }, 'file row (right-click)', { ...rowContext('[role=tree] [role=treeitem], [data-file-row], li button[title*="README"]'), expect: false, span: true });
 
