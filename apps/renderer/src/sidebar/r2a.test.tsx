@@ -125,11 +125,12 @@ describe('UX-59 / UX-60: the sidebar is two Tab stops (nav, then chats), moved w
     expect(document.activeElement!.closest('[data-chat-row]')).not.toBeNull();
     expect(document.activeElement!.textContent).not.toMatch(/New chat/);
     await user.keyboard('{End}');
-    expect(document.activeElement!.closest('[data-chat-row]')).not.toBeNull();
+    // ticket 1264: the last stop of the chat list is View all chats.
+    expect(document.activeElement!.closest('[data-chat-row], [data-testid="sidebar-view-all-chats"]')).not.toBeNull();
     await user.tab();
     expect(screen.getByRole('button', { name: 'after' })).toHaveFocus();
     await user.tab({ shift: true });
-    expect(document.activeElement!.closest('[data-chat-row]')).not.toBeNull();
+    expect(document.activeElement!.closest('[data-chat-row], [data-testid="sidebar-view-all-chats"]')).not.toBeNull();
   });
 
   it('typing the start of a title jumps to that chat row', async () => {
