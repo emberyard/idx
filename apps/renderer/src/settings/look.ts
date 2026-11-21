@@ -24,7 +24,8 @@ const byId = new Map<LookId, SettingsLookItem>(SETTINGS_LOOK.items.map((item) =>
 
 export const lookById = (id: LookId): SettingsLookItem => byId.get(id) ?? byId.get('chats')!;
 
-export const visibleLooks = (dev: boolean): readonly SettingsLookItem[] => SETTINGS_LOOK.items.filter((item) => !item.devOnly || dev);
+export const visibleLooks = (dev: boolean): readonly SettingsLookItem[] =>
+  SETTINGS_LOOK.items.filter((item) => dev || !('devOnly' in item && item.devOnly));
 
 const DEFAULTS: Partial<Record<SettingsSection, LookId>> = {
   capabilities: 'capabilities',

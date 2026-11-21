@@ -46,7 +46,7 @@ describe('IDX-1165: the frame', () => {
   });
   it('the nav and every row are reachable by keyboard: a switch takes Space, and a changed row\'s reset is a real button in the tab order', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
-    for (const row of document.querySelectorAll('[data-setting-key]')) {
+    for (const row of document.querySelectorAll('[data-settings-row][data-setting-key]')) {
       const key = row.getAttribute('data-setting-key');
       // Empty muted hints are a status line. A muted hint's way back is a button, covered when one is muted.
       if (key === 'mutedShortcuts') continue;

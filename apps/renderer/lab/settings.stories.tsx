@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { LabSettings, type SettingsLabMode, type SettingsLabPage } from './settingsLab';
 
@@ -7,6 +8,16 @@ type Story = StoryObj;
 
 const shot = (page: SettingsLabPage, mode: SettingsLabMode): Story => ({ render: () => <LabSettings page={page} mode={mode} /> });
 
+function LimitsStory() {
+  useEffect(() => {
+    const id = window.setTimeout(() => document.querySelector<HTMLElement>('[data-testid="settings-nav-limits"]')?.click(), 50);
+    return () => window.clearTimeout(id);
+  }, []);
+  return <LabSettings page="notifications" mode="empty" />;
+}
+
+export const CapabilitiesEmpty: Story = shot('capabilities', 'empty');
+export const LimitsEmpty: Story = { render: () => <LimitsStory /> };
 export const GeneralEmpty: Story = shot('general', 'empty');
 export const GeneralFilled: Story = shot('general', 'filled');
 export const GeneralError: Story = shot('general', 'error');

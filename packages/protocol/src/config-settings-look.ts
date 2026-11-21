@@ -1,5 +1,5 @@
-import { CAPABILITIES_PAGE } from './config-default-on';
-import type { SettingsEntryId } from './config-settings-homes';
+import { CAPABILITIES_PAGE } from './config-default-on.js';
+import type { SettingsEntryId } from './config-settings-homes.js';
 
 /**
  * The Settings list a person sees. Stored pages keep their ids; this catalogue only names, orders and filters them.
@@ -57,5 +57,5 @@ export const SETTINGS_LOOK = {
     { id: 'privacy', label: 'Data and privacy', section: 'data', also: ['permissions'], words: 'storage backups disk delete privacy archive trust approvals allow', icon: 'ShieldCheck' },
     { id: 'labs', label: 'Labs', section: 'labs', words: 'experiments beta features', icon: 'FlaskConical' },
     { id: 'updates', label: 'About and updates', section: 'about', also: ['diagnostics'], words: 'version updates licence notices diagnostics health logs', icon: 'Info' },
-  ] as const satisfies readonly SettingsLookItem[],
+  ] satisfies readonly SettingsLookItem[],
 } as const;
