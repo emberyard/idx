@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
 import {
-  bulkPlan, EMPTY_SELECTION, filterChats, filterCounts, keepShown, listChats, liveItems, NO_PROJECT, selectAll, selectRange, toggleOne, toItem,
+  plainPreview, bulkPlan, EMPTY_SELECTION, filterChats, filterCounts, keepShown, listChats, liveItems, NO_PROJECT, selectAll, selectRange, toggleOne, toItem,
 } from './allChats';
 
 const now = 1_800_000_000_000;
@@ -87,5 +87,11 @@ describe('ticket 1264 All chats: select many', () => {
     expect(plan).toEqual({ pin: ['a', 'b'], unpin: ['c'], archive: ['a', 'c'], restore: [], workingLeft: 1 });
     const archived = [toItem(sessions.x, projects.p1, waiting, [])];
     expect(bulkPlan(archived, new Set(['x']))).toEqual({ pin: [], unpin: [], archive: [], restore: ['x'], workingLeft: 0 });
+  });
+});
+
+describe('ticket 1264 preview text', () => {
+  it('shows a message as plain text (sweep D43)', () => {
+    expect(plainPreview('## Different weights, same machine\n\n**Bold** and `code` and [a link](https://x.y)\n```ts\nconst a = 1;\n```')).toBe('Different weights, same machine\n\nBold and code and a link\n\nconst a = 1;');
   });
 });

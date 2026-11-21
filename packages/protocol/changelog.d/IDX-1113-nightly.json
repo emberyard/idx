@@ -1,0 +1,12 @@
+{
+  "headline": "IDX Nightly: the newest dev build as its own app",
+  "new": [
+    "IDX Nightly brings your projects, chats and settings over from the stable app on its first start, one way.",
+    "Settings, About shows the Nightly build, when it was built, and what changed since the previous Nightly.",
+    "Nightly has Check for updates, Update ready, Roll back to the previous Nightly, and Bring my data over again."
+  ],
+  "behind": [
+    "scripts/nightly/update.mjs builds Nightly from dev, smoke-starts it hidden on a scratch folder, swaps it in by rename and keeps the previous build.",
+    "Nightly never writes to the stable app's folder: the copy reads its newest backup while the stable app is open."
+  ]
+}

@@ -90,7 +90,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
                   <Button variant="quiet" size="xs" aria-expanded={fold.open} onClick={() => fold.set(!fold.open)}
                     className="min-w-0 flex-1 justify-start gap-2 text-sidebar-subtle-foreground hover:text-sidebar-foreground">
                     <span className={ICON_SLOT}><FoldChevron open={fold.open} /></span>
-                    <Truncate text={name} className="min-w-0 type-caption" />
+                    <Truncate text={name} className="min-w-0 group-label text-sidebar-muted-foreground" />
                     <ProjectMarks project={project} />
                     {fold.open ? null : <SectionRollup rollup={rollupFor(byProject, [projectId])} />}
                   </Button>
