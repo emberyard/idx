@@ -28,7 +28,7 @@ import { confirmBilledModel, needsBilledConfirm } from './billedModel';
 import { CustomModelDialog, nextCustomList } from './CustomModelDialog';
 import { useUsedModelEntries } from '../chat/usedModels';
 import { effortControl, effortLabel, useChatOptionsState } from './ChatOptionsPickers';
-import { buildModelMenu, chipModel, isAutoChoice, modelChipLabel, splitLatest, useChatAgent, useChatModels, type ModelMenu, type ModelRow } from './models';
+import { buildModelMenu, earlyFor, chipModel, isAutoChoice, modelChipLabel, splitLatest, useChatAgent, useChatModels, type ModelMenu, type ModelRow } from './models';
 import { modelSections, quietCount, tallyModelUse, type ModelStat } from './modelUse';
 import { modeIcon } from './modeIcons';
 
@@ -40,7 +40,7 @@ const chip = 'h-control-sm gap-1.5 border-0 bg-transparent px-0 font-normal text
  * `!` beats the Button base `shrink-0` (cn does not merge). Labels keep `picker-label-min` (via --picker-min), so an ellipsis stays
  * (full name in the chip's title); on a compact slab (`LAYOUT.composerCompactMaxWidth`) model and profile show only their icon.
  */
-const SHRINK = { profile: 'shrink-1000000!', model: 'shrink-1000!', mode: 'shrink!' } as const;
+const SHRINK = { profile: 'shrink-1000000!', model: 'shrink-1000!', mode: 'shrink-0!' } as const;
 type PickerRole = keyof typeof SHRINK;
 // `--picker-min` (icon + chevron + min(label, picker-label-min)) is measured and set by toolbarFit.ts.
 const chipFor = (role: PickerRole) => `${chip} ${SHRINK[role]} min-w-(--picker-min)`;
@@ -56,7 +56,8 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const chatId = useChatSessionId();
   const current = useIdx((s) => chipModel(s, chatId));
   const { models, provider, status, freshness, account, custom } = useChatModels();
-  const menu = useMemo(() => buildModelMenu(models, provider, custom), [models, provider, custom]);
+  const { antigravity } = useChatAgent();
+  const menu = useMemo(() => buildModelMenu(models, provider, custom, earlyFor(provider, antigravity ? 'antigravity' : null)), [models, provider, custom, antigravity]);
   const projectId = useIdx((s) => s.activeProjectId);
   // ticket 472: a Cursor model that bills per token asks once per project; Auto and included models never ask.
   const [askBilled, setAskBilled] = useState<string | null>(null);

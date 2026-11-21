@@ -20,7 +20,7 @@ import type { Profile } from '../host/rpc';
 import { Button, Fold, RadioGroup, Row as KitRow, Tooltip } from '../ui';
 import { ModeGlyph } from '../ui/ModeGlyph';
 import { type ChatOptionControls, effortControl, effortLabel, useChatOptionControls, useChatOptionsState } from './ChatOptionsPickers';
-import { chipModel, isAutoChoice, buildModelMenu, modelChipLabel, useChatAgent, useChatModels } from './models';
+import { chipModel, isAutoChoice, buildModelMenu, earlyFor, modelChipLabel, useChatAgent, useChatModels } from './models';
 import { useAllowedModes } from './Pickers';
 
 /**
@@ -97,7 +97,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
 
   if (own) rows.push({ id: 'terminal', section: 'how', label: CHAT_SETTINGS.ownTerminalSettings, icon: Cpu, value: CHAT_SETTINGS.setIn(CLI_FEATURES.names.antigravity) });
   else {
-    const menu = buildModelMenu(models, provider);
+    const menu = buildModelMenu(models, provider, [], earlyFor(provider, cli === 'antigravity' ? 'antigravity' : null));
     const auto = isAutoChoice(current, menu);
     // The CLI's own words about the model (Grok: "Fast variant. 2x the price."), quoted from its model list, never written here.
     const value = modelChipLabel(current, menu, models);

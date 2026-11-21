@@ -3,11 +3,11 @@ import { cachedLoginShell, loginEnvReady } from '../env/login-shell.js';
 import { lstat, mkdir, readFile, readdir, realpath, stat, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { detectGeminiAuth } from '@idx/adapter-gemini';
+import { detectGeminiAuth, parseAgyModels } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
 import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, itemsOf, pluginSeed, relink as relinkItem, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
-import { ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
+import { ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
 import type { ModelOption } from '@idx/protocol/driver';
 import { diagnoseFindings, type DiagnoseFacts, type DiagnoseLinkFact } from '@idx/protocol/account-diagnose';
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo, UsageCheck } from '@idx/protocol/schemas';
@@ -738,6 +738,20 @@ export class AccountService {
     }
   }
 
+  /** `agy models` under the account's own sign-in: the models that account can run, remembered per account. [] when agy is missing, signed out or silent. */
+  async #agyModels(id: string): Promise<ModelInfo[]> {
+    if (!this.d.agyPath) return [];
+    try {
+      const launch = await this.d.profiles.resolveLaunch(id, { prepare: false });
+      const file = await this.d.agyPath();
+      const r = await (this.d.run ?? realEnvRun)(file, AGY_CHAT.modelsArgs, { ...childEnv(this.env, launch), NO_COLOR: '1' }, AGY_CHAT.probeTimeoutMs);
+      if (r.code !== 0) return [];
+      const list = parseAgyModels(r.stdout).map((m): ModelInfo => ({ value: m.value, displayName: m.displayName, description: m.description }));
+      this.recordModels(id, list, 'cli');
+      return list;
+    } catch { return []; }
+  }
+
   /**
    * IDX-78 host API for the model picker: the models one account offers. Never calls AWS / Google Cloud: Bedrock and
    * Vertex accounts list the ids saved on them; a custom endpoint its typed ids; Gemini its CLI's last ACP list.
@@ -749,8 +763,13 @@ export class AccountService {
       // IDX-1270: agy is never started just to list models (it talks to Google). The list its last chat-view chat reported on this
       // account is shown (each Google sign-in has its own plan, so its own list); with none yet, the terminal shows them.
       const last = this.d.meta?.get(id).models;
-      if (last && last.source === 'acp' && last.list.length > 0) return { models: last.list, source: 'acp', at: last.at, ...(last.modes ? { modes: last.modes } : {}) };
-      return { models: [], source: 'none', detail: 'Antigravity shows its models inside the terminal' };
+      const fresh = last !== undefined && last.list.length > 0 && last.v === ACCOUNTS.usage.modelsSchema && this.d.now() - last.at < ACCOUNTS.usage.modelsTtlMs;
+      if (last && last.list.length > 0 && fresh) return { models: last.list, source: last.source, at: last.at, ...(last.modes ? { modes: last.modes } : {}) };
+      // The account's own list, read once with `agy models` (no prompt, no quota) and kept with its time; never a list from config.
+      const listed = await this.#agyModels(id);
+      if (listed.length > 0) return { models: listed, source: 'cli', at: this.d.now() };
+      if (last && last.list.length > 0) return { models: last.list, source: last.source, at: last.at, ...(last.modes ? { modes: last.modes } : {}) };
+      return { models: [], source: 'none', detail: 'Antigravity did not list its models for this account' };
     }
     // IDX-1270: DeepSeek Harness has no promptless probe; it was falling through to the Claude probe and showing Claude's models.
     if (ACCOUNT_KIND_INFO[kind].agent === 'dsh') return this.#agentModels(id, 'dsh');

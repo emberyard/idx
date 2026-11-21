@@ -5,7 +5,7 @@ import { usePrefs } from '../theme/prefs';
 
 vi.mock('../host/preload', () => ({ preload: () => ({ windowId: 'w1' }) }));
 const { readingColumnPx } = await import('./readingFrame');
-const { READING_WIDTH, chatColumnPx, chatWidthVars, effectiveChatWidth, autoReadingWidth, clearChatWidth, currentChatWidth, cycleChatWidth, resolveChatWidth, setChatWidth } = await import('./readingWidth');
+const { READING_WIDTH, autoColumnPx, chatColumnPx, chatWidthVars, effectiveChatWidth, autoReadingWidth, clearChatWidth, currentChatWidth, cycleChatWidth, resolveChatWidth, setChatWidth } = await import('./readingWidth');
 
 beforeEach(() => usePrefs.getState().update({ chatWidth: 'auto', chatWidthByProject: {}, chatWidthByWindow: {} }));
 
@@ -102,13 +102,43 @@ describe('IDX-1259 chat width: Standard, Wide, Full and Auto', () => {
     expect((pane - chatColumnPx('wide', 1920, pane)) / 2).toBe(390);
     expect((pane - chatColumnPx('full', 1920, pane)) / 2 + Number.parseFloat(size.gutter)).toBe(32);
   });
-  it('Wide holds the column at 820 and lets blocks reach 1100; Full fills both; a line of answer text keeps the prose measure in every width; Standard keeps the window frame from :root', () => {
-    expect(chatWidthVars('standard')).toEqual({});
-    expect(chatWidthVars('wide')).toEqual({ '--chat-measure': '820px', '--chat-prose': 'var(--idx-size-prose-measure)', '--chat-block': '1100px' });
+  it('Standard is a 820 column; Wide goes up to 1400 with blocks at the full column; Full fills both; Auto and Wide keep a 110-character prose line', () => {
+    expect(chatWidthVars('standard')['--chat-measure']).toContain('820px');
+    expect(chatWidthVars('wide')['--chat-measure']).toContain('1400px');
+    expect(chatWidthVars('wide')['--chat-prose']).toBe('110ch');
     const full = chatWidthVars('full');
     expect(full['--chat-measure']).toBe('calc(100cqw - 64px)');
     expect(full['--chat-block']).toBe(full['--chat-measure']);
-    expect(full['--chat-prose']).toBe('var(--idx-size-prose-measure)');
   });
 });
 
+
+describe('Auto column: clamp(820, 62% of the chat region, 1200), never past the region less 24 px each side', () => {
+  const SIDEBAR = 268;
+  const DETAILS = 420;
+  const cases: Array<[number, number, number, number]> = [
+    // window, region without Details, column without Details, column with Details open
+    [1440, 1440 - SIDEBAR, 820, 704],
+    [1920, 1920 - SIDEBAR, 1024, 820],
+    [2226, 2226 - SIDEBAR, 1200, 954],
+    [2560, 2560 - SIDEBAR, 1200, 1161],
+  ];
+  for (const [win, region, bare, withDetails] of cases) {
+    it(`a ${win} px window: ${bare} px alone, ${withDetails} px with Details open`, () => {
+      expect(Math.round(autoColumnPx(region))).toBe(bare);
+      expect(Math.round(autoColumnPx(region - DETAILS))).toBe(withDetails);
+    });
+  }
+  it('below 820 it is the region less 24 px each side; Standard is 820 and Wide goes up to 1400', () => {
+    expect(autoColumnPx(700)).toBe(652);
+    expect(autoColumnPx(2300, 'standard')).toBe(820);
+    expect(autoColumnPx(2300, 'wide')).toBe(1400);
+    expect(autoColumnPx(1500, 'wide')).toBe(930);
+  });
+  it('the CSS carries the same clamp, so the column follows the region and never moves while a reply streams', () => {
+    const v = chatWidthVars('auto');
+    expect(v['--chat-measure']).toContain('clamp(820px, 62cqw, 1200px)');
+    expect(v['--chat-measure']).toContain('100cqw - 48px');
+    expect(v['--chat-prose']).toBe('110ch');
+  });
+});

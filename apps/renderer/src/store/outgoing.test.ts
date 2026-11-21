@@ -55,6 +55,21 @@ describe('ticket 663: Enter shows the bubble before the host answers', () => {
     return { store, host, actions: createActions(host, store) };
   };
 
+  it('an Antigravity chat (a Gemini-kind chat on an Antigravity account) says Antigravity is starting, not Gemini', async () => {
+    const store = createIdxStore('w1', {
+      activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, liveKnown: true, live: {},
+      profiles: [makeProfile({ id: 'agy', provider: 'gemini', kind: 'antigravity-default' } as never)],
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle', kind: 'gemini', profileId: 'agy' }) },
+    });
+    const host = createFakeHost();
+    const gate = deferred<void>();
+    host.handlers['session.send'] = () => gate.promise;
+    const sending = createActions(host, store).send({ text: 'hi??', attachments: [], mode: 'send' });
+    expect(store.getState().outgoing['s1']![0]).toMatchObject({ starting: true, cli: 'Antigravity' });
+    gate.resolve();
+    await sending;
+  });
+
   it('the copy is in the store synchronously, says the CLI starts when its process is not running, and goes once the host took it', async () => {
     const { store, host, actions } = setup(false);
     const gate = deferred<void>();

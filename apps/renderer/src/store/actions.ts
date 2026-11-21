@@ -1,5 +1,5 @@
 import type { AllChatsFilter } from '#config';
-import { CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, agyPermissionModes } from '#config';
+import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
 import { useSettingReveal } from '../settings/reveal';
@@ -831,6 +831,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const cliName = (sessionId: string | null): string => {
     const s = get();
     const kind = sessionId ? s.sessions[sessionId]?.kind : s.profiles.find((p) => p.id === s.draft.profileId)?.provider;
+    // An Antigravity chat is a Gemini-kind chat on an Antigravity account: the line names the agent that is starting, not Gemini.
+    const account = s.profiles.find((p) => p.id === (sessionId ? s.sessions[sessionId]?.profileId : s.draft.profileId));
+    if (isAntigravityAgent(account)) return AGENT_CHOICE_LABEL.antigravity;
     return sendingCopyFor(kind).name;
   };
 

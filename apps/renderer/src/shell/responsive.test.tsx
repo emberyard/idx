@@ -236,13 +236,14 @@ describe('chat column: fluid, centred reading width', () => {
     const slab = screen.getByRole('form', { name: 'Composer' }).parentElement!;
     expect(slab).toHaveClass('max-w-chat-auto', 'mx-auto', 'w-full');
   });
-  it.each([['standard', {}], ['wide', { '--chat-measure': '820px', '--chat-prose': 'var(--idx-size-prose-measure)', '--chat-block': '1100px' }], ['full', { '--chat-measure': 'calc(100cqw - 64px)', '--chat-prose': 'var(--idx-size-prose-measure)' }]] as const)('IDX-1259: the %s width puts its column on the chat column, and the message box shares it', (w, vars) => {
+  it.each([['standard', {}], ['wide', { '--chat-prose': '110ch' }], ['full', { '--chat-measure': 'calc(100cqw - 64px)', '--chat-prose': 'var(--idx-size-prose-measure)' }]] as const)('IDX-1259: the %s width puts its column on the chat column, and the message box shares it', (w, vars) => {
     usePrefs.getState().update({ chatWidth: w });
     const { container } = renderWithIdx(<ChatView />, { state: chat });
     const col = container.querySelector('[data-placement]') as HTMLElement;
     expect(col).toHaveAttribute('data-chat-width', w);
     for (const [k, v] of Object.entries(vars)) expect(col.style.getPropertyValue(k)).toBe(v);
-    if (w === 'standard') expect(col.style.getPropertyValue('--chat-measure')).toBe('');
+    if (w === 'standard') expect(col.style.getPropertyValue('--chat-measure')).toContain('820px');
+    if (w === 'wide') expect(col.style.getPropertyValue('--chat-measure')).toContain('1400px');
     expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-auto');
   });
 });

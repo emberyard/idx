@@ -3211,6 +3211,8 @@ export const MODELS = {
   probeTimeoutMs: 20_000,
   /** ticket 76, model picker: one flat list per chat agent. Copy only; model ids always come from the CLI. */
   autoLabel: 'Default model',
+  /** One plain line in the thread when the agent ran a turn on another model than the one this chat asked for (never a silent swap). */
+  substituted: (asked: string, ran: string): string => `${asked} is not available on this account. This chat is using ${ran}.`,
   /** One line under Auto, per agent. `now` is the model the alias resolves to today, when known. */
   autoHint: {
     claude: (now: string | null) => (now ? `Claude Code chooses (now ${now})` : 'Claude Code chooses the model'),
@@ -6872,7 +6874,8 @@ export const AGY_CHAT = {
   streamArgs: ['--output-format', 'stream-json', '--input-format', 'stream-json', '--disable-slash-commands'] as readonly string[],
   versionArgs: ['--version'] as readonly string[],
   /** `agy models` lists models, or says "Please sign in…" without starting a sign-in (safe pre-flight). */
-  modelsArgs: ['models', '--output-format', 'json'] as readonly string[],
+  /** `agy models` prints one `<id><TAB><name>` per line (agy 1.x has no --output-format flag: passing it fails the whole command). */
+  modelsArgs: ['models'] as readonly string[],
   probeTimeoutMs: 15_000,
   /**
    * A signed-out headless agy prints a Google OAuth URL on stderr and waits for a code on stdin (verified
@@ -6900,6 +6903,11 @@ export const AGY_CHAT = {
     businessToggleHint: 'Gemini Enterprise, Google Cloud or Workspace: Antigravity chats open in the chat view and your administrator\'s terms apply. Leave off for a personal Google account.',
     /** Ticket 830, personal accounts only: off by default; the help text quotes Google's FAQ and the suspension risk. */
     personalChatToggle: 'Use Antigravity in the chat view',
+    /** The quiet start state of an Antigravity draft that opens in a terminal. */
+    terminalLine: 'Antigravity opens in a terminal on this account. Your draft stays here.',
+    chatViewLink: 'Use the chat view',
+    openInTerminal: 'Open in terminal',
+    chatViewRisk: 'Google says running Antigravity inside other apps is not supported on personal accounts, so your Google account may be at risk.',
     personalChatHint: 'Off: chats with this account open in the terminal. On: they open in the chat view, which runs Antigravity for you. Google says running Antigravity inside other apps is not supported on personal accounts, so your Google account may be at risk.',
     /** Turning the chat view off while a chat of this account waits on the person: refused, so nothing is cancelled. */
     switchOffWaiting: 'A chat with this account is waiting for you. Answer it first, then switch back to the terminal.',
@@ -12991,6 +12999,12 @@ export const CHAT_WIDTH = {
   legacy: { normal: 'auto', narrow: 'standard', medium: 'standard' } as Readonly<Record<string, ChatWidthId>>,
   /** Auto is Wide from this window width (real px) up. */
   autoWideFrom: 1600,
+  /** Auto: the column (gutters included) is clamp(autoMin, autoShare% of the chat region, autoMax); Wide goes up to wideMax; a paragraph keeps proseChars characters per line. */
+  autoMin: 820,
+  autoShare: 62,
+  autoMax: 1200,
+  wideMax: 1400,
+  proseChars: 110,
   /** ticket 1207: after a one-step resize the window width is read again once it has settled (ms). */
   resizeSettleMs: 150,
   /**

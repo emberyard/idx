@@ -203,3 +203,25 @@ describe('IDX-1270 DeepSeek Harness and Antigravity lists', () => {
     expect(after).toMatchObject({ source: 'acp', modes: ['default', 'plan'] });
   });
 });
+
+/** The Antigravity list is what `agy models` prints for that sign-in, read once and remembered; nothing from config is added. */
+describe('Antigravity account model list', () => {
+  let t: TestEnv;
+  afterEach(() => { t?.cleanup(); });
+  it('reads `agy models` under the account, caches it, and offers only what it printed', async () => {
+    t = makeTestEnv();
+    const profiles = new ProfileService(t.deps, unlockedSecrets(t.deps));
+    const meta = new AccountMetaStore(t.root);
+    let runs = 0;
+    const accounts = new AccountService({
+      profiles, now: () => 10_000, meta, claudePath: async () => '/fake/claude', geminiPath: async () => '/fake/gemini', agyPath: async () => '/fake/agy',
+      env: { PATH: '/bin' }, readText: async () => { throw new Error('absent'); },
+      run: async (_file, args) => { runs++; expect(args).toEqual(['models']); return { code: 0, stdout: 'Fetching available models...\nflash-high\tFlash (High)\nflash-low\tFlash (Low)\n', stderr: '', ms: 1 } as never; },
+    });
+    const id = ACCOUNTS.antigravityDefaultId;
+    const r = await accounts.models(id);
+    expect(r.models.map((m) => [m.value, m.displayName])).toEqual([['flash-high', 'Flash (High)'], ['flash-low', 'Flash (Low)']]);
+    await accounts.models(id);
+    expect(runs).toBe(1);
+  });
+});

@@ -151,6 +151,12 @@ function orderModels(list: readonly ModelInfo[]): ModelInfo[] {
  * The flat model menu for one agent. The list is already scoped to the chat's agent and account by the host
  * (`session.models`); nothing about models is written here except the aliases and copy in config.
  */
+/**
+ * The built-in "early" rows are written for the Gemini agent on an API key. An account that reports its own list (Antigravity: `agy models`) offers
+ * only what it reports: no config row is added to it.
+ */
+export const earlyFor = (provider: ModelProvider, agent?: string | null): readonly EarlyModel[] => (agent === 'antigravity' ? [] : MODELS.early[provider]);
+
 export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProvider, custom: readonly string[] = [], early: readonly EarlyModel[] = MODELS.early[provider]): ModelMenu {
   const def = models.find(isDefaultModel);
   const now = provider === 'claude' ? defaultName(models) : null;
@@ -378,6 +384,19 @@ export function turnModelText(usage: { model?: string | undefined; requestedMode
   if (isAutoModel(asked)) return provider === 'gemini' ? `${MODELS.autoLabel} → ${ran}` : ran;
   const was = modelLabel(asked, models);
   return was === ran ? ran : `${was} → ${ran}`;
+}
+
+/**
+ * The model a Gemini-kind chat (Gemini, Antigravity) asked for and the one the agent really used, when they differ by name: the agent may not offer
+ * what was picked. Claude's alias and its dated id are the same model and never count. null = nothing to say.
+ */
+export function substitution(usage: { model?: string | undefined; requestedModel?: string | undefined } | null | undefined, models: readonly ModelInfo[]): { asked: string; ran: string } | null {
+  const real = usage?.model;
+  const asked = usage?.requestedModel;
+  if (!real || !asked || asked === real || isAutoModel(asked)) return null;
+  const ran = modelLabel(real, models);
+  const was = modelLabel(asked, models);
+  return was === ran ? null : { asked: was, ran };
 }
 
 export function useTurnModelLabel(usage: { model?: string | undefined; requestedModel?: string | undefined; profileId?: string | undefined } | undefined): string | undefined {

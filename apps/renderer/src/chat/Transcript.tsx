@@ -9,6 +9,7 @@ import { BackgroundWork } from './BackgroundWork';
 import { WorkflowRows } from './WorkflowRows';
 import { ScheduledWork } from './ScheduledWork';
 import { itemsSig, LiveStatusLine } from './LiveStatusLine';
+import { ModelSubstitutedNote } from './ModelSubstitutedNote';
 import { LiveItemsContext } from './liveItems';
 import { PermissionCard } from './PermissionCard';
 import { NextWaitingRow } from '../approval/NextWaitingRow';
@@ -311,6 +312,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
         <TranscriptStopErrorMemo sessionId={sessionId} />
         <LiveStatusLine sessionId={sessionId} items={items} slot="after" />
+        <ModelSubstitutedNote sessionId={sessionId} />
         <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />
         {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
         {pending.filter((p) => p.sessionId === sessionId).map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}

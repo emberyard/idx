@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { NEW_CHAT_CLI } from '#config';
+import { COMPOSER, NEW_CHAT_CLI } from '#config';
 import { AntigravityStart } from '../antigravity/AntigravityChat';
 import { SwitchNote } from '../composer/SwitchNote';
 import { placeMenu } from '../shell/placeMenu';
@@ -28,12 +28,11 @@ describe('IDX-471: the switch note and the Antigravity draft', () => {
     draftMemory.set('p1', { text: 'fix the login redirect', attachments: [{ path: '/a.png', name: 'a.png' } as never, { path: '/b.png', name: 'b.png' } as never] }, true);
     renderWithIdx(<AntigravityStart />, { state: { activeProjectId: 'p1', profiles: [agy], draft: { model: null, mode: 'ask', profileId: 'agy' } } });
     const kept = screen.getByTestId('antigravity-kept-draft');
-    expect(kept).toHaveTextContent('Your draft is kept · 2 attachments');
     expect(kept).toHaveTextContent('fix the login redirect');
   });
-  it('no kept-draft box when nothing was typed', () => {
+  it('nothing typed: the box shows the placeholder, not a draft', () => {
     renderWithIdx(<AntigravityStart />, { state: { activeProjectId: 'p1', profiles: [agy], draft: { model: null, mode: 'ask', profileId: 'agy' } } });
-    expect(screen.queryByTestId('antigravity-kept-draft')).toBeNull();
+    expect(screen.getByTestId('antigravity-kept-draft')).toHaveTextContent(COMPOSER.placeholderNew);
   });
 });
 
