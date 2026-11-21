@@ -530,7 +530,7 @@ export const PhoneDevice = z.object({
   pairedAt: Timestamp,
   lastSeenAt: Timestamp.optional(),
   /** How it last connected: through Tailscale (or another HTTPS proxy on this Mac) or straight over home Wi-Fi. */
-  lastVia: z.enum(['tailscale', 'lan']).optional(),
+  lastVia: z.enum(['tailscale', 'lan', 'away']).optional(),
   /** Phone sockets open now. */
   connected: z.number().int().nonnegative(),
   /** IDX-624 S2: this phone's alert settings (defaults filled in) and whether it has a push subscription. */
@@ -565,6 +565,8 @@ export const PhoneRemoteStatus = z.object({
   error: z.string().optional(),
   /** Addresses a phone on the same Wi-Fi can open (only while `lan`). */
   lanUrls: z.array(z.string()),
+  /** IDX-1113: the away address the person entered (https), if any. */
+  awayAddress: z.string().optional(),
   tailscale: PhoneTailscale,
   /** Too many wrong pairing codes: pairing is refused until a new code is shown (a new code starts a fresh budget). */
   pairingLocked: z.boolean().optional(),

@@ -12,7 +12,8 @@ import { RpcErrorCode, createRpcClient, type RpcClient } from '@idx/protocol/rpc
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { openDatabase } from '../src/db/database.js';
 import { listPhoneFolders } from '../src/phone/folders.js';
-import { cookieFresh, isFunnelRequest, readCookie, serveLoginOk, startGateway } from '../src/phone/gateway.js';
+import { cookieFresh, isAwayRequest, isFunnelRequest, readCookie, serveLoginOk, startGateway, viaOf } from '../src/phone/gateway.js';
+import { pairingBase } from '../src/phone/phone-service.js';
 import { GUARD_COPY, guardCall } from '../src/phone/guard.js';
 import { PairingCodes, TokenBucket, normalizeCode } from '../src/phone/pairing.js';
 import { PhoneStore } from '../src/phone/phone-store.js';
@@ -310,6 +311,81 @@ describe('bad percent-encoding in the phone cookie', () => {
   });
 });
 
+describe('IDX-1113: an away address the person set', () => {
+  const awayHost = 'mac.example.com';
+  const start = async (away: string | undefined) => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-phone-away-'));
+    const db = openDatabase(join(dir, 'idx.db'));
+    const store = new PhoneStore(db);
+    const pairing = new PairingCodes(() => 1_000_000);
+    const port = await freePort();
+    const gw = await startGateway('127.0.0.1', port, {
+      store, pairing, staticDir: null, now: () => 1_000_000, log: () => undefined, onChange: () => undefined,
+      upstreamUrl: () => 'ws://127.0.0.1:1', macLogin: () => undefined,
+      awayHost: () => away, addresses: () => ['http://192.168.1.4:47624', 'https://mac.example.com'],
+      guard: async (_m, p) => ({ ok: true, params: p }), allowedHosts: (p) => new Set([`127.0.0.1:${p}`, ...(away ? [away] : [])]),
+    });
+    const close = async () => { await gw.close(); db.close(); rmSync(dir, { recursive: true, force: true }); };
+    return { store, pairing, port, close };
+  };
+  const native = { 'content-type': 'application/json', 'x-forwarded-proto': 'https' };
+
+  it('pairs through the away name with the one-time code, records the way, and tells the phone its other addresses', async () => {
+    const t = await start(awayHost);
+    try {
+      const wrong = await http(t.port, 'POST', '/api/pair', { ...native, host: awayHost }, JSON.stringify({ code: 'ZZZZZZZZ', client: 'native' }));
+      expect(wrong.status).toBe(PHONE_REMOTE.http.forbidden);
+      expect(JSON.parse(wrong.body)).toEqual({ error: 'wrong' });
+      const { code } = t.pairing.issue();
+      const ok = await http(t.port, 'POST', '/api/pair', { ...native, host: awayHost }, JSON.stringify({ code, client: 'native', name: 'iPhone' }));
+      expect(ok.status).toBe(PHONE_REMOTE.http.ok);
+      const body = JSON.parse(ok.body) as { token: string; addresses: string[] };
+      expect(body.token).toMatch(/^[0-9a-f]{64}$/);
+      expect(body.addresses).toEqual(['http://192.168.1.4:47624', 'https://mac.example.com']);
+      expect(t.store.devices()[0]?.lastVia).toBe('away');
+    } finally { await t.close(); }
+  });
+
+  it('without an away address set, the same request is still treated as Tailscale Serve and refused (nothing opens by default)', async () => {
+    const t = await start(undefined);
+    try {
+      const { code } = t.pairing.issue();
+      const r = await http(t.port, 'POST', '/api/pair', { ...native, host: awayHost }, JSON.stringify({ code, client: 'native' }));
+      expect([PHONE_REMOTE.http.forbidden, PHONE_REMOTE.misdirected]).toContain(r.status);
+      expect(t.store.devices()).toHaveLength(0);
+    } finally { await t.close(); }
+  });
+
+  it('a Funnel request, another Host, and a socket without a token are still refused', async () => {
+    const t = await start(awayHost);
+    try {
+      const { code } = t.pairing.issue();
+      expect((await http(t.port, 'POST', '/api/pair', { ...native, host: awayHost, 'tailscale-funnel-request': '?1' }, JSON.stringify({ code, client: 'native' }))).status).toBe(PHONE_REMOTE.http.forbidden);
+      expect((await http(t.port, 'POST', '/api/pair', { ...native, host: 'evil.example.com' }, JSON.stringify({ code, client: 'native' }))).status).toBe(PHONE_REMOTE.http.forbidden); // looks like Serve, and no Tailscale login
+      expect((await http(t.port, 'POST', '/api/pair', { 'content-type': 'application/json', host: 'evil.example.com' }, JSON.stringify({ code, client: 'native' }))).status).toBe(PHONE_REMOTE.misdirected);
+      const ws = await http(t.port, 'GET', '/ws', { host: awayHost, connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' });
+      expect(ws.status).not.toBe(101);
+      expect(t.store.devices()).toHaveLength(0);
+    } finally { await t.close(); }
+  });
+
+  it('only a loopback connection counts as the away route; a Host typed by someone else on the network does not', () => {
+    const req = (addr: string, host: string) => ({ headers: { host }, socket: { remoteAddress: addr } }) as unknown as IncomingMessage;
+    expect(isAwayRequest(req('127.0.0.1', awayHost), awayHost)).toBe(true);
+    expect(isAwayRequest(req('192.168.1.9', awayHost), awayHost)).toBe(false);
+    expect(isAwayRequest(req('127.0.0.1', 'other.example.com'), awayHost)).toBe(false);
+    expect(isAwayRequest(req('127.0.0.1', awayHost), undefined)).toBe(false);
+    expect(viaOf(req('127.0.0.1', awayHost), awayHost)).toBe('away');
+    expect(viaOf(req('127.0.0.1', 'x.ts.net'), awayHost)).toBe('tailscale');
+  });
+
+  it('the QR for the away address names exactly that address', () => {
+    const s = { port: 47624, lanUrls: [], tailscale: { running: false } };
+    expect(pairingBase(s, 'away', false, 'https://mac.example.com')).toBe('https://mac.example.com');
+    expect(pairingBase(s, 'away', false, undefined)).toBeUndefined();
+  });
+});
+
 describe('IDX-1185: harden today', () => {
   it('refuses a Funnel-shaped request, a wrong Serve login, a forged or idle token, a wrong Host and Origin, and a reused or expired pairing code, and changes nothing', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'idx-phone-harden-'));
@@ -494,6 +570,20 @@ describe('phone gateway end to end', () => {
     ws.on('error', () => undefined);
     return ws;
   }
+
+  it('IDX-1113: the away address must be https on the internet; it is shown in the status and can be removed', async () => {
+    await enable();
+    for (const bad of ['http://mac.example.com', 'https://192.168.1.4', 'https://mac.tail1.ts.net', 'https://mac.example.com/pair', 'mac.example.com', 'https://u:p@mac.example.com']) {
+      await expect(desk!.call('phone.configure', { away: bad }), bad).rejects.toThrow();
+    }
+    expect((await desk!.call('phone.status', {})).awayAddress).toBeUndefined();
+    const set = await desk!.call('phone.configure', { away: ' https://Mac.Example.com/ ' });
+    expect(set.awayAddress).toBe('https://mac.example.com');
+    const p = await desk!.call('phone.startPairing', { via: 'away' });
+    expect(p.url).toBe('https://mac.example.com/pair');
+    expect((await desk!.call('phone.configure', { away: null })).awayAddress).toBeUndefined();
+    await expect(desk!.call('phone.startPairing', { via: 'away' })).rejects.toThrow();
+  });
 
   it('is off by default: no listener, nothing to pair', async () => {
     const s = await desk!.call('phone.status', {});

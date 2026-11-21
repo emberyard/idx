@@ -7,7 +7,10 @@ const CONFIG_KEY = 'phone:config';
 const DEVICES_KEY = 'phone:devices';
 const VAPID_KEY = 'phone:vapid';
 
-const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number().int().min(PHONE_REMOTE.portRange.min).max(PHONE_REMOTE.portRange.max) });
+const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number().int().min(PHONE_REMOTE.portRange.min).max(PHONE_REMOTE.portRange.max),
+  /** IDX-1113: the address a phone uses away from home (https, set by the person); absent = none. */
+  away: z.string().nullable().optional(),
+});
 export type PhoneConfig = z.infer<typeof Config>;
 const DEFAULT_CONFIG: PhoneConfig = { enabled: false, lan: false, port: PHONE_REMOTE.defaultPort };
 
@@ -30,7 +33,7 @@ const StoredDevice = z.object({
   tokenHash: z.string().regex(/^[0-9a-f]{64}$/),
   pairedAt: z.number(),
   lastSeenAt: z.number().optional(),
-  lastVia: z.enum(['tailscale', 'lan']).optional(),
+  lastVia: z.enum(['tailscale', 'lan', 'away']).optional(),
   alerts: StoredAlerts.optional(),
   /** IDX-746: what the phone last told us about itself (handshake or pairing); versions only. */
   app: z.object({ version: z.string().optional(), protocol: z.object({ current: z.number().int(), min: z.number().int() }).optional() }).optional(),
@@ -111,7 +114,7 @@ export class PhoneStore {
     return found;
   }
 
-  touch(id: string, now: number, via: 'tailscale' | 'lan'): void {
+  touch(id: string, now: number, via: 'tailscale' | 'lan' | 'away'): void {
     const devices = this.devices();
     const i = devices.findIndex((d) => d.id === id);
     if (i < 0) return;

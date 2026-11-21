@@ -7,7 +7,7 @@ import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Switch, toast, Tooltip } from '../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Input, Switch, toast, Tooltip } from '../ui';
 import { PhoneAccessDefault } from './PhoneAccessDefault';
 import { VoiceNotesCard } from './VoiceNotesCard';
 import { Row } from './parts';
@@ -133,7 +133,19 @@ export function PhoneSettings() {
     }
     setBusy(false);
   };
-  const pair = async (via: 'tailscale' | 'lan') => {
+  const [awayDraft, setAwayDraft] = useState<string | null>(null);
+  const saveAway = async (value: string | null) => {
+    setBusy(true);
+    try {
+      setStatus(await client.call('phone.configure', { away: value }));
+      setAwayDraft(null);
+      if (value === null) setPairing(null);
+    } catch (e) {
+      toast({ title: C.awayTitle, description: errorMessage(e), tone: 'warning' });
+    }
+    setBusy(false);
+  };
+  const pair = async (via: 'tailscale' | 'lan' | 'away') => {
     try { setPairing(await client.call('phone.startPairing', { via })); setNow(Date.now()); } catch (e) { toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' }); }
   };
   const revoke = async () => {
@@ -185,6 +197,29 @@ export function PhoneSettings() {
             <SettingRow label={C.lan} help={C.lanHelp}>
               <Switch aria-label={C.lan} checked={s.lan} disabled={busy} onChange={(e) => void configure({ lan: e.target.checked })} />
             </SettingRow>
+            <SettingRow label={C.awayTitle} help={C.awayHelp}>
+              <div className="flex min-w-0 items-center gap-2">
+                <Input size="sm" data-testid="phone-away-input" aria-label={C.awayTitle} placeholder={C.awayPlaceholder} value={awayDraft ?? s.awayAddress ?? ''} disabled={busy}
+                  onChange={(e) => setAwayDraft(e.target.value)} />
+                <Button size="sm" variant="secondary" data-testid="phone-away-save" disabled={busy || awayDraft === null || awayDraft.trim() === (s.awayAddress ?? '')} onClick={() => void saveAway(awayDraft?.trim() || null)}>{C.awaySave}</Button>
+                {s.awayAddress ? <Button size="sm" variant="quiet" data-testid="phone-away-clear" disabled={busy} onClick={() => void saveAway(null)}>{C.awayClear}</Button> : null}
+              </div>
+            </SettingRow>
+            {offerPair && s.awayAddress && !canPair ? (
+              <SettingRow label={C.pairTitle} help={C.pairScan}
+                below={pairing ? (
+                  <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
+                    <PairingQr matrix={pairing.qr} label={C.pairTitle} />
+                    <div className="flex min-w-0 flex-col gap-2">
+                      <p className="type-stat font-mono tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
+                      <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>
+                      <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
+                    </div>
+                  </div>
+                ) : undefined}>
+                <Button size="sm" variant="primary" data-testid="phone-pair-away" onClick={() => void pair('away')}>{C.pairViaAway}</Button>
+              </SettingRow>
+            ) : null}
             {offerPair ? (
               <SettingRow label={C.pairTitle} help={canPair ? C.pairScan : C.pairNeedsAddress}
                 below={s.pairingLocked && !pairing || pairing ? (
@@ -214,7 +249,7 @@ export function PhoneSettings() {
         {s.devices.length === 0 ? <SettingRow label={C.noDevices} /> : s.devices.map((d) => (
           <div key={d.id} data-device-row={d.id} className="border-b border-border/70 last:border-b-0">
             <SettingRow label={d.name}
-              legacyHelp={`${C.pairedAt} ${formatAge(Date.now() - d.pairedAt)} · ${C.lastSeen} ${d.lastSeenAt ? formatAge(Date.now() - d.lastSeenAt) : C.never}${d.lastVia ? ` · ${d.lastVia === 'tailscale' ? C.viaTailscale : C.viaLan}` : ''}`}
+              legacyHelp={`${C.pairedAt} ${formatAge(Date.now() - d.pairedAt)} · ${C.lastSeen} ${d.lastSeenAt ? formatAge(Date.now() - d.lastSeenAt) : C.never}${d.lastVia ? ` · ${d.lastVia === 'tailscale' ? C.viaTailscale : d.lastVia === 'away' ? C.viaAway : C.viaLan}` : ''}`}
               below={(
                 <>
                   {d.compat ? (

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { applySessionEvent, emptyCore, type ConnState, type CoreState, type Negotiated } from '@idx/phone-core';
+import type { Way } from '@idx/protocol/phone-ways';
 import type { Message, Permission, PhoneUsage, Project, ProjectCard, Session, SessionEvent } from '@idx/protocol/schemas';
 import type { PairedHost } from './hosts';
 
@@ -29,6 +30,8 @@ export interface AppState extends CoreState {
   /** `null` while the Keychain is read; `[]` = not paired (the pairing screen). */
   hosts: PairedHost[] | null;
   conn: ConnState;
+  /** IDX-1113: how the phone reaches the Mac right now (the address in use); null before the first attempt. */
+  way: Way | null;
   route: Route;
   /** Screens under the current one, oldest first. Back pops the last. */
   history: Place[];
@@ -67,7 +70,7 @@ export interface AppState extends CoreState {
   drawerOpen: boolean;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, nativeChrome: false, inboxQuery: '', drawerOpen: false }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, nativeChrome: false, inboxQuery: '', drawerOpen: false }));
 
 /**
  * The native stack (nav.tsx) registers these while it is mounted. Tests render screens without it, so `go` and `back` stay on this store.
