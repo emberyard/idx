@@ -8,6 +8,8 @@ type Story = StoryObj;
 const scene = (name: LabScene): Story => ({ render: () => <LabScreen scene={name} /> });
 
 export const NewChat: Story = scene('new-chat');
+/** ticket 1259 (large display): a CLI that opens in a terminal: its start card in the New chat composition, with Needs you and Recent. */
+export const AntigravityNewChat: Story = scene('agy-new');
 export const ChatWithAnswer: Story = scene('answer');
 export const WorkSteps: Story = scene('work');
 export const Thread: Story = scene('thread');

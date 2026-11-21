@@ -1,0 +1,14 @@
+appId: dev.emberyard.idx.phone
+# Journey: a voice note while it records: the recording row shows the time and Done; Cancel goes back to the message box.
+# Fixture scene: chat-voice-recording (no microphone in a simulator run; the recording is a still frame from the fixture).
+---
+- extendedWaitUntil:
+    visible:
+      id: voice-lane
+    timeout: 15000
+- assertVisible:
+    id: voice-done
+- tapOn:
+    id: voice-cancel
+- assertVisible:
+    id: composer
