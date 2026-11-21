@@ -338,9 +338,10 @@ export function runtimeFlavor(o: { isPackaged: boolean; bundleId: string | undef
 export const APP_ICON = {
   prod: { bundle: 'build/icon.icon', icns: 'build/icon.icns' },
   dev: { bundle: 'build/icon-dev.icon', icns: 'build/icon-dev.icns', dockPng: 'build/icon-dev.png' },
-  // Nightly reuses the non-prod glyph (a second Icon Composer bundle is about 4 MB and says the same thing).
-  // The Dock name and the NIGHTLY title prefix are what a person sees. A painted nightly band is a later ticket.
-  nightly: { bundle: 'build/icon-dev.icon', icns: 'build/icon-dev.icns', dockPng: 'build/icon-dev.png' },
+  // IDX-1259 (21 Nov): Nightly has its own icon, the same bubble on a midnight-blue field with a crescent moon tucked
+  // behind it, so the silhouette (not only the colour) tells it from stable and from the DEV band. The layer image is a
+  // full-bleed 1024 square without transparency; it is also the iPhone Nightly app icon (`iosIcon`).
+  nightly: { bundle: 'build/icon-nightly.icon', icns: 'build/icon-nightly.icns', dockPng: 'build/icon-nightly.png', iosIcon: 'build/icon-nightly.icon/Assets/nightly.png' },
 } as const;
 
 /**
@@ -2211,10 +2212,11 @@ export const HEADER_TITLE = { tailChars: 8, minChars: 12 } as const;
 export const TOP_BAR = {
   /**
    * IDX-1259: the right side of the header names the four panels it can open (in this order) as buttons with their shortcut on hover;
-   * the button of the panel in front is selected. From a window at least `panelLabelsFrom` CSS px wide each shows its name beside the icon.
+   * the button of the panel in front is selected. IDX-1265: from a chat header at least `panelLabelsFrom` CSS px wide each shows its name
+   * beside the icon; a narrower header (panes beside the chat) keeps the room for the title and shows icons, lit when open, named on hover.
    */
   panelToggles: ['info', 'diff', 'files', 'browser', 'terminal'] as const,
-  panelLabelsFrom: 1600,
+  panelLabelsFrom: 900,
   viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
@@ -2424,6 +2426,7 @@ export const CHAT_INFO = {
   },
   context: {
     used: (pct: string): string => `${pct} used`,
+    summary: (pct: string, used: string, max: string): string => `${pct} used · ${used} of ${max}`,
     ofWindow: (used: string, max: string): string => `${used} / ${max}`,
     /** A row's share of the whole window: one decimal under 10%, whole numbers above. */
     share: (tokens: number, max: number): string => {
