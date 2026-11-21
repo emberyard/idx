@@ -1,6 +1,8 @@
 import { START_OVER } from '#config';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
+import { useChatSessionId } from '../store/chatScope';
+import { useIdx } from '../store/context';
 
 /**
  * ticket 1191 gap B: the one empty-thread line (28/500), the same block on an existing blank chat
@@ -22,6 +24,10 @@ export function EmptyThreadTitle({ status = false }: { status?: boolean }) {
  */
 export function NoMessagesYet() {
   const width = useReadingWidth();
+  // ticket 1266: a chat that just went on in another agent shows the carried exchanges above its box instead: nothing to say here.
+  const chatId = useChatSessionId();
+  const carried = useIdx((s) => (chatId ? s.carryBySession[chatId] !== undefined : false));
+  if (carried) return <div aria-hidden className="flex-1" />;
   return (
     <div role="status" data-no-messages className={cn('mx-auto flex w-full flex-1 flex-col items-center justify-center px-gutter py-6 text-center', width)}>
       <p className="text-sm text-muted-foreground">{START_OVER.copy.noMessagesYet}</p>

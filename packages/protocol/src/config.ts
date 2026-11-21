@@ -3439,9 +3439,10 @@ export const sendingCopy = (kind: SendingKind): SendingCopy => {
     mode,
     summary: mode === 'steer' ? `${name} reads it at its next step` : mode === 'native-queue' ? `${name} queues it` : `${name} holds it until the reply ends`,
     // IDX-839: the hint says what each key really does with THIS CLI (4 Nov: "↵ queue · ⌘↵ interrupt" showed for every CLI; ⌘↵ is Redirect).
-    hint: mode === 'steer' ? '↵ add to this reply · ⌘↵ stop and send'
-      : mode === 'native-queue' ? `↵ queue in ${name} · ⌘↵ stop and send`
-      : '↵ send after this reply · ⌘↵ stop and send',
+    // IDX-1266 (sweep 15): plain words for the keys, never a row of glyphs.
+    hint: mode === 'steer' ? 'Enter adds to this reply · ⌘ Enter stops it and sends'
+      : mode === 'native-queue' ? `Enter queues it in ${name} · ⌘ Enter stops it and sends`
+      : 'Enter sends after this reply · ⌘ Enter stops it and sends',
     whyQueued: mode === 'steer' ? `${name} reads new messages between its steps, so this waits for the step that runs now. Send now (⌃↵) cuts in sooner; ⌘↵ stops the reply and sends.`
       : mode === 'native-queue' ? `${name} keeps its own line of messages and runs this one when the current reply ends. ⌘↵ stops the reply and sends.`
       : `${name} can't read a message while it works, so ${PRODUCT_NAME} holds it and sends it the moment this reply ends. ⌘↵ stops the reply and sends it now.`,
@@ -4831,6 +4832,9 @@ export const COMPOSER = {
   where: (project: string, branch: string): string => `${project}, branch ${branch}`,
   /** IDX-1207 (lead ruling): on a started chat the row names only the branch; the header crumb is the one place for the project. */
   branchOnly: (branch: string): string => `Branch ${branch}`,
+  /** IDX-1266 (sweep 14): a branch the app made for a chat's own working copy (`<project>/<hex id>`) reads as words; the id is in the menu. */
+  ownCopy: 'Own working copy',
+  ownCopyPattern: /^[^/\s]+\/[0-9a-f]{9,}$/i,
   whereMenu: 'Where this chat runs',
   whereFixed: 'The project is fixed for this chat',
   copyBranch: 'Copy branch name',
@@ -14024,6 +14028,7 @@ export const MODEL_SWITCHER = {
       show: 'Show what was carried',
       hide: 'Hide what was carried',
       open: 'Open the earlier chat',
+      tokens: (n: string) => `about ${n} tokens`,
       sizes: (exchanges: number, left: number) => `${exchanges === 1 ? '1 exchange' : `${exchanges} exchanges`} carried${left > 0 ? ` · ${left} listed` : ''}`,
     },
   },
@@ -14252,9 +14257,10 @@ export const CACHE_WARM = {
   /** The countdown shows at least this many whole minutes; under it, "under a minute". */
   tickMs: 15 * 1000,
   copy: {
-    warm: (mins: number) => (mins < 1 ? 'cache warm <1m' : `cache warm ~${mins}m`),
+    /** IDX-1266 (sweep 8): what it means for the next message, in plain words (the hover has the detail). */
+    warm: (mins: number) => (mins < 1 ? 'fast resend <1m left' : `fast resend ~${mins}m left`),
     /** ticket 925: the header chip says what it means; the hover text has the detail. */
-    cold: 'cache expired',
+    cold: 'next message resends the chat',
     title: 'Prompt cache',
     warmTip: (ttl: string) => `Claude keeps this chat’s earlier text saved for ${ttl} after each use. Sending while it is saved is faster and cheaper. About: counted from the end of the last reply.`,
     coldTip: (ttl: string) => `The saved copy of this chat (kept ${ttl} after each use) has run out. The next message sends the whole chat again, which is slower and costs more.`,
