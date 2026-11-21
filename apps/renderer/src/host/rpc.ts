@@ -18,7 +18,7 @@ import type { SharedCliRow, SharedPreview, SharedScopeView, ChatMeasured, DbBack
 import type { TimingName } from '#config';
 import type { BgAgentsResult, BgPeekResult, CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
-import type { ChatTicket, JiraIssue, JiraStatus, VoiceConfig, PrInfo } from '@idx/protocol/schemas';
+import type { ChatTicket, JiraIssue, JiraStatus, VoiceConfig, VoiceStatus, VoiceTranscribeParams, VoiceTranscribeResult, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 // ticket 1166 (wave 5): review and ship from the chat. The shapes are the protocol's own (`schemas/review.ts`); the words are `REVIEW` in `@idx/protocol/config-review`.
 import type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult } from '@idx/protocol/schemas';
@@ -334,6 +334,9 @@ export interface RpcMap {
   'voice.config': { params: Empty; result: VoiceConfig };
   'voice.save': { params: { engine?: VoiceEngine; key?: string; modelPath?: string | null }; result: VoiceConfig };
   'voice.clearKey': { params: Empty; result: VoiceConfig };
+  /** ticket 1268: dictation in the message box uses the same Mac service as phone voice notes. */
+  'voice.status': { params: Empty; result: VoiceStatus };
+  'voice.transcribe': { params: VoiceTranscribeParams; result: VoiceTranscribeResult };
   'pr.status': { params: { sessionId: string }; result: PrInfo | null };
   'bgAgents.list': { params: Record<string, never>; result: BgAgentsResult };
   'bgAgents.stop': { params: { id: string }; result: BgAgentsResult };
@@ -350,6 +353,8 @@ export interface RpcMap {
   /** ticket 831: Settings ▸ Connections ▸ CLI access (the state, and Undo for a change a CLI made). */
   'mcp.state': { params: Empty; result: CliBridgeState };
   'mcp.undo': { params: { id: string }; result: CliBridgeState };
+  /** ticket 1271: keep or dismiss a memory an agent suggested. */
+  'mcp.memory.decide': { params: { id: string; decision: 'keep' | 'dismiss' }; result: CliBridgeState };
   'rollback.losses': { params: { since: number }; result: RollbackLosses };
   /** ticket 496: usage ledger state, daily rollup, feature event, reset and JSON export. */
   'usage.status': { params: Empty; result: UsageStatus };
@@ -632,8 +637,11 @@ export interface EventMap {
   'phone.changed': PhoneRemoteStatus;
 }
 
+export interface CallOptions { timeoutMs?: number }
+
 export interface HostClient {
-  call<M extends keyof RpcMap>(method: M, params: RpcMap[M]['params']): Promise<RpcMap[M]['result']>;
+  /** `options.timeoutMs` overrides the default wait (a long dictation takes a while to turn into text). */
+  call<M extends keyof RpcMap>(method: M, params: RpcMap[M]['params'], options?: CallOptions): Promise<RpcMap[M]['result']>;
   on<E extends keyof EventMap>(event: E, handler: (payload: EventMap[E]) => void): () => void;
   onStatus(handler: (s: ConnectionStatus) => void): () => void;
   close(): void;

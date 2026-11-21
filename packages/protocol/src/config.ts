@@ -3891,6 +3891,56 @@ export const PROJECTS_PAGE = {
   ] as const,
   /** IDX-1259: the last row of the New chat page's Needs you list when more chats wait than it shows; it opens the Inbox. */
   deckMore: (n: number): string => (n === 1 ? '1 more in Inbox' : `${n} more in Inbox`),
+  /**
+   * IDX-1259 round 2: the New chat page as the place to direct agents from. Under the box, three areas side by side on a big window (two
+   * columns on a laptop, one on a small window): what waits on you (a safe request is answered here), what is running and how long, and what
+   * finished today. A thin line names the limits of the accounts in use.
+   */
+  board: {
+    label: 'What your agents are doing',
+    needs: 'Needs you',
+    working: 'Working now',
+    results: 'Recent results',
+    recentChats: 'Recent chats',
+    limits: 'Limits',
+    calm: { needs: 'Nothing is waiting on you.', working: 'No agent is working right now.', results: 'Nothing has finished today yet.', all: 'Nothing is waiting on you and no agent is working. Pick up where you left off:' },
+    allow: 'Allow',
+    deny: 'Deny',
+    allowed: 'Allowed',
+    denied: 'Denied',
+    undo: 'Undo',
+    notNow: 'Not now',
+    confirmAllow: 'Allow it',
+    review: 'Review',
+    answer: 'Answer',
+    reply: 'Reply',
+    open: 'Open',
+    needsMax: 5,
+    workingMax: 6,
+    resultsMax: 6,
+    /** A chat that stopped at a plan limit and continues by itself at the reset. */
+    limitWait: (when: string): string => `Waits for the limit · continues ${when}`,
+    openActivity: 'Open Activity',
+    openInbox: 'Open Inbox',
+    summary: (needs: number, working: number, done: number): string =>
+      [`${needs} ${needs === 1 ? 'needs' : 'need'} you`, `${working} working`, `${done} finished today`].join(' · '),
+    /** With no project and nothing running: what this page is for, and one step. */
+    teach: {
+      title: 'Direct your agents from here',
+      benefits: [
+        'Answer what an agent asks you, often in one click',
+        'See what each agent is doing and how long it has run',
+        'Open finished results: answers, pictures and changes',
+        'Keep an eye on the limits of every account',
+      ],
+      action: 'Add a project',
+      example: {
+        needs: { title: 'Push the release branch', ask: 'git push origin release/2.4' },
+        working: { title: 'Rewrite the checkout tests', note: 'Running tests · 4m' },
+        done: { title: 'Fix the login redirect', note: '3 files changed' },
+      },
+    },
+  },
   recentOpen: (title: string, place: string, age: string): string => `Open ${title}, ${place}, ${age}`,
 } as const;
 
@@ -8316,6 +8366,8 @@ export const SHORTCUTS = [
   { id: 'composer.shellMode', keys: ['!'], label: 'Shell mode: type ! first to run a command on this Mac (Esc or Backspace on an empty box leaves)', scope: 'composer' },
   // IDX-358: more of the CLI's own keys (verified against its interactive-mode doc). Ctrl+S stashes the draft and clears the box; on an empty box it brings the last stash back (with its shell mode and attachments). Ctrl+G opens the draft in the editor chosen in Settings and takes the text back when the file is saved. Option+P opens the model list. Ctrl+L (redraw) has nothing to do in a window; ⌘L focuses the box.
   { id: 'composer.stash', keys: ['ctrl+s'], label: 'Stash the draft; on an empty box bring the stash back', scope: 'composer' },
+  // IDX-1268: dictation in the message box. ⌘⇧Space is free in the app and in macOS (Spotlight is ⌘Space, emoji ⌃⌘Space).
+  { id: 'composer.dictate', keys: ['mod+shift+space'], label: 'Dictate: start, then stop and add the text (Esc cancels)', scope: 'composer' },
   { id: 'composer.editor', keys: ['ctrl+g'], label: 'Edit the draft in your editor (the text comes back when you save)', scope: 'composer' },
   { id: 'composer.model', keys: ['alt+p'], label: 'Switch model', scope: 'composer' },
   { id: 'composer.mention', keys: ['@'], label: 'Mention a file', scope: 'composer' },
@@ -8412,7 +8464,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'sidebar.wider': G('windows'), 'sidebar.narrower': G('windows'), 'panel.wider': G('windows'), 'panel.narrower': G('windows'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
-  'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
+  'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.dictate': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
   'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
   'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'), 'palette.openInColumn': G('everywhere'),
   'find.next': G('chat'), 'find.prev': G('chat'), 'find.close': G('chat'),

@@ -103,9 +103,9 @@ export function compactTime(ts: number, now: number): string {
   return d.getFullYear() === new Date(now).getFullYear() ? dm : `${dm} ${d.getFullYear()}`;
 }
 
-const GLYPH: Record<string, string> = { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '↵', up: '↑', down: '↓', left: '←', right: '→', esc: 'Esc', tab: '⇥', plus: '+', backspace: '⌫' };
+const GLYPH: Record<string, string> = { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '↵', up: '↑', down: '↓', left: '←', right: '→', esc: 'Esc', tab: '⇥', plus: '+', backspace: '⌫', space: 'Space' };
 /** Off macOS the chord is spelled in words (`Ctrl+Shift+U`). Glyphs are a Mac habit. */
-const WORD: Record<string, string> = { mod: 'Ctrl', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl', enter: 'Enter', up: 'Up', down: 'Down', left: 'Left', right: 'Right', esc: 'Esc', tab: 'Tab', plus: '+', backspace: 'Backspace' };
+const WORD: Record<string, string> = { mod: 'Ctrl', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl', enter: 'Enter', up: 'Up', down: 'Down', left: 'Left', right: 'Right', esc: 'Esc', tab: 'Tab', plus: '+', backspace: 'Backspace', space: 'Space' };
 
 /** The running window's platform. Tests and a missing bridge stay on macOS. */
 export function uiPlatform(): string {
