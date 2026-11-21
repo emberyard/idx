@@ -1,4 +1,5 @@
 import { APPROVALS, CLI_BRIDGE, type ApprovalLevel } from './config.js';
+import { approvalControlOf } from './config-approval-control.js';
 import { ORCH_MCP } from './config-control.js';
 import { cloudAction, downloadsAndRuns, isHelpOnly } from './command-steps.js';
 
@@ -615,8 +616,8 @@ export function judgeTool(rawTool: string, rawInput: unknown, ctx: JudgeContext)
   const mcp = /^mcp__([^_]+(?:_[^_]+)*?)__(.+)$/.exec(rawTool);
   if (mcp) {
     const name = mcp[2]!;
-    // IDX-1271: starting a worker on an agent whose own setup can run commands without the app's card says so plainly (IDX-1272: Grok).
-    if (mcp[1] === CLI_BRIDGE.serverName && name === ORCH_MCP.startTool && typeof input.cli === 'string' && ORCH_MCP.approvalsNotControlled.includes(input.cli)) {
+    // IDX-1271: starting a worker on an agent whose approvals the app does not control says so plainly (the host refuses it too).
+    if (mcp[1] === CLI_BRIDGE.serverName && name === ORCH_MCP.startTool && typeof input.cli === 'string' && approvalControlOf(input.cli) !== 'controlled') {
       return j('serious', 'mcp.worker-uncontrolled', ORCH_MCP.uncontrolledCaution);
     }
     if (new RegExp(APPROVALS.mcpSeriousVerb, 'i').test(name)) return j('serious', 'mcp.serious', `${mcp[1]}: ${name} can send, spend or delete`);

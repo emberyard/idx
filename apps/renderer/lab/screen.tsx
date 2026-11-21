@@ -90,7 +90,9 @@ export type LabScene =
   | 'groups-two'
   | 'panes-four'
   | 'panes-tabs'
+  | 'panes-opened-empty'
   | 'agy-new'
+  | 'limit-wait'
   | DictationScene
   | PageScene;
 
@@ -291,6 +293,10 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const fresh = scene === 'new-chat' || scene === 'claude-missing' || scene === 'agy-new' || scene === 'model-new' || scene === 'dictation-new';
   const sw = isSwitchScene(scene);
   const carried = scene === 'carried' || scene === 'carry-draft';
+  // ticket 897: a chat stopped at the 5-hour limit, with another Claude account and another agent to continue on, and the host's wait for the reset.
+  const limitWait = scene === 'limit-wait';
+  const limitProfiles = [profile, makeProfile({ id: 'work', label: 'Work', provider: 'claude', kind: 'claude-subscription' }), makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-google' })];
+  const limitAt = now + 3 * CAPTURE_FIXTURE.hourMs;
   const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running';
   const groups = scene === 'groups-two';
   const thread = scene === 'thread' || scene === 'thread-running' || panes || groups;
@@ -356,11 +362,12 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   ]) : null);
   const labFiles = scene === 'changes' || scene === 'changes-one' ? LAB_FILES[scene] : null;
   if (labFiles) assistant.parts.push({ type: 'files_changed', files: labFiles.map((f) => ({ path: f.path, add: f.add, del: f.del })), diff: true } as never);
+  const limitNote = makeMessage({ id: 'lim1', sessionId: 's1', role: 'system', ts: now - CAPTURE_FIXTURE.minuteMs, parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached · 5-hour limit', limitStatus: 'rejected', tone: 'error', resetsAt: limitAt }] });
   const carriedMessages = carried ? [
     makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(`${carriedPack('s0')}\nAdd a test for the 30 second cap.`)], ts: now - CAPTURE_FIXTURE.twoMinMs }),
     makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Added a test that drives five failed tries and checks the waits: 1, 2, 4, 8 and then 16 seconds, never above 30.')], ts: now - CAPTURE_FIXTURE.minuteMs }),
   ] : null;
-  const messages = scene === 'carry-draft' ? [] : carriedMessages ?? (fresh ? [] : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : [])] : [user, assistant]);
+  const messages = scene === 'carry-draft' ? [] : carriedMessages ?? (fresh ? [] : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : [])] : limitWait ? [user, assistant, limitNote] : [user, assistant]);
   if (panes) seedPanes(scene, now);
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
   const command = approval ? COMMAND[approval] : null;
@@ -399,8 +406,9 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   }
   const host = createFakeHost({
     'project.list': () => (sidebar ? [project, project2] : [project]),
-    'profile.list': () => (sw ? switchProfiles() : [profile]),
+    'profile.list': () => (sw ? switchProfiles() : limitWait ? limitProfiles : [profile]),
     ...(sw ? { 'context.pack': () => ({ chatId: 's1', text: carriedPack('s1'), chars: 9_200, budget: 64_000, entries: 0, turns: 7, omittedTurns: 3, transcriptPath: null }) } : {}),
+    'limitResume.list': () => (limitWait ? [{ sessionId: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', at: limitAt, state: 'waiting' as const, source: 'auto' as const, tries: 0, since: now }] : []),
     // ticket 1268: the mic's tooltip names the engine the Mac would use.
     'voice.status': () => ({ ready: true, engine: 'local' as const, reason: null, maxSeconds: 300, maxBytes: 10_485_760, chunkBytes: 524_288 }),
     ...(scene === 'claude-missing' ? { 'claude.check': () => ({ found: false, signedIn: null, tried: Array.from({ length: 20 }, (_, i) => `/opt/tools/place-${i + 1}/bin/claude`), error: 'Claude Code not found' }) } : {}),
@@ -429,7 +437,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     'session.changes': () => ({ source: labFiles ? 'turn' as const : 'git' as const, files: labFiles ? labFiles.map((f) => ({ ...f, hunkHashes: [...f.hunkHashes] })) : [], base: { label: '', at: null, sha: null }, chatFiles: labFiles ? labFiles.map((f) => f.path) : [], truncated: false }),
     'git.status': () => ({ repo: true, branch: 'main', copy: false, protected: false, defaultBranch: 'main', upstream: 'origin/main', ahead: 1, behind: 0, dirty: labFiles?.length ?? 0, lastCommit: null }),
     'labs.get': () => ({
-      features: [{
+      features: [...(limitWait ? [{ id: 'chats.limit-card', name: 'Limit card', what: 'w', writes: 'w', since: '0.1.60', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] : []), {
         id: 'test.fixture', name: 'Sample lab', what: 'A feature you can try in the projects you pick.', writes: 'Nothing.', since: '0.1.56', ships: 'off' as const,
         limited: { kind: 'projects' as const }, state: 'off' as const, projects: [], cap: null,
       }],
@@ -439,7 +447,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const store = createIdxStore('w1', {
     connection: 'open',
     projects,
-    profiles: sw ? switchProfiles() : [profile],
+    profiles: sw ? switchProfiles() : limitWait ? limitProfiles : [profile],
     windowProjectIds: sidebar ? ['p1', 'p2'] : ['p1'],
     activeProjectId: 'p1',
     ...(scene === 'claude-missing' ? { claudeNotice: { key: 'p1', cli: 'claude' as const } } : {}),
@@ -455,7 +463,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
     projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
-    rightPanel: panes ? { open: true, tab: 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
+    rightPanel: panes ? { open: true, tab: scene === 'panes-opened-empty' ? 'details' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
       : { model: sw ? 'sonnet' : 'claude-opus', mode: 'ask', profileId: sw ? 'work' : 'personal' },
@@ -467,7 +475,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
 const READY_MS: Partial<Record<LabScene, number>> = {
   inbox: 700, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
-  'panes-details': 900, 'panes-details-total': 900, 'panes-two': 1100, 'groups-two': 1300, 'panes-four': 1300, 'panes-tabs': 1100,
+  'panes-details': 900, 'panes-details-total': 900, 'panes-two': 1100, 'groups-two': 1300, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100,
   labs: 900, remove: 900, model: 1200, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };
 
@@ -494,7 +502,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
           settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
           activeProjectId: scene === 'all-chats' || scene === 'all-chats-saved' ? null : 'p1',
           projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
-          rightPanel: scene.startsWith('panes-') ? { open: true, tab: 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
+          rightPanel: scene.startsWith('panes-') ? { open: true, tab: scene === 'panes-opened-empty' ? 'details' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
           ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
           // ticket 1266: a new chat that continues another agent's chat, before the first message: the carried exchanges and the hand-over line.
           ...(scene === 'carry-draft' ? {
@@ -688,6 +696,8 @@ function seedPanes(scene: LabScene, now: number): void {
       { id: 'c2', size: 0.37, stacks: [stack('s2', ['reports'], 0.55), stack('s3', ['files'], 0.45)] },
       { id: 'c3', size: 0.37, stacks: [stack('s4', ['terminal'], 0.45), stack('s5', ['diff'], 0.55)] },
     ] },
+    // ticket 1274: restored from an older window with an empty Opened pane between Details and Changes (real-app sweep 16).
+    'panes-opened-empty': { columns: [{ id: 'c1', size: 0.3, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.35, stacks: [stack('s2', ['details'])] }, { id: 'c3', size: 0.35, stacks: [stack('s3', ['diff'])] }] },
     'panes-tabs': { columns: [{ id: 'c1', size: 0.38, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.62, stacks: [{ id: 's2', tabs: ['diff', 'files', 'terminal'], active: 'diff', size: 1 }] }] },
   };
   usePaneStore.setState({ byChat: { 'chat:s1': layouts[scene]! } });
