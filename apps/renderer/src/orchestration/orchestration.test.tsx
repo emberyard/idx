@@ -176,7 +176,7 @@ describe('summary card: where the work is and Bring changes in (IDX-1286)', () =
     await user.click(screen.getByRole('button', { name: C.cardBring }));
     expect(client.calls.find((c) => c.method === 'orchestration.bringIn')?.params).toEqual({ childId: U(1) });
     const alert = await screen.findByRole('alert');
-    expect(alert.className).toContain('text-warning-foreground');
+    expect(alert.className).toContain('text-attn-text');
     await user.click(screen.getByRole('button', { name: WORKTREE_TASK.bring.applyUnsaved }));
     expect(client.calls.filter((c) => c.method === 'orchestration.bringIn').map((c) => c.params)).toEqual([
       { childId: U(1) },

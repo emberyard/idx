@@ -63,7 +63,7 @@ export function ChildResultRow({ part, sessionId }: { part: NoticePart & { child
           {brought !== null ? ` · ${brought > 0 ? C.cardBrought(brought) : C.cardBroughtNone}` : ''}
         </p>
       ) : null}
-      {problem ? <p role="alert" data-child-problem className={cn('text-xs', offer ? 'text-warning-foreground' : 'text-error-foreground')}>{problem}</p> : null}
+      {problem ? <p role="alert" data-child-problem className={cn('text-xs', offer ? 'text-attn-text' : 'text-error-foreground')}>{problem}</p> : null}
       {offer ? <div><Button size="sm" variant="primary" data-child-apply disabled={busy} onClick={() => bring(true)}>{WORKTREE_TASK.bring.applyUnsaved}</Button></div> : null}
       <p className="text-xs text-muted-foreground">{C.cardFrom}</p>
     </div>

@@ -54,7 +54,7 @@ function ScreenBits() {
           <span className="group/link relative">
             <a href="https://example.com/pr/1286" className={CHIP} data-smart-link="pr">
               <GitPullRequest aria-hidden data-smart-mark className="mr-1.5 size-icon-sm shrink-0 text-subtle-foreground" />
-              PR #1286
+              PR 1286
             </a>
             <LinkHoverButtons url="https://example.com/pr/1286" openInPanel={() => {}} />
           </span>

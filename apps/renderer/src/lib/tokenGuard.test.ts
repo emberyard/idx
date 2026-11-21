@@ -176,7 +176,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     // Ticket 1172: a CLI setup notice that blocks the CLI until you act, a row or count that waits on you, a held command, a start that failed and needs a retry,
     // and the CLI mark's own surface inside an amber card.
     /^(?:claude\/ClaudeSetupNotice|cursor\/CursorSetupNotice|gemini\/GeminiPreflight|gemini\/GeminiSetupNotice|grok\/GrokSetupNotice|startfailure\/StartFailureView)\.tsx$/,
-    /^(?:browse\/Browser|orchestration\/ChildrenBoard|orchestration\/LeadStrip|shell\/ProjectStrip|chat\/CommandSteps|ui\/CliMark)\.tsx$/,
+    /^(?:browse\/Browser|orchestration\/ChildrenBoard|orchestration\/LeadStrip|chat\/ChildResultRow|compare\/CompareDialog|schedules\/ScheduledPage|shell\/ProjectStrip|chat\/CommandSteps|ui\/CliMark)\.tsx$/,
     // A run that waits on the person: the amber dot, the amber line, and the reason box.
     /^agentruns\/(?:RunDot|RunView)\.tsx$/,
     /^composer\/switcher\/ModelSwitcher\.tsx$/, // ticket 1266: an account's limit dot at the warn line, always beside its "Near limit" words (colour spec 3.1: Limits)
@@ -205,6 +205,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     'ui/DateTime.tsx': 'the error sentence is the words (unreadable or out of range) and the field is marked aria-invalid',
     'agentruns/RunDot.tsx': 'the red dot is a run that stopped or failed; the word beside the dot says the same',
     'agentruns/RunView.tsx': 'the red box is a run that failed, was stopped, hit a limit, or was blocked; the sentence in the box says which',
+    'schedules/ScheduledPage.tsx': 'a failed run is red beside the word Failed from the schedule copy; Delete is the danger button',
   };
   it('detects the new classes (self-test)', () => {
     expect(ATTN.test('<p className="text-attn-text">')).toBe(true);
