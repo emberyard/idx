@@ -53,6 +53,20 @@ describe('IDX-234 MCP elicitation (SDK onElicitation)', () => {
     expect(resolved).toEqual(['cancelled', 'cancelled']);
   });
 
+  it('an already-aborted elicitation cancels immediately', async () => {
+    const { broker, resolved } = setup();
+    const ac = new AbortController();
+    ac.abort();
+    const p = broker.onElicitation(form, mk({}, ac.signal));
+    const result = await Promise.race([
+      p,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('hung')), 200)),
+    ]);
+    expect(result).toEqual({ action: 'cancel' });
+    expect(broker.pendingCount).toBe(0);
+    expect(resolved).toEqual(['cancelled']);
+  });
+
   it('an approval answer on an elicitation never accepts it', async () => {
     const { broker } = setup();
     const p = broker.onElicitation(form, mk());
