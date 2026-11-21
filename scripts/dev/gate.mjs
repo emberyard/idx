@@ -2,7 +2,7 @@
 // IDX-1275: the per-change merge gate for a branch into dev. GitHub Actions is off for good; this runs on our own Mac (the scratchpad
 // local-gate.sh calls it through the heavy-job slot, then squash-merges on PASS). It runs ONLY:
 //   1. the PR title has a ticket key (when --title is given),
-//   2. the branch contains the dev tip,
+//   2. (a note, not a check) whether the branch contains the dev tip: local-gate.sh runs this on a local merge with the current dev,
 //   3. a changelog fragment for the ticket exists (no naming or shape check: that question is open, see docs/DEVELOPING.md),
 //   4. typecheck of the changed packages and every package that depends on them, incremental and without test files
 //      (scripts/dev/typecheck-fast.mjs),
@@ -224,21 +224,24 @@ async function main(argv) {
     const base = arg(argv, '--base') || 'origin/dev';
     const title = arg(argv, '--title');
     const branch = arg(argv, '--branch') || execFileSync('git', ['-C', root, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim();
-    const ns = arg(argv, '--files') ? readFileSync(arg(argv, '--files'), 'utf8') : execFileSync('git', ['-C', root, 'diff', '--name-status', '--no-renames', base, 'HEAD'], { encoding: 'utf8' });
+    const ns = arg(argv, '--files') ? readFileSync(arg(argv, '--files'), 'utf8') : execFileSync('git', ['-C', root, 'diff', '--name-status', '--no-renames', `${base}...HEAD`], { encoding: 'utf8' }) // what the branch brings, not what dev gained since;
     files = existingFromNameStatus(ns);
     const all = ns.split('\n').map((l) => l.split('\t')[1]).filter(Boolean); // deleted ones too: typecheck and safety paths see them
     safety = safetyFor(all, tiers);
     console.log(`gate: ${all.length} changed file(s) against ${base}`);
     if (title) await step('PR title has a ticket key', async () => ({ ok: KEY.test(title), out: KEY.test(title) ? '' : `no key like IDX-12 in: ${title}` }));
-    await step('branch contains the dev tip', async () => {
-      try { execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', base, 'HEAD']); return { ok: true, out: '' }; } catch { return { ok: false, out: `git merge ${base}, push, run again` }; }
-    });
+    // Not a refusal: the merge script (local-gate.sh) checks a local merge of the PR head onto the current dev, so a branch behind dev is fine.
+    try { execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', base, 'HEAD']); console.log('note: the branch contains the dev tip'); }
+    catch { console.log(`note: the branch is behind ${base}; these checks see the branch alone (local-gate.sh checks the merge with the current dev)`); }
     const fdir = join(root, 'packages/protocol/changelog.d');
     const v = fragmentExists({ title, branch, names: existsSync(fdir) ? readdirSync(fdir) : [] });
     await step('changelog fragment exists', async () => ({ ok: v.ok, out: v.reason }));
     const tc = typecheckSet(all, workspaceDeps(root));
     console.log(`typecheck: ${tc.join(',') || '-'}`);
     if (tc.length) await step(`typecheck (incremental, no test files): ${tc.length} package(s)`, () => sh('node', [join(root, 'scripts/dev/typecheck-fast.mjs'), ...tc], root));
+    // Root and script PRs: the one static check of the old full lane that is not in the safety set (personal strings and the protocol
+    // snapshot are). drift:fakes is daily.
+    if (all.some((f) => f === 'README.md' || f === 'package.json' || f === 'apps/desktop/package.json')) await step('README version matches package.json', () => sh('node', [join(root, 'scripts/check-readme-version.mjs')], root));
   }
   console.log(`safety: ${safety.map((e) => e.name).join(', ') || '-'}`);
   const aliases = (dir) => { try { return JSON.parse(readFileSync(join(root, dir, 'package.json'), 'utf8')).imports ?? {}; } catch { return {}; } };

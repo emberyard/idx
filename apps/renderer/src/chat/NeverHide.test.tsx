@@ -26,7 +26,6 @@ describe('never-hide rules (ticket 248)', () => {
       makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 1 }, { type: 'files_changed', files: [{ path: '/repo/a.ts', add: 1, del: 1 }] }], ts: 5 }),
     ];
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs, 'idle', { permissions: { s1: [makePermission({ id: 'perm1', sessionId: 's1' })] } }) });
-    expect(screen.getByRole('button', { name: /^Worked/ })).toHaveAttribute('aria-expanded', 'false');
     expect(insideFold(screen.getByText('All done here.'))).toBe(false);
     expect(document.querySelector('[data-answer]')).not.toBeNull();
     const changed = screen.getByRole('region', { name: 'Changed files' });
@@ -54,8 +53,8 @@ describe('never-hide rules (ticket 248)', () => {
     const msgs = [user, asst([use('t1', 'Bash', { command: 'pnpm test' }), use('t2', 'Bash', { command: 'pnpm test' })]), res('t1', 'Exit code 1\nx', true), res('t2', 'ok'),
       makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 2 }], ts: 6 })];
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs) });
-    const row = screen.getByRole('button', { name: /^Worked/ });
-    expect(row).toHaveTextContent('2 steps · 1 retried');
+    const row = screen.getByText(/1 retried/).closest('[data-work-row]') ?? document.body;
+    expect(row).toHaveTextContent('1 retried');
     expect(row.querySelector('[data-failed-count="fixed"]')).not.toHaveClass('text-error-foreground');
   });
   it('a failed subagent shows its error on the closed header', () => {

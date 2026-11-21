@@ -33,20 +33,19 @@ describe('related tests plan (IDX-1207)', () => {
   const runner = (d: string) => (d === 'apps/mobile' ? 'jest' : 'vitest');
   const plan = (files: string[], packages: string[], extra = {}) => rel.planRelated({ files, packages, tests, runner, guardTests: ['apps/renderer/src/ui/kitGuard.test.ts'], ...extra });
 
-  it('a renderer change: related to the file, plus every file-reading test and the guard-map tests of the renderer', () => {
+  it('a renderer change: related to the file only; file-reading guards run daily (IDX-1275)', () => {
     const [p] = plan(['apps/renderer/src/chat/Row.tsx'], ['@idx/renderer']);
     expect(p).toMatchObject({ dir: 'apps/renderer', mode: 'related', changed: ['src/chat/Row.tsx'] });
-    expect(p.always).toEqual(['src/guide/InAppGuide.test.tsx', 'src/lib/tokenGuard.test.ts', 'src/ui/kitGuard.test.ts']);
+    expect(p.always).toEqual([]);
     expect(rel.commandFor(p, 'vitest', '2/4')[1]).toEqual(['exec', 'vitest', 'related', '--run', '--passWithNoTests', '--shard=2/4', 'src/chat/Row.tsx', ...p.always]);
   });
 
-  it('a config or manifest change, or a package tested only as a reader, runs that package whole', () => {
+  it('a config or manifest change runs that package whole; a package that is only a reader is not tested (IDX-1275)', () => {
     expect(plan(['apps/renderer/vite.config.ts'], ['@idx/renderer'])[0]).toMatchObject({ mode: 'all' });
     expect(plan(['apps/host/package.json'], ['@idx/host'])[0]).toMatchObject({ mode: 'all' });
     expect(plan(['apps/renderer/lab/stories/a.tsx'], ['@idx/renderer'])[0]).toMatchObject({ mode: 'related', changed: ['lab/stories/a.tsx'] });
-    const phone = plan(['packages/protocol/src/config.ts'], ['@idx/protocol', '@idx/phone']).find((x: any) => x.dir === 'apps/phone');
-    expect(phone.mode).toBe('all');
-    expect(rel.commandFor(phone, 'vitest')[1]).toEqual(['exec', 'vitest', 'run', '--passWithNoTests']);
+    expect(plan(['packages/protocol/src/config.ts'], ['@idx/protocol', '@idx/phone']).find((x: any) => x.dir === 'apps/phone')).toBeUndefined();
+    expect(rel.commandFor({ mode: 'all' }, 'vitest')[1]).toEqual(['exec', 'vitest', 'run', '--passWithNoTests']);
     expect(rel.commandFor({ mode: 'all' }, 'jest')[1]).toEqual(['run', 'test']);
   });
 
@@ -73,10 +72,10 @@ describe('related tests plan (IDX-1207)', () => {
     expect(rel.existingFromNameStatus('M\ta.ts\nD\tb.ts\nA\tc.ts\n')).toEqual(['a.ts', 'c.ts']);
   });
 
-  it('the real repo: a renderer change picks up the scanners that broke dev tonight (tokenGuard, constantsLint, kitGuard)', () => {
+  it('the real repo: a renderer change no longer drags in the scanners (tokenGuard, constantsLint, kitGuard run daily)', () => {
     const real = rel.readTests(ROOT.replace(/\/$/, ''));
     const [p] = rel.planRelated({ files: ['apps/renderer/src/shell/TopBar.tsx'], packages: ['@idx/renderer'], tests: real, runner: (d: string) => rel.runnerOf(ROOT, d) });
-    for (const t of ['src/lib/tokenGuard.test.ts', 'src/lib/constantsLint.test.ts', 'src/ui/kitGuard.test.ts', 'src/store/needsYouSites.test.ts']) expect(p.always).toContain(t);
+    for (const t of ['src/lib/tokenGuard.test.ts', 'src/lib/constantsLint.test.ts', 'src/ui/kitGuard.test.ts', 'src/store/needsYouSites.test.ts']) expect(p?.always ?? []).not.toContain(t);
   });
 });
 

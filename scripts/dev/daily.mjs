@@ -95,8 +95,7 @@ async function main(argv) {
     if (!existsSync(join(root, dir, 'package.json'))) continue;
     const kind = runnerOf(root, dir);
     const out = join(work, `${name.replace(/[@/]/g, '_')}.json`);
-    // IDX_APPEARANCE=all: the files the old appearance list kept out of `pnpm test` run here too.
-    if (kind === 'vitest') plan.push({ name: `unit suite ${name}`, cmd: 'pnpm', args: ['exec', 'vitest', 'run', '--passWithNoTests', '--reporter=default', '--reporter=json', `--outputFile=${out}`], cwd: join(root, dir), env: { IDX_APPEARANCE: 'all' }, slot: true, json: out });
+    if (kind === 'vitest') plan.push({ name: `unit suite ${name}`, cmd: 'pnpm', args: ['exec', 'vitest', 'run', '--passWithNoTests', '--reporter=default', '--reporter=json', `--outputFile=${out}`], cwd: join(root, dir), slot: true, json: out });
     else if (kind === 'jest') plan.push({ name: `unit suite ${name}`, cmd: 'pnpm', args: ['exec', 'jest', '--ci', '--json', `--outputFile=${out}`], cwd: join(root, dir), slot: true, json: out });
     else plan.push({ name: `unit suite ${name}`, cmd: 'pnpm', args: ['run', 'test'], cwd: join(root, dir), slot: true });
   }

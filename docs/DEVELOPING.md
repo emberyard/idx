@@ -94,7 +94,9 @@ Every script in every `package.json`, one line each, grouped by job. Commands ar
 - `pnpm check:pr` — Plan the checks for this branch (`scripts/dev/check-pr.mjs`). The base branch is resolved in this order: `--base <branch>`, env `CHECK_PR_BASE`, the open PR's base (`gh`), the nearer of `origin/dev` and `origin/main`, default `origin/dev`; the first output line names it and why. It fetches only that base (not with `--no-fetch` or `CHECK_PR_NO_FETCH=1`) and, when the branch is behind, stops with `git -C <root> merge origin/<base>`; it never rebases unless `--rebase` is given (clean, never-pushed branch only). It runs what CI's jobs would run for your files (each job and its local step: `CI_JOBS` in `scripts/dev/check-pr-lib.mjs`): lane, PR title key, changelog fragment, lint, `live:stale`, guard tests, renderer tests (`--full` for the whole suite), typecheck (`--build` also builds), and `appearance` (tokens build first when needed). At most 3 checks at once, `VITEST_MAX_WORKERS=6` unless set; it ends with each check's time. Exit 1 on any FAIL.
 - `pnpm lint` — Run `tsc --noEmit` in every `apps/` and `packages/` package that has a `typecheck` or `lint` script (`scripts/lint.mjs`). It does not walk `services/`. There is no ESLint.
 - `pnpm test` — Run every package `test` script, one package at a time.
-- `pnpm test:appearance` — Appearance-only tests in `@idx/renderer`, `@idx/phone` and `@idx/tokens` (`IDX_APPEARANCE=only`).
+- `node scripts/dev/gate.mjs` — The per-change merge gate (see "Lanes"). `--plan` prints it; `--safety <name|all>` runs safety entries.
+- `scripts/dev/daily.sh <report> [--sweep] [--only <text>]` — The daily run, one plain report. Never blocks.
+- `scripts/dev/pre-stable.sh` — Lists what to run before a stable release.
 - `pnpm test:faults` — Host fault-injection tests plus the ACP connection fault file.
 - `pnpm build` — Build every workspace package that has a `build` script.
 - `pnpm check:harness-versions` — Print pinned harness versions next to the latest on npm or GitHub (`scripts/check-harness-versions.mjs`). `--strict` exits 1 when a stable is newer.
@@ -407,8 +409,8 @@ Branch from `dev` and open the pull request into `dev`. `main` is for the promot
 - **Per change, before the merge** (`node scripts/dev/gate.mjs`, about 1 to 3 minutes of checks; the merge script runs it in one heavy-job slot and squash-merges on PASS): the PR title has a ticket key; the branch contains the dev tip; a changelog fragment for the ticket exists (no naming or shape check while that rule is an open question); typecheck of the changed packages and their dependents, incremental and without test files (`scripts/dev/typecheck-fast.mjs`; a changelog fragment does not make a change a protocol change); the tests related to the changed files, one hop: the tests that import a changed file directly or are named after it, plus the tests that name a changed doc or live script, minus the daily-only tests (`GATE_RELATED=deep` uses `vitest related`, the whole import graph: on PR 1195 that was 392 of 613 renderer test files against 6); and the **safety set** entries whose paths changed: approvals and answer paths, permission widening, database safety and migrations, the rollback schema table, path escapes, secrets and personal strings, the protocol compat snapshot, the phone-core contract, the updater feed. A failed test group runs once more before it counts. `--plan` prints the plan; `--safety <name|all>` runs safety entries by name.
 - **Daily, never blocking** (`scripts/dev/daily.sh <report file> [--sweep]`, not scheduled yet): full typecheck with test files, every unit suite, every guard moved out of the gate (wording, look, kit, source guards), the tests of the test tooling, `drift:fakes`, `live:stale`, the raw-controls lint, the safety set in full and, with `--sweep`, the real-app sweep (`IDX_REAL_SWEEP` = its `run.sh`). One plain report: PASS/FAIL per group with the failing test names. Heavy steps go through `$IDX_SLOT` when set.
 - **Before a stable release** (`scripts/dev/pre-stable.sh` lists it; nothing runs by itself): the daily run green with the sweep, a build, the live suites (`pnpm live:affected --full`), then the release script.
-- Dev health: commit status `dev/health` on each dev head, the run summary, and the pinned issue "dev health" (#1165 on GitHub; label `dev-red` while red; a comment when it turns red, edited while red, one when green again). From a terminal: `node scripts/dev/dev-health.mjs` (`--json`) prints the head, the last green head, failing jobs and tests, and the PRs merged since the last green head.
-- Release: promotion `dev` into `main` and every pull request into `main` run the full gate plus `promotion-regression`; the tag gets its own full run on `main` and the live regression. Nothing on `main` reads the dev results. Promoting `dev` to `main` is a merge commit titled `<KEY> Promote dev to main` (or with head branch `dev`). That pull request runs the full gate plus the cheap promotion checks. The live regression stays on the tag. Releases still start only from `main`.
+- Dev health: with Actions off there is no post-merge GitHub run; `node scripts/dev/dev-health.mjs` only shows the last GitHub result (before 21 Nov). The daily report (`scripts/dev/daily.sh`) is the health check of the dev head. Dev health: commit status `dev/health` on each dev head, the run summary, and the pinned issue "dev health" (#1165 on GitHub; label `dev-red` while red; a comment when it turns red, edited while red, one when green again). From a terminal: `node scripts/dev/dev-health.mjs` (`--json`) prints the head, the last green head, failing jobs and tests, and the PRs merged since the last green head.
+- Release (open follow-up, IDX-1275): the stable release scripts still wait for a green GitHub `gate` check (`scripts/release/release.mjs` requiredChecks, `release-gate-status.sh`, `publish-draft.sh`, `promote.sh`, `release-watch.sh`), which cannot run while Actions is off; until they read the local results, run `scripts/dev/pre-stable.sh`'s list by hand. Release: promotion `dev` into `main` and every pull request into `main` run the full gate plus `promotion-regression`; the tag gets its own full run on `main` and the live regression. Nothing on `main` reads the dev results. Promoting `dev` to `main` is a merge commit titled `<KEY> Promote dev to main` (or with head branch `dev`). That pull request runs the full gate plus the cheap promotion checks. The live regression stays on the tag. Releases still start only from `main`.
 
 Look at the nightly app without packaging, on its own folder (create that folder first; do not point this at the stable folder):
 
@@ -590,21 +592,15 @@ The first dry run set the store directory in the environment, and pnpm ignored i
 
 ## The gate
 
-```sh
-pnpm typecheck && pnpm test && pnpm build
-```
+GitHub Actions is off for good (owner's order, 21 Nov 2026); every check runs on our own Macs, in three tiers (see "Lanes" for what each runs):
 
-(Run them as separate commands when you want a clear failure point; `pnpm test -- --maxWorkers=3` keeps a busy Mac usable.)
+| Tier | Command | Blocks |
+|---|---|---|
+| Per change | `node scripts/dev/gate.mjs` (the merge script runs it on a local merge with the current dev, in one heavy-job slot) | the merge into `dev` |
+| Daily | `scripts/dev/daily.sh <report> [--sweep]` | nothing; the report is the result |
+| Before a stable release | `scripts/dev/pre-stable.sh` (lists it) | the stable release |
 
-Run it before every commit. CI (`.github/workflows/ci.yml`) runs the same on ubuntu-latest for pushes to
-`main` and for pull requests, as parallel jobs (`check`: typecheck, non-renderer tests, build; `renderer-test`: 4
-vitest shards) behind one required wrapper check named `gate` (about 3 min wall-clock, down from about 5.5).
-
-CI minutes (IDX-784), 148 runs before this change: about 26 billed minutes per pull request (each job rounded up).
-Cancelled plus failed runs were 906 minutes; `concurrency` group `ci-${{ github.ref }}` already cancels a superseded run on that PR or branch.
-A pull request whose files are only `docs/*.md`, `docs/design/**`, `packages/protocol/changelog.d/**`, or nothing else (scripts keep the full run because unit tests cover them) skips `check` and the four renderer shards; `ticket-key` and `gate` still run and `gate` is green.
-The pnpm store is already restored by `actions/setup-node` (`cache: pnpm`); the four renderer shards all bill similar time, so the shard count stays 4.
-Pushes to `main` stay a full run: none of those 148 runs shared a commit between push and pull_request (squash merges are new commits), and Release skips its own tests when `gate` is green on that commit.
+Which test runs where is one file, `scripts/ci/test-tiers.json`: the safety set (blocking, per change when its paths change) and the daily-only groups (never per change). A full local run is `pnpm typecheck && pnpm test && pnpm build`; on a busy Mac run it through the daily script instead. The workflow files under `.github/workflows/` stay in the repo until the owner decides about self-hosted runners; nothing runs them.
 
 ## Remote runs: the full gate on throwaway cloud boxes (IDX-868)
 

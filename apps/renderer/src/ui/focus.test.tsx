@@ -1,4 +1,4 @@
-// ticket 1175 (polish R12): the ONE keyboard focus ring. A look check (listed in scripts/ci/appearance-checks.json, does not block `pnpm test`).
+// ticket 1175 (polish R12): the ONE keyboard focus ring. A look check: runs per change only when its files change, and in the daily run.
 // jsdom cannot compute an outline, so this checks the class on every interactive element of each primitive and the CSS text of the three
 // utilities; the real computed outline is asserted in scripts/live/hover-shift.mjs.
 import { COLOR_ROLES, size } from '@idx/tokens';
