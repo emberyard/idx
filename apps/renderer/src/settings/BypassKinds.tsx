@@ -1,4 +1,5 @@
 import { BYPASS_HELD, bypassAsksSentence, heldKeyLabel, type SettableHeld } from '@idx/protocol/config-bypass';
+import { SETTINGS_LOOK } from '@idx/protocol/config-settings-look';
 import type { HostSettings } from '@idx/protocol/schemas';
 import { Ellipsis } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
@@ -70,6 +71,7 @@ export function BypassKinds() {
                   const value: Choice = held.includes(k) ? 'hold' : 'notify';
                   return (
                     <SettingRow key={k} label={row.label} help={sentence(row.examples)} changed={!isDefault(k)} defaultLabel={C.notifyChoice}
+                      danger={(SETTINGS_LOOK.dangerGroups as readonly string[]).includes(g.id)}
                       attrs={{ 'data-held-category': k, 'data-held-choice': value, 'data-setting-item': k }}>
                       <Segmented<Choice> label={C.choiceLabel(row.label)} value={value} onValueChange={(c) => choose(k, c)} {...(host.ready ? {} : { className: 'pointer-events-none opacity-(--idx-effect-disabled-opacity)' })}
                         options={[{ value: 'notify', label: C.notifyChoice }, { value: 'hold', label: C.holdChoice }]} />

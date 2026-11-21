@@ -1,4 +1,4 @@
-import { CHAT_ACTIONS, CHAT_LIST, LABS, PUT_AWAY, SETTINGS_NAV, SIMPLER, SNOOZE } from '#config';
+import { CHAT_ACTIONS, CHAT_LIST, LABS, PUT_AWAY, SIMPLER, SNOOZE } from '#config';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
@@ -198,16 +198,12 @@ describe('one attention vocabulary', () => {
 
 describe('Settings sections', () => {
   const visibleRows = () => [...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length;
-  it('the nav lists ten entries, then a closed Advanced group (IDX-1165)', async () => {
-    const { user } = renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
+  it('the nav lists the sections a person directing agents uses', () => {
+    renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     const labels = within(nav).getAllByRole('button').map((b) => b.textContent);
-    expect(labels[0]).toBe('What IDX can do');
-    expect(labels.slice(1, 1 + SETTINGS_NAV.entries.length)).toEqual(SETTINGS_NAV.entries.map((g) => g.label));
-    expect(labels).not.toContain('Labs');
-    expect(labels).not.toContain('Diagnostics');
-    await user.click(screen.getByTestId('settings-nav-advanced'));
-    for (const a of SETTINGS_NAV.advanced) expect(screen.getByTestId(`settings-nav-${a.id}`)).toBeInTheDocument();
+    expect(labels).toEqual(['What IDX can do', 'Agents and accounts', 'Limits', 'Chats', 'Memory and instructions', 'Toolbox', 'Phone', 'Voice', 'Notifications', 'Appearance', 'Data and privacy', 'Labs', 'About and updates']);
+    expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
   });
   it('General shows a short list before Advanced is opened; Advanced opens the rest', async () => {
     const { user } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'general' } });

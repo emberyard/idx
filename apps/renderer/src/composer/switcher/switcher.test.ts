@@ -115,6 +115,24 @@ describe('what a pick does', () => {
     expect(planSwitch({ ...base, hasMessages: false, target: switchAccount(gemini, undefined, NOW, when) })).toEqual({ kind: 'blocked', reason: MODEL_SWITCHER.copy.cannot.nothingYet });
   });
 
+  it('two added agents are separate picks: the same agent changes account, a different one carries the chat', () => {
+    const added = makeProfile({ id: 'a1', label: 'Agoragentic', provider: 'acp', kind: 'acp', config: { acpAgentId: 'agoragentic-acp', acpName: 'Agoragentic', acpMark: 'Ag' } });
+    const extra = makeProfile({ id: 'a2', label: 'Other', provider: 'acp', kind: 'acp-home', config: { acpAgentId: 'agoragentic-acp', acpName: 'Agoragentic', acpMark: 'Ag' } });
+    const other = makeProfile({ id: 'b1', label: 'Cline', provider: 'acp', kind: 'acp', config: { acpAgentId: 'cline', acpName: 'Cline', acpMark: 'Ci' } });
+    const groups = agentGroups([claude, added, extra, other], {}, [], NOW, when).filter((g) => g.agent === 'acp');
+    expect(groups.map((g) => g.acpId)).toEqual(['agoragentic-acp', 'cline']);
+    expect(groups[0]!.accounts.map((a) => a.id)).toEqual(['a1', 'a2']);
+    expect(groups[0]!.mark).toBe('Ag');
+    const here = { hasChat: true, currentAccountId: 'a1', currentAgent: 'acp' as const, currentAcpId: 'agoragentic-acp', ready: true, hasMessages: true };
+    expect(planSwitch({ ...here, target: switchAccount(extra, undefined, NOW, when) })).toEqual({ kind: 'account' });
+    expect(planSwitch({ ...here, target: switchAccount(other, undefined, NOW, when) }).kind).toBe('carry');
+    const menu = menuFor(switchAccount(other, undefined, NOW, when), [m('m1', { displayName: 'Listed by the agent' })]);
+    expect(menu.providerLabel).toBe('Cline');
+    expect(menu.auto.description).toBe('Cline picks its own model.');
+    expect(menu.rows.map((r) => r.label)).toEqual(['Listed by the agent']);
+    expect(JSON.stringify(menu)).not.toContain('Claude');
+  });
+
   it('a carried chat never starts in a more permissive mode: the target agent’s own mode, and an unconfirmed Run-without-asking falls back', () => {
     expect(carryMode({ resolved: 'ask' as never, offered: ['ask', 'acceptEdits', 'plan', 'bypass'], confirmed: false })).toBe('ask');
     expect(carryMode({ resolved: 'bypass' as never, offered: ['ask', 'bypass'], confirmed: false })).toBe(DEFAULT_PERMISSION_MODE);

@@ -41,6 +41,10 @@ const newChatRequests = heldChannel<{ projectId: string }>((deliver) => {
   ipcRenderer.on(IPC.newChatIn, (_e: IpcRendererEvent, t: { projectId: string }) => deliver(t));
 }, MENU_COMMAND_QUEUE_MAX);
 
+const browserShows = heldChannel<{ projectId: string }>((deliver) => {
+  ipcRenderer.on(IPC.browserShow, (_e: IpcRendererEvent, t: { projectId: string }) => deliver(t));
+}, MENU_COMMAND_QUEUE_MAX);
+
 // IDX-699: main's keep-awake note, listened for from preload time (a window opened while holding shows it at once).
 const keepAwakeNotes = latestChannel<{ holding: boolean; chats: number; jobs: number }>((deliver) => {
   ipcRenderer.on(IPC.keepAwake, (_e: IpcRendererEvent, n: { holding: boolean; chats: number; jobs: number }) => deliver(n));
@@ -224,6 +228,7 @@ const bridge: IdxBridge = {
   onMenuCommand: (cb) => menuCommands.subscribe(cb),
   onFocusSession: (cb) => subscribe<{ projectId: string; sessionId: string }>(IPC.focusSession, cb),
   onNewChatIn: (cb) => newChatRequests.subscribe(cb),
+  onBrowserShow: (cb) => browserShows.subscribe(cb),
   onKeepAwake: (cb) => keepAwakeNotes.subscribe(cb),
 };
 

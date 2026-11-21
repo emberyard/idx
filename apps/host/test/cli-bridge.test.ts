@@ -139,6 +139,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   idx_chat_open: { chatId: 's3' }, idx_chat_create: { projectId: P1, cli: 'claude' }, idx_chat_send: { chatId: 's3', text: 'hi' }, idx_chat_interrupt: { chatId: 's2' },
   idx_chat_archive: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
   idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
+  idx_browser: { op: 'read' },
 };
 const args = (name: string): Record<string, unknown> => VALID[name] ?? {};
 

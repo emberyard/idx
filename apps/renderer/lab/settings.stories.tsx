@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { LabSettings, type SettingsLabMode, type SettingsLabPage } from './settingsLab';
 
@@ -7,6 +8,36 @@ type Story = StoryObj;
 
 const shot = (page: SettingsLabPage, mode: SettingsLabMode): Story => ({ render: () => <LabSettings page={page} mode={mode} /> });
 
+/** Opens a section that shares a stored page, after the dialog has painted its own default. */
+function watchLook(testId: string, heading: string): () => void {
+  let tries = 0;
+  let frame = 0;
+  let stop = false;
+  const tick = () => {
+    if (stop) return;
+    tries += 1;
+    const title = document.querySelector('[data-settings-dialog] h1');
+    if (title?.textContent === heading || tries >= 90) return;
+    document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.click();
+    frame = window.requestAnimationFrame(tick);
+  };
+  frame = window.requestAnimationFrame(tick);
+  return () => { stop = true; window.cancelAnimationFrame(frame); };
+}
+
+function LimitsStory() {
+  useEffect(() => watchLook('settings-nav-limits', 'Limits'), []);
+  return <LabSettings page="notifications" mode="empty" />;
+}
+
+function VoiceStory() {
+  useEffect(() => watchLook('settings-nav-voice', 'Voice'), []);
+  return <LabSettings page="general" mode="empty" />;
+}
+
+export const CapabilitiesEmpty: Story = shot('capabilities', 'empty');
+export const LimitsEmpty: Story = { render: () => <LimitsStory /> };
+export const VoiceEmpty: Story = { render: () => <VoiceStory /> };
 export const GeneralEmpty: Story = shot('general', 'empty');
 export const GeneralFilled: Story = shot('general', 'filled');
 export const GeneralError: Story = shot('general', 'error');

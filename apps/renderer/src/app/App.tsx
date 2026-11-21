@@ -12,6 +12,8 @@ import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { createHostClient, type ReconnectingHostClient, untypedClient } from '../host/client';
 import { bindHostClient, endpointOf, forgetHost, notifyHostSwitch, onHostSwitch, stickTo, stuckHost, useHostUi } from '../host/hostSession';
 import { preload } from '../host/preload';
+import { openPane } from '../panes/paneLayout';
+import { paneKey, usePaneStore } from '../panes/paneStore';
 import type { HostClient } from '../host/rpc';
 import { PastChatViewer } from '../recall/PastChatViewer';
 import { CommandPalette } from '../palette/CommandPalette';
@@ -206,10 +208,20 @@ function useDesktopSignals() {
     const offDocked = preload().views.onDocked((v) => { void actions.adoptDockedView(v); });
     // ticket 104: "New chat in this project" from another window: the chat starts here, composer focused.
     const offNewChat = preload().onNewChatIn(({ projectId }) => { void actions.startNewChatHere(projectId); });
+    const offBrowser = preload().onBrowserShow(({ projectId }) => {
+      void (async () => {
+        if (store.getState().activeProjectId !== projectId) {
+          try { await actions.openProject(projectId); } catch { /* the pane still opens for the project that is up */ }
+        }
+        const key = paneKey(store.getState());
+        if (key) usePaneStore.getState().set(key, openPane(usePaneStore.getState().get(key), 'browser', { cols: 1, rows: 1 }));
+        actions.openPanel('browser');
+      })();
+    });
     // ticket 165: a move or Bring Here targeted this locked window; and the lock map follows the windows.
     const offUnlock = preload().onUnlockPrompt(({ projectId }) => { actions.askUnlock(projectId); });
     void actions.refreshWindowLocks().catch(() => {});
-    return () => { offFocus(); offWindow(); offDocked(); offNewChat(); offUnlock(); };
+    return () => { offFocus(); offWindow(); offDocked(); offNewChat(); offBrowser(); offUnlock(); };
   }, [actions, client, store]);
 }
 

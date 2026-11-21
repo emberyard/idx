@@ -94,13 +94,13 @@ describe('IDX-589: Reset in Settings', () => {
     expect(after.rememberModeChoice).toBe(false); // Trust & permissions is another section
   });
   it('Appearance resets the colour scheme and Display size; Shortcuts un-mutes the hints', async () => {
-    const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
+    const { user, store } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
     act(() => { useTheme.getState().setPreference('dark'); usePrefs.getState().update({ displaySize: 'large', displaySizeByWindow: { w1: 'compact' } }); });
     await openReset(user);
     await user.click(screen.getByTestId('settings-reset-confirm'));
     expect(useTheme.getState().preference).toBe('system');
     expect(usePrefs.getState()).toMatchObject({ displaySize: DEFAULT_PREFS.displaySize, displaySizeByWindow: {} });
-    await user.click(screen.getByRole('button', { name: 'Keyboard' }));
+    act(() => store.setState({ settingsSection: 'shortcuts' }));
     expect(screen.queryByTestId('settings-reset')).toBeNull();
     act(() => useLearn.setState({ state: { ...EMPTY_LEARN, muted: { 'sidebar.toggle': true } } }));
     await openReset(user);
@@ -108,16 +108,15 @@ describe('IDX-589: Reset in Settings', () => {
     expect(useLearn.getState().state.muted).toEqual({});
   });
   it('Accounts, Data, Diagnostics and About have no Reset even when other sections differ', async () => {
-    const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
+    const { user, store } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
     act(() => usePrefs.getState().update({ chatWidth: 'wide' }));
-    await user.click(screen.getByRole('button', { name: 'Accounts & agents' }));
+    await user.click(screen.getByRole('button', { name: 'Agents and accounts' }));
     expect(screen.queryByTestId('settings-reset')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Data' }));
+    await user.click(screen.getByRole('button', { name: 'Data and privacy' }));
     expect(screen.queryByTestId('settings-reset')).toBeNull();
-    await user.click(screen.getByTestId('settings-nav-advanced'));
-    await user.click(screen.getByTestId('settings-nav-about'));
+    await user.click(screen.getByRole('button', { name: 'About and updates' }));
     expect(screen.queryByTestId('settings-reset')).toBeNull();
-    await user.click(screen.getByTestId('settings-nav-diagnostics'));
+    act(() => store.setState({ settingsSection: 'diagnostics' }));
     expect(screen.queryByTestId('settings-reset')).toBeNull();
   });
 });

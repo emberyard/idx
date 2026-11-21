@@ -15,9 +15,14 @@ const GENERIC: Partial<Record<AccountKindId, BrandIconId>> = {
   'gemini-api-key': 'api-key',
   'claude-subscription': 'subscription',
 };
-export const accountKind = (p: Pick<Profile, 'kind' | 'provider'>): AccountKindId => p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : p.provider === 'cursor' ? 'cursor-default' : 'claude-default');
-export const AccountIcon = ({ account, className }: { account: Pick<Profile, 'kind' | 'provider'>; className?: string }) => {
+export const accountKind = (p: Pick<Profile, 'kind' | 'provider'>): AccountKindId => p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : p.provider === 'cursor' ? 'cursor-default' : p.provider === 'acp' ? 'acp' : 'claude-default');
+export const AccountIcon = ({ account, className }: { account: Pick<Profile, 'kind' | 'provider' | 'config'>; className?: string }) => {
   const kind = accountKind(account);
+  if (kind === 'acp' || kind === 'acp-home') {
+    const mark = account.config?.acpMark;
+    const letters = mark && mark.length <= 3 ? mark : 'Aa';
+    return <span aria-hidden data-agent-mark={letters} className={cn('inline-flex size-4 shrink-0 items-center justify-center text-[10px] font-medium leading-none', className)}>{letters}</span>;
+  }
   const id = GENERIC[kind] ?? brandIconForAccountKind(kind) ?? 'claude';
   return <BrandIcon id={id} size="icon" className={cn('text-muted-foreground', className)} />;
 };
@@ -40,7 +45,11 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
     return role === 'weekly' ? 0 : role === 'session' ? 1 : 2;
   };
   rows.sort((a, b) => rank(a.id, a.resetsAt) - rank(b.id, b.resetsAt));
-  if (rows.length === 0) return null;
+  if (rows.length === 0) {
+    const message = usage?.check?.ok === false ? usage.check.failure?.message : undefined;
+    if (!message) return null;
+    return <p data-testid="usage-failure" className={cn('text-xs text-muted-foreground', className)}>{message}</p>;
+  }
   const plan = rows.filter((w) => rank(w.id, w.resetsAt) < 2);
   const pots = rows.filter((w) => rank(w.id, w.resetsAt) === 2);
   return (

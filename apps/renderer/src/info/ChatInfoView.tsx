@@ -229,13 +229,16 @@ function AgentsBlock({ sessionId }: { sessionId: string }) {
           <Truncate text={agentLine(cliName, nowModel ? modelLabel(nowModel, models) : null)} className="min-w-0 flex-1" />
           <span className="shrink-0 text-subtle-foreground">{CHAT_INFO.agents.current}</span>
         </li>
-        {legs.map((l) => (
+        {legs.map((l) => {
+          const mark = legAgent(l.cli);
+          return (
           <li key={l.sessionId} data-agent-leg="earlier" className="flex h-7.5 min-w-0 items-center gap-2.5 type-meta text-muted-foreground">
-            {legAgent(l.cli) ? <BrandIcon id={legAgent(l.cli)!} size="icon" /> : <Laptop aria-hidden className="size-icon-sm" />}
+            {mark === 'acp' ? <span aria-hidden className="inline-flex size-4 items-center justify-center text-[10px] font-medium leading-none">Aa</span> : mark ? <BrandIcon id={mark} size="icon" /> : <Laptop aria-hidden className="size-icon-sm" />}
             <Truncate text={agentLine(l.cli, l.model)} className="min-w-0 flex-1" />
             {project ? <TextLink onClick={() => void actions.openChat(project.id, l.sessionId)}>{CHAT_INFO.agents.open}</TextLink> : null}
           </li>
-        ))}
+          );
+        })}
       </ul>
     </Block>
   );
@@ -475,7 +478,7 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
           return (
             <li key={p.id} data-limits-account={p.id} data-active={own || undefined} className="flex flex-col gap-1.5">
               <div className="flex min-w-0 items-center gap-2.5 type-meta">
-                <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center [&_svg]:size-icon-sm"><BrandIcon id={agent} size="icon" /></span>
+                <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center [&_svg]:size-icon-sm">{agent === 'acp' ? <span className="text-[10px] font-medium leading-none">{(p.config?.acpMark || 'Aa').slice(0, 2)}</span> : <BrandIcon id={agent} size="icon" />}</span>
                 <Truncate text={name} className="min-w-0 flex-1 text-foreground" />
                 <span data-limit-value data-low={low || undefined} className={cn('shrink-0 font-mono text-caption font-normal tabular-nums', low ? 'text-attn-text' : 'text-muted-foreground')}>{value}</span>
               </div>

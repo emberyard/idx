@@ -113,7 +113,13 @@ export class OrchestrationService {
     if (!task) throw new RpcError(RpcErrorCode.InvalidParams, ORCHESTRATION.errors.badTask);
     if (task.length > ORCHESTRATION.taskMax) throw new RpcError(RpcErrorCode.InvalidParams, ORCHESTRATION.errors.tooLong(ORCHESTRATION.taskMax));
     // Quota gate: the asked-for account, else the CLI's first account of the main chat's. Asks only when a window is above its threshold.
-    const accounts = this.d.accounts().filter((a) => a.provider === p.cli || a.id === p.profileId);
+    const accounts = this.d.accounts().filter((a) => {
+      if (p.cli === 'acp' && p.profileId) {
+        const wanted = this.d.accounts().find((x) => x.id === p.profileId)?.config?.acpAgentId;
+        return a.provider === 'acp' && a.config?.acpAgentId === wanted;
+      }
+      return a.provider === p.cli || a.id === p.profileId;
+    });
     // Without a named account: the first of the agent's accounts that can run a worker (an Antigravity account is skipped for Gemini).
     const wanted = p.profileId ?? pickWorkerAccount(p.cli, accounts).account?.id ?? main.profileId;
     const gate = quotaGate(accounts, wanted, { allowMetered: p.allowMetered === true, confirmed: p.confirmQuota === true });

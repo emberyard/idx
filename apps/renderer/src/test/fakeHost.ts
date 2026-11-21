@@ -20,6 +20,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'limitResume.list': [],
   'orchestration.waiting': { rows: [] },
   'agentUpdates.get': { rows: [], running: false, done: 0, total: 0, current: null, checkedAt: null }, 'agentUpdates.run': { rows: [], running: false, done: 0, total: 0, current: null, checkedAt: null },
+  'agentUpdates.inventory': [], 'acpAgents.list': [], 'acpAgents.catalog': [],
   'settings.get': { sandboxCleanupDays: 0 }, 'session.search': [], 'search.status': { enabled: true, state: 'ready', indexed: 0, total: 0 }, 'prompt.history': [], 'secrets.status': { state: 'keychain', sealed: false, keyRequested: false },
   'output.list': [], 'output.preview': { id: 'out', kind: 'markdown', name: 'note.md', sourceGone: false, text: '' }, 'output.reveal': { ok: true }, 'output.open': { ok: true }, 'output.continue': { projectId: '00000000-0000-4000-8000-000000000001', text: '', name: 'note.md' },
   'claude.defaults': { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true },
