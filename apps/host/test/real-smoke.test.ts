@@ -32,6 +32,8 @@ describe('harnessStatus', () => {
     expect(harnessStatus('agy', '1.4.13')).toBe('newer');
     expect(harnessStatus('agy', '1.4.12')).toBe('verified');
     expect(harnessStatus('agy', '1.4.2')).toBe('older');
+    expect(harnessStatus('codex', '0.171.0')).toBe('verified');
+    expect(harnessStatus('codex', '0.153.1')).toBe('older');
     expect(harnessStatus('claude', '2.1.290')).toBe('verified');
     expect(harnessStatus('claude', '9.0.0')).toBe('newer');
     expect(harnessStatus('grok', '1.0.70')).toBe('verified');
@@ -71,7 +73,7 @@ describe('runRealSmoke (fake CLIs)', () => {
     log.push({ file, args, cwd: o.cwd });
     if (file === 'command') return args[1] === 'cursor-agent' ? { ...ok(), code: 1 } : ok(`/usr/bin/${args[1]}\n`);
     if (file === 'git') return ok();
-    if (args[0] === '--version') return ok(file === 'agy' ? '1.4.12\n' : file === 'claude' ? '2.1.296 (Claude Code)\n' : file === 'grok' ? 'grok 1.0.70\n' : '0.64.0\n');
+    if (args[0] === '--version') return ok(file === 'agy' ? '1.4.12\n' : file === 'claude' ? '2.1.296 (Claude Code)\n' : file === 'grok' ? 'grok 1.0.70\n' : file === 'codex' ? 'codex-cli 0.171.0\n' : '0.64.0\n');
     if (file === 'grok') return { ...ok(), code: 1, stderr: 'Please sign in' };
     if (file === 'gemini') return { ...ok(), code: null, timedOut: true, ms: 90_000 };
     return ok('ok\n');
@@ -82,11 +84,13 @@ describe('runRealSmoke (fake CLIs)', () => {
     expect(run.at).toBe(42);
     expect(run.results.map((r) => [r.cli, r.status, r.version, r.harness])).toEqual([
       ['claude', 'pass', '2.1.296', 'verified'], ['gemini', 'timeout', '0.64.0', 'verified'], ['grok', 'signed-out', '1.0.70', 'verified'],
-      ['cursor', 'missing', null, 'unknown'], ['agy', 'pass', '1.4.12', 'verified'],
+      ['cursor', 'missing', null, 'unknown'], ['agy', 'pass', '1.4.12', 'verified'], ['codex', 'pass', '0.171.0', 'verified'],
     ]);
     const prompts = calls.filter((c) => c.args.at(-1) === REAL_SMOKE.prompt);
-    expect(prompts.map((c) => c.file)).toEqual(['claude', 'gemini', 'grok', 'agy']); // cursor is not installed: no prompt
-    expect(prompts.every((c) => c.args[0] === '-p')).toBe(true);
+    expect(prompts.map((c) => c.file)).toEqual(['claude', 'gemini', 'grok', 'agy', 'codex']); // cursor is not installed: no prompt
+    expect(prompts.filter((c) => c.file !== 'codex').every((c) => c.args[0] === '-p')).toBe(true);
+    // Codex runs headless in a read-only sandbox and keeps no session file.
+    expect(prompts.find((c) => c.file === 'codex')!.args.slice(0, 4)).toEqual(['exec', '--sandbox', 'read-only', '--ephemeral']);
     const cwd = prompts[0]!.cwd;
     expect(cwd.includes(REAL_SMOKE.tempPrefix)).toBe(true);
     expect(existsSync(cwd)).toBe(false); // cleaned

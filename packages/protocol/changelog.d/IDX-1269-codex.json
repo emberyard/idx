@@ -1,0 +1,7 @@
+{
+  "headline": "Codex checked against a real Codex",
+  "behind": [
+    "The Codex chat was run for the first time against a real Codex (0.171.0): reply, read, a write behind an approval card, stop, resume and fork all worked.",
+    "The daily real-agent check now includes Codex, in a read-only sandbox."
+  ]
+}

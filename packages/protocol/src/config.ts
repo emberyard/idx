@@ -5995,6 +5995,12 @@ export const HARNESS_VERIFIED = {
   /** Real smoke passed on these (31 Oct 2026, IDX-709): Grok 1.0.70 and cursor-agent 2026.10.22-27dcf5f. */
   grok: '1.0.70',
   cursor: '2026.10.22-27dcf5f',
+  /**
+   * IDX-1269 (21 Nov 2026): the first real run of the app's own Codex driver, codex-cli 0.171.0 signed in with ChatGPT, Ask first: a reply,
+   * a file read, a write that came as an approval card and was allowed, stop mid-reply, resume and fork all passed. The 0.171.0 schema adds
+   * only methods and fields the driver does not use. Tee logs: packages/adapter-codex/fixtures/real-0.171.0/.
+   */
+  codex: '0.171.0',
 } as const;
 
 /**
@@ -6013,6 +6019,8 @@ export const REAL_SMOKE = {
     // cursor-agent blocks an untrusted folder without --trust, which writes a small marker for the folder (removed after the run).
     { id: 'cursor', bin: 'cursor-agent', label: 'Cursor CLI', args: ['-p', '--trust'] },
     { id: 'agy', bin: 'agy', label: 'Antigravity CLI', args: ['-p'] },
+    // IDX-1269: headless Codex in the throwaway repo, read-only sandbox (it cannot write), no session file kept.
+    { id: 'codex', bin: 'codex', label: 'Codex', args: ['exec', '--sandbox', 'read-only', '--ephemeral'] },
   ] as const,
   timeoutMs: 90_000,
   /** After a timeout kill, wait this long for the process to close before moving on; the git set-up steps get this long each. */

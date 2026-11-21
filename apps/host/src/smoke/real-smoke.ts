@@ -53,6 +53,7 @@ export function harnessStatus(cli: string, version: string | null): SmokeCliResu
   if (cli === 'agy') return cmp(version, HARNESS_VERIFIED.agy) > 0 ? 'newer' : cmp(version, HARNESS_VERIFIED.agy) < 0 ? 'older' : 'verified';
   if (cli === 'grok') return cmp(version, HARNESS_VERIFIED.grok) > 0 ? 'newer' : cmp(version, HARNESS_VERIFIED.grok) < 0 ? 'older' : 'verified';
   if (cli === 'cursor') return cmp(version, HARNESS_VERIFIED.cursor) > 0 ? 'newer' : cmp(version, HARNESS_VERIFIED.cursor) < 0 ? 'older' : 'verified';
+  if (cli === 'codex') return cmp(version, HARNESS_VERIFIED.codex) > 0 ? 'newer' : cmp(version, HARNESS_VERIFIED.codex) < 0 ? 'older' : 'verified';
   return 'unknown';
 }
 
