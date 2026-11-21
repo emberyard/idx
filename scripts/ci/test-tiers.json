@@ -263,6 +263,33 @@
         "apps/desktop/src/main/updater/release-events.test.ts",
         "apps/desktop/src/main/nightly/copy-stable.test.ts"
       ]
+    },
+    {
+      "name": "overflow-guard",
+      "why": "reply and screen text stays inside its box: no paint-over, no page-wide sideways scroll (browser, under a minute)",
+      "paths": [
+        "apps/renderer/src/styles.css",
+        "apps/renderer/src/chat/Markdown.tsx",
+        "apps/renderer/src/ui/Table.tsx",
+        "apps/renderer/src/ui/Tabs.tsx",
+        "apps/renderer/src/ui/Toast.tsx",
+        "apps/renderer/src/overflow/",
+        "apps/renderer/overflow.html",
+        "apps/renderer/scripts/overflow-guard.mjs",
+        "apps/phone/src/styles.css",
+        "apps/phone/src/parts/rich.tsx",
+        "apps/phone/src/overflow/",
+        "apps/phone/overflow.html",
+        "apps/mobile/src/screens/ChatParts.tsx",
+        "packages/protocol/src/config-overflow.ts"
+      ],
+      "commands": [
+        [
+          "node",
+          "apps/renderer/scripts/overflow-guard.mjs"
+        ]
+      ],
+      "tests": []
     }
   ],
   "daily": [

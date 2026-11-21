@@ -18,9 +18,9 @@ import { INLINE_CODE } from '../ui/InlineCode';
 /** ticket 917: in a markdown page a relative picture is looked up beside the file; anything not local shows its alt text. In a chat (no folder) it stays as is. */
 function Img({ src, alt, title }: { src?: string | undefined; alt?: string | undefined; title?: string | undefined }) {
   const dir = useContext(MarkdownBaseContext);
-  if (dir === null) return <img src={src} alt={alt} title={title} />;
+  if (dir === null) return <img src={src} alt={alt} title={title} className="max-w-full h-auto" />;
   const url = localImageUrl(dir, src);
-  return url === null ? <span data-blocked-image>{alt}</span> : <img src={url} alt={alt} title={title} loading="lazy" className="max-w-full" />;
+  return url === null ? <span data-blocked-image>{alt}</span> : <img src={url} alt={alt} title={title} loading="lazy" className="max-w-full h-auto" />;
 }
 
 /** ticket 926: every block of text picks its own direction (an Arabic or Hebrew line reads right to left inside an English reply). */
