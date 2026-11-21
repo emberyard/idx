@@ -1,6 +1,6 @@
 import { ArrowLeft, Ellipsis, Maximize2, Minimize2, Move, PictureInPicture2, X } from 'lucide-react';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
-import { ACTION_COPY, keysFor, PANEL_MENU, PANES } from '#config';
+import { ACTION_COPY, GROUPS, keysFor, PANEL_MENU, PANES } from '#config';
 import { usePanelPopOut, useRegisterPopOut } from './panelPopOut';
 import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -11,7 +11,8 @@ import { Button, IconButton, Tabs, Tooltip } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { menuModel } from '../ui/menuModel';
 import { activate, closePane, drawnShares, type DropZone, effectiveZone, MIN_SHARE, EMPTY_LAYOUT, fitLayout, hasPane, type Limits, limitsFor, movePane, openPane, type PaneLayout, resizeColumns, resizeStacks, type Stack } from '../panes/paneLayout';
-import { paneKey, usePaneStore } from '../panes/paneStore';
+import { groupKey, paneKey, usePaneStore } from '../panes/paneStore';
+import { useChatScope, useChatSessionId } from '../store/chatScope';
 import { useChatDetails } from '../details/detailsMemory';
 import { useSubagentBoard } from '../subagents/boardStore';
 
@@ -29,10 +30,21 @@ const MAX: Limits = { cols: PANES.maxCols, rows: PANES.maxRows };
 const ASK_INTO_TABS: Limits = { cols: 1, rows: 1 };
 const label = (t: PanelTab): string => PANEL_MENU.tabLabel[t];
 
+/**
+ * ticket 1273: whose panes: inside a chat group (two or more chats on the row), that group's chat; else the chat in front. The focused
+ * group's key is the same as the window's, so the window's commands (⌘J, ⌃⌘1…6, the View menu) act on the focused group.
+ */
+export function useScopedPaneKey(): string | null {
+  const scope = useChatScope();
+  const projectId = useIdx((s) => s.activeProjectId);
+  const front = useIdx(paneKey);
+  return scope && scope.columns > 1 ? groupKey(scope.sessionId, projectId) : front;
+}
+
 /** The project's saved layout and the commands that change it (shared by the panes and the header buttons). */
 export function usePaneCommands() {
   const actions = useActions();
-  const key = useIdx(paneKey);
+  const key = useScopedPaneKey();
   const layout = usePaneStore((s) => (key ? s.byChat[key] ?? EMPTY_LAYOUT : EMPTY_LAYOUT));
   const write = (next: PaneLayout) => { if (key) usePaneStore.getState().set(key, next); };
   return {
@@ -100,22 +112,30 @@ export function dropZone(r: { left: number; top: number; width: number; height: 
   return near[1] < e ? near[0] : 'center';
 }
 
-export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNode>> }) {
-  const tab = useIdx((s) => s.rightPanel.tab);
-  const open = useIdx((s) => s.rightPanel.open);
-  const maximized = useIdx((s) => s.panelMaximized);
+/** ticket 1273: a chat group's own panes: `focused` = the group the window's keys act on; `maxCols` = pane columns the row gives it. */
+export interface PaneGroup { focused: boolean; maxCols: number; idBase: string }
+
+export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, ReactNode>>; group?: PaneGroup }) {
+  const frontTab = useIdx((s) => s.rightPanel.tab);
+  const frontOpen = useIdx((s) => s.rightPanel.open);
+  const passive = !!group && !group.focused;
+  const maximized = useIdx((s) => s.panelMaximized) && !group;
   const projectId = useIdx((s) => s.activeProjectId);
-  const sessionId = useIdx(selectActiveSessionId);
+  const sessionId = useChatSessionId();
   const actions = useActions();
-  const { panelReplaces } = useShell();
+  const shell = useShell();
+  const panelReplaces = shell.panelReplaces && !group;
   const cmd = usePaneCommands();
   const saved = cmd.layout;
+  // A group that is not focused shows its own panes as saved; the window's asks (open, tab) belong to the focused group.
+  const open = passive ? true : frontOpen;
+  const tab: PanelTab = passive ? (saved.columns[0]?.stacks[0]?.active ?? frontTab) : frontTab;
   const diffPopped = useIdx((s) => (s.activeProjectId ? poppedElsewhere(s, { kind: 'diff', projectId: s.activeProjectId, ref: {} }) !== null : false));
-  useRegisterPopOut('diff', projectId && !diffPopped ? () => void actions.popOut({ kind: 'diff', projectId, ref: sessionId ? { sessionId } : {} }) : null);
+  useRegisterPopOut('diff', projectId && !diffPopped && !passive ? () => void actions.popOut({ kind: 'diff', projectId, ref: sessionId ? { sessionId } : {} }) : null);
 
   // The pane the app asked for is always in this chat's layout and in front of its stack. A switch of chat is not an ask: the chat
   // brings its own panes (PanesFollowChat), so only a change of `open` or `tab` for the same chat adds one.
-  const paneOwner = useIdx(paneKey);
+  const paneOwner = useScopedPaneKey();
   const asked = useRef<{ key: string | null; open: boolean; tab: PanelTab } | null>(null);
   // ticket 1274: Opened was asked for in this run (a click, a key), not brought back by a restore.
   const [openedAsked, setOpenedAsked] = useState(false);
@@ -124,7 +144,7 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
     asked.current = { key: paneOwner, open, tab };
     const asks = was !== null && open && tab === 'details' && (was.tab !== tab || !was.open || was.key !== paneOwner);
     if (asks) setOpenedAsked(true); else if (tab !== 'details') setOpenedAsked(false);
-    if (!open || !paneOwner || (was && was.key !== paneOwner)) return;
+    if (passive || !open || !paneOwner || (was && was.key !== paneOwner)) return;
     const l = usePaneStore.getState().get(paneOwner);
     // ticket 1274 (real-app sweep D33): a header button, a key or a click in the chat brings ITS pane forward. A pane not open yet joins the
     // pane in front as a tab; it never adds a column (four clicks left the chat 270 px wide). Side by side is a drag of the pane's header.
@@ -134,7 +154,9 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
 
   const area = useRef<HTMLDivElement>(null);
   const size = useAreaSize(area);
-  const lim = size ? limitsFor(size.w, size.h, PANES) : { cols: 1, rows: PANES.maxRows };
+  const fitted = size ? limitsFor(size.w, size.h, group ? { ...PANES, colMin: GROUPS.paneMin } : PANES) : { cols: 1, rows: PANES.maxRows };
+  // In a group the row decides how many pane columns this chat gets (groupBudget), never more than the room measured here.
+  const lim = group ? { cols: Math.max(1, Math.min(fitted.cols, group.maxCols)), rows: fitted.rows } : fitted;
   // ticket 1274 (real-app sweep 16): Opened with nothing in it never holds a place of its own beside other panes. It comes back where it was
   // as soon as something is opened in it, or when it is asked for.
   const details = useChatDetails(sessionId);
@@ -226,7 +248,7 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
             <div data-pane-column={ci} className="flex min-h-0 min-w-0 flex-col" style={{ flex: `${drawn[ci] ?? c.size} 1 0%` }}>
               {c.stacks.map((s, si) => (
                 <Fragment key={s.id}>
-                  <PaneStack stack={s} views={views} focused={s.tabs.includes(tab)} topRow={si === 0} docked={docked} corner={si === 0 && ci === lastCol}
+                  <PaneStack stack={s} views={views} focused={!passive && s.tabs.includes(tab)} idBase={group?.idBase ?? 'panel'} grouped={!!group} topRow={si === 0} docked={docked} corner={si === 0 && ci === lastCol}
                     back={panelReplaces && !maximized && ci === 0 && si === 0} dragging={dragging}
                     onHeaderDown={onHeaderDown} onHeaderMove={onHeaderMove} onHeaderUp={onHeaderUp} />
                   {si < c.stacks.length - 1 ? (
@@ -280,8 +302,8 @@ function Divider({ axis, label: name, onPointerDown, onKeyDown }: { axis: 'x' | 
   );
 }
 
-function PaneStack({ stack, views, focused, topRow, docked, corner, back, dragging, onHeaderDown, onHeaderMove, onHeaderUp }: {
-  stack: Stack; views: Partial<Record<PanelTab, ReactNode>>; focused: boolean; topRow: boolean; docked: boolean; corner: boolean; back: boolean; dragging: PanelTab | null;
+function PaneStack({ stack, views, focused, idBase, grouped, topRow, docked, corner, back, dragging, onHeaderDown, onHeaderMove, onHeaderUp }: {
+  stack: Stack; views: Partial<Record<PanelTab, ReactNode>>; focused: boolean; idBase: string; grouped: boolean; topRow: boolean; docked: boolean; corner: boolean; back: boolean; dragging: PanelTab | null;
   onHeaderDown: (e: ReactPointerEvent, s: Stack, k: PanelTab) => void; onHeaderMove: (e: ReactPointerEvent) => void; onHeaderUp: () => void;
 }) {
   const actions = useActions();
@@ -295,7 +317,7 @@ function PaneStack({ stack, views, focused, topRow, docked, corner, back, draggi
     ...(popOut ? [{ kind: 'item', id: 'pop-out', label: ACTION_COPY.popOut, icon: PictureInPicture2, description: PANEL_MENU.popOutWhat[active], onSelect: () => popOut() } satisfies MenuEntry] : []),
     ...(stack.tabs.length > 1 ? [{ kind: 'item', id: 'move', label: PANES.copy.move, icon: Move, description: PANES.copy.moveHint, onSelect: () => undefined, submenu: (['left', 'right', 'top', 'bottom'] as const).map(moveTo) } satisfies MenuEntry] : []),
     { kind: 'separator', id: 'sep-window' },
-    { kind: 'item', id: 'maximize', label: maximized ? PANEL_MENU.restore : PANEL_MENU.maximize, icon: maximized ? Minimize2 : Maximize2, keys: keysFor('panel.maximize'), onSelect: () => actions.toggleMaximizePanel() },
+    ...(grouped ? [] : [{ kind: 'item', id: 'maximize', label: maximized ? PANEL_MENU.restore : PANEL_MENU.maximize, icon: maximized ? Minimize2 : Maximize2, keys: keysFor('panel.maximize'), onSelect: () => actions.toggleMaximizePanel() } satisfies MenuEntry]),
     { kind: 'item', id: 'close', label: PANEL_MENU.close, icon: X, keys: keysFor('panel.toggle'), onSelect: () => actions.closePanel() },
   ]);
   const onKey = (e: ReactKeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); actions.focusComposer(); } };
@@ -307,15 +329,15 @@ function PaneStack({ stack, views, focused, topRow, docked, corner, back, draggi
         onPointerDown={(e) => onHeaderDown(e, stack, ((e.target as HTMLElement).closest<HTMLElement>('[data-pane-tab]')?.dataset.paneTab as PanelTab | undefined) ?? active)} onPointerMove={onHeaderMove} onPointerUp={onHeaderUp} onPointerCancel={onHeaderUp}
         className={cn('relative flex h-topbar shrink-0 touch-none items-center gap-1 border-b border-border px-2 [&_button]:app-no-drag', topRow && docked && 'app-drag')}>
         {back ? <span data-no-pane-drag><PanelBack /></span> : null}
-        <Tabs label={focused ? 'Panel' : `${PANES.copy.workspace}: ${stack.tabs.map(label).join(', ')}`} variant="underline" idBase="panel" className="h-full min-w-0"
-          items={stack.tabs.map((t) => ({ value: t, label: label(t), testId: `panel-tab-${t}`, attrs: { 'data-pane-tab': t }, className: 'transition-base' }))}
+        <Tabs label={focused ? 'Panel' : `${PANES.copy.workspace}: ${stack.tabs.map(label).join(', ')}`} variant="underline" idBase={idBase} className="h-full min-w-0"
+          items={stack.tabs.map((t) => ({ value: t, label: label(t), ...(idBase === 'panel' ? { testId: `panel-tab-${t}` } : {}), attrs: { 'data-pane-tab': t }, className: 'transition-base' }))}
           value={active} onValueChange={(t) => cmd.show(t)}
           {...(stack.tabs.length > 1 ? { onClose: (t: PanelTab) => cmd.close(t), closeLabel: (it: { label: string }) => PANES.copy.close(it.label) } : {})} />
         <div className="min-w-0 flex-1" />
         <div data-no-pane-drag className="flex shrink-0 items-center gap-0.5">
           <DropdownMenu label={PANES.copy.menu(name)} entries={menu} openOn="first" descriptions="tooltip" align="end"
             trigger={(p) => <Tooltip label={PANES.copy.menu(name)}><IconButton {...p} label={focused ? PANEL_MENU.label : PANES.copy.menu(name)} size="sm" variant="quiet" {...(focused ? { 'data-panel-menu': '' } : { 'data-pane-menu': '' })}><Ellipsis /></IconButton></Tooltip>} />
-          {corner && !back ? (
+          {corner && !back && !grouped ? (
             <Tooltip label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} keys={keysFor('panel.maximize')}>
               <IconButton label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} size="sm" variant="quiet" onClick={() => actions.toggleMaximizePanel()}>
                 {maximized ? <Minimize2 /> : <Maximize2 />}
@@ -327,7 +349,7 @@ function PaneStack({ stack, views, focused, topRow, docked, corner, back, draggi
           </Tooltip>
         </div>
       </div>
-      <div key={active} role="tabpanel" id={`panel-panel-${active}`} aria-labelledby={`panel-tab-${active}`} className="tab-in flex min-h-0 flex-1 flex-col">
+      <div key={active} role="tabpanel" id={`${idBase}-panel-${active}`} aria-labelledby={`${idBase}-tab-${active}`} className="tab-in flex min-h-0 flex-1 flex-col">
         {views[active] ?? null}
       </div>
     </div>
@@ -350,6 +372,7 @@ export const paneOpen = (l: PaneLayout, k: PanelTab): boolean => hasPane(l, k);
 export function PanesFollowChat() {
   const actions = useActions();
   const key = useIdx(paneKey);
+  const open = useIdx((s) => s.rightPanel.open);
   const prev = useRef(key);
   useEffect(() => {
     const was = prev.current;
@@ -357,8 +380,16 @@ export function PanesFollowChat() {
     if (was === key || key === null) return;
     const l = usePaneStore.getState().get(key);
     const first = l.columns[0]?.stacks[0]?.active;
-    if (!first) { actions.closePanel(); return; }
+    // ticket 1273: a chat whose panes were put away (⌘J) keeps them away when it comes to the front again.
+    if (!first || usePaneStore.getState().hidden[key]) { actions.closePanel(); return; }
     actions.openPanel(first);
   }, [key, actions]);
+  // ticket 1273: the chat in front opening or putting away its panes is remembered per chat (a switch of chat is not that).
+  const seen = useRef({ key, open });
+  useEffect(() => {
+    const was = seen.current;
+    seen.current = { key, open };
+    if (key && was.key === key && was.open !== open) usePaneStore.getState().setHidden(key, !open);
+  }, [key, open]);
   return null;
 }

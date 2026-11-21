@@ -1,4 +1,5 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
+import { PanelToggles } from '../shell/PanelToggles';
 import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, DETAILS, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
@@ -493,6 +494,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {inBar && moreEl ? createPortal(moreSpan, moreEl) : moreSpan}
       {rules && rules.channel !== 'none' && rulesOpen ? <RulesDialog rules={rules} open onOpenChange={setRulesOpen} /> : null}
       {/* Far end, away from the chat menu: closing a column never touches the chat (it keeps running). */}
+      {/* ticket 1273: a chat group carries its own pane buttons (lit for its own panes only), then its close at the far end. */}
+      {multi && scope ? <PanelToggles /> : null}
       {multi && scope ? <CloseColumn column={scope.column} className="ml-1" /> : null}
       {handoff.dialog}
       {mcpOpen ? (

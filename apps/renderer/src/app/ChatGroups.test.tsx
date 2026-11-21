@@ -1,0 +1,86 @@
+import { APPROVALS } from '#config';
+import { act, fireEvent, within } from '@testing-library/react';
+import { createActions } from '../store/actions';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetPending } from '../approval/pending';
+import { usePaneStore } from '../panes/paneStore';
+import { makePermission, makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { mockMatchMedia } from '../test/media';
+import { renderWithIdx } from '../test/render';
+import { PaneViewsContext } from '../panes/paneViews';
+import { installResizeObserver } from '../test/resizeObserver';
+import { ChatColumns } from './ChatColumns';
+
+/**
+ * ticket 1273: the main area is a row of chat groups (chat + its own panes). Keys and answers go to the focused group only; each group
+ * lights its own pane buttons; a chat already on the row is focused, never added twice.
+ */
+let ro: ReturnType<typeof installResizeObserver>;
+beforeEach(() => { ro = installResizeObserver(); usePaneStore.setState({ byChat: {}, hidden: {} }); mockMatchMedia(() => true); });
+afterEach(() => { ro.restore(); vi.useRealTimers(); resetPending(); });
+
+const two = (extra: Record<string, unknown> = {}) => ({
+  boot: { status: 'ready' as const, error: null }, view: 'chat' as const,
+  activeProjectId: 'p1', windowProjectIds: ['p1'], projects: { p1: makeProject({ id: 'p1' }) },
+  profiles: [makeProfile({ id: 'personal', label: 'Personal' })],
+  sessions: { a: makeSession({ id: 'a', projectId: 'p1', title: 'Chat A' }), b: makeSession({ id: 'b', projectId: 'p1', title: 'Chat B' }) },
+  activeSessionByProject: { p1: 'a' },
+  columns: { p1: { slots: ['a', 'b'], focus: 0 } },
+  ...extra,
+});
+const decisions = (calls: { method: string; params: unknown }[]) =>
+  calls.filter((c) => c.method === 'session.answerPermission').map((c) => (c.params as { sessionId?: string; id?: string }));
+
+describe('chat groups', () => {
+  it('an approval key answers the focused group only, never the other group by accident', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const pa = makePermission({ id: 'pa', sessionId: 'a', tool: 'Bash', input: { command: 'pnpm build' } });
+    const pb = makePermission({ id: 'pb', sessionId: 'b', tool: 'Bash', input: { command: 'pnpm build' } });
+    const { client, store } = renderWithIdx(<ChatColumns />, { state: two({ permissions: { a: [pa], b: [pb] } }) });
+    ro.resizeAll(2000);
+    vi.setSystemTime(Date.now() + APPROVALS.armMs + 1);
+    expect(document.querySelectorAll('[data-chat-column]')).toHaveLength(2);
+    // Both cards are on screen, each in its own group.
+    expect(within(document.querySelector('[data-chat-column="1"]') as HTMLElement).getAllByRole('group', { name: 'Permission request' }).length).toBeGreaterThan(0);
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEvent.keyDown(window, { key: '3' });
+    const answered = decisions(client.calls);
+    expect(answered).toHaveLength(1);
+    expect(JSON.stringify(answered[0])).toContain('pa');
+    expect(JSON.stringify(answered[0])).not.toContain('pb');
+    expect(store.getState().columns.p1?.focus).toBe(0);
+  });
+
+  it('each group shows its own panes and lights only its own pane buttons; the window panel steps aside', () => {
+    usePaneStore.setState({ byChat: {
+      'chat:a': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['diff'], active: 'diff' }] }] },
+      'chat:b': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['files'], active: 'files' }] }] },
+    }, hidden: {} });
+    const views = { diff: <p>diff of the chat</p>, files: <p>files of the chat</p>, info: <p>info</p> };
+    renderWithIdx(<PaneViewsContext.Provider value={() => views}><ChatColumns /></PaneViewsContext.Provider>, { state: two({ rightPanel: { open: true, tab: 'diff' } }) });
+    ro.resizeAll(2000);
+    expect(usePaneStore.getState().groupsOn).toBe(true);
+    const a = document.querySelector('[data-chat-column="0"]') as HTMLElement;
+    const b = document.querySelector('[data-chat-column="1"]') as HTMLElement;
+    expect(within(a).getByRole('tabpanel')).toHaveTextContent('diff of the chat');
+    expect(within(b).getByRole('tabpanel')).toHaveTextContent('files of the chat');
+    expect(within(a).getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(a).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(b).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(b).getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'false');
+    // ids stay unique on the page: only the focused group carries the window panel's ids.
+    expect(document.querySelectorAll('[data-panel-toggle="diff"]')).toHaveLength(1);
+    expect(a.querySelector('[data-panel-toggle="diff"]')).not.toBeNull();
+  });
+
+  it('a chat already on the row is focused, never added twice; closing a group never stops its chat', () => {
+    const { store, client } = renderWithIdx(<ChatColumns />, { state: two() });
+    ro.resizeAll(2000);
+    const actions = createActions(client, store);
+    act(() => actions.openInColumn('b'));
+    expect(store.getState().columns.p1?.focus).toBe(1);
+    act(() => actions.closeColumn(1));
+    expect(store.getState().columns.p1).toBeUndefined();
+    expect(client.calls.some((c) => c.method === 'session.stop' || c.method === 'session.interrupt')).toBe(false);
+  });
+});
