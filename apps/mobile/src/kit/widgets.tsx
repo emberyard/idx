@@ -7,7 +7,7 @@ import type { Session } from '@idx/protocol/schemas';
 import { STATUS_RULE, WIDGETS, statusIdForSession } from '@idx/tokens';
 import { stopIsRetryable } from '@idx/protocol/config';
 import { useApp } from '../store';
-import { HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { CHROME_SCALE, HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, T } from './base';
 import { Button } from './Button';
 import { Badge, type BadgeTone } from './Chip';
@@ -24,8 +24,18 @@ const TONE_BADGE: Readonly<Record<string, BadgeTone>> = { quiet: 'neutral', neut
 export type RiskLevel = (typeof WIDGETS.riskChip.levels)[number];
 
 /** The small risk label: words, never colour alone. Serious is red (danger); medium is amber; the rest are quiet (contract: `riskChip.tone`). */
-export function RiskChip({ level, text, testID = 'risk-pill' }: { level: RiskLevel; text: string; testID?: string }) {
-  return <View accessibilityLabel={text}><Badge text={text} tone={TONE_BADGE[WIDGETS.riskChip.tone[level]] ?? 'neutral'} testID={testID} /></View>;
+export function RiskChip({ level, text, testID = 'risk-pill', facts }: { level: RiskLevel; text: string; testID?: string; /** Quiet facts after the word (CLI, project, age). */ facts?: string | undefined }) {
+  const { c } = useTheme();
+  // Phone v2: the risk is a word in its status colour at the top of the card, not a tinted pill (one signal per fact; the stripe repeats it).
+  const tone = TONE_BADGE[WIDGETS.riskChip.tone[level]] ?? 'neutral';
+  const ink = tone === 'danger' ? c['danger-text'] : tone === 'attn' ? c['attn-text'] : tone === 'ok' ? c['ok-text'] : c['ink-2'];
+  return (
+    <View accessibilityLabel={facts ? `${text}, ${facts}` : text} accessible>
+      <T style={[TYPE.metaStrong, { color: ink }]} testID={testID} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>
+        {text}{facts ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{`  \u00b7  ${facts}`}</T> : null}
+      </T>
+    </View>
+  );
 }
 
 export type StatusState = (typeof WIDGETS.statusChip.states)[number];
