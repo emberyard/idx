@@ -1,4 +1,5 @@
 // Red (danger) is only for Failed and High risk rows, each with a word and a shape.
+import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { APPROVALS, REPLY_CARD } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -12,6 +13,7 @@ import { parseQuestions } from '../chat/toolSteps';
 import type { Permission } from '../host/rpc';
 import type { NeedsYouEntry } from '../store/attention';
 import { useActions, useClient, useIdx } from '../store/context';
+import { useSnoozeOps } from '../store/useSnooze';
 import { placeOf, sessionLabel } from '../store/selectors';
 import { Button, DropdownMenu, IconButton, Input, Kbd, type MenuEntry, Skeleton, StatusGlyph, TextLink, toast, Tooltip } from '../ui';
 import { CliMark } from '../ui/CliMark';
@@ -84,6 +86,7 @@ export interface NeedsRowProps { entry: NeedsYouEntry; /** The project name show
 export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, listen = true, disarmed = false, arrived = false, showProject = true, primary = true, onCopied }: NeedsRowProps) {
   const actions = useActions();
   const client = useClient();
+  const snooze = useSnoozeOps();
   const [reply, setReply] = useState('');
   const { session, sessionId, projectId, waiting } = entry;
   const project = useIdx((s) => s.projects[projectId]);
@@ -131,6 +134,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
     { kind: 'item', id: 'open-chat', label: C.openChat, onSelect: open },
     ...(request && (kind === 'tool' || kind === 'edit') ? [{ kind: 'item', id: 'copy-command', label: C.copyCommand, onSelect: () => copy(askText(request)) } satisfies MenuEntry] : []),
     { kind: 'item', id: 'copy-handoff', label: C.copyHandoff, keys: 'h', onSelect: () => copy(handoffText(session, project)) },
+    { kind: 'item', id: 'snooze', label: ATTENTION_INBOX.copy.snooze, onSelect: () => snooze.preset(sessionId, ATTENTION_INBOX.snoozePreset) },
   ];
   const q = request && kind === 'question' ? singleQuestion(request) : null;
   const first = request && (kind === 'questions' || kind === 'plan' || kind === 'form')

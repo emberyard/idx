@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Id, SessionKind } from './entities.js';
+import { Id, ProjectId, SessionKind } from './entities.js';
 
 /** IDX-729: orchestration. Children are ordinary chats; this adds the link, the queue and the board. */
 export const OrchChildState = z.enum(['queued', 'working', 'needs_you', 'done', 'failed', 'stuck', 'stopped']);
@@ -103,3 +103,19 @@ export const OrchBringIn = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(false), reason: z.enum(['conflict', 'dirty', 'protected', 'working', 'nowork', 'busy', 'failed']), files: z.array(z.string()), message: z.string(), offerUncommitted: z.boolean().optional() }).strict(),
 ]);
 export type OrchBringIn = z.infer<typeof OrchBringIn>;
+
+/** A worker the inbox can show: queued, or already needing you. Working and finished stay off this list. */
+export const OrchWaitingRow = z.object({
+  childId: Id,
+  mainId: Id,
+  sessionId: Id.optional(),
+  projectId: ProjectId,
+  task: z.string(),
+  state: z.enum(['queued', 'needs_you']),
+  createdAt: z.number().int(),
+  ahead: z.number().int().nonnegative().optional(),
+}).strict();
+export type OrchWaitingRow = z.infer<typeof OrchWaitingRow>;
+
+export const OrchWaiting = z.object({ rows: z.array(OrchWaitingRow).max(200) }).strict();
+export type OrchWaiting = z.infer<typeof OrchWaiting>;

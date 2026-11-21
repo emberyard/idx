@@ -79,8 +79,8 @@ describe('the Inbox (IDX-737: Needs you is the only loud thing, one put-away fol
   ];
   const inbox = inboxOf({ sessions, attention, snoozes, projects: [project('p')] });
 
-  it('puts every chat that needs you first, oldest wait on top, and nowhere else', () => {
-    expect(inbox.needsYou.map((r) => r.session.id)).toEqual(['d', 'e', 'b']);
+  it('puts every chat that needs you first, newest by project on top, and nowhere else', () => {
+    expect(inbox.needsYou.map((r) => r.session.id)).toEqual(['b', 'e', 'd']);
     expect(inbox.recent.map((r) => r.session.id)).toEqual(['c']);
     expect(inbox.putAway.map((r) => r.session.id)).toEqual(['a']);
   });

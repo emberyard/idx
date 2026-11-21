@@ -1,3 +1,5 @@
+import { orderByProjectNewest } from '@idx/protocol/attention-inbox';
+import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { APPROVALS, keysFor, RENDERER } from '#config';
 import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -26,7 +28,8 @@ import { InboxLimitsLine } from '../activity/InboxLimitsLine';
 import { Fold, TicketItem, UnsavedItem } from './InboxFolds';
 import { handoffText } from './handoff';
 import { attentionBadge, inboxCounts } from '@idx/protocol/chat-facts';
-import { byUrgency, doneRows, listed, needsKind, quietMs, riskTier, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
+import { type FeedItem, feedOf, isLongRun, type WorkerStamp } from './inboxFeed';
+import { doneRows, listed, needsKind, quietMs, riskTier, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
 import { lastSignal } from '../store/liveSignal';
 import { NeedsRow } from './NeedsRow';
 import { useDoneToday } from './useDoneToday';
@@ -162,13 +165,14 @@ function CalmColumn({ lastAnswered }: { lastAnswered: number | null }) {
   );
 }
 
-function NeedsColumn({ list, fetched, now, activeKey, keysLive, narrow, onCopied, stacked, copied, otherRows, label = C.columns.needs, countTone = 'muted', testId = 'inbox-col-needs' }: {
-  list: readonly NeedsYouEntry[]; fetched: ReadonlySet<string>; now: number; activeKey: string | null; keysLive: boolean; narrow: boolean; onCopied(ok: boolean): void; stacked: boolean;
+function NeedsColumn({ list, extras, fetched, now, activeKey, keysLive, narrow, onCopied, stacked, copied, otherRows, label = C.columns.needs, countTone = 'muted', testId = 'inbox-col-needs' }: {
+  list: readonly NeedsYouEntry[]; extras: readonly FeedItem[]; fetched: ReadonlySet<string>; now: number; activeKey: string | null; keysLive: boolean; narrow: boolean; onCopied(ok: boolean): void; stacked: boolean;
   /** The "Copied" / "Could not copy" note of Copy handoff (true / false; null = nothing to say). */ copied: boolean | null;
   /** Working or Done has rows: with nothing waiting this column shrinks to a calm block and they take the room. */ otherRows: boolean;
   label?: string; countTone?: 'muted' | 'danger'; testId?: string;
 }) {
-  const entries = useHeld(list, (e) => e.sessionId);
+  const sorted = useMemo(() => orderByProjectNewest(list.map((e) => ({ ...e, id: e.sessionId, at: e.since }))), [list]);
+  const entries = useHeld(sorted, (e) => e.sessionId);
   const column = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const ghosts = useGhosts(entries, column);
@@ -193,11 +197,39 @@ function NeedsColumn({ list, fetched, now, activeKey, keysLive, narrow, onCopied
   const showProject = new Set(entries.map((e) => e.projectId)).size > 1;
   const answerable = (e: NeedsYouEntry): boolean => { const r = e.waiting.requests[0]; const k = needsKind(e.waiting, fetched); return !(r && (k === 'tool' || k === 'edit') && riskTier(r) === 'high'); };
   const focusId = activeKey?.startsWith('n:') ? activeKey.slice(2) : activeKey === null ? (entries.find(answerable) ?? entries[0])?.sessionId : undefined;
-  const items: ReactNode[] = entries.map((e) => (
+  const stable = ghosts.length === 0 && entries.length === sorted.length && entries.every((e, i) => e.sessionId === sorted[i]?.sessionId);
+  const projects = useIdx((s) => s.projects);
+  const actions = useActions();
+  const rowOf = (e: NeedsYouEntry) => (
     <NeedsRow key={e.sessionId} entry={e} kind={needsKind(e.waiting, fetched)} now={now} active={activeKey === `n:${e.sessionId}`} listen={keysLive} disarmed={disarmed} arrived={arrivals.has(e.sessionId)} showProject={showProject} primary={e.sessionId === focusId} onCopied={onCopied} />
-  ));
-  for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, <GhostRow key={`g:${g.entry.sessionId}`} g={g} active={activeKey === `n:${g.entry.sessionId}`} />);
-  const calm = entries.length === 0 && ghosts.length === 0 && otherRows && !stacked;
+  );
+  const items: ReactNode[] = [];
+  if (stable && extras.length > 0) {
+    const merged = orderByProjectNewest([
+      ...entries.map((e) => ({ id: e.sessionId, projectId: e.projectId, at: e.since, kind: 'needs' as const, sessionId: e.sessionId, title: '', body: '', entry: e })),
+      ...extras.map((x) => ({ ...x, entry: undefined as NeedsYouEntry | undefined })),
+    ]);
+    const several = new Set(merged.map((r) => r.projectId)).size > 1;
+    let lastProject = '';
+    for (const row of merged) {
+      if (several && row.projectId !== lastProject) {
+        lastProject = row.projectId;
+        const name = projects[row.projectId]?.name || ATTENTION_INBOX.copy.projectFallback;
+        items.push(<li key={`p:${row.projectId}`} data-testid="inbox-project" className="type-caption text-muted-foreground">{name}</li>);
+      }
+      if (row.entry) items.push(rowOf(row.entry));
+      else items.push(
+        <li key={row.id} data-testid="inbox-extra" data-kind={row.kind} data-session={row.sessionId} className="flex items-center gap-2 border-t border-separator py-2">
+          <span className={cn('min-w-0 flex-1 truncate type-meta', row.kind === 'limit' || row.kind === 'worker' ? 'text-attn-text' : 'text-muted-foreground')}>{row.title}{row.body ? ` · ${row.body}` : ''}</span>
+          <Button size="sm" variant="secondary" data-testid="inbox-extra-open" onClick={() => void actions.openChat(row.projectId, row.sessionId)}>{ATTENTION_INBOX.copy.open}</Button>
+        </li>,
+      );
+    }
+  } else {
+    for (const e of entries) items.push(rowOf(e));
+    for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, <GhostRow key={`g:${g.entry.sessionId}`} g={g} active={activeKey === `n:${g.entry.sessionId}`} />);
+  }
+  const calm = entries.length === 0 && ghosts.length === 0 && extras.length === 0 && otherRows && !stacked;
   return (
     <section ref={column} aria-label={label} data-testid={testId} data-calm={calm || undefined} className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')}
       style={stacked ? undefined : calm ? { flex: `0 0 ${HOME_PAGE.calmColumnPx}px` } : { flex: HOME_PAGE.columnFlex.needs }}>
@@ -207,7 +239,7 @@ function NeedsColumn({ list, fetched, now, activeKey, keysLive, narrow, onCopied
           <AllowAllSafeButton />
         </span> : null}
       </ColumnHead>
-      {entries.length === 0 && ghosts.length === 0 ? (calm ? <CalmColumn lastAnswered={lastAnswered} /> : <Empty id="needs" text={C.empty.needs} />) : (
+      {items.length === 0 ? (calm ? <CalmColumn lastAnswered={lastAnswered} /> : <Empty id="needs" text={C.empty.needs} />) : (
         <ul ref={listRef} className={cn('flex flex-col gap-3 pb-4', windowed && '[&>li]:[content-visibility:auto] [&>li]:[contain-intrinsic-size:auto_11rem]')}>{items}</ul>
       )}
     </section>
@@ -322,6 +354,25 @@ function CalmEmpty() {
 
 const EXPLAIN_ICON = { needs: TriangleAlert, working: Loader2, done: CheckCheck } as const;
 
+/** Queued workers and workers that need you. A missing method is an empty list. */
+function useWaitingWorkers(): WorkerStamp[] {
+  const client = useClient();
+  const connection = useIdx((s) => s.connection);
+  const needsKey = useNeedsYouList().map((e) => e.sessionId).join(',');
+  const [rows, setRows] = useState<WorkerStamp[]>([]);
+  useEffect(() => {
+    if (connection !== 'open') return;
+    let alive = true;
+    const run = (): void => {
+      void client.call('orchestration.waiting', {}).then((r) => { if (alive) setRows(r.rows); }).catch(() => { if (alive) setRows([]); });
+    };
+    run();
+    const id = window.setInterval(run, 20_000);
+    return () => { alive = false; window.clearInterval(id); };
+  }, [client, connection, needsKey]);
+  return rows;
+}
+
 function Body({ width }: { width: number | null }) {
   const { ref: columnRef, max: columnMax, split } = usePageColumn<HTMLDivElement>();
   const store = useIdxStore();
@@ -337,7 +388,9 @@ function Body({ width }: { width: number | null }) {
   const done = useDoneToday();
   const allowAll = useAllowAllSafe();
   const failedList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) === 'error'), [needsList, fetched]);
-  const approvalList = useMemo(() => byUrgency(needsList.filter((e) => needsKind(e.waiting, fetched) !== 'error'), fetched), [needsList, fetched]);
+  const sortedNeeds = useMemo(() => orderByProjectNewest(needsList.map((e) => ({ ...e, id: e.sessionId, at: e.since }))), [needsList]);
+  const workers = useWaitingWorkers();
+  const limits = useIdx((s) => s.resumeAt);
   const queuedMap = useIdx((s) => s.queued);
   const messageMap = useIdx((s) => s.messages);
   const queuedIds = useMemo(() => {
@@ -351,14 +404,21 @@ function Body({ width }: { width: number | null }) {
   const snoozes = useIdx((s) => s.snoozes);
   const parked = usePrefs((p) => p.parked);
   const away = useMemo(() => new Set([...Object.keys(snoozes), ...Object.keys(parked)]), [snoozes, parked]);
-  const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy, queued: queuedIds, away }), [done.results, sessions, projects, pendingArchive, attention, busy, queuedIds, away]);
+  const longIds = useMemo(() => new Set(done.results.filter(isLongRun).map((r) => r.sessionId)), [done.results]);
+  const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy, queued: queuedIds, away }).filter((r) => !longIds.has(r.session.id)), [done.results, sessions, projects, pendingArchive, attention, busy, queuedIds, away, longIds]);
+  const extras = useMemo(() => feedOf({
+    needs: sortedNeeds,
+    results: done.results,
+    limits: Object.values(limits).filter((l) => l.state === 'waiting'),
+    workers,
+  }).filter((r) => r.kind !== 'needs'), [sortedNeeds, done.results, limits, workers]);
   const unsaved = useMemo(() => unsavedRows({ cards, projects }), [cards, projects]);
   const tickets = useMemo(() => ticketRows(Object.values(sessions).filter((x) => listed(x, { projects, pendingArchive })), { waiting: waitingIds, attention, now }), [sessions, projects, pendingArchive, waitingIds, attention, now]);
 
   const narrow = width !== null && width < HOME_PAGE.narrowPx;
 
   // The keyboard: one row at a time across the columns, top to bottom (Needs you, Working, Done today).
-  const order = useMemo(() => walkOrder([...approvalList, ...failedList].map((e) => e.sessionId), working.map((w) => w.session.id), doneList.map((d) => d.session.id)), [approvalList, failedList, working, doneList]);
+  const order = useMemo(() => walkOrder(sortedNeeds.map((e) => e.sessionId), working.map((w) => w.session.id), doneList.map((d) => d.session.id)), [sortedNeeds, working, doneList]);
   const [activeKey, setActive] = useState<string | null>(null);
   const [keysLive, setKeysLive] = useState(true);
   const lastIndex = useRef(0);
@@ -418,7 +478,24 @@ function Body({ width }: { width: number | null }) {
       };
       if (e.key === 'j' || e.key === 'ArrowDown') { move(1); return; }
       if (e.key === 'k' || e.key === 'ArrowUp') { move(-1); return; }
-      if (e.key === 'a' || e.key === 'A') { if (!inside && !focusIsIdle()) return; e.preventDefault(); allowAll.open(); return; }
+      if (e.key === 'a' || e.key === 'A') {
+        if (!inside && !focusIsIdle()) return;
+        e.preventDefault();
+        const sid = cur?.startsWith('n:') ? cur.slice(2) : '';
+        const allow = sid && !e.shiftKey && e.key === 'a' ? document.querySelector<HTMLElement>(`[data-testid="inbox-row"][data-session="${CSS.escape(sid)}"] [data-testid="approval-allow"]`) : null;
+        if (allow) allow.click();
+        else allowAll.open();
+        return;
+      }
+      if (e.key === 'd' || e.key === 'D') {
+        if (!inside && !focusIsIdle() || e.shiftKey) return;
+        const sid = cur?.startsWith('n:') ? cur.slice(2) : '';
+        const deny = sid ? document.querySelector<HTMLElement>(`[data-testid="inbox-row"][data-session="${CSS.escape(sid)}"] [data-testid="approval-deny"]`) : null;
+        if (!deny) return;
+        e.preventDefault();
+        deny.click();
+        return;
+      }
       if (cur === null) return;
       const id = cur.slice(2);
       const s = ss[id];
@@ -434,7 +511,7 @@ function Body({ width }: { width: number | null }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [actions, allowAll, markCopied, store]);
 
-  const nothing = needsList.length === 0 && working.length === 0 && doneList.length === 0 && unsaved.length === 0 && tickets.length === 0;
+  const nothing = needsList.length === 0 && working.length === 0 && doneList.length === 0 && unsaved.length === 0 && tickets.length === 0 && extras.length === 0;
   if (nothing && done.loaded) {
     return (
       <div ref={columnRef} data-page-column style={{ maxWidth: columnMax }} className="mx-auto flex min-h-0 w-full flex-1 flex-col px-page-gutter pb-12 pt-8">
@@ -448,7 +525,7 @@ function Body({ width }: { width: number | null }) {
   }
 
   const badge = attentionBadge(needsList.length, failedList.length);
-  const needs = <NeedsColumn list={[...approvalList, ...failedList]} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} narrow={narrow} onCopied={markCopied} stacked copied={copied} otherRows={working.length > 0 || doneList.length > 0} />;
+  const needs = <NeedsColumn list={sortedNeeds} extras={extras} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} narrow={narrow} onCopied={markCopied} stacked copied={copied} otherRows={working.length > 0 || doneList.length > 0} />;
   const work = <WorkingColumn rows={working} activeKey={live} narrow={narrow} stacked />;
   const finished = <DoneColumn rows={doneList} unsaved={unsaved} tickets={tickets} now={now} activeKey={live} stacked />;
   const counts = inboxCounts(badge.count, failedList.length, working.length, doneList.length);

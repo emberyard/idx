@@ -19,6 +19,8 @@ export interface StartupDeps {
   /** From here on the preload bootstrap hands out the host endpoint (windows are restored and registered). */
   markWindowsReady(): void;
   attention: Pick<AttentionNotifier, 'refresh'>;
+  /** The menu-bar counts. Absent in tests that only start the windows. */
+  menuBar?: { refresh(): void | Promise<void> };
   updater: Pick<UpdaterController, 'start'>;
   installMenu(): void;
   registerIpc(): void;
@@ -97,7 +99,7 @@ export async function startApp(d: StartupDeps): Promise<boolean> {
     if (d.deliverHost) d.deliverHost(info);
     else d.windows.broadcast(IPC.hostChanged, info);
   });
-  d.host.onEvent('attention.changed', () => { void d.attention.refresh(); });
+  d.host.onEvent('attention.changed', () => { void d.attention.refresh(); void d.menuBar?.refresh(); });
   const r = await d.windows.restore();
   d.log('info', `restored ${r.opened} window(s), skipped ${r.skipped}`);
   d.markWindowsReady();
@@ -106,6 +108,7 @@ export async function startApp(d: StartupDeps): Promise<boolean> {
   const hint = d.windows.hint();
   if (hint) d.windowHint.write(hint);
   await d.attention.refresh();
+  void d.menuBar?.refresh();
   d.updater.start();
   return true;
 }
