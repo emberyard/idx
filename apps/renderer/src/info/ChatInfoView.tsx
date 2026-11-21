@@ -30,6 +30,7 @@ import { setUsagePanelOpen } from '../usage/usagePanel';
 import { capabilitiesOf, useAccountCapabilities } from '../accounts/capabilities';
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { agentLine } from '../agentruns/agentName';
+import { RunsBlock } from '../agentruns/RunsBlock';
 import { liveStepText } from '../chat/ToolStep';
 import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, TextLink, Tooltip, Truncate, toast } from '../ui';
 import { barSegments, contextBuckets, contextView, estimatedContext, projectRelative, type ContextView, type SliceTone, type UsedCount, usedInChat } from './infoModel';
@@ -57,6 +58,7 @@ export function ChatInfo({ sessionId }: { sessionId: string }) {
   return (
     <div data-testid="chat-info" aria-label={INFO_PAGE.label} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4.5 pb-4 [&>section:first-child]:border-t-0">
       <ContextBlock sessionId={sessionId} />
+      <RunsBlock sessionId={sessionId} Block={Block} />
       <AgentsBlock sessionId={sessionId} />
       <MemoryBlock sessionId={sessionId} />
       <LoadedBlock sessionId={sessionId} />

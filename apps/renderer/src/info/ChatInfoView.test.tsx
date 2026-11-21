@@ -100,7 +100,7 @@ describe('Info column', () => {
     expect(screen.queryByRole('toolbar')).toBeNull();
   });
 
-  it('a chat with an agent run names that run by its count, and "Agents in this chat" appears once', () => {
+  it('a chat with an agent run names that run by its count, and Agents appears once', () => {
     const msgs = [
       makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', ts: 2, parts: [{ type: 'tool_use', id: 'd', name: 'Agent', input: { description: 'Jira open items', subagent_type: 'Explore', prompt: 'p' } }] as never }),
       makeMessage({ id: 'task:d', sessionId: 's1', role: 'system', ts: 5, parts: [{ type: 'task', taskId: 'k-d', toolUseId: 'd', taskType: 'local_agent', description: 'Jira open items', status: 'completed', background: true, startedAt: 1_000, endedAt: 5_000, summary: 'Done. 12 open' }] as never }),
@@ -108,7 +108,8 @@ describe('Info column', () => {
     ];
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: msgs } }) });
     const labels = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
-    expect(labels.filter((l) => l === 'Agents in this chat')).toHaveLength(1);
+    expect(labels.filter((l) => l === INFO_PAGE.sections.agents)).toHaveLength(1);
+    expect(labels.filter((l) => l === 'Agents in this chat')).toHaveLength(0);
     expect(labels.some((l) => l?.startsWith('1 agent'))).toBe(true);
   });
 
