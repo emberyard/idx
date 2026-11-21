@@ -7,6 +7,7 @@ import type { HostClient, Session } from '../src/host/rpc';
 import { DEFAULT_NAV } from '../src/store/nav';
 import { createIdxStore, type IdxStore } from '../src/store/store';
 import { createFakeHost } from '../src/test/fakeHost';
+import { usePrefs } from '../src/theme/prefs';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
 
 /**
@@ -17,7 +18,7 @@ const meta = { title: 'Chats' } satisfies Meta;
 export default meta;
 type Story = StoryObj;
 
-type Scene = 'page' | 'selected' | 'empty' | 'archived' | 'sidebar' | 'big';
+type Scene = 'page' | 'selected' | 'empty' | 'archived' | 'sidebar' | 'big' | 'sections';
 
 const PROJECTS = ['idx', 'billing-service', 'marketing-site', 'ios-app', 'data-pipeline', 'design-system', 'infra', 'docs'];
 const TITLES = [
@@ -42,6 +43,11 @@ const TITLES = [
   'Image CDN migration',
   'TestFlight build 214 crashes on launch',
 ];
+// Unique titles for the long tail (a picture with the same title in several groups is not believable).
+const VERBS = ['Fix', 'Speed up', 'Document', 'Test', 'Redesign', 'Remove'];
+const THINGS = ['the login redirect loop', 'invoice rounding', 'the onboarding emails', 'webhook retries', 'the settings search', 'dark mode charts', 'CSV export'];
+const WHERE = ['', ' on Safari', ' for teams', ' in staging', ' after the 2.3 upgrade'];
+const titleFor = (i: number): string => (i < TITLES.length ? TITLES[i]! : `${VERBS[i % 6]} ${THINGS[Math.floor(i / 6) % 7]}${WHERE[Math.floor(i / 42) % 5]}`);
 const PREVIEWS = [
   'can you look at why the rows jump when a reply lands and make them hold still under the pointer',
   'the PDF shows ¥ as a box on the Linux renderer, fonts maybe?',
@@ -67,7 +73,7 @@ function build(scene: Scene): { host: HostClient; store: IdxStore } {
     const status: Session['status'] = i === 0 || i === 4 || i === 9 ? 'working' : i === 2 || i === 6 ? 'needs_you' : i === 7 ? 'error' : i % 5 === 0 ? 'done' : 'idle';
     const g = i % 7 === 3;
     sessions.push(makeSession({
-      id: `s${i}`, projectId: `p${i % PROJECTS.length}`, title: TITLES[i % TITLES.length]!, titleSource: 'user', status, preview: PREVIEWS[i % PREVIEWS.length],
+      id: `s${i}`, projectId: `p${i % PROJECTS.length}`, title: titleFor(i), titleSource: 'user', status, preview: PREVIEWS[i % PREVIEWS.length],
       profileId: g ? 'gemini' : 'personal', kind: g ? 'gemini' : 'claude', model: g ? undefined : 'claude-opus',
       pinned: i === 1 || i === 5 || i === 15 || i === 33, createdAt: ago(min + 40), updatedAt: ago(min), lastEventAt: ago(min), lastActivityAt: ago(min),
     }));
@@ -107,7 +113,7 @@ function build(scene: Scene): { host: HostClient; store: IdxStore } {
   const store = createIdxStore('w1', {
     connection: 'open', projects, profiles: [personal, gemini], windowProjectIds: ids.slice(0, 4), activeProjectId: 'p0',
     sessions: Object.fromEntries(sessions.map((x) => [x.id, x])), activeSessionByProject: { p0: 's0' }, nav,
-    permissions, attention, sidebarOpen: true, view: scene === 'sidebar' ? 'chat' : 'chats', chatsFor: null,
+    permissions, attention, sidebarOpen: true, view: scene === 'sidebar' || scene === 'sections' ? 'chat' : 'chats', chatsFor: null,
     archiveByProject: { p0: 3, p1: 3, p2: 3, p3: 3, p4: 3, p5: 3, p6: 3, p7: 3 },
     recentLoad: { status: 'ready', error: null },
     messages: { s0: messages('s0') }, messagesLoad: { s0: { status: 'ready', error: null } },
@@ -124,7 +130,11 @@ function ChatsScreen({ scene }: { scene: Scene }): ReactNode {
     const put = () => {
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
-      boot.store.setState(scene === 'sidebar' ? { view: 'chat', activeProjectId: 'p0' } : { view: 'chats', chatsFor: null, chatsOpened: 1, chatsStartFilter: scene === 'archived' ? 'archived' : null });
+      if (scene === 'sections') {
+        // ticket 1264 (part 2): two sections of your own, one with chats, one empty (cleared when the story leaves).
+        usePrefs.getState().update({ chatSections: [{ id: 'sec1', name: 'Launch week', open: true, chatIds: ['s3', 's8', 's13'] }, { id: 'sec2', name: 'Ideas', open: true, chatIds: [] }] });
+      }
+      boot.store.setState(scene === 'sidebar' || scene === 'sections' ? { view: 'chat', activeProjectId: 'p0' } : { view: 'chats', chatsFor: null, chatsOpened: 1, chatsStartFilter: scene === 'archived' ? 'archived' : null });
       window.setTimeout(() => {
         if (scene === 'selected') {
           const boxes = [...document.querySelectorAll<HTMLInputElement>('[data-all-chat] input[type="checkbox"]')];
@@ -146,7 +156,8 @@ function ChatsScreen({ scene }: { scene: Scene }): ReactNode {
       }, 700);
     };
     put();
-    return boot.store.subscribe(put);
+    const off = boot.store.subscribe(put);
+    return () => { off(); if (scene === 'sections') usePrefs.getState().update({ chatSections: [] }); };
   }, [boot, scene]);
   return (
     <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={`chats-${scene}`} data-lab-ready={ready ? '1' : '0'}>
@@ -162,3 +173,4 @@ export const AllChatsNoMatch: Story = scene('empty');
 export const AllChatsArchived: Story = scene('archived');
 export const AllChats2000: Story = scene('big');
 export const SidebarPinnedSettled: Story = scene('sidebar');
+export const SidebarSections: Story = scene('sections');

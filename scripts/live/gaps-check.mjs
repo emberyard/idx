@@ -363,7 +363,7 @@ try {
   await M.eval(`document.querySelector('[data-testid=chat-setting-effort] button').click()`);
   await M.eval(`[...document.querySelectorAll('[data-testid=chat-setting-effort] [role=radio]')].find((e) => /^Medium/.test(e.innerText.trim()))?.click()`);
   check('504: Medium effort chosen in the popover reaches the CLI', !!(await until('apply medium', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.effortLevel === 'medium'), 8000).catch(() => null)));
-  check('504: the effort chip and the popover row agree', await until('row says Medium', () => M.eval(`/Medium left$/.test(document.querySelector('[data-picker=model] [data-picker-label]')?.innerText ?? '') && /Medium/.test(document.querySelector('[data-testid=chat-setting-effort]')?.innerText ?? '')`), 6000).catch(() => false));
+  check('504: the effort chip and the popover row agree', await until('row says Medium', () => M.eval(`/Medium$/.test(document.querySelector('[data-picker=model] [data-picker-label]')?.innerText ?? '') && /Medium/.test(document.querySelector('[data-testid=chat-setting-effort]')?.innerText ?? '')`), 6000).catch(() => false));
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   });
 

@@ -51,6 +51,7 @@ import { aboutLine, labelsMeta, withoutInnerCutMark } from './aboutLine';
 import { useSimpler } from '../store/labs';
 import { ICON_SLOT, ROW_NESTED, ROW_NESTED_PAD } from './geometry';
 import { useWaitingIds } from './waitingOnce';
+import { sectionMenuEntry } from './sections';
 import { displayedChatTitle } from './displayedTitle';
 
 /** ticket 599 / 617: the rail colour comes from ATTENTION_VISUAL (ui/attentionVisual.ts): amber for a blocker, red for an error, nothing else. */
@@ -75,7 +76,8 @@ export function sessionRowEntries(a: {
     rename: a.rename, openColumn: a.openColumn, copyId: () => copy(session.id, 'Chat ID'),
     copyResume: () => { const r = resumeCommand(session); if (r) copy(r, 'resume command'); },
   })) : [];
-  return buildChatMenu(acts, { inFront: a.inFront, order: a.order, extra: a.extra ?? [], ship: shipMenuEntries(session.id, () => a.actions.openPanel('diff')), surface: 'sidebar' });
+  // ticket 1264 (part 2): every chat menu can move the chat into a section the person made.
+  return buildChatMenu(acts, { inFront: a.inFront, order: a.order, extra: [sectionMenuEntry([session.id]), ...(a.extra ?? [])], ship: shipMenuEntries(session.id, () => a.actions.openPanel('diff')), surface: 'sidebar' });
 }
 
 /**
@@ -222,7 +224,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         meta={
           <span className="inline-flex items-center gap-1.5">
             {showMode && mode ? <ModeBadge info={mode} /> : null}
-            {place ? <span data-row-place className="max-w-20 truncate text-xs text-sidebar-subtle-foreground group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden" title={place}>{place}</span> : null}
+            {place ? <span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground @xs:inline group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden" title={place}>{place}</span> : null}
             {/* ticket 1259: the state mark sits at the right edge at rest (title first, like a list of mail); on hover or focus it gives its place to the age and the menu. */}
             {markInRail || (markKind === 'idle' && !(glyph.hollow === true && !stopped && !interrupted)) ? null : (
               <span data-row-mark className="inline-flex group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden">

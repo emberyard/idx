@@ -4124,6 +4124,30 @@ export const ALL_CHATS = {
     foldHint: 'Click to show or hide this group.',
   },
 } as const;
+/**
+ * IDX-1264 (part 2): sections you make in the sidebar's chat list (like folders for chats). A chat sits in at most one; it leaves its project group
+ * while it is there and goes back when it leaves or the section is deleted. Kept per Mac with the other sidebar choices. Nothing is ever deleted.
+ */
+export const CHAT_SECTIONS = {
+  max: 30,
+  nameMax: 40,
+  copy: {
+    newName: 'New section',
+    newSection: 'New section',
+    moveTo: 'Move to section',
+    remove: 'Take out of section',
+    rename: 'Rename section',
+    delete: 'Delete section',
+    deleteHint: 'Its chats go back to their projects. No chat is deleted.',
+    empty: 'Nothing here yet',
+    emptyHint: 'Move a chat here from its menu (Move to section).',
+    menu: (name: string): string => `${name} section`,
+    renameLabel: 'Section name',
+    deleted: (name: string): string => `Deleted the section \u201c${name}\u201d`,
+    undo: 'Undo',
+  },
+} as const;
+
 export type AllChatsFilter = (typeof ALL_CHATS.filters)[number];
 export type AllChatsSort = (typeof ALL_CHATS.sorts)[number];
 
@@ -9801,9 +9825,10 @@ export const LIMIT_REACHED = {
 export const LIMIT_CARD = {
   labId: 'chats.limit-card',
   /** Failure codes that mean "a limit was reached", per chat kind (the host writes a `limit` notice for them). */
-  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'], codex: ['rate_limit'] } as Readonly<Record<string, readonly string[]>>,
+  // IDX-1269: every agent of the chat view. Claude writes its own notice from `rate_limit_event`; Antigravity's chat view is a Gemini-kind chat.
+  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'], codex: ['rate_limit'], kimi: ['rate_limit'], opencode: ['rate_limit'], dsh: ['rate_limit'] } as Readonly<Record<string, readonly string[]>>,
   /** Where no limit signal is read: said in the PR, never guessed. */
-  notDetected: ['antigravity', 'terminal chats (any agent)', 'shell'] as const,
+  notDetected: ['Antigravity in the terminal', 'terminal chats (any agent)', 'shell'] as const,
   /** The notice row's title; the card names the window from it (`Usage` when the CLI names none). */
   noticeTitle: 'Usage limit reached',
   /** The CLI's own words are kept this long in the notice's detail. */
@@ -13721,6 +13746,7 @@ export const MODEL_SWITCHER = {
       show: 'Show what was carried',
       hide: 'Hide what was carried',
       open: 'Open the earlier chat',
+      tokens: (n: string) => `about ${n} tokens`,
       sizes: (exchanges: number, left: number) => `${exchanges === 1 ? '1 exchange' : `${exchanges} exchanges`} carried${left > 0 ? ` · ${left} listed` : ''}`,
     },
   },
