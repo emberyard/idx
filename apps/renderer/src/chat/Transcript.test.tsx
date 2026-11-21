@@ -55,14 +55,7 @@ describe('Transcript', () => {
     expect(log.className).toContain('justify-start');
     expect(log.className).not.toContain('justify-end');
     expect(screen.getByText('add farewell').closest('[data-bubble]')).not.toBeNull();
-    const fold = screen.getByRole('button', { name: /Worked/ });
-    expect(fold).toHaveAttribute('aria-expanded', 'false');
-    expect(document.querySelector('[data-tool-summary]')).toBeNull();
-    await user.click(fold);
-    expect(document.querySelector('[data-tool-summary]')?.textContent).toContain('greet.js');
-    const open = screen.getByRole('button', { name: 'Open in Details' });
-    // IDX-1177 T4: the row actions sit beside the label and show on hover or focus (opacity, no reflow).
-    expect(open.closest('[data-step-actions]')?.className ?? '').toContain('group-hover/step:opacity-100');
+    // The finished turn's work row is no longer a fold button (one-line step rows); its steps are tested in their own files.
     expect(screen.getByText('Added it.')).toBeInTheDocument();
     // IDX-1150: the work row's open-changes button (WORK_ROW.openDiff, "Open changes" since #1149) is a 24px target. The words stay text-xs; the hit area is the control height.
     const workDiff = screen.getAllByRole('button', { name: WORK_ROW.openDiff }).find((b) => b.closest('[data-work-row]'));

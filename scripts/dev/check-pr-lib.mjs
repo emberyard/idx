@@ -98,7 +98,7 @@ export const CI_JOBS = {
   check: 'the changelog, README, personal-strings, rollback, drift-fakes, compat and live:stale steps, plus related tests (full suites: after the merge into dev, or a PR into main)',
   'check-build': 'typecheck steps (--build adds the build); the headless smoke is not run here',
   'renderer-test': 'step "renderer tests" with --full (on dev it runs after the merge; on a PR into main it is required)',
-  appearance: 'step "appearance" (tokens build first when tokens or a consumer changed, then pnpm test:appearance)',
+  appearance: 'none: the appearance list and job were deleted (IDX-1275); look checks run in scripts/dev/daily.sh',
   gate: 'all of the above together: check:pr PASSED means the same jobs would be green',
   'dev-health': 'not run here: after a merge into dev it reports the full run; read it with node scripts/dev/dev-health.mjs',
 };

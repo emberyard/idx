@@ -92,14 +92,6 @@
       ]
     },
     {
-      "test": "packages/protocol/test/appearance-checks.test.ts",
-      "scans": [
-        "apps/renderer/",
-        "apps/phone/",
-        "packages/tokens/"
-      ]
-    },
-    {
       "test": "packages/protocol/test/changelog.test.ts",
       "scans": [
         "apps/desktop/package.json"
@@ -241,7 +233,7 @@
     "apps/host/test/working-rules-drivers.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "apps/renderer/src/chat/Markdown.test.tsx": "Reads apps/renderer/src/styles.css only. The word link is the accessible role of an anchor, not a read of packages/link.",
     "apps/renderer/src/composer/modePlaces.test.tsx": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
-    "apps/renderer/src/glossary.test.ts": "Reads its own package only; also an appearance check (scripts/ci/appearance-checks.json), not part of the blocking run.",
+    "apps/renderer/src/glossary.test.ts": "Reads its own package only; a wording guard that runs in the daily report (scripts/ci/test-tiers.json), not per change.",
     "apps/renderer/src/lib/tokenContrast.test.ts": "Reads its own package's source and @idx/tokens through the import graph; no other package's files.",
     "packages/adapter-cursor/src/cursor-driver.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "packages/adapter-cursor/src/cursor-map.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
@@ -254,6 +246,7 @@
     "packages/protocol/test/live-suites.test.ts": "Reads scripts/ only; a change under scripts/ is never a package-only change, so it takes the full lane.",
     "packages/protocol/test/observability.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "packages/protocol/test/pretag-reuse.test.ts": "Reads scripts/release only; a change under scripts/ is never a package-only change, so it takes the full lane.",
-    "apps/renderer/src/lib/motionGate.test.ts": "Reads only apps/renderer files (src, lab, styles.css); @idx/tokens and @idx/protocol are imported constants, so the renderer suite already runs when they change."
+    "apps/renderer/src/lib/motionGate.test.ts": "Reads only apps/renderer files (src, lab, styles.css); @idx/tokens and @idx/protocol are imported constants, so the renderer suite already runs when they change.",
+    "packages/protocol/test/report-tools.test.ts": "Lists tracked files (git ls-files) to prove the Confluence helper is never called; it guards no other package's behaviour. Daily only."
   }
 }

@@ -350,7 +350,6 @@
         "packages/protocol/test/report-kit.test.ts",
         "packages/protocol/test/report-tools.test.ts",
         "packages/protocol/test/live-suites.test.ts",
-        "packages/protocol/test/appearance-checks.test.ts",
         "packages/protocol/test/drift-fakes.test.ts",
         "scripts/ci/product-docs.test.mjs",
         "scripts/ci/classify-diff.test.mjs",

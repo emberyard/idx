@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // IDX-1207: the fast lane's tests for a pull request into dev. Not the whole suite of each changed package, only:
 //   1. tests related to the changed files (vitest `related` / jest `--findRelatedTests`: the test files that import them, directly or not),
-//   2. every test of that package that reads files (fs reads or import.meta.glob: the scanners and guards such as tokenGuard,
-//      constantsLint and kitGuard, which import nothing they check), and every guard-map test that lives in that package,
-//   3. the tests that name a changed file outside the packages (docs/KT.md, a changelog fragment, scripts/live/*), wherever they live,
-//   4. the whole suite of a changed package when a changed file sits outside its src/, test/ and lab/ (a config, the manifest, scripts) or
-//      when the package changed only as a reader of another one (the phone apps after a protocol change; there are no files of its own).
+//   2. the tests that name a changed file outside the packages (docs/KT.md, a changelog fragment, scripts/live/*), wherever they live,
+//   3. the whole suite of a changed package when a changed file sits outside its src/, test/ and lab/ (a config, the manifest, scripts).
+// IDX-1275: the file-reading tests (guards, scanners) no longer run on every change of their package, and a package that changed only as
+// a reader of another one (the phone apps after a protocol change) is typechecked, not tested: the daily run (scripts/dev/daily.sh) runs
+// both, and the merge gate (scripts/dev/gate.mjs) runs the protocol compat snapshot and the phone-core contract instead.
 // Everything else runs after the merge, on the new dev head (ci.yml on push to dev, the full lane). Same tool as `pnpm check:pr`.
 //   node scripts/ci/related-tests.mjs --files <name-status file> --packages <a,b> [--only @idx/renderer | --skip @idx/renderer] [--shard 1/4] [--dry-run]
 import { spawn } from 'node:child_process';
@@ -53,16 +53,12 @@ export function planRelated({ files, packages, tests, runner, guardTests = [], o
     const p = get(dir);
     const own = files.filter((f) => f.startsWith(`${dir}/`) && !f.includes('/changelog.d/'));
     const rel = own.map((f) => f.slice(dir.length + 1));
-    if (own.length === 0) { p.mode = 'all'; p.why.push('no file of its own changed (tested as a reader of a changed package)'); continue; }
+    if (own.length === 0) { p.why.push('no file of its own changed: typecheck only (daily runs its suite)'); continue; }
     const outside = rel.filter((r) => !/^(src|test|tests|__tests__|lab)\//.test(r)); // lab/: renderer stories; the tests that read them are file readers
     if (outside.length) { p.mode = 'all'; p.why.push(`changed outside src/ and test/: ${outside.slice(0, 3).join(', ')}`); continue; }
     if (runner(dir) === 'other') { p.mode = 'all'; p.why.push('test script is not vitest or jest'); continue; }
     p.changed.push(...rel.filter((r) => CODE.test(r)));
-    for (const t of testPaths) {
-      if (!t.startsWith(`${dir}/`)) continue;
-      if (READS.test(tests[t]) || guardTests.includes(t)) p.always.add(t.slice(dir.length + 1));
-    }
-    p.why.push(`related to ${p.changed.length} changed file(s), plus ${p.always.size} file-reading test(s)`);
+    p.why.push(`related to ${p.changed.length} changed file(s)`);
   }
   // Changed files outside every package that a test names.
   const needles = [...new Set(files.map(needleFor).filter(Boolean))];

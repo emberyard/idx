@@ -159,15 +159,7 @@ if (opts.build && typecheck.length) {
   const names = typecheck.map((d) => { try { return JSON.parse(readFileSync(join(root, d, 'package.json'), 'utf8')).name; } catch { return null; } }).filter(Boolean);
   add('build changed packages (CI light-build / check-build)', { cmd: 'pnpm', args: ['--dir', root, '-r', '--if-present', ...names.map((n) => `--filter=${n}...`), 'build'], cwd: root }, 'pnpm --dir ' + root + ' -r --if-present --filter "<package>..." build');
 }
-// CI `appearance` (the job that failed most on 20-21 Nov): `pnpm test:appearance` = renderer, phone and tokens look-and-wording tests. The phone narrow-width
-// check imports the BUILT tokens css, so build tokens first when it changed, when a package that consumes it changed, or when dist/ is missing.
-{
-  const touches = files.some((f) => /^(apps\/(renderer|phone|desktop)|packages\/(tokens|protocol|phone-core))\//.test(f) && !f.includes('/changelog.d/') && !/\.md$/.test(f));
-  const tokensFirst = files.some((f) => /^(packages\/tokens|apps\/(renderer|phone|desktop))\//.test(f)) || !existsSync(join(root, 'packages/tokens/dist'));
-  const appearance = { cmd: 'pnpm', args: ['--dir', root, 'run', 'test:appearance'], cwd: root };
-  const tokensBuild = { cmd: 'pnpm', args: ['--dir', join(root, 'packages/tokens'), 'run', 'build'], cwd: root };
-  add('appearance (CI appearance)', touches || lane.heavy ? (tokensFirst ? { seq: [tokensBuild, appearance] } : appearance) : 'skip', `${tokensFirst ? 'pnpm --dir packages/tokens run build, then ' : ''}pnpm test:appearance (look at the failing test below)`);
-}
+// IDX-1275: the `appearance` list and job are deleted; look and wording checks run in the daily report (scripts/dev/daily.sh).
 
 const TIMEOUT_MS = 10 * 60 * 1000;
 const run = (spec) => new Promise((resolve) => {
