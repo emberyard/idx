@@ -143,6 +143,13 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const result = useChatResult(conn, id, !!working);
   const offline = !online;
   const who = session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] : undefined;
+  // While a turn runs, the header says what it is doing now and for how long (ticking each second), so the state reads at a glance from the top.
+  const nowTick = useTicker(!!working);
+  const liveSub = useMemo(() => {
+    if (!working) return undefined;
+    const { step, age } = workingParts(messages, cardList, nowTick);
+    return [step, age].filter(Boolean).join(' \u00b7 ');
+  }, [working, messages, cardList, nowTick]);
   const label = modelLabel(session?.model, names, who ? CN.modelDefault(who) : CN.modelFallback);
 
   // A decision that arrives sits at the end of the thread: bring it into view.
@@ -273,7 +280,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <View>
-        <NavBar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, who, session && session.status !== 'working' ? statusWord(session.status) : null].filter(Boolean).join(' \u00b7 ') || undefined} onBack={back} backLabel={A.back} scrolled={scrolled}
+        <NavBar title={session?.title || GLOSSARY.newChat} subtitle={working ? liveSub : [project?.name, who, session ? statusWord(session.status) : null].filter(Boolean).join(' \u00b7 ') || undefined} onBack={back} backLabel={A.back} scrolled={scrolled}
           right={<BarIcon name="info" label={C.detailsOpen} onPress={() => setSettings('root')} testID="chat-details" />} />
         <ConnectionLine />
       </View>
@@ -413,6 +420,18 @@ function FadeIn({ children, style }: { children: React.ReactNode; style?: object
     Animated.timing(o, { toValue: 1, duration: Math.round((MOTION.fast + MOTION.base) / 2), useNativeDriver: true }).start();
   }, [o, reduce]);
   return <Animated.View style={[style, { opacity: o }]}>{children}</Animated.View>;
+}
+
+/** The current time, refreshed each second while `on` (a running turn); frozen otherwise so an idle chat does not re-render. */
+function useTicker(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return undefined;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [on]);
+  return now;
 }
 
 function LiveLine({ messages, cards }: { messages: readonly { role: string; ts: number }[]; cards: readonly ToolCardData[] }) {
