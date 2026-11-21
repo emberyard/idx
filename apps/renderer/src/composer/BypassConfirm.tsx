@@ -2,8 +2,7 @@ import { DANGER_DIALOGS, permissionModeInfo } from '#config';
 import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
 import { useRef } from 'react';
 import { useHostSettings } from '../settings/row';
-import { Button, Dialog, TextLink, Tooltip } from '../ui';
-import { TriangleAlert } from 'lucide-react';
+import { Button, Dialog, Notice, TextLink, Tooltip } from '../ui';
 import { modeIcon } from './modeIcons';
 
 export type BypassScope = keyof typeof DANGER_DIALOGS.bypass.scope;
@@ -25,16 +24,19 @@ export function BypassNotice({ onGotIt, onChangeMode, onDismiss }: { onGotIt: ()
   const held = host.data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
   const sentence = bypassAsksSentence(held);
   return (
-    <div role="note" data-bypass-notice className="flex min-w-0 items-center gap-2 rounded-xl bg-card px-3 py-2 type-meta text-muted-foreground">
-      <TriangleAlert aria-hidden className="size-icon-sm shrink-0 text-foreground" />
-      <Tooltip label={sentence} className="min-w-0 flex-1">
-        <span data-testid="bypass-asks" className="block min-w-0 truncate text-muted-foreground">{sentence}</span>
-      </Tooltip>
-      <span className="flex shrink-0 items-center gap-1">
-        <TextLink data-testid="bypass-notice-off" onClick={onDismiss} className="type-meta">Don't show again</TextLink>
-        {onChangeMode ? <Button size="sm" variant="quiet" data-testid="bypass-change-mode" onClick={onChangeMode}>Change mode</Button> : null}
-        <Button size="sm" variant="quiet" data-testid="bypass-got-it" onClick={onGotIt}>Got it</Button>
-      </span>
+    <div role="note" data-bypass-notice>
+      <Notice variant="warning" className="border-transparent"
+        action={(
+          <span className="flex items-center gap-1">
+            <TextLink data-testid="bypass-notice-off" onClick={onDismiss} className="type-meta">Don't show again</TextLink>
+            {onChangeMode ? <Button size="sm" variant="quiet" data-testid="bypass-change-mode" onClick={onChangeMode}>Change mode</Button> : null}
+            <Button size="sm" variant="quiet" data-testid="bypass-got-it" onClick={onGotIt}>Got it</Button>
+          </span>
+        )}>
+        <Tooltip label={sentence} className="min-w-0">
+          <span data-testid="bypass-asks" className="block min-w-0 truncate text-muted-foreground">{sentence}</span>
+        </Tooltip>
+      </Notice>
     </div>
   );
 }

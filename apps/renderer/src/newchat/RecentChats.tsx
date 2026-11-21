@@ -86,9 +86,9 @@ export function RecentChats() {
           const mark = MARK[x.state];
           return (
             <li key={x.id} className="h-10 border-t border-separator">
-              <Button variant="ghost" data-recent-chat={x.id} data-recent-state={x.state} aria-label={PROJECTS_PAGE.recentOpen(x.title, x.place, age)}
+              <Button variant="ghost" size="sm" data-recent-chat={x.id} data-recent-state={x.state} aria-label={PROJECTS_PAGE.recentOpen(x.title, x.place, age)}
                 onClick={() => { void actions.openChat(x.projectId, x.id); }}
-                className={cn('grid h-full w-full min-w-0 rounded-none px-0 font-normal grid-cols-[calc(var(--idx-size-spacing)*4.5)_calc(var(--idx-size-spacing)*75)_minmax(0,1fr)_auto] items-center gap-3 text-left type-ui transition-quick hover:bg-overlay-hover focus-ring',
+                className={cn('grid min-h-10 w-full min-w-0 grid-cols-[calc(var(--idx-size-spacing)*4.5)_calc(var(--idx-size-spacing)*75)_minmax(0,1fr)_auto] items-center gap-3 ps-0 pe-0 text-left font-normal type-ui',
                   x.state === 'done' ? 'text-subtle-foreground' : 'text-foreground')}>
                 <span className="grid place-items-center">{mark ? <RowMark kind={mark} label={WORD[x.state]} /> : null}</span>
                 <span data-recent-title className="min-w-0 truncate">{x.title}</span>

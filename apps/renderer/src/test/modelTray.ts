@@ -8,7 +8,8 @@ import type { UserEvent } from '@testing-library/user-event';
  */
 export async function openModelTray(user: UserEvent, chip: string | RegExp = /^Model: /): Promise<HTMLElement> {
   if (!screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label })) {
-    const wanted = chip instanceof RegExp && chip.source.startsWith('^Agent') ? /^Model: / : chip;
+    const agentChip = typeof chip === 'string' ? chip.startsWith('Agent:') : chip.source.startsWith('^Agent');
+    const wanted = agentChip ? /^Model: / : chip;
     await user.click(await screen.findByRole('button', { name: wanted }));
   }
   const tray = await screen.findByRole('dialog', { name: MODEL_SWITCHER.copy.label });
