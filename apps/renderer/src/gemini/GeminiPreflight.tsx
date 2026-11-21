@@ -37,10 +37,12 @@ function GeminiPreflightCheck({ profileId, folded = false, onProblem }: { profil
   useReportProblem('gemini', !!c && c.agy?.where !== 'chat' && (!c.found || c.auth === 'none'), onProblem);
   // Loading, or a host too old to answer: say nothing rather than alarm.
   if (!c) return null;
+  // ticket 1259 round 2: the box is on another agent: nothing about Gemini or Antigravity under it (it read as a bug under a Claude box).
+  if (folded) return null;
   // A business Antigravity sign-in runs Gemini chats in agy: its line is the whole story (ticket 70).
   if (c.agy?.where === 'chat') return <AgyPreflightLine agy={c.agy} />;
-  const agyLine = c.agy ? <AgyPreflightLine agy={c.agy} /> : null;
-  if (folded) return agyLine;
+  // Terminal-only (a personal account): the start card with its switch says where chats open, so only a sign-in problem is worth a line here.
+  const agyLine = c.agy && c.agy.signedIn === false ? <AgyPreflightLine agy={c.agy} /> : null;
   if (!c.found) {
     return <>
       <GeminiSetupNotice kind="missing" check={c} onRetry={check.retry} retryLabel="Check again" className="mt-3 w-full text-left" />
@@ -64,7 +66,7 @@ function GeminiPreflightCheck({ profileId, folded = false, onProblem }: { profil
  */
 export function AgyPreflightLine({ agy }: { agy: NonNullable<GeminiCheck['agy']> }) {
   const actions = useActions();
-  const label = `Antigravity CLI${agy.version ? ` ${agy.version}` : ''}`;
+  const label = `Antigravity${agy.version ? ` ${agy.version}` : ''}`;
   const where = agy.where === 'chat' ? AGY_CHAT.copy.businessChat : AGY_CHAT.copy.consumerTerminalOnly;
   const signIn = agy.path ? (
     <Button size="sm" variant="secondary" onClick={() => void actions.signInToGemini(agy.path!)}>

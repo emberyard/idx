@@ -10,13 +10,13 @@ import { makeTestEnv, sessionFixture, type TestEnv } from './helpers.js';
 const R = LIMIT_CARD.resume;
 const HOUR = 3_600_000;
 
-describe('migration v57 (IDX-897)', () => {
+describe('migration v58 (IDX-897)', () => {
   it('adds limit_resumes and nothing else', () => {
     const db = new Database(':memory:');
-    for (let v = 0; v < 56; v++) db.exec(migrations[v]!);
+    for (let v = 0; v < 57; v++) db.exec(migrations[v]!);
     const tables = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>).map((t) => t.name);
     const before = tables();
-    db.exec(migrations[56]!);
+    db.exec(migrations[57]!);
     expect(tables().filter((t) => !before.includes(t))).toEqual(['limit_resumes']);
     db.close();
   });

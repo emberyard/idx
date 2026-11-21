@@ -6,7 +6,7 @@ import { getPreloadMock } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { makeSession } from '../test/fixtures';
 import { usePrefs } from '../theme/prefs';
-import { AutomationGuardRow, DriftBanner, PermissionsCenter, PermissionsIntro, PermissionsWatcher, usePermissions } from './Permissions';
+import { AutomationGuardRow, DriftBanner, PermissionsCenter, PermissionsIntro, PermissionsWatcher, usePermissions , PermissionsOffer, resetPermissionsWalk, usePermissionsOffer } from './Permissions';
 
 type Status = 'granted' | 'denied' | 'not-asked' | 'unknown';
 /** A fake macOS: statuses in a map, `grant` flips one, nothing real is touched. */
@@ -21,6 +21,9 @@ function fakeMac(initial: Record<string, Status> = {}) {
 }
 
 beforeEach(() => { usePermissions.setState({ states: {}, loaded: false }); });
+
+/** ticket 1259 round 2: the offer is drawn by the New chat page's Needs you area; here it is drawn on its own. */
+function OfferHere() { const o = usePermissionsOffer(); return <PermissionsOffer offer={o} />; }
 
 describe('Settings ▸ Mac permissions (IDX-209)', () => {
   it('lists the three groups with plain-words status, explains inheritance, and Grant now asks only when pressed', async () => {
@@ -140,12 +143,12 @@ describe('Settings ▸ Mac permissions (IDX-209)', () => {
   it('first run: no modal and nothing before a first chat; after it a notice offers the walk once; Not now is remembered and it does not come back', async () => {
     fakeMac();
     const chat = { sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } };
-    const a = renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /></>);
+    const a = renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /><OfferHere /></>);
     await waitFor(() => expect(usePermissions.getState().loaded).toBe(true));
     expect(document.querySelector('[data-perm-intro]')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     a.unmount();
-    const { user } = renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /></>, { state: chat });
+    const { user } = renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /><OfferHere /></>, { state: chat });
     const note = await screen.findByRole('status');
     expect(note).toHaveTextContent(PERMISSIONS.setup.title);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -156,14 +159,15 @@ describe('Settings ▸ Mac permissions (IDX-209)', () => {
 
   it('first run: Start on the notice opens the one-at-a-time walk', async () => {
     fakeMac();
-    const { user } = renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /></>, { state: { sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } } });
+    const { user } = renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /><OfferHere /></>, { state: { sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } } });
     await user.click(within(await screen.findByRole('status')).getByRole('button', { name: PERMISSIONS.setup.start }));
     expect(await screen.findByRole('dialog')).toHaveTextContent(/1 of/);
   });
 
   it('first run stays away when everything recommended is already granted', async () => {
+    resetPermissionsWalk();
     fakeMac({ fullDisk: 'granted', notifications: 'granted', 'files.desktop': 'granted', 'files.documents': 'granted', 'files.downloads': 'granted' });
-    renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /></>, { state: { sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } } });
+    renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /><OfferHere /></>, { state: { sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } } });
     await act(async () => {});
     await waitFor(() => expect(usePermissions.getState().loaded).toBe(true));
     expect(screen.queryByRole('dialog')).toBeNull();

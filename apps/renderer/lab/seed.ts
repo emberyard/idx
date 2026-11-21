@@ -2,7 +2,7 @@ import { CAPTURE_FIXTURE, RENDERER, USAGE_ACTIVITY } from '#config';
 import { TILES } from '@idx/protocol/config-tiles';
 import type { ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import { summarizeSpans } from '@idx/protocol/time-ledger';
-import type { AccountUsage, Attention, HostClient, Message, Permission, Profile, Project, ProjectCard, Session } from '../src/host/rpc';
+import type { AccountUsage, Attention, HostClient, Message, Permission, Profile, Project, ProjectCard, Session, LimitResume } from '../src/host/rpc';
 import type { IdxState, IdxStore } from '../src/store/store';
 import { createIdxStore } from '../src/store/store';
 import { createFakeHost } from '../src/test/fakeHost';
@@ -27,6 +27,9 @@ export const PAGE_SCENES = [
   'activity-empty',
   'activity-heavy',
   'home-new',
+  'home-board',
+  'home-first',
+  'home-real',
   'draft-project',
   'archived',
   'search',
@@ -195,6 +198,8 @@ interface World {
   activeProjectId: string | null;
   /** Active chat per open project. Absent = none. */
   activeSession: Record<string, string>;
+  /** Chats set to continue by themselves at a limit's reset (chat id → when). */
+  resumeAt?: Record<string, number>;
 }
 
 const answer = (sessionId: string): Message[] => {
@@ -331,6 +336,75 @@ function worldFor(scene: PageScene): World {
     });
   }
 
+  if (scene === 'home-real') {
+    // ticket 1259 round 2: the shapes behind the owner's Nightly report (invented content): long folder paths, sandboxes (the app's and another
+    // tool's), a Gemini account whose Antigravity runs only in the terminal while the box is on Claude, Run without asking, and the first-run
+    // permissions offer. Each one has to sit in the composition, never overflow or float.
+    const deep = (id: string, name: string, path: string, ago: number, over: Partial<Project> = {}) => makeProject({ id, name, path, kind: 'repo', createdAt: now - 30 * DAY, lastOpenedAt: now - ago, ...over });
+    const projects = [
+      deep('r1', 'Universal tool', '/Users/someone/Documents/work/clients/universal-tool-with-a-long-folder-name', HOUR),
+      deep('r2', 'gpu-inference-testings', '/Users/someone/scratch-space/gpu-inference-testings', 2 * HOUR),
+      deep('r3', 'llm-rating-on-videos', '/Users/someone/scraping-stuff/llm-rating-on-videos-and-more-words-than-fit', 3 * HOUR),
+      deep('r4', 'sheet-workings-1781463663283', '/Users/someone/Library/Application Support/othertool/sandboxes/sheet-workings-1781463663283', 20 * 60_000),
+      deep('r5', '2026-11-03-i-was-thinking-if-you', '/Users/someone/Library/Application Support/IDX/sandboxes/2026-11-03-i-was-thinking-if-you-u9wruq', 30 * 60_000, { kind: 'sandbox', quick: false }),
+      deep('r6', 'Billing', '/Users/someone/code/billing', 5 * HOUR),
+    ];
+    const m = CAPTURE_FIXTURE.minuteMs;
+    const sessions = [
+      session('rs1', 'r1', 'Nightly smoke test', { lastEventAt: now - 18 * m }),
+      session('rs2', 'r1', 'active-work', { lastEventAt: now - 19 * m }),
+      session('rs3', 'r2', 'Business redesign overhaul', { lastEventAt: now - 17 * HOUR }),
+      session('rs4', 'r1', 'Mac lock screen', { lastEventAt: now - DAY }),
+      session('rs5', 'r3', 'A long chat title about publishing the iPhone app and everything that has to happen first', { lastEventAt: now - 2 * DAY }),
+    ];
+    const gem = makeProfile({ id: 'gem', label: 'Google', provider: 'gemini', kind: 'gemini-default' });
+    return listed(projects, sessions, { profiles: [profile, gem], openIds: ['r1', 'r2'], activeProjectId: null, activeSession: {} });
+  }
+
+  if (scene === 'home-first') return listed([], [], { openIds: [], activeProjectId: null, activeSession: {} });
+
+  if (scene === 'home-board') {
+    // ticket 1259 round 2: the New chat page of someone running several agents: four requests (safe, care, serious, a question), work running
+    // (one quiet for a while, one waiting for a limit), and what finished today.
+    const m = CAPTURE_FIXTURE.minuteMs;
+    const docs = project('p4', 'Docs', { lastOpenedAt: now - 3 * HOUR });
+    const billing = project('p5', 'Billing', { lastOpenedAt: now - 4 * HOUR });
+    const mobile = project('p6', 'Mobile app', { lastOpenedAt: now - 6 * HOUR });
+    const wait = (id: string, pid: string, title: string, ago: number, over: Partial<Session> = {}) => session(id, pid, title, { status: 'needs_you', lastEventAt: now - ago, ...over });
+    const run = (id: string, pid: string, title: string, ago: number, over: Partial<Session> = {}) => session(id, pid, title, { status: 'working', lastEventAt: now - m, lastActivityAt: now - ago, ...over } as Partial<Session>);
+    const sessions = [
+      wait('h-low', 'p1', 'Run the unit tests for the composer', 6 * m),
+      wait('h-med', 'p2', 'Push the resize branch', m),
+      wait('h-high', 'p3', 'Clear the old exports', 2 * m),
+      wait('h-q', 'p4', 'Which environment for the preview?', 4 * m, { kind: 'grok' }),
+      run('h-w1', 'p1', 'Rewrite the inbox layout', 14 * m),
+      run('h-w2', 'p2', 'Homepage hero with the new type scale and a longer title that has to truncate', 3 * m),
+      run('h-w3', 'p5', 'Retry failed card payments', 41 * m, { kind: 'grok' }),
+      run('h-w4', 'p6', 'Offline mode for the reading list', 26 * m),
+      session('h-lim', 'p4', 'Translate the setup guide', { lastEventAt: now - 20 * m }),
+      session('h-d1', 'p2', 'Flatten the message box', { lastEventAt: now - 10 * m }),
+      session('h-d2', 'p3', 'Rate limit headers', { lastEventAt: now - 40 * m }),
+      session('h-d3', 'p1', 'Screenshots of the settings pages', { lastEventAt: now - 70 * m }),
+      session('h-d4', 'p5', 'Monthly invoice report', { lastEventAt: now - 2 * HOUR, kind: 'grok' }),
+    ];
+    const perm = (id: string, sid: string, command: string, level: 'safe' | 'caution' | 'serious', reason: string, ago: number) =>
+      makePermission({ id, sessionId: sid, tool: 'Bash', input: { command }, ts: now - ago, risk: { level, reason } });
+    const permissions: Record<string, Permission[]> = {
+      'h-low': [perm('hp-l', 'h-low', 'pnpm --filter @idx/renderer exec vitest run src/composer', 'safe', 'Runs the tests', 6 * m)],
+      'h-high': [perm('hp-h', 'h-high', 'rm -rf ~/Documents/exports ~/Desktop/old-exports', 'serious', 'Deletes two folders outside the project', 2 * m)],
+      'h-med': [perm('hp-m', 'h-med', 'git push origin feat/resize', 'caution', 'Sends commits to the shared repository', m)],
+      'h-q': [makePermission({
+        id: 'hp-q', sessionId: 'h-q', tool: 'AskUserQuestion', isQuestion: true, ts: now - 4 * m,
+        input: { questions: [{ question: 'Which environment should I deploy the preview to?', header: 'Env', multiSelect: false, options: [{ label: 'Staging', description: 'Safe to try' }, { label: 'Production', description: 'Live traffic' }] }] },
+      })],
+    };
+    const attention: Attention[] = Object.entries(permissions).map(([sid, [p]]) => ({ sessionId: sid, projectId: sessions.find((x) => x.id === sid)!.projectId, kind: p!.isQuestion ? 'question' : 'permission', since: p!.ts }));
+    return listed([repo, site, api, docs, billing, mobile], sessions, {
+      permissions, attention, profiles: [profile, workProfile], messages: { 'h-w1': answer('h-w1') },
+      openIds: ['p1', 'p2', 'p3'], activeProjectId: null, activeSession: {}, resumeAt: { 'h-lim': now + 2 * HOUR + 14 * m },
+    });
+  }
+
   if (scene === 'home-new') {
     return listed([repo, site, api], [], { openIds: ['p1', 'p2', 'p3'], activeProjectId: null, activeSession: {} });
   }
@@ -395,7 +469,12 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
       return p.projectId ? all.filter((s) => s.projectId === p.projectId) : all;
     },
     'session.messages': (p) => ({ messages: world.messages[p.sessionId] ?? [], pendingPermissions: world.permissions[p.sessionId] ?? [] }),
-    'session.results': () => scene === 'inbox-many' ? [
+    'session.results': () => scene === 'home-board' ? [
+      { sessionId: 'h-d1', projectId: 'p2', replyId: 'h-d1-a', summaryId: null, spokenSummary: 'The box is an opaque field with one hairline.', finishedAt: now - 8 * CAPTURE_FIXTURE.minuteMs, outcome: 'done' as const, files: { count: 3, add: 41, del: 12, list: [], diff: false }, workedMs: 90_000, steps: 6 },
+      { sessionId: 'h-d2', projectId: 'p3', replyId: 'h-d2-a', summaryId: null, spokenSummary: 'Tests failed on the retry header.', finishedAt: now - 38 * CAPTURE_FIXTURE.minuteMs, outcome: 'failed' as const, files: { count: 1, add: 6, del: 1, list: [], diff: false }, workedMs: 40_000, steps: 3 },
+      { sessionId: 'h-d3', projectId: 'p1', replyId: 'h-d3-a', summaryId: null, spokenSummary: 'Twelve pictures saved, dark and light, in the review folder.', finishedAt: now - 66 * CAPTURE_FIXTURE.minuteMs, outcome: 'done' as const, files: { count: 0, add: 0, del: 0, list: [], diff: false }, workedMs: 300_000, steps: 14 },
+      { sessionId: 'h-d4', projectId: 'p5', replyId: 'h-d4-a', summaryId: null, spokenSummary: 'The October report is ready: 1,204 invoices, 3 refunds to check.', finishedAt: now - 2 * HOUR, outcome: 'done' as const, files: { count: 1, add: 88, del: 0, list: [], diff: false }, workedMs: 200_000, steps: 9 },
+    ] : scene === 'inbox-many' ? [
       { sessionId: 'm-d1', projectId: 'p2', replyId: 'm-d1-a', summaryId: null, spokenSummary: 'The box is an opaque field with one hairline.', finishedAt: now - 8 * CAPTURE_FIXTURE.minuteMs, outcome: 'done' as const, files: { count: 3, add: 41, del: 12, list: [], diff: false }, workedMs: 90_000, steps: 6 },
       { sessionId: 'm-d2', projectId: 'p3', replyId: 'm-d2-a', summaryId: null, spokenSummary: 'Tests failed on the retry header.', finishedAt: now - 38 * CAPTURE_FIXTURE.minuteMs, outcome: 'failed' as const, files: { count: 1, add: 6, del: 1, list: [], diff: false }, workedMs: 40_000, steps: 3 },
     ] : scene === 'inbox' ? [
@@ -403,13 +482,15 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
       { sessionId: 's-done2', projectId: 'p1', replyId: 's-done2-a', summaryId: null, spokenSummary: 'The time stays on the row.', finishedAt: now - 25 * CAPTURE_FIXTURE.minuteMs, outcome: 'done' as const, files: { count: 1, add: 6, del: 1, list: [], diff: false }, workedMs: 40_000, steps: 2 },
     ] : [],
     'profile.list': () => world.profiles,
+    'gemini.check': () => ({ found: true, auth: 'oauth', version: '0.9.0', path: '/usr/local/bin/gemini', agyFound: true, agy: { path: '/usr/local/bin/agy', version: '1.5.12', where: 'terminal', signedIn: true } }) as never,
+    'limitResume.list': () => Object.values(limitWaits(world.resumeAt)),
     'attention.list': () => world.attention,
     'project.cards': () => ({ cards: world.cards, refreshing: 0 }),
     'window.list': () => [windowRecord(world) as never],
     'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
     'account.usage': () => {
       if (scene === 'inbox' || scene === 'inbox-many') return [usageOf('personal', 91)];
-      if (showActivity) return [usageOf('personal', 42), usageOf('work', 91)];
+      if (showActivity || scene === 'home-board') return [usageOf('personal', 42), usageOf('work', 91)];
       return [];
     },
     'settings.get': () => ({ sandboxCleanupDays: 14 }) as never,
@@ -451,7 +532,7 @@ export function placeFor(scene: PageScene): Partial<IdxState> {
       : activity ? 'activity'
         : projects ? 'projects'
           : 'chat';
-  const activeProjectId = scene === 'home-new' || scene === 'projects-empty' ? null
+  const activeProjectId = scene === 'home-new' || scene === 'home-board' || scene === 'home-first' || scene === 'home-real' || scene === 'projects-empty' ? null
     : scene === 'projects-tiles' ? 'pa'
       : scene === 'projects-many' ? 'm0'
         : 'p1';
@@ -464,7 +545,8 @@ export function placeFor(scene: PageScene): Partial<IdxState> {
     paletteOpen: scene === 'search' || scene === 'palette',
     paletteScope: 'all',
     sidebarOpen: true,
-    ...(scene === 'home-new' ? { homeIn: null, activeSessionByProject: {} } : {}),
+    ...(scene === 'home-new' || scene === 'home-board' || scene === 'home-first' || scene === 'home-real' ? { homeIn: null, activeSessionByProject: {} } : {}),
+    ...(scene === 'home-real' ? { draft: { model: 'claude-opus', mode: 'bypass' as const, profileId: 'personal' } } : {}),
     ...(scene === 'draft-project' ? { activeSessionByProject: { p1: null } } : {}),
   };
 }
@@ -485,6 +567,7 @@ export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore
     messages: world.messages,
     permissions: world.permissions,
     attention: world.attention as never,
+    ...(world.resumeAt ? { resumeAt: limitWaits(world.resumeAt) } : {}),
     projectCards: Object.fromEntries(world.cards.map((c) => [c.projectId, c])),
     sidebarOpen: true,
     view: place.view ?? 'chat',
@@ -495,4 +578,9 @@ export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore
     draft: { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
   });
   return { host, store };
+}
+
+/** The host's wait rows for chats set to continue at a limit reset (chat id -> reset time). */
+function limitWaits(at: Record<string, number> | undefined): Record<string, LimitResume> {
+  return Object.fromEntries(Object.entries(at ?? {}).map(([sessionId, t]) => [sessionId, { sessionId, projectId: 'p1', profileId: 'personal', kind: 'claude', at: t, state: 'waiting' as const, source: 'auto' as const, tries: 0, since: 0 }]));
 }

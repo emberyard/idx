@@ -1,10 +1,14 @@
-import { CAPTURE_FIXTURE } from '#config';
+import { CAPTURE_FIXTURE, PRODUCT_NAME } from '#config';
 import { approvalForCommand } from '@idx/protocol/approvals';
 import { useEffect, useState, type ReactNode } from 'react';
 import { App } from '../src/app/App';
+import { wordsFor, type DictationState } from '../src/composer/dictation/controller';
+import { useDictationPreview } from '../src/composer/dictation/status';
 import { useAccountMeta } from '../src/accounts/meta';
 import { installCapturePreload, setLabBridge } from '../harness/preloadStub';
 import { useInAppGuide } from '../src/guide/guideStore';
+import { usePermissions } from '../src/settings/Permissions';
+import { PERMISSIONS } from '#config';
 import type { HostClient, Permission } from '../src/host/rpc';
 import type { IdxStore } from '../src/store/store';
 import { DEFAULT_NAV } from '../src/store/nav';
@@ -30,7 +34,8 @@ import type { Message, Part } from '@idx/protocol/schemas';
 export function seedLabPrefs(scene: LabScene): void {
   usePrefs.getState().update({
     detailLevel: scene === 'work' ? 'everything' : 'summary',
-    bypassNoticeDismissed: scene !== 'bypass',
+    bypassNoticeDismissed: scene !== 'bypass' && scene !== 'home-real',
+    permissionsIntroSeen: scene !== 'home-real',
     ...(scene === 'age' ? { tuning: { tooltipDelayMs: 0 } } : {}),
   });
 }
@@ -86,7 +91,23 @@ export type LabScene =
   | 'panes-tabs'
   | 'agy-new'
   | 'limit-wait'
+  | DictationScene
   | PageScene;
+
+/** ticket 1268: the mic in the message box, one scene per state (painted from a fixed state: no microphone in the lab). */
+export type DictationScene = 'dictation-idle' | 'dictation-recording' | 'dictation-long' | 'dictation-working' | 'dictation-done' | 'dictation-error' | 'dictation-denied' | 'dictation-new';
+const DICTATION_STATES: Record<DictationScene, DictationState | null> = {
+  'dictation-idle': null,
+  'dictation-recording': { phase: 'recording', elapsedMs: 14_200, levels: [0.22, 0.58, 0.81, 0.44, 0.67] },
+  'dictation-long': { phase: 'recording', elapsedMs: 284_000, levels: [0.4, 0.3, 0.62, 0.5, 0.2] },
+  'dictation-working': { phase: 'working', elapsedMs: 14_200 },
+  'dictation-done': { phase: 'done', atLimit: false },
+  'dictation-error': { phase: 'error', reason: 'noEngine', text: wordsFor('noEngine', PRODUCT_NAME) },
+  'dictation-denied': { phase: 'error', reason: 'micDenied', text: wordsFor('micDenied', PRODUCT_NAME) },
+  'dictation-new': { phase: 'recording', elapsedMs: 6_400, levels: [0.3, 0.7, 0.5, 0.86, 0.35] },
+};
+const isDictation = (s: LabScene): s is DictationScene => s.startsWith('dictation-');
+const DICTATED = 'Make the recorder calm: a clock, a small level meter, and Esc to cancel. Keep the text in the box so I can check it before it goes.';
 
 const COMMAND = {
   'approval-safe': 'git status',
@@ -267,7 +288,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
     : codex ? makeProfile({ id: 'personal', label: 'Codex', provider: 'codex' as never, kind: 'codex-default' })
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
-  const fresh = scene === 'new-chat' || scene === 'claude-missing' || scene === 'agy-new' || scene === 'model-new';
+  const fresh = scene === 'new-chat' || scene === 'claude-missing' || scene === 'agy-new' || scene === 'model-new' || scene === 'dictation-new';
   const sw = isSwitchScene(scene);
   const carried = scene === 'carried' || scene === 'carry-draft';
   // ticket 897: a chat stopped at the 5-hour limit, with another Claude account and another agent to continue on, and the host's wait for the reset.
@@ -378,6 +399,8 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     'profile.list': () => (sw ? switchProfiles() : limitWait ? limitProfiles : [profile]),
     ...(sw ? { 'context.pack': () => ({ chatId: 's1', text: carriedPack('s1'), chars: 9_200, budget: 64_000, entries: 0, turns: 7, omittedTurns: 3, transcriptPath: null }) } : {}),
     'limitResume.list': () => (limitWait ? [{ sessionId: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', at: limitAt, state: 'waiting' as const, source: 'auto' as const, tries: 0, since: now }] : []),
+    // ticket 1268: the mic's tooltip names the engine the Mac would use.
+    'voice.status': () => ({ ready: true, engine: 'local' as const, reason: null, maxSeconds: 300, maxBytes: 10_485_760, chunkBytes: 524_288 }),
     ...(scene === 'claude-missing' ? { 'claude.check': () => ({ found: false, signedIn: null, tried: Array.from({ length: 20 }, (_, i) => `/opt/tools/place-${i + 1}/bin/claude`), error: 'Claude Code not found' }) } : {}),
     'account.models': (p: { id: string }) => (sw ? { models: switchModels(p.id), source: 'cli' as const } : { models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }) as never,
     ...(sw ? { 'session.models': (p: { sessionId?: string; profileId?: string }) => switchModels(p.profileId ?? (carried ? 'gemini' : 'personal')) as never } : {}),
@@ -459,6 +482,8 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
       seedLabPrefs(scene);
       if (isPageScene(scene)) {
         boot.store.setState(placeFor(scene));
+        // The first-run permissions offer: macOS has not been asked anything yet.
+        if (scene === 'home-real') usePermissions.setState({ loaded: true, states: Object.fromEntries(PERMISSIONS.defs.filter((d) => d.setup === true).map((d) => [d.id, { status: 'not-asked' as const }])) });
         useInAppGuide.setState({ open: scene === 'guide' });
       } else {
         boot.store.setState({
@@ -521,6 +546,21 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
       }, 600);
     }, 200);
     return () => window.clearInterval(id);
+  }, [scene]);
+  useEffect(() => {
+    if (!isDictation(scene)) return undefined;
+    useDictationPreview.setState({ state: DICTATION_STATES[scene] });
+    // Done: the dictated words are in the box (as the real insert leaves them), the caret after them.
+    const id = window.setInterval(() => {
+      const el = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]');
+      if (!el) return;
+      window.clearInterval(id);
+      if (scene !== 'dictation-done' && scene !== 'dictation-idle') return;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(el, scene === 'dictation-done' ? DICTATED : 'Tidy the recorder');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.focus();
+    }, 100);
+    return () => { window.clearInterval(id); useDictationPreview.setState({ state: null }); };
   }, [scene]);
   useEffect(() => {
     if (scene !== 'files-code' && scene !== 'files-binary') return undefined;
