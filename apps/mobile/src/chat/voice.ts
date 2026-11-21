@@ -13,6 +13,9 @@ import { sendVoiceNote, voiceErrorWords, type VoiceCall } from '@idx/phone-core'
 
 const E = VOICE_NOTES.copy.errors;
 const SEND_KEY = 'idx.voiceSend';
+const ENGINE_KEY = 'idx.voiceEngine';
+/** How long the "who wrote it down" line stays under the box. */
+const WROTE_MS = 8000;
 
 /** What this file needs from expo-speech-recognition (a fake in tests; null in a build without the native module). */
 export interface SpeechApi {
@@ -38,6 +41,7 @@ let sendNow = false;
 const subs = new Set<() => void>();
 export async function loadVoicePrefs(): Promise<void> {
   try { sendNow = (await SecureStore.getItemAsync(SEND_KEY)) === '1'; for (const fn of subs) fn(); } catch { /* stays off */ }
+  try { const e = await SecureStore.getItemAsync(ENGINE_KEY); if (e === 'phone' || e === 'mac') { engine = e; for (const fn of engineSubs) fn(); } } catch { /* unset */ }
 }
 export const sendStraightAway = (): boolean => sendNow;
 export function setSendStraightAway(on: boolean): void {
@@ -45,6 +49,43 @@ export function setSendStraightAway(on: boolean): void {
   for (const fn of subs) fn();
   void (on ? SecureStore.setItemAsync(SEND_KEY, '1') : SecureStore.deleteItemAsync(SEND_KEY)).catch(() => undefined);
 }
+// ---- Which engine writes the note down (this iPhone only). Unset = the Mac when it reports a ready engine, else this iPhone. -----
+export type VoiceEngine = 'phone' | 'mac';
+let engine: VoiceEngine | null = null;
+const engineSubs = new Set<() => void>();
+export const getVoiceEngine = (): VoiceEngine | null => engine;
+export function setVoiceEngine(next: VoiceEngine): void {
+  engine = next;
+  for (const fn of engineSubs) fn();
+  void SecureStore.setItemAsync(ENGINE_KEY, next).catch(() => undefined);
+}
+/** Tests only: back to "unset". */
+export const __resetEngine = (): void => { engine = null; };
+export function useVoiceEngine(): VoiceEngine | null {
+  const [v, setV] = useState(engine);
+  useEffect(() => { const fn = () => setV(engine); engineSubs.add(fn); return () => { engineSubs.delete(fn); }; }, []);
+  return v;
+}
+
+/** The phone's languages in the order the person set them (iOS Settings ▸ Language & Region), as BCP-47 tags, at most four. */
+export function localeList(): string[] {
+  const raw: unknown[] = [];
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { NativeModules } = require('react-native') as { NativeModules: { SettingsManager?: { settings?: { AppleLanguages?: unknown[]; AppleLocale?: string } } } };
+    const s = NativeModules.SettingsManager?.settings;
+    if (Array.isArray(s?.AppleLanguages)) raw.push(...s.AppleLanguages);
+    else if (typeof s?.AppleLocale === 'string') raw.push(s.AppleLocale);
+  } catch { /* falls back below */ }
+  try { raw.push(Intl.DateTimeFormat().resolvedOptions().locale); } catch { /* none */ }
+  const out: string[] = [];
+  for (const r of raw) {
+    const tag = typeof r === 'string' ? r.replace(/_/g, '-') : '';
+    if (/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(tag) && !out.includes(tag)) out.push(tag);
+  }
+  return out.slice(0, 4);
+}
+
 export function useSendStraightAway(): boolean {
   const [v, setV] = useState(sendNow);
   useEffect(() => { const fn = () => setV(sendNow); subs.add(fn); return () => { subs.delete(fn); }; }, []);
@@ -61,12 +102,16 @@ export interface VoiceState {
   canRetry: boolean;
   /** Where the text is being made: on this iPhone, or on the Mac. */
   where: 'phone' | 'mac' | null;
+  /** IDX-1113: who wrote the last note down (one muted line under the box, then it fades). */
+  wrote: 'phone' | 'mac' | null;
 }
-const IDLE: VoiceState = { phase: 'idle', ms: 0, levels: [], holding: false, cancelArmed: false, error: null, canRetry: false, where: null };
+const IDLE: VoiceState = { phase: 'idle', ms: 0, levels: [], holding: false, cancelArmed: false, error: null, canRetry: false, where: null, wrote: null };
 /** Simulator fixture shots only (src/shots.tsx): the state the next message box starts in. Microphone input cannot be simulated. */
 let preview: VoiceState | null = null;
 export function previewVoice(s: Partial<VoiceState> | null): void { preview = s ? { ...IDLE, ...s } : null; }
-export const LEVEL_BARS = 24;
+export const LEVEL_BARS = 28;
+/** One step of smoothing: the new reading pulls the bar part of the way, so the meter breathes instead of jittering. */
+export const smooth = (prev: number | undefined, next: number): number => (prev === undefined ? next : prev * 0.45 + next * 0.55);
 /** expo-speech-recognition's volume is -2 … 10 (below 0 is silence). */
 export const levelOf = (v: number): number => Math.max(0, Math.min(1, v / 10));
 
@@ -108,17 +153,27 @@ export function useVoiceNote(o: {
     setSt((s) => ({ ...s, phase: 'error', holding: false, cancelArmed: false, error: w.text, canRetry: keep }));
   };
 
+  const wroteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (wroteTimer.current) clearTimeout(wroteTimer.current); }, []);
+  /** The note's text is ready: it goes into the box, and one muted line says who wrote it down (it fades after a few seconds). */
+  const wrote = (text: string, who: 'phone' | 'mac') => {
+    setSt({ ...IDLE, wrote: who });
+    if (wroteTimer.current) clearTimeout(wroteTimer.current);
+    wroteTimer.current = setTimeout(() => setSt((s) => (s.wrote ? { ...s, wrote: null } : s)), WROTE_MS);
+    cb.current.onText(text);
+  };
+  const macCall = (note: { bytes: Uint8Array; durationMs: number }) => sendVoiceNote(cb.current.call, { bytes: note.bytes, mime: 'audio/wav', durationMs: note.durationMs, lang: cb.current.lang ?? localeList()[0], langs: localeList() });
+
   const viaMac = async (note: { bytes: Uint8Array; durationMs: number }) => {
     setSt((s) => ({ ...s, phase: 'working', where: 'mac', holding: false, cancelArmed: false, error: null }));
     try {
       const ready = await cb.current.macReady();
       // The iPhone already heard nothing; a Mac that cannot help either leaves "no speech heard" as the honest answer.
       if (!ready.ready) { last.current = null; setSt((s) => ({ ...s, phase: 'error', error: E.noSpeech, canRetry: false })); return; }
-      const { text } = await sendVoiceNote(cb.current.call, { bytes: note.bytes, mime: 'audio/wav', durationMs: note.durationMs, lang: cb.current.lang });
+      const { text } = await macCall(note);
       if (cancelled.current) return;
       last.current = null;
-      setSt(IDLE);
-      cb.current.onText(text);
+      wrote(text, 'mac');
     } catch (e) {
       if (!cancelled.current) fail(e);
     }
@@ -136,16 +191,38 @@ export function useVoiceNote(o: {
     if (cancelled.current) { dropFile(file); return; }
     if (code === 'not-allowed') { dropFile(file); fail(Object.assign(new Error('denied'), { name: 'PermissionDenied' })); return; }
     const said = heard.current.trim();
-    if (said) { dropFile(file); setSt(IDLE); cb.current.onText(said); return; }
-    if (durationMs < VOICE_NOTES.minMs) { dropFile(file); setSt(IDLE); return; }
-    if (!file) { setSt((s) => ({ ...s, phase: 'error', holding: false, error: E.noSpeech, canRetry: false })); return; }
-    // The iPhone wrote nothing down: let the Mac try the same recording.
-    let bytes: Uint8Array;
-    try {
-      const f = await (cb.current.read ?? readFile)(file);
-      bytes = f.bytes;
-      f.remove();
-    } catch { dropFile(file); setSt((s) => ({ ...s, phase: 'error', error: E.failed, canRetry: false })); return; }
+    // IDX-1113: the Mac writes the note down when the person chose it, or by default when the Mac reports a ready engine; this iPhone's own
+    // result is kept as the fallback. "This iPhone" keeps the old order: Apple first, the Mac only when the iPhone heard nothing.
+    const pref = getVoiceEngine();
+    const long = durationMs >= VOICE_NOTES.minMs;
+    let bytes: Uint8Array | null = null;
+    if (file && long && (pref !== 'phone' || !said)) {
+      try { const f = await (cb.current.read ?? readFile)(file); bytes = f.bytes; f.remove(); } catch { dropFile(file); bytes = null; if (!said) { setSt((s) => ({ ...s, phase: 'error', error: E.failed, canRetry: false })); return; } }
+    } else dropFile(file);
+    if (bytes && pref !== 'phone') {
+      setSt((s) => ({ ...s, phase: 'working', where: 'mac', holding: false, cancelArmed: false, error: null }));
+      let ready = false;
+      try { ready = (await cb.current.macReady()).ready; } catch { ready = false; }
+      if (cancelled.current) return;
+      if (ready) {
+        last.current = { bytes, durationMs };
+        try {
+          const { text } = await macCall(last.current);
+          if (cancelled.current) return;
+          last.current = null;
+          wrote(text, 'mac');
+        } catch (e) {
+          if (cancelled.current) return;
+          if (said) { last.current = null; wrote(said, 'phone'); } else fail(e);
+        }
+        return;
+      }
+      if (said) { wrote(said, 'phone'); return; }
+    }
+    if (said) { wrote(said, 'phone'); return; }
+    if (!long) { setSt(IDLE); return; }
+    if (!bytes) { setSt((s) => ({ ...s, phase: 'error', holding: false, error: E.noSpeech, canRetry: false })); return; }
+    // Nothing was written down on the iPhone: let the Mac try the same recording.
     last.current = { bytes, durationMs };
     await viaMac(last.current);
   };
@@ -169,7 +246,7 @@ export function useVoiceNote(o: {
       let code: string | null = null;
       subsRef.current = [
         speech.addListener('result', ((e: { results?: Array<{ transcript?: string }> }) => { const t = e.results?.[0]?.transcript; if (typeof t === 'string') heard.current = t; }) as (e: never) => void),
-        speech.addListener('volumechange', ((e: { value: number }) => setSt((s) => (s.phase === 'recording' ? { ...s, levels: [...s.levels, levelOf(e.value)].slice(-LEVEL_BARS) } : s))) as (e: never) => void),
+        speech.addListener('volumechange', ((e: { value: number }) => setSt((s) => (s.phase === 'recording' ? { ...s, levels: [...s.levels, smooth(s.levels[s.levels.length - 1], levelOf(e.value))].slice(-LEVEL_BARS) } : s))) as (e: never) => void),
         speech.addListener('audiostart', ((e: { uri: string | null }) => { if (e.uri) uri.current = e.uri; }) as (e: never) => void),
         speech.addListener('audioend', ((e: { uri: string | null }) => { if (e.uri) uri.current = e.uri; }) as (e: never) => void),
         speech.addListener('error', ((e: { error: string }) => { code = e.error; }) as (e: never) => void),
@@ -178,7 +255,7 @@ export function useVoiceNote(o: {
       live.current = true;
       began.current = now();
       speech.start({
-        lang: cb.current.lang ?? 'en-US', interimResults: true, continuous: true, addsPunctuation: true,
+        lang: cb.current.lang ?? localeList()[0] ?? 'en-US', interimResults: true, continuous: true, addsPunctuation: true,
         // On the iPhone when it can (free, private, offline); otherwise Apple's own service, with the Mac as the fallback.
         requiresOnDeviceRecognition: onDevice,
         recordingOptions: { persist: true, outputEncoding: 'pcmFormatInt16', outputSampleRate: 16000 },
@@ -229,6 +306,7 @@ export function useVoiceNote(o: {
     tapped: () => setSt((s) => (s.holding ? { ...s, holding: false, cancelArmed: false } : s)),
     retry: () => { if (last.current) { cancelled.current = false; void viaMac(last.current); } },
     dismiss: () => { last.current = null; setSt(IDLE); },
+    clearWrote: () => setSt((s) => (s.wrote ? { ...s, wrote: null } : s)),
   };
 }
 

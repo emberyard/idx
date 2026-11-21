@@ -41,6 +41,7 @@ const JOURNEYS = [
   { id: 'sheets-chat', scene: 'chat', flow: 'owner-sheets-chat.yaml', what: 'IDX-1113: chat details, model and mode sheets keep their controls in reach' },
   { id: 'sheets-new', scene: 'new', flow: 'owner-sheets-new.yaml', what: 'IDX-1113: every New chat picker opens and closes' },
   { id: 'attach', scene: 'chat', flow: 'owner-attach.yaml', what: 'IDX-1113: attach a picture from the library, see its thumbnail, send it, see it in the thread' },
+  { id: 'voice-engine', scene: 'settings', flow: 'owner-voice-engine.yaml', what: 'IDX-1113: choose the engine that writes a voice note down (this iPhone or the Mac)' },
   { id: 'table', scene: 'chat', flow: 'owner-table.yaml', what: 'IDX-1113: a wide table scrolls sideways in its own box' },
   { id: 'start', scene: 'new', flow: 'journey-start.yaml', what: 'Start a chat: type what to do, Start is enabled' },
 ];

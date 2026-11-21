@@ -8,7 +8,7 @@ import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { RpcError } from '@idx/protocol/rpc';
 import type { Session } from '@idx/protocol/schemas';
 import { ChatV2 } from '../src/screens/ChatV2';
-import { setSendStraightAway } from '../src/chat/voice';
+import { setSendStraightAway, setVoiceEngine } from '../src/chat/voice';
 import { useApp } from '../src/store';
 
 // The WAV copy the speech module keeps: a fake file that records its deletion (every path must delete it).
@@ -64,7 +64,7 @@ describe('IDX-1247 iPhone: voice notes', () => {
     useApp.setState({ conn: 'online', hosts: [], sessions: { s: session }, projects: [], attention: [], labs: [{ id: PHONE_CHAT_LAB_ID, state: 'on', projects: [] }] as never,
       chats: { s: { messages: [], pending: [], streaming: {}, loaded: true } }, safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
   });
-  afterEach(() => { cleanup(); setSendStraightAway(false); jest.restoreAllMocks(); });
+  afterEach(() => { cleanup(); setSendStraightAway(false); setVoiceEngineForTest(); jest.restoreAllMocks(); });
 
   it('on the iPhone: tap records on-device with a saved WAV copy, Done puts the heard text in the box (not sent)', async () => {
     const { conn, calls } = fakeConn();
@@ -74,7 +74,8 @@ describe('IDX-1247 iPhone: voice notes', () => {
     expect(speech().started).toMatchObject({ requiresOnDeviceRecognition: true, continuous: true, interimResults: true, recordingOptions: { persist: true, outputEncoding: 'pcmFormatInt16', outputSampleRate: 16000 } });
     expect(screen.getByTestId('voice-lane')).toBeTruthy();
     await act(async () => { speech().emit('volumechange', { value: 6 }); speech().emit('result', { results: [{ transcript: 'Run the tests again' }], isFinal: false }); });
-    expect(screen.getByTestId('voice-level', { includeHiddenElements: true }).props.children).toHaveLength(24);
+    // 28 thin bars and one sliding in (the meter scrolls left on the native driver).
+    expect(screen.getByTestId('voice-level-bars', { includeHiddenElements: true }).props.children).toHaveLength(29);
     tick(2000);
     await fireEvent.press(screen.getByTestId('voice-done'));
     expect(speech().stopped).toBe(1);
@@ -99,6 +100,60 @@ describe('IDX-1247 iPhone: voice notes', () => {
     expect(piece).toMatchObject({ mime: 'audio/wav', part: 0 });
     expect(screen.getByTestId('composer')).toHaveProp('value', 'From the Mac');
     expect(deleted).toContain('file:///cache/audio_1.wav');
+  });
+
+  const ready = { ready: true, engine: 'local', reason: null, maxSeconds: 300, maxBytes: VOICE_NOTES.maxBytes, chunkBytes: VOICE_NOTES.chunkBytes };
+  const speak = async (said: string) => {
+    await tap();
+    await act(async () => { speech().emit('audiostart', { uri: 'file:///cache/audio_2.wav' }); speech().emit('result', { results: [{ transcript: said }], isFinal: true }); });
+    tick(3000);
+    await fireEvent.press(screen.getByTestId('voice-done'));
+    await act(async () => { speech().emit('end', null); });
+    await flush();
+  };
+
+  it('IDX-1113: when the Mac reports a ready engine it writes the note down, even though the iPhone heard words; one muted line says so', async () => {
+    const { conn, calls } = fakeConn((m) => (m === 'voice.status' ? ready : m === 'voice.transcribe' ? { text: 'From the Mac, better', engine: 'local' } : {}));
+    await view(conn);
+    await speak('from the phone');
+    expect(calls.find(([m]) => m === 'voice.transcribe')?.[1]).toMatchObject({ mime: 'audio/wav', part: 0 });
+    expect(screen.getByTestId('composer')).toHaveProp('value', 'From the Mac, better');
+    expect(screen.getByTestId('voice-wrote')).toHaveTextContent(V.wroteByMac);
+  });
+
+  it('IDX-1113: if the Mac cannot be reached the iPhone result is used and the line says it was written on this iPhone', async () => {
+    const { conn } = fakeConn((m) => { if (m === 'voice.status') return ready; if (m === 'voice.transcribe') throw new RpcError(-32000, 'Closed'); return {}; });
+    await view(conn);
+    await speak('from the phone');
+    expect(screen.getByTestId('composer')).toHaveProp('value', 'from the phone');
+    expect(screen.getByTestId('voice-wrote')).toHaveTextContent(V.wroteOnPhone);
+  });
+
+  it('IDX-1113: a Mac that reports no ready engine leaves the iPhone result (nothing sent to the Mac)', async () => {
+    const { conn, calls } = fakeConn((m) => (m === 'voice.status' ? { ...ready, ready: false, engine: null, reason: 'noEngine' } : {}));
+    await view(conn);
+    await speak('from the phone');
+    expect(calls.some(([m]) => m === 'voice.transcribe')).toBe(false);
+    expect(screen.getByTestId('composer')).toHaveProp('value', 'from the phone');
+    expect(screen.getByTestId('voice-wrote')).toHaveTextContent(V.wroteOnPhone);
+  });
+
+  it('IDX-1113: "This iPhone" keeps Apple first and never calls the Mac when it heard words', async () => {
+    setVoiceEngine('phone');
+    const { conn, calls } = fakeConn((m) => (m === 'voice.status' ? ready : m === 'voice.transcribe' ? { text: 'Mac', engine: 'local' } : {}));
+    await view(conn);
+    await speak('from the phone');
+    expect(calls.some(([m]) => m === 'voice.transcribe')).toBe(false);
+    expect(screen.getByTestId('composer')).toHaveProp('value', 'from the phone');
+  });
+
+  it('IDX-1113: the phone\'s language list goes to the Mac with the note', async () => {
+    const { conn, calls } = fakeConn((m) => (m === 'voice.status' ? ready : m === 'voice.transcribe' ? { text: 'x', engine: 'local' } : {}));
+    await view(conn);
+    await speak('hello');
+    const piece = calls.find(([m]) => m === 'voice.transcribe')?.[1] as { lang?: string; langs?: string[] };
+    expect(Array.isArray(piece.langs)).toBe(true);
+    expect(piece.lang).toBe(piece.langs?.[0]);
   });
 
   it('"Send voice notes straight away" sends the heard text when the box is empty', async () => {
@@ -177,3 +232,6 @@ describe('IDX-1247 iPhone: voice notes', () => {
     expect(screen.getByTestId('composer')).toHaveProp('value', 'second try');
   });
 });
+
+// The engine choice lives in the module: put it back to "unset" between tests.
+function setVoiceEngineForTest(): void { (require('../src/chat/voice') as { __resetEngine?: () => void }).__resetEngine?.(); }

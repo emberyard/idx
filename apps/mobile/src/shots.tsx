@@ -412,9 +412,11 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-image': { data: base, screen: chat('d2') },
   'chat-long': { data: base, screen: () => <><ChatV2 key="lg" id="lg" conn={conn} /><PerfProbe /></> },
   // IDX-1247: voice-note states in the message box (the recorder is a preview state: a simulator has no microphone to record).
-  'chat-voice-recording': { data: base, screen: () => { previewVoice({ phase: 'recording', ms: 12_000, levels: Array.from({ length: 24 }, (_, i) => 0.25 + 0.7 * Math.abs(Math.sin(i / 2.3))) }); return chat('d1')(); } },
-  'chat-voice-holding': { data: base, screen: () => { previewVoice({ phase: 'recording', ms: 4_000, holding: true, levels: Array.from({ length: 24 }, (_, i) => 0.25 + 0.7 * Math.abs(Math.sin(i / 2.3))) }); return chat('d1')(); } },
+  'chat-voice-recording': { data: base, screen: () => { previewVoice({ phase: 'recording', ms: 12_000, levels: Array.from({ length: 29 }, (_, i) => i < 5 ? 0 : 0.12 + 0.8 * Math.abs(Math.sin(i / 2.3)) * Math.abs(Math.cos(i / 5))) }); return chat('d1')(); } },
+  'chat-voice-holding': { data: base, screen: () => { previewVoice({ phase: 'recording', ms: 4_000, holding: true, levels: Array.from({ length: 29 }, (_, i) => i < 5 ? 0 : 0.12 + 0.8 * Math.abs(Math.sin(i / 2.3)) * Math.abs(Math.cos(i / 5))) }); return chat('d1')(); } },
   'chat-voice-working': { data: base, screen: () => { previewVoice({ phase: 'working', where: 'mac' }); return chat('d1')(); } },
+  /** IDX-1113: after a note the muted line says who wrote it down. */
+  'chat-voice-wrote': { data: base, screen: () => { previewVoice({ phase: 'idle', wrote: 'phone' }); return chat('d1')(); } },
   'chat-voice-error': { data: base, screen: () => { previewVoice({ phase: 'error', error: VOICE_NOTES.copy.errors.unreachable, canRetry: true }); return chat('d1')(); } },
   new: { data: base, screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   /** IDX-1113: the app's home (New chat with the menu button), and the chat list drawer open over it. */
