@@ -158,8 +158,18 @@ export interface IdxPreload {
   persistWindow(state: WindowSnapshot): Promise<void>;
   /** Main pushed new state for this window (a project moved in/out, restore). */
   onWindowState(cb: (state: WindowSnapshot) => void): () => void;
-  /** The host restarted on a new port/token. */
-  onHost(cb: (host: { port: number; token: string }) => void): () => void;
+  /** The host restarted, or this window moved to another machine. */
+  onHost(cb: (host: { port: number; token: string; address?: string; label?: string; remote?: boolean; hostId?: string | null }) => void): () => void;
+  /** Present only when this window can talk to a host on another machine. */
+  hosts?: {
+    list(): Promise<Array<{ id: string; name: string; kind: 'address' | 'ssh'; address: string; port: number }>>;
+    current(): Promise<{ hostId: string | null; label: string; remote: boolean }>;
+    addAddress(input: { name: string; address: string; port: number; token: string }): Promise<{ id: string; name: string; kind: 'address' | 'ssh'; address: string; port: number }>;
+    addSsh(input: { name: string; target: string; sshPort?: number; identity?: string; dataDir: string; remotePort: number }): Promise<{ id: string; name: string; kind: 'address' | 'ssh'; address: string; port: number }>;
+    remove(id: string): Promise<void>;
+    use(id: string | null): Promise<{ port: number; token: string; address?: string; label: string; remote: boolean; hostId: string | null }>;
+    preview(port: number): Promise<{ url: string }>;
+  };
   onMenuCommand(cb: (command: MenuCommand) => void): () => void;
   onFocusSession(cb: (target: { projectId: string; sessionId: string }) => void): () => void;
   /** ticket 699: main's note that it is (or is no longer) keeping the Mac awake, and for how much work. */
@@ -356,7 +366,15 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     drag: { start: (id) => b.drag.start(id), drop: (i) => b.drag.drop(i), end: () => b.drag.end() },
     persistWindow: (w) => b.window.update({ projectIds: w.projectIds, activeProjectId: w.activeProjectId, layout: layoutToWire(w.layout), ...(w.rev !== undefined ? { rev: w.rev } : {}), ...(w.seenSeq !== undefined ? { seenSeq: w.seenSeq } : {}) }),
     onWindowState: (cb) => b.window.onState((w) => cb(snapshotFromBridge(w))),
-    onHost: (cb) => b.onHost((h) => cb({ port: h.port, token: h.token })),
+    onHost: (cb) => b.onHost((h) => cb({
+      port: h.port,
+      token: h.token,
+      ...(h.address ? { address: h.address } : {}),
+      ...(h.label ? { label: h.label } : {}),
+      ...(h.remote ? { remote: true } : {}),
+      ...(h.hostId !== undefined ? { hostId: h.hostId } : {}),
+    })),
+    ...(b.hosts ? { hosts: b.hosts } : {}),
     onMenuCommand: (cb) => b.onMenuCommand(cb),
     onFocusSession: (cb) => b.onFocusSession(cb),
     onKeepAwake: (cb) => (b.onKeepAwake ? b.onKeepAwake(cb) : () => {}),
