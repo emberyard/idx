@@ -1,12 +1,10 @@
 import { keysFor, PANEL_MENU, TOP_BAR } from '#config';
 import { FileDiff, FolderTree, Globe, ListChecks, type LucideIcon, SquareTerminal } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
-import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import { selectPanelOpen } from '../store/selectors';
 import { hasPane } from '../panes/paneLayout';
 import { usePaneCommands } from '../panel/RightPanel';
-import { Button, IconButton, Tooltip } from '../ui';
+import { IconButton, Tooltip } from '../ui';
 
 type ToggleTab = (typeof TOP_BAR.panelToggles)[number];
 const ICON: Record<ToggleTab, LucideIcon> = { info: ListChecks, diff: FileDiff, files: FolderTree, browser: Globe, terminal: SquareTerminal };
@@ -14,45 +12,24 @@ const KEY = { info: 'panel.info', diff: 'panel.diff', files: 'panel.files', brow
 
 /**
  * ticket 1259: what you can open beside the chat, named. ticket 1265: each button opens its pane, or closes that pane when it is open; every
- * open pane is selected (accent surface), since several show at once. Icon-only when the chat header is narrower than `TOP_BAR.panelLabelsFrom`, with the name and shortcut on hover always.
+ * open pane is selected (accent surface), since several show at once. Design v4: always icons (18 px), anchored at the header's right, with
+ * the name and shortcut in the tooltip and the name as the accessible label; text tabs in a header read as a form toolbar at 2560.
  */
 export function PanelToggles() {
   const actions = useActions();
   const open = useIdx(selectPanelOpen);
   const panes = usePaneCommands();
-  const box = useRef<HTMLDivElement>(null);
-  const windowWidth = useWindowSize().width;
-  // The chat header's own width decides, not the window's: with panes beside the chat a 2560 window still has a narrow header.
-  const [headerWidth, setHeaderWidth] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const header = box.current?.closest('header');
-    if (!header) return undefined;
-    const read = () => { const w = header.getBoundingClientRect().width; setHeaderWidth(w > 0 ? Math.round(w) : null); };
-    read();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(read);
-    ro.observe(header);
-    return () => ro.disconnect();
-  }, []);
-  const labelled = (headerWidth ?? windowWidth) >= TOP_BAR.panelLabelsFrom;
   return (
-    <div ref={box} data-testid="panel-toggles" data-labelled={labelled || undefined} className="app-no-drag flex shrink-0 items-center gap-0.5">
+    <div data-testid="panel-toggles" className="app-no-drag flex shrink-0 items-center gap-0.5">
       {TOP_BAR.panelToggles.map((t) => {
         const Icon = ICON[t];
         const name = PANEL_MENU.tabLabel[t];
         const on = open && hasPane(panes.layout, t);
         return (
           <Tooltip key={t} label={name} keys={keysFor(KEY[t])} side="bottom">
-            {labelled ? (
-              <Button size="sm" variant="quiet" selectedTone="accent" aria-label={name} aria-pressed={on} data-panel-toggle={t} onClick={() => (on ? panes.close(t) : actions.openPanel(t))}>
-                <Icon aria-hidden />
-                <span>{name}</span>
-              </Button>
-            ) : (
-              <IconButton size="sm" variant="quiet" selectedTone="accent" label={name} aria-pressed={on} data-panel-toggle={t} onClick={() => (on ? panes.close(t) : actions.openPanel(t))}>
-                <Icon aria-hidden />
-              </IconButton>
-            )}
+            <IconButton size="sm" variant="quiet" selectedTone="accent" label={name} aria-pressed={on} data-panel-toggle={t} onClick={() => (on ? panes.close(t) : actions.openPanel(t))}>
+              <Icon aria-hidden />
+            </IconButton>
           </Tooltip>
         );
       })}

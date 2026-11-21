@@ -6,9 +6,9 @@ import { colors, motion, radius, shadow, size } from '../src/tokens.ts';
 
 /** IDX-1175 (polish lane P0, POLISH-SPEC R1 / R4 / R5 / R7 / R12): the scales the shared parts are built from. */
 describe('radius scale (R4)', () => {
-  it('is sm 6, md 8, lg 12, dialog 14, xl 16, full, and nothing else (IDX-1259 r2 adds dialog; IDX-1183: the aliases xs, control, 2xl, 3xl and code are gone)', () => {
-    expect(radius).toEqual({ sm: '6px', md: '8px', lg: '12px', dialog: '14px', xl: '16px', full: '9999px' });
-    expect(Object.keys(radius)).toEqual(['sm', 'md', 'lg', 'dialog', 'xl', 'full']);
+  it('is sm 6, md 8, lg 12, dialog 14, sheet 14, xl 16, full, and nothing else (IDX-1259 r2 adds dialog; design v4 adds sheet; IDX-1183: the aliases xs, control, 2xl, 3xl and code are gone)', () => {
+    expect(radius).toEqual({ sm: '6px', md: '8px', lg: '12px', dialog: '14px', sheet: '14px', xl: '16px', full: '9999px' });
+    expect(Object.keys(radius)).toEqual(['sm', 'md', 'lg', 'dialog', 'sheet', 'xl', 'full']);
   });
   it('has no radius of its own in the new look', () => {
     expect(radiusV2).toEqual({});
@@ -42,10 +42,11 @@ describe('size tokens behind the bar (R1 / R2 / R12)', () => {
 });
 
 describe('elevation (R5)', () => {
-  it('a dark menu has a long soft shadow and a short contact shadow, and no ring (ticket 1183: the border token is the edge)', () => {
+  it('a dark menu has a top highlight, a long soft shadow and a short contact shadow, and no ring (ticket 1183: the border token is the edge; design v4 adds the 1 px top highlight)', () => {
     expect(shadow.dark.menu.split('), ').length).toBe(2);
+    expect(shadow.dark.menu).toMatch(/^0 1px 0 rgb\(255 255 255 \/ 0.06\) inset/);
     expect(shadow.dark.menu).not.toContain('0 0 0 1px');
-    expect(shadow.dark.menu).toContain('0 12px 32px -4px');
+    expect(shadow.dark.menu).toContain('0 20px 48px -10px');
   });
   it('floating shadows exist in both themes, and the stylesheet no longer erases them in dark', () => {
     for (const t of ['light', 'dark'] as const) {

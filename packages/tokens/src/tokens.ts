@@ -41,7 +41,7 @@ const DC = 0.0015;
 export const COLOR_ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover',
   'primary', 'primary-foreground', 'primary-hover', 'primary-pressed', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground', 'composer-placeholder',
-  'hover', 'message', 'border', 'popover-border', 'input', 'field-border', 'field-border-hover', 'ring', 'selection',
+  'hover', 'message', 'border', 'separator', 'muted-selected', 'popover-border', 'input', 'field-border', 'field-border-hover', 'ring', 'selection',
   'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'success-surface',
   'warning', 'warning-foreground', 'warning-surface', 'warning-border',
   'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-border',
@@ -232,7 +232,7 @@ const light: Table = {
   message: n(0.92, 0.011),
   /* IDX-1259 r2: the message box is raised: white with a hairline and the composer shadow (your sent message keeps `message`). */
   composer: n(1, 0),
-  border: n(0.87, 0.012), 'popover-border': n(0.87, 0.012), input: n(0.82, 0.013),
+  border: n(0.87, 0.012), separator: n(0.3, 0.02, 0.07), 'muted-selected': n(0.36, 0.012), 'popover-border': n(0.87, 0.012), input: n(0.82, 0.013),
   /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
   'field-border': n(0.62, 0.012),
   /* A text field under the pointer: one step darker than its resting edge. */
@@ -263,32 +263,39 @@ const dark: Table = {
      warm brown). Three levels: page (window, chat), panel (sidebar, right panel, settings nav, lighter, as Claude's sidebar sits above its
      page), raised (cards, composer, dialogs; a hairline carries the edge). A menu or popover floats a step above raised so it still separates
      over a card. Each touching step is >= 1.08:1 and >= .035 L, which this deep needs about .04 L (V3's .205 / .24 measured 1.06).
-     well .24 < window .205 < sidebar .24 < card .28 < message .29 < popover .316 (no grain; painted = token; the well is the one
-     surface out of order: it is the panel level, see `well` below). Not pure black.
+     v4 ladder: sidebar .15 < well .176 < window .218 < card .255 < message .278 < popover .305 (no grain; painted = token; the sidebar
+     is the desk and the well is recessed below the sheet, see design-v4/DESIGN-V4.md). Not pure black.
      Measured look (21 Nov): values follow the measured reference (judgement/MEASURED-REFERENCE-2026-11-21.md): its greys are exactly
      neutral and its page sits at L .209, so the page lifts from .175 to .205 and every neutral drops to chroma .0015 (the warm cast read as
      mud on a large display). Secondary ink stays at .80: the 4.5:1 floor on a highlighted menu row (popover + selected wash) holds it there; the reference's .70 would fail it. */
-  background: n(0.205, DC), foreground: n(0.95, DC), 'foreground-strong': n(0.985, DC),
-  card: n(0.28, DC), popover: n(0.316, DC),
+  /* Design v4 "Layered" (21 Nov, design-v4/DESIGN-V4.md): the desk recedes, the work comes forward. The sidebar IS the desk (.15), each
+     chat group and pane is a sheet (`background` .218) lifted on it by `shadow-sheet`; raised things step up again from the sheet:
+     card .255 (fill only) < bubble .278 < composer .302 <= popover .305. The code well is recessed BELOW the sheet (.176). */
+  background: n(0.218, DC), foreground: n(0.955, DC), 'foreground-strong': n(0.99, DC),
+  card: n(0.255, DC), popover: n(0.305, DC),
   /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
   primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
   'primary-hover': n(0.85, 0.01),
   'primary-pressed': n(0.78, 0.01),
-  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.8, DC), 'subtle-foreground': n(0.79, DC),
+  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.74, DC), 'subtle-foreground': n(0.72, DC),
+  /* v4: secondary ink .74 (hierarchy .955 / .74); a selected or highlighted row lifts it to `muted-selected` (styles.css scopes the
+     variable on [data-selected], [data-highlighted], [aria-selected]); the 4.5:1 floor is measured on that lifted ink. */
+  'muted-selected': n(0.86, DC),
   /* IDX-1191 gap B: see the light table. Must clear 4.5:1 on the message slab. */
-  'composer-placeholder': n(0.66, DC),
-  message: n(0.29, DC),
+  'composer-placeholder': n(0.69, DC),
+  message: n(0.278, DC),
   /* IDX-1259 r2: the message box is the raised level (a card) with a hairline and the composer shadow. */
-  composer: n(0.285, DC),
-  /* Hairlines are 12% white (10% measured 1.27:1 on the new window, under the 1.3 floor).  */
-  border: n(0.97, 0.004, 0.12), input: n(0.97, 0.004, 0.16),
+  composer: n(0.302, DC),
+  /* Hairlines are 12% white (10% measured 1.27:1 on the new window, under the 1.3 floor): `border` is for CONTROL boundaries only.
+     v4: decorative rules (list rows, table rows in an answer, a scrolled header) use `separator` (7%); regions use gutters, no line. */
+  border: n(0.97, 0.004, 0.12), separator: n(0.97, 0.004, 0.07), input: n(0.97, 0.004, 0.16),
   /* The rim of a floating surface (menu, popover, tooltip). The measured reference draws it at about 3% white and lets the shadow
      carry the edge; a full 12% hairline read as a bright frame. 6% stays visible over a code well and on the lifted popover. */
   'popover-border': n(0.97, 0.004, 0.06),
   'field-border': n(0.95, 0.01, 0.46),
   'field-border-hover': n(0.95, 0.01, 0.72),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
-  sidebar: n(0.24, DC), 'sidebar-foreground': n(0.95, DC), 'sidebar-muted-foreground': n(0.78, DC), 'sidebar-subtle-foreground': n(0.77, DC),
+  sidebar: n(0.15, DC), 'sidebar-foreground': n(0.94, DC), 'sidebar-muted-foreground': n(0.76, DC), 'sidebar-subtle-foreground': n(0.74, DC),
   'sidebar-border': n(0.97, 0.004, 0.12),
   'sidebar-guide': n(0.95, 0.01, 0.12), 'project-icon': n(0.72, 0.02),
   'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
@@ -297,7 +304,7 @@ const dark: Table = {
   'attn-running': n(0.6, 0.01),
   /* IDX-1259: the code well sits a step ABOVE the page (the panel level), not under it: under a .175 page a well that steps 1.08 is
      .10, a black hole (the thing IDX-1191 removed). On a raised card it reads as an inset, a step below the card. */
-  well: n(0.24, DC),
+  well: n(0.176, DC),
   ...onWellDark,
   /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
   backdrop: n(0.13, 0.005, 0.55),
@@ -469,7 +476,7 @@ export const phoneType = {
 
 export const radius = {
   /* IDX-1259 r2: `dialog` 14 (dialogs, the settings box); xl 16 is the composer and the message bubble. */
-  sm: '6px', md: '8px', lg: '12px', dialog: '14px', xl: '16px', full: '9999px',
+  sm: '6px', md: '8px', lg: '12px', dialog: '14px', sheet: '14px', xl: '16px', full: '9999px',
 } as const;
 
 export const size = {
@@ -699,17 +706,25 @@ export const GRAIN_EFFECTIVE = 'rgb(185 185 185 / 0)';
  * `dialog` (dialogs, sheets, overlay panels). No in-flow shadow (the old `xs` and `composer`), no inner shadow or top-edge highlight (`control-highlight`,
  * the dialog's inset line), no 1 px ring in the shadow (the menu's border token is its edge).
  */
-export const shadow: Record<ThemeName, Record<'menu' | 'dialog' | 'composer', string>> = {
+/**
+ * Design v4: `sheet` lifts a chat group or a pane off the desk (a 1 px top highlight, a faint rim, a long soft drop: no border);
+ * `sheet-focus` is the focused group or pane. The composer is the one bordered object in a sheet and carries the deepest in-page lift.
+ */
+export const shadow: Record<ThemeName, Record<'menu' | 'dialog' | 'composer' | 'sheet' | 'sheet-focus', string>> = {
   light: {
     menu: '0 8px 24px rgb(40 30 10 / 0.12), 0 2px 6px rgb(40 30 10 / 0.08)',
     dialog: '0 24px 64px -24px rgb(40 30 10 / 0.35)',
     /* IDX-1259 r2: the ONE in-page shadow: the message box (DESIGN-V3 composer: raised, hairline, soft shadow). */
-    composer: '0 1px 2px rgb(0 0 0 / 0.08), 0 8px 24px rgb(0 0 0 / 0.08)',
+    composer: '0 1px 2px rgb(30 25 15 / 0.07), 0 12px 32px -14px rgb(30 25 15 / 0.2)',
+    sheet: '0 0 0 1px rgb(30 25 15 / 0.06), 0 1px 2px rgb(30 25 15 / 0.05), 0 12px 32px -20px rgb(30 25 15 / 0.2)',
+    'sheet-focus': '0 0 0 1px rgb(30 25 15 / 0.09), 0 2px 4px rgb(30 25 15 / 0.06), 0 16px 40px -20px rgb(30 25 15 / 0.26)',
   },
   dark: {
-    menu: '0 12px 32px -4px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3)',
+    menu: '0 1px 0 rgb(255 255 255 / 0.06) inset, 0 20px 48px -10px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.35)',
     dialog: '0 24px 72px -20px rgb(0 0 0 / 0.7)',
-    composer: '0 8px 24px rgb(0 0 0 / 0.35)',
+    composer: '0 1px 0 rgb(255 255 255 / 0.06) inset, 0 16px 40px -12px rgb(0 0 0 / 0.75)',
+    sheet: '0 1px 0 rgb(255 255 255 / 0.055) inset, 0 0 0 1px rgb(255 255 255 / 0.05), 0 18px 40px -24px rgb(0 0 0 / 0.85)',
+    'sheet-focus': '0 1px 0 rgb(255 255 255 / 0.08) inset, 0 0 0 1px rgb(255 255 255 / 0.08), 0 18px 40px -20px rgb(0 0 0 / 0.9)',
   },
 };
 
