@@ -722,11 +722,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     },
   });
   orchestrationRef = orchestration;
-  // IDX-597: Try it N ways (Labs, ships Off). Constructing it does nothing; every action asks the switch first.
+  // Try N ways. Constructing it does nothing. A winner comes back through the same bring-in a worker uses.
   const compare = new CompareService({
     db, now, log, root: paths.root, labs, projects,
+    copies: { bringIn: (id, lead) => copies!.bringIn(id, lead), remove: (id) => copies!.remove(id) },
     sessions: {
       create: (i) => sessions.create(i), send: (id, i) => sessions.send(id, i), get: (id) => sessions.get(id), archive: (id) => sessions.archive(id),
+      interrupt: (id) => sessions.interrupt(id),
       measured: (id) => sessions.measured(id),
       lastAnswer: (id) => {
         const rows = sessions.messages(id, { limit: TRY_N_WAYS.answerScan }).messages.filter((m) => m.role === 'assistant' && !m.queued);

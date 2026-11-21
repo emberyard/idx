@@ -22,7 +22,7 @@ import { SharedPreview, SharedScopeParams, SharedScopeView, SharedCliId } from '
 import { OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchRow } from './orchestration.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { BgAgentsResult, BgPeekResult } from './bg-agents.js';
-import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
+import { CompareCleanupResult, CompareListResult, CompareRun, CompareStartParams } from './compare.js';
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { CommitPlan, GitCommitParams, GitStatus, PrChecksResult, PrCreateParams, PrPlan, ReviewCommentParams, ReviewComment, ReviewGetResult, SessionChangesParams, SessionChangesResult } from './review.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
@@ -443,13 +443,24 @@ export const methods = {
   'bgAgents.stop': { params: z.object({ id: z.string().min(1).max(128) }), result: BgAgentsResult },
   /** Last lines of `claude logs <id>` for an id the CLI just listed. There is no reply method: the CLI has no send command. */
   'bgAgents.peek': { params: z.object({ id: z.string().min(1).max(128) }), result: BgPeekResult },
-  // IDX-597: Try it N ways (Labs). `compare.list` answers `enabled: false` when the switch is Off; the others refuse.
-  'compare.list': { params: z.object({ projectId: z.string().optional() }), result: CompareListResult },
+  // IDX-597: Try it N ways. `compare.list` answers `enabled: false` when the switch is Off; the others refuse.
+  'compare.list': { params: z.object({ projectId: z.string().optional(), includeArchived: z.boolean().optional() }), result: CompareListResult },
   'compare.start': { params: CompareStartParams, result: CompareRun },
   'compare.get': { params: z.object({ id: z.string() }), result: CompareRun },
   'compare.runTests': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
   'compare.keep': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
   'compare.discard': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  /** One lane, while it is still going. A queued lane keeps the note until it starts. */
+  'compare.steer': { params: z.object({ id: z.string(), n: z.number().int().positive(), text: z.string().min(1) }), result: CompareRun },
+  /** Stop one lane. A queued lane never starts. */
+  'compare.stop': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  /** The same note to every lane that is still in the try. A working lane is queued so the turn is not cut. */
+  'compare.note': { params: z.object({ id: z.string(), text: z.string().min(1) }), result: CompareRun },
+  /** Bring this lane into the person's folder (the same path as a worker) and remove the other copies. */
+  'compare.pick': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  'compare.archive': { params: z.object({ id: z.string() }), result: CompareRun },
+  'compare.keepRun': { params: z.object({ id: z.string() }), result: CompareRun },
+  'compare.cleanup': { params: Empty, result: CompareCleanupResult },
   'found.scan': { params: Empty, result: FoundListResult },
   'found.ignore': { params: z.object({ path: z.string().min(1).max(4096), scope: z.enum(['folder', 'parent']).optional() }), result: FoundListResult },
   'found.restore': { params: Empty, result: FoundListResult },
