@@ -23,6 +23,18 @@ const NEW_KEY = 'AIza-e2e-set-from-settings-7777';
 const PROVIDER = randomBytes(32).toString('hex');
 const newKey = (): string => randomBytes(SECRETS.keyBytes).toString('base64');
 
+/** Saved account values, plus the chat id and token every launch now carries. Nothing else. */
+function expectLaunchEnv(env: Record<string, string> | undefined, saved: Record<string, string>): void {
+  expect(env?.IDX_CHAT_ID).toEqual(expect.any(String));
+  expect(env?.IDX_CHAT_TOKEN).toEqual(expect.any(String));
+  expect(env?.IDX_CHAT_ID).not.toBe('');
+  expect(env?.IDX_CHAT_TOKEN).not.toBe('');
+  const rest = { ...(env ?? {}) };
+  delete rest.IDX_CHAT_ID;
+  delete rest.IDX_CHAT_TOKEN;
+  expect(rest).toEqual(saved);
+}
+
 let dataDir: string;
 const hosts: RunningHost[] = [];
 const clients: RpcClient[] = [];
@@ -111,7 +123,7 @@ describe('secrets end-to-end (IDX-34)', () => {
     await expect(ui.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini-key' })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
     const gem = await ui.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini-key', meteredConsent: true });
     expect(gem.status).not.toBe('error');
-    expect(made.at(-1)?.started?.profileEnv).toEqual({ GEMINI_API_KEY: NEW_KEY, GEMINI_DEFAULT_AUTH_TYPE: 'gemini-api-key', GEMINI_CLI_HOME: join(dataDir, 'accounts', 'gemini-key', 'gemini-home') });
+    expectLaunchEnv(made.at(-1)?.started?.profileEnv, { GEMINI_API_KEY: NEW_KEY, GEMINI_DEFAULT_AUTH_TYPE: 'gemini-api-key', GEMINI_CLI_HOME: join(dataDir, 'accounts', 'gemini-key', 'gemini-home') });
 
     // Relaunch: locked, and NOT asking for the key until something needs it (no Keychain access at launch).
     await host.close();
@@ -126,7 +138,7 @@ describe('secrets end-to-end (IDX-34)', () => {
     await provider2.call('secrets.provide', { providerToken: PROVIDER, key });
     const claude = await pending;
     expect(claude.status).not.toBe('error');
-    expect(made.at(-1)?.started?.profileEnv).toEqual({ GEMINI_API_KEY: PLAINTEXT });
+    expectLaunchEnv(made.at(-1)?.started?.profileEnv, { GEMINI_API_KEY: PLAINTEXT });
     await expect(provider2.call('secrets.provide', { providerToken: PROVIDER, key: newKey() })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
     expect((await ui2.call('secrets.status', {})).state).toBe('keychain');
   });
@@ -166,7 +178,7 @@ describe('secrets end-to-end (IDX-34)', () => {
     expect((await saving).env).toEqual({ GEMINI_API_KEY: '••••77' });
     const project = await ui.call('project.create', { path: dataDir });
     await ui.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini', meteredConsent: true });
-    expect(made.at(-1)?.started?.profileEnv).toEqual({ GEMINI_API_KEY: NEW_KEY });
+    expectLaunchEnv(made.at(-1)?.started?.profileEnv, { GEMINI_API_KEY: NEW_KEY });
   });
 
   it('copied data folder (the Keychain cannot open secrets.key): unavailable with the reset instruction, then reset works', async () => {
@@ -216,7 +228,7 @@ describe('secrets end-to-end (IDX-34)', () => {
     expect(await ui.call('secrets.status', {})).toMatchObject({ state: 'locked', sealed: true, keyRequested: true });
     await (await connect(host)).call('secrets.provide', { providerToken: PROVIDER, key });
     expect((await pending).status).not.toBe('error');
-    expect(made.at(-1)?.started?.profileEnv).toEqual({ GEMINI_API_KEY: NEW_KEY });
+    expectLaunchEnv(made.at(-1)?.started?.profileEnv, { GEMINI_API_KEY: NEW_KEY });
   });
 
   it('a provider that reports no secure store makes the host refuse to save, with the reason', async () => {
