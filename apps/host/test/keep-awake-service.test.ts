@@ -96,3 +96,25 @@ describe('power.keepAwake over RPC (IDX-699)', () => {
     await vi.waitFor(() => { expect(heard.at(-1)).toMatchObject({ chats: 0 }); }, { timeout: 3000 });
   });
 });
+
+describe('KeepAwakeService (IDX-1265): keep the Mac awake for one chat', () => {
+  it('a held chat counts even while idle, is broadcast, and lets go when turned off or the chat is gone', () => {
+    const t = make({ mode: 'never' });
+    t.svc.refresh();
+    expect(t.svc.setChat('s1', true)).toEqual(['s1']);
+    expect(t.svc.snapshot()).toEqual({ chats: 0, jobs: 0, mode: 'never', held: 1 });
+    expect(t.sent.at(-1)).toMatchObject({ held: 1 });
+    t.svc.setChat('s1', false);
+    expect(t.svc.snapshot()).toEqual({ chats: 0, jobs: 0, mode: 'never' });
+    expect(t.sent.at(-1)?.held).toBeUndefined();
+  });
+  it('a held chat that no longer exists stops holding', () => {
+    let alive = true;
+    const svc = new KeepAwakeService({ mode: () => 'ac', chatsWorking: () => 0, jobsRunning: () => 0, broadcast: vi.fn(), log: vi.fn(), chatExists: () => alive });
+    svc.setChat('s1', true);
+    expect(svc.heldIds()).toEqual(['s1']);
+    alive = false;
+    expect(svc.heldIds()).toEqual([]);
+    expect(svc.snapshot().held).toBeUndefined();
+  });
+});

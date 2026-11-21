@@ -70,4 +70,25 @@ function bodyStats(buf, { top = 0.12, bottom = 0.94, flat = 8 } = {}) {
   return { min, max, range: max - min, samples: n, blank: n === 0 || max - min < flat };
 }
 
-module.exports = { decodePng, bodyStats };
+/**
+ * True when an iOS system banner (a notification slid in over the top of the screen, e.g. a first-boot feature introduction) covers the band
+ * under the status bar: most of that band is the banner's flat material (light grey in dark mode, mid grey in light mode), which the app's own
+ * bar never is (dark page or near-white page with a little text). The capture waits and takes the picture again.
+ */
+function bannerUp(buf, appearance) {
+  const { width, height, bpp, px } = decodePng(buf);
+  let hit = 0;
+  let n = 0;
+  // The band between the status bar and the app's own title: the page colour, unless a banner's material covers it.
+  for (let y = Math.floor(height * 0.068); y < Math.floor(height * 0.082); y += 2) {
+    for (let x = Math.floor(width * 0.1); x < Math.floor(width * 0.9); x += 4) {
+      const i = (y * width + x) * bpp;
+      const l = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+      if (appearance === 'dark' ? l >= 26 && l <= 70 : l >= 190 && l <= 236) hit += 1;
+      n += 1;
+    }
+  }
+  return n > 0 && hit / n > 0.8;
+}
+
+module.exports = { decodePng, bodyStats, bannerUp };

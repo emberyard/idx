@@ -9,6 +9,8 @@ import { focusWaitingCardSoon } from '../app/regions';
 import { resetText, useAccountMeta } from '../accounts/meta';
 import { clockText } from '../activity/limitsModel';
 import { isSafePermission } from '../approval/allowAllSafe';
+import { useAnswerFlow } from '../approval/useAnswerFlow';
+import type { Permission } from '../host/rpc';
 import { askText, byUrgency, doneRows, needsKind, quietMs, riskTier, singleQuestion, workingRows } from '../inbox/inboxModel';
 import { DoneRow } from '../inbox/DoneRow';
 import { WorkingRow } from '../inbox/WorkingRow';
@@ -25,7 +27,7 @@ import { useActions, useIdx } from '../store/context';
 import { lastSignal } from '../store/liveSignal';
 import { isListedProject, placeOf, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { Button, type GlyphKind, Row, StatusGlyph, TextLink } from '../ui';
+import { Button, type GlyphKind, Row, StatusGlyph, TextLink, Tooltip } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { CliMark } from '../ui/CliMark';
 import { Bar } from '../usage/UsageStrip';
@@ -75,10 +77,6 @@ function NeedLine({ entry, fetched, disarmed }: { entry: NeedsYouEntry; fetched:
   const ask = tool && request ? askText(request) : q?.question ?? entry.waiting.attention?.summary ?? entry.session.lastError ?? NEEDS_YOU.cause[entry.waiting.cause];
   const title = sessionLabel(entry.session);
   const open = (): void => { void actions.openChat(entry.projectId, entry.sessionId); if (entry.waiting.cause === 'permission') focusWaitingCardSoon(); };
-  const answer = (decision: 'allow' | 'deny') => (): void => {
-    if (disarmed || !request) return;
-    void actions.answerPermission(entry.sessionId, request.id, decision);
-  };
   const age = formatAge(Math.max(0, now - entry.since));
   return (
     <li data-home-need={entry.sessionId} data-kind={kind} data-safe={safe || undefined} data-risk={tier ?? undefined}
@@ -96,12 +94,43 @@ function NeedLine({ entry, fetched, disarmed }: { entry: NeedsYouEntry; fetched:
         </p>
       </div>
       <div className={cn('flex shrink-0 items-center gap-1.5 pt-0.5', disarmed && '[&_button]:cursor-progress')} aria-busy={disarmed || undefined}>
-        {tool ? <Button size="sm" variant="quiet" data-home-deny onClick={answer('deny')}>{B.deny}</Button> : null}
-        {tool && safe ? <Button size="sm" variant="primary" data-home-allow onClick={answer('allow')}>{B.allow}</Button> : null}
-        {tool && !safe ? <Button size="sm" variant="secondary" data-home-review onClick={open}>{B.review}</Button> : null}
+        {tool && request ? <ToolAnswer request={request} safe={safe} disarmed={disarmed} onReview={open} /> : null}
         {!tool ? <Button size="sm" variant="secondary" data-home-open onClick={open}>{kind === 'question' || kind === 'questions' || kind === 'form' ? B.answer : kind === 'terminal' ? B.reply : B.open}</Button> : null}
       </div>
     </li>
+  );
+}
+
+/**
+ * The answer buttons of a tool request, through the same flow as the approval card (so a safe Allow keeps its Undo window and Deny is sent at
+ * once). Anything not rated safe offers Review, which opens the chat at its card.
+ */
+function ToolAnswer({ request, safe, disarmed, onReview }: { request: Permission; safe: boolean; disarmed: boolean; onReview(): void }) {
+  const flow = useAnswerFlow(request);
+  const guard = (f: () => void) => (): void => { if (!disarmed) f(); };
+  if (flow.state === 'undo' || flow.state === 'sent') {
+    return (
+      <span className="flex items-center gap-1.5 type-meta text-muted-foreground" role="status">
+        {flow.decision === 'deny' ? B.denied : B.allowed}
+        {flow.state === 'undo' ? <Button size="sm" variant="quiet" data-home-undo onClick={flow.undo}>{B.undo}</Button> : null}
+      </span>
+    );
+  }
+  if (flow.state === 'confirm') {
+    // A request that needs care asks once more, as on its card.
+    return (
+      <>
+        <Button size="sm" variant="quiet" data-home-not-now onClick={flow.cancel}>{B.notNow}</Button>
+        <Button size="sm" variant="primary" data-home-confirm onClick={guard(() => flow.press('allow'))}>{B.confirmAllow}</Button>
+      </>
+    );
+  }
+  return (
+    <>
+      <Button size="sm" variant="quiet" data-home-deny onClick={guard(() => flow.press('deny'))}>{B.deny}</Button>
+      {safe ? <Button size="sm" variant="primary" data-home-allow onClick={guard(() => flow.press('allow'))}>{B.allow}</Button>
+        : <Button size="sm" variant="secondary" data-home-review onClick={onReview}>{B.review}</Button>}
+    </>
   );
 }
 
@@ -165,7 +194,7 @@ function WorkingArea({ rows, limited, className }: { rows: readonly Working[]; l
               <li key={l.id} data-home-limited={l.id}>
                 <Row variant="list" size="md" title={sessionLabel(s)} leading={<StatusGlyph kind="limit" label={B.limitWait(clockText(l.at, now))} />}
                   onClick={() => void actions.openChat(l.projectId, l.id)} controlProps={{ 'aria-description': placeOf(projects[l.projectId]) }}
-                  meta={<span className="type-caption text-attn-text">{B.limitWait(clockText(l.at, now))}</span>} />
+                  meta={<span className="type-caption text-muted-foreground">{B.limitWait(clockText(l.at, now))}</span>} />
               </li>
             );
           })}
@@ -221,16 +250,15 @@ function LimitsGlance() {
         const p = profiles.find((x) => x.id === a.id);
         const icon = brandIconForAccountKind(p?.kind ?? p?.provider);
         const reset = resetText(w.resetsAt, now);
-        const hot = w.reached || (w.percent ?? 0) >= 80;
         return (
-          <Button key={a.id} size="sm" variant="quiet" data-home-limit={a.id} onClick={() => actions.openActivity()} title={B.openActivity}
+          <Tooltip key={a.id} label={B.openActivity}><Button size="sm" variant="quiet" data-home-limit={a.id} onClick={() => actions.openActivity()}
             className="min-w-0 gap-2 type-meta font-normal text-muted-foreground hover:text-foreground">
             {icon ? <BrandIcon id={icon} size="icon-sm" /> : null}
             <span className="max-w-40 truncate text-foreground">{a.label}</span>
             <Bar w={w} className="w-16" />
-            <span className={cn('tabular-nums', hot && 'font-medium text-attn-text', w.reached && 'text-danger-text')}>{w.reached ? 'Limit reached' : w.percent !== undefined ? `${w.percent}%` : '—'}</span>
+            <span className={cn('tabular-nums', w.reached && 'font-medium text-foreground')}>{w.reached ? 'Limit reached' : w.percent !== undefined ? `${w.percent}%` : '—'}</span>
             {reset ? <span className="truncate text-subtle-foreground">{reset}</span> : null}
-          </Button>
+          </Button></Tooltip>
         );
       })}
     </div>
