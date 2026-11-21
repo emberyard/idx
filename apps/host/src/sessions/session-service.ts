@@ -34,6 +34,7 @@ import type {
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
 import type { SnoozeService } from '../snooze/snooze-service.js';
+import type { LimitResumeService } from './resume-at-reset.js';
 import type { GeminiCliService } from '../gemini/gemini-cli-service.js';
 import type { GrokCliService } from '../grok/grok-cli-service.js';
 import type { CursorCliService } from '../cursor/cursor-cli-service.js';
@@ -58,7 +59,7 @@ import { CommandCache } from './command-cache.js';
 import type { CliLoaded, ContextMap, SlashCommand } from '@idx/protocol/schemas';
 import { commandsOnlyLoaded } from '@idx/protocol/cli-loaded';
 import { locateLoaded } from './loaded-paths.js';
-import type { CommandInfo, ModelOption, PastChatTools } from '@idx/protocol/driver';
+import type { CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
 import { isRecallTool, RECALL } from '@idx/protocol/config-recall';
 
 /** Driver `CommandInfo` → protocol `SlashCommand` (empty hints dropped; the terminal-only flag kept for the menu). */
@@ -123,6 +124,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly attention: AttentionService;
   /** IDX-698: snoozed chats: "Until it replies" wakes when a turn ends; an archived chat's snooze goes. Absent in tests that do not use it. */
   readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
+  /** IDX-897: continue at the limit reset. Hears every fresh limit notice and every turn start; an archived chat's wait goes. Absent in tests that do not use it. */
+  readonly limitResume?: Pick<LimitResumeService, 'limitHit' | 'turnStarted' | 'forget'> | undefined;
   /** IDX-729: Orchestration hears every status change, so a child chat's turn ending becomes its result. Absent in tests that do not use it. */
   readonly orchestration?: { statusChanged(sessionId: string, status: SessionStatus): void } | undefined;
   /** IDX-460: the chat memory record, rebuilt shortly after a turn ends (off the send path; it never throws). */
@@ -165,6 +168,11 @@ export interface SessionServiceDeps extends HostDeps {
   readonly settings?: { get(): HostSettings } | undefined;
   /** IDX-547: the Working rules pack (project > user > built-in) and the record of what each chat was handed. Absent in tests that do not use it. */
   readonly rules?: Pick<RulesService, 'pack' | 'recordSent'> | undefined;
+  /**
+   * IDX-1271: what the app adds to a chat's launch so its agent can talk to the app as itself: env (the chat's id and token, for every
+   * agent) and, for Claude, the app's own server. Absent or null = nothing added (the agent connection is off).
+   */
+  readonly chatLaunch?: ((session: Session) => { env: Record<string, string>; idxServer?: IdxServerSpec | undefined } | null) | undefined;
   /** IDX-63: Claude transcript access (terminal chats, history, change marks); the real SDK functions when absent. */
   readonly claudeSessions?: SessionStoreFns | undefined;
   /** IDX-67: per-day aggregate usage counters (never content). Absent in tests that don't check them. */
@@ -784,6 +792,7 @@ export class SessionService {
     await this.stop(id);
     this.setStatus(id, 'idle');
     this.deps.snooze?.forget(id);
+    this.deps.limitResume?.forget(id);
     return this.update(id, { archived: true, archivedAt: this.deps.now(), archivedReason: 'you', lastEventAt });
   }
 
@@ -3300,6 +3309,11 @@ export class SessionService {
       opts.profileEnv = launchEnv.env;
       opts.envUnset = launchEnv.unset;
       if (launchEnv.mcpConfig !== undefined) opts.mcpConfig = launchEnv.mcpConfig;
+      const own = this.deps.chatLaunch?.(session) ?? null;
+      if (own) {
+        opts.profileEnv = { ...opts.profileEnv, ...own.env };
+        if (own.idxServer && session.kind === 'claude') opts.idxServer = own.idxServer;
+      }
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
       if (!existing) await this.enforceCap(session.id);
@@ -4404,6 +4418,8 @@ export class SessionService {
     if (before.status !== status) { try { this.deps.orchestration?.statusChanged(id, status); } catch (e) { this.deps.log(`orchestration status hook failed: ${(e as Error).message}`); } }
     // IDX-422: a turn running again (here or in the terminal) ends the interruption mark.
     if (status === 'working' && before.status !== 'working') this.restart.clear(id);
+    // IDX-897: a turn running again ends a wait the person did not start (they took over); the host's own continue is kept.
+    if (status === 'working' && before.status !== 'working') { try { this.deps.limitResume?.turnStarted(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } }
     if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else this.workingSince.delete(id);
     if (before.status !== status) this.deps.workChanged?.();
     return this.withTurnStart(this.store.getSession(id) ?? session);
@@ -4425,5 +4441,28 @@ export class SessionService {
   private emit(sessionId: string, event: SessionEvent): void {
     this.live.get(sessionId)?.deltas.flush();
     this.deps.broadcast('session.event', { sessionId, event });
+    if (event.type === 'message' && this.deps.limitResume) this.noteLimitForResume(sessionId, event.message);
+  }
+
+  /**
+   * IDX-897: a usage-limit notice that says the turn was refused (Claude's own `rate_limit_event`, or a CLI failure the driver classified)
+   * arms a continue at the reset. Extra usage alone never blocks, so its notice arms nothing. The line sent is Continue, except when a
+   * CLI other than Claude refused the prompt before answering anything: then the prompt itself goes again (Claude keeps a refused prompt in
+   * its transcript; the others may not). Fault-isolated: a failure here is logged and dropped.
+   */
+  private noteLimitForResume(sessionId: string, message: Message): void {
+    try {
+      const n = message.parts.find((p): p is Extract<Message['parts'][number], { type: 'notice' }> => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected');
+      if (!n || /extra usage|overage/i.test(n.title)) return;
+      const kind = this.store.getSession(sessionId)?.kind;
+      let text: string | undefined;
+      if (kind && kind !== 'claude') {
+        const tail = this.store.listMessages(sessionId, { limit: LIMIT_CARD.resume.tailRows }).filter((m) => m.parentToolUseId === undefined && m.queued !== true);
+        const lastUser = [...tail].reverse().find((m) => m.role === 'user' && m.parts.some((p) => p.type === 'text'));
+        const answered = lastUser ? tail.some((m) => m.ts >= lastUser.ts && m.id !== lastUser.id && (m.role === 'assistant' || m.role === 'tool')) : true;
+        if (lastUser && !answered) text = lastUser.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() || undefined;
+      }
+      this.deps.limitResume?.limitHit(sessionId, { resetsAt: n.resetsAt, ts: message.ts, text });
+    } catch (e) { this.deps.log(`session ${sessionId}: limit resume note failed: ${(e as Error).message}`); }
   }
 }

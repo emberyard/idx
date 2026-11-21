@@ -338,9 +338,10 @@ export function runtimeFlavor(o: { isPackaged: boolean; bundleId: string | undef
 export const APP_ICON = {
   prod: { bundle: 'build/icon.icon', icns: 'build/icon.icns' },
   dev: { bundle: 'build/icon-dev.icon', icns: 'build/icon-dev.icns', dockPng: 'build/icon-dev.png' },
-  // Nightly reuses the non-prod glyph (a second Icon Composer bundle is about 4 MB and says the same thing).
-  // The Dock name and the NIGHTLY title prefix are what a person sees. A painted nightly band is a later ticket.
-  nightly: { bundle: 'build/icon-dev.icon', icns: 'build/icon-dev.icns', dockPng: 'build/icon-dev.png' },
+  // IDX-1259 (21 Nov): Nightly has its own icon, the same bubble on a midnight-blue field with a crescent moon tucked
+  // behind it, so the silhouette (not only the colour) tells it from stable and from the DEV band. The layer image is a
+  // full-bleed 1024 square without transparency; it is also the iPhone Nightly app icon (`iosIcon`).
+  nightly: { bundle: 'build/icon-nightly.icon', icns: 'build/icon-nightly.icns', dockPng: 'build/icon-nightly.png', iosIcon: 'build/icon-nightly.icon/Assets/nightly.png' },
 } as const;
 
 /**
@@ -1486,11 +1487,13 @@ export const PHONE_REMOTE = {
     // IDX-1247: voice notes. Is the Mac ready, and one piece of a recorded note (the reply to the last piece is the text). The audio
     // stays in memory, is deleted after, and the Mac's engine key never reaches the phone. voice.config / voice.save stay on the Mac.
     'voice.status', 'voice.transcribe',
+    // IDX-897: read-only. Which chats wait for a usage limit to reset (and when they continue), for the chat list. Arm and Cancel stay on the Mac.
+    'limitResume.list',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe'] as const,
   /** Host events a phone receives. */
-  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'pr'] as const,
+  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'limitResume.changed', 'pr'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
   kinds: ['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as const,
   /** Modes a phone may name. IDX-1185: Bypass stays in the list so a switch back is a mode the guard understands, but `bypassFromPhone` refuses moving into it until Face ID. Don't ask and Auto stay on the Mac. */
@@ -1936,9 +1939,12 @@ export const PHONE_REMOTE = {
 export type PhoneMode = (typeof PHONE_REMOTE.modes)[number];
 /** IDX-624: a Tailscale address (IPv4 100.64.0.0/10, the CGNAT range Tailscale hands out). */
 export function isTailscaleIPv4(address: string): boolean {
-  const m = /^100\.(\d+)\./.exec(address.replace(/^::ffff:/, ''));
+  const raw = address.replace(/^::ffff:/i, '');
+  const m = /^100\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(raw);
   if (!m) return false;
-  const second = Number(m[1]);
+  const parts = [m[1]!, m[2]!, m[3]!];
+  if (parts.some((p) => String(Number(p)) !== p || Number(p) > 255)) return false;
+  const second = Number(parts[0]);
   return second >= TAILSCALE_CGNAT_SECOND.min && second <= TAILSCALE_CGNAT_SECOND.max;
 }
 const TAILSCALE_CGNAT_SECOND = { min: 64, max: 127 } as const;
@@ -2208,10 +2214,11 @@ export const HEADER_TITLE = { tailChars: 8, minChars: 12 } as const;
 export const TOP_BAR = {
   /**
    * IDX-1259: the right side of the header names the four panels it can open (in this order) as buttons with their shortcut on hover;
-   * the button of the panel in front is selected. From a window at least `panelLabelsFrom` CSS px wide each shows its name beside the icon.
+   * the button of the panel in front is selected. IDX-1265: from a chat header at least `panelLabelsFrom` CSS px wide each shows its name
+   * beside the icon; a narrower header (panes beside the chat) keeps the room for the title and shows icons, lit when open, named on hover.
    */
-  panelToggles: ['diff', 'files', 'browser', 'terminal'] as const,
-  panelLabelsFrom: 1600,
+  panelToggles: ['info', 'diff', 'files', 'browser', 'terminal'] as const,
+  panelLabelsFrom: 900,
   viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
@@ -2319,14 +2326,14 @@ export const PANEL_EMPTY = {
 
 export const PANEL_MENU = {
   label: 'Panel menu',
-  popOutWhat: { files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
+  popOutWhat: { info: 'Details has no window of its own', files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
   /**
    * IDX-1247 (owner issue 3): the panel's tabs are words, never a row of bare icons. Changes first (what the agent did), then the project's
    * Files, the Browser (web pages only), Reports (the HTML reports the agent wrote, apart from the browser), the Terminal, and Opened (what you
    * opened from a chip in the chat; the tab shows only while something is open). Tabs that do not fit go under More.
    */
-  tabLabel: { diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened' },
-  tabOrder: ['diff', 'files', 'browser', 'reports', 'terminal', 'details'] as const,
+  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened' },
+  tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details'] as const,
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
   tabsFirst: ['diff', 'files', 'browser'] as const,
   moreTabs: 'More',
@@ -2358,9 +2365,136 @@ export const PANEL_MENU = {
     { tab: 'diff', shortcut: 'panel.diff' },
     { tab: 'terminal', shortcut: 'panel.terminal' },
     { tab: 'details', shortcut: 'panel.details' },
+    { tab: 'info', shortcut: 'panel.info' },
   ] as const,
 } as const;
 export type PanelMenuCommand = (typeof PANEL_MENU)['popOutCommand'];
+
+/**
+ * IDX-1265: the right side is a workspace of panes (Details, Changes, Files, Browser, Reports, Terminal, Opened). Panes tile in columns and
+ * rows, stack as tabs, move by dragging their header and resize by their dividers. The layout is remembered per project (the tools are the
+ * project's), on this Mac, and survives a restart. How many columns and rows fit is measured from the room the workspace has.
+ */
+export const PANES = {
+  storageKey: 'idx.paneLayout.v1',
+  /** A column narrower than this does not fit (CSS px); Details is happy at `infoIdeal`. */
+  colMin: 400,
+  rowMin: 320,
+  maxCols: 3,
+  maxRows: 2,
+  /** An undragged workspace is this wide per column (Details counts `infoIdeal`), within the panel's bounds. */
+  colIdeal: 520,
+  infoIdeal: 360,
+  /** A pointer must move this far (px) before a header press becomes a drag. */
+  dragThresholdPx: 4,
+  /** The edge share of a pane that drops beside it rather than into it. */
+  dropEdge: 0.28,
+  /** A divider never leaves a pane under this share; the measured pane minimum may ask for more, up to `minShareMax`. */
+  minShare: 0.15,
+  minShareMax: 0.45,
+  /** A new Details column's share next to one tool column (about 360 beside 520). */
+  infoWeight: 0.7,
+  /** One arrow-key press on a focused divider moves it by this share. */
+  keyStep: 0.04,
+  /** The dragged pane's name follows the pointer this far below and right of it (CSS px). */
+  ghostOffsetPx: 12,
+  copy: {
+    workspace: 'Panel',
+    menu: (pane: string): string => `${pane} menu`,
+    close: (pane: string): string => `Close ${pane}`,
+    move: 'Move',
+    moveTo: { left: 'To the left', right: 'To the right', top: 'Above', bottom: 'Below' } as Readonly<Record<'left' | 'right' | 'top' | 'bottom', string>>,
+    moveHint: 'Or drag the pane by its header',
+    dropHere: { center: 'Add as a tab', left: 'Place left', right: 'Place right', top: 'Place above', bottom: 'Place below' } as Readonly<Record<'center' | 'left' | 'right' | 'top' | 'bottom', string>>,
+    resizeColumns: 'Resize panes side by side',
+    resizeRows: 'Resize panes above and below',
+    morePanes: 'More panes',
+  },
+} as const;
+
+/**
+ * IDX-1265: the chat's Details, one scrolling column of plain sections beside the thread. Every figure is what the CLI or the host reported;
+ * a CLI that reports less says so in words ("not reported by Codex"), never a made-up number.
+ */
+export const CHAT_INFO = {
+  title: 'Details',
+  label: 'Chat details',
+  noChat: 'Open a chat to see its details.',
+  sections: { waiting: 'Waiting for', environment: 'Environment', context: 'Context', limits: 'Limits', used: 'Used in this chat', connectors: 'Tool servers', outputs: 'Outputs' },
+  env: {
+    agent: 'Agent', account: 'Account', folder: 'Folder', branch: 'Branch', worktree: 'own copy', worktreeHelp: 'This chat works in its own copy of the project (a worktree)', runsOn: 'Runs on', thisMac: 'This Mac',
+    phone: 'Phone access', phoneHelp: 'Follow and answer this chat from your phone', phoneNeedsStart: 'Available after the first reply',
+    switchAccount: 'Change', unsaved: 'unsaved',
+  },
+  context: {
+    used: (pct: string): string => `${pct} used`,
+    summary: (pct: string, used: string, max: string): string => `${pct} used · ${used} of ${max}`,
+    ofWindow: (used: string, max: string): string => `${used} / ${max}`,
+    /** A row's share of the whole window: one decimal under 10%, whole numbers above. */
+    share: (tokens: number, max: number): string => {
+      if (max <= 0) return '0%';
+      const n = (tokens / max) * 100;
+      if (n > 0 && n < 0.1) return '<0.1%';
+      return n < 10 ? `${(Math.round(n * 10) / 10).toFixed(1)}%` : `${Math.round(n)}%`;
+    },
+    notReported: (cli: string): string => `Not reported by ${cli}.`,
+    totalOnly: (cli: string): string => `${cli} reports how full the window is, not what fills it.`,
+    noReadingYet: 'The first reading arrives with the first reply.',
+    waiting: 'The breakdown is read from the running chat. Send a message, then it appears here.',
+    reading: 'Reading…',
+    refresh: 'Read again',
+    failed: 'Could not read the breakdown. Try again in a moment.',
+    deferred: 'Loaded on demand',
+    deferredHelp: 'Tool descriptions kept out of the window until the agent needs them.',
+    counts: { mcp: 'MCP tools', rules: 'Memory files', agents: 'Custom agents', skills: 'Skills' } as Readonly<Record<string, string>>,
+    more: (n: number): string => `and ${n} more`,
+  },
+  usage: {
+    title: 'This chat used',
+    input: 'Read (input, cache included)',
+    output: 'Written (output)',
+    replies: 'Replies',
+    cost: 'Cost',
+    estimate: 'estimate',
+    none: 'No usage reported yet.',
+    notReported: (cli: string): string => `${cli} does not report tokens per reply.`,
+  },
+  limits: {
+    active: 'in use',
+    notReported: (cli: string): string => `Not reported by ${cli}.`,
+    none: 'No limits reported for this account yet.',
+    resets: (when: string): string => `Resets ${when}`,
+    reached: 'Limit reached',
+    open: 'All accounts',
+  },
+  used: {
+    tools: 'Tools', servers: 'Tool servers', files: 'Instruction files', agents: 'Helpers',
+    times: (n: number): string => `${n}\u00d7`,
+    nothing: 'Nothing used yet.',
+    failed: (n: number): string => `${n} failed`,
+  },
+  connectors: {
+    showMore: (n: number): string => `Show ${n} more`,
+    showLess: 'Show less',
+    signIn: 'Sign in',
+    signInHow: 'Sign in from the terminal: type /mcp, pick the server, then come back and press Reconnect.',
+    reconnect: 'Reconnect',
+    notRunning: 'Start the chat to see its tool servers.',
+    none: 'No tool servers in this chat.',
+    notReported: (cli: string): string => `Not reported by ${cli}.`,
+    failed: 'Could not read the tool servers.',
+  },
+  waiting: { you: (n: number): string => (n === 1 ? 'You: 1 question or approval' : `You: ${n} questions or approvals`), error: 'It stopped with an error' },
+  outputs: { summary: (results: number, files: number): string => [results > 0 ? `${results} result${results === 1 ? '' : 's'}` : '', files > 0 ? `${files} file${files === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '), noResults: 'No reports or pictures yet.', changed: 'Changed files', none: 'No files written yet.', open: (name: string): string => `Open ${name}`, edited: 'Edited', written: 'Written' },
+  /** The one line a folded section keeps. */
+  summary: {
+    notReported: 'Not reported',
+    used: (steps: number, servers: number): string => (servers > 0 ? `${steps} steps · ${servers} server${servers === 1 ? '' : 's'}` : `${steps} steps`),
+    toFix: (n: number): string => `${n} to reconnect`,
+  },
+  /** Rows shown before Show more (tool servers, used tools, outputs). */
+  listMax: 6,
+} as const;
 
 /**
  * ticket 639 (menus audit, ticket 635): the project menu's own words. One builder (`apps/renderer/src/shell/placeMenu.ts`) makes the
@@ -2906,7 +3040,7 @@ export const MODELS = {
    */
   switched: {
     idPrefix: 'notice:switch:',
-    title: (model: string, account: string) => `Switched to ${model} · ${account}`,
+    title: (model: string, account: string) => `Model changed to ${model} · ${account}`,
   },
   /** A CLI description longer than this is cut with an ellipsis. */
   descriptionMaxChars: 56,
@@ -3698,6 +3832,56 @@ export const PROJECTS_PAGE = {
   ] as const,
   /** IDX-1259: the last row of the New chat page's Needs you list when more chats wait than it shows; it opens the Inbox. */
   deckMore: (n: number): string => (n === 1 ? '1 more in Inbox' : `${n} more in Inbox`),
+  /**
+   * IDX-1259 round 2: the New chat page as the place to direct agents from. Under the box, three areas side by side on a big window (two
+   * columns on a laptop, one on a small window): what waits on you (a safe request is answered here), what is running and how long, and what
+   * finished today. A thin line names the limits of the accounts in use.
+   */
+  board: {
+    label: 'What your agents are doing',
+    needs: 'Needs you',
+    working: 'Working now',
+    results: 'Recent results',
+    recentChats: 'Recent chats',
+    limits: 'Limits',
+    calm: { needs: 'Nothing is waiting on you.', working: 'No agent is working right now.', results: 'Nothing has finished today yet.', all: 'Nothing is waiting on you and no agent is working. Pick up where you left off:' },
+    allow: 'Allow',
+    deny: 'Deny',
+    allowed: 'Allowed',
+    denied: 'Denied',
+    undo: 'Undo',
+    notNow: 'Not now',
+    confirmAllow: 'Allow it',
+    review: 'Review',
+    answer: 'Answer',
+    reply: 'Reply',
+    open: 'Open',
+    needsMax: 5,
+    workingMax: 6,
+    resultsMax: 6,
+    /** A chat that stopped at a plan limit and continues by itself at the reset. */
+    limitWait: (when: string): string => `Waits for the limit · continues ${when}`,
+    openActivity: 'Open Activity',
+    openInbox: 'Open Inbox',
+    summary: (needs: number, working: number, done: number): string =>
+      [`${needs} ${needs === 1 ? 'needs' : 'need'} you`, `${working} working`, `${done} finished today`].join(' · '),
+    /** With no project and nothing running: what this page is for, and one step. */
+    teach: {
+      title: 'Direct your agents from here',
+      benefits: [
+        'Answer what an agent asks you, often in one click',
+        'See what each agent is doing and how long it has run',
+        'Open finished results: answers, pictures and changes',
+        'Keep an eye on the limits of every account',
+      ],
+      action: 'Add a project',
+      example: {
+        needs: { title: 'Push the release branch', ask: 'git push origin release/2.4' },
+        working: { title: 'Rewrite the checkout tests', note: 'Running tests · 4m' },
+        done: { title: 'Fix the login redirect', note: '3 files changed' },
+      },
+    },
+  },
   recentOpen: (title: string, place: string, age: string): string => `Open ${title}, ${place}, ${age}`,
 } as const;
 
@@ -3991,6 +4175,30 @@ export const ALL_CHATS = {
     foldHint: 'Click to show or hide this group.',
   },
 } as const;
+/**
+ * IDX-1264 (part 2): sections you make in the sidebar's chat list (like folders for chats). A chat sits in at most one; it leaves its project group
+ * while it is there and goes back when it leaves or the section is deleted. Kept per Mac with the other sidebar choices. Nothing is ever deleted.
+ */
+export const CHAT_SECTIONS = {
+  max: 30,
+  nameMax: 40,
+  copy: {
+    newName: 'New section',
+    newSection: 'New section',
+    moveTo: 'Move to section',
+    remove: 'Take out of section',
+    rename: 'Rename section',
+    delete: 'Delete section',
+    deleteHint: 'Its chats go back to their projects. No chat is deleted.',
+    empty: 'Nothing here yet',
+    emptyHint: 'Move a chat here from its menu (Move to section).',
+    menu: (name: string): string => `${name} section`,
+    renameLabel: 'Section name',
+    deleted: (name: string): string => `Deleted the section \u201c${name}\u201d`,
+    undo: 'Undo',
+  },
+} as const;
+
 export type AllChatsFilter = (typeof ALL_CHATS.filters)[number];
 export type AllChatsSort = (typeof ALL_CHATS.sorts)[number];
 
@@ -6145,7 +6353,30 @@ export const USAGE_READERS = {
     command: 'codex',
     reason: 'Codex is not installed, so IDX cannot read a plan window.',
   },
-  /** No plan-usage reader yet (Kimi, OpenCode). */
+  /** IDX-1267: Kimi Code (`~/.kimi-code`): the subscription's `/usages`, or a Moonshot API key's balance. */
+  /** IDX-1267: Claude's usage answer: at most this many per-model weekly windows, each id slug at most this long. */
+  claude: { maxModelWindows: 8, modelSlugMaxChars: 40 },
+  kimi: {
+    /** The 5-hour bucket is the `limits[]` window nearest this many minutes; a week or longer is never it. */
+    sessionMinutes: 300,
+    weekMinutes: 7 * 24 * 60,
+    /** Seconds before a saved token's expiry that already count as expired (the request takes a moment). */
+    expirySlackS: 5,
+    source: 'kimi usages',
+    balanceSource: 'kimi balance',
+    weeklyName: 'Weekly limit',
+    sessionName: '5-hour window',
+    balanceName: (currency: string) => `API key balance (${currency})`,
+    signedOut: 'Kimi Code is not signed in. Run kimi login in a terminal.',
+    expired: 'Kimi sign-in has expired. Run kimi once in a terminal, then check again.',
+    unauthorized: 'Kimi refused the saved API key.',
+    otherProvider: 'Kimi uses a provider whose usage IDX cannot read.',
+    failed: 'Kimi usage could not be checked.',
+    badShape: 'Kimi usage was not the expected shape.',
+    http: (status: number) => `Kimi usage failed (HTTP ${status}).`,
+    reason: 'Kimi usage could not be checked.',
+  },
+  /** No plan-usage reader yet (OpenCode). */
   notRead: 'IDX does not read plan usage for this agent yet.',
   /** A timestamp above this is already in milliseconds; below it, seconds. */
   msThreshold: 1e12,
@@ -6210,6 +6441,18 @@ function modelGroupName(slug: string): string {
   }).join(' ');
 }
 
+/**
+ * IDX-1267: Claude's usage answer names a weekly window per model (`rate_limits.model_scoped[]`, e.g. display name "Fable") besides the fixed
+ * `seven_day_opus` / `seven_day_sonnet` ids. The host stores one as `seven_day_model_<slug>`. This is the model it binds (a lowercase
+ * substring of the chat's model id), or undefined for a window that binds every model.
+ */
+export const MODEL_WINDOW_PREFIX = 'seven_day_model_';
+export function modelScopeOf(id: string): string | undefined {
+  const fixed = ACCOUNTS.usage.modelScoped[id];
+  if (fixed !== undefined) return fixed;
+  return id.startsWith(MODEL_WINDOW_PREFIX) && id.length > MODEL_WINDOW_PREFIX.length ? id.slice(MODEL_WINDOW_PREFIX.length).replace(/_/g, ' ') : undefined;
+}
+
 /** Plain label for one window id. `resetsAt` (epoch ms) marks a dated credit bucket. The raw id stays for the tooltip. */
 export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLimitRole; label: string; short: string; tooltip: string; applies?: string } {
   const raw = id.replace(/_/g, ' ');
@@ -6227,6 +6470,11 @@ export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLim
     // Antigravity reports one 5-hour bucket per model group (`gemini_models_5h`, `claude_and_gpt_models_5h`). The group is the only way two rows stay distinct.
     const name = modelGroupName(id.slice(0, -'_5h'.length));
     return { role: 'session', label: `${name} · 5-hour`, short: name, tooltip: raw };
+  }
+  if (id.startsWith(MODEL_WINDOW_PREFIX)) {
+    // IDX-1267: a model's own weekly window ("Weekly · Fable"); the account-wide weekly window stays the headline.
+    const name = modelGroupName(id.slice(MODEL_WINDOW_PREFIX.length));
+    return { role: 'weekly', label: `${USAGE_LIMIT_LABELS.weekly} · ${name}`, short: name, tooltip: raw };
   }
   if (id.endsWith('_weekly') && id !== 'seven_day') {
     const name = id.slice(0, -'_weekly'.length).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -6543,6 +6791,14 @@ export const GROK_CLI = {
   planModeId: 'plan',
   /** Extension notification (the agent sends its own as `_x.ai/...` on the wire; the client form is unverified, see docs/adapters/grok.md). */
   modeChangedMethod: '_x.ai/yolo_mode_changed',
+  /**
+   * IDX-1272: Grok's session list (`upserted[{sessionId, yolo, ...}]`). Its `yolo` is the read-back of always-approve for our session.
+   * Seen on grok 1.0.77 (21 Nov 2026): with `[ui] permission_mode = "always-approve"` in the person's own ~/.grok/config.toml and `_meta {}`
+   * on session/new, it reported `yolo: true` and ran `rm -f` with no session/request_permission.
+   */
+  sessionsChangedMethod: '_x.ai/sessions/changed',
+  /** IDX-1272: said when Grok reports it runs without asking while the chat's mode says otherwise; the turn is stopped. */
+  unsafeModeText: "Grok reported that it runs commands without asking, but this chat is set to ask you first. The app stopped the reply so nothing runs unseen. Check permission_mode in your Grok settings (~/.grok/config.toml), then send again.",
   /** IDX-505: Grok's own prompt queue (real capture 24 Oct 2026, 1.0.67): `entries[{id,version,kind,text,position}]`, `runningPromptId`, `runningText`. */
   queueChangedMethod: '_x.ai/queue/changed',
   /** ACP auth method ids (xai-grok-shell auth_method.rs). */
@@ -7980,6 +8236,8 @@ export const SHORTCUTS = [
   { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes', scope: 'app', menu: 'view', menuLabel: 'Changes', command: 'panel-diff' },
   { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal', scope: 'app', menu: 'view', menuLabel: 'Terminal', command: 'panel-terminal' },
   { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened', scope: 'app', menu: 'view', menuLabel: 'Opened', command: 'panel-details' },
+  // IDX-1265: the chat's Details (environment, context, limits, what it used, tool servers, outputs). ⌃⌘6 was free.
+  { id: 'panel.info', keys: ['ctrl+mod+6'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-info' },
   // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc stays with the shell; ⌃` again (hide) or ⌘L (composer.focus) returns to the composer.
   { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
   // IDX-1183 R3-07: the chat-column terminal has one way back at the top of that view. ⌘⇧. was free.
@@ -8093,6 +8351,8 @@ export const SHORTCUTS = [
   { id: 'composer.shellMode', keys: ['!'], label: 'Shell mode: type ! first to run a command on this Mac (Esc or Backspace on an empty box leaves)', scope: 'composer' },
   // IDX-358: more of the CLI's own keys (verified against its interactive-mode doc). Ctrl+S stashes the draft and clears the box; on an empty box it brings the last stash back (with its shell mode and attachments). Ctrl+G opens the draft in the editor chosen in Settings and takes the text back when the file is saved. Option+P opens the model list. Ctrl+L (redraw) has nothing to do in a window; ⌘L focuses the box.
   { id: 'composer.stash', keys: ['ctrl+s'], label: 'Stash the draft; on an empty box bring the stash back', scope: 'composer' },
+  // IDX-1268: dictation in the message box. ⌘⇧Space is free in the app and in macOS (Spotlight is ⌘Space, emoji ⌃⌘Space).
+  { id: 'composer.dictate', keys: ['mod+shift+space'], label: 'Dictate: start, then stop and add the text (Esc cancels)', scope: 'composer' },
   { id: 'composer.editor', keys: ['ctrl+g'], label: 'Edit the draft in your editor (the text comes back when you save)', scope: 'composer' },
   { id: 'composer.model', keys: ['alt+p'], label: 'Switch model', scope: 'composer' },
   { id: 'composer.mention', keys: ['@'], label: 'Mention a file', scope: 'composer' },
@@ -8181,7 +8441,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
-  'panel.files': G('files'), 'panel.browser': G('files'), 'panel.diff': G('files'), 'panel.terminal': G('files'), 'panel.details': G('files'),
+  'panel.files': G('files'), 'panel.browser': G('files'), 'panel.diff': G('files'), 'panel.terminal': G('files'), 'panel.details': G('files'), 'panel.info': G('files'),
   'chat.back': G('chat'), 'chat.showTerminal': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
@@ -8189,7 +8449,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'sidebar.wider': G('windows'), 'sidebar.narrower': G('windows'), 'panel.wider': G('windows'), 'panel.narrower': G('windows'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
-  'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
+  'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.dictate': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
   'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
   'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'), 'palette.openInColumn': G('everywhere'),
   'find.next': G('chat'), 'find.prev': G('chat'), 'find.close': G('chat'),
@@ -9117,7 +9377,7 @@ export const CONTEXT_MAP = {
     grok: { level: 'total', note: `Grok has a /context command, but ${PRODUCT_NAME} has not captured what it prints, so it shows only the total Grok reports after each reply.` },
     gemini: { level: 'none', note: 'Gemini does not tell the app what fills its context.' },
     cursor: { level: 'none', note: 'Cursor does not tell the app what fills its context.' },
-    kimi: { level: 'total', note: 'Kimi writes how many tokens the last reply used to its own session log; the app reads the total from there, not what fills it.' },
+    kimi: { level: 'total', note: 'Kimi writes how many tokens the last reply used to its own log; the app reads the total from there, not what fills it.' },
     codex: { level: 'total', note: 'Codex reports the size of the last prompt and the model\u2019s context window, not what fills it.' },
     opencode: { level: 'total', note: 'OpenCode reports how full the window is after each reply, not what fills it.' },
     dsh: { level: 'total', note: 'DeepSeek Harness reports how full the context is (used and window size) after a reply, not what fills it.' },
@@ -9676,30 +9936,64 @@ export const LIMIT_REACHED = {
  * Claude has its own `rate_limit_event` (a `limit` notice, ticket 314); Gemini and Grok report `quota`; Cursor `rate_limit` or
  * `plan_blocked`. Antigravity and a terminal chat show no signal IDX can read, so they are "not detected": no card, no guess.
  */
+/** IDX-897: how many times a continue at the reset may hit the limit again before it stops. */
+const LIMIT_RESUME_TRIES = 3;
+/** IDX-897: a reset that passed longer ago than this (the Mac was off) is not continued by itself. */
+const LIMIT_RESUME_OVERDUE_HOURS = 12;
+
 export const LIMIT_CARD = {
   labId: 'chats.limit-card',
   /** Failure codes that mean "a limit was reached", per chat kind (the host writes a `limit` notice for them). */
-  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'], codex: ['rate_limit'] } as Readonly<Record<string, readonly string[]>>,
+  // IDX-1269: every agent of the chat view. Claude writes its own notice from `rate_limit_event`; Antigravity's chat view is a Gemini-kind chat.
+  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'], codex: ['rate_limit'], kimi: ['rate_limit'], opencode: ['rate_limit'], dsh: ['rate_limit'] } as Readonly<Record<string, readonly string[]>>,
   /** Where no limit signal is read: said in the PR, never guessed. */
-  notDetected: ['antigravity', 'terminal chats (any agent)', 'shell'] as const,
+  notDetected: ['Antigravity in the terminal', 'terminal chats (any agent)', 'shell'] as const,
   /** The notice row's title; the card names the window from it (`Usage` when the CLI names none). */
   noticeTitle: 'Usage limit reached',
   /** The CLI's own words are kept this long in the notice's detail. */
   detailChars: 300,
   /**
-   * Ticket 800: one Continue at the reset, only after a tick on that chat. The timer is not saved.
-   * Further out than this is refused (a weekly limit fits; a year does not).
+   * Ticket 800, IDX-897: one Continue at the reset, kept in the host database (`limit_resumes`), so a closed app or a restart keeps it and
+   * the host re-arms it at start. Armed by itself when a turn hits the limit (Settings ▸ General ▸ `autoKey`, absent = on), except in a
+   * mode that runs tools without asking (Bypass, Auto): there only the person's tick arms it, the same rule as auto-continue after a
+   * restart. The person's tick works either way.
+   * - maxAheadMs: further out than this is refused (a weekly limit fits; a year does not).
+   * - graceMs: the continue goes this long after the reset (the account's clock and the Mac's differ a little).
+   * - checkMs: how often the host looks for a due continue. A timer that slept with the Mac fires on wake, so a reset passed asleep continues then.
+   * - maxOverdueMs: a reset that passed longer ago than this (the Mac was off for a day) is not continued by itself; the chat says so.
+   * - maxTries: a continue that hits the limit again waits for the new reset, at most this many times; then it stops and says why.
+   * - freshMs: only a limit notice written this recently arms a continue (an old notice read back from history never does).
+   * - tailRows: how many of the chat's last rows are read to find a prompt the CLI refused before answering.
    */
-  resume: { maxPending: 20, maxAheadMs: 8 * 24 * 3_600_000 },
+  resume: { autoKey: 'limitAutoContinue', maxPending: 50, maxAheadMs: 8 * 24 * 3_600_000, graceMs: 60_000, checkMs: 30_000, maxOverdueMs: LIMIT_RESUME_OVERDUE_HOURS * 3_600_000, maxTries: LIMIT_RESUME_TRIES, freshMs: 10 * 60_000, tailRows: 12 },
   copy: {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Switch agent',
-    continueTip: 'Opens a new chat in another agent with a hand-off of this one in the message box. Nothing is sent until you press Enter.',
+    continueTip: 'Pick another agent or account. This chat goes on there; the conversation so far travels with your next message.',
     resumeTick: 'Continue this chat when the limit resets',
-    resumeArmed: (when: string) => `Will continue at ${when}`,
-    resumeUndo: 'Undo',
-    resumeClosed: `A closed ${PRODUCT_NAME} does not continue this chat.`,
+    resumeClosed: `If ${PRODUCT_NAME} is closed at the reset, the chat continues when it opens again, up to ${LIMIT_RESUME_OVERDUE_HOURS} hours later.`,
     resumeNoTime: 'This agent did not say when the limit resets, so this chat cannot continue on its own.',
+    /** IDX-897: the chat waits for the reset (thread banner, sidebar row hover, phone list). */
+    waiting: (cli: string, when: string) => `Waiting for ${cli} limit · resumes ${when}`,
+    waitingHint: 'Sends Continue once at the reset, in the same mode. Nothing else changes.',
+    /** IDX-897: the first choice on a limit is to carry on now elsewhere; waiting for the reset is the fallback. */
+    continueNowLead: 'Continue now on another account or agent. This chat and its work stay here.',
+    fallbackLead: 'Or wait:',
+    resumeCancel: 'Cancel',
+    stopped: {
+      approval: 'an approval is waiting for you',
+      tries: (n: number) => `still at the limit after ${n} tries`,
+      overdue: 'the reset passed long ago while the Mac was off',
+      noTime: (cli: string) => `${cli} did not say when the limit resets`,
+      sendFailed: 'the message could not be sent',
+      moved: 'this chat moved to another account',
+    },
+    stoppedLine: (reason: string) => `Did not continue: ${reason}.`,
+    setting: {
+      label: 'Continue chats when a usage limit resets',
+      help: 'Sends Continue once at the reset, even after a restart.',
+      more: `Chats in Run without asking or Auto continue only when you tick it on that chat. A chat waiting for an approval never continues by itself. At most ${LIMIT_RESUME_TRIES} tries per chat.`,
+    },
   },
 } as const;
 
@@ -10456,7 +10750,8 @@ export const ACCOUNT_CAPABILITIES = {
   // Antigravity opens in a terminal and shows its models there; no usage is reported to IDX (Google pages, design section 5.2).
   // ticket 472: not flat: the plan's own pool (Grok, Composer) is included, every other model bills per token, so billing 'varies' and the per-model confirm (BILLED_MODEL_CONFIRM) guards the billed ones.
   'cursor-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
-  'kimi-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
+  // IDX-1267: plan usage from the saved Kimi Code sign-in, or the Moonshot API key balance (usage-readers/kimi.ts).
+  'kimi-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
   'codex-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
   'opencode-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
   // IDX-971: a DeepSeek API key, billed per token by DeepSeek; the harness reports context only over ACP.
@@ -13463,11 +13758,24 @@ export type ChatMemoryKind = (typeof CHAT_MEMORY.kinds)[number];
  * Claude to Claude keeps the native Fork (the whole history). Parent and fork are linked both ways. Same Labs switch as the record.
  */
 export const CHAT_FORK = {
-  /** The whole pack, in characters (about 16k tokens at ~4 characters a token: T3's default cap). */
+  /** IDX-1266: the pack's size in tokens, estimated at `charsPerToken` characters a token (T3's portable hand-off default is 16k). */
+  budgetTokens: 16_000,
+  charsPerToken: 4,
+  /** The whole pack, in characters (`budgetTokens` × `charsPerToken`). */
   budgetChars: 64_000,
-  /** Newest turns quoted verbatim (a turn = the person's message and the replies after it), each cut at `turnChars`. */
-  turns: 6,
+  /**
+   * Newest turns quoted verbatim, newest first until the budget is used (a turn = the person's message and the replies after it). Older
+   * asks and replies are cut at `turnChars`; the newest ask is never cut. IDX-1266 raised the cap from 6: the budget decides, not a count.
+   */
+  turns: 40,
   turnChars: 4_000,
+  /** IDX-1266: turns left out to fit are listed by number and their first words, so the new agent can ask for or read them. */
+  omittedListMax: 12,
+  omittedAskChars: 80,
+  /** At most this share of the budget is kept for that list, so a small budget still carries exchanges word for word. */
+  omittedListShare: 0.1,
+  /** Files the chat changed (from its recap) when the record has none of its own. */
+  filesMax: 20,
   /** Record lines per kind in the pack (newest first). */
   perKind: 12,
   /** A source time in the pack: ISO date and minute, UTC ("2026-10-31 09:40"). */
@@ -13498,6 +13806,12 @@ export const CHAT_FORK = {
       recorded: `What ${PRODUCT_NAME} recorded (quoted, each with its source)`,
       turns: 'Last replies, word for word',
       omitted: (n: number) => `${n} earlier ${n === 1 ? 'reply' : 'replies'} left out to fit; they are in the transcript.`,
+      /** IDX-1266: the model the earlier chat ran on (the marker in the new chat names it: old agent and model → new). */
+      modelThere: (model: string) => `Model there: ${model}.`,
+      /** IDX-1266: one listed left-out exchange: its number in the chat and the first words of what I asked. */
+      omittedItem: (n: number, ask: string) => `- Exchange ${n}: \u201C${ask}\u201D`,
+      omittedMore: (n: number) => `- and ${n} more`,
+      files: (paths: readonly string[], more: number) => `Files this chat changed: ${paths.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
       cut: '[cut to fit]',
       me: 'Me',
       reply: 'Reply',
@@ -13505,6 +13819,86 @@ export const CHAT_FORK = {
     },
   },
 } as const;
+/**
+ * IDX-1266: the ONE model picker. One chip in the composer's status row (agent mark · model · effort) opens a tray above the message box
+ * with three columns: agents and their accounts (with each account's limit state), the models (search across every agent, favourites,
+ * ⌘1–⌘9), and the options the highlighted model really supports. Same agent: the model changes in place. Another agent: the chat
+ * continues there after one confirm, carrying this conversation as a budgeted hand-off (CHAT_FORK); the old chat is kept.
+ */
+export const MODEL_SWITCHER = {
+  /** Number shortcuts on the first visible model rows. */
+  shortcutsMax: 9,
+  /** Rows drawn per agent before "Show all" (search always looks through every row). */
+  rowsShown: 12,
+  /** The tray's column widths and height, in 4 px grid units (rail, options; the list takes the rest). */
+  railUnits: 54,
+  optionsUnits: 58,
+  heightUnits: 92,
+  copy: {
+    label: 'Choose agent and model',
+    chipAria: (cli: string, model: string, effort: string | null) => `Model: ${model}${effort ? ` ${effort}` : ''} on ${cli}`,
+    agentAria: (cli: string) => `Agent: ${cli}`,
+    favourites: 'Favourites',
+    agents: 'Agents',
+    notReady: 'Not set up',
+    searchPlaceholder: 'Search every model…',
+    searchLabel: 'Search models',
+    noMatch: 'No matching model',
+    noFavourites: 'Star a model to keep it here.',
+    loading: 'Reading models…',
+    showAll: (n: number) => `Show all ${n}`,
+    star: 'Add to favourites',
+    unstar: 'Remove from favourites',
+    current: 'In use',
+    options: 'Options',
+    effort: 'Effort',
+    effortDefault: 'Default',
+    effortDefaultHelp: 'The agent decides',
+    noOptions: 'Nothing to set for this model.',
+    optionsLater: 'Options show once this agent lists the model.',
+    otherAgent: (cli: string) => `Pick a model to continue this chat in ${cli}.`,
+    footerMode: 'Mode',
+    footerKeys: '↑↓ move · ←→ column · Enter choose · Esc back',
+    limit: {
+      ok: 'Has room',
+      near: (left: number) => `Near limit · ${left}% left`,
+      limited: (when: string) => `Limited until ${when}`,
+      limitedNoTime: 'Limited',
+      payPerToken: 'Pay per token',
+      none: 'Limits not reported',
+    },
+    cannot: {
+      terminalOnly: (cli: string) => `${cli} runs in a terminal here, so it cannot take this chat over`,
+      notReady: (cli: string) => `${cli} is not set up on this Mac`,
+      nothingYet: 'Nothing said in this chat yet',
+      running: 'Wait for the current reply',
+    },
+    confirm: {
+      title: (cli: string, model: string) => `Continue in ${cli} · ${model}?`,
+      what: (cli: string) => `This chat goes on in ${cli}, in the same place. The conversation so far travels with your next message, out of sight; the chat shows one line where it switched.`,
+      carried: (exchanges: number, tokens: string) => `Carried: the last ${exchanges === 1 ? 'exchange' : `${exchanges} exchanges`} word for word, about ${tokens} tokens.`,
+      leftOut: (n: number) => `${n} earlier ${n === 1 ? 'exchange is' : 'exchanges are'} listed by name, not copied; ${n === 1 ? 'it stays' : 'they stay'} in this chat.`,
+      typed: 'What you typed stays in the box. Nothing is sent until you send it.',
+      mode: (mode: string, cli: string) => `Starts in ${mode}, the mode ${cli} uses here. Change it after if you want.`,
+      kept: 'The earlier part stays readable here, and the chat it ran in is kept in the Archive.',
+      account: (account: string) => `Account: ${account}.`,
+      go: 'Continue there',
+      cancel: 'Cancel',
+      building: 'Packing the conversation…',
+      failed: 'Could not carry this chat over.',
+    },
+    marker: {
+      label: 'Handed over',
+      continued: (cli: string, model: string) => `Continued in ${cli} · ${model}`,
+      from: (title: string, cli: string) => `from \u201C${title}\u201D in ${cli}`,
+      show: 'Show what was carried',
+      hide: 'Hide what was carried',
+      open: 'Open the earlier chat',
+      sizes: (exchanges: number, left: number) => `${exchanges === 1 ? '1 exchange' : `${exchanges} exchanges`} carried${left > 0 ? ` · ${left} listed` : ''}`,
+    },
+  },
+} as const;
+
 export type ChatMemoryOrigin = (typeof CHAT_MEMORY.origins)[number];
 export type ChatMemorySourceKind = (typeof CHAT_MEMORY.sourceKinds)[number];
 
@@ -13846,7 +14240,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
   },
   copy: {
     button: (_section: string) => 'Reset this page',
@@ -14039,6 +14433,9 @@ export const KEEP_AWAKE = {
     help: 'While a chat of any agent is working, or a background job it tracks is running, the app stops the Mac from going to sleep on its own, and lets go a few seconds after the work ends. The screen may still turn off. You can always sleep the Mac yourself: the Apple menu > Sleep, and closing a MacBook lid, still sleep it.',
     modeLabels: { always: 'Always', ac: 'On power adapter only', never: 'Never' } as Readonly<Record<'always' | 'ac' | 'never', string>>,
     reset: 'Reset',
+    /** IDX-1265: the chat menu's switch. Only for this run of the app: quitting lets go. */
+    chatSwitch: 'Keep this Mac awake for this chat',
+    chatSwitchHelp: 'Even while the chat is idle, until you turn it off or quit the app',
     indicatorText: 'Keeping the Mac awake',
     indicatorTitle: (chats: number, jobs: number): string => {
       const parts = [chats > 0 ? `${chats} chat${chats === 1 ? '' : 's'} working` : '', jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'} running` : ''].filter(Boolean);
@@ -14048,7 +14445,8 @@ export const KEEP_AWAKE = {
 } as const;
 export type KeepAwakeMode = (typeof KEEP_AWAKE.modes)[number];
 /** What the host tells main (event `power.keepAwake`, method `power.keepAwake`), and what main tells the windows. */
-export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode }
+/** `held` (IDX-1265): chats the person asked to keep the Mac awake for, counted even while idle and whatever the mode (their explicit choice). */
+export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode; held?: number | undefined }
 export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -14216,6 +14614,16 @@ export const PHONE_CHAT_V2 = {
     hideDetails: 'Hide details',
     errorGeneric: 'That did not work. Try again.',
     send: 'Send',
+    /** Phone v2: the failed-run sentence, and the chat details sheet's rows. */
+    runFailed: 'The run stopped with an error.',
+    chatDetails: 'Chat details',
+    detailsOpen: 'Open chat details',
+    agentRow: 'Agent',
+    limitsRow: 'Limits',
+    changesRow: 'Changes',
+    pullRequestRow: 'Pull request',
+    noPullRequest: 'None yet',
+    filesChanged: (n: number): string => `${n} file${n === 1 ? '' : 's'} changed`,
   },
 } as const;
 

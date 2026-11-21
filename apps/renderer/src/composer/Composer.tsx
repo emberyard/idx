@@ -37,9 +37,10 @@ import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ChatSettingsChip } from './ChatSettings';
-import { EffortPicker } from './ChatOptionsPickers';
 
-import { CliPicker, ModelPicker, ModePicker } from './Pickers';
+import { ModePicker } from './Pickers';
+import { SwitchChip, SwitchTray, switcherScope, useSwitcher } from './switcher/ModelSwitcher';
+import { CarryChip } from './switcher/Carried';
 import { SwitchNote } from './SwitchNote';
 import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
@@ -53,6 +54,7 @@ import { usePrefs, tuned } from '../theme/prefs';
 import { useOverlayStore } from '../ui/overlay';
 import { useRewind } from '../rewind/rewindStore';
 import { SendChoice, type BlockedChoice } from './SendChoice';
+import { DictationButton } from './dictation/DictationButton';
 import { parseQuestions } from '../chat/toolSteps';
 import { useSessionActions } from '../store/sessionActions';
 import { queuedCount as countQueued } from './stopState';
@@ -109,6 +111,12 @@ function takeDraft(store: IdxStore, key: string): SavedDraft | null {
  * Home and an empty sandbox are a fresh chat. ticket 149: a chat under way is asked, not only told to change code ("Describe
  * the change" read oddly in a sandbox chat about screenshots).
  */
+/**
+ * ticket 1259 round 2: a saved draft that is only spaces or new lines comes back empty. Restored as it was, it hid the placeholder and
+ * made the box two lines tall with nothing in it (seen on a real New chat).
+ */
+export const blankless = (t: string): string => (t.trim() === '' ? '' : t);
+
 const composerPlaceholder = (emptySandbox: boolean): string => (emptySandbox ? COMPOSER.placeholderNew : COMPOSER.placeholder);
 
 /**
@@ -124,10 +132,10 @@ const UsageWarningMemo = memo(UsageWarning);
 const SpendBannerMemo = memo(SpendBanner);
 const CacheWarmChipMemo = memo(CacheWarmChip);
 const ContextRingMemo = memo(ContextRing);
-const CliPickerMemo = memo(CliPicker);
-const ModelPickerMemo = memo(ModelPicker);
 const ModePickerMemo = memo(ModePicker);
-const EffortPickerMemo = memo(EffortPicker);
+const SwitchChipMemo = memo(SwitchChip);
+const SwitchTrayMemo = memo(SwitchTray);
+const CarryChipMemo = memo(CarryChip);
 const ChatSettingsChipMemo = memo(ChatSettingsChip);
 const WhereChipMemo = memo(WhereChip);
 const InRowMemo = memo(InRow);
@@ -216,7 +224,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   if (initial.current === null) initial.current = takeDraft(idxStoreForDraft, key);
   // ticket 357: a draft saved in shell mode starts with `!` (see shellMode.ts); the box shows the command without it.
   const [shell, setShell] = useState(() => decodeBox(initial.current?.text ?? '').shell);
-  const [text, setText] = useState(() => decodeBox(initial.current?.text ?? '').text);
+  const [text, setText] = useState(() => blankless(decodeBox(initial.current?.text ?? '').text));
   const textRef = useRef(text);
   textRef.current = text;
   const shellRef = useRef(shell);
@@ -311,9 +319,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     draftKey.current = key;
     const next = takeDraft(idxStoreForDraft, key);
     const box = decodeBox(next?.text ?? '');
-    setText(box.text);
+    setText(blankless(box.text));
     setShell(box.shell);
-    textRef.current = box.text;
+    textRef.current = blankless(box.text);
     shellRef.current = box.shell;
     resetAttachments(next ? loadAttachments(next.attachments) : []);
     setTrigger(null);
@@ -868,7 +876,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       ) : null}
       <UsageWarningMemo profileId={accountId} sessionId={sessionId} />
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
-      {mode === 'bypass' && !bypassNoticeOff ? <BypassNotice onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
@@ -905,6 +912,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         }}
         className="flex flex-col gap-2"
       >
+      {/* ticket 1266: the model tray opens here, above the box, in the box's own column: what was typed and the chat's last lines stay in view. */}
+      <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} typed={text} takeText={() => { setText(''); textRef.current = ''; }} focusComposer={() => box.current?.focus()} />
+      {sessionId ? <CarryChipMemo sessionId={sessionId} /> : null}
       <div
         data-queue-lid={queuedCount > 0 ? '' : undefined}
         className={cn(
@@ -979,6 +989,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             }, inline);
           }}
           aria-label="Message"
+          onFocus={() => { const st = useSwitcher.getState(); if (st.scope === switcherScope(sessionId, projectId)) st.close(); }}
           rows={1}
           value={text}
           disabled={blocked}
@@ -1023,8 +1034,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
+          {/* ticket 1268: the mic sits just left of the send family and takes the free space (its recorder shrinks, the buttons never do), so the box never changes size. */}
+          {shell ? null : <DictationButton box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); }); }} />}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
-          <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
+          <div data-actions className={cn('flex shrink-0 items-center gap-1', shell && 'ml-auto')}>
             {canCorrect && correctPlan.ok ? (
               <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>
                 <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="md" variant="secondary" data-testid="correct-course" disabled={blocked || startingChat} className={FAMILY_IN}
@@ -1077,10 +1090,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         <div ref={toolbar} role="group" aria-label="Message options" data-status-row data-compact={compact || undefined} className="relative flex flex-nowrap items-center gap-2 px-1">
           <div data-where className="flex min-w-0 shrink items-center">{!sessionId ? <InRowMemo /> : <WhereChipMemo sessionId={sessionId} />}</div>
           <div role="group" aria-label="Chat settings" data-pickers className="ml-auto flex min-w-(--pickers-min) items-center">
-            <CliPickerMemo compact={compact} hideWhenFixed /><ModelPickerMemo compact={compact} /><EffortPickerMemo compact={compact} hideDimmed /><ModePickerMemo />{compact ? null : <ChatSettingsChipMemo compact />}
+            <SwitchChipMemo scope={switcherScope(sessionId, projectId)} compact={compact} /><ModePickerMemo />{compact ? null : <ChatSettingsChipMemo compact />}
           </div>
         </div>
         <div className="hidden" data-composer-palette>{compact ? <ChatSettingsChipMemo compact={compact} /> : null}</div>
+        {/* ticket 1259 round 2: what Run without asking means is one quiet line under the mode chip (it sat as a wide bar between the greeting and the box). */}
+        {mode === 'bypass' && !bypassNoticeOff ? <BypassNotice onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} /> : null}
       </form>
     </div>
   );

@@ -47,7 +47,7 @@ const rendered = async () => {
       // Accounts & CLIs shows "Reset saved keys" only when the secret store is sealed or unusable.
       'secrets.status': () => ({ state: 'unavailable', message: 'No keychain', sealed: true, keyRequested: false }) as never,
       'mcp.state': () => ({ on: true, readTools: true, writeSettings: false, readChats: false, command: 'claude mcp add x', tools: [], later: [], allowed: [], changes: [],
-        groups: [group('read', 'mcpReadTools'), group('chatText', 'mcpReadChats'), group('settings', 'mcpWriteSettings'), group('chats', 'mcpControlChats'), group('dangerous', 'mcpDangerous')] }) as never,
+        groups: [group('read', 'mcpReadTools'), group('chatText', 'mcpReadChats'), group('settings', 'mcpWriteSettings'), group('chats', 'mcpControlChats'), group('dangerous', 'mcpDangerous'), group('memory', 'mcpProposeMemory'), group('orchestrate', 'mcpOrchestrate')] }) as never,
     });
     const r = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: page, projects: { p1: makeProject({ id: 'p1', name: 'demo' }) } } });
     await settle();

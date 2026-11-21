@@ -20,6 +20,7 @@ import { ICON_SLOT, ROW_PAD, ROW_NESTED } from './geometry';
 import { SessionRow } from './SessionRow';
 import { notPinned, useWaitingIds, withoutWaiting } from './waitingOnce';
 import { useSettledIds } from './settled';
+import { useSectionIndex } from './sections';
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { SectionRollup } from './RollupMark';
 import type { RowReorder } from './reorder';
@@ -49,9 +50,10 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const byProject = useAttentionByProject();
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
+  const sectioned = useSectionIndex(); // ticket 1264: a chat in a section the person made is listed there
   const settled = useSettledIds(); // ticket 1264: finished, quiet chats are in the Settled group
   const waiting = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
-  const chats = useMemo(() => withoutWaiting(projectChats({ sessions, pendingArchive: pending }, projectId).filter((x) => notPinned(x) && !settled.has(x.id)), waiting, activeSession), [sessions, pending, projectId, waiting, activeSession, settled]);
+  const chats = useMemo(() => withoutWaiting(projectChats({ sessions, pendingArchive: pending }, projectId).filter((x) => notPinned(x) && !settled.has(x.id) && !sectioned.has(x.id)), waiting, activeSession), [sessions, pending, projectId, waiting, activeSession, settled, sectioned]);
   const list = useProjectChatList(projectId, chats, activeSession, now);
   const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);

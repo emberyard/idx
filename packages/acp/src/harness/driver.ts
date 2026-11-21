@@ -57,6 +57,14 @@ interface Turn {
 }
 interface PendingPermission { options: AcpRequestPermission['options']; key: string | null; card: DriverPermission; resolve(o: AcpPermissionOutcome): void }
 
+/** The file an edit will write, from a diff or the first location. Empty when the CLI has not said yet. */
+function editTarget(t: AcpToolCall | undefined): string | undefined {
+  if (!t) return undefined
+  const diff = t.content?.find((c) => c.type === 'diff')
+  const file = diff && diff.type === 'diff' ? diff.path : t.locations?.[0]?.path
+  return typeof file === 'string' && file !== '' ? file : undefined
+}
+
 /**
  * IDX-968: one ACP harness driver for every CLI that speaks the Agent Client Protocol over stdio, configured by `AcpHarnessConfig`.
  * One long-lived process per chat: streamed text and thinking, tool steps, approve/deny cards, stop (`session/cancel`), resume,
@@ -215,7 +223,7 @@ export class AcpHarnessDriver implements SessionDriver {
         if (method === 'session/set_config_option' && shown !== undefined && shown !== model) { lastError = new Error(`it answered but still shows ${shown}`); continue }
         this.#currentModel = model
         // IDX-1269: another model may list other thinking levels (or none); the chosen one is set again where the new model has it.
-        this.#noteEffortValues(result?.configOptions)
+        this.#noteEffortValues(result?.configOptions, true)
         if (this.#effort && this.#effortValues?.includes(this.#effort)) await this.#applyEffort(this.#effort)
         return true
       } catch (e) {
@@ -413,7 +421,11 @@ export class AcpHarnessDriver implements SessionDriver {
     // The request carries a thin tool call (Kimi 0.20.1: id, title, text; no kind). The kind comes from the `tool_call` update that came first.
     const known = this.#trackTool(turn, req.toolCall)
     const kind = known.kind ?? req.toolCall.kind
-    const { name, input } = presentTool(known)
+    const shown = presentTool(known)
+    const name = shown.name
+    // IDX-1269: a CLI that puts the command only in the request's text (Kimi 0.20.1) still shows it on the card and is rated on it.
+    const fromText = typeof shown.input.command === 'string' ? undefined : this.#cfg.permissionCommand?.(req.toolCall)
+    const input = fromText ? { ...shown.input, command: fromText } : shown.input
     const command = typeof input.command === 'string' ? input.command : undefined
     const key = allowKey(kind, req.toolCall.title, command, req.toolCall.toolCallId)
     if ((key !== null && this.#alwaysAllowed.has(key)) || autoApproves(this.#cfg, this.#mode, kind)) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
@@ -469,11 +481,13 @@ export class AcpHarnessDriver implements SessionDriver {
   }
 
   /** The effort select's values in a `configOptions` list. A list without the select means this model has none. Not a list: unchanged. */
-  #noteEffortValues(raw: unknown): void {
+  #noteEffortValues(raw: unknown, absentMeansNone = false): void {
     const id = this.#cfg.effort?.configId
     if (id === undefined || !Array.isArray(raw)) return
     const sel = (raw as Array<{ id?: unknown; options?: Array<{ value?: unknown }> }>).find((o) => o?.id === id)
-    this.#effortValues = sel ? (sel.options ?? []).map((o) => String(o?.value)) : []
+    // session/new may list only a few options and send the rest later (OpenCode): there, a missing select means "not known yet".
+    // The answer to a model switch is the full list: there, a missing select means this model has no level.
+    this.#effortValues = sel ? (sel.options ?? []).map((o) => String(o?.value)) : absentMeansNone ? [] : undefined
   }
 
   /** A `config_option_update` replaces the CLI's idea of the current model and mode (the answer to a switch, or the CLI's own change). */
@@ -513,16 +527,12 @@ export class AcpHarnessDriver implements SessionDriver {
       const before = presentTool(prev).input.command
       const next = presentTool(merged)
       if (typeof next.input.command === 'string' && next.input.command !== before) this.#commandArrived(turn, merged, next)
+      this.#noteEdit(prev, merged)
       return merged
     }
     turn.tools.set(t.toolCallId, t)
     turn.toolCount += 1
-    // The CLI writes the file itself: the host snapshots the old content on this event, which must come before the write.
-    if (isEditKind(t.kind)) {
-      const diff = t.content?.find((c) => c.type === 'diff')
-      const file = diff && diff.type === 'diff' ? diff.path : t.locations?.[0]?.path
-      if (file !== undefined && file !== '') this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
-    }
+    this.#noteEdit(undefined, t)
     const { name, input } = presentTool(t)
     const now = this.#d.now ?? Date.now
     const open = turn.open ?? { id: `${this.kind}-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
@@ -531,6 +541,14 @@ export class AcpHarnessDriver implements SessionDriver {
     turn.toolMsgs.set(t.toolCallId, message)
     this.events.emit('message', message)
     return t
+  }
+
+  /** The CLI writes the file itself. Snapshot when the path is first known, including when it arrives on a later update. */
+  #noteEdit(prev: AcpToolCall | undefined, t: AcpToolCall): void {
+    if (!isEditKind(t.kind ?? prev?.kind)) return
+    const file = editTarget(t)
+    if (file === undefined || file === editTarget(prev)) return
+    this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
   }
 
   /** IDX-1002: `tool_call_update` carried the real command. The step and any open card show it; "Always" remembers that command only. */

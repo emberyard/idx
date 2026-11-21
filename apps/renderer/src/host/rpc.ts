@@ -18,7 +18,7 @@ import type { SharedCliRow, SharedPreview, SharedScopeView, ChatMeasured, DbBack
 import type { TimingName } from '#config';
 import type { BgAgentsResult, BgPeekResult, CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
-import type { ChatTicket, JiraIssue, JiraStatus, VoiceConfig, PrInfo } from '@idx/protocol/schemas';
+import type { ChatTicket, JiraIssue, JiraStatus, VoiceConfig, VoiceStatus, VoiceTranscribeParams, VoiceTranscribeResult, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 // ticket 1166 (wave 5): review and ship from the chat. The shapes are the protocol's own (`schemas/review.ts`); the words are `REVIEW` in `@idx/protocol/config-review`.
 import type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult } from '@idx/protocol/schemas';
@@ -30,8 +30,8 @@ import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, 
 export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
 import type { ChatTimeline, HealthNotice, HealthSummary } from '@idx/protocol/schemas';
 export type { ChatTimeline, HealthNotice, HealthSummary };
-import type { Annotation, Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonEvidence, LessonSearchParams, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
-export type { Annotation, Lesson, LessonConflict, LessonEvidence, OrchBoard, OrchDelegateResult, OrchRow, Snooze };
+import type { Annotation, Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonEvidence, LessonSearchParams, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze, LimitResume } from '@idx/protocol/schemas';
+export type { Annotation, Lesson, LessonConflict, LessonEvidence, OrchBoard, OrchDelegateResult, OrchRow, Snooze, LimitResume };
 import type { AnnotationKind, AnnotationTarget } from '@idx/protocol/config';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, BypassNoticeLogEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult, SnapshotFileDiff, LineWhy } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult, SnapshotFileDiff, LineWhy };
@@ -63,7 +63,7 @@ export type PanelLayout = WirePanelLayout & {
 export type WireWindow = Omit<ProtocolWindow, 'layout'> & { layout: PanelLayout };
 
 // ---------- Renderer-facing shapes ----------
-export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports';
+export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports' | 'info';
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 /** `other` = socket, FIFO or device: listed, never readable. */
 export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; children?: FileNode[] }
@@ -334,6 +334,9 @@ export interface RpcMap {
   'voice.config': { params: Empty; result: VoiceConfig };
   'voice.save': { params: { engine?: VoiceEngine; key?: string; modelPath?: string | null }; result: VoiceConfig };
   'voice.clearKey': { params: Empty; result: VoiceConfig };
+  /** ticket 1268: dictation in the message box uses the same Mac service as phone voice notes. */
+  'voice.status': { params: Empty; result: VoiceStatus };
+  'voice.transcribe': { params: VoiceTranscribeParams; result: VoiceTranscribeResult };
   'pr.status': { params: { sessionId: string }; result: PrInfo | null };
   'bgAgents.list': { params: Record<string, never>; result: BgAgentsResult };
   'bgAgents.stop': { params: { id: string }; result: BgAgentsResult };
@@ -350,6 +353,8 @@ export interface RpcMap {
   /** ticket 831: Settings ▸ Connections ▸ CLI access (the state, and Undo for a change a CLI made). */
   'mcp.state': { params: Empty; result: CliBridgeState };
   'mcp.undo': { params: { id: string }; result: CliBridgeState };
+  /** ticket 1271: keep or dismiss a memory an agent suggested. */
+  'mcp.memory.decide': { params: { id: string; decision: 'keep' | 'dismiss' }; result: CliBridgeState };
   'rollback.losses': { params: { since: number }; result: RollbackLosses };
   /** ticket 496: usage ledger state, daily rollup, feature event, reset and JSON export. */
   'usage.status': { params: Empty; result: UsageStatus };
@@ -442,6 +447,8 @@ export interface RpcMap {
   'pr.shipHold': { params: { sessionId: string; on: boolean }; result: Record<string, never> };
   /** MCP servers of a running Claude session (this one if it runs); sessionId null = none runs. */
   'mcp.status': { params: { sessionId?: string }; result: { sessionId: string | null; servers: McpServer[] } };
+  /** ticket 1265: chats kept awake on purpose; with sessionId and on, turns one on or off first. */
+  'power.chatAwake': { params: { sessionId?: string; on?: boolean }; result: { ids: string[] } };
   /** ticket 201: SDK reconnectMcpServer / toggleMcpServer on a running chat; the fresh list comes back. */
   'mcp.reconnect': { params: { sessionId: string; name: string }; result: { sessionId: string; servers: McpServer[] } };
   'mcp.toggle': { params: { sessionId: string; name: string; enabled: boolean }; result: { sessionId: string; servers: McpServer[] } };
@@ -487,8 +494,8 @@ export interface RpcMap {
   'orchestration.stop': { params: { childId: string }; result: { ok: true } };
   'orchestration.collect': { params: { childId: string }; result: OrchRow };
   /** Ticket 800: one Continue at the reset. Not saved. */
-  'limitResume.list': { params: Empty; result: { sessionId: string; at: number }[] };
-  'limitResume.arm': { params: { sessionId: string; at: number }; result: { sessionId: string; at: number } };
+  'limitResume.list': { params: Empty; result: LimitResume[] };
+  'limitResume.arm': { params: { sessionId: string; at: number }; result: LimitResume };
   'limitResume.clear': { params: { sessionId: string }; result: { ok: true } };
   'snooze.list': { params: Empty; result: Snooze[] };
   'snooze.set': { params: { sessionId: string; wakeAt: number | null }; result: Snooze[] };
@@ -606,6 +613,7 @@ export interface EventMap {
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
   'snooze.changed': { items: Snooze[] };
+  'limitResume.changed': { items: LimitResume[] };
   /** ticket 1166: a chat's pull request or its checks changed; read this, never poll. */
   pr: PrEvent;
   /** Ticket 521: a warning kept repeating. */
@@ -630,8 +638,11 @@ export interface EventMap {
   'phone.changed': PhoneRemoteStatus;
 }
 
+export interface CallOptions { timeoutMs?: number }
+
 export interface HostClient {
-  call<M extends keyof RpcMap>(method: M, params: RpcMap[M]['params']): Promise<RpcMap[M]['result']>;
+  /** `options.timeoutMs` overrides the default wait (a long dictation takes a while to turn into text). */
+  call<M extends keyof RpcMap>(method: M, params: RpcMap[M]['params'], options?: CallOptions): Promise<RpcMap[M]['result']>;
   on<E extends keyof EventMap>(event: E, handler: (payload: EventMap[E]) => void): () => void;
   onStatus(handler: (s: ConnectionStatus) => void): () => void;
   close(): void;

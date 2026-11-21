@@ -914,7 +914,7 @@ export const Bounds = z.object({
 });
 export type Bounds = z.infer<typeof Bounds>;
 /** IDX-1247: `reports` is the project's HTML reports, its own tab (a browser is a browser). */
-export const RightPanel = z.enum(['files', 'browser', 'diff', 'terminal', 'details', 'reports']);
+export const RightPanel = z.enum(['files', 'browser', 'diff', 'terminal', 'details', 'reports', 'info']);
 export type RightPanel = z.infer<typeof RightPanel>;
 /** Loose: the renderer may add keys without a protocol change. */
 export const PanelLayout = z.looseObject({
@@ -1081,18 +1081,30 @@ export function viewTargetKey(v: { kind: ViewKind; projectId: string; ref: { ses
     case 'session': return v.ref.sessionId ? `session:${v.ref.sessionId}` : null;
     case 'terminal': return v.ref.terminalId ? `terminal:${v.ref.terminalId}` : null;
     case 'diff': return `diff:${v.projectId}`;
-    case 'file': return v.ref.path ? `file:${v.projectId}:${normalizeViewPath(v.ref.path)}` : null;
+    case 'file': {
+      if (!v.ref.path) return null;
+      const path = normalizeViewPath(v.ref.path);
+      if (path === null) return null;
+      return `file:${v.projectId}:${path}`;
+    }
     case 'browser': return v.ref.tabId ? `browser:${v.ref.tabId}` : null;
   }
 }
 
-/** `./src/a.ts`, `src//a.ts` and `src/x/../a.ts` are the same file view as `src/a.ts`. */
-export function normalizeViewPath(path: string): string {
+/**
+ * `./src/a.ts`, `src//a.ts` and `src/x/../a.ts` are the same file view as `src/a.ts`.
+ * A `..` that would leave the project is not a project file (`null`), so it cannot share the key of an in-project path.
+ */
+export function normalizeViewPath(path: string): string | null {
   const out: string[] = [];
   for (const seg of path.split('/')) {
     if (seg === '' || seg === '.') continue;
-    if (seg === '..') out.pop();
-    else out.push(seg);
+    if (seg === '..') {
+      if (out.length === 0) return null;
+      out.pop();
+      continue;
+    }
+    out.push(seg);
   }
   return out.join('/');
 }
@@ -1326,6 +1338,10 @@ export const HostSettings = z.object({
   /** IDX-932: the "Run chats" and "Act for me" switches (CONTROL_GROUPS, config-control.ts). Absent = off. */
   mcpControlChats: z.boolean().optional(),
   mcpDangerous: z.boolean().optional(),
+  /** IDX-1271: Let a lead agent start workers (off by default). */
+  mcpOrchestrate: z.boolean().optional(),
+  /** IDX-1271: Suggest memories (on by default; the person keeps or dismisses each). */
+  mcpProposeMemory: z.boolean().optional(),
   /** IDX-920: Settings > Data, the past-chats index (absent = on), and Settings > Connections, its two read-only tools for chats (absent = on). */
   recallIndex: z.boolean().optional(),
   recallTools: z.boolean().optional(),
@@ -1357,6 +1373,8 @@ export const HostSettings = z.object({
   readAgyUsage: z.boolean().optional(),
   /** Ticket 795: Grok plan usage from the saved sign-in. Absent = on. */
   readGrokUsage: z.boolean().optional(),
+  /** IDX-1267: read Kimi plan usage (or the API key balance) from what kimi saved. Absent = on. */
+  readKimiUsage: z.boolean().optional(),
   /** Ticket 795: Cursor plan usage from the saved sign-in. Absent = on. */
   readCursorUsage: z.boolean().optional(),
   /** IDX-63: phone access for new chats; absent = follow-claude. */
@@ -1439,6 +1457,8 @@ export const HostSettings = z.object({
   shellModeExplained: z.boolean().optional(),
   /** IDX-422: after a restart, chats that were working carry on by themselves. Absent = off. */
   autoContinueInterrupted: z.boolean().optional(),
+  /** IDX-897: a chat that hits a usage limit continues once at the reset by itself (LIMIT_CARD.resume). Absent = on. */
+  limitAutoContinue: z.boolean().optional(),
   /** IDX-422: per-project override of the above (true = on, false = off); a project not listed follows the setting. */
   autoContinueByProject: z.record(z.string().max(64), z.boolean()).optional(),
   /** IDX-547: master switch for the Working rules pack. Absent or true = on; false sends nothing. */

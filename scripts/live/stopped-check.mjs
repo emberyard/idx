@@ -8,6 +8,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { APPROVALS } from '../../packages/protocol/src/config.ts';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-stopped-'));
@@ -48,16 +49,22 @@ const clickChat = async (id, what) => {
   if (await M.eval(`!!document.querySelector(${JSON.stringify(needs)})`)) {
     await M.eval(`document.querySelector(${JSON.stringify(needs)}).click()`);
   } else {
-    if (!(await M.eval(`!!document.querySelector(${JSON.stringify(row)})`))) {
+    await until(what, async () => {
+      if (await M.eval(`!!document.querySelector(${JSON.stringify(row)})`)) return true;
       await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand], [data-show-all-chats], [data-sidebar-section=quick-chats] button[aria-expanded="false"]')].forEach((b) => b.click())`);
-      await sleep(300);
-    }
-    await until(what, () => M.eval(`!!document.querySelector(${JSON.stringify(row)})`), 10000);
+      return null;
+    }, 10000);
     await M.eval(`document.querySelector(${JSON.stringify(row)}).click()`);
   }
-  await sleep(900);
+  await until(`${what} open`, () => M.eval(`!!document.querySelector('[data-permission-card], [data-testid=composer-slot]')`), 8000);
 };
 const openChat = async (id) => { await clickChat(id, 'chat row'); };
+/** Leave the open chat before a kill or relaunch. A chat still on screen is resumed eagerly, which ends the question. */
+const leaveChat = () => until('left the chat', async () => {
+  if (await M.eval(`!!document.querySelector('[data-projects-page], [data-home-page]')`)) return true;
+  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Projects/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
+  return null;
+}, 8000);
 const openQuick = async (projectId) => {
   const sid = await M.eval(`(() => { const st = window.__idxTest.getState(); return Object.values(st.sessions).find((s) => s.projectId === ${JSON.stringify(projectId)})?.id ?? null; })()`);
   await clickChat(sid, 'quick chat row');
@@ -87,8 +94,7 @@ try {
   await shot('stopped-1-live-question');
 
   // Leave the chat first: a chat on screen at launch is resumed eagerly (and that ends its question); one that is not stays as it was.
-  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Projects/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
-  await sleep(800);
+  await leaveChat();
   // ---- the app dies with the question still pending (an update that force-quits, a crash): nothing cleans up, the CLI process is gone ----
   const hostPid = await run.main.eval('__idxWindows.hostPid()');
   host.close();
@@ -111,7 +117,15 @@ try {
   check('371: the card says it is stopped by "Resume and send answer", with no second Session stopped line', (await btn('Resume and send answer'))?.disabled === true && (note === null || !/Session stopped/.test(note)), note);
   const resumeBtn = await btn('Resume and send answer');
   check('371: the Submit button is now "Resume and send answer" (disabled until you choose)', !!resumeBtn && resumeBtn.disabled, resumeBtn);
-  await M.eval(`document.querySelector('[data-permission-card] [data-option="Disable it"] input')?.click()`);
+  // The stopped card is also shown before the question options exist. Click until the choice is actually selected.
+  // data-option sits on the input (kit Radio) or on the wrapper around it. Match both.
+  const choiceSel = '[data-permission-card] input[data-option="Disable it"], [data-permission-card] [data-option="Disable it"] input';
+  await until('choice selected', async () => M.eval(`(() => {
+    const i = document.querySelector(${JSON.stringify(choiceSel)});
+    if (!i) return null;
+    if (!i.checked) i.click();
+    return i.checked ? true : null;
+  })()`), 8000);
   await until('resume enabled', async () => ((await btn('Resume and send answer'))?.disabled === false ? true : null), 4000);
   check('371: choosing enables it', (await btn('Resume and send answer'))?.disabled === false, await btn('Resume and send answer'));
   const rail = await q('[data-sidebar-section=needs-you]');
@@ -129,20 +143,21 @@ try {
   await run.main.eval(`(() => { process.mainModule.require('electron').session.defaultSession.flushStorageData(); return true; })()`);
 
   // ---- relaunch again: the unsent choice survives ----
-  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Projects/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
-  await sleep(800);
+  await leaveChat();
   host.close(); await run.close(); run = null;
   await boot();
   await until('chat rows', () => M.eval(`!!document.querySelector('[data-chat-row], [data-quick-chat]')`), 15000).catch(() => null);
   await openQuick(quick.id);
   await until('stopped card after relaunch', async () => (await btn('Resume and send answer')) ? 'resume' : null, 15000);
-  const kept = await M.eval(`document.querySelector('[data-permission-card] [data-option="Disable it"] input')?.checked === true`);
+  const kept = await M.eval(`document.querySelector(${JSON.stringify(choiceSel)})?.checked === true`);
   const draftsAfter = await M.eval(`Object.keys(localStorage).filter((k) => k.startsWith('idx.answerDraft.'))`);
   check('371: after a relaunch the card is still there, still stopped, and your choice is still selected', kept === true && (await btn('Resume and send answer'))?.disabled === false, { kept, draftsBefore, draftsAfter });
   check('371: ...and still no CLI was started (no auto resume on launch)', clog().filter((e) => e.event === 'start').length === starts0);
   await shot('stopped-3-after-relaunch');
 
   // ---- one click: resume + deliver ----
+  // element.click() is the keyboard path. guardKeyboard drops it until APPROVALS.armMs after the card is in the DOM. The old 900ms wait after opening the chat covered that; the screenshot's 500ms does not.
+  await sleep(APPROVALS.armMs + 200);
   await clickBtn('Resume and send answer');
   await until('the chat ran again', async () => clog().some((e) => e.event === 'turn' && /^Re: your question/.test(e.prompt ?? '')), 30000).catch(async (e) => {
     throw new Error(`${e.message}; log ${JSON.stringify(clog().map((e) => [e.event, e.mode, e.prompt?.slice(0, 40), e.subtype]))}; toast ${await q('[role=status], [data-toast]')}; sess ${JSON.stringify((await host.call('session.list', { projectId: quick.id }))[0])?.slice(0, 500)}`);
@@ -167,6 +182,8 @@ try {
   // IDX-955: #753 (IDX-937/916): this request (sudo rm -rf) is serious, so Deny leads (here "Resume and deny") and Allow sits behind Review + hold; there is no filled "Resume and allow".
   const review = await tbtn('approval-review');
   check('371: a serious approval on a stopped chat leads with Resume and deny, offers Review (no filled Resume and allow, no Always allow)', !allow && !!deny && !!review && !always, { allow, deny, review, always });
+  // element.click() is the keyboard path. guardKeyboard drops it until APPROVALS.armMs after the card is in the DOM. 200ms is the margin the old 900ms wait had over that arm.
+  await sleep(APPROVALS.armMs + 200);
   await clickTid('approval-review');
   const holdBtn = await until('hold to allow', () => tbtn('approval-hold'), 5000).catch(() => null);
   check('371: Review shows the hold-to-allow button (the way to Resume and allow)', !!holdBtn, holdBtn);

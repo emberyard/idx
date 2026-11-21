@@ -1,9 +1,11 @@
-import { AGENT_ACTIVITY, CHAT_PROCESSES, RESTART_RESUME, KEEP_AWAKE, MODEL_MENU, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, OPEN_MODE, RECAP, SUGGEST, TERMINAL, TERMINAL_COPY_ON_SELECT, UNITS, type KeepAwakeMode, type OpenModeId } from '#config';
+import { AGENT_ACTIVITY, CHAT_PROCESSES, LIMIT_CARD, RESTART_RESUME, KEEP_AWAKE, MODEL_MENU, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, OPEN_MODE, RECAP, SUGGEST, TERMINAL, TERMINAL_COPY_ON_SELECT, UNITS, type KeepAwakeMode, type OpenModeId } from '#config';
+import { DICTATION } from '@idx/protocol/config-voice';
 import { BrowserRows } from '../BrowserSettings';
 import { TurnSummaryRows } from '../EndOfTurnSettings';
 import { EditorRow, FileRows, LinkRows } from '../LinkSettings';
 import { SmartTitleRow } from '../SmartTitleSettings';
 import { TuningRows } from '../TuningSettings';
+import { VoiceNotesCard } from '../VoiceNotesCard';
 import { type Choice, AdvancedFold, NumberRow, Section, Sections, SegmentedRow, SelectRow, SwitchRow, useHomeValue } from '../row';
 import { advancedCount } from './count';
 import { nullableNumber, numberAsText } from './models';
@@ -58,6 +60,7 @@ export function General() {
         {recapOn ? <NumberRow k="recapMinutes" enc={RECAP_MINUTES} unit="min" min={min} max={max} placeholder={String(RECAP.idleMinutes)} more={RECAP.copy.minutesHelp} /> : null}
         <SwitchRow k="newChatSuggest" more={SUGGEST.copy.settingHelp} />
       </Section>
+      <VoiceNotesCard name={DICTATION.copy.settings.name} title={DICTATION.copy.settings.title} intro={DICTATION.copy.settings.intro} />
       <Section name="Links and files">
         <LinkRows />
         <FileRows />
@@ -76,6 +79,7 @@ export function General() {
         <Section name="Browser"><BrowserRows /></Section>
         <Section name="Reply summary"><TurnSummaryRows /></Section>
         <Section name="Fine tuning"><TuningRows /></Section>
+        <Section name="Usage limits"><SwitchRow k="limitAutoContinue" more={LIMIT_CARD.copy.setting.more} /></Section>
         <Section name="Sub-agent progress lines"><SwitchRow k="agentProgressSummaries" more={AGENT_ACTIVITY.progressSummaries.description} /></Section>
       </AdvancedFold>
     </Sections>

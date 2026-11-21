@@ -7,7 +7,7 @@ import { ChevronRight, CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquareP
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { focusedProjectId, isQuickChat, projectLabel, selectActiveSessionId } from '../store/selectors';
+import { focusedProjectId, isQuickChat, projectLabel, selectActiveSessionId, selectPanelOpen } from '../store/selectors';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
@@ -77,7 +77,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const view = useIdx((s) => s.view);
   const tilesOn = view === 'tiles';
   const projectCount = useIdx((s) => s.windowProjectIds.length);
-  const chatView = useIdx((s) => s.activeProjectId !== null && s.view === 'chat');
+  // The panel buttons belong to a chat: a new chat (no chat yet) shows none, unless a panel is already open there (so it can be closed the same way).
+  const chatView = useIdx((s) => s.activeProjectId !== null && s.view === 'chat' && (selectActiveSessionId(s) !== null || selectPanelOpen(s)));
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the labelled New chat button drops its label first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);

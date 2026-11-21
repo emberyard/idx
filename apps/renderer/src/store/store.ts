@@ -1,5 +1,5 @@
 import type { AllChatsFilter } from '#config';
-import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, View as PoppedView, OutsideCli } from '../host/rpc';
+import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, LimitResume, View as PoppedView, OutsideCli } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT, type AgentChoice } from '#config';
@@ -11,6 +11,12 @@ import type { OutgoingMap } from './outgoing';
 import { EMPTY_CHAT_HISTORY, type ChatHistory } from './chatHistory';
 
 /** Paged transcript history (bottom-first): whether older pages exist and whether one is loading. */
+/**
+ * ticket 1266: a conversation carried from another agent's chat (the hand-off pack). It rides hidden on the next message of the chat that
+ * took over, before what the person typed; the chat shows one hand-over line instead. Nothing is sent until the person sends.
+ */
+export interface CarriedChat { text: string; chars: number; turns: number; omitted: number; title: string; cli: string; model: string | null }
+
 export interface History { hasMore: boolean; loadingOlder: boolean }
 export const NO_HISTORY: History = Object.freeze({ hasMore: false, loadingOlder: false });
 
@@ -117,8 +123,8 @@ export interface IdxState {
   attention: AttentionItem[];
   /** ticket 698: snoozed chats by chat id (the host's `chat_snoozes`, pushed by `snooze.changed`). */
   snoozes: Record<string, Snooze>;
-  /** Ticket 800: chats set to send Continue at a limit reset (ms). In memory on the host; gone when the app closes. */
-  resumeAt: Record<string, number>;
+  /** Tickets 800 and 897: chats set to continue at a limit reset, by chat id (the host's `limit_resumes`, pushed by `limitResume.changed`). */
+  resumeAt: Record<string, LimitResume>;
   profiles: Profile[];
   /** Last model list the host served (live session or its cache); names models in the picker and sidebar. */
   models: ModelInfo[];
@@ -184,6 +190,8 @@ export interface IdxState {
   composerPut: { key: string; text: string; nonce: number } | null;
   /** ticket 460 A3: the next chat created from the draft in `projectId` is a fork of `parentId` (linked both ways once it exists). */
   forkPending: { projectId: string; parentId: string } | null;
+  /** ticket 1266: a chat that went on in another agent: the earlier conversation, sent hidden with its next message (by chat id). */
+  carryBySession: Record<string, CarriedChat>;
   /** ticket 726: the next chat created from the draft in `projectId` is tagged with this Jira ticket key (set when New chat loaded the ticket into the box). */
   ticketPending: { projectId: string; key: string } | null;
   /** ticket 199: messages sent mid-turn that the agent has since read (the CLI replayed them): the transcript says "Seen". By message id; this window only. */
@@ -320,6 +328,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     composerInsert: null,
     composerPut: null,
     forkPending: null,
+    carryBySession: {},
     ticketPending: null,
     seenMidTurn: {},
     phone: {},

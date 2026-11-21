@@ -186,6 +186,9 @@ describe('secret.send (IDX-660)', () => {
     expect(bash('rm -rf ~/Documents')).toMatchObject({ level: 'serious', ruleId: 'delete.outside' });
     expect(judgeTool('mcp_pencil_get_editor_state', {}, ctx)).toMatchObject({ level: 'safe', ruleId: 'mcp.read' });
     expect(judgeTool('mcp_pencil_delete_node', {}, ctx)).toMatchObject({ level: 'serious', ruleId: 'mcp.serious' });
+    // IDX-1271: a worker on an agent whose approvals the app does not control says so on the start card (the host also refuses it).
+    expect(judgeTool('mcp__idx__idx_worker_start', { cli: 'cursor', task: 'x' }, ctx)).toMatchObject({ level: 'serious', ruleId: 'mcp.worker-uncontrolled', reason: 'This agent may run commands without asking.' });
+    expect(judgeTool('mcp__idx__idx_worker_start', { cli: 'grok', task: 'x' }, ctx)).toMatchObject({ level: 'caution', ruleId: 'mcp.write' });
   });
 
   it('a plain upload or a header file is not', () => {

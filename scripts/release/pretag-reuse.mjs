@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const RECORD_VERSION = 1;
+/** A live suite name: `dock`, `context-changes`. Not a prefix of a hyphenated name. */
+export const SUITE_NAME = '[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*';
 
 /** The file pretag-check writes and regression.sh reads. Same machine, including the regression worktree. */
 export function defaultResultPath() {
@@ -18,7 +20,7 @@ export function defaultResultPath() {
 /** Pure: one `ok|FAIL live:<name> <seconds>s` line per suite, as select-suites prints them. */
 export function parseSuiteResults(output) {
   const byName = new Map();
-  for (const m of String(output).matchAll(/^\s*(ok|FAIL)\s+live:([A-Za-z0-9]+)\s+(\d+)s\s*$/gm)) {
+  for (const m of String(output).matchAll(new RegExp(`^\\s*(ok|FAIL)\\s+live:(${SUITE_NAME})\\s+(\\d+)s\\s*$`, 'gm'))) {
     byName.set(m[2], { name: m[2], result: m[1] === 'ok' ? 'pass' : 'fail', seconds: Number(m[3]) });
   }
   return [...byName.values()];
@@ -61,7 +63,7 @@ export function staleReason(record) {
   if (typeof record.at !== 'string' || !Number.isFinite(Date.parse(record.at))) return 'stale time';
   if (!Array.isArray(record.suites)) return 'stale suites';
   for (const s of record.suites) {
-    if (!s || typeof s.name !== 'string' || !/^[A-Za-z0-9]+$/.test(s.name)) return 'stale suite name';
+    if (!s || typeof s.name !== 'string' || !new RegExp(`^${SUITE_NAME}$`).test(s.name)) return 'stale suite name';
     if (s.result !== 'pass' && s.result !== 'fail' && s.result !== 'absent') return 'stale suite result';
   }
   return '';
