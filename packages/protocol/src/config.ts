@@ -2219,7 +2219,7 @@ export const TOP_BAR = {
    */
   panelToggles: ['info', 'diff', 'files', 'browser', 'terminal'] as const,
   panelLabelsFrom: 900,
-  viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
+  viewTitle: { settings: 'Settings', chats: 'All chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
     toggleSidebar: 'Toggle sidebar',
@@ -14965,7 +14965,7 @@ export const SETTINGS_NAV = {
     advanced: 'Advanced',
     /** The close button in the dialog header: where it and Esc go. `place` is the view the person came from. */
     backTo: (place: string) => `Back to ${place}`,
-    places: { chat: 'chat', home: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'Chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
+    places: { chat: 'chat', home: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'All chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
     /** The 1024 fallback: the nav is a Select at the top of the column and search is an icon that opens its field in place. */
     topNavLabel: 'Settings page',
     searchOpen: 'Search settings',
