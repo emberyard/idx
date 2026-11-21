@@ -19,6 +19,7 @@ import { sectionMenuEntry } from '../sidebar/sections';
 import { Button, Card, Check, Dialog, DropdownMenu, DialogFooter, EmptyState, IconButton, SearchField, Tabs, Tooltip, Truncate, VirtualList, type VirtualListHandle, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { ChatRowMenu } from './RowMenus';
+import { isTryLane, useTryHideRev } from '../compare/tryHide';
 import {
   type AllChatItem, bulkPlan, plainPreview, EMPTY_SELECTION, filterCounts, keepShown, listChats, liveItems, NO_PROJECT, type Selection, selectAll, selectRange, toggleOne, toItem,
 } from './allChats';
@@ -100,6 +101,7 @@ function useArchivedItems(on: boolean, waiting: ReadonlySet<string>): AllChatIte
   const projects = useIdx((s) => s.projects);
   const profiles = useIdx((s) => s.profiles);
   const rev = useIdx((s) => s.archiveRev);
+  useTryHideRev();
   const [rows, setRows] = useState<AllChatItem[] | null>(null);
   useEffect(() => {
     if (!on) { setRows(null); return; }
@@ -109,12 +111,12 @@ function useArchivedItems(on: boolean, waiting: ReadonlySet<string>): AllChatIte
       const byId = new Map(ps.map((p) => [p.id, p]));
       setRows(all.flatMap((x) => {
         const p = projects[x.projectId] ?? byId.get(x.projectId);
-        return x.archived && x.kind !== 'shell' && p ? [toItem(x, p, waiting, profiles)] : [];
+        return x.archived && x.kind !== 'shell' && p && !isTryLane(x.id) ? [toItem(x, p, waiting, profiles)] : [];
       }));
     }).catch(() => { if (live) setRows([]); });
     return () => { live = false; };
   }, [on, client, projects, profiles, rev, waiting]);
-  return rows;
+  return rows === null ? null : rows.filter((r) => !isTryLane(r.id));
 }
 
 /** Only the exceptions get a word (Needs you, Working, Failed, Settled, Archived); a quiet chat shows nothing, so the eye lands on what matters. */
@@ -282,7 +284,8 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
   const ops = useArchiveOps();
 
   const settled = useSettledIds();
-  const live = useMemo(() => liveItems({ sessions, projects, pendingArchive, profiles }, waiting, settled), [sessions, projects, pendingArchive, profiles, waiting, settled]);
+  const hideRev = useTryHideRev();
+  const live = useMemo(() => liveItems({ sessions, projects, pendingArchive, profiles }, waiting, settled), [sessions, projects, pendingArchive, profiles, waiting, settled, hideRev]);
   const archived = useArchivedItems(filter === 'archived', waiting);
   const found = useMessageHits({ query, projectId, agent, accountId, since, hasFiles, needsYou: filter === 'needsYou' });
   const hits = found.map;

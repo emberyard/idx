@@ -7,7 +7,7 @@ import { LABS } from '@idx/protocol/config';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import type { Project, Session } from '@idx/protocol/schemas';
 import { CompareService, laneWorktreeOf } from '../src/compare/compare-service.js';
-import { branchFor, commandsFromPackage, compareAnswers, parseNumstat, portFor, riskNotes, runnerFromLocks, summaryOf } from '../src/compare/compare-rules.js';
+import { answersOnlyCall, branchFor, commandsFromPackage, compareAnswers, laneTitle, parseNumstat, portFor, riskNotes, runnerFromLocks, summaryOf } from '../src/compare/compare-rules.js';
 import { openDatabase } from '../src/db/database.js';
 import { LabsService } from '../src/labs/labs-service.js';
 import { WorktreeService } from '../src/worktree/worktree-service.js';
@@ -38,6 +38,7 @@ function rig(opts: { lab?: 'off' | 'on'; path?: string; hang?: boolean; git?: (c
   const archived: string[] = [];
   const answers = new Map<string, string>();
   const created: Array<Record<string, unknown>> = [];
+  const posted: Array<{ id: string; role: string; title?: string; text?: string }> = [];
   const hangs = new Map<string, () => void>();
   let seq = 0;
   const shellCalls: Array<{ cwd: string; cmd: string }> = [];
@@ -53,10 +54,14 @@ function rig(opts: { lab?: 'off' | 'on'; path?: string; hang?: boolean; git?: (c
       interrupt: async (id) => { if (opts.interrupt) return opts.interrupt(id); const s = sessions.get(id); if (s) s.status = 'idle'; hangs.get(id)?.(); },
       lastAnswer: (id) => answers.get(id) ?? null,
       measured: () => ({ ms: 5000, turns: 1 }),
+      post: (id, message) => {
+        const part = message.parts[0];
+        posted.push({ id, role: message.role, ...(part?.type === 'notice' ? { title: part.title } : {}), ...(part?.type === 'text' ? { text: part.text } : {}) });
+      },
     },
     shell: async (cwd, cmd) => { shellCalls.push({ cwd, cmd }); return { code: cmd.includes('fail') ? 1 : 0, tail: 'out', ms: 12 }; },
   });
-  return { svc, db, root, path, sessions, sent, archived, answers, created, shellCalls, labs, project };
+  return { svc, db, root, path, sessions, sent, archived, answers, created, posted, shellCalls, labs, project };
 }
 
 const lanes = (n: number) => Array.from({ length: n }, () => ({ kind: 'claude' as const }));
@@ -107,14 +112,18 @@ describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
     expect(run.lanes).toHaveLength(2);
   });
 
-  it('research mode makes no worktree, starts plan-mode chats and compares answers', async () => {
+  it('research mode makes no worktree, starts ordinary chats told not to change files, and compares answers', async () => {
     const r = rig();
-    const run = await r.svc.start({ projectId: 'p1', task: 'Which db?', mode: 'research', lanes: [{ kind: 'claude' }, { kind: 'gemini' }] });
+    const run = await r.svc.start({ projectId: 'p1', task: 'Which db?', mode: 'research', lanes: [{ kind: 'claude', label: 'Claude Sonnet' }, { kind: 'gemini' }] });
     await settle();
     expect(run.lanes.every((l) => l.worktree === null && l.branch === null && l.port === null)).toBe(true);
     expect(existsSync(join(r.root, TRY_N_WAYS.folder))).toBe(false);
-    expect(r.created.every((c) => c['permissionMode'] === 'plan')).toBe(true);
-    expect(r.sent[0]!.text).toBe('Which db?');
+    expect(r.created.every((c) => c['permissionMode'] === 'ask')).toBe(true);
+    expect(r.created.every((c) => !/Try \d+\/\d+/.test(String(c['title'])))).toBe(true);
+    expect(r.sent[0]!.text).toContain(TRY_N_WAYS.copy.answersOnly);
+    expect(r.sent[0]!.text).toContain('Which db?');
+    expect(r.sent[0]!.text.toLowerCase()).not.toContain('plan mode');
+    expect(run.lanes[0]!.label).toBe('Claude Sonnet');
     r.answers.set(run.lanes[0]!.sessionId, 'Use SQLite because it is embedded and simple to back up.');
     r.answers.set(run.lanes[1]!.sessionId, 'Use SQLite because it is embedded and simple to ship. Avoid Postgres entirely for the desktop app.');
     const got = await r.svc.get(run.id);
@@ -133,7 +142,8 @@ describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
     expect(run.baseSha).toBeNull();
     expect(run.lanes).toHaveLength(3);
     expect(run.lanes.every((l) => l.worktree === null && l.branch === null && l.port === null)).toBe(true);
-    expect(r.created.every((c) => c['permissionMode'] === 'plan')).toBe(true);
+    expect(r.created.every((c) => c['permissionMode'] === 'ask')).toBe(true);
+    expect(r.sent.every((s) => s.text.includes(TRY_N_WAYS.copy.answersOnly))).toBe(true);
     expect(r.sent).toHaveLength(3);
 
     const empty = tmp(); git(empty, 'init', '-q', '-b', 'main');
@@ -145,7 +155,7 @@ describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
     expect(run2.baseSha).toBeNull();
     expect(run2.lanes).toHaveLength(3);
     expect(run2.lanes.every((l) => l.worktree === null && l.branch === null && l.port === null)).toBe(true);
-    expect(r2.created.every((c) => c['permissionMode'] === 'plan')).toBe(true);
+    expect(r2.created.every((c) => c['permissionMode'] === 'ask')).toBe(true);
     expect(r2.sent).toHaveLength(3);
 
     const r3 = rig();
@@ -195,16 +205,17 @@ describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
     writeFileSync(join(l2!.worktree!, 'new.txt'), 'precious\n');
     const kept = await r.svc.keep(run.id, 1);
     expect(kept.keptLane).toBe(1);
-    expect(kept.lanes.map((l) => l.state)).toEqual(['kept', 'archived', 'archived']);
+    expect(kept.lanes.map((l) => l.state)).toEqual(['kept', 'discarded', 'discarded']);
     expect(r.archived).toEqual([run.lanes[1]!.sessionId, run.lanes[2]!.sessionId]);
+    expect(existsSync(l2!.worktree!)).toBe(false);
+    expect(laneWorktreeOf(r.db, l2!.sessionId)).toBeNull();
+    // the branch is kept and holds the unsaved file; a later discard of that lane changes nothing
+    expect(git(r.path, 'show', `${l2!.branch}:new.txt`)).toBe('precious\n');
     await expect(r.svc.keep(run.id, 2)).rejects.toThrow();
     await expect(r.svc.discard(run.id, 1)).rejects.toThrow(TRY_N_WAYS.copy.cannotDiscardKept);
     const d = await r.svc.discard(run.id, 2);
     expect(d.lanes[1]!.state).toBe('discarded');
     expect(existsSync(l2!.worktree!)).toBe(false);
-    expect(laneWorktreeOf(r.db, l2!.sessionId)).toBeNull();
-    // the branch is kept and holds the unsaved file
-    expect(git(r.path, 'show', `${l2!.branch}:new.txt`)).toBe('precious\n');
     expect(git(r.path, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('main');
     expect(existsSync(l1!.worktree!)).toBe(true);
     expect(readFileSync(join(l1!.worktree!, 'a.txt'), 'utf8')).toBe('one\n');
@@ -330,7 +341,7 @@ describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
     const kept = await r.svc.pick(run.id, 1);
     expect(called).toBe(false);
     expect(kept.keptLane).toBe(1);
-    expect(kept.lanes.map((l) => l.state)).toEqual(['kept', 'archived']);
+    expect(kept.lanes.map((l) => l.state)).toEqual(['kept', 'discarded']);
   });
 
   it('still working after a stop refuses the pick and leaves the copies', async () => {
@@ -379,6 +390,70 @@ describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
     await r.svc.keepRun(run.id);
     expect(r.svc.list({ projectId: 'p1' }).runs.map((x) => x.id)).toContain(run.id);
   });
+
+  it('every lane inherits the starting chat mode, and plan becomes ask', async () => {
+    const bypass = rig();
+    bypass.sessions.set('src', { id: 'src', permissionMode: 'bypass', status: 'idle', projectId: 'p1', kind: 'claude', title: 'home', archived: false } as unknown as Session);
+    await bypass.svc.start({ projectId: 'p1', task: 'Add a flag', mode: 'code', sourceSessionId: 'src', lanes: lanes(2) });
+    await settle();
+    expect(bypass.created.every((c) => c['permissionMode'] === 'bypass')).toBe(true);
+    const planned = rig();
+    planned.sessions.set('src', { id: 'src', permissionMode: 'plan', status: 'idle', projectId: 'p1', kind: 'claude', title: 'home', archived: false } as unknown as Session);
+    const run = await planned.svc.start({ projectId: 'p1', task: 'Which db?', mode: 'research', sourceSessionId: 'src', lanes: lanes(2) });
+    await settle();
+    expect(planned.created.every((c) => c['permissionMode'] === 'ask')).toBe(true);
+    expect(run.sourceSessionId).toBe('src');
+    const listed = planned.svc.list({ projectId: 'p1' }).runs[0]!;
+    expect(listed.laneSessionIds).toEqual(run.lanes.map((l) => l.sessionId));
+    expect(listed.needsYou).toBe(false);
+    planned.sessions.get(run.lanes[1]!.sessionId)!.status = 'needs_you';
+    expect(planned.svc.list({ projectId: 'p1' }).runs[0]!.needsYou).toBe(true);
+  });
+
+  it('an answers-only run allows a safe read, refuses a write, and asks a question; a copy is left to its own mode', async () => {
+    const r = rig();
+    const answers = await r.svc.start({ projectId: 'p1', task: 'Which db?', mode: 'research', lanes: lanes(2) });
+    await settle();
+    const id = answers.lanes[0]!.sessionId;
+    const ctx = { cwd: r.path, home: '/Users/someone' };
+    expect(r.svc.answersOnlyGate(id, 'Bash', { command: 'ls -la' }, ctx)).toBe('allow');
+    expect(r.svc.answersOnlyGate(id, 'Write', { file_path: join(r.path, 'a.txt') }, ctx)).toBe('refuse');
+    expect(r.svc.answersOnlyGate(id, 'AskUserQuestion', { questions: [] }, ctx)).toBe('ask');
+    const boom: Record<string, unknown> = {};
+    Object.defineProperty(boom, 'command', { get() { throw new Error('unreadable'); } });
+    expect(r.svc.answersOnlyGate(id, 'Bash', boom, ctx)).toBe('refuse');
+    const code = await r.svc.start({ projectId: 'p1', task: 'Add a flag', mode: 'code', lanes: lanes(2) });
+    await settle();
+    expect(r.svc.answersOnlyGate(code.lanes[0]!.sessionId, 'Write', { file_path: join(r.path, 'a.txt') }, ctx)).toBeNull();
+    expect(r.svc.answersOnlyGate('not-a-lane', 'Bash', { command: 'ls' }, ctx)).toBeNull();
+  });
+
+  it('keep adds the answer to the starting chat, and a failed bring-in leaves every copy', async () => {
+    const r = rig();
+    r.sessions.set('src', { id: 'src', permissionMode: 'ask', status: 'idle', projectId: 'p1', kind: 'claude', title: 'home', archived: false } as unknown as Session);
+    const run = await r.svc.start({
+      projectId: 'p1', task: 'Which db?', mode: 'research', sourceSessionId: 'src',
+      lanes: [{ kind: 'claude' as const, label: 'Claude Sonnet' }, { kind: 'gemini' as const }],
+    });
+    await settle();
+    r.answers.set(run.lanes[0]!.sessionId, 'Use SQLite.');
+    const kept = await r.svc.keep(run.id, 1);
+    expect(kept.archived).toBeUndefined();
+    expect(kept.lanes.map((l) => l.state)).toEqual(['kept', 'discarded']);
+    expect(r.posted.map((p) => p.title ?? p.text)).toEqual([TRY_N_WAYS.copy.keptFrom('Claude Sonnet'), 'Use SQLite.']);
+    expect(r.posted.every((p) => p.id === 'src')).toBe(true);
+
+    const blocked = rig({ copies: {
+      bringIn: async () => ({ ok: false, reason: 'conflict' as const, message: 'Two copies changed the same lines in a.txt.', files: ['a.txt'] }),
+      remove: async () => { throw new Error('should not remove'); },
+    } });
+    const code = await blocked.svc.start({ projectId: 'p1', task: 't', mode: 'code', lanes: lanes(2) });
+    await settle();
+    await expect(blocked.svc.keep(code.id, 1)).rejects.toThrow(/same lines/);
+    expect(existsSync(code.lanes[0]!.worktree!)).toBe(true);
+    expect(existsSync(code.lanes[1]!.worktree!)).toBe(true);
+    expect((await blocked.svc.get(code.id)).lanes.map((l) => l.state)).toEqual(['active', 'active']);
+  });
 });
 
 describe('compare rules', () => {
@@ -404,6 +479,16 @@ describe('compare rules', () => {
     expect(summaryOf('Use SQLite because it is embedded and simple.')).toContain('SQLite');
     expect(summaryOf('short')).toBe('short');
     expect(summaryOf(null)).toBeNull();
+  });
+  it('a lane title is the task, and an answers-only call allows only a safe read', () => {
+    expect(laneTitle(1, 3, 'Which database should this app use?')).not.toMatch(/Try \d+\/\d+/);
+    expect(laneTitle(1, 3, 'Which database should this app use?')).toContain('Which database');
+    expect(answersOnlyCall({ level: 'safe', ruleId: 'read.safe', reason: 'Only reads' })).toBe('allow');
+    expect(answersOnlyCall({ level: 'safe', ruleId: 'write.project', reason: 'Inside the project' })).toBe('refuse');
+    expect(answersOnlyCall({ level: 'serious', ruleId: 'content.needs-you', reason: 'A question' })).toBe('ask');
+    expect(answersOnlyCall({ level: 'serious', ruleId: 'read.credential', reason: 'Reads a credential' })).toBe('ask');
+    expect(answersOnlyCall(null)).toBe('refuse');
+    expect(answersOnlyCall({ level: 'caution', ruleId: 'tool.unknown', reason: 'Unknown' })).toBe('refuse');
   });
   it('agreement is word overlap only; one answer alone has nothing shared', () => {
     expect(compareAnswers([{ n: 1, text: 'Only one lane answered here today.' }, { n: 2, text: null }])).toEqual({ agree: [], differ: [{ n: 1, text: 'Only one lane answered here today.' }] });

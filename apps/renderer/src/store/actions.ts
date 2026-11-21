@@ -21,6 +21,7 @@ import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
+import { closeTry, isTryLane } from '../compare/tryHide';
 import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { agentOf, bypassConfirmed, modeForProject, pickMode, rememberMode, resolveMode, type ModeAgent } from './modes';
 import { carryChips, chipsOf, type DraftChips } from './draftCarry';
@@ -1516,6 +1517,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
     },
     async openChat(projectId, sessionId, mode) {
+      closeTry();
       // ticket 7: the chat (asked for, or the one in front of it) is popped out: focus its window instead.
       const popped = poppedSession(get(), projectId, sessionId ?? get().activeSessionByProject[projectId] ?? null);
       if (popped) { void preload().views.focus(popped.id); return; }
@@ -1528,7 +1530,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       await openProject(projectId);
       const st = get();
       const target = sessionId ?? (st.activeSessionByProject[projectId] ? undefined
-        : Object.values(st.sessions).filter((x) => x.projectId === projectId && !x.archived && !st.pendingArchive[x.id] && x.kind !== 'shell')
+        : Object.values(st.sessions).filter((x) => x.projectId === projectId && !x.archived && !st.pendingArchive[x.id] && x.kind !== 'shell' && !isTryLane(x.id))
           .sort((a, b) => b.lastEventAt - a.lastEventAt)[0]?.id);
       if (target) selectSession(projectId, target);
     },

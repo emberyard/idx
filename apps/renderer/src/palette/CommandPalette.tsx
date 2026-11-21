@@ -43,6 +43,7 @@ import { Search } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { copyTerminalOutput, saveTerminalOutput, useOptionalTerminalRegistry } from '../terminal';
+import { useTryHideRev } from '../compare/tryHide';
 import { activityAt, isListedSession, isProjectBusy, isQuickChat, isSandbox, placeOf, poppedSession, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { placeNoun, placeTargets, projectPaletteRows } from '../shell/placeMenu';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -109,6 +110,7 @@ export function CommandPalette() {
   const archiveCount = archive?.entries.length ?? 0;
 
   // ticket 539: Labs ▸ Frecency. Null while Off: the rows carry no score and rank exactly as before.
+  const hideRev = useTryHideRev();
   const fre = useFrecencyScores();
   useEffect(() => { if (open) void refreshFrecency(); }, [open]);
   const items = useMemo<PaletteItem[]>(() => {
@@ -335,7 +337,7 @@ export function CommandPalette() {
     const waitingIds = new Set(needsYou.map((e) => e.sessionId));
     return recentOnly ? [...projectItems, ...sessionItems] : [...needsYouItems, ...projectItems, ...sessionItems.filter((i) => !(i.sessionId && waitingIds.has(i.sessionId))), ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
-  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, needsYou, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp, askStop, fre]);
+  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, needsYou, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp, askStop, fre, hideRev]);
   const prompt = scope === 'projects' ? 'Go to a project (recent first)' : scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.

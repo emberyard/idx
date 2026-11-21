@@ -12,6 +12,7 @@ import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { useActions, useIdx } from '../store/context';
 import { needsYouByProject, useNeedsYouList } from '../store/attention';
 import type { OpenMode } from '../store/actions';
+import { useTryHideRev } from '../compare/tryHide';
 import { type BrowserSort, chatsByProject, isSandbox, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
 import type { AgentChoice } from '#config';
 import { agentOfSession, CliMark } from '../ui/CliMark';
@@ -200,10 +201,11 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
   const query = useIdx((s) => s.nav.homeFilter);
   const sort: BrowserSort = useIdx((s) => s.nav.homeSort);
   const needsList = useNeedsYouList();
-  const infos = useMemo(() => projectInfos({ projects, sessions, pendingArchive, attention, permissions }), [projects, sessions, pendingArchive, attention, permissions]);
-  const rows = useMemo(() => projectRows(infos, needsYouByProject(needsList), workingByProject({ sessions, pendingArchive })), [infos, needsList, sessions, pendingArchive]);
+  const hideRev = useTryHideRev();
+  const infos = useMemo(() => projectInfos({ projects, sessions, pendingArchive, attention, permissions }), [projects, sessions, pendingArchive, attention, permissions, hideRev]);
+  const rows = useMemo(() => projectRows(infos, needsYouByProject(needsList), workingByProject({ sessions, pendingArchive })), [infos, needsList, sessions, pendingArchive, hideRev]);
   const list = useMemo(() => sortProjectRows(rows, query, sort), [rows, query, sort]);
-  const noProject = useMemo(() => sidebarChats({ projects, sessions, pendingArchive }).length, [projects, sessions, pendingArchive]);
+  const noProject = useMemo(() => sidebarChats({ projects, sessions, pendingArchive }).length, [projects, sessions, pendingArchive, hideRev]);
   const items = useMemo<Item[]>(() => [...list.map((r): Item => ({ kind: 'project', r })), ...(noProject > 0 && query.trim() === '' ? [{ kind: 'none' } as Item] : [])], [list, noProject, query]);
   const elsewhere = useMemo(() => new Set(Object.entries(openByWindow).filter(([w]) => w !== myId).flatMap(([, ids]) => ids)), [openByWindow, myId]);
   const profiles = useIdx((s) => s.profiles);
@@ -216,7 +218,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
       out.set(pid, seen);
     }
     return out;
-  }, [sessions, pendingArchive, profiles]);
+  }, [sessions, pendingArchive, profiles, hideRev]);
   const handle = useRef<VirtualListHandle>(null);
   const open = (idx: number, mode: OpenMode) => {
     const it = items[idx];

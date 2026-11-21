@@ -94,6 +94,8 @@ import { JobLedger } from './job-ledger.js';
 import { BackgroundJobs, type BackgroundJobsDeps } from './background-jobs.js';
 import { plainCommand } from '@idx/protocol/jobs';
 import { JUDGE_HOME_MARKER, judgeCwdForWire, summarizeTool } from '@idx/protocol/approvals';
+import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
+import { answersOnlyAction } from '../compare/compare-rules.js';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { EMAIL } from '@idx/protocol/config-email';
@@ -233,6 +235,11 @@ export interface SessionServiceDeps extends HostDeps {
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
   readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf' | 'revealCommand' | 'rejudge'>>) | undefined;
+  /**
+   * An answers-only run. `allow` and `refuse` are answered here, before Run without asking.
+   * `ask` and null follow the chat's own mode. Absent outside that feature.
+   */
+  readonly answersOnly?: ((sessionId: string, tool: string, input: unknown) => 'allow' | 'refuse' | 'ask' | null) | undefined;
 }
 
 /** IDX-77: one read-back. `markerKey` groups a handoff's turns under one marker; `minQuietMs` skips a store mid-write. */
@@ -3926,6 +3933,23 @@ export class SessionService {
       : ((t) => (t ? `${CLI_BRIDGE.serverName}: ${t}` : null))(this.idxReadTool(sessionId, permission.tool));
     if (ownRead) {
       void this.answerPermission(sessionId, permission.id, 'allow', { rule: ownRead }).catch((err) => this.deps.log(`own read tool allow failed for ${sessionId}`, err));
+      return;
+    }
+    // An answers-only run: a safe read is allowed, a write is refused with a line in the answer, before Run without asking can allow it.
+    // A question, or a read that is not safe, falls through to the chat's own mode. Nothing here draws a card.
+    let answers: 'allow' | 'refuse' | 'ask' | null = null;
+    try { answers = this.deps.answersOnly?.(sessionId, permission.tool, permission.input) ?? null; } catch (err) { this.deps.log(`answers-only check failed for ${sessionId}`, err); answers = 'refuse'; }
+    const answersAct = answers ? answersOnlyAction(answers) : 'next';
+    if (answersAct === 'allow') {
+      void this.answerPermission(sessionId, permission.id, 'allow').catch((err) => this.deps.log(`answers-only allow failed for ${sessionId}`, err));
+      return;
+    }
+    if (answersAct === 'deny') {
+      void this.answerPermission(sessionId, permission.id, 'deny').catch((err) => this.deps.log(`answers-only refuse failed for ${sessionId}`, err));
+      this.addRow(sessionId, {
+        id: `answers-only-${permission.id}`, sessionId, role: 'assistant', ts: this.deps.now(),
+        parts: [{ type: 'text', text: TRY_N_WAYS.copy.writeRefused }],
+      });
       return;
     }
     // IDX-660 / IDX-739: a Bypass chat's request is answered Allow once here, with no card, unless it is on the held list (then the

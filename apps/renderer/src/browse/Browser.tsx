@@ -12,6 +12,7 @@ import { useNow } from '../lib/useNow';
 import { glyphFor } from '../sidebar/status';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
+import { isTryLane, useTryHideRev } from '../compare/tryHide';
 import { browseProjects, type BrowserSort, type ChatRow, chatTitle, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
 import { Button, Card, Chip, IconButton, SearchField, Segmented, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
 import { ChatMark, RowAgentMark } from '../sidebar/marks';
@@ -257,6 +258,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false, everywhe
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const waitingAll = useWaitingChats();
   const waitingIds = useMemo(() => new Set(waitingAll.map((w) => w.sessionId)), [waitingAll]);
+  const hideRev = useTryHideRev();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<BrowserSort>('recent');
   const [archived, setArchived] = useState(false);
@@ -273,7 +275,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false, everywhe
     void (async () => {
       if (everywhere) {
         const all = await client.call('session.list', { includeArchived: true }).catch(() => []);
-        const rows = all.filter((x) => x.archived && x.kind !== 'shell' && projects[x.projectId] !== undefined).map((x): ChatItem => ({
+        const rows = all.filter((x) => x.archived && x.kind !== 'shell' && !isTryLane(x.id) && projects[x.projectId] !== undefined).map((x): ChatItem => ({
           id: x.id, projectId: x.projectId, session: x, project: projects[x.projectId]!, title: sessionLabel(x), lastAt: x.lastEventAt, archived: true, pinned: x.pinned,
         }));
         if (live) setArchivedRows(rows);
@@ -288,18 +290,18 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false, everywhe
         const all = await client.call('session.list', { projectId, includeArchived: true }).catch(() => []);
         const p = projects[projectId];
         if (!p) return;
-        const rows = all.filter((x) => x.archived && x.kind !== 'shell').map((x): ChatItem => ({
+        const rows = all.filter((x) => x.archived && x.kind !== 'shell' && !isTryLane(x.id)).map((x): ChatItem => ({
           id: x.id, projectId: x.projectId, session: x, project: p, title: sessionLabel(x), lastAt: x.lastEventAt, archived: true, pinned: x.pinned,
         }));
         if (live) setArchivedRows(rows);
       }
     })();
     return () => { live = false; };
-  }, [archived, quick, everywhere, projectId, client, projects, archiveRev]);
+  }, [archived, quick, everywhere, projectId, client, projects, archiveRev, hideRev]);
 
   const live: ChatItem[] = useMemo(() => {
     if (everywhere) {
-      return Object.values(sessions).filter((x) => !x.archived && !pendingArchive[x.id] && x.kind !== 'shell' && projects[x.projectId] !== undefined)
+      return Object.values(sessions).filter((x) => !x.archived && !pendingArchive[x.id] && x.kind !== 'shell' && !isTryLane(x.id) && projects[x.projectId] !== undefined)
         .map((x): ChatItem => ({ id: x.id, projectId: x.projectId, session: x, project: projects[x.projectId]!, title: sessionLabel(x), lastAt: x.lastEventAt, archived: false, pinned: x.pinned }));
     }
     if (quick) {
@@ -311,9 +313,9 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false, everywhe
     if (projectId === null) return [];
     const p = projects[projectId];
     if (!p) return [];
-    return Object.values(sessions).filter((x) => x.projectId === projectId && !x.archived && !pendingArchive[x.id] && x.kind !== 'shell')
+    return Object.values(sessions).filter((x) => x.projectId === projectId && !x.archived && !pendingArchive[x.id] && x.kind !== 'shell' && !isTryLane(x.id))
       .map((x): ChatItem => ({ id: x.id, projectId: x.projectId, session: x, project: p, title: sessionLabel(x), lastAt: x.lastEventAt, archived: false, pinned: x.pinned }));
-  }, [quick, everywhere, projectId, projects, sessions, pendingArchive]);
+  }, [quick, everywhere, projectId, projects, sessions, pendingArchive, hideRev]);
 
   const all = archived ? archivedRows ?? [] : live;
   const list = useMemo(() => {

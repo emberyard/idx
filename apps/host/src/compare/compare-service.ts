@@ -2,12 +2,13 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { judgeTool } from '@idx/protocol/approvals';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
-import type { CompareCleanupResult, CompareLane, CompareListResult, CompareRun, CompareStartParams, OrchBringIn, Project, Session } from '@idx/protocol/schemas';
+import type { CompareCleanupResult, CompareLane, CompareListResult, CompareRun, CompareStartParams, Message, OrchBringIn, Project, Session } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 import type { LabsService } from '../labs/labs-service.js';
 import { projectCanBeCopied } from '../worktree/can-copy.js';
-import { branchFor, commandsFromPackage, compareAnswers, type DiffStat, laneTitle, parseNumstat, portFor, riskNotes, runnerFromLocks, summaryOf } from './compare-rules.js';
+import { answersOnlyCall, branchFor, commandsFromPackage, compareAnswers, type DiffStat, laneTitle, parseNumstat, portFor, riskNotes, runnerFromLocks, summaryOf } from './compare-rules.js';
 
 const T = TRY_N_WAYS;
 
@@ -51,6 +52,8 @@ export interface CompareDeps {
     interrupt?(id: string): Promise<unknown>;
     lastAnswer(id: string): string | null;
     measured(id: string): { ms: number; costUsd?: number | undefined; outTokens?: number | undefined; turns: number };
+    /** Append a row to a chat (the kept answer goes back to the chat that started the try). */
+    post?(id: string, message: Message): void;
   };
   /** The same bring-in and copy removal a worker uses. Branch deletion stays here (that path refuses it). */
   copies?: {
@@ -102,15 +105,22 @@ export class CompareService {
       ? this.d.db.prepare('SELECT * FROM compare_runs WHERE project_id = ? ORDER BY created_at DESC').all(p.projectId)
       : this.d.db.prepare('SELECT * FROM compare_runs ORDER BY created_at DESC').all()) as RunRow[];
     const enabled = p.projectId ? this.allowed(p.projectId) : this.d.labs.allows(T.labId, {});
-    const count = this.d.db.prepare('SELECT COUNT(*) AS c FROM compare_lanes WHERE run_id = ?');
+    const laneIds = this.d.db.prepare('SELECT session_id FROM compare_lanes WHERE run_id = ? ORDER BY n');
     const shown = p.includeArchived ? rows : rows.filter((r) => this.flag(this.archKey(r.id)) !== '1');
     return {
       enabled,
-      runs: shown.map((r) => ({
-        id: r.id, projectId: r.project_id, mode: r.mode, task: r.task, createdAt: r.created_at,
-        lanes: (count.get(r.id) as { c: number }).c, keptLane: r.kept_lane,
-        ...(this.flag(this.archKey(r.id)) === '1' ? { archived: true } : {}),
-      })),
+      runs: shown.map((r) => {
+        const ids = (laneIds.all(r.id) as { session_id: string }[]).map((l) => l.session_id);
+        let needsYou = false;
+        for (const id of ids) {
+          try { if (this.d.sessions.get(id).status === 'needs_you') needsYou = true; } catch { /* the chat is gone */ }
+        }
+        return {
+          id: r.id, projectId: r.project_id, mode: r.mode, task: r.task, createdAt: r.created_at,
+          lanes: ids.length, keptLane: r.kept_lane, laneSessionIds: ids, needsYou,
+          ...(this.flag(this.archKey(r.id)) === '1' ? { archived: true } : {}),
+        };
+      }),
     };
   }
 
@@ -153,6 +163,7 @@ export class CompareService {
     }
     const answersOnly = !copying;
     const mode: 'code' | 'research' = answersOnly ? 'research' : 'code';
+    const permissionMode = this.inheritedMode(p.sourceSessionId);
     const runId = randomUUID();
     const made: Array<{ n: number; dir: string; branch: string }> = [];
     try {
@@ -171,15 +182,18 @@ export class CompareService {
     }
     this.d.db.prepare('INSERT INTO compare_runs (id, project_id, mode, task, base_sha, test_command, kept_lane, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)')
       .run(runId, project.id, mode, task, answersOnly ? null : baseSha, p.testCommand?.trim().slice(0, T.command.maxChars) || null, this.d.now());
+    if (p.sourceSessionId) this.setFlag(this.srcKey(runId), p.sourceSessionId);
     const ins = this.d.db.prepare('INSERT INTO compare_lanes (run_id, n, session_id, worktree, branch, port, state) VALUES (?, ?, ?, ?, ?, ?, ?)');
     const created: Session[] = [];
     try {
       for (let n = 1; n <= total; n++) {
         const spec = p.lanes[n - 1]!;
         const copy = made.find((m) => m.n === n);
+        const label = spec.label?.trim().slice(0, 200);
+        if (label) this.setFlag(this.labelKey(runId, n), label);
         const s = await this.d.sessions.create({
           projectId: project.id, kind: spec.kind ?? 'claude', profileId: spec.profileId, model: spec.model, meteredConsent: spec.meteredConsent,
-          title: laneTitle(n, total, task), permissionMode: answersOnly ? 'plan' : undefined, deferStart: true,
+          title: laneTitle(n, total, task), permissionMode, deferStart: true,
         });
         created.push(s);
         // The lane row is written before the first message so the chat's first launch already finds its copy (`laneWorktreeOf`).
@@ -227,7 +241,8 @@ export class CompareService {
     if (this.flag(this.haltKey(runId, lane.n)) === '1') return;
     const note = this.flag(this.noteKey(runId));
     const steer = this.flag(this.steerKey(runId, lane.n));
-    let text = lane.port ? `${task}\n\n${T.copy.portAsk(lane.port)}` : task;
+    const answersOnly = this.runRow(runId).mode === 'research';
+    let text = answersOnly ? `${T.copy.answersOnly}\n\n${task}` : lane.port ? `${task}\n\n${T.copy.portAsk(lane.port)}` : task;
     if (note) text += `\n\n${note}`;
     if (steer) text += `\n\n${steer}`;
     await this.d.sessions.send(lane.session_id, { text });
@@ -269,8 +284,9 @@ export class CompareService {
       const answer = session ? this.d.sessions.lastAnswer(row.session_id) : null;
       const queued = this.flag(this.qKey(id, row.n)) === '1';
       const halted = this.flag(this.haltKey(id, row.n)) === '1';
+      const label = this.flag(this.labelKey(id, row.n));
       lanes.push({
-        n: row.n, sessionId: row.session_id, title: session?.title ?? '', kind: session?.kind ?? '', model: session?.model ?? null,
+        n: row.n, sessionId: row.session_id, title: session?.title ?? '', ...(label ? { label } : {}), kind: session?.kind ?? '', model: session?.model ?? null,
         worktree: row.state === 'discarded' ? null : row.worktree, branch: row.branch, port: row.port, state: row.state,
         status: session?.status ?? null,
         answer,
@@ -285,8 +301,9 @@ export class CompareService {
     }
     const cmp = compareAnswers(lanes.map((l) => ({ n: l.n, text: l.answer })));
     const brought = this.flag(this.bringKey(id));
+    const sourceSessionId = this.flag(this.srcKey(id));
     return {
-      id: run.id, projectId: run.project_id, mode: run.mode, task: run.task, baseSha: run.base_sha, createdAt: run.created_at,
+      id: run.id, projectId: run.project_id, mode: run.mode, task: run.task, ...(sourceSessionId ? { sourceSessionId } : {}), baseSha: run.base_sha, createdAt: run.created_at,
       testCommand: run.test_command ?? detectedTest, keptLane: run.kept_lane, lanes, agree: cmp.agree, differ: cmp.differ,
       ...(this.flag(this.archKey(id)) === '1' ? { archived: true } : {}),
       devCommand: cmds.dev, testDetected: detectedTest !== null,
@@ -318,22 +335,36 @@ export class CompareService {
     return l;
   }
 
-  /** Keep one: it continues as the person's own. The others are put away (archived chats, copies still on disk until Discard copy). */
+  /**
+   * Keep one. A copy is brought into the project first; a failed bring-in leaves every copy.
+   * The kept answer is added to the chat that started the try. The other runs are stopped and their copies removed.
+   * Their branches stay, so unsaved work is not lost. The try itself stays, showing the kept run.
+   */
   async keep(id: string, n: number): Promise<CompareRun> {
     const run = this.runRow(id);
     this.requireLab(run.project_id);
-    this.lane(id, n);
+    const lane = this.lane(id, n);
     if (run.kept_lane !== null && run.kept_lane !== n) throw err('Another run is already kept.');
-    this.d.db.transaction(() => {
-      this.d.db.prepare('UPDATE compare_runs SET kept_lane = ? WHERE id = ?').run(n, id);
+    if (lane.worktree && this.d.copies) {
+      const project = this.d.projects.get(run.project_id);
+      const brought = await this.d.copies.bringIn(lane.session_id, project.path);
+      if (!brought.ok) throw err(brought.message);
+      this.setFlag(this.bringKey(id), brought.message);
+      const gone = !existsSync(lane.worktree);
+      this.d.db.prepare(`UPDATE compare_lanes SET state = 'kept'${gone ? ', worktree = NULL' : ''} WHERE run_id = ? AND n = ?`).run(id, n);
+    } else {
       this.d.db.prepare("UPDATE compare_lanes SET state = 'kept' WHERE run_id = ? AND n = ?").run(id, n);
-    })();
+    }
+    this.d.db.prepare('UPDATE compare_runs SET kept_lane = ? WHERE id = ?').run(n, id);
+    this.keptNotice(run, n);
+    const project = this.safeProject(run.project_id);
     for (const l of this.laneRows(id)) {
-      if (l.n === n || l.state !== 'active') continue;
-      this.d.db.prepare("UPDATE compare_lanes SET state = 'archived' WHERE run_id = ? AND n = ?").run(id, l.n);
-      await this.d.sessions.archive(l.session_id).catch((e: unknown) => this.d.log(`try-n-ways archive ${l.session_id} failed`, e));
+      if (l.n === n || l.state === 'discarded') continue;
+      if (project) await this.parkLoser(project.path, l);
+      else await this.parkLoser('', l);
     }
     this.d.changed?.(id);
+    await this.pump();
     return this.get(id);
   }
 
@@ -491,7 +522,87 @@ export class CompareService {
     await this.git(projectPath, ['worktree', 'prune']).catch(() => undefined);
   }
 
+  /** The mode every lane stores. Plan, a missing chat, or a throw becomes ask. Never plan. */
+  private inheritedMode(sourceSessionId: string | undefined): NonNullable<Session['permissionMode']> {
+    if (!sourceSessionId) return 'ask';
+    try {
+      const mode = this.d.sessions.get(sourceSessionId).permissionMode;
+      if (!mode || mode === 'plan') return 'ask';
+      return mode;
+    } catch {
+      return 'ask';
+    }
+  }
+
+  /** The kept answer, added to the chat that started the try. An empty answer still leaves the "Kept from" line. */
+  private keptNotice(run: RunRow, n: number): void {
+    const src = this.flag(this.srcKey(run.id));
+    if (!src || !this.d.sessions.post) return;
+    const lane = this.laneRows(run.id).find((l) => l.n === n);
+    if (!lane) return;
+    const stored = this.flag(this.labelKey(run.id, n));
+    let label = stored ?? '';
+    if (!label) {
+      try { label = this.d.sessions.get(lane.session_id).kind; } catch { label = 'agent'; }
+    }
+    const ts = this.d.now();
+    this.d.sessions.post(src, {
+      id: `kept-from-${run.id}-${n}`, sessionId: src, role: 'system', ts,
+      parts: [{ type: 'notice', kind: 'info', title: T.copy.keptFrom(label) }],
+    });
+    const answer = this.d.sessions.lastAnswer(lane.session_id);
+    if (!answer) return;
+    this.d.sessions.post(src, {
+      id: `kept-answer-${run.id}-${n}`, sessionId: src, role: 'assistant', ts,
+      parts: [{ type: 'text', text: answer }],
+    });
+  }
+
+  /**
+   * Stop a lane that was not kept, save its copy onto its branch, and remove the copy. The branch stays.
+   * A copy that cannot be saved is left on disk and the chat is still archived.
+   */
+  private async parkLoser(projectPath: string, lane: LaneRow): Promise<void> {
+    this.setFlag(this.haltKey(lane.run_id, lane.n), '1');
+    this.clearFlag(this.qKey(lane.run_id, lane.n));
+    this.inflight.delete(lane.session_id);
+    if (this.d.sessions.interrupt) await this.d.sessions.interrupt(lane.session_id).catch((e: unknown) => this.d.log(`try-n-ways stop ${lane.session_id}`, e));
+    let removed = !lane.worktree || !existsSync(lane.worktree);
+    if (!removed && lane.worktree && projectPath) {
+      try {
+        await this.saveAndRemove(projectPath, { n: lane.n, dir: lane.worktree, branch: lane.branch ?? '' });
+        removed = true;
+      } catch (e) {
+        this.d.log(`try-n-ways could not save lane ${lane.n}`, e);
+        removed = false;
+      }
+    }
+    if (removed) this.d.db.prepare("UPDATE compare_lanes SET state = 'discarded', worktree = NULL WHERE run_id = ? AND n = ?").run(lane.run_id, lane.n);
+    else this.d.db.prepare("UPDATE compare_lanes SET state = 'archived' WHERE run_id = ? AND n = ?").run(lane.run_id, lane.n);
+    await this.d.sessions.archive(lane.session_id).catch((e: unknown) => this.d.log(`try-n-ways archive ${lane.session_id} failed`, e));
+  }
+
+  /**
+   * Answers-only lanes: a safe read is allowed, a write is refused, a question follows the chat's own mode.
+   * A code-mode copy returns null so its own mode applies, including Run without asking.
+   * A throw from the judge is a refusal (an unreadable call may write).
+   */
+  answersOnlyGate(sessionId: string, tool: string, input: unknown, ctx: { cwd: string; home: string }): 'allow' | 'refuse' | 'ask' | null {
+    const row = this.d.db.prepare('SELECT run_id FROM compare_lanes WHERE session_id = ?').get(sessionId) as { run_id: string } | undefined;
+    if (!row) return null;
+    let mode: 'code' | 'research';
+    try { mode = this.runRow(row.run_id).mode; } catch { return null; }
+    if (mode !== 'research') return null;
+    try {
+      return answersOnlyCall(judgeTool(tool, input, { cwd: ctx.cwd, home: ctx.home }));
+    } catch {
+      return 'refuse';
+    }
+  }
+
   private qKey(runId: string, n: number): string { return `tryways:q:${runId}:${n}`; }
+  private srcKey(runId: string): string { return `tryways:src:${runId}`; }
+  private labelKey(runId: string, n: number): string { return `tryways:label:${runId}:${n}`; }
   private archKey(runId: string): string { return `tryways:arch:${runId}`; }
   private installKey(runId: string): string { return `tryways:install:${runId}`; }
   private noteKey(runId: string): string { return `tryways:note:${runId}`; }

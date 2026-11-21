@@ -1,6 +1,7 @@
 import { type AgentChoice, ALL_CHATS, type AllChatsFilter, type AllChatsSort } from '#config';
 import type { Profile, Project, Session } from '../host/rpc';
 import { agentOfSession } from '../ui/CliMark';
+import { isTryLane } from '../compare/tryHide';
 import { activityAt, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
 
 /**
@@ -51,7 +52,7 @@ export function toItem(session: Session, project: Project, waiting: ReadonlySet<
 export function liveItems(st: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; profiles: readonly Profile[] }, waiting: ReadonlySet<string>, settled: ReadonlySet<string> = NONE): AllChatItem[] {
   const out: AllChatItem[] = [];
   for (const x of Object.values(st.sessions)) {
-    if (x.archived || st.pendingArchive[x.id] || x.kind === 'shell') continue;
+    if (x.archived || st.pendingArchive[x.id] || x.kind === 'shell' || isTryLane(x.id)) continue;
     const p = st.projects[x.projectId];
     if (!p || p.archived) continue;
     out.push(toItem(x, p, waiting, st.profiles, settled));

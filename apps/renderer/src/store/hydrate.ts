@@ -22,6 +22,7 @@ import { adoptFromMain, shouldAdoptWindowEcho } from './adoptEcho';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
 import { columnsFromSaved } from './columns';
+import { setTryRuns } from '../compare/tryHide';
 import { closesOnArchive, isQuickChat, selectActiveSessionId, windowPlaces } from './selectors';
 import { loadClaudeDefaults, useClaudeDefaults } from './claudeDefaults';
 
@@ -417,6 +418,13 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     // A restored chat needs markdown at once (else its rows render as plain text, then re-flow).
     if (front) { void preloadMarkdown(); void loadMessages(client, store, front); }
     await Promise.all([...windowProjectIds.map((id) => loadSessions(client, store, id)), loadViews(client, store), loadLive(client, store), defaults]);
+    try {
+      const listed = await client.call('compare.list', { includeArchived: true });
+      setTryRuns(listed.runs.map((row) => ({
+        id: row.id, projectId: row.projectId, task: row.task, lanes: row.lanes, laneSessionIds: row.laneSessionIds ?? [],
+        archived: row.archived === true, keptLane: row.keptLane, needsYou: row.needsYou === true,
+      })));
+    } catch { /* a failed list leaves the sidebar as it was; opening a try still records it */ }
     set((s) => ({ activeSessionByProject: Object.fromEntries(Object.entries(s.activeSessionByProject).filter(([, sid]) => !sid || !s.sessions[sid]?.archived)) }));
     const st = get();
     // ticket 110: strip-pinned quick chats become pinned sandbox projects (they keep their tab); every other quick chat that

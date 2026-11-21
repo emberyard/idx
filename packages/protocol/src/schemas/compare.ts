@@ -11,6 +11,8 @@ export const CompareLaneSpec = z.object({
   profileId: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
   meteredConsent: z.boolean().optional(),
+  /** The name the model picker writes for this agent. */
+  label: z.string().min(1).max(200).optional(),
 });
 export type CompareLaneSpec = z.infer<typeof CompareLaneSpec>;
 
@@ -21,6 +23,8 @@ export const CompareStartParams = z.object({
   lanes: z.array(CompareLaneSpec).min(2).max(6),
   installCommand: z.string().optional(),
   testCommand: z.string().optional(),
+  /** The chat this try was started from, when there is one. */
+  sourceSessionId: z.string().min(1).optional(),
 });
 export type CompareStartParams = z.infer<typeof CompareStartParams>;
 
@@ -30,6 +34,8 @@ export const CompareLane = z.object({
   n: z.number().int().positive(),
   sessionId: z.string(),
   title: z.string(),
+  /** The name the model picker wrote. Absent on older hosts. */
+  label: z.string().max(200).optional(),
   kind: z.string(),
   model: z.string().nullable(),
   /** Code mode: where the copy lives (null once removed) and its branch. */
@@ -66,6 +72,8 @@ export const CompareRun = z.object({
   projectId: z.string(),
   mode: CompareMode,
   task: z.string(),
+  /** The chat this try was started from. Absent on older hosts. */
+  sourceSessionId: z.string().nullable().optional(),
   baseSha: z.string().nullable(),
   createdAt: z.number(),
   testCommand: z.string().nullable(),
@@ -90,6 +98,10 @@ export const CompareListResult = z.object({
   runs: z.array(z.object({
     id: z.string(), projectId: z.string(), mode: CompareMode, task: z.string(), createdAt: z.number(), lanes: z.number().int(), keptLane: z.number().int().nullable(),
     archived: z.boolean().optional(),
+    /** Lane chat ids, so the sidebar can hide them. Absent on older hosts. */
+    laneSessionIds: z.array(z.string()).optional(),
+    /** True when any lane is waiting for the person. Absent on older hosts. */
+    needsYou: z.boolean().optional(),
   })),
 });
 export type CompareListResult = z.infer<typeof CompareListResult>;

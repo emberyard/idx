@@ -14,6 +14,7 @@ import { ChatMark } from '../sidebar/marks';
 import { glyphFor } from '../sidebar/status';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useWaitingChats } from '../store/useWaiting';
+import { useTryHideRev } from '../compare/tryHide';
 import { projectChats, projectLabel, sessionLabel } from '../store/selectors';
 import { Button, Kbd, Row, Tooltip, Truncate, TruncatePath } from '../ui';
 import { CliMark } from '../ui/CliMark';
@@ -40,7 +41,8 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
   // What waits on you comes from the one Needs you source, never from a chat's own status.
   const waiting = useWaitingChats();
   const waitingIds = useMemo(() => new Set(waiting.map((w) => w.sessionId)), [waiting]);
-  const chats = useMemo(() => projectChats({ sessions, pendingArchive }, projectId), [sessions, pendingArchive, projectId]);
+  const hideRev = useTryHideRev();
+  const chats = useMemo(() => projectChats({ sessions, pendingArchive }, projectId), [sessions, pendingArchive, projectId, hideRev]);
   const shown = chats.slice(0, P.chatsMax);
   const schedule = useAsync(() => client.call('schedule.list', {}), [client]);
   const jobs = (schedule.data?.items ?? []).filter((x) => x.projectId === projectId);
