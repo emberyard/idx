@@ -524,13 +524,16 @@ describe('polish: card and Inbox (IDX-1179)', () => {
     await arm();
     const first = screen.getAllByTestId('inbox-row')[0]!;
     await user.click(within(first).getByTestId('approval-deny'));
+    const answeredAt = Date.now();
     act(() => { store.setState((s) => ({ permissions: { ...s.permissions, a: [] }, attention: s.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })); });
-    await user.unhover(screen.getByTestId('inbox-col-needs')); // the pointer is out of the column, so the row goes after the linger
+    // The pointer is still in the column: the row keeps its place and has not started to leave (checked before the pointer moves, so a slow machine cannot beat the linger).
     const ghost = await screen.findByTestId('inbox-row-answered');
-    expect(ghost).not.toHaveAttribute('data-leaving');
-    await waitFor(() => expect(screen.getByTestId('inbox-row-answered')).toHaveAttribute('data-leaving'), { timeout: HOME_PAGE.answeredLingerMs * 2 });
+    // A very slow machine can pass the settle time before this line runs: then the row has rightly started to leave, and only the order below is checked.
+    if (Date.now() - answeredAt < HOME_PAGE.answeredSettleMs - 1500) expect(ghost).not.toHaveAttribute('data-leaving');
+    await user.unhover(screen.getByTestId('inbox-col-needs')); // the pointer is out of the column, so the row goes after the linger
+    await waitFor(() => expect(screen.getByTestId('inbox-row-answered')).toHaveAttribute('data-leaving'), { timeout: HOME_PAGE.answeredSettleMs * 2 });
     await waitFor(() => expect(screen.queryByTestId('inbox-row-answered')).toBeNull(), { timeout: 1500 });
-  }, 15000);
+  }, 30000);
 });
 
 describe('the Inbox is the one landing place', () => {

@@ -122,7 +122,7 @@ export function UpdatePopover({ view, anchor, open }: { view: CentreView; anchor
     <Popover open={open} onOpenChange={(o) => setCentre({ popover: o })} anchorRef={anchor} label={P.title} side="top" align="end" initialFocusRef={primary} className="w-80 max-w-[calc(100vw-1rem)]">
       <div className="flex flex-col p-3" data-testid="update-centre-popover" onKeyDown={arrows}>
         <div className="flex h-control items-center justify-between gap-2">
-          <h2 className="type-ui font-medium text-foreground">{P.title}</h2>
+          <h2 className="header-title">{P.title}</h2>
           <span className="type-ui tabular-nums text-muted-foreground" aria-label={`${items.length}`}>{items.length}</span>
         </div>
         <ul className="flex flex-col" data-testid="update-centre-rows">

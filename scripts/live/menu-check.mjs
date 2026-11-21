@@ -177,8 +177,8 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const setSize = async (id, s) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(id)}, {x:0,y:0,width:${s.width},height:${s.height}})`); await sleep(700); };
   const M = await rendererFor(PORTS, first.id);
-  // IDX-955: IDX-879 (#737) turned the project tab strip off by default; the project tab strip is no longer drawn (IDX-1259); the pref stays set so the absence check below means something.
-  await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.showProjectTabs = true; p.projectTabsChosen = true; localStorage.setItem('idx.prefs', JSON.stringify(p)); location.reload(); })()`);
+  // IDX-1259: the project tab strip and its prefs are gone; the page still reloads once so the absence check below runs on a fresh window.
+  await M.eval(`location.reload()`);
   await until('window ready after reload', () => M.eval(`!!window.__idxTest`), 30000);
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 2`));

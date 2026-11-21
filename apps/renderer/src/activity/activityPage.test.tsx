@@ -145,7 +145,7 @@ describe('Activity page: cost (ticket 1165)', () => {
     const breakdown = await screen.findByTestId('activity-breakdown-table');
     expect(within(breakdown).getByText('Agent reply time')).toBeInTheDocument();
     expect(within(breakdown).queryByText(/^(Reply )?[Tt]ime$/)).toBeNull();
-    // the hover says who measured it, so it is not mistaken for the Time card's "Agents worked"
+    // the hover says who measured it, so it is not mistaken for the Time card's "Agents working"
     expect(within(breakdown).getByText('Agent reply time').closest('button')).not.toBeNull();
     expect(C.cost.timeNote).toContain('Measured by the agent');
     expect(C.cost.timeNote).toContain('IDX');

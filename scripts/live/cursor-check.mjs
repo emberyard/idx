@@ -280,8 +280,8 @@ try {
   await M2.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, draft: { ...s.draft, profileId: null }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
   const folded = await until('cli menu folds Cursor under Not set up', async () => {
     await M2.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-    await M2.eval(`document.querySelector('[data-picker=profile]')?.click()`);
-    return M2.eval(`(() => { const m = document.querySelector('[role=menu]'); const t = m ? (m.textContent || '').replace(/\\s+/g, ' ') : ''; return /Not set up/.test(t) && /Cursor/.test(t) ? t : null; })()`);
+    await M2.eval(`document.querySelector('[data-picker=model]')?.click()`); // ticket 1266: the agents and their "Not set up" state are the model tray's rail
+    return M2.eval(`(() => { const m = document.querySelector('[data-model-tray]'); const t = m ? (m.textContent || '').replace(/\\s+/g, ' ') : ''; return /Not set up/.test(t) && /Cursor/.test(t) ? t : null; })()`);
   }, 15000).catch(() => '');
   await M2.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   check('New chat page, signed out, composer on Claude: Cursor is named on the one "Not set up" line, no Cursor card', /Cursor/.test(folded) && /Not (set up|installed)/.test(folded) && await M2.eval(`!document.querySelector('[data-testid=cursor-setup-notice]')`), { folded });

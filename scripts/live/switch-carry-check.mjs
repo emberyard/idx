@@ -40,9 +40,13 @@ const ENV = {
   IDX_EMPTY_CHAT_IDLE_MS: '60000',
 };
 
-const chip = (M, kind) => M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? null`);
+// ticket 1266: the agent chip is gone from the message box row; the model chip carries the agent in data-cli, and a rail account in the model tray picks another one.
+const CLI_LABEL = { claude: 'Claude', gemini: 'Gemini', agy: 'Antigravity', grok: 'Grok', cursor: 'Cursor' };
+const chip = (M, kind) => kind === 'profile'
+  ? M.eval(`(() => { const c = document.querySelector('[data-picker=model]')?.getAttribute('data-cli'); return c ? (${JSON.stringify(CLI_LABEL)}[c] ?? c) : null; })()`)
+  : M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? null`);
 const pick = async (M, kind, re) => {
-  await M.eval(`window.__idxMoreOpened = false; document.querySelector('[data-picker=${kind}]').click()`);
+  await M.eval(`window.__idxMoreOpened = false; document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click()`);
   // ticket 793: Auto and Don't ask sit under More modes, so open that group once when the row is not on the top list.
   const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => {
     const rows = () => [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')];
@@ -84,7 +88,7 @@ try {
   check('all five CLIs have a built-in account', Object.values(L).every(Boolean), L);
 
   await newChatIn(M, alpha.id);
-  await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=profile]')`));
+  await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=model]')`));
   await pick(M, 'profile', `^${L.claude}`);
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await M.send('Input.insertText', { text: 'keep this draft' });
@@ -142,7 +146,7 @@ try {
   const lastModel = await M.eval(`window.__idxTest.prefs.getState().lastModel`);
   check('4. the app-wide last model is not the Grok pick', lastModel !== grokSession.model, lastModel);
   await newChatIn(M, alpha.id);
-  await until('draft composer 2', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && document.querySelector('[data-picker=profile]')?.getAttribute('data-locked') === null`));
+  await until('draft composer 2', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && document.querySelector('[data-picker=model]')?.getAttribute('data-locked') === null`));
   await pick(M, 'profile', `^${L.claude}`);
   const claudeModel = lc(await chip(M, 'model'));
   check('4. Claude never preselects the Grok model', !claudeModel.includes(grokSession.model) && !/grok/i.test(claudeModel), claudeModel);

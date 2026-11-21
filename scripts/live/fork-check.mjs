@@ -92,7 +92,7 @@ try {
   const box = await until('pack in the box', () => C.eval(`(() => { const t = document.querySelector('textarea[aria-label=Message]'); return t && t.value.startsWith('Hand-off from a Claude chat') ? t.value : null; })()`), 15000).catch(() => null);
   check('2 a New chat draft opens with the hand-off pack in the box', !!box, box?.slice(0, 200));
   check('2 the pack quotes the record with sources, the last turns verbatim and the transcript line', !!box && box.includes('- Build the IDX-460 hand-off for Grok [from your message,') && box.includes('Ticket IDX-460') && /Me: then list what is left/.test(box) && /full transcript/i.test(box) && box.includes(parent.id), box?.slice(0, 1500));
-  const chipNow = await C.eval(`document.querySelector('[data-picker=profile]')?.getAttribute('aria-label') ?? document.querySelector('[data-picker=profile]')?.innerText ?? null`);
+  const chipNow = await C.eval(`(() => { const c = document.querySelector('[data-picker=model]')?.getAttribute('data-cli'); return c ? ({ claude: 'Claude', gemini: 'Gemini', agy: 'Antigravity', grok: 'Grok', cursor: 'Cursor' })[c] ?? c : null; })()`); // ticket 1266: the model chip carries the agent in data-cli
   check('2 the draft is on Grok', /Grok/.test(chipNow ?? ''), chipNow);
   const mid = (await host.call('session.list', {})).length;
   check('2 nothing was created or sent yet (draft rule)', mid === before && !events().some((e) => e.event === 'prompt' && e.pid !== undefined && JSON.stringify(e).includes('Hand-off')), { before, mid });

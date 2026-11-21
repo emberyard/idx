@@ -130,8 +130,8 @@ try {
   await c.shot(join(OUT, 'project-menu.png'));
   await key(c, 'Escape', 'Escape', 27);
   const navs = await c.eval(`[...document.querySelectorAll('button')].map((b) => b.textContent).filter((t) => /⌘/.test(t))`);
-  // The Projects row carries its count ("Projects 1") in the same button as the shortcut.
-  check('sidebar Projects and New chat show ⌘0 and ⌘N', navs.some((t) => /^Projects\s*\d*⌘0$/.test(t)) && navs.some((t) => /^(New chat|Start a chat)⌘N$/.test(t)), navs);
+  // IDX-1259: the sidebar's Projects row is gone (Projects is a section label with no key text), so only New chat shows its key (⌘N) on the page.
+  check('sidebar New chat shows ⌘N', navs.some((t) => /^(New chat|Start a chat)⌘N$/.test(t)), navs);
 
   // 5. adaptive hints (IDX-183). A page-side recorder keeps every tip that ever appeared (they auto-dismiss).
   await c.eval(`localStorage.removeItem('idx.shortcuts.learning'); window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll(':is([data-hint-slot], [data-toast-region="bottom"]) [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
@@ -312,7 +312,7 @@ try {
   await until('page after relaunch 4', () => c.eval(`!!window.__idxTest`), 8000);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(win5.id)}, {x:0,y:0,width:1440,height:900})`); await sleep(400);
   await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll(':is([data-hint-slot], [data-toast-region="bottom"]) [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
-  await c.eval(`(() => { window.__idxTest.prefs?.getState().update({ showProjectTabs: true, projectTabsChosen: true }); window.__idxTest.actions.closeSettings(); window.__idxTest.setState({ view: 'home', sidebarOpen: false }); })()`); // IDX-1207 (#1146): the project tabs show only while the sidebar is hidden
+  await c.eval(`(() => { window.__idxTest.actions.closeSettings(); window.__idxTest.setState({ view: 'home', sidebarOpen: false }); })()`); // IDX-1207 (#1146): the project tabs show only while the sidebar is hidden
   await openProject(c, proj.id); await openProject(c, beta.id);
   await c.eval(`window.__idxTest.setState({ view: 'chat' })`); // the header shows the project tabs in a chat view only (header redesign)
   const tabState = () => c.eval(`(() => { const s = window.__idxTest.getState(); return { view: s.view, ids: s.windowProjectIds, n: document.querySelectorAll('header [data-strip-tab]').length, list: !!document.querySelector('header [role=tablist][aria-label=Projects]') }; })()`);
