@@ -22,6 +22,7 @@ import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { UsageScreen } from './screens/Usage';
 import { ShellFrame } from './tabs';
 import { ChangesScreen } from './screens/Changes';
+import { Gallery } from './screens/Gallery';
 import { putPr, usePrs } from './ship';
 import { useApp, type AppState } from './store';
 import { useTheme } from './theme';
@@ -340,6 +341,7 @@ export const SCENES: Record<string, SceneDef> = {
   usage: { data: base, screen: () => <UsageScreen conn={conn} /> },
   settings: { data: base, screen: () => <SettingsScreen conn={conn} origin="http://studio.tail1234.ts.net:7421" /> },
   pair: { data: () => EMPTY, screen: () => <PairScreen /> },
+  gallery: { data: base, screen: () => <Gallery /> },
   update: { data: base, screen: () => <UpdateNeededScreen kind="macOld" hostVersion="0.1.40" minVersion={featureSince('pair.native')} origin="http://shot.local" onTryAgain={() => undefined} /> },
 };
 
