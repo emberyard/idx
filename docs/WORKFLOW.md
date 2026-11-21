@@ -15,7 +15,8 @@ Required check names stay `gate` and `ticket-key` on both branches.
 
 | Pull request | What runs |
 | --- | --- |
-| Into `dev`, every file inside a workspace package | Light lane: typecheck, build, and tests of those packages only (`light` job). When `apps/renderer` is one of them, its suite runs in 4 parallel shards (`renderer-test-light`, like the full lane) instead of inside `light`; `gate` needs both. Tests in other packages that read the changed package's files (the renderer's constants lint scans host and desktop source) run in the `guards` job; the list is `scripts/ci/guard-map.json`, kept honest by `packages/protocol/test/guard-map.test.ts`. A new test that reads another package must be added there. |
+| Into `dev`, every file inside a workspace package (docs, changelog fragments and `scripts/live/*` may ride along, IDX-1207) | Fast lane, target 3 to 4 minutes. `changelog-fragment` (the ticket's fragment exists, every fragment is well formed), `light` (lint, `live:stale`, live script syntax, and the related tests of the changed packages: tests that import the changed files, every file-reading test of those packages, tests that name a changed doc, fragment or live script; `scripts/ci/related-tests.mjs`), `light-build` (typecheck and build of the changed packages and their dependents), `guards` (tests in other packages that read the changed files, `scripts/ci/guard-map.json`), `renderer-test-light` (the related renderer tests in 4 shards, when the renderer changed). Not the whole suites and not `appearance`: those run after the merge. |
+| After a merge into `dev` (push) | Full lane on the new head: `check`, `check-build`, `renderer-test`, `appearance`, then `dev-health` (commit status `dev/health`, run summary, the pinned issue "dev health", label `dev-red` while red). Blocks nobody. A run in progress finishes; only the newest waiting head runs next. Read it: `node scripts/dev/dev-health.mjs`. |
 | Into `dev`, but a lockfile, a root script, or a workflow changed | Full lane. Doubt stays full. |
 | Docs only | Notes lane, as before. |
 | Release version bump | Fast lane, as before, including when the base is `dev`. |
@@ -59,14 +60,12 @@ File: `.github/workflows/nightly.yml`.
 
 Do not run this workflow as part of landing the design. Do not set `NIGHTLY_PUBLISH` until a dry run has been looked at.
 
-## Branch protection (not applied)
+## Branch protection
 
-Read on 7 Nov 2026:
+Read and saved on 21 Nov 2026 before the change (IDX-1207):
 
-- `main` requires status checks `gate` and `ticket-key`. Strict up-to-date is off. Admins are included. No required review count.
-- `dev` has no protection (the API returns 404).
-
-Suggested commands, for a person to run after this lands. They are not run by this change:
+- `main` requires status checks `gate` and `ticket-key`. Strict up-to-date is off. Admins are included. No required review count. Unchanged.
+- `dev` had no protection (the API returned 404). It now requires `gate` and `ticket-key` (on a pull request into `dev`, `gate` is the fast lane), admins included, no force push, no deletion:
 
 ```bash
 gh api --method PUT repos/emberyard/idx/branches/dev/protection --input - <<'EOF'
@@ -79,13 +78,9 @@ gh api --method PUT repos/emberyard/idx/branches/dev/protection --input - <<'EOF
 EOF
 ```
 
-Check afterwards:
+Undo: `gh api --method DELETE repos/emberyard/idx/branches/dev/protection` (back to no protection). Check: `gh api repos/emberyard/idx/branches/dev/protection --jq '.required_status_checks.contexts'`.
 
-```bash
-gh api repos/emberyard/idx/branches/dev/protection --jq '.required_status_checks.contexts'
-```
-
-`main` stays as it is. Promotion pull requests still need `gate`, and `gate` is green on a promotion only when the full jobs and `promotion-regression` succeeded.
+Promotion pull requests still need `gate`, and `gate` is green on a promotion only when the full jobs and `promotion-regression` succeeded.
 
 ## What was rejected
 
