@@ -31,7 +31,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'project.cards', // IDX-706
   'instructions.status', 'instructions.preview', 'instructions.apply', // IDX-736
   'syncCheck.run', // IDX-520
-  'compare.list', 'compare.start', 'compare.get', 'compare.runTests', 'compare.keep', 'compare.discard', // IDX-597
+  'compare.list', 'compare.start', 'compare.get', 'compare.runTests', 'compare.keep', 'compare.discard', 'compare.steer', 'compare.stop', 'compare.note', 'compare.pick', 'compare.archive', 'compare.keepRun', 'compare.cleanup', // IDX-597
   'bgAgents.list', 'bgAgents.stop', 'bgAgents.peek', // IDX-236
   'found.list', 'found.scan', 'found.ignore', 'found.restore', 'found.config', 'found.setConfig', // IDX-725
   'jira.status', 'jira.save', 'jira.clear', 'jira.issue', 'jira.tag', 'jira.chat', 'pr.status', // IDX-726 / IDX-627
