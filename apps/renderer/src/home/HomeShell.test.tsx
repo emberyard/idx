@@ -4,7 +4,6 @@ import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Sidebar } from '../sidebar/Sidebar';
 import { ProjectStrip } from '../shell/ProjectStrip';
-import { StatusStrip } from '../shell/StatusStrip';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 
@@ -25,11 +24,6 @@ describe('the shell on Home (IDX-25)', () => {
     expect(within(nav).queryByRole('button', { name: /^Inbox/ })).toBeNull();
     expect(within(nav).queryByRole('button', { name: 'Board' })).toBeNull();
     expect(within(nav).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
-  });
-  it('the Inbox is one click from the status strip', async () => {
-    const { user, store } = renderWithIdx(<StatusStrip />, { state: { activeProjectId: null, windowProjectIds: ['p1'], projects, sessions, attention } });
-    await user.click(document.querySelector('[data-status-counts]') as HTMLElement);
-    expect(store.getState().view).toBe('home');
   });
   it('the strip keeps every tab and shows none active', () => {
     const { store } = renderWithIdx(<ProjectStrip />, { state: { activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], projects } });

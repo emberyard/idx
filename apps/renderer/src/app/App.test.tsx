@@ -37,10 +37,12 @@ describe('App', () => {
   it('boot error offers retry', async () => {
     let fail = true;
     const client = createFakeHost({ 'project.list': () => (fail ? Promise.reject(new Error('ECONNREFUSED')) : []) });
+    const mac = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
     render(<App client={client} store={createIdxStore('w1')} />);
     const down = await screen.findByTestId('host-down');
     expect(down.querySelector('.app-drag')).not.toBeNull();
-    expect(down.querySelector('.w-traffic-inset')).not.toBeNull();
+    expect(down.querySelector('[data-traffic-inset]')).not.toBeNull();
+    mac.mockRestore();
     expect(down).toHaveTextContent('The background service stopped');
     expect(down).toHaveTextContent('Try again to connect');
     // The raw error is behind one toggle, never in the sentence.

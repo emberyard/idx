@@ -49,8 +49,8 @@ describe('IDX-410: one definition of waiting for you', () => {
     for (const rel of Object.keys(NOT_A_COUNT)) expect(() => statSync(join(ROOT, rel))).not.toThrow();
   });
   // IDX-1163: the surfaces that SHOW the number or the list read the one hook, never a count of their own.
-  it('the bell, the status strip and the palette section read useNeedsYouList / useNeedsYouCount only', () => {
-    const SHOWS = ['shell/AttentionBell.tsx', 'shell/StatusStrip.tsx', 'palette/CommandPalette.tsx'];
+  it('the bell and the palette section read useNeedsYouList / useNeedsYouCount only', () => {
+    const SHOWS = ['shell/AttentionBell.tsx', 'palette/CommandPalette.tsx'];
     for (const rel of SHOWS) {
       const text = readFileSync(join(ROOT, rel), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
       expect(text, `${rel} must read the one Needs you list`).toMatch(/useNeedsYou(List|Count)/);
