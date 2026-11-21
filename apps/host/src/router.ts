@@ -231,7 +231,7 @@ export function registerCoreHandlers(
   server.handle('context.remove', (p) => { memory().remove(p.entryId); return ok; });
   server.handle('context.refresh', (p) => { memory().rebuild(p.chatId); return memory().read({ chatId: p.chatId }); });
   // IDX-460 A3: Fork to another CLI. The transcript path comes from the recap (only the session service knows the account's folder).
-  server.handle('context.pack', async (p) => { const r = await s.sessions.recap(p.chatId); return known(() => memory().pack(p.chatId, r.transcriptPath, p.before)); });
+  server.handle('context.pack', async (p) => { const r = await s.sessions.recap(p.chatId); return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths, p.before)); });
   server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
   server.handle('context.forks', (p) => memory().forks(p.chatId));
   server.handle('context.layers', (p) => {

@@ -208,31 +208,48 @@ export function SetupFlow({ open, onClose }: { open: boolean; onClose(): void })
   );
 }
 
+/** Whether the walk is open: the offer (on the New chat page) starts it, the dialog (mounted once in the app) shows it. */
+const useIntroWalk = create<{ walking: boolean }>(() => ({ walking: false }));
+/** Tests: put the walk back to closed. */
+export const resetPermissionsWalk = (): void => useIntroWalk.setState({ walking: false });
+
 /**
- * First run: an offer for the walk, once. ticket 1183 (UX-01): not a modal over the new chat (it took the focus off the message box the moment a first folder was opened):
- * a calm notice at the top that waits until a first chat exists, so the person types first and is asked after. Skipping, finishing or stopping is remembered; it never returns unless asked.
+ * First run: an offer for the walk, once. ticket 1183 (UX-01): not a modal over the new chat; it waits until a first chat exists, so the person types
+ * first and is asked after. ticket 1259 round 2: it is a card in the New chat page's Needs you area, not a notice floating over the top of the page.
+ * Skipping, finishing or stopping is remembered; it never returns unless asked.
  */
-export function PermissionsIntro() {
+export function usePermissionsOffer(): { show: boolean; start(): void; dismiss(): void } {
   const seen = usePrefs((p) => p.permissionsIntroSeen);
   const firstRun = useFirstRunPending();
   const hasChat = useIdx((s) => Object.keys(s.sessions).length > 0);
   const loaded = usePermissions((s) => s.loaded);
   const states = usePermissions((s) => s.states);
+  const walking = useIntroWalk((s) => s.walking);
   const steps = useMemo(() => setupSteps(states), [states]);
-  const [walking, setWalking] = useState(false);
+  const show = !seen && !firstRun && loaded && hasChat && steps.length > 0 && !walking;
+  return { show, start: () => useIntroWalk.setState({ walking: true }), dismiss: () => usePrefs.getState().update({ permissionsIntroSeen: true }) };
+}
+
+/** The offer itself: the same words and the same two choices as before (Start, Not now). */
+export function PermissionsOffer({ offer }: { offer: ReturnType<typeof usePermissionsOffer> }) {
   const S = PERMISSIONS.setup;
-  const hasMac = useMemo(() => steps.length > 0, [steps]);
-  if (seen || firstRun || !loaded || (!hasChat && !walking) || (!hasMac && !walking)) return null;
-  if (walking) return <SetupFlow open onClose={() => setWalking(false)} />;
-  const dismiss = (): void => usePrefs.getState().update({ permissionsIntroSeen: true });
+  if (!offer.show) return null;
   return (
-    <div data-perm-intro className="pointer-events-none fixed inset-x-0 top-12 z-40 flex justify-center px-4">
-      <Notice variant="info" title={S.title} onDismiss={dismiss} dismissLabel={S.notNow} className="pointer-events-auto w-full max-w-xl shadow-menu"
-        action={<Button size="sm" variant="secondary" onClick={() => setWalking(true)}>{S.start}</Button>}>
-        {S.intro}
-      </Notice>
+    <div role="status" data-perm-intro className="flex min-w-0 flex-col gap-1 rounded-lg bg-well px-4 py-3">
+      <p className="type-ui font-medium text-foreground">{S.title}</p>
+      <p className="text-pretty type-meta text-muted-foreground">{S.intro}</p>
+      <div className="flex justify-end gap-1.5 pt-1">
+        <Button size="sm" variant="quiet" onClick={offer.dismiss}>{S.notNow}</Button>
+        <Button size="sm" variant="secondary" onClick={offer.start}>{S.start}</Button>
+      </div>
     </div>
   );
+}
+
+/** Mounted once in the app: the walk's dialog while it runs. */
+export function PermissionsIntro() {
+  const walking = useIntroWalk((s) => s.walking);
+  return walking ? <SetupFlow open onClose={() => useIntroWalk.setState({ walking: false })} /> : null;
 }
 
 // ---- Drift ----

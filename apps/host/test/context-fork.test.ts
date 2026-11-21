@@ -55,11 +55,11 @@ describe('IDX-460 A3 fork pack', () => {
     await e.sessions.send(s.id, { text: 'first ask alpha' });
     await e.sessions.send(s.id, { text: 'second ask beta' });
     const second = e.sessions.messages(s.id, { limit: 50 }).messages.find((x) => x.role === 'user' && x.parts.some((pt) => pt.type === 'text' && pt.text === 'second ask beta'))!;
-    const pack = ledger.pack(s.id, null, second.id);
+    const pack = ledger.pack(s.id, null, [], second.id);
     expect(pack.text).toContain('first ask alpha');
     expect(pack.text).not.toContain('second ask beta');
     expect(pack.text).not.toContain(`## ${CHAT_FORK.copy.pack.recorded}`);
-    expect(() => ledger.pack(s.id, null, 'nope')).toThrow(/not in this chat/);
+    expect(() => ledger.pack(s.id, null, [], 'nope')).toThrow(/not in this chat/);
   });
 
   it('respects the budget: older turns are left out and said so; a long turn is cut, never the heading', () => {
@@ -99,5 +99,40 @@ describe('IDX-460 A3 fork pack', () => {
     const pack = ledger.pack(s.id, null);
     expect(pack.text).toContain('quota was reached on this chat');
     expect(ledger.read({ chatId: s.id }).entries).toEqual([]);
+  });
+
+  it('IDX-1266: newest first up to the budget; the newest ask is never cut; left-out exchanges are listed by number and first words', () => {
+    const msgs: Message[] = [];
+    for (let i = 0; i < 30; i++) { msgs.push(m('user', `ask ${i} ${'x'.repeat(300)}`)); msgs.push(m('assistant', `reply ${i} ${'y'.repeat(300)}`)); }
+    const longest = `latest request ${'z'.repeat(CHAT_FORK.turnChars + 500)} END`;
+    msgs.push(m('user', longest)); msgs.push(m('assistant', 'ok'));
+    const p = buildForkPack({ chatId: 'c', title: 'T', cli: 'Claude', entries: [], messages: msgs, transcriptPath: '/t.jsonl', budget: 9_000 });
+    expect(p.chars).toBeLessThanOrEqual(9_000);
+    expect(p.text).toContain(longest);
+    expect(p.turns + p.omittedTurns).toBe(31);
+    expect(p.omittedTurns).toBeGreaterThan(0);
+    expect(p.text).toContain(CHAT_FORK.copy.pack.omitted(p.omittedTurns));
+    // The newest left-out exchange is listed with its number in the chat and its first words.
+    expect(p.text).toContain(`- Exchange ${p.omittedTurns}: \u201Cask ${p.omittedTurns - 1} x`);
+    const listed = (p.text.match(/^- Exchange \d+: /gm) ?? []).length;
+    expect(listed).toBeGreaterThan(0);
+    expect(listed).toBeLessThanOrEqual(CHAT_FORK.omittedListMax);
+    if (p.omittedTurns > listed) expect(p.text).toContain(CHAT_FORK.copy.pack.omittedMore(p.omittedTurns - listed));
+    expect(p.text.endsWith(CHAT_FORK.copy.pack.next)).toBe(true);
+  });
+
+  it('IDX-1266: more than six exchanges are carried when they fit (the budget decides, not a count)', () => {
+    const msgs: Message[] = [];
+    for (let i = 0; i < 12; i++) { msgs.push(m('user', `ask ${i}`)); msgs.push(m('assistant', `reply ${i}`)); }
+    const p = buildForkPack({ chatId: 'c', title: 'T', cli: 'Claude', entries: [], messages: msgs, transcriptPath: null });
+    expect(p).toMatchObject({ turns: 12, omittedTurns: 0 });
+    expect(p.text).toContain('Me: ask 0\nReply: reply 0');
+    expect(CHAT_FORK.budgetChars).toBe(CHAT_FORK.budgetTokens * CHAT_FORK.charsPerToken);
+  });
+
+  it('IDX-1266: the files the chat changed are carried when the record has none', () => {
+    const p = buildForkPack({ chatId: 'c', title: 'T', cli: 'Gemini', entries: [], messages: [m('user', 'a'), m('assistant', 'b')], transcriptPath: null, files: ['src/a.ts', 'src/b.ts'], model: 'gem-pro' });
+    expect(p.text).toContain(CHAT_FORK.copy.pack.files(['src/a.ts', 'src/b.ts'], 0));
+    expect(p.text.split('\n')[1]).toBe(CHAT_FORK.copy.pack.modelThere('gem-pro'));
   });
 });

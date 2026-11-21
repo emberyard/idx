@@ -87,10 +87,12 @@ describe('IDX-475: New chat page, one line per agent, hidden when fine', () => {
     expect(await screen.findByTestId('gemini-setup-notice')).toHaveAttribute('data-kind', 'signed-out');
   });
 
-  it('antigravity: signed out shows its line; signed in shows nothing', async () => {
-    const a = home({ gemini: { ...geminiOk, agy: agyOut } });
+  it('antigravity: signed out shows its line only while the box is on that agent; signed in shows nothing', async () => {
+    const a = home({ gemini: { ...geminiOk, auth: 'none', agy: agyOut } });
+    await settle(a.client, ['gemini.check']);
+    expect(screen.queryByTestId('agy-preflight')).toBeNull(); // the box is on Claude: no Antigravity line under it (ticket 1259 round 2)
     a.unmount();
-    home({ gemini: { ...geminiOk, auth: 'none', agy: agyOut } });
+    home({ gemini: { ...geminiOk, auth: 'none', agy: agyOut } }, 'gem');
     expect(await screen.findByTestId('agy-preflight')).toHaveAttribute('data-state', 'signed-out');
   });
 

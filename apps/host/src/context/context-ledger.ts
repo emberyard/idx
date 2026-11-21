@@ -235,7 +235,7 @@ export class ContextLedger {
   // ---------- IDX-460 A3: Fork to another CLI ----------
 
   /** The hand-off pack of a chat (rebuilt first so it is current). Refused when the Labs switch does not allow the chat's project. */
-  pack(chatId: string, transcriptPath: string | null, before?: string): ForkPack {
+  pack(chatId: string, transcriptPath: string | null, files: readonly string[] = [], before?: string): ForkPack {
     const session = this.d.getSession(chatId);
     if (!session) throw new Error(`Unknown chat ${chatId}`);
     const memoryOn = this.d.allowed(session.projectId);
@@ -244,9 +244,9 @@ export class ContextLedger {
     if (memoryOn) this.rebuild(chatId);
     return buildForkPack({
       chatId, title: session.title, cli: CLI_MARK.names[session.kind as keyof typeof CLI_MARK.names] ?? session.kind,
-      // IDX-1269: from an earlier message, the record (which may hold later facts) is left out; only the turns before it are carried.
+      // From an earlier message (IDX-1269) the record (which may hold later facts) and the file list are left out; only the turns before it are carried.
       entries: before === undefined ? this.rowsOf(chatId) : [], messages: upTo(this.d.messages(chatId, 0, CHAT_MEMORY.scanMessages), before), transcriptPath,
-      budget: CHAT_FORK.budgetChars,
+      budget: CHAT_FORK.budgetChars, files: before === undefined ? files : [], model: session.model ?? null,
     });
   }
 

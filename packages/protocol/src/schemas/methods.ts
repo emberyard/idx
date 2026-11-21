@@ -25,7 +25,7 @@ import { CompareListResult, CompareRun, CompareStartParams } from './compare.js'
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { CommitPlan, GitCommitParams, GitStatus, PrChecksResult, PrCreateParams, PrPlan, ReviewCommentParams, ReviewComment, ReviewGetResult, SessionChangesParams, SessionChangesResult } from './review.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
-import { CliBridgeCallParams, CliBridgeCallResult, CliBridgeState, CliBridgeUndoParams } from './cli-bridge.js';
+import { CliBridgeCallParams, CliBridgeCallResult, CliBridgeState, CliBridgeUndoParams, MemoryDecideParams } from './cli-bridge.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
 import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
@@ -1070,6 +1070,7 @@ export const methods = {
   'mcp.call': { params: CliBridgeCallParams, result: CliBridgeCallResult },
   'mcp.state': { params: Empty, result: CliBridgeState },
   'mcp.undo': { params: CliBridgeUndoParams, result: CliBridgeState },
+  'mcp.memory.decide': { params: MemoryDecideParams, result: CliBridgeState },
   /** IDX-708 rollback kit: what restoring a backup taken at `since` would lose (read only). */
   'rollback.losses': { params: RollbackLossesParams, result: RollbackLosses },
   'safety.get': { params: Empty, result: SafetyPrefsSnapshot },

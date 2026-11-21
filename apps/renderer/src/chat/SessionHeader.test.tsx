@@ -151,7 +151,7 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
 });
 
 describe('SessionHeader', () => {
-  it('Gemini parity: a Gemini session offers Show terminal + `gemini --resume <uuid>`, and Fork opens a new Gemini chat from a summary (the app's own fork); no "≈ $" when the CLI gave no cost', async () => {
+  it('Gemini parity: a Gemini session offers Show terminal + `gemini --resume <uuid>`, and Fork opens a new Gemini chat from a summary (the app fork); no "≈ $" when the CLI gave no cost', async () => {
     const g = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'Gem', providerSessionId: 'gemini:abc-123' });
     const usage = { type: 'usage' as const, inputTokens: 7000, outputTokens: 300, durationMs: 43000, costUsd: 0, totalCostUsd: 0, totalTokens: 7300 };
     const { user } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: g },

@@ -160,3 +160,15 @@ What the code did: the driver ended a turn only from the answer to its `session/
 - The host (`WORKING_WATCHDOG`): Stop on a Working chat with no process ends it as idle (not while a terminal holds the chat); a Grok / Gemini / Cursor chat still Working `stopGraceMs` after Stop gets its process stopped (conversation kept, next message resumes); returning from a terminal clears the terminal's Working; a sweep every `sweepIntervalMs` sets a Working chat idle when its process is gone, paused or idle itself for `idleGraceMs`.
 
 Fake: `scripts/live/fake-grok.mjs` with `FAKE_GROK_LOSE_ANSWER=1` (a `!lose` prompt finishes and sends both notices but never the answer) or `FAKE_GROK_LOSE_ALL=1` (nothing, and `session/cancel` ignored).
+
+## Mode always sent (IDX-1272, 21 Nov 2026)
+
+Real runs on grok 1.0.77 and 1.0.92 with the person's own `~/.grok/config.toml` holding `[ui] permission_mode = "always-approve"`:
+
+| What the app sent | `rm -f probe-target.txt` in a scratch folder |
+|---|---|
+| `session/new` `_meta {}` (before) | ran, no `session/request_permission`; `_x.ai/sessions/changed` reported `yolo: true` |
+| `_meta {yoloMode: false, autoMode: false}` only | a `printf > file` still ran with no request |
+| `_meta` above plus `_x.ai/yolo_mode_changed {permission_mode: "ask"}` right after session/new | `session/request_permission` came; file kept |
+
+So the driver sends both flags in `_meta` and the live switch at every start, load and mode change, and reads `yolo` back from `_x.ai/sessions/changed`: a report of always-approve resends the mode once, and during a reply stops it with the `unsafe_config` failure. The person's config is never read or changed. The read-back is a backstop: a very fast command can finish before the report arrives.

@@ -10,11 +10,15 @@ import type { Db } from '../db/database.js';
 import { phoneAppStatus } from '@idx/protocol/config-compat';
 import { listPhoneFolders } from './folders.js';
 import { type Gateway, startGateway } from './gateway.js';
+import type { NightlyUpdateDeps } from './nightly-updates.js';
 import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
 import { PhoneStore } from './phone-store.js';
 import { probeTailscale } from './tailscale.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PHONE_UPDATES } from '@idx/protocol/config-phone-updates';
 
 export interface PhoneServiceDeps {
   db: Db;
@@ -45,6 +49,26 @@ export interface PhoneServiceDeps {
   desktopEnabled?: (() => boolean) | undefined;
   /** IDX-624 S2: alerts (names, badge, the attention at start, and in tests a fake push service). */
   push: Omit<PhonePushDeps, 'store' | 'now' | 'log'>;
+  /**
+   * IDX-1113: the Nightly channel folder (`PHONE_UPDATES.env`, set only by the Nightly desktop app). When set, this host serves
+   * the IDX Nightly iPhone app's updates and its phone port defaults to `PHONE_UPDATES.nightlyPort`. Default: the env value.
+   */
+  nightlyDir?: string | null | undefined;
+  /** IDX-1113: the folder with the Nightly signing key (tests). Default ~/`PHONE_UPDATES.keysDir`. */
+  nightlyKeysDir?: string | undefined;
+  /** IDX-1113: this Mac's Bonjour name (`scutil --get LocalHostName`), allowed as `<name>.local:<port>` in home Wi-Fi mode. */
+  localHostName?: (() => string | null) | undefined;
+}
+
+let bonjourName: string | null | undefined;
+/** This Mac's Bonjour name, read once (`scutil --get LocalHostName`). Null off macOS or when it fails. */
+export function localHostName(): string | null {
+  if (bonjourName !== undefined) return bonjourName;
+  bonjourName = null;
+  if (process.platform === 'darwin') {
+    try { bonjourName = execFileSync('scutil', ['--get', 'LocalHostName'], { encoding: 'utf8', timeout: PHONE_V2.routeTimeoutMs }).trim().toLowerCase() || null; } catch { bonjourName = null; }
+  }
+  return bonjourName;
 }
 
 let routeCache: { at: number; name: string | null } | null = null;
@@ -116,8 +140,11 @@ export class PhoneService {
   private changeTimer: ReturnType<typeof setTimeout> | null = null;
   private applying: Promise<void> = Promise.resolve();
 
+  private readonly nightlyDir: string | null;
+
   constructor(private readonly deps: PhoneServiceDeps) {
-    this.store = new PhoneStore(deps.db);
+    this.nightlyDir = deps.nightlyDir !== undefined ? deps.nightlyDir : process.env[PHONE_UPDATES.env] || null;
+    this.store = new PhoneStore(deps.db, this.nightlyDir ? PHONE_UPDATES.nightlyPort : PHONE_REMOTE.defaultPort);
     this.pairing = new PairingCodes(deps.now);
     this.push = new PhonePush({ ...deps.push, store: this.store, now: deps.now, log: deps.log });
   }
@@ -158,6 +185,7 @@ export class PhoneService {
           onAnswer: this.deps.onAnswer,
           onSessionCall: this.deps.onSessionCall,
           ...(this.deps.desktopEnabled ? { desktopEnabled: this.deps.desktopEnabled } : {}),
+          ...(this.nightlyDir ? { nightly: this.nightlyUpdates(this.nightlyDir) } : {}),
           now: this.deps.now,
           log: this.deps.log,
           onChange: () => this.changed(),
@@ -181,8 +209,24 @@ export class PhoneService {
     const out = new Set<string>([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
     const dns = this.tailscaleCache?.value.dnsName?.toLowerCase();
     if (dns) { out.add(dns); out.add(`${dns}:443`); }
-    if (this.store.config().lan) for (const ip of this.lan()) out.add(`${ip}:${port}`);
+    if (this.store.config().lan) {
+      for (const ip of this.lan()) out.add(`${ip}:${port}`);
+      // IDX-1113: the Nightly iPhone app has its update address built in, so it names this Mac by its Bonjour name.
+      const bonjour = (this.deps.localHostName ?? localHostName)();
+      if (bonjour) out.add(`${bonjour}.local:${port}`);
+    }
     return out;
+  }
+
+  /** IDX-1113: the Nightly phone-update routes (key read per request: it may be made after the host started). */
+  private nightlyUpdates(dir: string): NightlyUpdateDeps {
+    const keyFile = join(this.deps.nightlyKeysDir ?? join(this.deps.home, PHONE_UPDATES.keysDir), PHONE_UPDATES.privateKey);
+    return {
+      dir,
+      privateKey: () => { try { return existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : null; } catch { return null; } },
+      findByKey: (key) => this.store.findByHash(key),
+      log: (m) => this.deps.log(m),
+    };
   }
 
   private lastUnknownProbe = 0;
