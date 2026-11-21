@@ -339,7 +339,7 @@ Ranked by how much each costs a daily user. Rows 1 to 10 are the top ten.
 | Needs you | Needs a look | PHONE_REMOTE.push.copy.state.supervisor "Needs a look" (stuck chat alert) |
 | Chat | Session | Phone UI says chat; code, routes and methods say session (session.list, #/c/); PR #1019 fixes desktop copy |
 | Chat | Conversation | none found; "Chats" is the heading on /desktop |
-| Bypass | Run without asking | PHONE_REMOTE.copy.bypassOnMac "Change to Bypass on the Mac"; email "Ran without asking (Bypass)." config-email.ts:135; BYPASS_ASKS_NONE "Runs everything without asking" |
+| Bypass | Run without asking | PHONE_REMOTE.copy.bypassTurnedOn "Run without asking turned on from <phone>"; email "Ran without asking (Bypass)." config-email.ts:135; BYPASS_ASKS_NONE "Runs everything without asking" |
 | Bypass | Ran something risky | push state "Ran something risky"; kindRow "Something risky ran in Bypass" |
 | Allow | Approve | PHONE_V2.copy.approve = "Allow"; ATTENTION_STATE answer "Approve" (config.ts:2477); button "Approve plan"; config.ts:8846 approve "Approve" |
 | Allow | Always allow | PHONE_REMOTE.app.always "Always allow" (web only) |

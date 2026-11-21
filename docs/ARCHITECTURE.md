@@ -79,7 +79,7 @@ Build flavor is `appIdentity` in the same file. `IDX_BUILD_FLAVOR` is `dev` or `
 
 Account secrets are AES-256-GCM. The 32-byte key is wrapped by Electron `safeStorage` and stored in the owner-only file `secrets.key`. The key itself is not a Keychain item. `IDX_INSECURE_SECRETS=1` uses `secrets.insecure.key` for tests and a host with no desktop. The long version is `docs/DEVELOPING.md`, "Where secrets live".
 
-Phone: `PHONE_REMOTE.cookieIdleMs` is 30 days. The comment says the browser may still send the cookie and the gateway refuses it. `bypassFromPhone` is `'mac-only'`. The comment says a Face ID lane would replace that constant before a phone can move a chat into Bypass. That lane is the constant and the comment. This pass did not read the gateway body that enforces either rule.
+Phone: `PHONE_REMOTE.cookieIdleMs` is 30 days. The comment says the browser may still send the cookie and the gateway refuses it. `bypassFromPhone` is `'face-id'` (IDX-1113): a phone may start a chat in Bypass or move one into it only with `confirmBypass: true`, sent after the person confirmed on the phone. The host cannot check that confirmation happened; it is the word of a paired phone. The gateway adds the device name and the chat gets one "turned on from" line. `'mac-only'` refuses Bypass from a phone entirely.
 
 ## Remote-access lanes
 

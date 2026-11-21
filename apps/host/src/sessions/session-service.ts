@@ -281,6 +281,8 @@ export interface CreateSessionInput {
   deferStart?: boolean | undefined;
   /** The desktop pickers chose every value (what they show is what starts): nothing is filled from what this CLI was last used with. */
   asPicked?: boolean | undefined;
+  /** IDX-1113: the paired phone that asked for Run without asking (set by the gateway): the chat gets a line saying so. */
+  phoneName?: string | undefined;
 }
 
 /** How to bring a driver up: fresh, or from a provider transcript (optionally forked). */
@@ -735,6 +737,7 @@ export class SessionService {
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
+    if (session.permissionMode === 'bypass') this.noteBypassFromPhone(session.id, input.phoneName);
     this.rememberLastUsed(session.kind, { ...(input.model !== undefined && session.model ? { model: session.model } : {}), ...(input.permissionMode !== undefined ? { mode: session.permissionMode } : {}), ...(input.chatOptions?.effort ? { effort: input.chatOptions.effort } : {}) });
     this.graduateIfMany(project.id, session.kind);
     this.deps.metrics?.count(`chats.started.${session.kind}`);
@@ -1781,7 +1784,10 @@ export class SessionService {
       : decision === 'allow'
         ? { decision, ...(extra.answers ? { answers: extra.answers } : {}), ...(extra.mode ? { mode: extra.mode } : {}) }
         : { decision });
-    if (decision === 'allow' && extra.mode) this.update(id, { permissionMode: extra.mode });
+    if (decision === 'allow' && extra.mode) {
+      if (extra.mode === 'bypass' && this.get(id).permissionMode !== 'bypass') this.noteBypassFromPhone(id, extra.via === 'phone' ? extra.phoneName : undefined);
+      this.update(id, { permissionMode: extra.mode });
+    }
     // The driver normally echoes `permissionResolved`; resolve here too in case it does not.
     const resolved = this.onPermissionResolved(id, permissionId, decision);
     if (!resolved) throw notFound('permission', permissionId);
@@ -1804,6 +1810,22 @@ export class SessionService {
       };
       this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
     } catch (e) { this.deps.log(`session ${id}: decision line failed: ${(e as Error).message}`); }
+  }
+
+  /**
+   * IDX-1113: a phone turned Run without asking on: one quiet line in the chat says which device did it. Best effort: never fails the change.
+   * Nothing is written when the Mac itself did it (`phoneName` absent).
+   */
+  private noteBypassFromPhone(id: string, phoneName: string | undefined): void {
+    if (!phoneName) return;
+    try {
+      const ts = this.deps.now();
+      const message: Message = {
+        id: `bypass-on:${newId()}`, sessionId: id, role: 'system', ts,
+        parts: [{ type: 'notice', kind: 'info', title: PHONE_REMOTE.copy.bypassTurnedOn(phoneName), detail: new Date(ts).toISOString(), tone: 'info' }],
+      };
+      this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+    } catch (e) { this.deps.log(`session ${id}: bypass line failed: ${(e as Error).message}`); }
   }
 
   /** IDX-1183: who answered, in the decision line's words: a rule the person chose, another chat, or the person (Mac / phone). */
@@ -2199,9 +2221,10 @@ export class SessionService {
     );
   }
 
-  async setMode(id: string, mode: PermissionMode): Promise<Session> {
-    this.get(id);
+  async setMode(id: string, mode: PermissionMode, phoneName?: string): Promise<Session> {
+    const before = this.get(id).permissionMode;
     await this.usableDriver(id)?.setMode(mode);
+    if (mode === 'bypass' && before !== 'bypass') this.noteBypassFromPhone(id, phoneName);
     this.rememberLastUsed(this.get(id).kind, { mode });
     return this.update(id, { permissionMode: mode });
   }
