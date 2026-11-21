@@ -27,7 +27,7 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   // Plumbing
   'apps/host/src/router.ts': { n: 1, why: 'the RPC handler' },
   'packages/adapter-gemini/src/gemini-session.ts': { n: 1, why: 'driver delegating to its inner driver' },
-  'apps/host/src/sessions/session-service.ts': { n: 6, why: 'the driver call (2, the answer itself); the app’s own reading tools: past chats (Settings switch) and, IDX-1271, the agent server’s read tools for chats the app handed it (one call, decision line names the rule); Run without asking (the mode the person chose, held list waits); one approval for a batch of workers (a later start in that reply is allowed with the first; a denial denies the folded ones too)' },
+  'apps/host/src/sessions/session-service.ts': { n: 8, why: 'the driver call (2, the answer itself); the app’s own reading tools: past chats (Settings switch) and, IDX-1271, the agent server’s read tools for chats the app handed it (one call, decision line names the rule); Run without asking (the mode the person chose, held list waits); one approval for a batch of workers (a later start in that reply is allowed with the first; a denial denies the folded ones too); an answers-only run (the person asked for answers only, two calls, before Run without asking): a command the app rates read-only and low risk is allowed, a write is denied, and the decision line names that rule (the answer also says the run did not change files)' },
   // Checks that never ship
   'apps/host/src/smoke/real-smoke.ts': { n: 1, why: 'real-agent check only: refuses every approval request in the Ask-first probe; never ships in the app’s answer path' },
   // Rules the person chose

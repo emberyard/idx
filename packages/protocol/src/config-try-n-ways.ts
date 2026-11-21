@@ -86,6 +86,8 @@ export const TRY_N_WAYS = {
     keptFrom: (name: string) => `Kept from ${name}`,
     answersOnly: 'Answer only. Do not change any files.',
     writeRefused: 'this run only answers; it did not change files',
+    /** Quiet decision line when this run answers a command itself: a safe read is allowed, a write is refused. */
+    answersOnlyRule: 'an answers-only run',
     removeTry: 'Remove this try',
     pick: 'Pick this one',
     pickNote: 'These changes are in your folder. The other copies were removed.',

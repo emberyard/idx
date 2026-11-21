@@ -3941,11 +3941,11 @@ export class SessionService {
     try { answers = this.deps.answersOnly?.(sessionId, permission.tool, permission.input) ?? null; } catch (err) { this.deps.log(`answers-only check failed for ${sessionId}`, err); answers = 'refuse'; }
     const answersAct = answers ? answersOnlyAction(answers) : 'next';
     if (answersAct === 'allow') {
-      void this.answerPermission(sessionId, permission.id, 'allow').catch((err) => this.deps.log(`answers-only allow failed for ${sessionId}`, err));
+      void this.answerPermission(sessionId, permission.id, 'allow', { rule: TRY_N_WAYS.copy.answersOnlyRule }).catch((err) => this.deps.log(`answers-only allow failed for ${sessionId}`, err));
       return;
     }
     if (answersAct === 'deny') {
-      void this.answerPermission(sessionId, permission.id, 'deny').catch((err) => this.deps.log(`answers-only refuse failed for ${sessionId}`, err));
+      void this.answerPermission(sessionId, permission.id, 'deny', { rule: TRY_N_WAYS.copy.answersOnlyRule }).catch((err) => this.deps.log(`answers-only refuse failed for ${sessionId}`, err));
       this.addRow(sessionId, {
         id: `answers-only-${permission.id}`, sessionId, role: 'assistant', ts: this.deps.now(),
         parts: [{ type: 'text', text: TRY_N_WAYS.copy.writeRefused }],
