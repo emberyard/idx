@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OLD_PHONE_WIRE, shapeWireForPhone } from '../src/phone/old-phone-wire.js';
+import { ACP_ON_THE_PHONE_SINCE, CODEX_ON_THE_PHONE_SINCE, OLD_PHONE_WIRE, shapeWireForPhone } from '../src/phone/old-phone-wire.js';
 
 const account = { id: 'p1', provider: 'codex', kind: 'codex-default', label: 'Codex' };
 const session = { id: 's1', kind: 'codex', title: 'Ship the notes', status: 'needs_you' };
@@ -16,13 +16,30 @@ const samples: Record<string, unknown> = {
   agent: info,
 };
 
+const CODEX_IDS = ['profile-provider', 'profile-kind', 'session-kind', 'search-cli', 'search-outside-cli', 'agent'];
+
+const addedSamples: Record<string, unknown> = {
+  'acp-profile-provider': [{ id: 'p1', provider: 'acp', kind: 'acp', label: 'Probe' }, { id: 'p2', provider: 'claude', kind: 'claude-default', label: 'Claude' }],
+  'acp-profile-kind': [{ id: 'p1', provider: 'kimi', kind: 'acp', label: 'Probe' }],
+  'profile-kind-acp-home': [{ id: 'p1', provider: 'acp', kind: 'acp-home', label: 'Other' }],
+  'profile-kind-codex-home': [{ id: 'p1', provider: 'codex', kind: 'codex-home', label: 'Codex' }],
+  'profile-kind-kimi-home': [{ id: 'p1', provider: 'kimi', kind: 'kimi-home', label: 'Kimi' }],
+  'profile-kind-grok-home': [{ id: 'p1', provider: 'grok', kind: 'grok-home', label: 'Grok' }],
+  'profile-kind-cursor-home': [{ id: 'p1', provider: 'cursor', kind: 'cursor-home', label: 'Cursor' }],
+  'profile-kind-opencode-config': [{ id: 'p1', provider: 'opencode', kind: 'opencode-config', label: 'OpenCode' }],
+  'session-kind-acp': [{ id: 's1', kind: 'acp', title: 'Ship the notes', status: 'needs_you' }],
+  'search-cli-acp': [{ sessionId: 's1', cli: 'acp', snippet: 'notes' }],
+  'agent-acp': { id: 'p1', agent: 'acp' },
+};
+
 describe('IDX-1189 old phone wire', () => {
   it('names one entry per Codex value the 0.1.81 phone cannot read', () => {
-    expect(OLD_PHONE_WIRE.map((e) => e.id)).toEqual(['profile-provider', 'profile-kind', 'session-kind', 'search-cli', 'search-outside-cli', 'agent']);
-    for (const e of OLD_PHONE_WIRE) expect(e.since).toBe('0.1.82');
+    const codex = OLD_PHONE_WIRE.filter((e) => e.since === CODEX_ON_THE_PHONE_SINCE);
+    expect(codex.map((e) => e.id)).toEqual(CODEX_IDS);
+    for (const e of codex) expect(e.since).toBe('0.1.82');
   });
 
-  for (const entry of OLD_PHONE_WIRE) {
+  for (const entry of OLD_PHONE_WIRE.filter((e) => e.since === CODEX_ON_THE_PHONE_SINCE)) {
     it(`${entry.id}: a 0.1.81 phone gets the mapped shape and a 0.1.82 phone keeps ${entry.from}`, () => {
       const raw = samples[entry.id];
       const old = shapeWireForPhone(raw, '0.1.81');
@@ -46,5 +63,39 @@ describe('IDX-1189 old phone wire', () => {
   it('a phone that has not reported a version is shaped, and the desktop value is not a phone call', () => {
     expect(JSON.stringify(shapeWireForPhone(session, undefined))).not.toContain('"codex"');
     expect(shapeWireForPhone(session, 'not a version')).toMatchObject({ kind: 'opencode' });
+  });
+
+  it('names one entry per added-agent value a phone through 0.1.84 cannot read', () => {
+    const added = OLD_PHONE_WIRE.filter((e) => e.since === ACP_ON_THE_PHONE_SINCE);
+    expect(added.map((e) => e.id)).toEqual(Object.keys(addedSamples));
+    for (const e of added) expect(e.since).toBe('0.1.85');
+  });
+
+  for (const entry of OLD_PHONE_WIRE.filter((e) => e.since === ACP_ON_THE_PHONE_SINCE)) {
+    it(`${entry.id}: a 0.1.84 phone gets the mapped shape and a 0.1.85 phone keeps ${entry.from}`, () => {
+      const raw = addedSamples[entry.id];
+      const old = shapeWireForPhone(raw, '0.1.84');
+      const current = shapeWireForPhone(raw, '0.1.85');
+      expect(current).toBe(raw);
+      expect(JSON.stringify(old)).not.toContain(`"${entry.from}"`);
+      if (entry.omitFromList && Array.isArray(raw)) {
+        expect(Array.isArray(old) ? old : []).toHaveLength(entry.id === 'acp-profile-provider' ? 1 : 0);
+      } else {
+        expect(JSON.stringify(old)).toContain(`"${entry.to}"`);
+      }
+      if (entry.id === 'session-kind-acp') {
+        const row = (old as typeof session[])[0]!;
+        expect(row.status).toBe('needs_you');
+        expect(row.title).toBe('Ship the notes');
+        expect(row.kind).toBe('opencode');
+      }
+    });
+  }
+
+  it('a 0.1.82 phone still receives Codex, and still does not receive an added agent', () => {
+    expect(shapeWireForPhone(session, '0.1.82')).toBe(session);
+    const chat = addedSamples['session-kind-acp'];
+    expect(JSON.stringify(shapeWireForPhone(chat, '0.1.82'))).not.toContain('"acp"');
+    expect(JSON.stringify(shapeWireForPhone(chat, '0.1.84'))).toContain('"opencode"');
   });
 });
