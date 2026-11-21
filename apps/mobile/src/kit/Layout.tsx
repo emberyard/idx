@@ -95,6 +95,8 @@ export function FloatingAction({ label, icon, onPress, testID, bottom }: { label
 /** Space a floating action needs under a list so the last row can scroll clear of it. */
 export const FLOATING_CLEARANCE = HIT + SPACE.xl + SPACE.sm;
 
+/** The New chat pill is 50 pt high (the phone drawing). */
+const FAB_H = HIT + SPACE.xs + SPACE.xs / 2;
 const st = StyleSheet.create({
   grow: { flex: 1 },
   section: { marginTop: SPACE.xl + SPACE.xs },
@@ -111,5 +113,5 @@ const st = StyleSheet.create({
   subRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, maxWidth: '100%' },
   subText: { flexShrink: 1 },
   fabWrap: { position: 'absolute', right: SPACE.lg, left: SPACE.lg, alignItems: 'flex-end' },
-  fab: { minHeight: HIT + SPACE.xs + SPACE.xs / 2, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg + SPACE.xs, borderRadius: RADIUS.pill },
+  fab: { minHeight: FAB_H, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingLeft: SPACE.lg, paddingRight: SPACE.lg + SPACE.xs, borderRadius: RADIUS.pill },
 });

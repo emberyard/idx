@@ -297,7 +297,7 @@ describe('Working rows', () => {
     await act(async () => { jest.advanceTimersByTime(3000); });
     expect(screen.getByTestId('chat-r')).toHaveTextContent('Running pnpm test · 1m 15s', { exact: false });
     expect(screen.getByTestId('chat-o')).toHaveTextContent(/Working · \d+s/);
-    expect(screen.getAllByTestId('state-rail', { includeHiddenElements: true }).length).toBe(2);
+    expect(screen.queryAllByTestId('state-rail', { includeHiddenElements: true }).length).toBe(0); // IDX-1113: list rows have no rail
   });
 });
 

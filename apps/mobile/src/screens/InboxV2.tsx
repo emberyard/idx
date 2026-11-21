@@ -498,8 +498,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       </View>
       {/* New chat sits in its own dock under the list (the list ends above it), so it never covers a card's Allow or Review. */}
-      <View style={[st.dock, { height: FAB_HEIGHT + SPACE.md * 2 + bottomInset, backgroundColor: c.background, borderTopColor: c.hairline }]} testID="inbox-dock">
-        <FloatingAction label={I.compose} icon="compose" onPress={newChat} testID="new-chat" bottom={fabBottom} />
+      <View style={[st.dock, { height: FAB_HEIGHT + SPACE.md * 2 + bottomInset, backgroundColor: c.background }]} testID="inbox-dock">
+        <FloatingAction label={I.compose} icon="plus" onPress={newChat} testID="new-chat" bottom={fabBottom} />
       </View>
       <Sheet visible={!!confirm} hug onClose={() => setConfirm(null)} testID="inbox-confirm"
         footer={
@@ -533,7 +533,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 }
 
 const st = StyleSheet.create({
-  dock: { borderTopWidth: HAIRLINE },
+  dock: {},
   list: { flexGrow: 1 },
   note: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm },
   cards: { gap: SPACE.sm, marginHorizontal: SPACE.lg },
