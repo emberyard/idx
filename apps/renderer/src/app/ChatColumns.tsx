@@ -1,5 +1,5 @@
 import { GROUPS, LAYOUT, PANES } from '#config';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { cn } from '../lib/cn';
 import { useElementWidth } from '../lib/useElementWidth';
@@ -9,7 +9,8 @@ import { selectActiveSessionId, selectPanelOpen } from '../store/selectors';
 import { ChatScopeProvider } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { ResizeHandle } from '../ui';
+import { IconButton, ResizeHandle } from '../ui';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ChatView } from './ChatView';
 import { ErrorBoundary } from './ErrorBoundary';
 import { dragGroupWeights, type GroupNeed, planRow } from '../panes/groupBudget';
@@ -32,8 +33,11 @@ export function ChatColumns() {
   const enabled = usePrefs((p) => p.chatColumns);
   const box = useRef<HTMLDivElement>(null);
   const width = useElementWidth(box);
+  // Whether chats can sit side by side is judged on the room the window gives the chat area, panel included: the window's docked panel
+  // steps aside as soon as the row has two chats, so measuring only what is left beside it would never let the row start.
+  const room = useRoomWidth(box, width);
   const actions = useActions();
-  const plan = columnPlan(width, enabled && projectId !== null);
+  const plan = columnPlan(room, enabled && projectId !== null);
   // Every chat on the row stays on screen (the row scrolls), so "fit" means: room to open one beside (two chats at their minimum).
   const fit = plan.fit >= 2 ? LAYOUT.columns.max : 1;
   useEffect(() => { actions.setColumnFit(fit); }, [actions, fit]);
@@ -97,6 +101,26 @@ export function ChatColumns() {
   );
 }
 
+/** The chat area's width plus a docked window panel beside it (the shell column holds the chat area; the panel sits next to it). */
+function useRoomWidth(box: React.RefObject<HTMLDivElement | null>, width: number | null): number | null {
+  const [room, setRoom] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const shell = box.current?.closest<HTMLElement>('[data-testid="shell-column"]');
+    if (!shell) { setRoom(null); return undefined; }
+    const read = () => {
+      const aside = shell.parentElement?.querySelector<HTMLElement>(':scope > aside[data-placement="dock"]');
+      const w = shell.getBoundingClientRect().width + (aside?.getBoundingClientRect().width ?? 0);
+      setRoom(w > 0 ? Math.round(w) : null);
+    };
+    read();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(read);
+    ro.observe(shell);
+    return () => ro.disconnect();
+  }, [box]);
+  return room ?? width;
+}
+
 function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, paneCols, owners, chatTitles, divider }: {
   slot: number; chat: string | null; count: number; focused: boolean; width: number | null; chatWidth: number | null; panesWidth: number; paneCols: number;
   owners: ReturnType<typeof liveOwners>; chatTitles: readonly string[]; divider: ReactNode;
@@ -104,9 +128,12 @@ function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, p
   const actions = useActions();
   const take = () => { if (!focused) actions.focusColumn(slot); };
   const multi = count > 1;
+  const el = useRef<HTMLElement>(null);
+  // A group that takes focus (a click, ⌥⌘← / ⌥⌘→, Open beside) is brought into view when the row scrolls sideways.
+  useEffect(() => { if (focused && multi) el.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [focused, multi]);
   const scope = useMemo(() => ({ sessionId: chat, focused, column: slot, columns: count, rail: false }), [chat, focused, slot, count]);
   return (
-    <section aria-label={multi ? `Chat ${slot + 1}` : 'Chat'} data-chat-column={slot} data-focused={focused || undefined} data-columns={count}
+    <section ref={el} aria-label={multi ? `Chat ${slot + 1}` : 'Chat'} data-chat-column={slot} data-focused={focused || undefined} data-columns={count}
       onPointerDownCapture={take} onFocusCapture={take}
       style={multi && width !== null ? { width } : undefined}
       className={cn('relative flex min-h-0 min-w-0', multi ? 'shrink-0 snap-start not-first:border-l not-first:border-border' : 'flex-1')}>
@@ -130,9 +157,28 @@ function ColumnsDropZone({ enabled, boxRef, overflow, children }: { enabled: boo
   const hint = useRef<HTMLDivElement>(null);
   const isChat = (e: React.DragEvent) => e.dataTransfer.types.includes(CHAT_DRAG_MIME);
   const show = (on: boolean) => { if (hint.current) hint.current.dataset.on = on ? 'true' : 'false'; };
+  // ticket 1273: a row wider than the window scrolls sideways; each edge with more chats beyond it says so and steps one chat over.
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const readEdges = useCallback(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 1; const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
+  }, [boxRef]);
+  useEffect(() => { readEdges(); }, [overflow, readEdges]);
+  const step = (dir: -1 | 1) => {
+    const el = boxRef.current;
+    if (!el) return;
+    const groups = [...el.querySelectorAll<HTMLElement>(':scope > * > [data-chat-column], :scope > [data-chat-column]')];
+    const x = el.scrollLeft;
+    const next = dir > 0 ? groups.find((g) => g.offsetLeft > x + 1) : [...groups].reverse().find((g) => g.offsetLeft < x - 1);
+    el.scrollTo({ left: next ? next.offsetLeft : dir > 0 ? el.scrollWidth : 0, behavior: 'smooth' });
+  };
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1">
-      <div ref={boxRef} data-chat-columns data-overflow={overflow || undefined}
+      {overflow && edges.left ? <RowEdge side="left" onStep={() => step(-1)} /> : null}
+      {overflow && edges.right ? <RowEdge side="right" onStep={() => step(1)} /> : null}
+      <div ref={boxRef} data-chat-columns data-overflow={overflow || undefined} onScroll={overflow ? readEdges : undefined}
         className={cn('relative flex min-h-0 min-w-0 flex-1', overflow ? 'snap-x snap-proximity overflow-x-auto overflow-y-hidden' : 'overflow-hidden')}
         onDragEnter={(e) => { if (enabled && isChat(e)) { over.current += 1; show(true); } }}
         onDragLeave={(e) => { if (enabled && isChat(e)) { over.current = Math.max(0, over.current - 1); if (over.current === 0) show(false); } }}
@@ -150,6 +196,18 @@ function ColumnsDropZone({ enabled, boxRef, overflow, children }: { enabled: boo
         className="pointer-events-none absolute inset-y-2 right-2 z-30 hidden w-1/4 min-w-40 items-center justify-center rounded-lg border-2 border-dashed border-ring/60 bg-background/80 text-sm font-medium text-foreground data-[on=true]:flex">
         {GROUPS.copy.dropBeside.right}
       </div>
+    </div>
+  );
+}
+
+/** The edge of a row that scrolls: a soft shade over the chats beyond it and one quiet button that steps one chat over. */
+function RowEdge({ side, onStep }: { side: 'left' | 'right'; onStep: () => void }) {
+  const label = side === 'left' ? GROUPS.copy.scrollLeft : GROUPS.copy.scrollRight;
+  return (
+    <div data-row-edge={side} className={cn('pointer-events-none absolute inset-y-0 z-30 flex w-12 items-center', side === 'left' ? 'left-0 justify-start bg-linear-to-r' : 'right-0 justify-end bg-linear-to-l', 'from-background to-transparent')}>
+      <IconButton label={label} tooltip size="sm" variant="subtle" className="pointer-events-auto mx-1" onClick={onStep}>
+        {side === 'left' ? <ChevronLeft /> : <ChevronRight />}
+      </IconButton>
     </div>
   );
 }
