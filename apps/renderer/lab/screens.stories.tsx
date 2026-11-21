@@ -71,5 +71,7 @@ export const PanelFilesNoPreview: Story = scene('files-binary');
 export const PanesDetails: Story = scene('panes-details');
 export const PanesDetailsTotalOnly: Story = scene('panes-details-total');
 export const PanesTwo: Story = scene('panes-two');
+/** Design v4 study: two chat groups side by side, the right one focused and working. */
+export const GroupsTwo: Story = scene('groups-two');
 export const PanesFour: Story = scene('panes-four');
 export const PanesTabs: Story = scene('panes-tabs');

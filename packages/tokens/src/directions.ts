@@ -50,7 +50,7 @@ const A: Record<ThemeName, Over> = {
 const B: Record<ThemeName, Over> = {
   dark: {
     /* The desk (sidebar, gutters) is the darkest; the chat sheet is the page; raised things step up from it. */
-    sidebar: gB(0.168), background: gB(0.218), card: gB(0.255), well: gB(0.176), message: gB(0.278), composer: gB(0.302), popover: gB(0.305),
+    sidebar: gB(0.155), background: gB(0.218), card: gB(0.255), well: gB(0.176), message: gB(0.278), composer: gB(0.302), popover: gB(0.305),
     foreground: gB(0.955), 'foreground-strong': gB(0.99), 'muted-foreground': gB(0.79), 'subtle-foreground': gB(0.77), 'composer-placeholder': gB(0.69),
     'sidebar-foreground': gB(0.93), 'sidebar-muted-foreground': gB(0.74), 'sidebar-subtle-foreground': gB(0.72),
     border: gB(1, 0.09), 'sidebar-border': gB(1, 0), input: gB(1, 0.13),
