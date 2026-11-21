@@ -184,6 +184,25 @@ async function smoke(app) {
   return { ok, why: ok ? 'host started' : `${why}${tail ? `; last errors: ${tail}` : ''}; data kept at ${data}` };
 }
 
+/**
+ * Phone half (PHONE.md): the iPhone Nightly's JavaScript bundle from the same dev sha, served by the Nightly host under
+ * /nightly/phone/*. A bundle whose protocol version differs from this desktop build's is recorded as refused, not served.
+ * A failed phone bundle never blocks the desktop build.
+ */
+function phoneBundle(sha, protocol) {
+  const hook = join(REPO, 'apps/mobile/scripts/nightly-bundle.mjs');
+  if (!existsSync(hook)) return null;
+  const out = join(CH, 'phone', sha);
+  try { heavy('node', [hook, '--out', out]); } catch (err) { logLine('phone-bundle-failed', { sha: sha.slice(0, 9), why: String(err.message ?? err) }); return null; }
+  const b = readJson(join(out, 'bundle-manifest.json'));
+  if (!b) { logLine('phone-bundle-failed', { sha: sha.slice(0, 9), why: 'no bundle-manifest.json' }); return null; }
+  if (b.protocolVersion !== protocol) {
+    logLine('phone-bundle-refused', { sha: sha.slice(0, 9), why: `phone protocol ${b.protocolVersion}, desktop ${protocol}` });
+    return { sha, protocolVersion: b.protocolVersion, path: `phone/${sha}/`, builtAt: b.builtAt, refused: `protocol ${b.protocolVersion} is not ${protocol}` };
+  }
+  return { sha, protocolVersion: b.protocolVersion, path: `phone/${sha}/`, builtAt: b.builtAt };
+}
+
 function lockHash() { return createHash('sha256').update(readFileSync(join(REPO, 'pnpm-lock.yaml'))).digest('hex'); }
 
 async function build(target) {
@@ -212,10 +231,11 @@ async function build(target) {
   const s = await smoke(BUILT);
   if (!s.ok) { logLine('smoke-failed', { sha: short, why: s.why }); throw new Error(`smoke start failed: ${s.why}`); }
   say(`smoke ok: ${s.why}`);
+  const phone = phoneBundle(sha, info.protocolVersion);
   moveAway(STAGED);
   mkdirSync(dirname(STAGED), { recursive: true });
   cpSync(BUILT, STAGED, { recursive: true, verbatimSymlinks: true });
-  writeJson(MANIFEST, { ...(m ?? { schema: 1, previous: null, phone: null }), staged: { sha, builtAt: info.builtAt, prs } });
+  writeJson(MANIFEST, { ...(m ?? { schema: 1, previous: null, phone: null }), staged: { sha, builtAt: info.builtAt, prs }, ...(phone ? { phone } : {}) });
   logLine('built', { sha: short, prs: prs.map((p) => `#${p.number}`).join(','), took: '' });
   return info;
 }

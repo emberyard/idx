@@ -411,7 +411,26 @@ Look at the nightly app without packaging, on its own folder (create that folder
 
 The app throws if the data folder is the stable one or the dev one. The copy tool refuses the real folders unless you pass `--real-folders`.
 
-The nightly app is "IDX Nightly", bundle id ending in `.nightly`, data folder `IDX-nightly`, updater channel `nightly`. It does not open the stable or dev conversations database. The first chat in a project names all three folders. Later chats leave that to the window title and to Settings, About. Copy, never move: `pnpm --dir apps/desktop exec tsx scripts/copy-stable-data.ts`.
+The nightly app is "IDX Nightly", bundle id ending in `.nightly`, data folder `IDX-nightly`, updater channel `nightly`. It does not open the stable or dev conversations database. The first chat in a project names all three folders. Later chats leave that to the window title and to Settings, About. Copy, never move: `node apps/desktop/scripts/copy-stable-data.ts` (same safe path as the app, below).
+
+## Channels (IDX-1113)
+
+| | Nightly | Stable |
+|---|---|---|
+| Built from | `dev`, many times a day | `main`, occasionally |
+| Checks | the fast lane on the PR into `dev`, plus a hidden smoke start of the built app | the full gate, the live run on the tag, then signed and notarized (`package:release`, `release.yml`) |
+| App | `~/Applications/IDX Nightly.app`, bundle id `dev.emberyard.idx.nightly`, ad-hoc signed, this Mac only | `/Applications/IDX.app`, Developer ID signed and notarized |
+| Data folder | `~/Library/Application Support/IDX-nightly` | `~/Library/Application Support/IDX` |
+| Updates | `node scripts/nightly/update.mjs` | the release feed (electron-updater) |
+| May break | yes | no |
+
+**Update.** `node scripts/nightly/update.mjs` in the build worktree (`~/idx-wt/nightly`, detached at `origin/dev`) fetches `origin/dev` and stops if Nightly already runs that commit. Otherwise it installs if needed, builds (`pnpm -r build`, then `electron-builder --mac dir` with the nightly flavour, no identity, no notarization), bakes `nightly-build.json` (sha, time, PRs since the previous Nightly) into Resources, signs ad hoc, and starts the built app hidden on a scratch data folder until its host is up. Only then does it install. If Nightly is closed, or open with no window in front for 5 minutes and nothing running (the app writes `~/Library/Caches/idx-nightly/activity.json` every 30 s), it quits Nightly and swaps the app in by rename. Otherwise it stages the build and Settings, About shows **Update ready**. `--now` installs at once (Nightly still asks before stopping a running chat). `--auto` is the schedule: it also waits 30 minutes after the last build and skips while a hold file exists (`~/Library/Caches/idx-nightly/HOLD`, or any file in `IDX_NIGHTLY_HOLD_FILES`). `IDX_NIGHTLY_GATE` names a heavy-job gate the build runs through. Every run writes one line to `~/Library/Caches/idx-nightly/nightly.log`: action, dev sha and PR numbers.
+
+**Roll back.** Settings, About, **Roll back to the previous Nightly**, or `node scripts/nightly/update.mjs --rollback`. One step: the build before the current one is kept in `~/Library/Caches/idx-nightly/previous/`. Rolling back again swaps forward.
+
+**Data.** It flows one way, from stable into Nightly. On its first start Nightly copies the stable app's projects, chats and settings (`idx.db` and the settings files in `NIGHTLY_CHANNEL.seedFiles`). It never copies the provider token, locks or caches. While the stable app is open, the copy takes its newest backup (`backups/idx-*.db`, a finished file), so it can be hours old. When the stable app is closed, the copy takes `idx.db` and its `-wal`. Files are copied byte for byte and no database is opened in the stable folder. After that first copy nothing is copied automatically. **Bring my data over again** (Settings, About) is the only way to copy again: it warns, moves Nightly's own `idx.db` into `replaced-<time>/` inside the Nightly folder, copies, and reopens. Nightly's database may be a newer schema than the stable app's. Nothing writes it back into the stable folder.
+
+**First open.** A locally built app has no quarantine flag, so macOS opens it without the "downloaded from the internet" prompt. If macOS ever blocks it, open it once from Finder with Control-click, then Open.
 
 ## Landing a batch
 
