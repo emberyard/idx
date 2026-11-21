@@ -1159,7 +1159,28 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX agent_updates_ts ON agent_updates(ts);
   `,
-  // v60: schedules the host starts while it is open. One row per schedule, one row per run. Additive: two new tables, no foreign keys
+  // v60: a copy of each report, picture, page or document a chat wrote. No foreign keys: the copy stays when the chat
+  // or its working tree is removed. `source_path` is the file the chat wrote; `copy_path` is the copy in the app data folder.
+  `
+  CREATE TABLE chat_outputs (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    chat_title TEXT NOT NULL DEFAULT '',
+    source_path TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    copy_path TEXT NOT NULL,
+    excerpt TEXT,
+    source_mtime REAL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (session_id, source_path)
+  );
+  CREATE INDEX chat_outputs_project ON chat_outputs(project_id, created_at DESC);
+  CREATE INDEX chat_outputs_session ON chat_outputs(session_id);
+  `,
+  // v61: schedules the host starts while it is open. One row per schedule, one row per run. Additive: two new tables, no foreign keys
   // (a chat that is gone is skipped when read). An older build ignores the tables.
   `
   CREATE TABLE work_schedules (

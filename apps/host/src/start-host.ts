@@ -36,6 +36,8 @@ import { loadInsecureKey } from './secrets/insecure-key.js';
 import { SecretStore, type SecretsProvision } from './secrets/secret-store.js';
 import { loadHostId } from './headless/host-id.js';
 import { registerCoreHandlers } from './router.js';
+import { OutputsService } from './outputs/outputs-service.js';
+import { LibrarySearch } from './search/library-search.js';
 import { registerYantraImport } from './yantra-import/index.js';
 import { DraftEdit } from './composer/draft-edit.js';
 import { phonePushBadge } from './phone/phone-badge.js';
@@ -893,6 +895,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   sessions.pastChatsOn = () => recall.toolsOn();
   sessions.pastChats = (sessionId) => recall.toolsFor(sessionId, () => { try { return sessions.get(sessionId).providerSessionId ?? undefined; } catch { return undefined; } });
+  const outputs = new OutputsService({ db, dataDir: paths.root, now, log });
+  const library = new LibrarySearch({ db, sessions, recall, outputs, outside, log });
+  sessions.whenChatText = () => { recall.poke(); };
+  sessions.keepOutputs = (sessionId, projectId, title, roots, files) => { outputs.keep(sessionId, projectId, title, roots, files); };
+  outputs.backfill((id) => sessions.folderOf(id));
   // IDX-732: the time ledger (your focus, agent working, waiting on you, review, gaps). Same switch as the usage ledger.
   const usageTimeline = new UsageTimelineService({ db, now, log, on: () => labs.allows(USAGE_TIMELINE.labId), recording: () => usage.enabled() });
   const time = new TimeLedger({
@@ -976,7 +983,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
-  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
+  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }

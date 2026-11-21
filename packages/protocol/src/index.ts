@@ -29,6 +29,7 @@ export * from './config-db-safety.js';
 export * from './config-project-cards.js';
 export * from './config-found-folders.js';
 export * from './config-recall.js';
+export * from './config-search.js';
 export * from './config-settings-search.js';
 export * from './config-bg-agents.js';
 export * from './config-try-n-ways.js';

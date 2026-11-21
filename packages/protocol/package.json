@@ -46,6 +46,7 @@
     "./bg-agents": { "@idx/source": "./src/bg-agents.ts", "types": "./dist/bg-agents.d.ts", "default": "./dist/bg-agents.js" },
     "./config-found-folders": { "@idx/source": "./src/config-found-folders.ts", "types": "./dist/config-found-folders.d.ts", "default": "./dist/config-found-folders.js" },
     "./config-recall": { "@idx/source": "./src/config-recall.ts", "types": "./dist/config-recall.d.ts", "default": "./dist/config-recall.js" },
+    "./config-search": { "@idx/source": "./src/config-search.ts", "types": "./dist/config-search.d.ts", "default": "./dist/config-search.js" },
     "./config-settings-homes": { "@idx/source": "./src/config-settings-homes.ts", "types": "./dist/config-settings-homes.d.ts", "default": "./dist/config-settings-homes.js" },
     "./config-settings-search": { "@idx/source": "./src/config-settings-search.ts", "types": "./dist/config-settings-search.d.ts", "default": "./dist/config-settings-search.js" },
     "./config-frecency": { "@idx/source": "./src/config-frecency.ts", "types": "./dist/config-frecency.d.ts", "default": "./dist/config-frecency.js" },

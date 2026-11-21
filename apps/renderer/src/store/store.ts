@@ -30,7 +30,7 @@ export const failed = (e: unknown): Load => ({ status: 'error', error: errorMess
 /** ticket 456: 'projects' is the Projects page (the launch page); 'chat' with no project is the New chat page. */
 /** ticket 727: 'home' is Home, where a main window lands with nothing in front (Projects stays one click / ⌘0 away). */
 /** ticket 1165: 'activity' is the Activity place (limits, cost, scheduled work, time). 'archive' is kept as a view id and shows Projects ▸ Archived. */
-export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'activity' | 'projects' | 'home' | 'tiles' | 'memory' | 'scheduled';
+export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'activity' | 'projects' | 'home' | 'tiles' | 'outputs' | 'memory' | 'scheduled';
 /** A note the person is about to save. The dialog stays closed while this is null. */
 export interface RememberDraft {
   text: string;
@@ -264,6 +264,12 @@ export interface IdxState {
   chatsOpened: number;
   /** ticket 1264: the filter the page starts on (a door can open straight on Settled, Pinned…); null = All. */
   chatsStartFilter: AllChatsFilter | null;
+  /** The Outputs page's project, or null for every project. */
+  outputsFor: string | null;
+  /** The file to show when the page opens. */
+  outputsFocus: string | null;
+  /** Bumped each time the page is opened, so a new door reloads. */
+  outputsOpened: number;
   /** ticket 63 / ticket 113: the project whose terminal chats the Import dialog lists (any place's menu opens it). */
   importFor: string | null;
   /** ticket 716: the chat started elsewhere to show expanded when the dialog opens (a ⌘K hit), else null. */
@@ -373,6 +379,9 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     chatsFor: null,
     chatsOpened: 0,
     chatsStartFilter: null,
+    outputsFor: null,
+    outputsFocus: null,
+    outputsOpened: 0,
     importFor: null,
     importFocus: null,
     outsideRev: 0,

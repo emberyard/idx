@@ -74,6 +74,8 @@ import { join } from 'node:path';
 import { children } from '@idx/protocol/proc';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import type { RecallService } from './recall/recall-service.js';
+import type { LibrarySearch } from './search/library-search.js';
+import type { OutputsService } from './outputs/outputs-service.js';
 import { invalid } from './errors.js';
 import { cloneGitRepo } from './projects/clone.js';
 import { listChildListenPorts } from './preview/ports.js';
@@ -178,6 +180,10 @@ export interface HostServices {
   outside?: OutsideChatsService | undefined;
   /** IDX-920 Past chats (optional so older test wiring keeps compiling; startHost always passes it). */
   recall?: RecallService | undefined;
+  /** Full-text across every chat, plus memory notes and output files. Absent: session.search stays the older path. */
+  library?: LibrarySearch | undefined;
+  /** Copies of files a chat wrote. Absent: the output calls say they are not available. */
+  outputs?: OutputsService | undefined;
   /** IDX-460 (optional so older test wiring keeps compiling; startHost always passes it). */
   memory?: ContextLedger | undefined;
   /** Ticket 757 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -714,7 +720,17 @@ export function registerCoreHandlers(
   server.handle('prompt.history', (p) => s.sessions.promptHistory(p.projectId, p.limit));
   // IDX-716: hits in chats started elsewhere (Labs-allowed projects) join IDX's own.
   // IDX-920: while Past chats is on, those chats come from its own index (its own ⌘K group), so they are not added here twice.
-  server.handle('session.search', (p) => { const base = s.sessions.search(p.query, p.limit); return s.outside && !s.recall?.enabled() ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base; });
+  server.handle('session.search', (p) => {
+    if (s.library) return s.library.search(p);
+    const base = s.sessions.search(p.query, p.limit);
+    return s.outside && !s.recall?.enabled() ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base;
+  });
+  const outputs = (): OutputsService => { if (!s.outputs) throw new RpcError(RpcErrorCode.Conflict, 'Outputs are not available'); return s.outputs; };
+  server.handle('output.list', (p) => outputs().list(p.projectId));
+  server.handle('output.preview', (p) => outputs().preview(p.id));
+  server.handle('output.reveal', (p) => outputs().reveal(p.id));
+  server.handle('output.open', (p) => outputs().open(p.id));
+  server.handle('output.continue', (p) => outputs().continue(p.id));
   const recall = (): RecallService => { if (!s.recall) throw new RpcError(RpcErrorCode.Conflict, 'Past chats are not available'); return s.recall; };
   server.handle('recall.search', (p) => recall().search(p));
   server.handle('recall.recent', (p) => recall().recent(p));

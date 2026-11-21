@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import Database from 'better-sqlite3';
+import { matchExpression } from '@idx/protocol/config';
 import { RECALL, RECALL_CLIS, recallWords, scrubSecrets, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
+import { LIBRARY } from '@idx/protocol/config-search';
 import type { RecallHit, RecallMessage, RecallRead, RecallRecentParams, RecallSearchParams } from '@idx/protocol/schemas';
 import { restrictDatabaseFiles } from '../db/database.js';
 import { readHead, readLinesFrom } from './lines.js';
@@ -26,6 +28,40 @@ interface ChatRow {
 }
 
 export interface PassResult { files: number; read: number; bytes: number; skippedLines: number; unreadable: Array<{ cli: RecallCli; reason: string }> }
+
+/** One matching line, with the lines on either side. `search` still folds to one row per chat; this does not. */
+export interface RecallLine {
+  chatId: string;
+  cli: RecallCli;
+  nativeId: string;
+  folder: string;
+  title: string;
+  seq: number;
+  role: 'user' | 'assistant';
+  ts: number;
+  snippet: string;
+  matches: Array<[number, number]>;
+  matchStart: number;
+  matchLength: number;
+  before: string;
+  after: string;
+}
+
+export interface SearchLinesArgs {
+  query: string;
+  limit: number;
+  clis?: readonly string[] | undefined;
+  folders?: readonly string[] | undefined;
+  since?: number | undefined;
+  until?: number | undefined;
+  /** Set and empty: nothing matches. Omit: every chat is eligible. */
+  allow?: ReadonlyArray<{ cli: string; nativeId: string }> | undefined;
+}
+
+interface LineRow {
+  chat: number; seq: number; role: string; ts: number; cli: RecallCli; native_id: string; folder: string;
+  title: string; custom_title: string; first_prompt: string; snip: string;
+}
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, chat INTEGER NOT NULL, offset INTEGER NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL,
@@ -325,6 +361,70 @@ export class RecallIndex {
       const hit = this.toHit(c, a);
       out.push(hit);
       if (c.group_key) byGroup.set(c.group_key, hit);
+    }
+    return out;
+  }
+
+  /**
+   * One row per matching message (not folded to a chat). Every word must match. Neighbours are the lines just before and after.
+   * `allow` empty means no row can match; omit it to search every chat.
+   */
+  searchLines(p: SearchLinesArgs): RecallLine[] {
+    const match = matchExpression(p.query);
+    if (!match) return [];
+    if (p.allow && p.allow.length === 0) return [];
+    const limit = Math.max(1, Math.min(p.limit, 100));
+    const where: string[] = ['msg_fts MATCH @match'];
+    const args: Record<string, string | number> = { match, tokens: LIBRARY.lines.snippetTokens, limit };
+    if (p.clis && p.clis.length === 1) { where.push('c.cli = @cli'); args.cli = p.clis[0]!; }
+    else if (p.clis && p.clis.length > 1) {
+      where.push(`c.cli IN (${p.clis.map((_, i) => `@cli${i}`).join(', ')})`);
+      p.clis.forEach((c, i) => { args[`cli${i}`] = c; });
+    }
+    if (p.folders && p.folders.length > 0) {
+      const parts: string[] = [];
+      p.folders.forEach((folder, i) => {
+        parts.push(`(lower(c.folder) = @fe${i} OR lower(c.folder) LIKE @fp${i} ESCAPE '\\')`);
+        args[`fe${i}`] = folder.toLowerCase();
+        args[`fp${i}`] = `${folder.toLowerCase().replace(/[\\%_]/g, (ch) => `\\${ch}`)}/%`;
+      });
+      where.push(`(${parts.join(' OR ')})`);
+    }
+    if (p.since !== undefined) { where.push('m.ts >= @since'); args.since = p.since; }
+    if (p.until !== undefined) { where.push('m.ts <= @until'); args.until = p.until; }
+    if (p.allow) {
+      this.db.exec('CREATE TEMP TABLE IF NOT EXISTS line_allow (k TEXT PRIMARY KEY)');
+      this.db.exec('DELETE FROM line_allow');
+      const ins = this.db.prepare('INSERT OR IGNORE INTO line_allow (k) VALUES (?)');
+      this.db.transaction((rows: ReadonlyArray<{ cli: string; nativeId: string }>) => {
+        for (const r of rows) ins.run(`${r.cli}\u001f${r.nativeId}`);
+      })(p.allow);
+      where.push("EXISTS (SELECT 1 FROM line_allow a WHERE a.k = c.cli || char(31) || c.native_id)");
+    }
+    let rows: LineRow[];
+    try {
+      rows = this.db.prepare(`SELECT m.chat AS chat, m.seq AS seq, m.role AS role, m.ts AS ts, c.cli AS cli, c.native_id AS native_id, c.folder AS folder,
+          c.title AS title, c.custom_title AS custom_title, c.first_prompt AS first_prompt,
+          snippet(msg_fts, 0, char(1), char(2), '…', @tokens) AS snip
+        FROM msg_fts JOIN msg m ON m.id = msg_fts.rowid JOIN chats c ON c.id = m.chat
+        WHERE ${where.join(' AND ')} ORDER BY bm25(msg_fts) LIMIT @limit`).all(args) as LineRow[];
+    } catch { return []; }
+    const neigh = this.db.prepare('SELECT text FROM msg WHERE chat = ? AND seq = ?');
+    const out: RecallLine[] = [];
+    for (const r of rows) {
+      const marked = marks(scrubSecrets(r.snip));
+      const first = marked.matches[0] ?? (marked.snippet.length > 0 ? [0, 1] as [number, number] : undefined);
+      if (!first || first[1] <= 0) continue;
+      const before = neigh.get(r.chat, r.seq - 1) as { text: string } | undefined;
+      const after = neigh.get(r.chat, r.seq + 1) as { text: string } | undefined;
+      out.push({
+        chatId: String(r.chat), cli: r.cli, nativeId: r.native_id, folder: r.folder,
+        title: chatTitle({ custom_title: r.custom_title, title: r.title, first_prompt: r.first_prompt }),
+        seq: r.seq, role: r.role === 'user' ? 'user' : 'assistant', ts: r.ts,
+        snippet: marked.snippet, matches: marked.matches.length > 0 ? marked.matches : [first], matchStart: first[0], matchLength: first[1],
+        before: before ? oneLine(scrubSecrets(before.text), LIBRARY.lines.contextChars) : '',
+        after: after ? oneLine(scrubSecrets(after.text), LIBRARY.lines.contextChars) : '',
+      });
     }
     return out;
   }
