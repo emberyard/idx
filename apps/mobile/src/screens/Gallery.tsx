@@ -1,8 +1,9 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BarIcon, Bubble, Button, CodeWell, FloatingAction, FLOATING_CLEARANCE, Meter, NavBar, Row, RiskLine, Section, StepRow, StripeCard, T, Toast, WorkLine } from '../kit';
-import { SPACE, TYPE, useTheme } from '../theme';
+import { BarIcon, Bubble, Button, CodeWell, EnterFade, FloatingAction, FLOATING_CLEARANCE, JumpButton, Meter, NavBar, Row, RiskLine, Section, StepRow, StripeCard, T, Toast, WorkLine } from '../kit';
+import { HIT, SPACE, TYPE, useTheme } from '../theme';
 import { Screen } from '../ui';
+import { Composer } from '../chat/Composer';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 
@@ -51,8 +52,14 @@ export function Gallery() {
           <Meter percent={42} label="5-hour" />
           <Meter percent={86} label="Weekly" />
         </View>
+        <View style={st.pad}>
+          <EnterFade animate={false}><T style={[TYPE.meta, { color: c['ink-3'] }]}>New rows and streamed text rise in over 200 ms.</T></EnterFade>
+          <Composer value="" onChangeText={noop} placeholder="Message" onSend={noop} sendEnabled={false} sendLabel="Send" working={false} onStop={noop} optionsLabel="Options" onOptions={noop}
+            chips={[{ label: 'Opus 5.5', a11y: 'Model: Opus 5.5', testID: 'g-chip-model', mark: 'claude', onPress: noop }, { label: 'Ask first', a11y: 'Mode: Ask first', testID: 'g-chip-mode', onPress: noop }]} />
+        </View>
         <Toast note="Allowed. Sending in 4 s" actionLabel={PHONE_WORDS.buttons.undo} onAction={noop} testID="g-toast" />
       </ScrollView>
+      <JumpButton visible label="Jump to latest" onPress={noop} bottom={insets.bottom + SPACE.md + HIT + SPACE.md} testID="g-jump" />
       <FloatingAction label="New chat" icon="compose" onPress={noop} testID="g-fab" bottom={insets.bottom + SPACE.md} />
     </Screen>
   );
