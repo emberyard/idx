@@ -286,12 +286,9 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.queryByTestId('mode-dont-ask')).toBeNull();
     await act(async () => { await fireEvent.press(screen.getByTestId('mode-plan')); });
     expect(calls.filter(([k]) => k === 'session.setMode').at(-1)).toEqual(['session.setMode', { id: 's', mode: 'plan' }]);
-    // IDX-1113: Run without asking is listed with the desktop's words. While the Mac refuses it from a phone (IDX-1185) the row is dimmed and says why.
+    // IDX-1113: Run without asking is listed with the desktop's words and, with the phone's own confirmation, can be chosen. Under the Mac-only setting the row is dimmed and says why.
     expect(screen.getByTestId('mode-bypass')).toHaveTextContent(/Run without asking/);
-    expect(screen.getByTestId('mode-bypass').props.accessibilityState).toMatchObject({ disabled: true });
-    expect(screen.getByTestId('mode-bypass')).toHaveTextContent(/Change to Run without asking on the Mac/);
-    // The Face ID lane (confirm on the phone) turns it back on: the desktop's confirm, then the call with `confirmBypass`.
-    (PHONE_REMOTE as { bypassFromPhone: string }).bypassFromPhone = 'face-id';
+    expect(screen.getByTestId('mode-bypass').props.accessibilityState).toMatchObject({ disabled: false });
     await fireEvent.press(screen.getByTestId('settings-done'));
     await fireEvent.press(screen.getByTestId('chat-details'));
     await fireEvent.press(screen.getByTestId('mode-bypass'));
@@ -299,7 +296,6 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(calls.filter(([k]) => k === 'session.setMode')).toHaveLength(1);
     await act(async () => { await fireEvent.press(screen.getByTestId('bypass-ok')); });
     expect(calls.filter(([k]) => k === 'session.setMode').at(-1)).toEqual(['session.setMode', { id: 's', mode: 'bypass', confirmBypass: true }]);
-    (PHONE_REMOTE as { bypassFromPhone: string }).bypassFromPhone = 'mac-only';
   });
 
   it('the settings sheet has no Stop or Continue; Stop stays on the composer while the chat works', async () => {

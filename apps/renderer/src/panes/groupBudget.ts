@@ -1,47 +1,35 @@
 /**
- * ticket 1273: how a row of chat groups shares the width. A group is one chat and the pane columns that belong to it. Pure: the
- * measured row width and what each group wants in, widths out.
+ * How a row of chat groups shares the width. A group is one chat and what it has open beside it: Details (a fixed column) and the pane area
+ * (groups). Pure: the measured row width and what each group has open in, widths out.
  *
- * Order of giving way when the row is too narrow (owner: "handle it very carefully", never crush):
- *  1. a group's pane columns fold into tabs, one column at a time, the group farthest from the focused one first;
- *  2. when every group is down to one pane column (or none), the row is wider than the window and scrolls sideways.
- * No chat goes under `chatMin`, no pane column under `paneMin`.
+ * Minimums are never given up: chat column, Details and the pane area each keep theirs, so a group's minimum is the sum of what it has open.
+ * When the row cannot fit every group at its minimum it is wider than the window and scrolls sideways; nothing is squeezed or overlaps.
  */
 export interface GroupNeed {
-  /** Pane columns this group's saved layout has on screen (0 = no panes, or hidden). */
-  cols: number;
-  /** The first pane column is Details alone (it is happy narrower than a tool). */
-  infoFirst: boolean;
+  /** Details is open in this group (a fixed column). */
+  details: boolean;
+  /** At least one pane group (Browser, Terminal, Changes, Files…) is open. */
+  panes: boolean;
 }
 
 export interface GroupPlan {
-  /** The whole group (chat + panes), px. */
+  /** The whole group (chat + Details + pane area), px. */
   width: number;
   chat: number;
+  /** Details and the pane area together, px (0 = neither open). */
   panes: number;
-  /** Pane columns it shows (the rest are tabs). */
+  /** How many regions beside the chat it shows (0, 1 or 2). */
   cols: number;
+  /** The least this group can be, px. */
+  min: number;
 }
 
-export interface BudgetOpts { chatMin: number; paneMin: number; chatIdeal: number; colIdeal: number; infoIdeal: number }
+export interface BudgetOpts { chatMin: number; detailsPx: number; paneMin: number; chatIdeal: number; colIdeal: number }
 
 export interface RowPlan { groups: GroupPlan[]; /** The row is wider than the area: it scrolls sideways. */ overflow: boolean; width: number }
 
-const minOf = (cols: number, o: BudgetOpts): number => o.chatMin + cols * o.paneMin;
-
-/** The pane columns each group shows, folded until the row fits (or nothing more can fold). */
-export function foldCols(total: number, needs: readonly GroupNeed[], focus: number, o: BudgetOpts): number[] {
-  const cols = needs.map((n) => Math.max(0, n.cols));
-  const sum = () => cols.reduce((a, c) => a + minOf(c, o), 0);
-  while (sum() > total) {
-    // The group farthest from the focus with more than one pane column gives one up; ties go to the right one.
-    let pick = -1; let far = -1;
-    cols.forEach((c, i) => { const d = Math.abs(i - focus); if (c > 1 && d >= far) { pick = i; far = d; } });
-    if (pick < 0) break;
-    cols[pick] = cols[pick]! - 1;
-  }
-  return cols;
-}
+/** The least a group can be: its chat, plus Details when open, plus the pane area when any pane group is open. */
+export const minOf = (n: GroupNeed, o: BudgetOpts): number => o.chatMin + (n.details ? o.detailsPx : 0) + (n.panes ? o.paneMin + 1 : 0);
 
 /**
  * Group widths. Without `weights` every group gets its minimum plus an equal share of what is left; with `weights` (dragged on the
@@ -71,26 +59,30 @@ export function shareWidths(total: number, mins: readonly number[], weights?: re
   return [...mins];
 }
 
-/** Inside one group: the panes take their ideal (tools may take what the chat does not need beyond `chatIdeal`), the chat the rest. */
-export function splitGroup(width: number, need: GroupNeed, cols: number, o: BudgetOpts): { chat: number; panes: number } {
-  if (cols <= 0) return { chat: width, panes: 0 };
-  const ideal = need.infoFirst ? o.infoIdeal + (cols - 1) * o.colIdeal : cols * o.colIdeal;
-  const want = need.infoFirst && cols === 1 ? ideal : Math.max(ideal, width - o.chatIdeal);
-  const lo = cols * o.paneMin;
-  const hi = Math.max(lo, width - o.chatMin);
-  const panes = Math.round(Math.min(Math.max(want, lo), hi));
-  return { chat: width - panes, panes };
+/** Inside one group: Details keeps its width, the pane area takes its ideal (more when the chat does not need it), the chat keeps at least its minimum. */
+export function splitGroup(width: number, need: GroupNeed, o: BudgetOpts): { chat: number; panes: number; cols: number } {
+  const details = need.details ? o.detailsPx : 0;
+  if (!need.details && !need.panes) return { chat: width, panes: 0, cols: 0 };
+  let area = 0;
+  if (need.panes) {
+    const want = Math.max(o.colIdeal, width - details - o.chatIdeal);
+    // +1: the pane area's own hairline is inside its width.
+    const lo = o.paneMin + 1;
+    const hi = Math.max(lo, width - details - o.chatMin);
+    area = Math.round(Math.min(Math.max(want, lo), hi));
+  }
+  const panes = details + area;
+  return { chat: width - panes, panes, cols: (need.details ? 1 : 0) + (need.panes ? 1 : 0) };
 }
 
-/** The whole row: fold, share, split. Widths are whole px; the last group takes the rounding so the row fills the area exactly. */
-export function planRow(total: number, needs: readonly GroupNeed[], focus: number, o: BudgetOpts, weights?: readonly number[]): RowPlan {
-  const cols = foldCols(total, needs, focus, o);
-  const mins = cols.map((c) => minOf(c, o));
+/** The whole row: share, split. Widths are whole px; the last group takes the rounding so the row fills the area exactly. */
+export function planRow(total: number, needs: readonly GroupNeed[], _focus: number, o: BudgetOpts, weights?: readonly number[]): RowPlan {
+  const mins = needs.map((n) => minOf(n, o));
   const raw = shareWidths(total, mins, weights);
   const widths = raw.map((w) => Math.floor(w));
   const overflow = mins.reduce((a, m) => a + m, 0) > total;
   if (!overflow && widths.length > 0) widths[widths.length - 1] = total - widths.slice(0, -1).reduce((a, w) => a + w, 0);
-  const groups = widths.map((w, i) => ({ width: w, cols: cols[i]!, ...splitGroup(w, needs[i]!, cols[i]!, o) }));
+  const groups = widths.map((w, i) => ({ width: w, min: mins[i]!, ...splitGroup(w, needs[i]!, o) }));
   return { groups, overflow, width: overflow ? widths.reduce((a, w) => a + w, 0) : total };
 }
 
