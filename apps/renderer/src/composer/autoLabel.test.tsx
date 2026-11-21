@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { ModelInfo } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { openModelTray, trayRows } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { Composer } from './Composer';
@@ -76,12 +77,11 @@ describe('IDX-789: the model chip does not say Auto (that word is the permission
 describe('IDX-470: Cursor model menu, two groups', () => {
   it('Included in your plan, then Billed per token with a tag; Auto resolves to the plain included model', async () => {
     const { user } = render('cursor', 'draft');
-    await user.click(await screen.findByRole('button', { name: 'Model: composer-2.5' }));
-    const menu = screen.getByRole('menu', { name: 'Model' });
+    const menu = await openModelTray(user, 'Model: composer-2.5');
     const content = menu.textContent ?? '';
     expect(content.indexOf(MODELS.cursorGroups.included)).toBeGreaterThan(-1);
     expect(content.indexOf(MODELS.cursorGroups.billed)).toBeGreaterThan(content.indexOf(MODELS.cursorGroups.included));
-    const items = within(menu).getAllByRole('menuitemcheckbox').map((e) => e.textContent ?? '');
+    const items = trayRows(menu).map((e) => e.textContent ?? '');
     const at = (id: string) => items.findIndex((t) => t.startsWith(id));
     // included rows (plan) come before every billed row
     for (const i of ['composer-2.5', 'composer-2.5-fast', 'cursor-grok-4.6-high']) for (const b of ['gpt-5.3-codex-high', 'claude-opus-5-thinking-high', 'gemini-3.7-flash-high']) expect(at(i)).toBeLessThan(at(b));

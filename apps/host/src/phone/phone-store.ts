@@ -44,7 +44,8 @@ const hash = (token: string): string => createHash('sha256').update(token, 'utf8
  * token is shown once (in the pairing reply's cookie) and only its SHA-256 is kept here.
  */
 export class PhoneStore {
-  constructor(private readonly db: Db) {}
+  /** IDX-1113: the Nightly host passes its own default port, so it can listen beside the stable app. A saved port wins. */
+  constructor(private readonly db: Db, private readonly defaultPort: number = PHONE_REMOTE.defaultPort) {}
 
   private read<T>(key: string, schema: z.ZodType<T>, fallback: T): T {
     const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
@@ -62,7 +63,7 @@ export class PhoneStore {
   }
 
   config(): PhoneConfig {
-    return this.read(CONFIG_KEY, Config, DEFAULT_CONFIG);
+    return this.read(CONFIG_KEY, Config, { ...DEFAULT_CONFIG, port: this.defaultPort });
   }
 
   setConfig(patch: { [K in keyof PhoneConfig]?: PhoneConfig[K] | undefined }): PhoneConfig {
@@ -89,6 +90,20 @@ export class PhoneStore {
   find(token: string | null | undefined): StoredDevice | null {
     if (typeof token !== 'string' || !/^[0-9a-f]+$/.test(token) || token.length !== PHONE_REMOTE.tokenBytes * 2) return null;
     const probe = Buffer.from(hash(token), 'hex');
+    let found: StoredDevice | null = null;
+    for (const d of this.devices()) {
+      if (timingSafeEqual(probe, Buffer.from(d.tokenHash, 'hex'))) found = d;
+    }
+    return found;
+  }
+
+  /**
+   * IDX-1113: the device whose stored token hash this is (the Nightly update key: SHA-256 hex of the token). Constant time
+   * against every stored hash. Accepted only on the Nightly phone-update routes, never for the socket or RPC.
+   */
+  findByHash(tokenHash: string | null | undefined): StoredDevice | null {
+    if (typeof tokenHash !== 'string' || !/^[0-9a-f]{64}$/.test(tokenHash)) return null;
+    const probe = Buffer.from(tokenHash, 'hex');
     let found: StoredDevice | null = null;
     for (const d of this.devices()) {
       if (timingSafeEqual(probe, Buffer.from(d.tokenHash, 'hex'))) found = d;

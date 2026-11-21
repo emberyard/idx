@@ -212,6 +212,8 @@ const sourceFiles = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
 /** Source files that DRAW a mode's name, icon or colour, and where each is tested. Files that only read the mode (to send it, remember it, cycle it) are not places. */
 const MODE_PLACES: Record<string, string> = {
   'composer/Pickers.tsx': 'composer chip + mode menu rows (this file)',
+  'composer/switcher/ModelSwitcher.tsx': 'model tray footer names the mode; the carry confirm names the mode the new chat starts in (plain words, no colour)',
+  'composer/switcher/switcherModel.ts': 'the modes an agent offers and the safe start mode of a carried chat (no drawing)',
   'composer/ChatSettings.tsx': 'chat settings row + options (this file)',
   'composer/BypassConfirm.tsx': 'once-only notice + confirmation (this file)',
   'sidebar/marks.tsx': 'sidebar chat + project badge (this file)',

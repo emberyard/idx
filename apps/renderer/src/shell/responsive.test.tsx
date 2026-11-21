@@ -100,7 +100,6 @@ describe('shell: panel docks or floats by window width', () => {
 
 describe('composer: pickers go icon-only on a compact slab', () => {
   it(`below ${LAYOUT.composerCompactMaxWidth}px the model and profile chips show only icons (names stay accessible)`, () => {
-    // ticket 1162: a started chat has no CLI chip, so this is a new chat.
     renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     const toolbar = screen.getByRole('group', { name: 'Message options' });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth - 1);
@@ -117,7 +116,9 @@ describe('composer: pickers go icon-only on a compact slab', () => {
     renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth);
     expect(screen.getByRole('group', { name: 'Message options' })).not.toHaveAttribute('data-compact');
-    expect(screen.getByRole('button', { name: 'Agent: Claude' })).toHaveTextContent('Claude');
+    // ticket 1266: the agent half is its mark (its name on hover); the model half shows its words again.
+    expect(screen.getByRole('button', { name: /^Model:/ }).querySelector('.truncate')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Agent: Claude' }).getAttribute('aria-description')).toMatch(/^Claude/);
   });
 });
 

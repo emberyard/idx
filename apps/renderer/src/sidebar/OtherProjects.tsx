@@ -1,5 +1,5 @@
 import { useFoldRegion } from '../store/foldRegions';
-import { ACTION_COPY, CHAT_LIST, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
+import { ACTION_COPY, CHAT_LIST, CHAT_SECTIONS, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
 import { useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
 import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical } from 'lucide-react';
@@ -15,6 +15,7 @@ import { rollupFor, useAttentionByProject } from '../store/attention';
 import { SectionRollup } from './RollupMark';
 import { reorderKeys } from './reorder';
 import { ParkOldChats } from './ParkOldChats';
+import { sectionOps } from './sections';
 import { sharedProjectOrder } from './projectOrder';
 import { SectionLabel } from './marks';
 import { ICON_SLOT, LABEL_PAD, ROW_PAD, SECTION_HEAD } from './geometry';
@@ -162,6 +163,8 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
     // ticket 737 (Simpler layout): no "Your turn first": Needs you lists those chats; a stored choice reads as Latest activity (effectiveChatSort).
     ...(simpler ? [] : [{ kind: 'item', id: 'chat-sort-turn', label: CHAT_LIST.copy.sortTurn, icon: Bell, checked: chatSort === 'turn', onSelect: () => actions.setNav({ chatSort: 'turn' }) } satisfies MenuEntry]),
     { kind: 'separator', id: 'sep-sort' },
+    // ticket 1264 (part 2): a section of your own in the chat list (chats move in from their menu).
+    { kind: 'item', id: 'new-section', label: CHAT_SECTIONS.copy.newSection, icon: FolderPlus, onSelect: () => void sectionOps.create() },
     { kind: 'item', id: 'new-sandbox', label: ACTION_COPY.newSandbox, icon: FlaskConical, keys: keysFor('sandbox.new'), onSelect: () => void actions.newSandbox() },
     { kind: 'item', id: 'add-folder', label: ACTION_COPY.addFolderAsProject, icon: FolderPlus, keys: keysFor('project.open'), onSelect: () => void actions.addFolder() },
     // ticket 617: park the chats nobody used for a while (preview, then Undo in the toast).

@@ -22,6 +22,8 @@ import { SubagentCard } from '../details/AgentChip';
 import { AnswerActions } from './AnswerActions';
 import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
+import { CarriedMarker } from '../composer/switcher/Carried';
+import { splitCarried } from '../composer/switcher/carry';
 import { FixRequestText, isFixRequest } from '../ship/FixRequest';
 import { AgentNoteLine, ReviewCommentsBubble } from '../review/ReviewBubbles';
 import { CorrectionChip } from './CorrectionChip';
@@ -360,7 +362,10 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
   // ticket 326: the 70% cap is on the column (a percentage of the full row, which is definite). It used to sit on the bubble inside
   // a shrink-to-fit column, so it resolved against the column the bubble itself sized and a short message got 70% of its own
   // width ("wtf man ?" on three lines). The Rewind button is absolutely placed beside the bubble: it takes no room from it.
-  return (
+  // ticket 1266: a first message that carries another agent's chat shows the "Continued in" mark with the carried part folded, then only what was asked.
+  const carried = splitCarried(item.text);
+  const shownText = carried ? carried.request : item.text;
+  const row = (
     <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-end [[data-user-row]+&]:-mt-3', enter && 'animate-message-in')}>
       <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
         {item.agentNote ? <AgentNoteLine note={item.agentNote} /> : null}
@@ -369,7 +374,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
             <>
               <PromptMenu sessionId={sessionId} promptId={item.id} editable={editable} onEdit={() => setEditing(true)} />
               {item.held === true ? null : <BubbleAttachments paths={item.images} names={item.imageNames} />}
-              {item.reviewComments ? <ReviewCommentsBubble sessionId={sessionId} items={item.reviewComments} text={item.text} /> : isFixRequest(item.text) ? <FixRequestText text={item.text} /> : <SentText text={item.text} />}
+              {item.reviewComments ? <ReviewCommentsBubble sessionId={sessionId} items={item.reviewComments} text={item.text} /> : isFixRequest(item.text) ? <FixRequestText text={item.text} /> : <SentText text={shownText} />}
               <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
             </>
           )}
@@ -384,6 +389,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
       </div>
     </div>
   );
+  return carried ? <><CarriedMarker sessionId={sessionId} parts={carried} />{shownText.trim() ? row : null}</> : row;
 }
 
 function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {

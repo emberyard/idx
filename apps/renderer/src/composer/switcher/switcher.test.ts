@@ -1,0 +1,168 @@
+import { describe, expect, it, vi } from 'vitest';
+import { CHAT_FORK, DEFAULT_PERMISSION_MODE, MODEL_SWITCHER } from '#config';
+import type { AccountUsage, ModelInfo } from '../../host/rpc';
+import { makeProfile, makeProject, makeSession } from '../../test/fixtures';
+import { createIdxStore } from '../../store/store';
+import { createActions } from '../../store/actions';
+import { createFakeHost } from '../../test/fakeHost';
+import {
+  agentGroups, carryMode, effortShown, favouriteRows, groupResults, limitState, menuFor, modelInfoOf, moveHighlight, optionsFor, planSwitch,
+  rowsOf, searchRows, shortcutOf, switchAccount, tokensText,
+} from './switcherModel';
+import { continueInAgent, splitCarried } from './carry';
+
+/** ticket 1266: the one model picker's rules (pure) and the carried-chat flow. */
+
+const NOW = Date.UTC(2026, 10, 21, 5, 0);
+const when = (at: number) => `T+${Math.round((at - NOW) / 60_000)}m`;
+const claude = makeProfile({ id: 'c1', label: 'Personal', provider: 'claude' });
+const claude2 = makeProfile({ id: 'c2', label: 'Work', provider: 'claude' });
+const gemini = makeProfile({ id: 'g1', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' });
+const grok = makeProfile({ id: 'x1', label: 'Grok', provider: 'grok', kind: 'grok-default' } as never);
+const agy = makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default' } as never);
+const usage = (windows: AccountUsage['windows']): AccountUsage => ({ accountId: 'c1', windows } as AccountUsage);
+const m = (value: string, extra: Partial<ModelInfo> = {}): ModelInfo => ({ value, displayName: value, description: '', ...extra } as ModelInfo);
+const claudeModels = [m('default', { displayName: 'Default', isDefault: true, supportsEffort: true }), m('opus', { displayName: 'Opus 5.5', supportsEffort: true, effortLevels: ['low', 'medium', 'high', 'max'] as never }), m('haiku', { displayName: 'Haiku 5.5' })];
+const geminiModels = [m('gemini-2.5-pro', { displayName: 'Gemini 2.5 Pro' }), m('gemini-2.5-flash', { displayName: 'Gemini 2.5 Flash' })];
+
+describe('limit state per account', () => {
+  it('limited until the reset, near the limit, room, and "not reported" when the agent reports nothing', () => {
+    expect(limitState(claude, usage([{ id: 'five_hour', percent: 100, status: 'rejected', resetsAt: NOW + 90 * 60_000 } as never]), NOW, when)).toEqual({ tone: 'limited', text: MODEL_SWITCHER.copy.limit.limited('T+90m') });
+    expect(limitState(claude, usage([{ id: 'seven_day', percent: 91, resetsAt: NOW + 86_400_000 } as never]), NOW, when)).toEqual({ tone: 'near', text: MODEL_SWITCHER.copy.limit.near(9) });
+    expect(limitState(claude, usage([{ id: 'seven_day', percent: 21, resetsAt: NOW + 86_400_000 } as never]), NOW, when).tone).toBe('ok');
+    expect(limitState(claude, undefined, NOW, when)).toEqual({ tone: 'none', text: MODEL_SWITCHER.copy.limit.none });
+    expect(limitState(gemini, undefined, NOW, when).tone).toBe('none');
+  });
+
+  it('agents in rail order, several accounts under one agent, not-ready agents last', () => {
+    const g = agentGroups([grok, gemini, claude2, claude], {}, ['grok'], NOW, when);
+    expect(g.map((x) => x.agent)).toEqual(['claude', 'gemini', 'grok']);
+    expect(g[0]!.accounts.map((a) => a.id)).toEqual(['c2', 'c1']);
+    expect(g.at(-1)).toMatchObject({ agent: 'grok', ready: false });
+  });
+});
+
+describe('rows, search, favourites, shortcuts', () => {
+  const ac = switchAccount(claude, undefined, NOW, when);
+  const ag = switchAccount(gemini, undefined, NOW, when);
+  const rc = rowsOf(ac, menuFor(ac, claudeModels));
+  const rg = rowsOf(ag, menuFor(ag, geminiModels));
+  const all = [...rc, ...rg];
+
+  it('names come from the listed models, never a fixed list; Auto is the first row of each account', () => {
+    expect(rc[0]!.auto).toBe(true);
+    expect(rc.map((r) => r.label)).toContain('Opus 5.5');
+    expect(rg.map((r) => r.value)).toEqual(expect.arrayContaining(['gemini-2.5-pro', 'gemini-2.5-flash']));
+  });
+
+  it('search looks across every agent; a name that starts with the words ranks first; every word must match', () => {
+    expect(searchRows(all, 'flash').map((r) => r.value)).toEqual(['gemini-2.5-flash']);
+    expect(searchRows(all, 'gemini pro').filter((r) => !r.auto).map((r) => r.value)).toEqual(['gemini-2.5-pro']);
+    expect(searchRows(all, 'claude').every((r) => r.agent === 'claude')).toBe(true);
+    expect(searchRows(all, 'nothing-like-this')).toEqual([]);
+    const grouped = groupResults(searchRows(all, '5'), () => false);
+    expect(grouped.map((s) => s.label)).toEqual(['Claude', 'Gemini']);
+  });
+
+  it('favourites span agents, under the account in front for each agent', () => {
+    const groups = agentGroups([claude, gemini], {}, [], NOW, when);
+    const fav = favouriteRows(new Map([['c1', rc], ['g1', rg]]), groups, ['opus', 'gemini-2.5-pro'], 'c1');
+    expect(fav.map((r) => r.key)).toEqual(['c1:opus', 'g1:gemini-2.5-pro']);
+  });
+
+  it('⌘1–⌘9 label only the first nine rows; arrows move and stop at the ends', () => {
+    expect(shortcutOf(0)).toBe('⌘1');
+    expect(shortcutOf(8)).toBe('⌘9');
+    expect(shortcutOf(9)).toBeNull();
+    expect(moveHighlight(all, null, 1)).toBe(all[0]!.key);
+    expect(moveHighlight(all, all.at(-1)!.key, 1)).toBe(all.at(-1)!.key);
+    expect(moveHighlight(all, all[1]!.key, -1)).toBe(all[0]!.key);
+  });
+});
+
+describe('options follow the highlighted model', () => {
+  it('each model shows its own levels at once; a model without effort shows nothing; an agent without effort says why', () => {
+    const opus = optionsFor('claude', claudeModels[1], true);
+    expect(opus.kind === 'effort' && opus.levels.map((l) => l.id)).toEqual(['low', 'medium', 'high', 'max']);
+    expect(optionsFor('claude', claudeModels[2], true)).toEqual({ kind: 'none' });
+    expect(optionsFor('gemini', geminiModels[0], true).kind).toBe('unavailable');
+  });
+
+  it('the saved level shows only when this model lists it, else Default (never invented)', () => {
+    const opus = optionsFor('claude', claudeModels[1], true);
+    expect(effortShown(opus, 'max')).toBe('max');
+    expect(effortShown(opus, 'xhigh')).toBeUndefined();
+    expect(effortShown({ kind: 'none' }, 'max')).toBeUndefined();
+  });
+
+  it('Auto resolves to the agent default model for its options', () => {
+    const ac = switchAccount(claude, undefined, NOW, when);
+    expect(modelInfoOf(rowsOf(ac, menuFor(ac, claudeModels))[0], claudeModels)?.value).toBe('default');
+  });
+});
+
+describe('what a pick does', () => {
+  const base = { hasChat: true, currentAccountId: 'c1', currentAgent: 'claude' as const, ready: true, hasMessages: true };
+  it('in place, another account, carry to another agent, or refused with the reason', () => {
+    expect(planSwitch({ ...base, hasChat: false, currentAccountId: null, target: switchAccount(gemini, undefined, NOW, when) })).toEqual({ kind: 'draft' });
+    expect(planSwitch({ ...base, target: switchAccount(claude, undefined, NOW, when) })).toEqual({ kind: 'same' });
+    expect(planSwitch({ ...base, target: switchAccount(claude2, undefined, NOW, when) })).toEqual({ kind: 'account' });
+    expect(planSwitch({ ...base, target: switchAccount(gemini, undefined, NOW, when) })).toEqual({ kind: 'carry' });
+    expect(planSwitch({ ...base, target: switchAccount(agy, undefined, NOW, when) }).kind).toBe('blocked');
+    expect(planSwitch({ ...base, ready: false, target: switchAccount(grok, undefined, NOW, when) })).toEqual({ kind: 'blocked', reason: MODEL_SWITCHER.copy.cannot.notReady('Grok') });
+    expect(planSwitch({ ...base, hasMessages: false, target: switchAccount(gemini, undefined, NOW, when) })).toEqual({ kind: 'blocked', reason: MODEL_SWITCHER.copy.cannot.nothingYet });
+  });
+
+  it('a carried chat never starts in a more permissive mode: the target agent’s own mode, and an unconfirmed Run-without-asking falls back', () => {
+    expect(carryMode({ resolved: 'ask' as never, offered: ['ask', 'acceptEdits', 'plan', 'bypass'], confirmed: false })).toBe('ask');
+    expect(carryMode({ resolved: 'bypass' as never, offered: ['ask', 'bypass'], confirmed: false })).toBe(DEFAULT_PERMISSION_MODE);
+    expect(carryMode({ resolved: 'bypass' as never, offered: ['ask', 'bypass'], confirmed: true })).toBe('bypass');
+    expect(carryMode({ resolved: 'acceptEdits' as never, offered: ['ask', 'plan'], confirmed: true })).toBe('ask');
+  });
+});
+
+describe('carried chat', () => {
+  const pack = `${CHAT_FORK.copy.pack.heading('Claude', 'Fix the build', 'chat-1')}\n${CHAT_FORK.copy.pack.modelThere('fam-s')}\nIts full transcript: /t.jsonl\n\n## ${CHAT_FORK.copy.pack.turns}\n${CHAT_FORK.copy.pack.omitted(1)}\n${CHAT_FORK.copy.pack.omittedItem(1, 'first ask')}\n\nMe: second\nReply: done\n\n${CHAT_FORK.copy.pack.next}`;
+
+  it('splits the carried part from what was asked; an ordinary message is not carried', () => {
+    const p = splitCarried(`${pack}\nnow add tests`);
+    expect(p).toMatchObject({ request: 'now add tests', cli: 'Claude', title: 'Fix the build', parentId: 'chat-1', exchanges: 1, listed: 1, model: 'fam-s', turns: [{ ask: 'second', replies: ['done'] }] });
+    expect(p!.pack.endsWith(CHAT_FORK.copy.pack.next)).toBe(true);
+    expect(splitCarried('just a message')).toBeNull();
+    expect(tokensText(64_000)).toBe('16k');
+  });
+
+  it('continues IN place: the new agent\u2019s chat takes the title and the place, the earlier one is archived, the box keeps the words; the carried part rides hidden on the next message only', async () => {
+    const P = '11111111-1111-4111-8111-111111111111';
+    const parent = makeSession({ id: 's1', projectId: P, kind: 'claude', profileId: 'c1', title: 'Fix the build', permissionMode: 'bypass' } as never);
+    const store = createIdxStore('w1', {
+      activeProjectId: P, windowProjectIds: [P], projects: { [P]: makeProject({ id: P, kind: 'repo' }) }, sessions: { s1: parent }, profiles: [claude, gemini],
+      activeSessionByProject: { [P]: 's1' }, draft: { model: null, mode: 'ask', profileId: 'c1' }, boot: { status: 'ready', error: null },
+    });
+    const host = createFakeHost({
+      'session.create': (p) => makeSession({ id: 'g-chat', projectId: p.projectId, kind: p.kind, profileId: p.profileId, permissionMode: p.permissionMode, model: p.model }),
+      'session.archive': () => null as never,
+    });
+    const actions = createActions(host, store);
+    const ok = await continueInAgent({ actions, store }, { parentId: 's1', target: gemini, model: 'gemini-2.5-pro', effort: null, mode: 'ask' as never, typed: 'keep going', pack: { text: pack, chars: pack.length, turns: 1, omittedTurns: 1, title: 'Fix the build', cli: 'Gemini', model: 'Gemini 2.5 Pro' } });
+    expect(ok).toBe(true);
+    const created = host.calls.find((c) => c.method === 'session.create')!.params as { kind: string; profileId: string; permissionMode: string; model: string };
+    // The new agent's own mode, never the earlier chat's Run without asking.
+    expect(created).toMatchObject({ kind: 'gemini', profileId: 'g1', permissionMode: 'ask', model: 'gemini-2.5-pro' });
+    let st = store.getState();
+    expect(st.activeSessionByProject[P]).toBe('g-chat');
+    expect(st.composerPut).toMatchObject({ key: 'g-chat', text: 'keep going' });
+    expect(st.carryBySession['g-chat']?.text).toBe(pack);
+    expect(host.calls).toContainEqual({ method: 'context.linkFork', params: { parentId: 's1', childId: 'g-chat' } });
+    await vi.waitFor(() => expect(host.calls.some((c) => c.method === 'session.archive' && (c.params as { sessionId: string }).sessionId === 's1')).toBe(true));
+    expect(host.calls.some((c) => c.method === 'session.send')).toBe(false);
+    // The next message carries the earlier conversation once, before the typed words; the one after does not.
+    await actions.send({ text: 'keep going', attachments: [], mode: 'queue' as never });
+    const sends = () => host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { text: string }).text);
+    await vi.waitFor(() => expect(sends()).toHaveLength(1));
+    expect(sends()[0]).toBe(`${pack}\nkeep going`);
+    st = store.getState();
+    expect(st.carryBySession['g-chat']).toBeUndefined();
+    expect(splitCarried(sends()[0]!)).toMatchObject({ request: 'keep going', parentId: 'chat-1' });
+  });
+});
