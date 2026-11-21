@@ -640,17 +640,15 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
      inside its own box. Room = column width minus the prose's left offset minus a margin; pure CSS, no measuring. */
   /* ticket 801: a wide table or code block scrolls inside this box. width max-content (and a cap wider than the prose) made the prose's
      scroll width the table's, so the answer pushed the column at 1440. The box is the prose's width; the table scrolls inside it. */
-  /* ticket 1259: a code block, table or diff that needs more room than the column grows the same amount each side of the column's centre, up to
-     the chat width's block cap (`--chat-block`: 1100 Standard, 1400 Wide, the chat area in Full) or the chat column less its gutters. The shift
-     is measured (`useWideBlockCentre` sets `--wide-shift`); a block that fits keeps the prose's left edge. Past the cap it scrolls in its box.
-     `cqw` is the chat column (`@container` in ChatView), which already excludes a docked right panel. */
   & > [data-wide-block] {
-    --wide-w: max(100%, min(var(--chat-block, var(--idx-size-chat-wide-block)), 100cqw - 2 * var(--idx-size-gutter)));
+    /* Real-app sweep 21 Nov: a centred breakout pushed tables LEFT of the reading edge and past the message box. A wide block now keeps the
+       prose's left edge and may grow right only to the message box's right edge (the reading column, `--chat-measure`); past that it
+       scrolls inside its own box, with the edge fade. */
+    --wide-w: max(100%, min(var(--chat-measure), 100cqw - 2 * var(--idx-size-gutter)));
     /* max-content, not fit-content: fit-content stops at the column, so a table wrapped its cells while the breakout room sat empty. */
     width: max-content;
     min-width: 100%;
     max-width: var(--wide-w);
-    margin-left: calc(-1 * var(--wide-shift, 0));
   }
   /* A table is only as wide as its content (it may be narrower than the column). */
   & > [data-table] { width: max-content; }

@@ -4802,7 +4802,7 @@ export const BACKGROUND_JOBS = {
   copy: {
     /** IDX-398: the quiet row when a detached job's process is gone. Its exit code cannot be known (it is not IDX's child). */
     ended: (name: string): string => `Background job ended: ${name}`,
-    endedDetail: 'Exit code not reported: the job was started with & in a shell command, so only its end can be seen.',
+    endedDetail: 'Its exit code is not known: it ran in the background, so only its end can be seen.',
     /** IDX-403: the Needs you line and the notification when a background job fails. */
     failed: (name: string): string => `Background job failed: ${name}`,
     /** IDX-398: Stop on a detached job ends its process (SIGTERM), like Stop on any other job. */

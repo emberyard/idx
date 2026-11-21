@@ -173,6 +173,12 @@ function taskDescription(messages: readonly { parts: readonly { type: string }[]
   for (const m of messages ?? []) for (const p of m.parts) if (p.type === 'task' && (p as TaskPart).taskId === taskId && (p as TaskPart).description) return (p as TaskPart).description.split('\n')[0]!.trim() || null;
   return null;
 }
+/** A reply's first line that only restates the task it answers ("Background command \"Send the invites…\" completed"). */
+export function repeatsName(name: string | null, summary: string): boolean {
+  if (!name) return false;
+  const key = name.slice(0, 24).toLowerCase().replace(/[…."]+$/, '').trim();
+  return key.length >= 8 && summary.toLowerCase().includes(key);
+}
 /** The folded row's one line (shared with the agent row). */
 export { replySummary };
 
@@ -216,7 +222,9 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
         {/* ticket 926: the title never shrinks to a letter next to the summary ("I · All six …" was "Background task finished" squeezed). */}
         <span className={cn('truncate', part.kind === 'task_done' && !taskName ? 'shrink-0' : 'min-w-0')}>{taskName ? BACKGROUND_REPLY.title(taskName, part.tone === 'error') : noteOnly ? `Note: ${titleOf(part)}` : titleOf(part)}</span>
         {suffix ? <span className="shrink-0">· {suffix}</span> : null}
-        {part.kind === 'task_done' && detail && !open ? <Truncate data-reply-summary text={`· ${reply ? replySummary(detail) : detail}`} full={reply ? undefined : detail} className="opacity-80" /> : null}
+        {/* A reply's first sentence is shown, unless it only repeats the task's name (the row already says it). A job that ended has its note behind the chevron. */}
+        {part.kind === 'task_done' && detail && !open && (reply ? !repeatsName(taskName, replySummary(detail)) : detail.length <= 60)
+          ? <Truncate data-reply-summary text={`· ${reply ? replySummary(detail) : detail}`} full={reply ? undefined : detail} className="opacity-80" /> : null}
       </Button>
       {open && problem ? <p data-hook-source className="mb-1 ml-6 text-xs text-muted-foreground">{QUIET_WORK.hookSource}</p> : null}
       {open && detail && reply ? (

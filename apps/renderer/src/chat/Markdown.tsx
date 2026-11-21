@@ -1,5 +1,4 @@
 import { createElement, isValidElement, memo, useContext, useMemo, useRef, type ReactNode } from 'react';
-import { useWideBlockCentre } from './wideBlockCentre';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { preload } from '../host/preload';
@@ -161,13 +160,11 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const links = useChatLinks();
   // Hooks stay above the plain-prose return: a token can flip a sentence into a path or a list.
   const known = useMemo(() => (links && !(plainProse(text) && !text.includes('/')) ? knownPaths(text) : []), [links, text]);
-  const root = useRef<HTMLDivElement>(null);
-  useWideBlockCentre(root, text);
   if (plainProse(text) && !text.includes('/')) {
     return <div className="prose-idx text-foreground"><p dir="auto" className="whitespace-pre-wrap">{text}</p></div>;
   }
   return (
-    <div ref={root} className="prose-idx text-foreground">
+    <div className="prose-idx text-foreground">
       <KnownPathsContext.Provider value={known}>
         <ReactMarkdown remarkPlugins={links ? WITH_PATHS : PLAIN} rehypePlugins={REHYPE} components={components} urlTransform={urlTransform}>{fixImagePaths(text)}</ReactMarkdown>
       </KnownPathsContext.Provider>
