@@ -155,9 +155,9 @@ describe('nextWaiting (answer one, see the next)', () => {
   const base = { projects: [], snoozes: [] as { sessionId: string; wakeAt: number | null }[] };
   const sessions = Object.fromEntries(['a', 'b', 'c', 'd'].map((id) => [id, session(id)]));
   const attention = [attn('a', 'permission', 1), attn('b', 'permission', 2), attn('c', 'question', 3), attn('d', 'done', 4)];
-  it('is the oldest other chat that waits, with how many more wait behind it', () => {
+  it('is the newest other chat that waits, with how many more wait behind it', () => {
     const n = nextWaiting({ ...base, sessions, attention } as never, 'a');
-    expect(n?.row.session.id).toBe('b');
+    expect(n?.row.session.id).toBe('c');
     expect(n?.others).toBe(1);
   });
   it('never offers the chat you are in, a chat put away with Later, or a finished reply', () => {

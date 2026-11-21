@@ -60,20 +60,21 @@ export const HOME_PAGE = {
     keyHints: [
       { keys: ['j', 'k'], word: 'Move' },
       { keys: ['Enter'], word: 'Open chat' },
-      { keys: ['a'], word: 'Allow all safe' },
+      { keys: ['a'], word: 'Allow' },
+      { keys: ['d'], word: 'Deny' },
       { keys: ['h'], word: 'Copy handoff' },
     ],
     /** The working and done pieces of the counts line, after the needs-you piece. */
     countsRest: (working: number, done: number) => ` · ${working} working · ${done} done today`,
     columns: { needs: 'Needs you', working: 'Working', done: 'Done today', failed: 'Failed' },
     empty: {
-      needs: 'Nothing needs you.',
+      needs: 'All clear.',
       working: 'No chat is working.',
       done: 'Nothing finished today.',
     },
     /** ticket 1179: "nothing needs you" is a calm page, not a bare line. What it means, then ONE next step. */
     calm: {
-      title: 'Nothing needs you',
+      title: 'All clear',
       /** Says what lands here, once. */
       meaning: 'When a chat needs an OK, an answer or a look, it shows up here.',
       /** The Needs you column when other columns have content. */

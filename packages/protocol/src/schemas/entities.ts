@@ -1452,6 +1452,19 @@ export const HostSettings = z.object({
   notifySound: z.boolean().optional(),
   /** Also notify when a reply finishes in a chat you are not looking at. A missing value means on. A stored false stays off. */
   notifyFinished: z.boolean().optional(),
+  /** Banners for an approval. Absent = on. The master switch still has to be on. */
+  notifyKindApproval: z.boolean().optional(),
+  /** Banners for a question. Absent = on. */
+  notifyKindQuestion: z.boolean().optional(),
+  /** Banners for a failure. Absent = on. */
+  notifyKindFailure: z.boolean().optional(),
+  /** Banners for a usage limit. Absent = on. */
+  notifyKindLimit: z.boolean().optional(),
+  /** Banners for a worker that is waiting. Absent = on. */
+  notifyKindWorker: z.boolean().optional(),
+  /** Quiet hours, local clock, 0–23. Absent or null = off. The same hour on both sides is off. */
+  notifyQuietStart: z.number().int().min(0).max(23).nullable().optional(),
+  notifyQuietEnd: z.number().int().min(0).max(23).nullable().optional(),
   /** IDX-699: keep the Mac awake while chats work. Absent = KEEP_AWAKE.defaultMode (On power adapter only). */
   keepAwake: z.enum(KEEP_AWAKE.modes).optional(),
   /** ticket 190: rule ids the user wants to be asked about every time ("Always ask for this kind"). */

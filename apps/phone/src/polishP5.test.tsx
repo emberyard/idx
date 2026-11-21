@@ -52,11 +52,11 @@ describe('Inbox: every waiting request, most urgent first', () => {
       if (buttons.includes('deny')) expect(buttons[buttons.length - 2]).toBe('deny');
     }
   });
-  it('puts the serious request first, then medium, then the question, then low; the oldest first inside a group', () => {
+  it('puts the newest request first, whatever its risk', () => {
     seed();
     withConn(<Home />);
     const order = screen.getAllByTestId('needs-card').map((c) => c.getAttribute('data-risk'));
-    expect(order).toEqual(['high', 'medium', 'medium', 'question', 'low', 'low']);
+    expect(order).toEqual(['medium', 'low', 'question', 'high', 'medium', 'low']);
   });
   it('a question card says the question and its first three options, and counts the rest', () => {
     seed();

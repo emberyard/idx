@@ -3,7 +3,8 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { pickWorkerAccount } from '@idx/protocol/config-approval-control';
 import { LEAD, leadPath } from '@idx/protocol/config-lead';
 import { boardCounts, childState, ORCHESTRATION, quotaGate, type GateAccount } from '@idx/protocol/config-orchestration';
-import type { Message, OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchResult, OrchRow, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
+import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
+import type { Message, OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchResult, OrchRow, OrchWaiting, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 import { activityOf } from '../cli-bridge/orchestrate.js';
 import type { WorkInfo } from '../worktree/worktree-service.js';
@@ -406,6 +407,28 @@ export class OrchestrationService {
       mainId, perMain: this.d.lab().cap, rows, tokens: reported.length > 0 ? reported.reduce((a, b) => a + b, 0) : null,
       leadOn: this.leadOn(mainId), via: path.via, cannot: path.cannot, child: this.isChild(mainId),
     };
+  }
+
+  /** Queued workers, and workers already needing you. Newest first. A working child is left out. */
+  waiting(): OrchWaiting {
+    const now = this.d.now();
+    const queuedAll = this.d.db.prepare('SELECT child_id FROM orch_children WHERE session_id IS NULL AND finished_at IS NULL AND stopped = 0 ORDER BY created_at ASC, child_id ASC').all() as Array<{ child_id: string }>;
+    const live = this.d.db.prepare('SELECT * FROM orch_children WHERE finished_at IS NULL AND stopped = 0').all() as Row[];
+    const rows: OrchWaiting['rows'] = [];
+    for (const r of live) {
+      const ahead = r.session_id === null ? queuedAll.findIndex((q) => q.child_id === r.child_id) : undefined;
+      const row = this.toRow(r, now, ahead === undefined || ahead < 0 ? undefined : ahead);
+      if (row.state !== 'queued' && row.state !== 'needs_you') continue;
+      const main = this.d.session(r.main_id);
+      if (!main) continue;
+      rows.push({
+        childId: row.childId, mainId: row.mainId, ...(row.sessionId ? { sessionId: row.sessionId } : {}),
+        projectId: main.projectId, task: row.task, state: row.state, createdAt: row.createdAt,
+        ...(row.ahead !== undefined ? { ahead: row.ahead } : {}),
+      });
+    }
+    rows.sort((a, b) => b.createdAt - a.createdAt || (a.childId < b.childId ? -1 : a.childId > b.childId ? 1 : 0));
+    return { rows: rows.slice(0, ATTENTION_INBOX.waitingCap) };
   }
 
   /** The stored result of one child (or its live row while it works). Read-only. */
