@@ -1,4 +1,6 @@
 import { useShipUi } from '../ship/shipStore';
+import { withTimeout } from '../lib/withTimeout';
+import { PANES } from '#config';
 import { REVIEW } from '@idx/protocol/config-review';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangesScope, FileDiff, ReviewComment, ReviewGetResult, ReviewMark, SessionChangesResult } from '../host/rpc';
@@ -42,11 +44,11 @@ export function useChanges(q: ChangesQuery): ChangesState {
     const mine = ++seq.current;
     const k = keyOf(cur);
     setState((s) => ({ key: k, data: s.key === k ? s.data : null, error: null, busy: true }));
-    client.call('session.changes', {
+    withTimeout(client.call('session.changes', {
       sessionId: cur.sessionId, scope: cur.scope,
       ...(cur.scope === 'turn' && cur.messageId ? { messageId: cur.messageId } : {}),
       ...(cur.ignoreWhitespace ? { ignoreWhitespace: true } : {}),
-    }).then(
+    }), PANES.loadTimeoutMs, PANES.copy.tooSlow).then(
       (data) => { if (seq.current === mine) setState({ key: k, data, error: null, busy: false }); },
       (e: unknown) => { if (seq.current === mine) setState({ key: k, data: null, error: errorMessage(e), busy: false }); },
     );
