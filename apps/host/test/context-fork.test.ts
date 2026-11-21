@@ -118,7 +118,8 @@ describe('IDX-460 A3 fork pack', () => {
   });
 
   it('IDX-1266: the files the chat changed are carried when the record has none', () => {
-    const p = buildForkPack({ chatId: 'c', title: 'T', cli: 'Gemini', entries: [], messages: [m('user', 'a'), m('assistant', 'b')], transcriptPath: null, files: ['src/a.ts', 'src/b.ts'] });
+    const p = buildForkPack({ chatId: 'c', title: 'T', cli: 'Gemini', entries: [], messages: [m('user', 'a'), m('assistant', 'b')], transcriptPath: null, files: ['src/a.ts', 'src/b.ts'], model: 'gem-pro' });
     expect(p.text).toContain(CHAT_FORK.copy.pack.files(['src/a.ts', 'src/b.ts'], 0));
+    expect(p.text.split('\n')[1]).toBe(CHAT_FORK.copy.pack.modelThere('gem-pro'));
   });
 });

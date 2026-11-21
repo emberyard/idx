@@ -50,6 +50,8 @@ export interface PackInput {
   budget?: number;
   /** IDX-1266: files the chat changed (its recap), listed when the record has no file lines of its own. */
   files?: readonly string[];
+  /** IDX-1266: the model the chat ran on, named in the pack so the new chat's marker can say from what to what. */
+  model?: string | null;
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
@@ -62,7 +64,7 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 export function buildForkPack(p: PackInput): ForkPack {
   const budget = p.budget ?? CHAT_FORK.budgetChars;
   const P = CHAT_FORK.copy.pack;
-  const head: string[] = [P.heading(p.cli, p.title, p.chatId), p.transcriptPath ? P.transcript(p.transcriptPath) : P.noTranscript, ''];
+  const head: string[] = [P.heading(p.cli, p.title, p.chatId), ...(p.model ? [P.modelThere(p.model)] : []), p.transcriptPath ? P.transcript(p.transcriptPath) : P.noTranscript, ''];
   const lines: string[] = [];
   let entries = 0;
   for (const kind of CHAT_MEMORY.kinds) {

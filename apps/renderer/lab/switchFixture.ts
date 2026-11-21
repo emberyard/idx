@@ -7,7 +7,7 @@ import { makeProfile } from '../src/test/fixtures';
  * an agent that reports no limits (Gemini), a long list (Cursor), a model with no options (Haiku-style row), and a carried chat.
  * Names here are fixture strings for pictures, not a product list: the app reads every name from the agent's own model list.
  */
-export const SWITCH_SCENES = ['model', 'model-search', 'model-carry', 'model-new', 'carried'] as const;
+export const SWITCH_SCENES = ['model', 'model-search', 'model-carry', 'model-new', 'carried', 'carry-draft'] as const;
 export type SwitchScene = (typeof SWITCH_SCENES)[number];
 export const isSwitchScene = (s: string): s is SwitchScene => (SWITCH_SCENES as readonly string[]).includes(s);
 
@@ -59,6 +59,7 @@ export function switchUsage(now: number): Record<string, AccountUsage> {
 const P = CHAT_FORK.copy.pack;
 export const carriedPack = (parentId: string): string => [
   P.heading('Claude', 'Fix the flaky upload test', parentId),
+  P.modelThere('Sonnet 5.5'),
   P.noTranscript,
   '',
   P.files(['src/upload/retry.ts', 'src/upload/retry.test.ts'], 0),

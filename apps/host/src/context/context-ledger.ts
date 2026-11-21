@@ -245,7 +245,7 @@ export class ContextLedger {
     return buildForkPack({
       chatId, title: session.title, cli: CLI_MARK.names[session.kind as keyof typeof CLI_MARK.names] ?? session.kind,
       entries: this.rowsOf(chatId), messages: this.d.messages(chatId, 0, CHAT_MEMORY.scanMessages), transcriptPath,
-      budget: CHAT_FORK.budgetChars, files,
+      budget: CHAT_FORK.budgetChars, files, model: session.model ?? null,
     });
   }
 

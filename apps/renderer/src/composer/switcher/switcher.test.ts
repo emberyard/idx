@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CHAT_FORK, DEFAULT_PERMISSION_MODE, MODEL_SWITCHER } from '#config';
 import type { AccountUsage, ModelInfo } from '../../host/rpc';
-import { makeProfile, makeSession } from '../../test/fixtures';
+import { makeProfile, makeProject, makeSession } from '../../test/fixtures';
 import { createIdxStore } from '../../store/store';
-import type { Actions } from '../../store/actions';
+import { createActions } from '../../store/actions';
+import { createFakeHost } from '../../test/fakeHost';
 import {
   agentGroups, carryMode, effortShown, favouriteRows, groupResults, limitState, menuFor, modelInfoOf, moveHighlight, optionsFor, planSwitch,
   rowsOf, searchRows, shortcutOf, switchAccount, tokensText,
@@ -121,30 +122,47 @@ describe('what a pick does', () => {
 });
 
 describe('carried chat', () => {
-  const pack = `${CHAT_FORK.copy.pack.heading('Claude', 'Fix the build', 'chat-1')}\nIts full transcript: /t.jsonl\n\n## ${CHAT_FORK.copy.pack.turns}\n${CHAT_FORK.copy.pack.omitted(1)}\n${CHAT_FORK.copy.pack.omittedItem(1, 'first ask')}\n\nMe: second\nReply: done\n\n${CHAT_FORK.copy.pack.next}`;
+  const pack = `${CHAT_FORK.copy.pack.heading('Claude', 'Fix the build', 'chat-1')}\n${CHAT_FORK.copy.pack.modelThere('fam-s')}\nIts full transcript: /t.jsonl\n\n## ${CHAT_FORK.copy.pack.turns}\n${CHAT_FORK.copy.pack.omitted(1)}\n${CHAT_FORK.copy.pack.omittedItem(1, 'first ask')}\n\nMe: second\nReply: done\n\n${CHAT_FORK.copy.pack.next}`;
 
   it('splits the carried part from what was asked; an ordinary message is not carried', () => {
     const p = splitCarried(`${pack}\nnow add tests`);
-    expect(p).toMatchObject({ request: 'now add tests', cli: 'Claude', title: 'Fix the build', parentId: 'chat-1', exchanges: 1, listed: 1 });
+    expect(p).toMatchObject({ request: 'now add tests', cli: 'Claude', title: 'Fix the build', parentId: 'chat-1', exchanges: 1, listed: 1, model: 'fam-s', turns: [{ ask: 'second', replies: ['done'] }] });
     expect(p!.pack.endsWith(CHAT_FORK.copy.pack.next)).toBe(true);
     expect(splitCarried('just a message')).toBeNull();
     expect(tokensText(64_000)).toBe('16k');
   });
 
-  it('opens a draft on the target with the carried chat attached, the typed words moved, the target’s mode and effort; nothing sent', async () => {
+  it('continues IN place: the new agent\u2019s chat takes the title and the place, the earlier one is archived, the box keeps the words; the carried part rides hidden on the next message only', async () => {
     const P = '11111111-1111-4111-8111-111111111111';
-    const parent = makeSession({ id: 's1', projectId: P, kind: 'claude', title: 'Parent', permissionMode: 'bypass' } as never);
-    const store = createIdxStore('w1', { sessions: { s1: parent }, profiles: [claude, gemini], activeProjectId: P });
-    const actions = {
-      openChat: vi.fn(async () => undefined),
-      newSession: vi.fn(async () => { store.setState((s) => ({ draft: { ...s.draft, profileId: 'c1' }, forkPending: null })); return null; }),
-      setDraftProfile: vi.fn((id: string) => { store.setState((s) => ({ draft: { ...s.draft, profileId: id } })); }),
-    } as unknown as Actions;
-    const ok = await continueInAgent({ actions, store }, { parentId: 's1', target: gemini, model: 'gemini-2.5-pro', effort: null, mode: 'ask' as never, typed: 'keep going', pack: { text: pack, chars: pack.length, turns: 1, omittedTurns: 1, title: 'Parent', cli: 'Gemini', model: 'Gemini 2.5 Pro' } });
+    const parent = makeSession({ id: 's1', projectId: P, kind: 'claude', profileId: 'c1', title: 'Fix the build', permissionMode: 'bypass' } as never);
+    const store = createIdxStore('w1', {
+      activeProjectId: P, windowProjectIds: [P], projects: { [P]: makeProject({ id: P, kind: 'repo' }) }, sessions: { s1: parent }, profiles: [claude, gemini],
+      activeSessionByProject: { [P]: 's1' }, draft: { model: null, mode: 'ask', profileId: 'c1' }, boot: { status: 'ready', error: null },
+    });
+    const host = createFakeHost({
+      'session.create': (p) => makeSession({ id: 'g-chat', projectId: p.projectId, kind: p.kind, profileId: p.profileId, permissionMode: p.permissionMode, model: p.model }),
+      'session.archive': () => null as never,
+    });
+    const actions = createActions(host, store);
+    const ok = await continueInAgent({ actions, store }, { parentId: 's1', target: gemini, model: 'gemini-2.5-pro', effort: null, mode: 'ask' as never, typed: 'keep going', pack: { text: pack, chars: pack.length, turns: 1, omittedTurns: 1, title: 'Fix the build', cli: 'Gemini', model: 'Gemini 2.5 Pro' } });
     expect(ok).toBe(true);
-    const st = store.getState();
-    expect(st.draft).toMatchObject({ profileId: 'g1', model: 'gemini-2.5-pro', mode: 'ask' });
-    expect(st.forkPending).toMatchObject({ projectId: P, parentId: 's1', carry: { text: pack, turns: 1, omitted: 1 } });
-    expect(st.composerPut).toMatchObject({ key: P, text: 'keep going' });
+    const created = host.calls.find((c) => c.method === 'session.create')!.params as { kind: string; profileId: string; permissionMode: string; model: string };
+    // The new agent's own mode, never the earlier chat's Run without asking.
+    expect(created).toMatchObject({ kind: 'gemini', profileId: 'g1', permissionMode: 'ask', model: 'gemini-2.5-pro' });
+    let st = store.getState();
+    expect(st.activeSessionByProject[P]).toBe('g-chat');
+    expect(st.composerPut).toMatchObject({ key: 'g-chat', text: 'keep going' });
+    expect(st.carryBySession['g-chat']?.text).toBe(pack);
+    expect(host.calls).toContainEqual({ method: 'context.linkFork', params: { parentId: 's1', childId: 'g-chat' } });
+    await vi.waitFor(() => expect(host.calls.some((c) => c.method === 'session.archive' && (c.params as { sessionId: string }).sessionId === 's1')).toBe(true));
+    expect(host.calls.some((c) => c.method === 'session.send')).toBe(false);
+    // The next message carries the earlier conversation once, before the typed words; the one after does not.
+    await actions.send({ text: 'keep going', attachments: [], mode: 'queue' as never });
+    const sends = () => host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { text: string }).text);
+    await vi.waitFor(() => expect(sends()).toHaveLength(1));
+    expect(sends()[0]).toBe(`${pack}\nkeep going`);
+    st = store.getState();
+    expect(st.carryBySession['g-chat']).toBeUndefined();
+    expect(splitCarried(sends()[0]!)).toMatchObject({ request: 'keep going', parentId: 'chat-1' });
   });
 });

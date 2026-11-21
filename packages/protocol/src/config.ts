@@ -9678,7 +9678,7 @@ export const LIMIT_CARD = {
   copy: {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Switch agent',
-    continueTip: 'Opens a new chat in another agent with a hand-off of this one in the message box. Nothing is sent until you press Enter.',
+    continueTip: 'Pick another agent or account. This chat goes on there; the conversation so far travels with your next message.',
     resumeTick: 'Continue this chat when the limit resets',
     resumeArmed: (when: string) => `Will continue at ${when}`,
     resumeUndo: 'Undo',
@@ -13493,6 +13493,8 @@ export const CHAT_FORK = {
       recorded: `What ${PRODUCT_NAME} recorded (quoted, each with its source)`,
       turns: 'Last replies, word for word',
       omitted: (n: number) => `${n} earlier ${n === 1 ? 'reply' : 'replies'} left out to fit; they are in the transcript.`,
+      /** IDX-1266: the model the earlier chat ran on (the marker in the new chat names it: old agent and model → new). */
+      modelThere: (model: string) => `Model there: ${model}.`,
       /** IDX-1266: one listed left-out exchange: its number in the chat and the first words of what I asked. */
       omittedItem: (n: number, ask: string) => `- Exchange ${n}: \u201C${ask}\u201D`,
       omittedMore: (n: number) => `- and ${n} more`,
@@ -13560,12 +13562,12 @@ export const MODEL_SWITCHER = {
     },
     confirm: {
       title: (cli: string, model: string) => `Continue in ${cli} · ${model}?`,
-      what: (cli: string) => `A new chat opens in this project on ${cli}, carrying this conversation with it.`,
+      what: (cli: string) => `This chat goes on in ${cli}, in the same place. The conversation so far travels with your next message, out of sight; the chat shows one line where it switched.`,
       carried: (exchanges: number, tokens: string) => `Carried: the last ${exchanges === 1 ? 'exchange' : `${exchanges} exchanges`} word for word, about ${tokens} tokens.`,
       leftOut: (n: number) => `${n} earlier ${n === 1 ? 'exchange is' : 'exchanges are'} listed by name, not copied; ${n === 1 ? 'it stays' : 'they stay'} in this chat.`,
-      typed: 'What you typed goes with you. Nothing is sent until you press Enter.',
+      typed: 'What you typed stays in the box. Nothing is sent until you send it.',
       mode: (mode: string, cli: string) => `Starts in ${mode}, the mode ${cli} uses here. Change it after if you want.`,
-      kept: 'This chat stays as it is, in the list.',
+      kept: 'The earlier part stays readable here, and the chat it ran in is kept in the Archive.',
       account: (account: string) => `Account: ${account}.`,
       go: 'Continue there',
       cancel: 'Cancel',
@@ -13573,6 +13575,7 @@ export const MODEL_SWITCHER = {
       failed: 'Could not carry this chat over.',
     },
     marker: {
+      label: 'Handed over',
       continued: (cli: string, model: string) => `Continued in ${cli} · ${model}`,
       from: (title: string, cli: string) => `from \u201C${title}\u201D in ${cli}`,
       show: 'Show what was carried',

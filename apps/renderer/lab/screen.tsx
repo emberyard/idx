@@ -50,6 +50,7 @@ export type LabScene =
   | 'model-carry'
   | 'model-new'
   | 'carried'
+  | 'carry-draft'
   | 'usage'
   | 'bypass'
   | 'hold-long'
@@ -256,7 +257,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
   const fresh = scene === 'new-chat' || scene === 'claude-missing' || scene === 'agy-new' || scene === 'model-new';
   const sw = isSwitchScene(scene);
-  const carried = scene === 'carried';
+  const carried = scene === 'carried' || scene === 'carry-draft';
   const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running';
   const thread = scene === 'thread' || scene === 'thread-running';
   const sidebar = scene === 'sidebar';
@@ -318,7 +319,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(`${carriedPack('s0')}\nAdd a test for the 30 second cap.`)], ts: now - CAPTURE_FIXTURE.twoMinMs }),
     makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Added a test that drives five failed tries and checks the waits: 1, 2, 4, 8 and then 16 seconds, never above 30.')], ts: now - CAPTURE_FIXTURE.minuteMs }),
   ] : null;
-  const messages = carriedMessages ?? (fresh ? [] : thread ? threadMessages(now, scene === 'thread-running') : [user, assistant]);
+  const messages = scene === 'carry-draft' ? [] : carriedMessages ?? (fresh ? [] : thread ? threadMessages(now, scene === 'thread-running') : [user, assistant]);
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
   const command = approval ? COMMAND[approval] : null;
   const judged = command ? approvalForCommand(command, { cwd: projectPath, home: '/private/tmp/idx-lab/home' }) : null;
@@ -442,6 +443,11 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
           projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
           rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
           ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
+          // ticket 1266: a new chat that continues another agent's chat, before the first message: the carried exchanges and the hand-over line.
+          ...(scene === 'carry-draft' ? {
+            carryBySession: { s1: { text: carriedPack('r1'), chars: 2_200, turns: 1, omitted: 3, title: 'Fix the flaky upload test', cli: 'Gemini', model: 'Gemini Argon' } },
+            composerPut: { key: 's1', text: 'Add a test for the 30 second cap.', nonce: 1 },
+          } : {}),
         });
       }
       if (scene === 'search') return;

@@ -4,9 +4,8 @@ import type { Actions } from '../../store/actions';
 import type { CarriedChat, IdxStore } from '../../store/store';
 
 /*
- * ticket 1266: continue a chat on another agent. A NEW chat draft opens in the same project on the chosen account and model, in that
- * agent's own mode (never the old chat's), with the carried conversation attached to it and what the person had typed in its box. Nothing
- * is created or sent until Enter; the first send links both chats and carries the conversation before the typed words. The old chat is kept.
+ * ticket 1266: continue a chat on another agent, in place: same project, title and place in the list, in that agent's own mode (never the
+ * old chat's), with what was typed still in the box. The carried conversation travels hidden with the next message; nothing is sent here.
  */
 
 export interface PackShape { text: string; chars: number; turns: number; omittedTurns: number; title: string; cli: string; model: string | null }
@@ -19,21 +18,8 @@ export async function continueInAgent(
   d: { actions: Actions; store: IdxStore; client?: unknown },
   p: { parentId: string; target: Profile; model: string | null; effort: string | null; mode: PermissionMode; typed: string; pack: PackShape },
 ): Promise<boolean> {
-  const parent = d.store.getState().sessions[p.parentId];
-  if (!parent) return false;
-  await d.actions.openChat(parent.projectId, p.parentId);
-  await d.actions.newSession();
-  if (d.store.getState().draft.profileId !== p.target.id) d.actions.setDraftProfile(p.target.id, { remember: false });
-  d.store.setState((s) => ({
-    draft: {
-      ...s.draft, model: p.model, mode: p.mode,
-      chatOptions: p.effort ? { ...(s.draft.chatOptions ?? {}), effort: p.effort as never } : s.draft.chatOptions,
-    },
-    forkPending: { projectId: parent.projectId, parentId: p.parentId, carry: carriedFrom(p.pack) },
-    ...(p.typed.trim() ? { composerPut: { key: parent.projectId, text: p.typed, nonce: (s.composerPut?.nonce ?? 0) + 1 } } : {}),
-    composerFocus: s.composerFocus + 1,
-  }));
-  return true;
+  const s = await d.actions.continueChatIn(p.parentId, { profileId: p.target.id, model: p.model, effort: p.effort, mode: p.mode, carry: carriedFrom(p.pack), typed: p.typed });
+  return s !== null;
 }
 
 // ---------- reading a carried conversation back out of a sent message ----------
@@ -45,7 +31,31 @@ const HEAD = (() => {
   return { lead: parts[0]!, afterCli: parts[1]!, afterTitle: parts[2]!, afterId: parts[3]! };
 })();
 
-export interface CarriedParts { pack: string; request: string; cli: string; title: string; parentId: string; exchanges: number; listed: number }
+export interface CarriedTurn { ask: string; replies: string[] }
+export interface CarriedParts { pack: string; request: string; cli: string; title: string; parentId: string; exchanges: number; listed: number; model: string | null; turns: CarriedTurn[] }
+
+/** The exchanges a pack carried word for word, in order (the "Me:" and "Reply:" blocks under its turns heading). */
+export function carriedTurns(pack: string): CarriedTurn[] {
+  const at = pack.indexOf(`## ${P.turns}\n`);
+  if (at < 0) return [];
+  const body = pack.slice(at + P.turns.length + 4).replace(new RegExp(`\\n${P.next}$`), '');
+  const out: CarriedTurn[] = [];
+  let cur: { kind: 'ask' | 'reply'; text: string[] } | null = null;
+  const flush = () => {
+    if (!cur) return;
+    const t = cur.text.join('\n').trim();
+    if (cur.kind === 'ask') out.push({ ask: t, replies: [] });
+    else if (out.length > 0) out[out.length - 1]!.replies.push(t);
+    cur = null;
+  };
+  for (const line of body.split('\n')) {
+    if (line.startsWith(`${P.me}: `)) { flush(); cur = { kind: 'ask', text: [line.slice(P.me.length + 2)] }; continue; }
+    if (line.startsWith(`${P.reply}: `)) { flush(); cur = { kind: 'reply', text: [line.slice(P.reply.length + 2)] }; continue; }
+    if (cur) (cur as { text: string[] }).text.push(line);
+  }
+  flush();
+  return out;
+}
 
 /**
  * Splits a first message into the carried conversation and what the person asked. It is carried only when it starts with the hand-off
@@ -65,7 +75,11 @@ export function splitCarried(text: string): CarriedParts | null {
   const request = at < 0 ? '' : text.slice(at + marker.length);
   const exchanges = (pack.match(new RegExp(`^${P.me}: `, 'gm')) ?? []).length;
   const listed = (pack.match(/^- Exchange \d+: /gm) ?? []).length;
+  const modelLead = P.modelThere('\u0000').split('\u0000')[0]!;
+  const modelLine = pack.split('\n').slice(1, 3).find((l) => l.startsWith(modelLead));
+  const model = modelLine ? modelLine.slice(modelLead.length).replace(/\.$/, '') : null;
   return {
+    model, turns: carriedTurns(pack),
     pack, request, cli: firstLine.slice(HEAD.lead.length, cliEnd), title: firstLine.slice(cliEnd + HEAD.afterCli.length, titleEnd),
     parentId: firstLine.slice(titleEnd + HEAD.afterTitle.length, idEnd), exchanges, listed,
   };

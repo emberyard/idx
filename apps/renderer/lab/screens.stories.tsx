@@ -28,6 +28,7 @@ export const ModelSearch: Story = scene('model-search');
 export const ModelCarry: Story = scene('model-carry');
 export const ModelNewChat: Story = scene('model-new');
 export const ContinuedChat: Story = scene('carried');
+export const ContinuingDraft: Story = scene('carry-draft');
 export const UsagePopover: Story = scene('usage');
 export const BypassNotice: Story = scene('bypass');
 export const HomeNew: Story = scene('home-new');

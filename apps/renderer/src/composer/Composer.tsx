@@ -908,7 +908,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       >
       {/* ticket 1266: the model tray opens here, above the box, in the box's own column: what was typed and the chat's last lines stay in view. */}
       <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} typed={text} takeText={() => { setText(''); textRef.current = ''; }} focusComposer={() => box.current?.focus()} />
-      {!sessionId ? <CarryChipMemo projectId={projectId} /> : null}
+      {sessionId ? <CarryChipMemo sessionId={sessionId} /> : null}
       <div
         data-queue-lid={queuedCount > 0 ? '' : undefined}
         className={cn(
