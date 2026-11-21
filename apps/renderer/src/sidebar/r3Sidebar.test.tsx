@@ -56,7 +56,8 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
     expect(alpha).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(beta).toHaveFocus();
-    expect(screen.queryByRole('button', { name: /New chat in Checkout app/ })).toBeNull();
+    // ticket 1264: an open group's + is there on hover, but never a Tab or arrow stop.
+    expect(screen.queryByRole('button', { name: /New chat in Checkout app/ })?.getAttribute('tabindex') ?? '-1').toBe('-1');
     await user.keyboard('{ArrowRight}');
     expect(within(beta.closest('[data-chat-row]') as HTMLElement).getByRole('button', { name: 'Chat actions' })).toHaveFocus();
     await user.keyboard('{ArrowLeft}{Shift>}{F10}{/Shift}');

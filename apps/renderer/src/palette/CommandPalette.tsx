@@ -1,4 +1,4 @@
-import { ACTION_COPY, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
+import { ACTION_COPY, ALL_CHATS, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { openLastTheOtherWay } from '../links/openLink';
@@ -237,6 +237,7 @@ export function CommandPalette() {
       cmd('show-archived', archiveCount > 0 ? GLOSSARY.archiveCount(archiveCount) : GLOSSARY.archive, () => actions.openArchive()),
       // ticket 114 (temporary): only when Yantra data is on this Mac.
       ...(yantra ? [cmd('yantra-pick', YANTRA_IMPORT.copy.command, openYantraPicker)] : []),
+      sc('chats.go', ALL_CHATS.copy.title, () => actions.openAllChats()),
       cmd('all-quick-chats', 'All chats with no project…', () => actions.openBrowser({ kind: 'chats', projectId: null })),
       ...(active ? [cmd('all-chats', `All chats in ${projectLabel(active)}…`, () => actions.openBrowser({ kind: 'chats', projectId: active.id }))] : []),
       // ticket 294: the link last opened, the other way (built-in browser <-> your browser).

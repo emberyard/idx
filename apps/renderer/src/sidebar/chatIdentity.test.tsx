@@ -91,7 +91,7 @@ describe('chat identity row (ticket 599)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     expect(screen.queryByRole('button', { name: /summarise the release notes/ })).toBeNull(); // not in the project list
     const group = within(screen.getByRole('region', { name: 'Needs you' }));
-    const r = group.getAllByRole('button')[0]!;
+    const r = group.getAllByRole('button').find((b) => !!b.closest('[data-needs-row]'))!;
     expect(r.querySelector('[data-turn-tag]')).toBeNull();
     expect(r.closest('[data-needs-row]')!.querySelector('[data-glyph]')?.getAttribute('data-glyph')).not.toBe('idle');
     expect(document.querySelector('[data-turn-rail]')).toBeNull();
