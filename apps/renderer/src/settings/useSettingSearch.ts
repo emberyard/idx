@@ -5,6 +5,7 @@ import { useActions, useClient } from '../store/context';
 import { useLabsStore } from '../store/labs';
 import { usePrefs } from '../theme/prefs';
 import { useTheme } from '../theme/theme';
+import { lookById, lookForHome, useSettingsLook } from './look';
 import { labEntries, searchSettings, settingEntries, type SettingEntry, whereOf } from './settingsIndex';
 import { useSettingReveal } from './reveal';
 
@@ -49,7 +50,9 @@ export function useOpenSetting(): (e: SettingEntry) => void {
       else if (r.view === 'projects') actions.openProjects(r.tab);
       return;
     }
+    const id = e.lens ?? lookForHome(e.page, e.section);
+    useSettingsLook.getState().set(id);
     useSettingReveal.getState().show(e);
-    actions.openSettings(e.page);
+    actions.openSettings(lookById(id).section);
   };
 }

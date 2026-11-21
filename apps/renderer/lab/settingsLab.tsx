@@ -1,4 +1,4 @@
-import { CAPTURE_FIXTURE, CLI_BRIDGE, HEALTH, LABS, LESSONS, PHONE_REMOTE, RENDERER, type LabFeature } from '#config';
+import { appIdentity, CAPTURE_FIXTURE, CLI_BRIDGE, HEALTH, LABS, LESSONS, PHONE_REMOTE, RENDERER, type LabFeature } from '#config';
 import type { CliBridgeState, LabRow, McpAuditRow } from '@idx/protocol/schemas';
 import { resolveRules } from '@idx/protocol/working-rules';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -254,6 +254,7 @@ function installLabPreload(page: SettingsLabPage, mode: SettingsLabMode): void {
   const failDiag = page === 'diagnostics' && mode === 'error';
   setPreloadForTests(new Proxy(base, {
     get(target, prop, receiver) {
+      if (prop === 'productName') return appIdentity('dev').productName;
       if (prop === 'dataPlan') {
         return () => (failData ? Promise.reject(new Error('Could not read where IDX keeps its data.')) : Promise.resolve(dataPlan(mode)));
       }

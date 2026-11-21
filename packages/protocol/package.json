@@ -48,6 +48,7 @@
     "./config-recall": { "@idx/source": "./src/config-recall.ts", "types": "./dist/config-recall.d.ts", "default": "./dist/config-recall.js" },
     "./config-settings-homes": { "@idx/source": "./src/config-settings-homes.ts", "types": "./dist/config-settings-homes.d.ts", "default": "./dist/config-settings-homes.js" },
     "./config-settings-search": { "@idx/source": "./src/config-settings-search.ts", "types": "./dist/config-settings-search.d.ts", "default": "./dist/config-settings-search.js" },
+    "./config-settings-look": { "@idx/source": "./src/config-settings-look.ts", "types": "./dist/config-settings-look.d.ts", "default": "./dist/config-settings-look.js" },
     "./config-frecency": { "@idx/source": "./src/config-frecency.ts", "types": "./dist/config-frecency.d.ts", "default": "./dist/config-frecency.js" },
     "./config-try-n-ways": { "@idx/source": "./src/config-try-n-ways.ts", "types": "./dist/config-try-n-ways.d.ts", "default": "./dist/config-try-n-ways.js" },
     "./config-schedules": { "@idx/source": "./src/config-schedules.ts", "types": "./dist/config-schedules.d.ts", "default": "./dist/config-schedules.js" },
