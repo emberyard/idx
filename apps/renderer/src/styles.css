@@ -884,7 +884,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
    The transcript column must not grow on this page (it used to pin the heading to the top and park the box two thirds down). */
 /* A spacer above the greeting sets where the pair starts; whatever follows the box (Recent) hangs below it and never pushes the pair up. */
 [data-new-chat-page][data-placement='center'] { justify-content: flex-start; padding-bottom: 0; }
-/* IDX-1259 (real-app sweep D12): the greeting starts at about 16% of the height whatever follows the box (it sat at 19.5% on a 2560 window). */
+/* (real-app sweep D12): the greeting starts at about 16% of the height whatever follows the box (it sat at 19.5% on a 2560 window). */
 [data-new-chat-page][data-placement='center']::before { content: ""; order: -2; flex: 0 0 max(calc(var(--idx-size-spacing) * 6), 16%); }
 [data-new-chat-page][data-placement='center'] > .relative { flex: 0 0 auto; }
 [data-new-chat-page][data-placement='center'] [data-transcript-scroller] { flex: 0 0 auto; padding-top: 0; }
