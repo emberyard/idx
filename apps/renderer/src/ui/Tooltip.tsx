@@ -33,14 +33,14 @@ export function resetTooltipWarmth(): void { lastClosedAt = -Infinity; }
  *
  * `className` styles the anchor wrapper, e.g. `min-w-0` so a truncating trigger can shrink inside a flex row. */
 export const TOOLTIP_VARIANTS = ['label', 'label-key'] as const;
-export function Tooltip({ label, keys, side = 'top', className, children }: { label: string; keys?: string; side?: 'top' | 'bottom'; className?: string; children: ReactElement<Record<string, unknown>> }) {
+export function Tooltip({ label, keys, side = 'top', className, gap, children }: { label: string; keys?: string; side?: 'top' | 'bottom'; className?: string; /** Extra offset above the anchor, so a tip can clear a bar that already sits there. */ gap?: number; children: ReactElement<Record<string, unknown>> }) {
   const [open, setOpen] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const anchor = useRef<HTMLSpanElement>(null);
   const floating = useRef<HTMLDivElement>(null);
   const id = useId();
   const { mounted, closing } = usePresence(open);
-  const pos = useFloating(anchor, floating, mounted, { side, align: 'center' });
+  const pos = useFloating(anchor, floating, mounted, gap === undefined ? { side, align: 'center' } : { side, align: 'center', gap });
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => {
     if (!open) return;

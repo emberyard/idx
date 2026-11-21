@@ -27,6 +27,7 @@ import { chatTerminalTab } from '../chat/chatTerminalTab';
 import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, isAntigravityAgent, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
+import { pendingCopyChoice } from '../composer/copyChoiceMemory';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
 import { paneKey, usePaneStore } from '../panes/paneStore';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } from './closeFocused';
@@ -657,6 +658,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 476: Grok and Cursor start as their own terminal UI only from the terminal Start card (explicit); Claude also by the project's surface.
     setDraftStartFailure(null);
     const ticket = s.ticketPending && s.ticketPending.projectId === s.activeProjectId ? s.ticketPending.key : null; // ticket 726: read before the await; the box empties meanwhile
+    const copyChoice = pendingCopyChoice(s.activeProjectId);
     const inTerminal = canStartInTerminal(draftProfile) && !agy && (kind === 'claude' ? (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal' : opts.as === 'terminal');
     if (inTerminal) void preloadTerminalView();
     try {
@@ -673,6 +675,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         ...((kind === 'claude' && !agyAgent) || kind === 'grok' ? sendableOptions(s.draft.chatOptions, kind) : agyAgent ? sendableOptions(s.draft.chatOptions, 'antigravity') : {}),
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
+        ...(copyChoice ? { ownCopy: copyChoice === 'copy', rememberCopy: true } : {}),
       });
       openedDrafts.delete(session.projectId);
       set((st) => ({

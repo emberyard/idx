@@ -39,6 +39,6 @@ describe('ThreadMarker', () => {
   });
 
   it('plain words for a one-sided change', () => {
-    expect(threadMarkerText({ label: 'Model changed', to: { label: 'Opus' } })).toBe('Model changed Opus');
+    expect(threadMarkerText({ kind: 'model', label: 'Model changed', to: { label: 'Opus' } })).toBe('Model changed Opus');
   });
 });
