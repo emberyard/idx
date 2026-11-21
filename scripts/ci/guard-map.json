@@ -219,6 +219,7 @@
     "apps/host/test/bypass-notifier.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "apps/host/test/faults/cli-faults.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "apps/host/test/found-folders.test.ts": "The word link is a symlink label in a temp listing; no file under packages/link is read.",
+    "apps/host/test/phone-attachments.test.ts": "The word phone is a temp folder name (join(dir, 'phone')); no file of apps/phone is read.",
     "apps/host/test/headless.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "apps/host/test/intel-service.test.ts": "The word link is a temp project name inside the host test; no file under packages/link is read.",
     "apps/host/test/shadow-store.test.ts": "The word link is a temp symlink filename inside the host test; no file under packages/link is read.",

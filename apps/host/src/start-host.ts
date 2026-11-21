@@ -91,6 +91,7 @@ import { WorktreeService } from './worktree/worktree-service.js';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { LinksService } from './links/links-service.js';
 import { VoiceService } from './voice/voice-service.js';
+import { PhoneAttachments, imagePreview } from './phone/attachments.js';
 import { localTranscriber } from './voice/local-whisper.js';
 import { assemblyaiTranscriber } from './voice/assemblyai.js';
 import { ShipStore } from './git/ship-store.js';
@@ -131,7 +132,7 @@ import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, CODEX_CLI, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
@@ -919,7 +920,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('draft.editRead', (p) => draftEdit.read(p.id));
   server.handle('draft.editDiscard', (p) => { draftEdit.discard(p.id); return { ok: true as const }; });
   // IDX-624: the phone remote (off by default; Settings ▸ Phone). Its gateway proxies an allow-list of these same methods.
+  // IDX-1113: pictures from a phone go into the same image folder the desktop composer uses, under names this Mac picks.
+  const imageStore = join(paths.root, COMPOSER.imageStoreDir);
+  const phonePictures = new PhoneAttachments({ storeDir: imageStore, now, log, hasSession: (id) => { try { return sessions.get(id) !== undefined; } catch { return false; } } });
   const phone = new PhoneService({
+    attachments: { take: (deviceId, sessionId, ids) => phonePictures.take(deviceId, sessionId, ids) },
     db, now, log, broadcast: deps.broadcast, home: homedir(),
     projects: () => projects.list({ includeArchived: true }),
     upstreamUrl: () => hostUrl(server.port, token, bind),
@@ -1019,6 +1024,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     });
     return { enabled: true, accounts: accountsOut };
   });
+  server.handle('phone.attachment.put', (p) => phonePictures.put(p));
+  server.handle('session.image', (p) => imagePreview({ storeDir: imageStore, message: (sid, mid) => sessions.messageOf(sid, mid), log }, p));
   server.handle('phone.alerts.get', (p) => phone.push.get(p.deviceId));
   server.handle('phone.alerts.set', (p) => phone.alertsChanged(phone.push.set(p.deviceId, p)));
   server.handle('phone.alerts.subscribe', (p) => phone.alertsChanged(phone.push.subscribe(p.deviceId, p.channel, p.subscription, p.origin)));
