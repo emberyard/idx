@@ -6,7 +6,7 @@
     "version": "0.1.60",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "../desktop/build/icon-master.png",
+    "icon": "./assets/icon.png",
     "platforms": [
       "ios",
       "android"
