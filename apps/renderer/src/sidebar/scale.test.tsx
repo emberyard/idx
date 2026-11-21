@@ -198,9 +198,9 @@ describe('ticket 112 All chats page (in the window, never a modal)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     const box = screen.getByRole('searchbox', { name: 'Search chats, projects and messages' });
     expect(box).toHaveFocus();
-    await user.click(screen.getByRole('radio', { name: /^Needs you/ }));
+    await user.click(screen.getByTestId('all-chats-filter-needsYou'));
     expect(list().getAttribute('data-total')).toBe('1');
-    await user.click(screen.getByRole('radio', { name: /^All/ }));
+    await user.click(screen.getByTestId('all-chats-filter-all'));
     await user.type(box, 'Thread 13');
     await user.keyboard('{Escape}');
     expect(box).toHaveValue('');

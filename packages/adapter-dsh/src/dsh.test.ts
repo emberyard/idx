@@ -50,6 +50,9 @@ describe('dsh config', () => {
   it('turns a missing-key error into the plain key hint', () => {
     expect(DSH_HARNESS.classifyError?.('DEEPSEEK_API_KEY is not set', 'dsh')).toMatchObject({ cause: 'not_signed_in', text: DSH_CLI.signInHint('dsh') })
     expect(DSH_HARNESS.classifyError?.('boom', 'dsh')).toEqual({ text: 'boom', cause: undefined })
+    // IDX-1269: DeepSeek's documented limit errors (not seen live: dsh needs the user's own key) reach the limit card.
+    expect(DSH_HARNESS.classifyError?.('402 - Insufficient Balance', 'dsh')?.cause).toBe('rate_limit')
+    expect(DSH_HARNESS.classifyError?.('429 - Rate Limit Reached', 'dsh')?.cause).toBe('rate_limit')
   })
   it('parses the version the CLI printed', () => {
     expect(parseDshVersion('0.2.2-rc.1\n')).toBe('0.2.2-rc.1')

@@ -6,7 +6,8 @@ import { useClient, useIdxStore } from '../store/context';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { openLink } from '../links/openLink';
-import { forkTargets, useForkTo } from '../chat/ForkToCli';
+import { forkTargets } from '../chat/ForkToCli';
+import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { Button, Check, Notice, toast, Tooltip } from '../ui';
@@ -29,7 +30,8 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   const { caps } = useAccountCapabilities(account?.id);
   const card = useLab(LIMIT_CARD.labId).allows();
   const profiles = useIdx((s) => s.profiles);
-  const openFork = useForkTo((s) => s.open);
+  // ticket 1266: Switch agent opens the one model picker on its agents; another agent continues this chat in place, the conversation carried.
+  const openFork = (id: string) => useSwitcher.getState().open(switcherScope(id, null), 'rail');
   const width = useReadingWidth();
   const [dismissed, setDismissed] = useState<string | null>(null);
   const rkey = reminderKey(session?.profileId ?? sessionId);
