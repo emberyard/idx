@@ -1,4 +1,4 @@
-import { LAYOUT } from '#config';
+import { LAYOUT, PANES } from '#config';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -13,7 +13,7 @@ import { renderWithIdx } from '../test/render';
 import { installResizeObserver } from '../test/resizeObserver';
 import { usePrefs } from '../theme/prefs';
 import { AppShell, useShell } from './AppShell';
-import { defaultPanelWidth } from './layout';
+import { clamp, paneAreaBounds } from './layout';
 
 /**
  * One test per breakpoint class (responsive size matrix): each layout decision is driven by a measured width
@@ -40,13 +40,13 @@ describe('shell: panel docks or floats by window width', () => {
   const shell = <AppShell topBar={<div>top</div>} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<div>panel</div>} />;
   const panelOpen = { ...ready, rightPanel: { open: true, tab: 'files' as const } };
 
-  it('wide window: docked sidebar, panel docked at 35% of the window', () => {
+  it('wide window: docked sidebar, the panes take their share (40%) of the room beside it', () => {
     mockMatchMedia(() => true);
     setWindow(1920);
     renderWithIdx(shell, { state: panelOpen });
     const aside = screen.getByRole('complementary', { name: 'Panel' });
     expect(aside).toHaveAttribute('data-placement', 'dock');
-    expect(aside).toHaveStyle({ width: `${defaultPanelWidth(1920, LAYOUT.sidebar.default)}px` });
+    expect(aside).toHaveStyle({ width: `${clamp((1920 - LAYOUT.sidebar.default) * PANES.areaShare, paneAreaBounds(1920, LAYOUT.sidebar.default))}px` });
     expect(screen.getByRole('separator', { name: 'Resize panel' })).toBeInTheDocument();
   });
 
@@ -154,26 +154,33 @@ describe('right panel (ticket 1265): the workspace fits its panes to the room it
     { id: 'c', size: 0.375, stacks: [{ id: 'sc', size: 0.5, tabs: ['terminal' as const], active: 'terminal' as const }, { id: 'sd', size: 0.5, tabs: ['files' as const], active: 'files' as const }] },
   ] };
   const state = { ...ready, ...project, rightPanel: { open: true, tab: 'terminal' as const } };
-  it('wide: three columns, each pane shown with its own header', () => {
+  it('wide: the groups tile by count (one on top, two below), each with its own header; Details is not among them', () => {
     usePaneStore.setState({ byChat: { 'project:p1': three } });
     renderWithIdx(<RightPanel views={views} />, { state });
     ro.resizeAll(1500);
-    expect(document.querySelector('[data-pane-workspace]')).toHaveAttribute('data-cols', '3');
-    expect(screen.getAllByRole('tabpanel').map((p) => p.textContent)).toEqual(['info', 'diff', 'terminal', 'files']);
-    // The columns share the width by their saved sizes (a broken flex value left an empty strip at the right edge).
-    const cols = [...document.querySelectorAll<HTMLElement>('[data-pane-column]')];
-    expect(cols.map((c) => c.style.flex)).toEqual(['0.25 1 0%', '0.375 1 0%', '0.375 1 0%']);
+    expect(document.querySelector('[data-pane-workspace]')).toHaveAttribute('data-groups', '3');
+    expect(document.querySelector('[data-pane-tiles]')).toHaveAttribute('data-plan', '3');
+    expect([...document.querySelectorAll('[data-group-header]')].map((h) => h.getAttribute('data-group-header'))).toEqual(['terminal', 'diff', 'files']);
+    expect(screen.queryByText('info')).toBeNull();
+    // The rows share the height by their weights (a broken flex value left an empty strip at the bottom edge).
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-pane-row]')];
+    expect(rows.map((r) => r.style.flex)).toEqual(['1 1 0%', '1 1 0%']);
   });
-  it('narrow: columns fold into rows, then rows into tabs; the panes in front stay in front; every tab is a word', () => {
+  it('narrow (420): two groups stack and three become one column; the saved arrangement is untouched, so a wider window gets it back', () => {
     usePaneStore.setState({ byChat: { 'project:p1': three } });
     renderWithIdx(<RightPanel views={views} />, { state });
     ro.resizeAll(420);
-    expect(document.querySelector('[data-pane-workspace]')).toHaveAttribute('data-cols', '1');
-    const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Details', 'Changes', 'Terminal', 'Files']);
-    for (const t of tabs) expect(t).not.toHaveAttribute('aria-label');
-    // The saved arrangement is untouched, so a wider window gets it back.
+    expect(document.querySelector('[data-pane-tiles]')).toHaveAttribute('data-plan', '3v');
+    expect([...document.querySelectorAll('[data-pane-row]')].map((r) => r.querySelectorAll('section').length)).toEqual([1, 1, 1]);
     expect(usePaneStore.getState().get('project:p1')).toEqual(three);
+  });
+  it('2 groups: stacked top and bottom under 1000 px, side by side from 1000', () => {
+    usePaneStore.setState({ byChat: { 'project:p1': { columns: [{ id: 'a', size: 1, stacks: [{ id: 's', size: 1, tabs: ['browser', 'terminal'], active: 'browser' }] }] } } });
+    renderWithIdx(<RightPanel views={views} />, { state });
+    ro.resizeAll(900);
+    expect(document.querySelector('[data-pane-tiles]')).toHaveAttribute('data-plan', '2v');
+    act(() => ro.resizeAll(1100));
+    expect(document.querySelector('[data-pane-tiles]')).toHaveAttribute('data-plan', '2h');
   });
 });
 

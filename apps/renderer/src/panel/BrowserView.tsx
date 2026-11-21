@@ -35,6 +35,7 @@ import { splitTabs, tabsThatFit, useStripRoom } from '../ui/TabOverflow';
 import { matchShortcut, SHORTCUTS } from '../keys/shortcuts';
 import { BrowserTabPicker, TabIcon } from './BrowserTabPicker';
 import { BrowserSideTabs } from './BrowserSideTabs';
+import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 import { useBrowserLayout } from './browserLayout';
 import { type CloseMany, fileNameOf, folderOf, tabLabel, tabsToClose } from './browserTabs';
 import { size } from '@idx/tokens';
@@ -309,7 +310,11 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const showNative = page && !popped && !failure && !otherKind;
   // ticket 1247: the Reports tab with no report in front is its list, the whole body (no address bar, no page).
   const reportsOnly = kind === 'reports' && !onlyTab && (!active || otherKind || !page);
-  const oneRow = kind === 'sites' && !onlyTab && rep.siteTabs.length <= 1 && !sideTabsOn;
+  // In a group the header carries the tabs, one page or many, so the tab row never folds away.
+  const group = useGroup();
+  const grouped = !!group?.slot;
+  useCloseGroupWhenEmpty(kind === 'sites' && !onlyTab ? rep.siteTabs.length : 1);
+  const oneRow = kind === 'sites' && !onlyTab && rep.siteTabs.length <= 1 && !sideTabsOn && !grouped;
   const tag = addressTag(shownUrl, failure?.kind ?? null);
   const fileShown = tag === 'file' && !addressFocused && fileNameOf(shownUrl) !== null;
   // ticket 87: the start page has no address field of its own; a new tab (or an empty panel) puts the caret in the
@@ -367,22 +372,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     <BrowserTabPicker tabs={state.tabs} open={pickerOpen} onOpenChange={setPickerOpen} showButton={showButton} projectPath={projectPath}
       onSelect={(id) => api.selectTab(projectId, id)} onClose={(id) => { const t = state.tabs.find((x) => x.id === id); if (t) closeOne(t); }} onCloseMany={(which, pivot) => closeMany(which, pivot)} />
   );
-  return (
-    <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col">
-      {onlyTab ? null : (
-        // ticket 1247 r2: one control row when there is one page or none: the tab row (with nothing to switch between) folds away and its New tab
-        // button joins the address row. A second page brings the row back.
-        <div data-testid="browser-tabrow" hidden={reportsOnly || oneRow || undefined} className="flex items-center gap-2 px-2 pt-2">
-        {kind === 'sites' ? (
-          // ticket 659: site tabs on top (the strip) or down the side (a list), remembered per project.
-          <Tooltip label={sideTabs ? TABS.topTabs : TABS.sideTabs}>
-            <IconButton label={sideTabs ? TABS.topTabs : TABS.sideTabs} size="xs" variant={sideTabs ? 'secondary' : 'quiet'} data-side-tabs-toggle aria-pressed={sideTabs}
-              onClick={() => useBrowserLayout.getState().set(projectId, { sideTabs: !sideTabs })}>{sideTabs ? <PanelTop /> : <PanelLeft />}</IconButton>
-          </Tooltip>
-        ) : (
-          // ticket 657 + 658: in Reports mode the tab row is hidden, but All tabs (⌘⇧A) still lists every tab, Reports and Sites apart.
-          <div className="flex min-w-0 flex-1 items-center">{allTabs(false)}</div>
-        )}
+  const stripNode = (
+    <>
         {/* ticket 659: the strip stays mounted (hidden in Reports) so its measured room is right the moment Sites shows. */}
         <div ref={stripRef} hidden={kind === 'reports' || undefined} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
         <div role="tablist" aria-label={bar.tabs} className="flex min-w-0 flex-1 items-center gap-2"
@@ -418,13 +409,13 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
                 if (from.projectId !== projectId || !from.id || from.id === t.id || !dragSlop.far()) return;
                 api.moveTab(projectId, from.id, (liveReorder.moved() ? liveReorder.result() : null) ?? (sideOf(e) === 'before' ? { before: t.id } : { after: t.id }));
               }}
-              className={cn('group flex h-control-xs min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-xs', TAB_DROP, t.active ? 'text-foreground' : 'text-muted-foreground')}>
+              className={cn('group flex h-7 min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-sm', TAB_DROP, t.active ? 'bg-overlay-selected text-foreground' : 'text-muted-foreground hover:text-foreground')}>
               <TabIcon tab={t} />
               <button type="button" role="tab" id={`browser-tab-${t.id}`} data-tab-id={t.id} aria-selected={t.active} tabIndex={t.active ? 0 : -1} onClick={() => api.selectTab(projectId, t.id)}
                 className="idx-tab min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
               {/* ticket 631: × only on the tab in front and on hover / keyboard focus; elsewhere it is not there to be hit (it keeps its room). */}
               <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} tabIndex={-1} size="xs" variant="quiet" data-tab-close={t.id}
-                className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => closeOne(t)}><X /></IconButton></Tooltip>
+                className={cn('shrink-0', !grouped && !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => closeOne(t)}><X /></IconButton></Tooltip>
             </div>
           ))}
         </div>
@@ -432,6 +423,25 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
           {tabMenu ? <DropdownMenu label={bar.tabs} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="quiet" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
         </div>
+    </>
+  );
+  return (
+    <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col">
+      {onlyTab ? null : grouped ? <GroupTabs>{stripNode}</GroupTabs> : (
+        // ticket 1247 r2: one control row when there is one page or none: the tab row (with nothing to switch between) folds away and its New tab
+        // button joins the address row. A second page brings the row back.
+        <div data-testid="browser-tabrow" hidden={reportsOnly || oneRow || undefined} className="flex items-center gap-2 px-2 pt-2">
+        {kind === 'sites' ? (
+          // ticket 659: site tabs on top (the strip) or down the side (a list), remembered per project.
+          <Tooltip label={sideTabs ? TABS.topTabs : TABS.sideTabs}>
+            <IconButton label={sideTabs ? TABS.topTabs : TABS.sideTabs} size="xs" variant={sideTabs ? 'secondary' : 'quiet'} data-side-tabs-toggle aria-pressed={sideTabs}
+              onClick={() => useBrowserLayout.getState().set(projectId, { sideTabs: !sideTabs })}>{sideTabs ? <PanelTop /> : <PanelLeft />}</IconButton>
+          </Tooltip>
+        ) : (
+          // ticket 657 + 658: in Reports mode the tab row is hidden, but All tabs (⌘⇧A) still lists every tab, Reports and Sites apart.
+          <div className="flex min-w-0 flex-1 items-center">{allTabs(false)}</div>
+        )}
+        {stripNode}
         </div>
       )}
       <form hidden={reportsOnly || undefined} className="relative flex flex-nowrap items-center gap-1 p-2" onSubmit={(e) => { e.preventDefault(); if (address.trim()) open(address); }}>

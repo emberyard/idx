@@ -6,6 +6,8 @@ import { useAccountMeta } from '../src/accounts/meta';
 import { withModels } from '../src/composer/switcher/carry';
 import type { Message, Part } from '../src/host/rpc';
 import { usePaneStore } from '../src/panes/paneStore';
+import type { PanelTab } from '../src/host/rpc';
+import { setLabBridge } from '../harness/preloadStub';
 import { createIdxStore } from '../src/store/store';
 import { createFakeHost } from '../src/test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
@@ -67,15 +69,39 @@ function messages(now: number): { s0: Message[]; s1: Message[] } {
     makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(`${pack}\n${ASK_2}`)], ts: t(6) }),
     ...call('s1', 'r3', 'Read', { file_path: `${ROOT}/threads/arnav.md` }, '1\tArnav: can you share the public link?', t(5.9)),
     ...call('s1', 'w1', 'SendUserFile', { files: [`${ROOT}/reply-drafts.md`], display: 'attach' }, '1 file delivered to user.', t(5.7)),
-    makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart(ANSWER_2)], ts: t(5.5) }),
-    makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 12_000, toolCount: 2 } as Part, usage(12_000), { type: 'context', usedTokens: 92_000, maxTokens: 1_000_000, percentage: 9.2 } as Part], ts: t(5.4) }),
+    makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart(ANSWER_2), { type: 'files_changed', files: CHANGED.map((f) => ({ path: f.path, add: f.add, del: f.del })), diff: true } as Part], ts: t(5.5) }),
+    makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 12_000, toolCount: 2 } as Part, usage(12_000), { type: 'context', usedTokens: 134_500, maxTokens: 1_000_000, percentage: 13.5 } as Part], ts: t(5.4) }),
     makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('Now check what Juho wrote last, so I can answer him too.')], ts: t(0.6) }),
     makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id: 'b4', name: 'Bash', input: { command: 'tail -n 3 threads/juho.md', description: 'Checking Juho\'s last three messages' } } as Part], ts: t(0.25) }),
   ];
   return { s0, s1 };
 }
 
-function build() {
+const stack = (k: PanelTab) => ({ id: `s-${k}`, tabs: [k], active: k, size: 1 });
+/** The panes open in the chat: one old-style column per kind (the groups come from the kinds, not from the columns). */
+const layoutOf = (kinds: readonly PanelTab[]) => ({ columns: kinds.map((k) => ({ id: `c-${k}`, size: 1 / kinds.length, stacks: [stack(k)] })) });
+const CHANGED = [
+  { path: `${ROOT}/compare/prismor.html`, patch: '@@ -1,3 +1,4 @@\n <h1>How we differ from Prismor</h1>\n+<p>Prismor blocks commands by pattern. We hold a command until you have seen what it will touch.</p>\n', add: 97, del: 0, hunkHashes: ['h1'] },
+  { path: `${ROOT}/threads/reply-drafts.md`, patch: '@@ -1,3 +1,3 @@\n # Reply drafts\n-Arnav: later\n+Arnav: the link and a comparison, end of the month\n', add: 24, del: 3, hunkHashes: ['h2'] },
+  { path: `${ROOT}/site/nav.ts`, patch: '@@ -4,2 +4,4 @@\n export const nav = [\n+  { href: "/compare/prismor", label: "Compare" },\n+  { href: "/pricing", label: "Pricing" },\n ];\n', add: 2, del: 0, hunkHashes: ['h3'] },
+];
+const CONTEXT_MAP = (now: number) => ({
+  sessionId: 's1', cli: 'claude', level: 'breakdown', takenAt: now, usedTokens: 134_500, maxTokens: 1_000_000, model: 'claude-fable',
+  slices: [
+    { key: 'messages', tokens: 41_200 }, { key: 'rules', tokens: 25_000, items: [{ name: 'CLAUDE.md', tokens: 25_000 }] },
+    { key: 'mcp', tokens: 19_500, items: [{ name: 'github · search_issues', tokens: 2_100 }, { name: 'playwright · browser_snapshot', tokens: 1_900 }], more: 40 },
+    { key: 'tools', tokens: 18_100 }, { key: 'system', tokens: 20_000 }, { key: 'skills', tokens: 10_700 },
+    { key: 'buffer', tokens: 33_000 }, { key: 'free', tokens: 832_500 },
+  ],
+});
+const PAGE_STILL = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="880" height="300"><text x="30" y="56" font-family="Inter,Arial" font-weight="700" font-size="26" fill="#1c1c1c">How we differ from Prismor</text><text x="30" y="92" font-family="Inter,Arial" font-size="14" fill="#555">Prismor blocks commands by pattern. We hold a command until you have seen what it will touch.</text><rect x="30" y="112" width="150" height="34" rx="17" fill="#c9342c"/><text x="52" y="134" font-family="Inter,Arial" font-size="13" fill="#fff">See it on your repo</text></svg>')}`;
+const PAGES = [
+  { id: 'b1', url: 'http://localhost:3000/compare/prismor', title: 'Prismor comparison', active: true },
+  { id: 'b2', url: 'http://localhost:3000/', title: 'localhost:3000', active: false },
+  { id: 'b3', url: 'https://www.google.com/', title: 'Google', active: false },
+].map((t) => ({ ...t, isLoading: false, canGoBack: true, canGoForward: false, favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null, errors: 0, warnings: 0, find: null, poppedWindowId: null, error: null, loadedAt: Date.now() }));
+
+function build(groups: readonly PanelTab[], details: boolean) {
   installCapturePreload();
   usePrefs.getState().update({ firstRunSeen: true, detailLevel: 'summary', bypassNoticeDismissed: true, permissionsIntroSeen: true });
   const now = Date.now();
@@ -95,7 +121,9 @@ function build() {
       grok: { accountId: 'grok', updatedAt: now - 120_000, windows: [{ id: 'seven_day', percent: 1, resetsAt: now + 5 * CAPTURE_FIXTURE.dayMs }] },
     },
   } as never);
-  usePaneStore.setState({ byChat: { 'chat:s1': { columns: [{ id: 'c1', size: 1, stacks: [{ id: 's-info', tabs: ['info'], active: 'info', size: 1 }] }] } }, hidden: {} });
+  const kinds: PanelTab[] = [...(details ? ['info' as const] : []), ...groups];
+  usePaneStore.setState({ byChat: kinds.length > 0 ? { 'chat:s1': layoutOf(kinds) } : {}, hidden: {}, sizes: {} });
+  setLabBridge('.browser.onState', ((_p: string, cb: (s: unknown) => void) => { cb({ tabs: PAGES, canGoBack: true, canGoForward: false, loading: false, recent: [] }); return () => {}; }) as never);
   const model = (value: string, displayName: string) => ({ value, displayName, description: '' });
   const host = createFakeHost({
     'project.list': () => [project],
@@ -109,23 +137,31 @@ function build() {
     'git.status': () => ({ repo: true, branch: 'main', copy: false, protected: false, defaultBranch: 'main', upstream: 'origin/main', ahead: 0, behind: 0, dirty: 0, lastCommit: null }),
     'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: 'main', worktree: false, dirty: false, ahead: 0, behind: 0, copy: false }] }) as never,
     'mcp.status': () => ({ sessionId: 's1', servers: [] }) as never,
+    'session.contextMap': () => CONTEXT_MAP(Date.now()) as never,
+    'session.changes': () => ({ source: 'turn' as const, files: CHANGED.map((f) => ({ ...f, hunkHashes: [...f.hunkHashes] })), base: { label: '', at: null, sha: null }, chatFiles: CHANGED.map((f) => f.path), truncated: false }) as never,
     'attention.list': () => [],
     'files.tree': () => [{ name: 'reply-drafts.md', path: 'reply-drafts.md', kind: 'file' as const, size: 1860 }] as never,
+  });
+  // The shell is not in the typed method list (the terminal speaks through its own transport); answer it by name.
+  Object.assign(host.handlers as Record<string, unknown>, {
+    'terminal.open': (p: { terminalId: string }) => ({ terminalId: p.terminalId, replay: '\x1b[2moutreach-console %\x1b[0m pnpm dev\r\n\x1b[32mready\x1b[0m in 412 ms\r\nLocal: http://localhost:3000\r\nGET /compare/prismor 200 in 38 ms\r\n\x1b[2moutreach-console %\x1b[0m ', replayEnd: 160, cols: 80, rows: 24, reattached: false }),
+    'terminal.foreground': () => ({ command: null }),
   });
   const store = createIdxStore('w1', {
     connection: 'open', projects: { p1: project }, profiles: [claude, gemini, grok], windowProjectIds: ['p1'], activeProjectId: 'p1',
     sessions: Object.fromEntries(sessions.map((s) => [s.id, s])), activeSessionByProject: { p1: 's1' },
     nav: { ...DEFAULT_NAV, expanded: ['p1'] },
     messages: { s0: m.s0, s1: m.s1 }, messagesLoad: { s0: { status: 'ready', error: null }, s1: { status: 'ready', error: null } },
-    permissions: {}, attention: [], sidebarOpen: true, view: 'chat', rightPanel: { open: true, tab: 'info' },
+    permissions: {}, attention: [], sidebarOpen: true, view: 'chat', rightPanel: kinds.length > 0 ? { open: true, tab: kinds[0]! } : { open: false, tab: 'info' },
+    terminals: groups.includes('terminal') ? { p1: [{ id: 't1' }] } : {},
     draft: { model: 'fable', mode: 'ask', profileId: 'personal' },
   });
   return { host, store };
 }
 
 /** The chat window of design v5: the thread, the message box and Details, on the real app. */
-export function V5Main(): ReactNode {
-  const [boot] = useState(build);
+export function V5Main({ groups = [], details = true }: { groups?: readonly PanelTab[]; details?: boolean } = {}): ReactNode {
+  const [boot] = useState(() => build(groups, details));
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let done = false;
@@ -133,7 +169,7 @@ export function V5Main(): ReactNode {
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
       usePrefs.getState().update({ detailLevel: 'summary', bypassNoticeDismissed: true, permissionsIntroSeen: true });
-      boot.store.setState({ view: 'chat', activeProjectId: 'p1', rightPanel: { open: true, tab: 'info' } });
+      boot.store.setState({ view: 'chat', activeProjectId: 'p1', rightPanel: groups.length > 0 || details ? { open: true, tab: groups[0] ?? 'info' } : { open: false, tab: 'info' } });
       window.setTimeout(() => setReady(true), 900);
     };
     put();
@@ -141,6 +177,8 @@ export function V5Main(): ReactNode {
   }, [boot]);
   return (
     <div className="fixed inset-0 bg-background text-foreground" data-lab-scene="v5-main" data-lab-ready={ready ? '1' : '0'}>
+      {/* The page of a native browser view is not drawn by the lab (it is a separate window in the app): a still stands in for it in pictures. */}
+      <style>{`[data-testid="native-view-host"]{background:#f5f2ea url("${PAGE_STILL}") no-repeat 0 0 / 100% auto}`}</style>
       <App client={boot.host} store={boot.store} />
     </div>
   );

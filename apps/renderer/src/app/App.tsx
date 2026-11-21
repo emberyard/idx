@@ -90,7 +90,7 @@ import { InboxPage } from '../inbox/InboxPage';
 import { DetailsView } from '../details/DetailsView';
 import { ChatInfoView } from '../info/ChatInfoView';
 import { FilesView } from '../panel/FilesView';
-import { PanesFollowChat, RightPanel } from '../panel/RightPanel';
+import { DetailsColumn, PanesFollowChat, RightPanel } from '../panel/RightPanel';
 import { PaneViewsContext, type PaneViews } from '../panes/paneViews';
 import { AppShell } from '../shell/AppShell';
 import { TopBar } from '../shell/TopBar';
@@ -281,6 +281,11 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         panel={projectId ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={paneViews(projectId)} />
+          </ErrorBoundary>
+        ) : null}
+        details={projectId ? (
+          <ErrorBoundary label="Details">
+            <DetailsColumn views={paneViews(projectId)} />
           </ErrorBoundary>
         ) : null}
       />

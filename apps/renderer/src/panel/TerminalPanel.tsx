@@ -1,4 +1,4 @@
-import { Bot, Plus, RefreshCw, SquareTerminal, X } from 'lucide-react';
+import { Bot, Plus, SquareTerminal, X } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import type { View } from '../host/rpc';
 import { poppedElsewhere, projectLabel } from '../store/selectors';
@@ -23,6 +23,7 @@ import { rovingTab } from '../ui/tablist';
 import { askCloseTerminals } from '../openNow/closeMany';
 import { usePrefs } from '../theme/prefs';
 import { terminalLabels } from './terminalLabels';
+import { GroupTabs, useCloseGroupWhenEmpty } from './GroupSlot';
 
 /** ticket 541: the newest "Show" request this window has applied (a panel mounted later does not jump to an old one). */
 let appliedSelect = 0;
@@ -48,6 +49,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
     appliedSelect = select.nonce;
     setActive(select.id);
   }, [select]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The last tab closed closes the group (a shell never leaves an empty room behind).
+  useCloseGroupWhenEmpty(tabs.length);
   const current = tabs.some((t) => t.id === active) ? active : tabs.at(-1)?.id ?? null;
   const projectName = useIdx((s) => projectLabel(s.projects[projectId]));
   const sessions = useIdx((s) => s.sessions);
@@ -126,25 +129,27 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-1 overflow-x-auto px-2 py-1">
-      <div role="tablist" aria-label="Terminals" className="flex min-w-0 items-center gap-1"
-        onKeyDown={(e) => {
-          const next = rovingTab(e.nativeEvent);
-          if (!next) return;
-          const id = next.getAttribute('data-tab-id');
-          if (id) setActive(id);
-          next.focus();
-        }}>
-        {strip.visible.map(({ tab: t, i }) => (
-          <div key={t.id} className={cn('flex h-control-xs shrink-0 items-center rounded-md text-xs', t.id === current ? 'text-foreground' : 'text-muted-foreground')}>
-            <button type="button" role="tab" id={`terminal-tab-${t.id}`} aria-controls={`terminal-panel-${t.id}`} tabIndex={t.id === current ? 0 : -1} data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="idx-tab inline-flex h-full items-center gap-1 px-2"
-              onContextMenu={(e) => { e.preventDefault(); tabMenuAnchor.current = e.currentTarget; setTabMenu(t.id); }}><BrandIcon id="terminal" size="icon-status" />{labels[i]}</button>
-            <IconButton label={`Close ${labels[i]}`} tabIndex={-1} size="xs" variant="quiet" onClick={() => void requestClose(t.id, false)}><X /></IconButton>
-          </div>
-        ))}
-      </div>
+      <GroupTabs>
+        <div role="tablist" aria-label="Terminals" className="flex min-w-0 items-center gap-1 overflow-x-auto"
+          onKeyDown={(e) => {
+            const next = rovingTab(e.nativeEvent);
+            if (!next) return;
+            const id = next.getAttribute('data-tab-id');
+            if (id) setActive(id);
+            next.focus();
+          }}>
+          {strip.visible.map(({ tab: t, i }) => (
+            <div key={t.id} data-terminal-tab={t.id} className={cn('flex h-7 shrink-0 items-center rounded-md pl-1 text-sm', t.id === current ? 'bg-overlay-selected text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+              <button type="button" role="tab" id={`terminal-tab-${t.id}`} aria-controls={`terminal-panel-${t.id}`} tabIndex={t.id === current ? 0 : -1} data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="idx-tab inline-flex h-full items-center gap-1 px-2"
+                onContextMenu={(e) => { e.preventDefault(); tabMenuAnchor.current = e.currentTarget; setTabMenu(t.id); }}>{labels[i]}</button>
+              <IconButton label={`Close ${labels[i]}`} tabIndex={-1} size="xs" variant="quiet" data-tab-close={t.id} onClick={() => void requestClose(t.id, false)}><X /></IconButton>
+            </div>
+          ))}
+        </div>
         <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />
-        <IconButton label="New terminal tab" size="xs" variant="quiet" onClick={() => void actions.openTerminal()}><Plus /></IconButton>
+        <Tooltip label="New terminal tab"><IconButton label="New terminal tab" size="sm" variant="quiet" onClick={() => void actions.openTerminal()}><Plus /></IconButton></Tooltip>
+      </GroupTabs>
+      <div className="flex items-center gap-1 overflow-x-auto px-2 py-1">
         {/* ticket 115: one click: a Claude chat running the real CLI, in the chat column (⌥⌘T). */}
         <Tooltip label={PANEL_EMPTY.terminal.claude} keys={keysFor('claude.terminal')}>
           <IconButton label={PANEL_EMPTY.terminal.claude} size="xs" variant="quiet" onClick={() => void actions.startClaudeTerminal()}><Bot /></IconButton>

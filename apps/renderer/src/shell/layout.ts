@@ -1,4 +1,4 @@
-import { LAYOUT } from '#config';
+import { LAYOUT, PANES } from '#config';
 
 /** Resizable parts of a window. Values are px; every bound comes from config `LAYOUT`. */
 export type ResizablePart = 'sidebar' | 'panel' | 'composer';
@@ -115,4 +115,23 @@ export function dragWeights(weights: readonly number[], startPx: readonly number
   next[i] = left * unit;
   next[i + 1] = (pair - left) * unit;
   return next;
+}
+
+/**
+ * The pane area's width bounds: at least `LAYOUT.rightPanel.min`, at most 60% of the window, and never so wide that the chat column (with Details
+ * beside it when it is open) drops under `PANES.chatMin`. `besides` = the sidebar plus Details.
+ */
+export function paneAreaBounds(windowWidth: number, besides: number): Bounds {
+  const min = LAYOUT.rightPanel.min;
+  const max = Math.min(Math.floor(windowWidth * LAYOUT.rightPanel.maxFraction), windowWidth - besides - PANES.chatMin);
+  return { min, max: Math.max(min, max) };
+}
+
+/**
+ * Where the panes go: beside the chat (`dock`) while the chat keeps `PANES.chatMin` next to Details (when open) and the smallest pane area (when
+ * there are groups), else in the chat's place (`replace`, with a way back). From `LAYOUT.rightPanel.splitMinWindow` wide only.
+ */
+export function panePlacement(windowWidth: number, sidebarWidth: number, details: boolean, groups: boolean): 'dock' | 'replace' {
+  const need = (details ? PANES.detailsWidth : 0) + (groups ? LAYOUT.rightPanel.min : 0);
+  return windowWidth >= LAYOUT.rightPanel.splitMinWindow && windowWidth - sidebarWidth - need >= PANES.chatMin ? 'dock' : 'replace';
 }
