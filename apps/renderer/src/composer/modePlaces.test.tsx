@@ -2,7 +2,7 @@ import { GLOSSARY, MENU_DANGER, MODE_MENU, MODELS, PERMISSION_MODES, type Permis
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it, afterEach } from 'vitest';
 import { ModeChip } from '../chat/ModeChip';
 import { modeForProject } from '../store/modes';
@@ -265,6 +265,19 @@ describe('Run without asking: the sentence shows once per chat in a session, the
     expect(bypassNoticeDue('s2')).toBe(true);
     rearmBypassNotice('s1');
     expect(bypassNoticeDue('s1')).toBe(true);
+  });
+  it('IDX-1259: New chat opened in Run without asking shows no sentence; choosing the mode there shows it once', async () => {
+    const { resetBypassNoticeForTests } = await import('./Composer');
+    resetBypassNoticeForTests();
+    usePrefs.setState({ ...DEFAULT_PREFS, bypassNoticeDismissed: false });
+    const draft = { ...chat('bypass'), activeSessionByProject: {}, sessions: {}, messages: {}, live: {} };
+    const { store } = renderWithIdx(<Composer />, { client: host(), state: draft as never });
+    await screen.findByRole('form', { name: 'Composer' });
+    expect(document.querySelector('[data-bypass-notice]')).toBeNull();
+    act(() => store.setState((s) => ({ draft: { ...s.draft, mode: 'ask' } })));
+    act(() => store.setState((s) => ({ draft: { ...s.draft, mode: 'bypass' } })));
+    expect(document.querySelector('[data-bypass-notice]')).not.toBeNull();
+    document.body.innerHTML = '';
   });
   it('in the composer: Got it removes the notice and the chip keeps its caution', async () => {
     const { resetBypassNoticeForTests } = await import('./Composer');

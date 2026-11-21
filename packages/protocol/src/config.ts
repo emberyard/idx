@@ -9752,10 +9752,6 @@ export const CONTEXT_REVIEW = {
   savePack: 'Save in the box',
   noteLabel: 'Note for you and the next fork',
   missingPaths: (n: number): string => (n === 1 ? '1 path not in this folder' : `${n} paths not in this folder`),
-  autoApprovedCompaction: 'Compaction approved automatically in Run without asking.',
-  autoApprovedFork: 'Hand-off approved automatically in Run without asking.',
-  /** IDX-945: how long that note stays above the box before it goes (once per compaction, per window). */
-  autoNoteMs: 8000,
   newerNote: (key: string): string => `Ticket ${key} has a newer memory line than this summary.`,
   decisionAfter: 'A decision is dated after this compaction.',
   cut: '[cut]',
@@ -10021,7 +10017,8 @@ export const DRAFT_STASH = {
  * command the person typed and the hook lines the CLI prints around it fold into it instead of showing as separate blocks.
  */
 export const COMPACT_ROW = {
-  title: 'Context compacted',
+  /** IDX-1259: plain words on the thread's divider (it used to be the jargon "Context compacted"). */
+  title: 'Chat was shortened to free space',
   /** What the row opens to. */
   detail: {
     manual: 'You ran /compact.',
