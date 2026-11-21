@@ -307,6 +307,11 @@ export interface IdxServerSpec {
   /** Tools that change nothing (reads), allowed without a card; every other tool of the server asks as usual. */
   readTools: string[];
 }
+/** IDX-1271 phase 2: the same server in ACP's `session/new` / `session/load` shape (stdio; env as name/value pairs). None = an empty list. */
+export function acpMcpServers(spec: IdxServerSpec | undefined): Array<{ name: string; command: string; args: string[]; env: Array<{ name: string; value: string }> }> {
+  if (!spec) return [];
+  return [{ name: spec.name, command: spec.command, args: [...spec.args], env: Object.entries(spec.env).map(([name, value]) => ({ name, value })) }];
+}
 export interface PastChatTools {
   search(args: Record<string, unknown>): Promise<{ text: string; isError?: boolean | undefined }>;
   read(args: Record<string, unknown>): Promise<{ text: string; isError?: boolean | undefined }>;

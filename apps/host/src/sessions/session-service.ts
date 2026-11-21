@@ -61,6 +61,10 @@ import { commandsOnlyLoaded } from '@idx/protocol/cli-loaded';
 import { locateLoaded } from './loaded-paths.js';
 import type { CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
 import { isRecallTool, RECALL } from '@idx/protocol/config-recall';
+import { idxReadToolOf, ORCH_MCP } from '@idx/protocol/config-control';
+import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
+
+const IDX_READ_TOOLS = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
 
 /** Driver `CommandInfo` → protocol `SlashCommand` (empty hints dropped; the terminal-only flag kept for the menu). */
 const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.map((c) => ({
@@ -3309,7 +3313,8 @@ export class SessionService {
       const own = this.deps.chatLaunch?.(session) ?? null;
       if (own) {
         opts.profileEnv = { ...opts.profileEnv, ...own.env };
-        if (own.idxServer && session.kind === 'claude') opts.idxServer = own.idxServer;
+        // Phase 2: the agents that take the server at chat start (ORCH_MCP.serverAgents); an Antigravity chat never (terminal by default).
+        if (own.idxServer && ORCH_MCP.serverAgents.includes(session.kind) && !this.agyAgent(session)) opts.idxServer = own.idxServer;
       }
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
@@ -3611,6 +3616,15 @@ export class SessionService {
     }).catch((err: unknown) => this.deps.log(`turn diff for ${sessionId} failed`, err));
   }
 
+  /** Phase 2: an approval request for one of the app's own read tools, from a chat the app handed its server (by name only). */
+  private idxReadTool(sessionId: string, tool: string): string | null {
+    if (!this.deps.chatLaunch) return null;
+    let session: Session;
+    try { session = this.get(sessionId); } catch { return null; }
+    if (!ORCH_MCP.serverAgents.includes(session.kind) || this.agyAgent(session)) return null;
+    return idxReadToolOf(tool, CLI_BRIDGE.serverName, IDX_READ_TOOLS);
+  }
+
   private onPermission(sessionId: string, p: DriverPermission): void {
     const permission: Permission = {
       id: p.id, sessionId, tool: p.tool, input: p.input, suggestions: p.suggestions, ts: this.deps.now(),
@@ -3625,9 +3639,14 @@ export class SessionService {
     const earlier = this.store.getPermission(permission.id);
     if (earlier) { this.onPermissionRevised(sessionId, earlier, p); return; }
     this.store.insertPermission(permission);
-    // IDX-920: reading past chats only reads (and each read already shows as its own line in the chat): never a card, in any mode.
-    if (permission.elicitation === undefined && isRecallTool(permission.tool, CLI_BRIDGE.serverName) && (this.pastChatsOn?.() ?? false)) {
-      void this.answerPermission(sessionId, permission.id, 'allow', { rule: APPROVAL_CARD.copy.rule.pastChats }).catch((err) => this.deps.log(`past-chats allow failed for ${sessionId}`, err));
+    // The app's own reading tools never get a card, in any mode; the decision line names which rule allowed it:
+    // IDX-920 past chats (each read already shows as its own line; Settings switch), and IDX-1271 the app's agent server read tools
+    // (only for chats the app handed the server; every call is in Settings > Connections > Agent activity; Claude's SDK pre-allows the same).
+    const ownRead = permission.elicitation !== undefined ? null
+      : isRecallTool(permission.tool, CLI_BRIDGE.serverName) && (this.pastChatsOn?.() ?? false) ? APPROVAL_CARD.copy.rule.pastChats
+      : ((t) => (t ? `${CLI_BRIDGE.serverName}: ${t}` : null))(this.idxReadTool(sessionId, permission.tool));
+    if (ownRead) {
+      void this.answerPermission(sessionId, permission.id, 'allow', { rule: ownRead }).catch((err) => this.deps.log(`own read tool allow failed for ${sessionId}`, err));
       return;
     }
     // IDX-660 / IDX-739: a Bypass chat's request is answered Allow once here, with no card, unless it is on the held list (then the
