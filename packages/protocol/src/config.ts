@@ -3695,6 +3695,51 @@ export const PROJECTS_PAGE = {
   ] as const,
   /** IDX-1259: the last row of the New chat page's Needs you list when more chats wait than it shows; it opens the Inbox. */
   deckMore: (n: number): string => (n === 1 ? '1 more in Inbox' : `${n} more in Inbox`),
+  /**
+   * IDX-1259 round 2: the New chat page as the place to direct agents from. Under the box, three areas side by side on a big window (two
+   * columns on a laptop, one on a small window): what waits on you (a safe request is answered here), what is running and how long, and what
+   * finished today. A thin line names the limits of the accounts in use.
+   */
+  board: {
+    label: 'What your agents are doing',
+    needs: 'Needs you',
+    working: 'Working now',
+    results: 'Recent results',
+    recentChats: 'Recent chats',
+    limits: 'Limits',
+    calm: { needs: 'Nothing is waiting on you.', working: 'No agent is working right now.', results: 'Nothing has finished today yet.' },
+    allow: 'Allow',
+    deny: 'Deny',
+    review: 'Review',
+    answer: 'Answer',
+    reply: 'Reply',
+    open: 'Open',
+    needsMax: 5,
+    workingMax: 6,
+    resultsMax: 6,
+    /** A chat that stopped at a plan limit and continues by itself at the reset. */
+    limitWait: (when: string): string => `Waits for the limit · continues ${when}`,
+    openActivity: 'Open Activity',
+    openInbox: 'Open Inbox',
+    summary: (needs: number, working: number, done: number): string =>
+      [`${needs} ${needs === 1 ? 'needs' : 'need'} you`, `${working} working`, `${done} finished today`].join(' · '),
+    /** With no project and nothing running: what this page is for, and one step. */
+    teach: {
+      title: 'Direct your agents from here',
+      benefits: [
+        'Answer what an agent asks you, often in one click',
+        'See what each agent is doing and how long it has run',
+        'Open finished results: answers, pictures and changes',
+        'Keep an eye on the limits of every account',
+      ],
+      action: 'Add a project',
+      example: {
+        needs: { title: 'Push the release branch', ask: 'git push origin release/2.4' },
+        working: { title: 'Rewrite the checkout tests', note: 'Running tests · 4m' },
+        done: { title: 'Fix the login redirect', note: '3 files changed' },
+      },
+    },
+  },
   recentOpen: (title: string, place: string, age: string): string => `Open ${title}, ${place}, ${age}`,
 } as const;
 
