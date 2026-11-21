@@ -421,7 +421,11 @@ export class AcpHarnessDriver implements SessionDriver {
     // The request carries a thin tool call (Kimi 0.20.1: id, title, text; no kind). The kind comes from the `tool_call` update that came first.
     const known = this.#trackTool(turn, req.toolCall)
     const kind = known.kind ?? req.toolCall.kind
-    const { name, input } = presentTool(known)
+    const shown = presentTool(known)
+    const name = shown.name
+    // IDX-1269: a CLI that puts the command only in the request's text (Kimi 0.20.1) still shows it on the card and is rated on it.
+    const fromText = typeof shown.input.command === 'string' ? undefined : this.#cfg.permissionCommand?.(req.toolCall)
+    const input = fromText ? { ...shown.input, command: fromText } : shown.input
     const command = typeof input.command === 'string' ? input.command : undefined
     const key = allowKey(kind, req.toolCall.title, command, req.toolCall.toolCallId)
     if ((key !== null && this.#alwaysAllowed.has(key)) || autoApproves(this.#cfg, this.#mode, kind)) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
