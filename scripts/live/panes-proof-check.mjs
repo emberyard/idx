@@ -167,8 +167,11 @@ try {
   await click(inBrowser('button[aria-label=Forward]'));
   await until('went forward', async () => (await tabs()).find((t) => t.active)?.url !== afterBack, WAIT);
   await click(inBrowser('button[aria-label=Reload]'));
-  await sleep(400);
-  check('back, forward and reload keep a page open', (await tabs()).some((t) => t.url.startsWith('http')), (await tabs()).map((t) => t.url));
+  const reloaded = await until('page open after reload', async () => {
+    const list = await tabs();
+    return list.some((t) => t.url.startsWith('http') && t.isLoading === false) ? list : null;
+  }, WAIT);
+  check('back, forward and reload keep a page open', reloaded.some((t) => t.url.startsWith('http')), reloaded.map((t) => t.url));
   await shot('02-browser');
 
   step('annotate');
@@ -291,7 +294,7 @@ try {
   await until('notes header', () => M2.eval(`!!document.querySelector('[data-testid=file-header][data-path-id="notes.md"] [data-testid=file-accept]')`), WAIT);
   await M2.eval(`document.querySelector('[data-testid=file-header][data-path-id="notes.md"] [data-testid=file-accept]')?.click()`);
   await until('file accepted', () => M2.eval(`document.querySelector('[data-testid=file-header][data-path-id="notes.md"]')?.getAttribute('data-accepted') === 'true'`), WAIT);
-  check('accepting a file marks it', true);
+  check('accepting a file marks it', await M2.eval(`document.querySelector('[data-testid=file-header][data-path-id="notes.md"]')?.getAttribute('data-accepted') === 'true'`));
   await openFile('src/app.ts');
   await until('app hunk', () => M2.eval(`!!document.querySelector('[data-testid=hunk-revert]')`), WAIT);
   await M2.eval(`document.querySelector('[data-testid=hunk-revert]')?.click()`);
@@ -312,17 +315,17 @@ try {
   check('the file tree lists the project', tree.includes('README.md') && tree.includes('src'), tree);
   await M2.eval(`(() => { const i = document.querySelector('[aria-label="Filter files"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'guide'); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   const guideButton = `[...document.querySelectorAll('[aria-label="Matching files"] button')].find((b) => (b.getAttribute('aria-label') || '').endsWith('guide.md'))`;
-  await until('search hit', () => M2.eval(`!!(${guideButton})`), WAIT);
-  check('search finds a nested file', true);
+  const searchHit = await until('search hit', () => M2.eval(`!!(${guideButton})`), WAIT);
+  check('search finds a nested file', searchHit === true);
   await click(`[aria-label="Matching files"] button`);
-  await until('markdown preview', () => M2.eval(`/Guide/.test(document.querySelector('[aria-label=Preview]')?.innerText ?? '')`), WAIT);
+  const markdownShown = await until('markdown preview', () => M2.eval(`/Guide/.test(document.querySelector('[aria-label=Preview]')?.innerText ?? '')`), WAIT);
   await M2.eval(`(() => { const i = document.querySelector('[aria-label="Filter files"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ''); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   await until('tree back', () => M2.eval(`!!document.querySelector('[data-pane=files] [role=treeitem][data-path="README.md"]')`), WAIT);
   await click('[data-pane=files] [role=treeitem][data-path="README.md"]');
-  await until('text preview', () => M2.eval(`/Demo shop/.test(document.querySelector('[aria-label=Preview]')?.innerText ?? '')`), WAIT);
+  const textShown = await until('text preview', () => M2.eval(`/Demo shop/.test(document.querySelector('[aria-label=Preview]')?.innerText ?? '')`), WAIT);
   await click('[data-pane=files] [role=treeitem][data-path="pixel.png"]');
-  await until('image preview', () => M2.eval(`!!document.querySelector('[aria-label=Preview] img, [data-testid=image-stage] img, [aria-label=Preview] canvas')`), WAIT);
-  check('text, markdown and an image each preview', true);
+  const imageShown = await until('image preview', () => M2.eval(`!!document.querySelector('[aria-label=Preview] img, [data-testid=image-stage] img, [aria-label=Preview] canvas')`), WAIT);
+  check('text, markdown and an image each preview', !!(markdownShown && textShown && imageShown));
   await M2.eval(`(() => { const row = document.querySelector('[data-pane=files] [role=treeitem][data-path="README.md"]'); row?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return !!row; })()`);
   await until('file menu', () => M2.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Reveal in Finder/.test(m.innerText))`), WAIT);
   await M2.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => /Reveal in Finder/.test(m.innerText))?.click()`);

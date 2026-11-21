@@ -310,7 +310,13 @@ try {
     // 4c. one project order in the sidebar (IDX-383; IDX-1259: the tab strip is gone): drag a row, the order follows, remembered after a relaunch
     for (const id of [ids.beta, ids.delta, ids.eps, ids.alpha]) { await T(C, `return s.actions.openProject(${JSON.stringify(id)})`); await sleep(300); }
     await until('open projects', async () => (await openIds(C)).length >= 3, 8000).catch(() => null);
-    check('4c the header draws no project tab strip, with the sidebar shown or hidden (IDX-1259)', await (async () => { const a = await C.eval(`!document.querySelector('header [data-strip-tab]')`); await setSidebar(C, false); await sleep(500); const b = await C.eval(`!document.querySelector('header [data-strip-tab]')`); await setSidebar(C, true); await until('sidebar back', () => C.eval(`!!document.querySelector('[data-sidebar-section]')`), 6000).catch(() => null); return a && b; })());
+    const noTabsOpen = await C.eval(`!document.querySelector('header [data-strip-tab]')`);
+    await setSidebar(C, false);
+    await sleep(500);
+    const noTabsHidden = await C.eval(`!document.querySelector('header [data-strip-tab]')`);
+    await setSidebar(C, true);
+    await until('sidebar back', () => C.eval(`!!document.querySelector('[data-sidebar-section]')`), 6000).catch(() => null);
+    check('4c the header draws no project tab strip, with the sidebar shown or hidden (IDX-1259)', noTabsOpen && noTabsHidden);
     const dragProject = (fromId, ontoId) => C.eval(`(() => {
       const from = document.querySelector('[data-project-row="${fromId}"] [data-project-open]'); const onto = document.querySelector('[data-reorder-id="${ontoId}"]');
       if (!from || !onto) return false;
