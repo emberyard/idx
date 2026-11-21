@@ -2,6 +2,7 @@ import { createSign, randomBytes } from 'node:crypto';
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join, resolve, sep } from 'node:path';
+import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_UPDATES, pickPhoneBundle, type PhoneBundleManifest, type PhoneUpdateExtra } from '@idx/protocol/config-phone-updates';
 import type { StoredDevice } from './phone-store.js';
@@ -25,6 +26,8 @@ export interface NightlyUpdateDeps {
   protocol?: { current: number; min: number };
   log: (msg: string) => void;
 }
+
+const S = { ...PHONE_REMOTE.http, ...PHONE_UPDATES.http };
 
 const header = (req: IncomingMessage, name: string): string | undefined => {
   const v = req.headers[name];
@@ -87,7 +90,7 @@ export function signatureHeader(body: string, privateKey: string): string {
 
 /** One multipart/mixed part per [name, body, signed]; bodies are JSON. The manifest and directives are signed. */
 function multipart(res: ServerResponse, parts: Array<[string, string, boolean]>, key: string): void {
-  const boundary = `idx-${randomBytes(12).toString('hex')}`;
+  const boundary = `idx-${randomBytes(PHONE_UPDATES.boundaryBytes).toString('hex')}`;
   const chunks = parts.map(([name, body, signed]) => [
     `--${boundary}`,
     `Content-Disposition: form-data; name="${name}"`,
@@ -97,7 +100,7 @@ function multipart(res: ServerResponse, parts: Array<[string, string, boolean]>,
     body,
   ].join('\r\n'));
   const payload = `${chunks.join('\r\n')}\r\n--${boundary}--\r\n`;
-  res.statusCode = 200;
+  res.statusCode = S.ok;
   res.setHeader('expo-protocol-version', '1');
   res.setHeader('expo-sfv-version', '0');
   res.setHeader('Cache-Control', 'private, max-age=0');
@@ -111,17 +114,17 @@ function multipart(res: ServerResponse, parts: Array<[string, string, boolean]>,
  */
 export function handleNightlyUpdate(req: IncomingMessage, res: ServerResponse, pathname: string, origin: string, deps: NightlyUpdateDeps): boolean {
   if (!pathname.startsWith(PHONE_UPDATES.routePrefix)) return false;
-  if (req.method !== 'GET') { json(res, 405, { error: 'GET only' }); return true; }
+  if (req.method !== 'GET') { json(res, S.methodNotAllowed, { error: 'GET only' }); return true; }
   const device = deps.findByKey(header(req, PHONE_UPDATES.keyHeader) ?? null);
-  if (!device) { json(res, 401, { error: 'not paired' }); return true; }
+  if (!device) { json(res, S.unauthorized, { error: 'not paired' }); return true; }
 
   if (pathname === PHONE_UPDATES.manifestPath) {
-    if (header(req, 'expo-protocol-version') !== '1') { json(res, 406, { error: 'expo-updates protocol 1 only' }); return true; }
-    if (header(req, 'expo-platform') !== 'ios') { json(res, 400, { error: 'ios only' }); return true; }
+    if (header(req, 'expo-protocol-version') !== '1') { json(res, S.notAcceptable, { error: 'expo-updates protocol 1 only' }); return true; }
+    if (header(req, 'expo-platform') !== 'ios') { json(res, S.badRequest, { error: 'ios only' }); return true; }
     const runtime = header(req, 'expo-runtime-version');
-    if (!runtime) { json(res, 400, { error: 'no runtime version' }); return true; }
+    if (!runtime) { json(res, S.badRequest, { error: 'no runtime version' }); return true; }
     const key = deps.privateKey();
-    if (!key) { json(res, 503, { error: 'no signing key on this Mac (run apps/mobile/scripts/nightly-keys.mjs)' }); return true; }
+    if (!key) { json(res, S.unavailable, { error: 'no signing key on this Mac (run apps/mobile/scripts/nightly-keys.mjs)' }); return true; }
     const all = listPhoneBundles(deps.dir);
     const pick = pickPhoneBundle(all.map((b) => b.manifest), runtime, deps.protocol ?? PHONE_COMPAT.protocol);
     const chosen = pick ? all.find((b) => b.manifest === pick) ?? null : null;
@@ -142,7 +145,7 @@ export function handleNightlyUpdate(req: IncomingMessage, res: ServerResponse, p
 
   if (pathname.startsWith(PHONE_UPDATES.assetsPath)) {
     let rel: string;
-    try { rel = decodeURIComponent(pathname.slice(PHONE_UPDATES.assetsPath.length)); } catch { json(res, 400, { error: 'bad path' }); return true; }
+    try { rel = decodeURIComponent(pathname.slice(PHONE_UPDATES.assetsPath.length)); } catch { json(res, S.badRequest, { error: 'bad path' }); return true; }
     const root = resolve(deps.dir, PHONE_UPDATES.phoneDir);
     const file = resolve(root, rel);
     // Only files a bundle manifest lists: nothing else in the folder (and nothing outside it) is ever served.
@@ -150,17 +153,17 @@ export function handleNightlyUpdate(req: IncomingMessage, res: ServerResponse, p
     const inner = rest.join('/');
     const listed = folder && !folder.includes('.partial-') ? listPhoneBundles(deps.dir).find((b) => b.path === join(root, folder)) : undefined;
     const entry = listed ? [listed.manifest.launchAsset, ...listed.manifest.assets].find((a) => a.file === inner) : undefined;
-    if (!file.startsWith(root + sep) || !entry || !existsSync(file)) { json(res, 404, { error: 'no such file' }); return true; }
+    if (!file.startsWith(root + sep) || !entry || !existsSync(file)) { json(res, S.notFound, { error: 'no such file' }); return true; }
     const size = statSync(file).size;
-    if (size > PHONE_UPDATES.maxAssetBytes) { json(res, 413, { error: 'too large' }); return true; }
-    res.statusCode = 200;
+    if (size > PHONE_UPDATES.maxAssetBytes) { json(res, S.tooLarge, { error: 'too large' }); return true; }
+    res.statusCode = S.ok;
     res.setHeader('Content-Type', entry.contentType);
     res.setHeader('Content-Length', String(size));
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     createReadStream(file).on('error', () => res.destroy()).pipe(res);
     return true;
   }
-  json(res, 404, { error: 'no such route' });
+  json(res, S.notFound, { error: 'no such route' });
   return true;
 }
 

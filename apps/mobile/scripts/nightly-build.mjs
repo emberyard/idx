@@ -7,7 +7,7 @@
 //     --device   iPhone build signed with the "IDX Nightly Dev" development profile already on this Mac (no Apple sign-in,
 //                no -allowProvisioningUpdates: if the profile or the signing identity is missing it stops and says so)
 //     --install  after --device: install on the paired iPhone, only if it is connected and Developer Mode is on
-// Heavy (Xcode): run it through the night slot gate. ios/ is regenerated for Nightly (expo prebuild --clean) and is
+// Heavy (Xcode): run it through the night slot gate; it caps Xcode at -jobs 8 and waits while another xcodebuild runs. ios/ is regenerated for Nightly (expo prebuild --clean) and is
 // gitignored; a later stable shots build regenerates it again. Prints the .app paths and the runtime version as JSON last.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -27,6 +27,8 @@ const TEAM = '83QS27FD9B';
 const PROFILE = 'IDX Nightly Dev';
 const BUNDLE = 'dev.emberyard.idx.phone.nightly';
 const SCHEME = 'IDXNightly';
+/** Shared Mac: cap Xcode's parallel compile jobs (IDX_XCODE_JOBS to change). */
+const JOBS = Number(process.env.IDX_XCODE_JOBS ?? 8);
 const t0 = Date.now();
 const log = (m) => console.log(`[nightly-build ${Math.round((Date.now() - t0) / 1000)}s] ${m}`);
 const fail = (m) => { console.error(`[nightly-build] ${m}`); process.exit(1); };
@@ -67,11 +69,24 @@ if (!existsSync(join(app, 'ios', `${SCHEME}.xcworkspace`)) || !existsSync(marker
   writeFileSync(marker, want);
 }
 
+/** One Xcode build at a time on this Mac: wait (capped) while another xcodebuild runs. */
+const waitForOtherXcode = () => {
+  const until = Date.now() + 30 * 60_000;
+  for (;;) {
+    const busy = spawnSync('pgrep', ['-x', 'xcodebuild']).status === 0;
+    if (!busy) return;
+    if (Date.now() > until) fail('another xcodebuild has been running for 30 min; try again later');
+    log('another xcodebuild is running; waiting');
+    spawnSync('sleep', ['20']);
+  }
+};
+
 const xcode = (sdk, extra) => {
   const derived = join(out, `derived-${sdk}`);
-  log(`xcodebuild ${SCHEME} Release ${sdk}`);
+  waitForOtherXcode();
+  log(`xcodebuild ${SCHEME} Release ${sdk} (-jobs ${JOBS})`);
   const r = spawnSync('xcodebuild', ['-workspace', join(app, 'ios', `${SCHEME}.xcworkspace`), '-scheme', SCHEME, '-configuration', 'Release', '-sdk', sdk,
-    '-destination', sdk === 'iphoneos' ? 'generic/platform=iOS' : 'generic/platform=iOS Simulator', '-derivedDataPath', derived, 'COMPILER_INDEX_STORE_ENABLE=NO', ...extra, 'build'],
+    '-destination', sdk === 'iphoneos' ? 'generic/platform=iOS' : 'generic/platform=iOS Simulator', '-derivedDataPath', derived, '-jobs', String(JOBS), 'COMPILER_INDEX_STORE_ENABLE=NO', ...extra, 'build'],
   { env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   writeFileSync(join(out, `xcodebuild-${sdk}.log`), `${r.stdout ?? ''}\n${r.stderr ?? ''}`);
   if (r.status !== 0) {

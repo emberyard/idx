@@ -40,6 +40,10 @@ export const PHONE_UPDATES = {
     scheme: 'idx-nightly',
     slug: 'idx-phone-nightly',
   },
+  /** HTTP statuses the update routes use beyond PHONE_REMOTE.http. */
+  http: { notAcceptable: 406, tooLarge: 413 },
+  /** Random bytes in a multipart boundary. */
+  boundaryBytes: 12,
   /** Bundle size limit the host will serve (bytes): a phone bundle is a few MB. */
   maxAssetBytes: 64 * 1024 * 1024,
   words: {
