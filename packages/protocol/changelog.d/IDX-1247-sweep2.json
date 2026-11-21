@@ -1,11 +1,11 @@
 {
-  "headline": "Calmer conversations: fewer repeated warnings, tables and code on a quiet fill.",
+  "headline": "Calmer conversations: fewer repeated warnings, closer turns.",
   "fixed": [
     "The warning that a chat runs every command without asking now shows in the first such chat of a project per window, not above every chat; the mode below the message box still says it.",
     "On a card in a stopped chat the buttons say what they do: Resume and allow, Resume and deny.",
     "A table in a narrow chat keeps every column readable and scrolls sideways instead of squeezing a column to one word per line."
   ],
   "new": [
-    "Tables and code blocks in answers sit on a quiet fill with rounded corners instead of an outline; turns sit closer together and list items read tighter."
+    "Turns sit closer together and list items read tighter."
   ]
 }
