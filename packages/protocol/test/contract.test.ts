@@ -56,7 +56,8 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'context.layers' /* IDX-757 slice 3 */,
   'lesson.search', 'lesson.add', 'lesson.update', 'lesson.setStatus', 'lesson.check', 'lesson.context' /* IDX-522 */,
   'branch.badges', 'worktree.setupGet', 'worktree.setupSet', 'worktree.preview', 'worktree.remove', 'worktree.undo' /* IDX-625 */,
-  'worktree.conflicts', 'worktree.copies', 'worktree.reclaim' /* IDX-804 */];
+  'worktree.conflicts', 'worktree.copies', 'worktree.reclaim' /* IDX-804 */,
+  'output.list', 'output.preview', 'output.reveal', 'output.open', 'output.continue'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

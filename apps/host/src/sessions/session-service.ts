@@ -431,6 +431,10 @@ export class SessionService {
   /** IDX-920: the two read-only past-chat tools for one chat (Claude chats get them built in), and whether they are on (Settings > Connections). Set by the host. */
   pastChats: ((sessionId: string) => PastChatTools) | undefined;
   pastChatsOn: (() => boolean) | undefined;
+  /** A stored user or assistant line: the past-chats index reads new bytes. */
+  whenChatText: ((sessionId: string) => void) | undefined;
+  /** Files a turn wrote: copy the ones that count as outputs. */
+  keepOutputs: ((sessionId: string, projectId: string, title: string, roots: readonly string[], files: readonly { path: string }[]) => void) | undefined;
   private readonly store: SessionStore;
   private readonly jobLedger: JobLedger;
   private readonly recapReader: ChatRecapReader;
@@ -530,6 +534,7 @@ export class SessionService {
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
+    this.store.onChatText = (id) => { try { this.whenChatText?.(id); } catch (err) { this.deps.log('chat index note failed', err); } };
     this.jobLedger = new JobLedger(deps.db);
     this.recapReader = new ChatRecapReader(deps.db);
     this.resultReader = new ChatResultReader(deps.db);
@@ -2006,6 +2011,24 @@ export class SessionService {
   /** `workspaceFor(session).path`: the chat's working directory. */
   cwdFor(session: Pick<Session, 'projectId'> & { id?: string | undefined }): string {
     return this.workspaceFor(session).path;
+  }
+
+  /** Where a chat's files live, for the outputs copy. Undefined when the chat is gone. */
+  folderOf(sessionId: string): { projectId: string; title: string; roots: string[] } | undefined {
+    const s = this.store.getSession(sessionId);
+    if (!s) return undefined;
+    const roots = new Set<string>();
+    try { roots.add(this.cwdFor(s)); } catch { /* the project is gone */ }
+    try { const p = this.deps.projects.get(s.projectId).path; if (p) roots.add(p); } catch { /* the project is gone */ }
+    return { projectId: s.projectId, title: s.title, roots: [...roots] };
+  }
+
+  private noteOutputs(sessionId: string, files: readonly { path: string }[]): void {
+    if (!this.keepOutputs || files.length === 0) return;
+    const where = this.folderOf(sessionId);
+    if (!where) return;
+    try { this.keepOutputs(sessionId, where.projectId, where.title, where.roots, files); }
+    catch (err) { this.deps.log('output copy failed', err); }
   }
 
   /** Per-turn unified diffs; `messageId` is the turn summary carrying `files_changed`. */
@@ -3633,6 +3656,7 @@ export class SessionService {
     const summary = this.store.listMessages(sessionId, { limit: REVIEW.host.summaryScanMessages }).filter((m) => m.role === 'system' && m.ts >= since && !m.parentToolUseId && m.parts.some((p) => p.type === 'worked' || p.type === 'usage') && !m.parts.some((p) => p.type === 'files_changed')).at(-1);
     const message: Message = summary ? { ...summary, parts: [...summary.parts, part] } : { id: `turn:snap:${promptId}`, sessionId, role: 'system', parts: [part], ts: this.deps.now() };
     this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+    this.noteOutputs(sessionId, files.map((f) => ({ path: f.path })));
   }
 
   /**
@@ -3659,6 +3683,7 @@ export class SessionService {
     if (message.role === 'assistant' && message.parts.some((p) => p.type === 'tool_use' && SNAPSHOTS.editTools.includes(p.name))) this.noteEdit(sessionId);
     const part = message.parts.find((p) => p.type === 'files_changed');
     if (!part || part.type !== 'files_changed' || part.diff === true) return;
+    this.noteOutputs(sessionId, part.files.map((f) => ({ path: f.path })));
     void this.snapshots.finishTurn(sessionId, message.id, part.files.map((f) => f.path)).then((ok) => {
       if (!ok) return;
       const parts = message.parts.map((p) => (p.type === 'files_changed' ? { ...p, diff: true } : p));

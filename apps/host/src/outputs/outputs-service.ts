@@ -1,0 +1,214 @@
+import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { basename, isAbsolute, join, resolve, sep } from 'node:path';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { scrubSecrets } from '@idx/protocol/config-recall';
+import { OUTPUTS, outputContinueText, outputKind, outputMime, type OutputKind } from '@idx/protocol/config-search';
+import type { OutputFile, OutputPreview } from '@idx/protocol/schemas';
+import type { Db } from '../db/database.js';
+import { revealPath } from '../files/reveal.js';
+
+/**
+ * Copies of the files a chat wrote (reports, pictures, pages, documents). The copy lives in the app data folder, so it
+ * stays when the working copy is removed. Code edits are not outputs. A copy that fails is skipped; the chat is not failed.
+ */
+
+export interface OutputKeepFile { path: string }
+
+interface OutputRow {
+  id: string;
+  session_id: string;
+  project_id: string;
+  chat_title: string;
+  source_path: string;
+  name: string;
+  kind: OutputKind;
+  bytes: number;
+  copy_path: string;
+  excerpt: string | null;
+  source_mtime: number | null;
+  created_at: number;
+}
+
+export class OutputsService {
+  constructor(private readonly d: {
+    db: Db;
+    dataDir: string;
+    now: () => number;
+    log: (m: string, e?: unknown) => void;
+  }) {}
+
+  /** Copy each allowed file that sits inside one of `roots`. Never throws. */
+  keep(sessionId: string, projectId: string, title: string, roots: readonly string[], files: readonly OutputKeepFile[]): void {
+    for (const f of files) {
+      try { this.one(sessionId, projectId, title, roots, f.path); }
+      catch (err) { this.d.log('output copy skipped', err); }
+    }
+  }
+
+  /** Read recent file-write rows and copy anything still on disk. Runs off the start path. */
+  backfill(folderOf: (sessionId: string) => { projectId: string; title: string; roots: string[] } | undefined): void {
+    const timer = setTimeout(() => {
+      try { this.backfillNow(folderOf); }
+      catch (err) { this.d.log('output backfill failed', err); }
+    }, OUTPUTS.backfillDelayMs);
+    timer.unref?.();
+  }
+
+  private backfillNow(folderOf: (sessionId: string) => { projectId: string; title: string; roots: string[] } | undefined): void {
+    const rows = this.d.db.prepare(`SELECT session_id, parts FROM messages WHERE parts LIKE '%"type":"files_changed"%' ORDER BY ts DESC LIMIT ?`)
+      .all(OUTPUTS.backfillMessages) as Array<{ session_id: string; parts: string }>;
+    for (const row of rows) {
+      const where = folderOf(row.session_id);
+      if (!where) continue;
+      let parts: unknown;
+      try { parts = JSON.parse(row.parts); } catch { continue; }
+      if (!Array.isArray(parts)) continue;
+      const files: OutputKeepFile[] = [];
+      for (const p of parts) {
+        if (!p || typeof p !== 'object' || (p as { type?: string }).type !== 'files_changed') continue;
+        const list = (p as { files?: Array<{ path?: string }> }).files ?? [];
+        for (const f of list) if (f?.path) files.push({ path: f.path });
+      }
+      if (files.length > 0) this.keep(row.session_id, where.projectId, where.title, where.roots, files);
+    }
+  }
+
+  list(projectId?: string): OutputFile[] {
+    const rows = (projectId
+      ? this.d.db.prepare('SELECT * FROM chat_outputs WHERE project_id = ? ORDER BY created_at DESC LIMIT ?').all(projectId, OUTPUTS.listLimit)
+      : this.d.db.prepare('SELECT * FROM chat_outputs ORDER BY created_at DESC LIMIT ?').all(OUTPUTS.listLimit)) as OutputRow[];
+    return rows.map((r) => this.toFile(r));
+  }
+
+  /** Words must all appear in the name or the kept excerpt. `agents` limits to chats of those agents. */
+  search(words: readonly string[], opts: { projectId?: string | undefined; since?: number | undefined; until?: number | undefined; agents?: readonly string[] | undefined; limit: number }): Array<OutputRow & { session_kind: string | null }> {
+    if (words.length === 0) return [];
+    const where: string[] = [];
+    const args: Array<string | number> = [];
+    if (opts.projectId) { where.push('o.project_id = ?'); args.push(opts.projectId); }
+    if (opts.since !== undefined) { where.push('o.created_at >= ?'); args.push(opts.since); }
+    if (opts.until !== undefined) { where.push('o.created_at <= ?'); args.push(opts.until); }
+    if (opts.agents && opts.agents.length > 0) {
+      const agy = opts.agents.includes('antigravity');
+      const kinds = opts.agents.filter((a) => a !== 'antigravity');
+      const parts: string[] = [];
+      if (kinds.length > 0) { parts.push(`s.kind IN (${kinds.map(() => '?').join(', ')})`); args.push(...kinds); }
+      if (agy) parts.push(`s.profile_id IN (SELECT id FROM profiles WHERE kind LIKE 'antigravity%')`);
+      if (parts.length > 0) where.push(`(${parts.join(' OR ')})`);
+    }
+    const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const rows = this.d.db.prepare(`SELECT o.*, s.kind AS session_kind FROM chat_outputs o LEFT JOIN sessions s ON s.id = o.session_id ${clause} ORDER BY o.created_at DESC LIMIT 400`).all(...args) as Array<OutputRow & { session_kind: string | null }>;
+    const need = words.map((w) => w.toLowerCase());
+    return rows.filter((r) => {
+      const hay = `${r.name}\n${r.excerpt ?? ''}`.toLowerCase();
+      return need.every((w) => hay.includes(w));
+    }).slice(0, opts.limit);
+  }
+
+  preview(id: string): OutputPreview {
+    const row = this.row(id);
+    const gone = !existsSync(row.source_path);
+    const path = existsSync(row.copy_path) ? row.copy_path : (gone ? '' : row.source_path);
+    if (!path) return { id: row.id, kind: row.kind, name: row.name, missing: true, sourceGone: true, note: OUTPUTS.copy.missing };
+    try {
+      const size = statSync(path).size;
+      if (row.kind === 'image' || row.kind === 'pdf') {
+        if (size > OUTPUTS.previewBytes) return { id: row.id, kind: row.kind, name: row.name, sourceGone: gone, note: OUTPUTS.copy.tooBig };
+        const dataUrl = `data:${outputMime(row.name, row.kind)};base64,${readFileSync(path).toString('base64')}`;
+        return { id: row.id, kind: row.kind, name: row.name, dataUrl, sourceGone: gone, ...(gone ? { note: OUTPUTS.copy.sourceGone } : {}) };
+      }
+      const text = scrubSecrets(readFileSync(path, 'utf8').slice(0, OUTPUTS.excerptChars * 4));
+      return { id: row.id, kind: row.kind, name: row.name, text, sourceGone: gone, ...(gone ? { note: OUTPUTS.copy.sourceGone } : {}) };
+    } catch (err) {
+      this.d.log('output preview failed', err);
+      return { id: row.id, kind: row.kind, name: row.name, sourceGone: gone, missing: true, note: OUTPUTS.copy.previewFailed };
+    }
+  }
+
+  async reveal(id: string): Promise<{ ok: true; path: string }> {
+    const path = this.livingPath(id);
+    await revealPath({ path, app: 'finder' });
+    return { ok: true, path };
+  }
+
+  async open(id: string): Promise<{ ok: true }> {
+    const path = this.livingPath(id);
+    await new Promise<void>((resolvePromise, reject) => { execFile('open', [path], (err) => (err ? reject(err) : resolvePromise())); });
+    return { ok: true };
+  }
+
+  continue(id: string): { projectId: string; text: string; name: string } {
+    const row = this.row(id);
+    if (row.project_id === '00000000-0000-4000-8000-000000000000') throw new RpcError(RpcErrorCode.Conflict, OUTPUTS.copy.noProject);
+    const path = existsSync(row.source_path) ? row.source_path : row.copy_path;
+    return { projectId: row.project_id, name: row.name, text: outputContinueText(row.name, path, (row.excerpt ?? '').slice(0, OUTPUTS.continueExcerpt)) };
+  }
+
+  private livingPath(id: string): string {
+    const row = this.row(id);
+    if (existsSync(row.source_path)) return row.source_path;
+    if (existsSync(row.copy_path)) return row.copy_path;
+    throw new RpcError(RpcErrorCode.NotFound, OUTPUTS.copy.missing);
+  }
+
+  private row(id: string): OutputRow {
+    const row = this.d.db.prepare('SELECT * FROM chat_outputs WHERE id = ?').get(id) as OutputRow | undefined;
+    if (!row) throw new RpcError(RpcErrorCode.NotFound, OUTPUTS.copy.missing);
+    return row;
+  }
+
+  private toFile(r: OutputRow): OutputFile {
+    return {
+      id: r.id, sessionId: r.session_id, projectId: r.project_id, chatTitle: r.chat_title || OUTPUTS.copy.chatGone,
+      name: r.name, kind: r.kind, bytes: r.bytes, createdAt: r.created_at, sourceGone: !existsSync(r.source_path),
+    };
+  }
+
+  private one(sessionId: string, projectId: string, title: string, roots: readonly string[], rawPath: string): void {
+    const kind = outputKind(rawPath);
+    if (!kind) return;
+    const abs = isAbsolute(rawPath) ? rawPath : resolve(roots[0] ?? '', rawPath);
+    if (!existsSync(abs)) return;
+    if (!insideAny(roots, abs)) return;
+    const st = statSync(abs);
+    if (!st.isFile() || st.size > OUTPUTS.maxBytes || st.size <= 0) return;
+    const id = createHash('sha1').update(`${sessionId}\0${abs}`).digest('hex');
+    const prev = this.d.db.prepare('SELECT source_mtime, copy_path FROM chat_outputs WHERE session_id = ? AND source_path = ?').get(sessionId, abs) as { source_mtime: number | null; copy_path: string } | undefined;
+    if (prev && prev.source_mtime === st.mtimeMs && existsSync(prev.copy_path)) return;
+    const safe = basename(abs).replace(/[^\w.\- ]+/g, '_').slice(0, 120) || 'file';
+    const dir = join(this.d.dataDir, OUTPUTS.dirName, id);
+    mkdirSync(dir, { recursive: true });
+    const copy = join(dir, safe);
+    copyFileSync(abs, copy);
+    const excerpt = textExcerpt(abs, kind);
+    this.d.db.prepare(`INSERT INTO chat_outputs (id, session_id, project_id, chat_title, source_path, name, kind, bytes, copy_path, excerpt, source_mtime, created_at)
+      VALUES (@id, @session_id, @project_id, @chat_title, @source_path, @name, @kind, @bytes, @copy_path, @excerpt, @source_mtime, @created_at)
+      ON CONFLICT(session_id, source_path) DO UPDATE SET
+        chat_title = excluded.chat_title, name = excluded.name, kind = excluded.kind, bytes = excluded.bytes,
+        copy_path = excluded.copy_path, excerpt = excluded.excerpt, source_mtime = excluded.source_mtime`)
+      .run({
+        id, session_id: sessionId, project_id: projectId, chat_title: title.slice(0, 200), source_path: abs, name: basename(abs),
+        kind, bytes: st.size, copy_path: copy, excerpt, source_mtime: st.mtimeMs, created_at: this.d.now(),
+      });
+  }
+}
+
+function insideAny(roots: readonly string[], file: string): boolean {
+  let target = file;
+  try { target = resolve(file); } catch { return false; }
+  for (const root of roots) {
+    if (!root) continue;
+    let base = root;
+    try { base = existsSync(root) ? resolve(root) : resolve(root); } catch { continue; }
+    if (target === base || target.startsWith(base.endsWith(sep) ? base : base + sep)) return true;
+  }
+  return false;
+}
+
+function textExcerpt(path: string, kind: OutputKind): string | null {
+  if (kind === 'image' || kind === 'pdf') return null;
+  try { return scrubSecrets(readFileSync(path, 'utf8').slice(0, OUTPUTS.excerptChars)); }
+  catch { return null; }
+}
