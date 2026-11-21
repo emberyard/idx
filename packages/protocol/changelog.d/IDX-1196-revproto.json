@@ -1,0 +1,7 @@
+{
+  "headline": "Release checks keep a bad version, a failed suite, and a stray path from slipping through.",
+  "behind": [
+    "A file view path cannot climb out of the project, and a negated pattern sample is a character the pattern accepts.",
+    "A release no longer treats a short version, a broken phone stamp, or an empty full-suite list as success."
+  ]
+}

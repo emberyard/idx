@@ -49,6 +49,30 @@ describe('build flavour identity (IDX-41)', () => {
     expect(JSON.stringify(prod.publish)).not.toContain('nightly');
   });
 
+  it('nightly has its own icon: bundle, icns, Dock png and iPhone master exist and differ from prod and dev (IDX-1259)', () => {
+    const at = (p: string): string => fileURLToPath(new URL(`../../${p}`, import.meta.url));
+    for (const k of ['bundle', 'icns', 'dockPng'] as const) {
+      expect(APP_ICON.nightly[k]).not.toBe(APP_ICON.dev[k]);
+      expect(APP_ICON.nightly[k]).toContain('nightly');
+    }
+    expect(APP_ICON.nightly.bundle).not.toBe(APP_ICON.prod.bundle);
+    const icns = readFileSync(at(APP_ICON.nightly.icns));
+    expect(icns.subarray(0, 4).toString('latin1')).toBe('icns');
+    expect(icns.readUInt32BE(4)).toBe(icns.length);
+    expect(icns.equals(readFileSync(at(APP_ICON.prod.icns)))).toBe(false);
+    expect(icns.equals(readFileSync(at(APP_ICON.dev.icns)))).toBe(false);
+    expect(readFileSync(at(APP_ICON.nightly.dockPng)).subarray(1, 4).toString('latin1')).toBe('PNG');
+    const manifest = JSON.parse(readFileSync(at(`${APP_ICON.nightly.bundle}/icon.json`), 'utf8')) as { groups: { layers: { 'image-name': string }[] }[] };
+    const names = manifest.groups.flatMap((g) => g.layers.map((l) => l['image-name']));
+    expect(names).toEqual(['nightly.png']);
+    // iPhone icon: a 1024 square PNG with no alpha channel (IHDR colour type 2 = RGB), i.e. no transparency for the App Store.
+    const ios = readFileSync(at(APP_ICON.nightly.iosIcon));
+    expect(ios.subarray(1, 4).toString('latin1')).toBe('PNG');
+    expect([ios.readUInt32BE(16), ios.readUInt32BE(20)]).toEqual([1024, 1024]);
+    expect(ios[25]).toBe(2);
+    expect(at(APP_ICON.nightly.iosIcon)).toBe(at(`${APP_ICON.nightly.bundle}/Assets/nightly.png`));
+  });
+
   it('dev is "IDX Dev", <id>.dev, the DEV-badged icon, and has no update feed', () => {
     expect(dev.productName).toBe(`${PRODUCT_NAME} Dev`);
     expect(dev.appId).toBe(`${APP_ID}.dev`);

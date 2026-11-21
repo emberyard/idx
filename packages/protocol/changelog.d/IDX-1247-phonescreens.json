@@ -1,0 +1,19 @@
+{
+  "headline": "The iPhone app is redesigned screen by screen: one Inbox, calmer chats, a cleaner message box and clearer requests.",
+  "new": [
+    "The Inbox is the home screen: what needs you first, then what is working, then recent chats, with a filter by project or agent and a New chat button at the bottom.",
+    "A chat's details (agent, model, mode, limits, changes, pull request) open from the info button in the chat's header."
+  ],
+  "improved": [
+    "Your messages are bubbles and the agent's replies are plain text; each turn's work is one quiet line that opens to its steps.",
+    "Wide tables in a reply scroll sideways inside their own box instead of being cut at the screen edge.",
+    "The message box shows the chat's agent and model, the mode in words, the microphone, and Send only when there is text; Stop takes Send's place while it works.",
+    "Recording a voice note shows the time, the level and Done; the text lands in the box for you to check before sending.",
+    "Request cards in the Inbox show the whole command, the risk in words and one clear answer; Allow all safe only ever includes low-risk requests.",
+    "New chat is a short list (project, agent, model, mode) and suggestions, with the message box at the bottom.",
+    "Projects, Usage, Settings and pairing use the same calm layout and type."
+  ],
+  "behind": [
+    "The phone's pictures run on the largest iPhone first, skip system banners, and a journey run checks opening, reading, answering, sending, voice notes and starting a chat."
+  ]
+}

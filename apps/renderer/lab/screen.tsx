@@ -19,6 +19,9 @@ import { setUsagePanelOpen } from '../src/usage/usagePanel';
 import { usePrefs } from '../src/theme/prefs';
 import { buildPage, isPageScene, placeFor, prepLabStorage, type PageScene } from './seed';
 import { threadMessages } from './threadFixture';
+import { usePaneStore } from '../src/panes/paneStore';
+import type { PaneLayout } from '../src/panes/paneLayout';
+import type { Message, Part } from '@idx/protocol/schemas';
 
 /**
  * the bypass colour rule (D04): the bypass-notice story must paint in both themes. `usePrefs.setState` does not write localStorage, so a
@@ -73,6 +76,11 @@ export type LabScene =
   | 'files-binary'
   | 'thread'
   | 'thread-running'
+  | 'panes-details'
+  | 'panes-details-total'
+  | 'panes-two'
+  | 'panes-four'
+  | 'panes-tabs'
   | 'agy-new'
   | PageScene;
 
@@ -249,16 +257,19 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const projectPath = '/private/tmp/idx-lab/repo';
   const project = makeProject({ id: 'p1', name: 'Repo', path: projectPath, kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.minuteMs });
   const agy = scene === 'chat-options' || scene === 'agy-new';
+  const panes = scene.startsWith('panes-');
+  const codex = scene === 'panes-details-total';
   const profile = agy
     ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
+    : codex ? makeProfile({ id: 'personal', label: 'Codex', provider: 'codex' as never, kind: 'codex-default' })
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
   const fresh = scene === 'new-chat' || scene === 'claude-missing' || scene === 'agy-new';
   const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running';
-  const thread = scene === 'thread' || scene === 'thread-running';
+  const thread = scene === 'thread' || scene === 'thread-running' || panes;
   const sidebar = scene === 'sidebar';
   const session = makeSession({
     id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : 'Composer',
-    kind: agy ? 'gemini' : 'claude',
+    kind: agy ? 'gemini' : codex ? 'codex' : 'claude',
     permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
     status: running ? 'working' : 'idle',
     createdAt: now - CAPTURE_FIXTURE.hourMs,
@@ -309,7 +320,8 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   ]) : null);
   const labFiles = scene === 'changes' || scene === 'changes-one' ? LAB_FILES[scene] : null;
   if (labFiles) assistant.parts.push({ type: 'files_changed', files: labFiles.map((f) => ({ path: f.path, add: f.add, del: f.del })), diff: true } as never);
-  const messages = fresh ? [] : thread ? threadMessages(now, scene === 'thread-running') : [user, assistant];
+  const messages = fresh ? [] : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : [])] : [user, assistant];
+  if (panes) seedPanes(scene, now);
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
   const command = approval ? COMMAND[approval] : null;
   const judged = command ? approvalForCommand(command, { cwd: projectPath, home: '/private/tmp/idx-lab/home' }) : null;
@@ -356,6 +368,11 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     } as never],
     'session.list': () => sessions,
     'session.messages': () => ({ messages, pendingPermissions: permission ? [permission] : [] }),
+    ...(panes ? {
+      'session.contextMap': () => (codex ? { sessionId: 's1', cli: 'codex', level: 'total', slices: [], takenAt: now } : LAB_CONTEXT_MAP(now)) as never,
+      'mcp.status': () => ({ sessionId: 's1', servers: LAB_SERVERS }) as never,
+      'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: 'feat/listing-virtual-scroll', worktree: true, dirty: true, ahead: 2, behind: 0, copy: false }] }) as never,
+    } : {}),
     // ticket 1247: the Files tab with a source file open (read only, highlighted) and with a file that has no preview.
     'files.tree': () => [
       { name: 'apps', path: 'apps', kind: 'dir' as const }, { name: 'docs', path: 'docs', kind: 'dir' as const },
@@ -392,7 +409,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
     projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
-    rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
+    rightPanel: panes ? { open: true, tab: 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
       : { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
@@ -404,6 +421,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
 const READY_MS: Partial<Record<LabScene, number>> = {
   inbox: 700, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
+  'panes-details': 900, 'panes-details-total': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100,
   labs: 900, remove: 900, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };
 
@@ -430,7 +448,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
           settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
           activeProjectId: scene === 'all-chats' || scene === 'all-chats-saved' ? null : 'p1',
           projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
-          rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
+          rightPanel: scene.startsWith('panes-') ? { open: true, tab: 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
           ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
         });
       }
@@ -525,4 +543,82 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
       <App client={boot.host} store={boot.store} />
     </div>
   );
+}
+
+// ---- ticket 1265: the pane workspace and the Details column (realistic content: a Claude chat with a full context breakdown, a Codex chat
+// with totals only, tool servers that need a sign-in, files the chat wrote).
+const LAB_SERVERS = [
+  { name: 'github', status: 'connected', toolCount: 41, scope: 'user' },
+  { name: 'linear', status: 'needs-auth', toolCount: 0, scope: 'user' },
+  { name: 'playwright', status: 'connected', toolCount: 22, scope: 'project' },
+  { name: 'sentry', status: 'failed', toolCount: 0, scope: 'user', error: 'Connection closed' },
+  { name: 'figma', status: 'connected', toolCount: 9, scope: 'user' },
+  { name: 'postgres', status: 'connected', toolCount: 6, scope: 'project' },
+  { name: 'context7', status: 'connected', toolCount: 2, scope: 'user' },
+  { name: 'filesystem', status: 'disabled', toolCount: 0, scope: 'project' },
+];
+const LAB_CONTEXT_MAP = (now: number) => ({
+  sessionId: 's1', cli: 'claude', level: 'breakdown', takenAt: now, usedTokens: 186_100, maxTokens: 1_000_000, model: 'claude-opus',
+  slices: [
+    { key: 'system', tokens: 11_000 }, { key: 'tools', tokens: 18_300 },
+    { key: 'mcp', tokens: 18_400, items: [{ name: 'github · search_issues', tokens: 2_100 }, { name: 'playwright · browser_snapshot', tokens: 1_900 }, { name: 'figma · get_design_context', tokens: 1_700 }], more: 77 },
+    { key: 'skills', tokens: 9_900 }, { key: 'agents', tokens: 3_300, items: [{ name: 'reviewer', tokens: 1_400 }, { name: 'explorer', tokens: 1_100 }], more: 10 },
+    { key: 'rules', tokens: 25_000, items: [{ name: 'CLAUDE.md', tokens: 25_000 }] }, { key: 'messages', tokens: 91_000 },
+    { key: 'buffer', tokens: 33_000 }, { key: 'free', tokens: 780_900 },
+  ],
+  deferredTokens: 758_900,
+});
+
+function paneWork(now: number, codex: boolean): Message[] {
+  const ts = now - 40_000;
+  const call = (id: string, name: string, input: unknown, output = 'ok', isError = false): Part[] => [
+    { type: 'tool_use', id, name, input } as Part,
+    { type: 'tool_result', id, output, isError } as Part,
+  ];
+  const root = '/private/tmp/idx-lab/repo';
+  return [
+    makeMessage({ id: 'pw-u', sessionId: 's1', role: 'user', parts: [textPart('Check the open issues for the listing page and fix the scroll jump.')], ts: ts - 5_000 }),
+    makeMessage({
+      id: 'pw-a', sessionId: 's1', role: 'assistant', ts,
+      parts: [
+        ...call('pw1', 'Read', { file_path: `${root}/CLAUDE.md` }),
+        ...call('pw2', 'mcp__github__search_issues', { q: 'listing scroll' }),
+        ...call('pw3', 'mcp__github__search_issues', { q: 'virtual list' }),
+        ...call('pw4', 'mcp__github__get_issue', { n: 412 }),
+        ...call('pw5', 'mcp__linear__list_issues', {}, 'Needs sign-in', true),
+        ...call('pw6', 'Grep', { pattern: 'scrollTop' }),
+        ...call('pw7', 'Edit', { file_path: `${root}/apps/web/src/listing/VirtualList.tsx`, old_string: 'a', new_string: 'b' }),
+        ...call('pw8', 'Edit', { file_path: `${root}/apps/web/src/listing/useAnchor.ts`, old_string: 'a', new_string: 'b' }),
+        ...call('pw9', 'Write', { file_path: `${root}/research/scroll/report.html`, content: '<html></html>' }),
+        ...call('pw10', 'Bash', { command: 'pnpm test listing' }, 'Tests 42 passed'),
+        ...call('pw11', 'Agent', { subagent_type: 'reviewer', prompt: 'Review the change' }),
+        textPart('Fixed: the list keeps its anchor row while new rows arrive above it. The report is in research/scroll.'),
+        { type: 'usage', inputTokens: 412_300, outputTokens: 18_450, durationMs: 92_000, costUsd: codex ? null : 3.42, totalCostUsd: codex ? null : 3.42, totalTokens: 430_750 } as Part,
+        { type: 'context', usedTokens: codex ? 61_200 : 186_100, maxTokens: codex ? 272_000 : 1_000_000, percentage: codex ? 22.5 : 18.6 } as Part,
+      ],
+    }),
+  ];
+}
+
+const stack = (id: string, tabs: PaneLayout['columns'][number]['stacks'][number]['tabs'], size = 1) => ({ id, tabs, active: tabs[0]!, size });
+function seedPanes(scene: LabScene, now: number): void {
+  const layouts: Partial<Record<LabScene, PaneLayout>> = {
+    'panes-details': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
+    'panes-details-total': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
+    'panes-two': { columns: [{ id: 'c1', size: 0.4, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.6, stacks: [stack('s2', ['diff'])] }] },
+    'panes-four': { columns: [
+      { id: 'c1', size: 0.26, stacks: [stack('s1', ['info'])] },
+      { id: 'c2', size: 0.37, stacks: [stack('s2', ['reports'], 0.55), stack('s3', ['files'], 0.45)] },
+      { id: 'c3', size: 0.37, stacks: [stack('s4', ['terminal'], 0.45), stack('s5', ['diff'], 0.55)] },
+    ] },
+    'panes-tabs': { columns: [{ id: 'c1', size: 0.38, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.62, stacks: [{ id: 's2', tabs: ['diff', 'files', 'terminal'], active: 'diff', size: 1 }] }] },
+  };
+  usePaneStore.setState({ byChat: { 'chat:s1': layouts[scene]! } });
+  useAccountMeta.setState({
+    loaded: true,
+    details: { personal: { plan: 'Max', email: 'ada@example.com' } },
+    usage: scene === 'panes-details-total' ? {} : {
+      personal: { accountId: 'personal', updatedAt: now - 120_000, check: { at: now - 120_000, source: 'sdk-usage', basis: 'measured', ok: true }, windows: [{ id: 'five_hour', percent: 34, resetsAt: now + 3 * CAPTURE_FIXTURE.hourMs + 20 * CAPTURE_FIXTURE.minuteMs }, { id: 'seven_day', percent: 61, resetsAt: now + 3 * CAPTURE_FIXTURE.dayMs }] },
+    },
+  } as never);
 }
