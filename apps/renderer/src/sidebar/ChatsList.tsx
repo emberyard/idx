@@ -37,7 +37,7 @@ import { keepIds } from './listKeep';
 import { usePrefs } from '../theme/prefs';
 import { glyphFor } from './status';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { Age, RowMark, rowMarkKind, SectionHead, SectionLabel } from './marks';
+import { Age, LEADING, RowAgentMark, RowMark, rowMarkKind, SectionHead, SectionLabel } from './marks';
 import { LABEL_PAD, SECTION_HEAD } from './geometry';
 import { distinctPreview } from './rowDetail';
 
@@ -86,6 +86,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
       <Row variant="list" size="md" selected={active} className="w-full" trailingOnHover={false}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
         title={title} titleFull={row.session?.titleFull}
+        {...(row.session ? { leading: <RowAgentMark session={row.session} /> } : {})}
         // Design v5: the one state mark at the right at rest; the age takes its place on hover (the hover actions overlay it).
         meta={
           <span data-row-trail className="flex items-center justify-end gap-1.5 transition-quick group-data-[menu-open]:opacity-0 group-focus-within:opacity-0">
@@ -95,7 +96,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
           </span>
         }
         controlProps={{
-          className: cn('gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-title]]:text-sidebar-muted-foreground', active && 'bg-card inset-ring-1 inset-ring-separator [&_[data-row-title]]:text-sidebar-foreground'),
+          className: cn(row.session && LEADING, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-title]]:text-sidebar-muted-foreground', active && 'bg-card inset-ring-1 inset-ring-separator [&_[data-row-title]]:text-sidebar-foreground'),
           onDoubleClick: () => setRenaming(true),
           ...pressToDrag,
           onDragStart: (e: DragEvent<HTMLElement>) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, row.project.id); preload().drag.start(row.project.id); },
