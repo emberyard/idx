@@ -66,6 +66,7 @@ export const LIGHT_PACKAGES = [
   ['packages/link/', '@idx/link'],
   ['packages/mcp/', '@idx/mcp'],
   ['packages/phone-core/', '@idx/phone-core'],
+  ['packages/phone-relay/', '@idx/phone-relay'],
   ['packages/protocol/', '@idx/protocol'],
   ['packages/tokens/', '@idx/tokens'],
   // Nested workspace (packages/salvage/*, not packages/*). Left out, a salvage-only

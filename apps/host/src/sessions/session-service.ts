@@ -104,6 +104,7 @@ import { scheduledJobs } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
 import { APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
 export interface Workspace { host: 'local'; path: string }
@@ -455,7 +456,7 @@ export interface AnswerExtra {
   via?: 'mac' | 'phone' | 'agent' | undefined;
   /** IDX-1185: the paired phone's name and path, set by the gateway. Absent keeps the older "your phone" line. */
   phoneName?: string | undefined;
-  phonePath?: 'tailscale' | 'lan' | 'away' | undefined;
+  phonePath?: 'tailscale' | 'lan' | 'away' | 'relay' | undefined;
   /** IDX-1183: nobody pressed; IDX answered by a rule the person chose (its words, `APPROVAL_CARD.copy.rule`). The decision line names it. */
   rule?: string | undefined;
 }
@@ -1941,7 +1942,7 @@ export class SessionService {
     if (by.rule !== undefined) return C.byRule(verb, by.rule, what);
     if (by.via === 'agent') return C.byRule(verb, C.rule.actForMe, what);
     if (by.via === 'phone') {
-      const path = by.phonePath ? PHONE_REMOTE.copy.phonePath[by.phonePath] : undefined;
+      const path = by.phonePath === 'relay' ? PHONE_RELAY.copy.via : by.phonePath ? PHONE_REMOTE.copy.phonePath[by.phonePath] : undefined;
       const who = by.phoneName && path ? `${by.phoneName} through ${path}` : by.phoneName ?? 'your phone';
       return `${verb} by you from ${who}: ${what}`;
     }

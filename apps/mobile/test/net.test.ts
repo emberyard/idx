@@ -89,8 +89,9 @@ describe('away from home (IDX-1113)', () => {
 
   it('tries home first, then Tailscale, then away, whichever address it was paired on', () => {
     const h = (origin: string, addresses: string[]): PairedHost => ({ origin, deviceId: 'd', token: 'a'.repeat(64), label: 'x', pairedAt: 1, addresses });
-    expect(originsOf(h('https://mac.example.com', ['http://192.168.1.4:47624', 'https://studio.tail1.ts.net'])))
-      .toEqual(['http://192.168.1.4:47624', 'https://studio.tail1.ts.net', 'https://mac.example.com']);
+    const room = `relay+wss://relay.example/v1/rooms/${'ab'.repeat(16)}`;
+    expect(originsOf(h('https://mac.example.com', ['http://192.168.1.4:47624', 'https://studio.tail1.ts.net', room])))
+      .toEqual(['http://192.168.1.4:47624', 'https://studio.tail1.ts.net', room, 'https://mac.example.com']);
     // A damaged stored entry can never make the phone talk plain http to the internet.
     expect(originsOf(h('https://mac.example.com', ['http://evil.example.com']))).toEqual(['https://mac.example.com']);
   });
