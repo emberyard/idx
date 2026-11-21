@@ -99,7 +99,7 @@ describe('IDX-1170 meaning map: one meaning per hue, in every table a window can
     });
 
     it(`${name}: no other chrome role carries a hue: every chromatic role is a meaning token, an alias of one, deprecated, or content`, () => {
-      const content = /^(well|diff-|syntax-|project-|cli-|chart-)/;
+      const content = /^(well|diff-|syntax-|project-|cli-|chart-|context-)/;
       const allowed = new Set<string>([...MEANING_ROLES, ...Object.keys(ROLE_ALIASES), ...DEPRECATED_ROLES, 'selection']);
       for (const role of COLOR_ROLES) {
         if (content.test(role)) continue;

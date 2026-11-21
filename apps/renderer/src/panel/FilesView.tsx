@@ -20,6 +20,7 @@ import { foldMemory } from '../store/foldMemory';
 import { useFoldRegion } from '../store/foldRegions';
 import { AsyncBoundary, Button, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, SkeletonList, TruncatePath, useScopeFolds } from '../ui';
 import { FileView } from '../details/FileView';
+import { GroupTabs } from './GroupSlot';
 import { useChatTimeline } from '../details/useChatItems';
 import { ChangedInChat, changedSets, FileTree, filesFoldScope, SlowLoadNote, type RowMenu } from './FileTree';
 import { projectRelative } from '../chat/paths';
@@ -223,6 +224,8 @@ export function FilesView({ projectId }: { projectId: string }) {
   useFoldRegion('files', { expand: expandFolders, collapse: collapseFolders });
   return (
     <div ref={frame} data-fold-region="files" className="flex min-h-0 flex-1">
+      {/* The Files group's tab is the folder it shows. */}
+      {root ? <GroupTabs><span data-group-tab="files" className="inline-flex h-7 min-w-0 items-center rounded-md bg-overlay-selected px-2.5 text-sm text-foreground"><span className="truncate">{root.split('/').filter(Boolean).at(-1) ?? root}</span></span></GroupTabs> : null}
       <div hidden={previewOnly} className={cn('flex flex-col', treeOnly ? 'min-w-0 flex-1' : 'w-file-tree shrink-0 border-r border-border')}>
         <div className="flex shrink-0 items-center gap-1 px-3 py-2">
           <div className="relative min-w-0 flex-1">

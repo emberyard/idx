@@ -1,4 +1,5 @@
-import { LAYOUT } from '#config';
+import { LAYOUT, PANES } from '#config';
+import { usePaneStore } from '../panes/paneStore';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Composer } from '../composer/Composer';
@@ -14,7 +15,9 @@ import { mockMatchMedia } from '../test/media';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { AppShell } from './AppShell';
-import { DEFAULT_SIZES, defaultPanelWidth } from './layout';
+import { clamp, DEFAULT_SIZES, paneAreaBounds } from './layout';
+
+beforeEach(() => { usePaneStore.setState({ sizes: {}, byChat: {} }); });
 
 const ready = { boot: { status: 'ready' as const, error: null }, windowProjectIds: ['p1'], activeProjectId: 'p1' };
 const shell = (panel = <div>panel</div>) => <AppShell topBar={<div>top</div>} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={panel} />;
@@ -59,12 +62,15 @@ describe('resizable shell', () => {
     const { store } = renderWithIdx(shell(), { state: { ...ready, rightPanel: { open: true, tab: 'files' } } });
     const h = screen.getByRole('separator', { name: 'Resize panel' });
     drag(h, 'x', 1000, 900);
-    const start = defaultPanelWidth(1600, LAYOUT.sidebar.default); // undragged: 35% of the window
+    const bounds = paneAreaBounds(1600, LAYOUT.sidebar.default);
+    const start = clamp((1600 - LAYOUT.sidebar.default) * PANES.areaShare, bounds); // undragged: a share of the room beside the sidebar
     expect(store.getState().sizes.panel).toBe(start + 100);
+    // Remembered for this chat too (its draft key here), so another chat keeps its own width.
+    expect(usePaneStore.getState().sizes['project:p1']?.panel).toBe(start + 100);
     expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${start + 100}px` });
     drag(h, 'x', 800, 0);
-    // IDX-1259: 60% of the window, or less when the chat would drop under mainMin (ticket 1274: 560).
-    const cap = Math.min(1600 * LAYOUT.rightPanel.maxFraction, 1600 - LAYOUT.sidebar.default - LAYOUT.mainMin);
+    // 60% of the window, or less when the chat would drop under its minimum width (PANES.chatMin).
+    const cap = Math.min(1600 * LAYOUT.rightPanel.maxFraction, 1600 - LAYOUT.sidebar.default - PANES.chatMin);
     expect(store.getState().sizes.panel).toBe(cap);
     expect(h).toHaveAttribute('aria-valuemax', String(cap));
     fireEvent.doubleClick(h);
@@ -123,7 +129,7 @@ describe('resizable shell', () => {
     setWindow(1700, 800);
     const { store } = renderWithIdx(shell(), { state: { ...ready, rightPanel: { open: true, tab: 'files' }, sizes: { sidebar: 300, panel: 1200, composer: 200 } } });
     expect(screen.getByTestId('sidebar-column')).toHaveStyle({ width: '300px' });
-    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${Math.min(Math.floor(1700 * LAYOUT.rightPanel.maxFraction), 1700 - 300 - LAYOUT.mainMin)}px` });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${Math.min(Math.floor(1700 * LAYOUT.rightPanel.maxFraction), 1700 - 300 - PANES.chatMin)}px` });
     expect(store.getState().sizes.panel).toBe(1200);
   });
 

@@ -293,6 +293,10 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   height: calc(var(--idx-size-hairline) * 2);
   background-color: var(--idx-focus);
 }
+/* A group's tabs (drawn in its header by the view): the active one is a faint filled pill, its wrapper; no underline and no second fill. They take their own width. */
+[data-group-tabs] .idx-tab[aria-selected='true'] { background-color: transparent; }
+[data-group-tabs] .idx-tab[aria-selected='true']::after { content: none; }
+[data-group-tabs] [role="tablist"] { flex: 0 1 auto; }
 @utility composer-surface {
   /* ticket 1259 r2: the message box is its own role (raised, white in light) with the one in-page shadow. */
   background-color: var(--idx-composer);
@@ -981,26 +985,17 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-desk] > [data-sheet]:first-child { margin-left: var(--sheet-gap); }
 [data-desk] [data-sheet] header[role="banner"] { border-bottom-color: transparent; }
 /*
- * v5: a docked panel (Details, Changes, Files, ...) is part of the SAME sheet as the chat: the sheet's fill, one hairline at its left edge, no
- * boxes inside. The chat's sheet loses its right corners and the panel takes them; each clips the ring and shadow it would draw on the seam, so the
- * seam is the panel's one hairline.
+ * v5: ONE work area. The chat, Details and the panes are a single sheet: the radius sits on its four OUTER corners, one rim, and between the regions
+ * there are only straight hairlines (no gaps, no inner rounded corners). The sheet is the wrapper `[data-work-area]`.
  */
-[data-desk] [data-sheet]:has(+ aside[aria-label="Panel"][data-placement="dock"]) {
-  margin-right: 0; border-radius: var(--idx-radius-sheet) 0 0 var(--idx-radius-sheet); clip-path: inset(calc(var(--idx-size-spacing) * -12) 0 calc(var(--idx-size-spacing) * -12) calc(var(--idx-size-spacing) * -12));
-}
-[data-desk] aside[aria-label="Panel"][data-placement="dock"] {
-  margin-block: var(--sheet-gap); margin-right: var(--sheet-gap); border-radius: 0 var(--idx-radius-sheet) var(--idx-radius-sheet) 0;
-  border-left-color: var(--idx-separator); background: var(--idx-background); box-shadow: var(--idx-shadow-sheet-focus); overflow: hidden;
-  clip-path: inset(calc(var(--idx-size-spacing) * -12) calc(var(--idx-size-spacing) * -12) calc(var(--idx-size-spacing) * -12) 0);
-}
-[data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-pane-column] { gap: 0; padding: 0; }
-[data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-stack-id],
-[data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-stack-id][data-focused] { border-radius: 0; box-shadow: none; background: transparent; }
-[data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-pane-header] { border-bottom-color: transparent; }
 /* Several chat groups: the shell column is desk, each column a sheet. */
 [data-desk] [data-sheet]:has([data-chat-column]:not([data-columns="1"])) { background: transparent; box-shadow: none; border-radius: 0; margin: 0; overflow: visible; }
 [data-desk] [data-sheet]:has([data-chat-column]:not([data-columns="1"])) header[role="banner"] { background: transparent; }
 [data-desk] [data-chat-columns]:has([data-chat-column]:not([data-columns="1"])) { gap: var(--sheet-gap); padding: 0 var(--sheet-gap) var(--sheet-gap) 0; }
+[data-desk] [data-work-area] { box-shadow: none; }
+/* Softer layers (owner): a group's page, terminal and address field sit inset in the group with soft corners, and the address field is a faint pill with no border. */
+[data-pane="browser"] [data-testid="native-view-host"], [data-pane="terminal"] [role="tabpanel"] { margin: 0 calc(var(--idx-size-spacing) * 2.5) calc(var(--idx-size-spacing) * 2.5); border-radius: var(--idx-radius-md); }
+[data-pane="browser"] form input { height: var(--idx-size-control-sm); border-radius: var(--idx-radius-full); border-color: transparent; background-color: var(--idx-overlay-hover); box-shadow: none; }
 [data-desk] [data-chat-column]:not([data-columns="1"]) {
   border-left-width: 0; border-radius: var(--idx-radius-sheet); overflow: hidden; box-shadow: var(--idx-shadow-sheet);
   background: color-mix(in oklab, var(--idx-background) 50%, var(--idx-sidebar));
@@ -1064,6 +1059,3 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-composer-row] button[data-picker="model"] { padding-inline-start: calc(var(--idx-size-spacing) * 0.5); }
 button[data-picker] .lucide-chevron-down { display: none; }
 /* Details and every pane that is alone in its stack: its name is the title (14 px, medium, primary ink), not a tab with a bar under it. */
-[data-pane-header][data-single-tab] { padding-inline: calc(var(--idx-size-spacing) * 4.5) calc(var(--idx-size-spacing) * 3); }
-[data-pane-header][data-single-tab] [role="tab"] { padding-inline: 0; font-size: var(--idx-text-ui); font-weight: 500; color: var(--idx-foreground); }
-[data-pane-header][data-single-tab] [role="tab"]::after { content: none; }

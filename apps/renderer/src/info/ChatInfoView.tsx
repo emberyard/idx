@@ -28,7 +28,7 @@ import { capabilitiesOf, useAccountCapabilities } from '../accounts/capabilities
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { liveStepText } from '../chat/ToolStep';
 import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, TextLink, Tooltip, Truncate, toast } from '../ui';
-import { barSegments, contextView, projectRelative, type ContextView, type SliceTone, type UsedCount, usedInChat } from './infoModel';
+import { barSegments, contextBuckets, contextView, projectRelative, type ContextView, type SliceTone, type UsedCount, usedInChat } from './infoModel';
 
 /**
  * ticket 1265: the chat's Details. One scrolling column of plain sections (no cards), hairlines between them: where the chat runs, how full its
@@ -68,8 +68,8 @@ export function ChatInfo({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** The label of a block: capitals, tertiary ink. */
-const BLOCK_LABEL = 'type-caption uppercase tracking-wider text-subtle-foreground';
+/** The label of a block: 12 px, sentence case, secondary ink. */
+const BLOCK_LABEL = 'type-caption text-muted-foreground';
 
 /** A block of Details: a 6% hairline above it, a capitals label in tertiary ink (with an optional quiet action at the end), then its content. */
 function Block({ id, title, action, children }: { id: string; title: string; action?: ReactNode; children: ReactNode }) {
@@ -115,6 +115,9 @@ const Note = ({ children }: { children: ReactNode }) => <p className="py-1 text-
 
 // ---------------------------------------------------------------- Status
 
+/** The agent refused (a blocked limit), as opposed to a notice that the limit is near. An older notice with no status counts by its tone. */
+const limitIsReached = (n: { limitStatus?: string | undefined; tone?: string | undefined }): boolean => (n.limitStatus !== undefined ? n.limitStatus === 'rejected' : n.tone === 'error');
+
 /** The first block of Details, no label: what the chat is doing or waits for, one word in secondary ink and one plain sentence in primary ink. Colour only for a state that needs you or failed. */
 function StatusBlock({ sessionId }: { sessionId: string }) {
   const asks = useIdx((s) => s.permissions[sessionId]?.length ?? 0);
@@ -130,7 +133,8 @@ function StatusBlock({ sessionId }: { sessionId: string }) {
     const said = (call.call.input as { description?: unknown } | null)?.description;
     return typeof said === 'string' && said.trim() !== '' ? said.trim() : liveStepText(call.call);
   }, [items]);
-  const limitOn = limit !== null && limit.tone !== 'info' && (limit.resetsAt === undefined || limit.resetsAt > now);
+  // "Limit reached" is said only when the limit IS reached (the agent refused); a warning that it is near belongs to the Limits block, in amber.
+  const limitOn = limit !== null && limitIsReached(limit) && (limit.resetsAt === undefined || limit.resetsAt > now);
   const c = CHAT_INFO.status;
   const view = asks > 0 ? { word: c.needsYou, text: CHAT_INFO.waiting.you(asks), tone: 'attn' as const, calm: false }
     : limitOn && limit ? { word: c.limit, text: limit.resetsAt ? `${limit.title} \u00b7 ${CHAT_INFO.limits.resets(resetText(limit.resetsAt, now) ?? '')}` : limit.title, tone: 'attn' as const, calm: false }
@@ -139,8 +143,8 @@ function StatusBlock({ sessionId }: { sessionId: string }) {
     : { word: c.ready, text: c.readyText, tone: 'none' as const, calm: true };
   return (
     <section aria-label="Status" data-info-status data-state={status} className="pb-3.5 pt-1">
-      <p data-info-status-word className={cn('type-meta', view.tone === 'attn' ? 'text-attn-text' : view.tone === 'danger' ? 'text-danger-text' : 'text-muted-foreground')}>{view.word}</p>
-      <p className="type-ui text-foreground">{/[.!?]$/.test(view.text) ? view.text : `${view.text}.`}{view.calm ? ` ${c.nothingNeeded}` : ''}</p>
+      <p data-info-status-word className={cn('type-ui font-medium', view.tone === 'attn' ? 'text-attn-text' : view.tone === 'danger' ? 'text-danger-text' : 'text-foreground')}>{view.word}</p>
+      <p className="type-meta text-muted-foreground">{/[.!?]$/.test(view.text) ? view.text : `${view.text}.`}{view.calm ? ` ${c.nothingNeeded}` : ''}</p>
     </section>
   );
 }
@@ -256,17 +260,39 @@ function UsageSection({ sessionId }: { sessionId: string }) {
 
 // ---------------------------------------------------------------- Context (one line)
 
+const BUCKET_TONE: Readonly<Record<string, string>> = { messages: 'bg-context-messages', memory: 'bg-context-memory', servers: 'bg-context-servers', tools: 'bg-context-tools', other: 'bg-context-other', free: 'bg-overlay-hover' };
+
+/** How full the window is and with what: "N% used", ONE stacked bar, then a row per bucket (a colour square, its plain name, tokens and share) and the space left. An agent that reports only a total gets the bar and the percentage, nothing more. */
 function ContextBlock({ sessionId }: { sessionId: string }) {
   const { key } = useChatCli(sessionId);
   const level = key ? CONTEXT_MAP.cli[key]?.level ?? 'none' : 'none';
   const total = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
-  const view = useMemo(() => contextView(null, total, level === 'breakdown' ? 'total' : level), [total, level]);
+  // Read again after every new reading from a reply (the breakdown changes with each turn).
+  const { map } = useContextMap(sessionId, level === 'breakdown', total);
+  const view = useMemo(() => contextView(map, total, level), [map, total, level]);
+  const buckets = useMemo(() => contextBuckets(view), [view]);
+  const known = view.usedShare !== undefined && view.used !== undefined && view.max !== undefined;
   return (
-    <Block id="context" title={CHAT_INFO.sections.context}>
-      {view.usedShare && view.used !== undefined && view.max !== undefined ? (
-        <div className="flex items-baseline justify-between gap-3 type-meta text-muted-foreground">
-          <span>{CHAT_INFO.context.used(view.usedShare)}</span>
-          <span className="font-mono tabular-nums text-subtle-foreground">{CHAT_INFO.context.ofWindow(formatTokens(view.used), formatTokens(view.max))}</span>
+    <Block id="context" title={CHAT_INFO.sections.context}
+      action={known ? <span data-context-window className="font-mono text-caption tabular-nums text-muted-foreground">{CHAT_INFO.context.ofWindow(formatTokens(view.used!), formatTokens(view.max!))}</span> : undefined}>
+      {known ? (
+        <div data-testid="info-context" data-level={view.level} className="flex flex-col gap-2.5">
+          <p className="type-ui text-foreground">{CHAT_INFO.context.used(view.usedShare!)}</p>
+          <div role="img" aria-label={`${CONTEXT_MAP.barLabel}: ${view.usedShare!}`} className="flex h-1 w-full overflow-hidden rounded-full bg-overlay-hover">
+            {(buckets.length > 0 ? buckets.filter((b) => b.id !== 'free') : [{ id: 'other', percent: view.usedPercent ?? 0 }]).map((b) => <span key={b.id} data-bucket={b.id} className={cn('h-full', BUCKET_TONE[b.id])} style={{ width: `${b.percent}%` }} />)}
+          </div>
+          {buckets.length > 0 ? (
+            <ul aria-label={CONTEXT_MAP.title} className="flex flex-col gap-1.5">
+              {buckets.map((b) => (
+                <li key={b.id} data-bucket-row={b.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto_3rem] items-center gap-2 type-meta tabular-nums">
+                  <span aria-hidden className={cn('size-2 rounded-xs', BUCKET_TONE[b.id], b.id === 'free' && 'ring-1 ring-inset ring-border bg-transparent')} />
+                  <Truncate text={b.label} className={b.id === 'free' ? 'text-muted-foreground' : 'text-foreground'} />
+                  <span className="text-right font-mono text-caption text-muted-foreground">{formatTokens(b.tokens)}</span>
+                  <span className="text-right font-mono text-caption text-muted-foreground">{b.share}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       ) : <p className="type-meta text-subtle-foreground">{level === 'none' ? CHAT_INFO.summary.notReported : CHAT_INFO.context.noReadingYet}</p>}
     </Block>
@@ -299,22 +325,40 @@ function useContextMap(sessionId: string, wanted: boolean, after: unknown): { ma
   return { map, error, reading, reload: () => setN((x) => x + 1) };
 }
 
+/** Under More: the things inside the big rows (which tool servers, which memory files), for whoever wants them. The rows themselves are in the Context block. */
 function ContextSection({ sessionId }: { sessionId: string }) {
-  const { key, name } = useChatCli(sessionId);
+  const { key } = useChatCli(sessionId);
   const level = key ? CONTEXT_MAP.cli[key]?.level ?? 'none' : 'none';
   const total = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
-  // Read again after every new reading from a reply (the breakdown changes with each turn).
   const { map, error, reading, reload } = useContextMap(sessionId, level === 'breakdown', total);
   const view = useMemo(() => contextView(map, total, level), [map, total, level]);
-  const action = level === 'breakdown' ? (
+  if (view.groups.length === 0) return null;
+  const action = (
     <Tooltip label={CHAT_INFO.context.refresh}><IconButton label={CHAT_INFO.context.refresh} size="xs" variant="quiet" disabled={reading} onClick={reload}>{reading ? <Loader /> : <RefreshCw />}</IconButton></Tooltip>
-  ) : undefined;
+  );
   return (
-    // Owner, 21 Nov: managed by exception, so the breakdown waits behind its one-line summary (share, used of window).
-    <Section id="context" title={CHAT_INFO.context.breakdown} action={action} defaultOpen={false}
-      summary={view.usedShare && view.used !== undefined && view.max !== undefined ? CHAT_INFO.context.summary(view.usedShare, formatTokens(view.used), formatTokens(view.max)) : level === 'none' ? CHAT_INFO.summary.notReported : reading ? CHAT_INFO.context.reading : undefined}>
-      <ContextBody view={view} cliName={name} error={error} />
+    <Section id="context" title={CHAT_INFO.context.breakdown} action={action} defaultOpen={false}>
+      {error ? <p role="alert" className="text-sm text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p> : null}
+      <ContextGroups view={view} />
     </Section>
+  );
+}
+
+/** The big rows that can be opened (tool servers, memory files, helpers, skills) with what is in each. */
+function ContextGroups({ view }: { view: ContextView }) {
+  if (view.groups.length === 0) return null;
+  return (
+        <div className="flex flex-col">
+          {view.groups.map((g) => (
+            <Fold key={g.slice} label={<span className="flex min-w-0 flex-1 items-center justify-between gap-2"><span className="truncate">{g.label}</span><span className="tabular-nums text-muted-foreground">{g.count}</span></span>}
+              headerClassName="text-sm" panelClassName="pl-6">
+              <ul className="flex flex-col pb-1">
+                {g.items.map((it) => <li key={it.name} className="flex h-7 items-center justify-between gap-3 text-sm text-muted-foreground"><Truncate text={it.name} /><span className="shrink-0 tabular-nums">{formatTokens(it.tokens)}</span></li>)}
+                {g.count > g.items.length ? <li className="h-7 text-sm text-muted-foreground">{CHAT_INFO.context.more(g.count - g.items.length)}</li> : null}
+              </ul>
+            </Fold>
+          ))}
+        </div>
   );
 }
 
@@ -346,19 +390,7 @@ export function ContextBody({ view, cliName, error }: { view: ContextView; cliNa
           {view.deferredTokens ? <Legend tone="free" label={CHAT_INFO.context.deferred} tokens={view.deferredTokens} share="—" quiet title={CHAT_INFO.context.deferredHelp} /> : null}
         </ul>
       ) : null}
-      {view.groups.length > 0 ? (
-        <div className="flex flex-col">
-          {view.groups.map((g) => (
-            <Fold key={g.slice} label={<span className="flex min-w-0 flex-1 items-center justify-between gap-2"><span className="truncate">{g.label}</span><span className="tabular-nums text-muted-foreground">{g.count}</span></span>}
-              headerClassName="text-sm" panelClassName="pl-6">
-              <ul className="flex flex-col pb-1">
-                {g.items.map((it) => <li key={it.name} className="flex h-7 items-center justify-between gap-3 text-sm text-muted-foreground"><Truncate text={it.name} /><span className="shrink-0 tabular-nums">{formatTokens(it.tokens)}</span></li>)}
-                {g.count > g.items.length ? <li className="h-7 text-sm text-muted-foreground">{CHAT_INFO.context.more(g.count - g.items.length)}</li> : null}
-              </ul>
-            </Fold>
-          ))}
-        </div>
-      ) : null}
+      <ContextGroups view={view} />
     </div>
   );
 }
@@ -397,6 +429,9 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
   const usage = useAccountMeta((s) => s.usage);
   const details = useAccountMeta((s) => s.details);
   const now = useNow(USAGE_STRIP.tickMs);
+  // A warning that the limit is near (the agent still answers) lives here, in amber, under the account in use.
+  const near = useIdx((s) => latestLimit(s.messages[sessionId] ?? EMPTY_MESSAGES));
+  const nearText = near !== null && near.tone !== 'info' && !limitIsReached(near) && (near.resetsAt === undefined || near.resetsAt > now) ? near.title : null;
   const strip = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
   // The chat's own account first.
   const rows = useMemo(() => [...profiles].sort((a, b) => Number(b.id === profileId) - Number(a.id === profileId)).flatMap((p) => {
@@ -433,6 +468,7 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
                   <div className={cn('h-full rounded-full', low ? 'bg-attn' : 'bg-muted-foreground')} style={{ width: `${win.pct}%` }} />
                 </div>
               ) : null}
+              {own && nearText ? <p data-limit-near className="ml-6.5 type-caption font-normal text-attn-text">{/[.!?]$/.test(nearText) ? nearText : `${nearText}.`}</p> : null}
               {own && win ? (
                 <p className="ml-6.5 flex min-w-0 flex-wrap items-center gap-x-1.5 type-caption font-normal text-subtle-foreground">
                   <span className="min-w-0 truncate">{when ? `${win.label} \u00b7 ${CHAT_INFO.limits.resets(when)}` : win.label}</span>

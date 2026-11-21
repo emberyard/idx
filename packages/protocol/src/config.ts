@@ -2278,7 +2278,7 @@ export const TOP_BAR = {
    * the button of the panel in front is selected. IDX-1265: from a chat header at least `panelLabelsFrom` CSS px wide each shows its name
    * beside the icon; a narrower header (panes beside the chat) keeps the room for the title and shows icons, lit when open, named on hover.
    */
-  panelToggles: ['info', 'diff', 'files', 'browser', 'terminal'] as const,
+  panelToggles: ['info', 'browser', 'terminal', 'diff', 'files'] as const,
   panelLabelsFrom: 900,
   /** IDX-1259: Settings has no entry: it is a dialog over the page behind it, and the bar keeps that page's own title. */
   viewTitle: { chats: 'All chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
@@ -2439,6 +2439,25 @@ export type PanelMenuCommand = (typeof PANEL_MENU)['popOutCommand'];
  */
 export const PANES = {
   storageKey: 'idx.paneLayout.v1',
+  /** The sizes the person dragged, per chat (the panes' width and each group's share), on this Mac. */
+  sizesKey: 'idx.paneSizes.v1',
+  /** The chat column never goes under this width (CSS px). */
+  chatMin: 480,
+  /** A group never goes under this width or height (CSS px). */
+  groupMinW: 240,
+  groupMinH: 160,
+  /** Details is a fixed column beside the chat. */
+  detailsWidth: 300,
+  /** Under this pane-area width two groups stack top and bottom; from it they sit side by side. */
+  stackBelow: 1000,
+  /** The pane area is this share of the room right of the sidebar until it is dragged. */
+  areaShare: 0.4,
+  /** The Browser's share against another group, until dragged. */
+  bigShare: 1.5,
+  /** A group's header height (CSS px). */
+  headerPx: 40,
+  /** One arrow-key press on a focused divider moves it this far (CSS px). */
+  keyStepPx: 24,
   /** A column narrower than this does not fit (CSS px); Details is happy at `infoIdeal`. */
   colMin: 400,
   rowMin: 320,
@@ -2466,6 +2485,14 @@ export const PANES = {
     workspace: 'Panel',
     menu: (pane: string): string => `${pane} menu`,
     close: (pane: string): string => `Close ${pane}`,
+    closeTab: (tab: string): string => `Close ${tab}`,
+    enlarge: 'Enlarge',
+    shrink: 'Back to tiles',
+    newPage: 'New page',
+    newTerminal: 'New terminal',
+    divider: (a: string, b: string): string => `Resize ${a} and ${b}`,
+    chatEdge: 'Resize the panes',
+    fileCount: (n: number): string => `${n} ${n === 1 ? 'file' : 'files'}`,
     move: 'Move',
     moveTo: { left: 'To the left', right: 'To the right', top: 'Above', bottom: 'Below' } as Readonly<Record<'left' | 'right' | 'top' | 'bottom', string>>,
     moveHint: 'Or drag the pane by its header',
@@ -2535,6 +2562,8 @@ export const CHAT_INFO = {
       if (n > 0 && n < 0.1) return '<0.1%';
       return n < 10 ? `${(Math.round(n * 10) / 10).toFixed(1)}%` : `${Math.round(n)}%`;
     },
+    /** The Context block's rows: plain words for what fills the window, and the space left. */
+    buckets: { messages: 'Messages', memory: 'Memory and instructions', servers: 'Tool servers', tools: 'Built-in tools', other: 'Everything else', free: 'Free' } as Readonly<Record<'messages' | 'memory' | 'servers' | 'tools' | 'other' | 'free', string>>,
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     totalOnly: (cli: string): string => `${cli} only says how full the context is, not what is in it.`,
     noReadingYet: 'The first reading arrives with the first reply.',
