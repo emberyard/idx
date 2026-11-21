@@ -119,7 +119,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** Ticket 625: this chat's own copy (a worktree). Null = none. */
   readonly copyWorkspace?: ((sessionId: string) => string | null) | undefined;
   /** Ticket 625: make the copy before the first launch. Absent = the chat stays in the project folder. */
-  readonly prepareCopy?: ((session: Session) => Promise<void>) | undefined;
+  readonly prepareCopy?: ((session: Session, shareFrom?: string) => Promise<void>) | undefined;
   /** Ticket 625: the setup command, after a launch. Never throws. */
   readonly afterLaunch?: ((session: Session) => void) | undefined;
   readonly drivers: DriverRegistry;
@@ -293,6 +293,8 @@ export interface CreateSessionInput {
   asPicked?: boolean | undefined;
   /** IDX-1113: the paired phone that asked for Run without asking (set by the gateway): the chat gets a line saying so. */
   phoneName?: string | undefined;
+  /** Hand-over: keep working in this earlier chat's folder instead of a fresh copy. */
+  continueFrom?: string | undefined;
 }
 
 /** How to bring a driver up: fresh, or from a provider transcript (optionally forked). */
@@ -754,7 +756,7 @@ export class SessionService {
     this.deps.usage?.recordEvent('open', 'chat.new', { sessionId: session.id, projectId: session.projectId, cli: session.kind });
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     if (input.deferStart !== true && session.kind !== 'shell') {
-      try { await this.deps.prepareCopy?.(session); } catch (err) { this.deps.log('per-chat copy was not made', err); }
+      try { await this.deps.prepareCopy?.(session, input.continueFrom); } catch (err) { this.deps.log('per-chat copy was not made', err); }
     }
     if (input.deferStart === true) return this.get(session.id);
     try {

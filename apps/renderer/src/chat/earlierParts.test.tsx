@@ -40,7 +40,7 @@ describe('one conversation across hand-overs', () => {
     await waitFor(() => expect(document.querySelector('[data-earlier-chat="a"] strong')).toHaveTextContent('Hello!'));
     expect(document.querySelector('[data-earlier-chat="a"] table')).not.toBeNull();
     const lines = [...document.querySelectorAll('[data-continued]')].map((e) => e.getAttribute('data-continued'));
-    expect(lines).toEqual([`${MODEL_SWITCHER.copy.marker.label}: Gemini 3.8 Flash → Grok 4.7`, `${MODEL_SWITCHER.copy.marker.label}: Grok 4.7 → Sonnet 5.5`]);
+    expect(lines).toEqual([`${MODEL_SWITCHER.copy.marker.label} Gemini 3.8 Flash to Grok 4.7`, `${MODEL_SWITCHER.copy.marker.label} Grok 4.7 to Sonnet 5.5`]);
     expect(screen.getByText('what next')).toBeInTheDocument();
     expect(screen.getAllByText('hi').length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toMatch(/Context only|Last replies, word for word|Next:/);

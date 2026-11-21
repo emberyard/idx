@@ -458,6 +458,13 @@ export function registerCoreHandlers(
   server.handle('compare.runTests', (p) => needCompare().runTests(p.id, p.n));
   server.handle('compare.keep', (p) => needCompare().keep(p.id, p.n));
   server.handle('compare.discard', (p) => needCompare().discard(p.id, p.n));
+  server.handle('compare.steer', (p) => needCompare().steer(p.id, p.n, p.text));
+  server.handle('compare.stop', (p) => needCompare().stop(p.id, p.n));
+  server.handle('compare.note', (p) => needCompare().note(p.id, p.text));
+  server.handle('compare.pick', (p) => needCompare().pick(p.id, p.n));
+  server.handle('compare.archive', (p) => needCompare().archive(p.id));
+  server.handle('compare.keepRun', (p) => needCompare().keepRun(p.id));
+  server.handle('compare.cleanup', () => needCompare().cleanup());
   // IDX-725: Found folders (Labs). Off answers an empty list and does no work; nothing here adds a project or writes in a folder.
   const noFound = { enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } };
   // IDX-539: frecency. Without the service (old test wiring) records are dropped and the list is empty.
