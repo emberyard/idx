@@ -4,14 +4,15 @@ import { Row } from '../src/kit';
 
 const hidden = { includeHiddenElements: true } as const;
 
+// IDX-1113 look pass: chat list rows have no side rail (the dot, the ring, the glyph and the words carry the state). Rails stay on the other row kinds.
 describe('Row state at a glance', () => {
-  it('needs you: a rail, a semibold title and a filled dot', async () => {
+  it('needs you: no rail on a list row; the dot and the words carry it', async () => {
     await render(<Row testID="r" title="Fix it" detail="Needs you" detailTone="needs" onPress={() => undefined} />);
-    expect(screen.getByTestId('state-rail', hidden)).toBeTruthy();
+    expect(screen.queryByTestId('state-rail', hidden)).toBeNull();
   });
-  it('failed: a rail and an exclamation glyph, not a dot; a near-limit chat shows a gauge with its percent', async () => {
+  it('failed: no rail, an exclamation glyph, not a dot; a near-limit chat shows a gauge with its percent', async () => {
     await render(<Row testID="r" title="Fix it" detail="Failed" detailTone="error" gauge={85} onPress={() => undefined} />);
-    expect(screen.getByTestId('state-rail', hidden)).toBeTruthy();
+    expect(screen.queryByTestId('state-rail', hidden)).toBeNull();
     expect(screen.getByTestId('icon-failed', hidden)).toBeTruthy();
     expect(screen.getByTestId('r-gauge')).toHaveTextContent('85%');
   });
@@ -20,8 +21,8 @@ describe('Row state at a glance', () => {
     expect(screen.queryByTestId('state-rail', hidden)).toBeNull();
     expect(screen.queryByTestId('r-gauge')).toBeNull();
   });
-  it('working: a rail that is still under Reduce Motion is the same rail (colour is never the only cue: the spinner and the word stay)', async () => {
+  it('working: no rail on a list row (the spinner and the word stay)', async () => {
     await render(<Row testID="r" title="Fix it" detail="Working" detailTone="running" onPress={() => undefined} />);
-    expect(screen.getByTestId('state-rail', hidden)).toBeTruthy();
+    expect(screen.queryByTestId('state-rail', hidden)).toBeNull();
   });
 });
