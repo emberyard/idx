@@ -577,6 +577,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     mode: () => settings.get().keepAwake,
     chatsWorking: () => sessionsRef?.workingCount() ?? 0,
     jobsRunning: () => sessionsRef?.jobsRunning() ?? 0,
+    chatExists: (id) => { if (!sessionsRef) return true; try { return sessionsRef.get(id) !== undefined; } catch { return false; } },
     broadcast: (e, payload) => deps.broadcast(e, payload),
     log,
   });

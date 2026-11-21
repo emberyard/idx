@@ -117,11 +117,12 @@ describe('the Changes screen and the chat (iPhone app)', () => {
     expect(screen.queryByText(/Revert|Accept|Undo$/)).toBeNull();
     expect(calls.find((c) => c[0] === 'session.diff')![1]).toEqual({ sessionId: 's', messageId: 'sum' });
   });
-  it('the chat header carries the PR chip once the Mac has said there is a pull request', async () => {
+  it('the chat details carry the pull request row once the Mac has said there is a pull request', async () => {
     useApp.setState({ conn: 'online', hosts: [], sessions: { s: { id: 's', projectId: 'p', kind: 'claude', title: 'Chat', status: 'idle', archived: false, lastEventAt: 1, model: 'opus', permissionMode: 'ask' } as never }, projects: [], attention: [], labs: null,
       chats: { s: { messages: [], pending: [], streaming: {}, loaded: true } } });
     putPr('s', { pr: pr(), checks: [chk('build', 'fail')], loaded: true });
     await wrap(<ChatV2 id="s" conn={conn} />);
-    expect((await screen.findAllByTestId('pr-chip')).length).toBeGreaterThan(0);
+    await fireEvent.press(await screen.findByTestId('chat-details'));
+    expect(within(await screen.findByTestId('sheet-pr')).getByText(/#894/)).toBeTruthy();
   });
 });

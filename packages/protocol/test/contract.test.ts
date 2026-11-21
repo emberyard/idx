@@ -27,6 +27,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'safety.get', 'safety.set', 'safety.import', // IDX-412
   'labs.get', 'labs.set', 'rollback.losses', // IDX-708
   'power.keepAwake', // IDX-699
+  'power.chatAwake', // IDX-1265: keep the Mac awake for one chat
   'project.cards', // IDX-706
   'instructions.status', 'instructions.preview', 'instructions.apply', // IDX-736
   'syncCheck.run', // IDX-520

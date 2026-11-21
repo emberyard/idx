@@ -1,21 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView } from 'react-native';
 import { chatsOf, projectRows, type Connection } from '@idx/phone-core';
-import { GLOSSARY } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE, SIDEBAR_NAV } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import type { ChatResult } from '@idx/protocol/schemas';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import type { ChatResult, Session } from '@idx/protocol/schemas';
 import { loadCards } from '../net';
 import { back, go, useApp } from '../store';
-import { Bar, Group, Screen, SectionTitle, ago, statusWord } from '../ui';
-import { Button, EmptyState, InfoRow, Row, T } from '../kit';
-import { TYPE, SPACE, useTheme } from '../theme';
+import { ConnectionLine, Screen, ago, statusWord } from '../ui';
+import { EmptyState, Icon, InfoRow, NavBar, Row, Section, T } from '../kit';
+import { SPACE, TYPE, useTheme } from '../theme';
 import { statusLine } from './Projects';
 
 const P = PHONE_V2.copy.projects;
+const A = PHONE_REMOTE.app;
+/** How many chats one project page lists (newest first, across the three groups). */
+const CHATS_MAX = 20;
 
 /**
- * IDX-746 P5 (lab screen 3, detail): one project. Its chats, its branch (the Mac's project card: branch, changed files, unpushed commits)
- * and its recent results. The host reports no worktrees to a phone yet, so the section says so instead of guessing.
+ * One project: first a row that starts a chat in it, then its chats as plain rows grouped Needs you / Working / Recent, its branch
+ * (the Mac's project card: branch, changed files, unpushed commits) and its recent results.
  */
 export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | undefined }) {
   const { c } = useTheme();
@@ -25,7 +29,12 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
   const card = useApp((x) => x.cards[id]);
   const project = projects.find((p) => p.id === id);
   const row = useMemo(() => { const r = projectRows({ projects, sessions, attention }); return [...r.pinned, ...r.rest].find((x) => x.project.id === id); }, [projects, sessions, attention, id]);
-  const chats = useMemo(() => chatsOf({ sessions }, id), [sessions, id]);
+  const chats = useMemo(() => chatsOf({ sessions }, id).slice(0, CHATS_MAX), [sessions, id]);
+  const groups = useMemo(() => [
+    { id: 'needs', title: PHONE_WORDS.groups.needs, rows: chats.filter((x) => x.status === 'needs_you') },
+    { id: 'working', title: PHONE_WORDS.groups.working, rows: chats.filter((x) => x.status === 'working') },
+    { id: 'recent', title: PHONE_REMOTE.native.copy.recent, rows: chats.filter((x) => x.status !== 'needs_you' && x.status !== 'working') },
+  ].filter((g) => g.rows.length > 0), [chats]);
   const [results, setResults] = useState<ChatResult[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const load = useCallback(() => {
@@ -39,39 +48,36 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
   if (!project) {
     return (
       <Screen testID="screen-project" edges={['top', 'left', 'right']}>
-        <Bar title="" onBack={back} />
+        <NavBar title="" onBack={back} backLabel={A.back} />
         <EmptyState title={P.empty} testID="project-missing" />
       </Screen>
     );
   }
+  const chatRow = (x: Session, i: number) => (
+    <Row key={x.id} testID={`chat-${x.id}`} first={i === 0} kind={x.kind} age={ago(x.lastEventAt)} title={x.title || GLOSSARY.newChat} detail={statusWord(x.status) ?? undefined}
+      detailTone={x.status === 'needs_you' ? 'needs' : x.status === 'error' ? 'error' : x.status === 'working' ? 'running' : undefined} onPress={() => go({ name: 'chat', id: x.id })} />
+  );
   return (
     <Screen testID="screen-project" edges={['top', 'left', 'right']}>
-      <Bar title={project.name} subtitle={row ? statusLine(row, null) : undefined} onBack={back} />
-      <ScrollView testID="project-detail" contentContainerStyle={{ paddingTop: SPACE.md, paddingBottom: SPACE.xxl }}
-        refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
-        <Button size="big" variant="primary" label={P.newChat} onPress={() => go({ name: 'new-chat', projectId: id })} testID="project-new-chat" style={{ marginHorizontal: SPACE.lg }} />
-        <SectionTitle title={P.chats} count={chats.length} />
-        {chats.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'], marginHorizontal: SPACE.lg + SPACE.lg }]} testID="project-no-chats">{P.noChats}</T> : (
-          <Group>
-            {chats.slice(0, 20).map((x, i) => (
-              <Row key={x.id} testID={`chat-${x.id}`} first={i === 0} kind={x.kind} age={ago(x.lastEventAt)} title={x.title || GLOSSARY.newChat} detail={statusWord(x.status) ?? undefined}
-                detailTone={x.status === 'needs_you' ? 'needs' : x.status === 'error' ? 'error' : x.status === 'working' ? 'running' : undefined} onPress={() => go({ name: 'chat', id: x.id })} />
-            ))}
-          </Group>
-        )}
-        <SectionTitle title={P.branch} />
-        <Group testID="project-branch">
+      <NavBar title={project.name} subtitle={row ? statusLine(row, null) : undefined} onBack={back} backLabel={A.back} />
+      <ConnectionLine />
+      <ScrollView testID="project-detail" contentContainerStyle={{ paddingBottom: SPACE.xxl }}
+        refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined}>
+        <Section first grouped>
+          <Row variant="nav" first title={SIDEBAR_NAV.copy.newChatNamed(project.name)} onPress={() => go({ name: 'new-chat', projectId: id })} testID="project-new-chat"
+            accessory={<Icon name="compose" color={c.link} size={SPACE.lg + SPACE.xs} />} />
+        </Section>
+        {chats.length === 0 ? <T style={[TYPE.secondary, { color: c['ink-2'], marginHorizontal: SPACE.lg, marginTop: SPACE.xl }]} testID="project-no-chats">{P.noChats}</T> : null}
+        {groups.map((g) => <Section key={g.id} title={g.title} count={g.rows.length}>{g.rows.map(chatRow)}</Section>)}
+        <Section grouped title={P.branch} testID="project-branch">
           <InfoRow testID="project-branch-row" first title={card?.branch ?? P.branchNone} detail={card?.branch ? P.unsaved(card.dirty, card.unpushed) : undefined} />
-        </Group>
-        <SectionTitle title={P.results} />
-        {results.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'], marginHorizontal: SPACE.lg + SPACE.lg }]} testID="project-no-results">{P.noResults}</T> : (
-          <Group>
-            {results.map((x, i) => (
-              <Row key={x.sessionId} testID={`result-${x.sessionId}`} first={i === 0} age={ago(x.finishedAt)} title={sessions[x.sessionId]?.title || GLOSSARY.newChat}
-                detailLines={4} detail={x.spokenSummary ?? undefined} detailTone={x.outcome === 'failed' ? 'error' : undefined} onPress={() => go({ name: 'result', id: x.sessionId })} />
-            ))}
-          </Group>
-        )}
+        </Section>
+        <Section title={P.results}>
+          {results.length === 0 ? <T style={[TYPE.secondary, { color: c['ink-2'], marginHorizontal: SPACE.lg }]} testID="project-no-results">{P.noResults}</T> : results.map((x, i) => (
+            <Row key={x.sessionId} testID={`result-${x.sessionId}`} first={i === 0} age={ago(x.finishedAt)} title={sessions[x.sessionId]?.title || GLOSSARY.newChat}
+              detailLines={4} detail={x.spokenSummary ?? undefined} detailTone={x.outcome === 'failed' ? 'error' : undefined} onPress={() => go({ name: 'result', id: x.sessionId })} />
+          ))}
+        </Section>
       </ScrollView>
     </Screen>
   );

@@ -63,7 +63,7 @@ export type PanelLayout = WirePanelLayout & {
 export type WireWindow = Omit<ProtocolWindow, 'layout'> & { layout: PanelLayout };
 
 // ---------- Renderer-facing shapes ----------
-export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports';
+export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports' | 'info';
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 /** `other` = socket, FIFO or device: listed, never readable. */
 export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; children?: FileNode[] }
@@ -444,6 +444,8 @@ export interface RpcMap {
   'pr.shipHold': { params: { sessionId: string; on: boolean }; result: Record<string, never> };
   /** MCP servers of a running Claude session (this one if it runs); sessionId null = none runs. */
   'mcp.status': { params: { sessionId?: string }; result: { sessionId: string | null; servers: McpServer[] } };
+  /** ticket 1265: chats kept awake on purpose; with sessionId and on, turns one on or off first. */
+  'power.chatAwake': { params: { sessionId?: string; on?: boolean }; result: { ids: string[] } };
   /** ticket 201: SDK reconnectMcpServer / toggleMcpServer on a running chat; the fresh list comes back. */
   'mcp.reconnect': { params: { sessionId: string; name: string }; result: { sessionId: string; servers: McpServer[] } };
   'mcp.toggle': { params: { sessionId: string; name: string; enabled: boolean }; result: { sessionId: string; servers: McpServer[] } };

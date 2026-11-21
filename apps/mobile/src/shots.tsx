@@ -20,7 +20,6 @@ import { ProjectsScreen } from './screens/Projects';
 import { SettingsScreen } from './screens/Settings';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { UsageScreen } from './screens/Usage';
-import { ShellFrame } from './tabs';
 import { ChangesScreen } from './screens/Changes';
 import { Gallery } from './screens/Gallery';
 import { putPr, usePrs } from './ship';
@@ -63,7 +62,7 @@ const proj = (id: string, name: string, extra: Partial<Project> = {}) => ({ id, 
 const PROJECTS = [proj('p', 'idx', { pinned: true, lastOpenedAt: now }), proj('p2', 'marketing-site'), proj('p3', 'stenograph-pipeline-with-a-long-name'), proj('p4', 'outreach-console')];
 const profile = { id: 'acct', provider: 'claude', label: 'Personal', metered: false } as unknown as Profile;
 const ses = (id: string, projectId: string, kind: string, title: string, status: string, ago: number, extra: Partial<Session> = {}) =>
-  ({ id, projectId, kind, title, status, archived: false, pinned: false, lastEventAt: now - ago, createdAt: now - ago - hour, updatedAt: now - ago, permissionMode: 'ask', model: 'opus', profileId: 'acct', ...extra }) as unknown as Session;
+  ({ id, projectId, kind, title, status, archived: false, pinned: false, lastEventAt: now - ago, createdAt: now - ago - hour, updatedAt: now - ago, permissionMode: 'ask', model: kind === 'claude' ? 'opus' : 'auto', profileId: kind === 'claude' ? 'acct' : `acct-${kind}`, ...extra }) as unknown as Session;
 
 const LONG = [
   'The crop keeps a face inside the frame on a phone. I checked it on the three sizes you care about.',
@@ -105,6 +104,7 @@ const base = (): Data => {
     ses('r1', 'p2', 'cursor', 'Rewrite the footer', 'working', 30_000),
     ses('r2', 'p3', 'gemini', 'Summarise yesterday’s interviews into themes', 'working', 3 * min),
     ses('d1', 'p', 'claude', 'Hero image crop', 'idle', 9 * min),
+    ses('lg', 'p', 'claude', 'Long chat for the scroll measure', 'idle', 30 * min),
     ses('sh1', 'p', 'claude', 'Add an is_sorted helper', 'idle', 10 * min),
     ses('d2', 'p4', 'claude', 'Draft the follow-up email', 'idle', 45 * min),
     ses('d3', 'p2', 'cursor', 'Fix the flaky sitemap test', 'error', 2 * hour),
@@ -188,6 +188,17 @@ const chatMessages = (id: string): Message[] => {
     { id: 'sh-u', sessionId: 'sh1', role: 'user', ts: now - 12 * min, parts: [{ type: 'text', text: 'Add an is_sorted helper with tests.' }] },
     { id: 'sh-a', sessionId: 'sh1', role: 'assistant', ts: now - 10 * min, parts: [{ type: 'text', text: 'Added is_sorted in src/sort and its tests.' }] },
   ] as Message[];
+  // A long chat (300 turns of mixed prose, lists, code and work lines) for the scroll frame-rate measure.
+  if (id === 'lg') {
+    return Array.from({ length: 300 }, (_, i) => [
+      { id: `u${i}`, sessionId: id, role: 'user', ts: now - (600 - 2 * i) * min, parts: [{ type: 'text', text: `Step ${i + 1}: check the crop on the next screen size and tell me what moved.` }] },
+      { id: `a${i}`, sessionId: id, role: 'assistant', ts: now - (599 - 2 * i) * min, parts: [
+        { type: 'tool_use', id: `r${i}`, name: 'Read', input: { file_path: `src/screens/Screen${i}.tsx` } },
+        { type: 'text', text: i % 3 === 0 ? LONG : `Checked screen ${i + 1}. The face stays inside the frame; the margin is **12 pt** on the small phone.\n\n- title wraps to two lines\n- the button keeps 44 pt\n\n\`pnpm test crop\` passes.` },
+      ] },
+      { id: `t${i}`, sessionId: id, role: 'tool', ts: now - (599 - 2 * i) * min, parts: [{ type: 'tool_result', id: `r${i}`, output: 'ok', isError: false }] },
+    ]).flat() as Message[];
+  }
   if (id === 'r1') {
     return [
       { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Rewrite the footer so the links stack on a phone.' }], ts: now - 4 * min },
@@ -270,7 +281,12 @@ const conn = {
     if (method === 'pr.failureReport') return { text: 'The pull request checks failed. PR #894.', failing: 2 };
     if (method === 'session.diff') return DIFF;
     if (method === 'session.results') return [result];
-    if (method === 'account.models') return { models: [{ value: 'opus', displayName: 'Opus 5.5' }, { value: 'sonnet', displayName: 'Sonnet 5.5' }], source: 'cli' };
+    // Each agent offers its own models: a Cursor, Gemini or Grok chat is never shown on a Claude model.
+    if (method === 'account.models') {
+      const account = (params as { id?: string }).id ?? 'acct';
+      return account === 'acct' ? { models: [{ value: 'opus', displayName: 'Opus 5.5' }, { value: 'sonnet', displayName: 'Sonnet 5.5' }], source: 'cli' }
+        : { models: [{ value: 'auto', displayName: 'Auto' }], source: 'cli' };
+    }
     if (method === 'project.cards') return { cards: [{ projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 }] };
     if (method === 'labs.get') return { features: [] };
     if (method === 'phone.alerts.get') return { subscribed: false, enabled: false };
@@ -289,8 +305,40 @@ const conn = {
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
 type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens the chat's model and mode sheet. */ modeSheet?: boolean };
-const tabbed = (node: React.ReactNode) => <Shell>{node}</Shell>;
+/** There is no tab bar any more: a screen is drawn as it is. Kept as one name so every scene reads the same. */
+const tabbed = (node: React.ReactNode) => node;
 const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
+/**
+ * Pictures build only: while mounted, counts presented JS frames each second (requestAnimationFrame) and posts the count, the longest gap
+ * and the number of gaps over 25 ms to the scene server, so a scroll run can report a frame rate without a profiler.
+ */
+function PerfProbe() {
+  useEffect(() => {
+    let raf = 0;
+    let last = 0;
+    let start = 0;
+    let frames = 0;
+    let longGaps = 0;
+    let maxGap = 0;
+    const tick = (t: number) => {
+      if (last) {
+        const gap = t - last;
+        frames += 1;
+        if (gap > 25) longGaps += 1;
+        if (gap > maxGap) maxGap = gap;
+      } else start = t;
+      last = t;
+      if (t - start >= 1000) {
+        void fetch(`${sceneUrl()}/perf?frames=${frames}&ms=${Math.round(t - start)}&long=${longGaps}&max=${Math.round(maxGap)}`).catch(() => undefined);
+        start = t; frames = 0; longGaps = 0; maxGap = 0;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return null;
+}
 export const SCENES: Record<string, SceneDef> = {
   inbox: { data: base, screen: () => tabbed(<InboxV2 conn={conn} />) },
   'inbox-many': { data: many, screen: () => tabbed(<InboxV2 conn={conn} />) },
@@ -328,12 +376,13 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-edge-approval': { data: edge, pending: { e1: [edge().waiting.e1!] }, screen: chat('e1') },
   'projects-edge': { data: edge, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
   'chat-image': { data: base, screen: chat('d2') },
+  'chat-long': { data: base, screen: () => <><ChatV2 key="lg" id="lg" conn={conn} /><PerfProbe /></> },
   // IDX-1247: voice-note states in the message box (the recorder is a preview state: a simulator has no microphone to record).
   'chat-voice-recording': { data: base, screen: () => { previewVoice({ phase: 'recording', ms: 12_000, levels: Array.from({ length: 24 }, (_, i) => 0.25 + 0.7 * Math.abs(Math.sin(i / 2.3))) }); return chat('d1')(); } },
   'chat-voice-holding': { data: base, screen: () => { previewVoice({ phase: 'recording', ms: 4_000, holding: true, levels: Array.from({ length: 24 }, (_, i) => 0.25 + 0.7 * Math.abs(Math.sin(i / 2.3))) }); return chat('d1')(); } },
   'chat-voice-working': { data: base, screen: () => { previewVoice({ phase: 'working', where: 'mac' }); return chat('d1')(); } },
   'chat-voice-error': { data: base, screen: () => { previewVoice({ phase: 'error', error: VOICE_NOTES.copy.errors.unreachable, canRetry: true }); return chat('d1')(); } },
-  new: { data: base, screen: () => <NewChatScreen conn={conn} /> },
+  new: { data: base, screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   projects: { data: base, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
   project: { data: base, tab: 'projects', screen: () => tabbed(<ProjectDetail id="p" conn={conn} />) },
   results: { data: base, screen: () => <ResultsScreen conn={conn} /> },
@@ -378,10 +427,6 @@ export function seed(id: string): void {
     cards: { p: { projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 } as never },
     tab: sc.tab ?? 'inbox', route: { name: 'inbox' }, history: [],
   });
-}
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return <ShellFrame>{children}</ShellFrame>;
 }
 
 /** Says "drawn" for one scene: after its own view has been laid out and two frames have gone out. */

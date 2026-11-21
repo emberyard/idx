@@ -1,5 +1,8 @@
 import { PANEL_MENU, TOP_BAR } from '#config';
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
+import { makeProject } from '../test/fixtures';
+import { usePaneStore } from '../panes/paneStore';
+import { EMPTY_LAYOUT, openPane } from '../panes/paneLayout';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderWithIdx } from '../test/render';
 import { PanelToggles } from './PanelToggles';
@@ -8,11 +11,13 @@ const setWidth = (w: number) => Object.defineProperty(window, 'innerWidth', { co
 afterEach(() => setWidth(1024));
 
 describe('IDX-1259 header panel buttons', () => {
-  it('names Changes, Files, Browser and Terminal; the one in front is selected; a click opens it or closes it', () => {
+  it('names Details, Changes, Files, Browser and Terminal; every open pane is selected; a click opens it or closes that pane', () => {
     setWidth(1440);
-    const { store } = renderWithIdx(<PanelToggles />, { state: { rightPanel: { open: true, tab: 'files' } } });
+    usePaneStore.setState({ byChat: {} });
+    const { store } = renderWithIdx(<PanelToggles />, { state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, rightPanel: { open: true, tab: 'files' } } });
+    act(() => usePaneStore.getState().set('project:p1', openPane(EMPTY_LAYOUT, 'files', { cols: 3, rows: 2 })));
     const names = TOP_BAR.panelToggles.map((t) => PANEL_MENU.tabLabel[t]);
-    expect(names).toEqual(['Changes', 'Files', 'Browser', 'Terminal']);
+    expect(names).toEqual(['Details', 'Changes', 'Files', 'Browser', 'Terminal']);
     for (const n of names) expect(screen.getByRole('button', { name: n })).toBeInTheDocument();
     const files = screen.getByRole('button', { name: 'Files' });
     expect(files).toHaveAttribute('aria-pressed', 'true');
@@ -20,7 +25,13 @@ describe('IDX-1259 header panel buttons', () => {
     expect(screen.getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(screen.getByRole('button', { name: 'Changes' }));
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
+    act(() => usePaneStore.getState().set('project:p1', openPane(usePaneStore.getState().get('project:p1'), 'diff', { cols: 3, rows: 2 })));
+    expect(screen.getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'true');
+    // A click on an open pane's button closes that pane only; the last one closes the panel.
     fireEvent.click(screen.getByRole('button', { name: 'Changes' }));
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
+    fireEvent.click(screen.getByRole('button', { name: 'Files' }));
     expect(store.getState().rightPanel.open).toBe(false);
   });
   it(`shows the names beside the icons from ${TOP_BAR.panelLabelsFrom} px, icons only below`, () => {
@@ -32,5 +43,17 @@ describe('IDX-1259 header panel buttons', () => {
     setWidth(TOP_BAR.panelLabelsFrom);
     renderWithIdx(<PanelToggles />);
     expect(screen.getByRole('button', { name: 'Terminal' })).toHaveTextContent('Terminal');
+  });
+  it('a wide window with panes beside the chat: the narrow chat header gets icons, so the title keeps its room', () => {
+    setWidth(2560);
+    const proto = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      return { width: this.tagName === 'HEADER' ? TOP_BAR.panelLabelsFrom - 40 : 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    };
+    try {
+      renderWithIdx(<header><PanelToggles /></header>);
+      expect(screen.getByTestId('panel-toggles')).not.toHaveAttribute('data-labelled');
+      expect(screen.getByRole('button', { name: 'Details' }).textContent).toBe('');
+    } finally { HTMLElement.prototype.getBoundingClientRect = proto; }
   });
 });

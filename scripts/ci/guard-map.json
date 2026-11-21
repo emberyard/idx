@@ -215,6 +215,12 @@
       ]
     },
     {
+      "test": "packages/protocol/test/ci-fast-lane.test.ts",
+      "scans": [
+        "apps/renderer/src/"
+      ]
+    },
+    {
       "test": "apps/renderer/src/lib/animateVars.test.ts",
       "scans": [
         "packages/tokens/src/"

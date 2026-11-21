@@ -534,8 +534,15 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   #guardNoOutput<T>(p: Promise<T>, tap: { frames: number }): Promise<T> {
     const ms = startNoOutputMs(process.env);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const guard = new Promise<never>((_, reject) => { timer = setTimeout(() => { if (tap.frames === 0) reject(new NoOutputError()); }, ms); });
-    return Promise.race([p, guard]).finally(() => { clearTimeout(timer); });
+    let settle: (err?: Error) => void = () => undefined;
+    const guard = new Promise<never>((resolve, reject) => {
+      settle = (err) => { if (err) reject(err); else resolve(undefined as never); };
+      timer = setTimeout(() => { if (tap.frames === 0) settle(new NoOutputError()); else settle(); }, ms);
+    });
+    // The race handles one side. The other can still reject later (the CLI closes after the wait) and must not surface as unhandled.
+    void guard.catch(() => undefined);
+    void p.catch(() => undefined);
+    return Promise.race([p, guard]).finally(() => { if (timer) clearTimeout(timer); settle(); });
   }
 
   async #runPump(live: Live): Promise<void> {
