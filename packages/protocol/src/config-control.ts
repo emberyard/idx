@@ -17,12 +17,18 @@ export const CONTROL_GROUPS = {
   settings: { setting: 'mcpWriteSettings', default: false, label: 'Change settings', help: 'Change, reset and undo ordinary settings and alert choices. Every change shows below, with Undo.' },
   chats: { setting: 'mcpControlChats', default: false, label: 'Run chats', help: 'Start, message, stop, rename and archive chats, change their model or mode, stop jobs. Never deletes a chat.' },
   dangerous: { setting: 'mcpDangerous', default: false, label: 'Act for me', help: 'Answer approvals and questions, use Run without asking, and change approval, trust and program-path settings.' },
+  // IDX-1271: suggestions only; nothing is remembered until the person keeps it, so it can ship on.
+  memory: { setting: 'mcpProposeMemory', default: true, label: 'Suggest memories', help: 'An agent may suggest something for the app to remember. Nothing is kept until you keep it below.' },
+  // IDX-1271: a lead chat may hand tasks to worker chats through the orchestration queue (its caps, quota check and mode ceiling). Off until the person turns it on.
+  orchestrate: { setting: 'mcpOrchestrate', default: false, label: 'Let a lead agent start workers', help: 'A chat inside the app may start worker chats on any agent, message and stop its own workers. Workers never get more permission than the lead, and their requests still come to you.' },
 } as const;
 export type ControlGroup = keyof typeof CONTROL_GROUPS;
 export const CONTROL_GROUP_IDS = Object.keys(CONTROL_GROUPS) as ControlGroup[];
 
 /** The chat a CLI server runs for, when the app started that CLI and set it (sent as `caller`; a claim used for the log and the "not on itself" rule). */
 export const ENV_CONTROL_CALLER = 'IDX_CHAT_ID';
+/** IDX-1271: the proof that goes with it. The app sets both when it starts an agent program; a chat id without a matching token is an unknown caller. */
+export const ENV_CONTROL_TOKEN = 'IDX_CHAT_TOKEN';
 
 /**
  * IDX-1127: a chat can search and read its own project's chats and text files.
@@ -62,12 +68,12 @@ export const PROJECT_MEMORY = {
 } as const;
 
 /** Error codes every tool may return (the `code` of a refusal). Stable words an agent can branch on. */
-export const CONTROL_ERROR_CODES = ['off', 'switch_off', 'not_allowed', 'bad_input', 'not_found', 'conflict', 'rate_limited', 'too_big', 'needs_person', 'not_running', 'failed'] as const;
+export const CONTROL_ERROR_CODES = ['off', 'switch_off', 'not_allowed', 'bad_input', 'not_found', 'conflict', 'rate_limited', 'too_big', 'needs_person', 'not_running', 'not_verified', 'failed'] as const;
 export type ControlErrorCode = (typeof CONTROL_ERROR_CODES)[number];
 
 export const CONTROL_LIMITS = {
   /** Calls per rolling minute, per group of the tool (a busy agent loop is slowed, never the app). */
-  perMinute: { read: 240, chatText: 240, settings: 30, chats: 30, dangerous: 20 } as Readonly<Record<ControlGroup, number>>,
+  perMinute: { read: 240, chatText: 240, settings: 30, chats: 30, dangerous: 20, memory: 20, orchestrate: 30 } as Readonly<Record<ControlGroup, number>>,
   /** Messages sent and chats started per rolling minute, across every caller (a runaway loop cannot start fifty chats). */
   sendsPerMinute: 12,
   createsPerMinute: 6,
@@ -105,6 +111,56 @@ export const CONTROL_LIMITS = {
   optionsMax: 10,
   /** The chat a CLI says it is speaking from. */
   callerChars: 64,
+  /** IDX-1271: the token that proves it (hex). */
+  tokenChars: 64,
+  /** IDX-1271: worker starts per rolling minute for one lead (on top of createsPerMinute for everyone). */
+  workerStartsPerMinute: 4,
+  /** IDX-1271: memory proposals per rolling hour for one caller, and their sizes. */
+  proposalsPerHour: 10,
+  memoryTextChars: 1_000,
+  memoryWhyChars: 300,
+  memoryExpiryMaxDays: 365,
+  /** IDX-1271: rows kept in the audit table; reads are logged once per tool and caller per window (busy loops would flood it). */
+  auditKeep: 5_000,
+  auditShown: 100,
+  auditReadSampleMs: 60 * 1000,
+  /** IDX-1271: idx_swarm reads this many newest rows of each working chat to say what it is doing. */
+  swarmScanRows: 12,
+  swarmLineChars: 160,
+} as const;
+
+/** IDX-1271: permission modes from strictest to most permissive. A mode an agent asks for is clamped to the strictest of its limits. */
+export const MODE_STRICTNESS = ['plan', 'ask', 'accept-edits', 'auto', 'dont-ask', 'bypass'] as const;
+export type ModeId = (typeof MODE_STRICTNESS)[number];
+/** The stricter of two modes (unknown modes count as `ask`). */
+export function stricterMode(a: string, b: string): ModeId {
+  const r = (m: string): number => { const i = (MODE_STRICTNESS as readonly string[]).indexOf(m); return i < 0 ? 1 : i; };
+  return MODE_STRICTNESS[Math.min(r(a), r(b))]!;
+}
+
+/** IDX-1271: words for the orchestration tools, the audit list and memory proposals. */
+export const ORCH_MCP = {
+  notVerified: 'This tool works only from a chat the app started (its id and token come from the app). Run it from a chat in the app.',
+  notYourWorker: 'That worker belongs to another lead chat.',
+  workerCannotLead: 'A worker chat cannot start workers of its own.',
+  ownApproval: 'A lead cannot answer requests of its own workers. They come to the person.',
+  orchestrationOff: 'Orchestration is off in Labs. Ask the person to turn it on.',
+  quotaAsk: (msg: string) => `${msg} The person decides this in the app.`,
+  memorySecret: 'Not saved: the text looks like it holds a key or password.',
+  memoryProposed: 'Saved as a suggestion. The person keeps or dismisses it in Settings > Connections.',
+  auditTitle: 'Agent activity',
+  auditNone: 'No agent calls yet.',
+  auditHelp: 'Every call an agent made to the app, newest first. Reads are listed once a minute per tool.',
+  auditUnverified: 'unknown caller',
+  memoryTitle: 'Memory waiting for you',
+  memoryNone: 'No suggestions.',
+  memoryKeep: 'Keep', memoryDismiss: 'Dismiss', memoryKept: 'Kept', memoryDismissed: 'Dismissed',
+  scope: { user: 'For you', project: 'For this project' } as Record<string, string>,
+  activity: {
+    approve: 'waiting for you to approve', answer: 'waiting for your answer', error: 'stopped with an error', limit: 'waiting for a usage limit to reset',
+    queued: 'waiting for a free worker slot', idle: 'idle', writing: 'writing an answer', thinking: 'thinking', command: 'running a command',
+    editing: 'editing files', reading: 'reading files', searching: 'searching', web: 'looking something up on the web', agent: 'running a helper agent', tool: 'using a tool',
+  },
 } as const;
 
 /** One state per chat, the same four words everywhere (phone, sidebar filter, tools): needs you > working > stopped (ended with an error) > idle. */
@@ -143,6 +199,8 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   mcpReadChats: { access: 'hidden', default: CONTROL_GROUPS.chatText.default, help: '' },
   mcpControlChats: { access: 'hidden', default: CONTROL_GROUPS.chats.default, help: '' },
   mcpDangerous: { access: 'hidden', default: CONTROL_GROUPS.dangerous.default, help: '' },
+  mcpProposeMemory: { access: 'hidden', default: CONTROL_GROUPS.memory.default, help: '' },
+  mcpOrchestrate: { access: 'hidden', default: CONTROL_GROUPS.orchestrate.default, help: '' },
   // IDX-920: Past chats. A CLI never turns its own access to past chats on or off.
   recallIndex: { access: 'hidden', default: true, help: '' },
   recallTools: { access: 'hidden', default: true, help: '' },

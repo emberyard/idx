@@ -1326,6 +1326,10 @@ export const HostSettings = z.object({
   /** IDX-932: the "Run chats" and "Act for me" switches (CONTROL_GROUPS, config-control.ts). Absent = off. */
   mcpControlChats: z.boolean().optional(),
   mcpDangerous: z.boolean().optional(),
+  /** IDX-1271: Let a lead agent start workers (off by default). */
+  mcpOrchestrate: z.boolean().optional(),
+  /** IDX-1271: Suggest memories (on by default; the person keeps or dismisses each). */
+  mcpProposeMemory: z.boolean().optional(),
   /** IDX-920: Settings > Data, the past-chats index (absent = on), and Settings > Connections, its two read-only tools for chats (absent = on). */
   recallIndex: z.boolean().optional(),
   recallTools: z.boolean().optional(),

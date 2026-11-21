@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { CLI_BRIDGE } from '@idx/protocol/config';
+import { ENV_CONTROL_CALLER, ENV_CONTROL_TOKEN } from '@idx/protocol/config-control';
 
 const quote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
 
@@ -18,4 +19,18 @@ export function cliBridgeCommand(o: { dataDir: string; execPath?: string; binPat
 
 function resolveBin(): string {
   try { return createRequire(import.meta.url).resolve('@idx/mcp/bin'); } catch { return '<path to the idx-mcp server>'; }
+}
+
+/**
+ * IDX-1271: the same server as `cliBridgeCommand`, as a program spec for one chat: the chat's id and the app's token for it ride in its env,
+ * so the host knows which chat calls (never a claim). Electron as Node needs its "run as Node" variable, as in the command line.
+ */
+export function idxServerSpec(o: { dataDir: string; chatId: string; token: string; execPath?: string; binPath?: string; embedded?: boolean }): { name: string; command: string; args: string[]; env: Record<string, string> } {
+  const embedded = o.embedded ?? (process.versions.electron !== undefined);
+  return {
+    name: CLI_BRIDGE.serverName,
+    command: o.execPath ?? process.execPath,
+    args: [o.binPath ?? resolveBin(), CLI_BRIDGE.dataDirFlag, o.dataDir],
+    env: { ...(embedded ? { ELECTRON_RUN_AS_NODE: '1' } : {}), [ENV_CONTROL_CALLER]: o.chatId, [ENV_CONTROL_TOKEN]: o.token },
+  };
 }
