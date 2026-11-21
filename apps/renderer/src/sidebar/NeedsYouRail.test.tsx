@@ -74,7 +74,7 @@ it('lists attention across projects, urgent first, and jumps on click', async ()
       ],
     },
   });
-  const rows = screen.getAllByRole('button').filter((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'));
+  const rows = screen.getAllByRole('button').filter((b) => !!b.closest('[data-needs-row]'));
   expect(rows).toHaveLength(1);
   // IDX-1163: a row is the chat's title and its age; what it asks and where are the hover text.
   expect(rows[0]).toHaveTextContent('Deploy preview');
@@ -184,7 +184,7 @@ const stoppedState = (title: string) => {
 
 it('IDX-1163: a stopped chat says so in the hover text and the accessible name; the row stays one line', () => {
   renderWithIdx(<NeedsYouRail />, { state: stoppedState('Run npm publish?') });
-  const row = screen.getAllByRole('button').find((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'))!;
+  const row = screen.getAllByRole('button').find((b) => !!b.closest('[data-needs-row]'))!;
   expect(row.closest('[data-needs-row]')).toHaveAttribute('title', 'Run npm publish? \u00b7 Stopped \u00b7 question waiting \u00b7 site');
   expect(row).toHaveAccessibleName(expect.stringContaining('Stopped'));
   expect(row.querySelector('[data-stopped]')).toHaveTextContent('x');

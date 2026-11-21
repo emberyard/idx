@@ -133,8 +133,9 @@ describe('ticket 143: every sidebar sandbox row has its name; the add-row sits u
     for (const li of rows) {
       const label = li.querySelector('[data-project-open]')?.textContent ?? '';
       expect(label).toMatch(/proejct 1|Untitled sandbox/);
-      // The hover + is gone (one New chat door); the empty-project text row, when shown, names its sandbox.
-      expect(li.querySelector('[data-row-new-chat]')).toBeNull();
+      // Ticket 1264: an open group's header has + again (on hover); it names its sandbox like the empty-project text row.
+      const plus = li.querySelector('[data-row-new-chat]');
+      if (plus) expect(plus.getAttribute('aria-label')).toMatch(/New chat in (proejct 1|Untitled sandbox)/);
     }
   });
   it('one row menu at a time: opening a second closes the first', () => {

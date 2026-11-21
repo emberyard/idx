@@ -29,7 +29,8 @@ import { copyText } from '../screens/ChatParts';
 import { useApp } from '../store';
 import { BIG, CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { s } from '../ui';
-import { Button, Icon, Input, Press, T, TextButton, Textarea, type IconName } from '../kit';
+import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
+import { Button, CodeWell, Icon, Input, Press, StripeCard, T, TextButton, Textarea, type IconName } from '../kit';
 import { Sheet } from './Sheet';
 
 const A = PHONE_REMOTE.app;
@@ -70,14 +71,16 @@ export function kindWord(kind: CardKind): string {
 }
 
 /** The risk in words at the top of a card: the shape and the word in the risk ink, on no chip. Never colour alone. */
-export function RiskLabel({ kind, testID = 'risk-pill' }: { kind: CardKind; testID?: string }) {
+export function RiskLabel({ kind, testID = 'risk-pill', facts }: { kind: CardKind; testID?: string; /** Quiet facts after the word (the CLI). */ facts?: string | undefined }) {
   const { c } = useTheme();
   const ink = kindInk(c, kind).text;
   const word = kindWord(kind);
   return (
-    <View style={st.kicker} accessible accessibilityLabel={word} testID={testID}>
+    <View style={st.kicker} accessible accessibilityLabel={facts ? `${word}, ${facts}` : word} testID={testID}>
       <Icon name={KIND_ICON[kind]} color={ink} size={TYPE.footnote.fontSize!} />
-      <T style={[TYPE.footnote, SEMIBOLD, { color: ink }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{word}</T>
+      <T style={[TYPE.metaStrong, st.shrink, { color: ink }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>
+        {word}{facts ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{`  \u00b7  ${facts}`}</T> : null}
+      </T>
     </View>
   );
 }
@@ -113,24 +116,21 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
   const folds = !full && lines > COMMAND_FOLD_LINES;
   const shown = !folds || open;
   const moreLabel = open ? P.showLess : `${P.showAll} · ${PHONE_NATIVE.needs.moreLines(lines - COMMAND_FOLD_LINES)}`;
+  // Phone v2: the command sits in the kit well (no header row); copy is a quiet icon in its corner; a long one folds with a fade.
   return (
-    <View style={[st.well, { backgroundColor: c.well, borderColor: c['well-border'] }]} testID={testID}>
-      <View style={st.wellHead}>
-        <T style={[TYPE.footnote, SEMIBOLD, { color: c['well-muted'] }]}>{P.command}</T>
-        <TextButton inline align="flex-end" label={C.copyCode} onPress={() => void copyText(text)} testID={`${testID}-copy`} />
-      </View>
-      <View>
-        <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable numberOfLines={shown ? undefined : COMMAND_FOLD_LINES} testID={`${testID}-text`}>{text}</T>
-        {!shown ? (
-          <View pointerEvents="none" style={st.fade} testID={`${testID}-fade`}>
-            <View style={[st.fadeBand, { backgroundColor: c.well, opacity: 0.2 }]} />
-            <View style={[st.fadeBand, { backgroundColor: c.well, opacity: 0.55 }]} />
-            <View style={[st.fadeBand, { backgroundColor: c.well, opacity: 0.9 }]} />
-          </View>
-        ) : null}
-      </View>
-      {folds ? <TextButton inline align="flex-start" expanded={open} label={moreLabel} onPress={() => setOpen((o) => !o)} testID={`${testID}-more`} /> : null}
-    </View>
+    <CodeWell text={text} testID={testID} onCopy={() => void copyText(text)} copyLabel={C.copyCode} lines={shown ? undefined : COMMAND_FOLD_LINES}
+      footer={
+        <>
+          {!shown ? (
+            <View pointerEvents="none" style={st.fade} testID={`${testID}-fade`}>
+              <View style={[st.fadeBand, { backgroundColor: c.well, opacity: 0.2 }]} />
+              <View style={[st.fadeBand, { backgroundColor: c.well, opacity: 0.55 }]} />
+              <View style={[st.fadeBand, { backgroundColor: c.well, opacity: 0.9 }]} />
+            </View>
+          ) : null}
+          {folds ? <TextButton inline align="flex-start" expanded={open} label={moreLabel} onPress={() => setOpen((o) => !o)} testID={`${testID}-more`} /> : null}
+        </>
+      } />
   );
 }
 
@@ -197,6 +197,8 @@ export function HoldButton({ label, onDone, disabled, testID, progress }: { labe
 export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheetProp, cap, holdPreview: holdPreviewProp }: { p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean; /** Starts with a sheet open (the layout inventory). */ openSheet?: 'medium' | 'serious'; /** Pinned: the most the request part may take before it scrolls; the answers stay below it. */ cap?: number; /** Still hold frame for pictures. Sends nothing. */ holdPreview?: number }) {
   const { c } = useTheme();
   const online = useApp((x) => x.conn === 'online');
+  const agent = useApp((x) => x.sessions[sessionId]?.kind);
+  const cli = agent ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[agent] : undefined;
   const shot = useShotSheet((x) => x.sheet);
   const openSheet = openSheetProp ?? shot?.open;
   const holdPreview = holdPreviewProp ?? shot?.hold;
@@ -233,22 +235,20 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const isPlan = p.tool === 'ExitPlanMode';
   const formOnMac = !!p.elicitation && qs.length === 0;
   const off = busy || !online;
-  const edge = c.separator;
   // A 3 pt stripe on the left edge says the risk before the words do (never colour alone: the words name it too). Same table as the desktop.
   const kind: CardKind = p.isQuestion || formOnMac ? 'question' : isPlan ? 'plan' : serious ? 'high' : risk;
   const stripe = kindInk(c, kind).stripe;
-  const box = [st.card, { backgroundColor: c.raised, borderColor: edge }, sheet ? st.flat : null, shot ? st.shotOnly : null];
-  const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
-  const head = <RiskLabel kind={kind} />;
+  const muted = [TYPE.secondary, { color: c['ink-2'] }];
+  const head = <RiskLabel kind={kind} facts={sheet ? undefined : cli} />;
   const heading = (
     <>
-      <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={3}>{title}</T>
-      {qs.length === 1 ? <T style={[TYPE.body, { color: c.foreground }]} testID="question-text">{qs[0]!.question}</T> : null}
+      <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={3}>{title}</T>
+      {qs.length === 1 ? <T style={[TYPE.reading, { color: c.foreground }]} testID="question-text">{qs[0]!.question}</T> : null}
     </>
   );
   const err = error ? <T style={[TYPE.footnote, { color: c['danger-text'] }]} accessibilityRole="alert">{error}</T> : null;
-  const offline = online ? null : <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="approval-offline">{P.offline}</T>;
-  const moreLine = more ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="approval-more">{C.more(more)}</T> : null;
+  const offline = online ? null : <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="approval-offline">{P.offline}</T>;
+  const moreLine = more ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="approval-more">{C.more(more)}</T> : null;
   const denyWithNote = (message: string) => { denyHaptic(); setNoteOpen(false); setNote(''); void answer('deny', { message }); };
 
   let body;
@@ -272,27 +272,32 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       <>
         {qs.map((q) => (
           <View key={q.question} style={st.scrollInner}>
-            {qs.length > 1 ? <T style={[TYPE.subhead, { color: c.foreground }]}>{q.question}</T> : null}
+            {qs.length > 1 ? <T style={[TYPE.secondary, SEMIBOLD, { color: c.foreground }]}>{q.question}</T> : null}
             {(moreOpts ? q.options : q.options.slice(0, 2)).map((o, i) => {
               const on = (picked[q.question] ?? []).includes(o.label);
               return (
                 <Press key={o.label} disabled={off} onPress={() => toggle(q.question, o.label, q.multiSelect)} testID={`answer-${i}`} hitSlop={0}
-                  state={{ selected: on }}
-                  style={[st.option, { backgroundColor: c.card, borderColor: on ? c.foreground : c.separator, opacity: off ? 0.38 : 1 }]}>
-                  <T style={[TYPE.body, SEMIBOLD, { color: c['foreground-strong'] }]}>{o.label}</T>
-                  {o.description ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{o.description}</T> : null}
+                  state={{ selected: on }} role={q.multiSelect ? 'checkbox' : 'radio'}
+                  style={[st.option, { backgroundColor: on ? c['accent-tint'] : c.fill, borderColor: on ? c.accent : 'transparent', opacity: off ? 0.38 : 1 }]}>
+                  <View style={[q.multiSelect ? st.box : st.radio, { borderColor: on ? c.accent : c['ink-3'], backgroundColor: on && q.multiSelect ? c.accent : 'transparent' }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    {on && !q.multiSelect ? <View style={[st.radioDot, { backgroundColor: c.accent }]} /> : null}
+                  </View>
+                  <View style={s.grow}>
+                    <T style={[TYPE.rowTitle, on ? SEMIBOLD : null, { color: c['foreground-strong'] }]}>{o.label}</T>
+                    {o.description ? <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{o.description}</T> : null}
+                  </View>
                 </Press>
               );
             })}
-            {q.options.length > 2 && !moreOpts ? <Button size="big" variant="quiet" label={P.moreOptions} onPress={() => setMoreOpts(true)} testID="more-options" /> : null}
+            {q.options.length > 2 && !moreOpts ? <Button variant="quiet" label={P.moreOptions} onPress={() => setMoreOpts(true)} testID="more-options" /> : null}
             <Input value={other[q.question] ?? ''} onChangeText={(t) => setOther((prev) => ({ ...prev, [q.question]: t }))} placeholder={A.otherAnswer}
               accessibilityLabel={A.otherAnswer} testID={APPROVAL_TEST_IDS.questionOther} />
           </View>
         ))}
         {err}
         <View style={st.actions}>
-          <Button size="big" variant="secondary" label={APPROVAL_FLOW.copy.skip} disabled={off} onPress={() => denyWithNote(denyNoteMessage(''))} testID={APPROVAL_TEST_IDS.questionSkip} style={st.answer} />
-          <Button size="big" variant="primary" label={PHONE_WORDS.buttons.sendAnswer} disabled={off} onPress={send} testID={APPROVAL_TEST_IDS.questionSend} style={st.answer} />
+          <Button variant="secondary" label={APPROVAL_FLOW.copy.skip} disabled={off} onPress={() => denyWithNote(denyNoteMessage(''))} testID={APPROVAL_TEST_IDS.questionSkip} style={st.answer} />
+          <Button variant="primary" label={PHONE_WORDS.buttons.sendAnswer} disabled={off} onPress={send} testID={APPROVAL_TEST_IDS.questionSend} style={st.answer} />
         </View>
       </>
     );
@@ -301,12 +306,12 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     const [left, right] = approvalButtons('plan');
     const planButton = (action: typeof left.action, emphasis: typeof left.emphasis) => (
       action === 'approvePlan'
-        ? <Button size="big" variant={emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.approvePlan} disabled={off} onPress={() => void answer('allow')} testID="approve-plan" style={s.grow} />
-        : <Button size="big" variant={emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.keepPlanning} disabled={off} onPress={() => void answer('deny', { message: PERMISSION_ANSWER.keepPlanning })} testID="keep-planning" style={s.grow} />
+        ? <Button variant={emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.approvePlan} disabled={off} onPress={() => void answer('allow')} testID="approve-plan" style={s.grow} />
+        : <Button variant={emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.keepPlanning} disabled={off} onPress={() => void answer('deny', { message: PERMISSION_ANSWER.keepPlanning })} testID="keep-planning" style={s.grow} />
     );
     body = (
       <>
-        {plan ? <ScrollView style={[st.plan, { backgroundColor: c.background }]} nestedScrollEnabled><T style={[TYPE.subhead, { color: c.foreground }]} selectable>{plan}</T></ScrollView> : null}
+        {plan ? <ScrollView style={[st.plan, { backgroundColor: c.well }]} nestedScrollEnabled><T style={[TYPE.secondary, { color: c.foreground }]} selectable>{plan}</T></ScrollView> : null}
         {err}
         <View style={st.actions}>
           {planButton(left.action, left.emphasis)}
@@ -381,13 +386,13 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       </>
     );
     const denyButton = (
-      <Button size="big" variant={left.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.deny} disabled={off}
+      <Button variant={left.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.deny} disabled={off}
         onPress={() => { denyHaptic(); pendingAllows.undo(p.id); void answer('deny'); }}
         onLongPress={() => setNoteOpen(true)} testID={APPROVAL_TEST_IDS.deny} style={st.answer} />
     );
     const allowButton = serious
-      ? <Button size="big" variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.review} disabled={off} onPress={press} testID={APPROVAL_TEST_IDS.allow} style={st.answer} accessibilityLabel={`${PHONE_WORDS.buttons.review}: ${title}`} />
-      : <Button size="big" variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.allow} disabled={off} onPress={press} {...(p.allowAlways ? { onLongPress: always } : {})} testID={APPROVAL_TEST_IDS.allow} style={st.answer} />;
+      ? <Button variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.review} disabled={off} onPress={press} testID={APPROVAL_TEST_IDS.allow} style={st.answer} accessibilityLabel={`${PHONE_WORDS.buttons.review}: ${title}`} />
+      : <Button variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.allow} disabled={off} onPress={press} {...(p.allowAlways ? { onLongPress: always } : {})} testID={APPROVAL_TEST_IDS.allow} style={st.answer} />;
     footer = (
       <>
         <View style={st.actions}>
@@ -401,12 +406,13 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const top = <>{head}{heading}{body}</>;
   const sheetUp = confirm !== null || holdPreview !== undefined;
   return (
-    <View style={box} testID="permission">
-      {sheet ? null : <View style={[st.stripe, { backgroundColor: stripe }]} testID="risk-stripe" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />}
-      {cap ? <ScrollView style={{ maxHeight: cap, flexGrow: 0 }} contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
-      {sheetUp ? null : footer}
-      {offline}
-      {moreLine}
+    <View style={shot ? st.shotOnly : null}>
+      <StripeCard stripe={sheet ? undefined : stripe} flat={!!sheet} testID="permission">
+        {cap ? <ScrollView style={{ maxHeight: cap, flexGrow: 0 }} contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
+        {sheetUp ? null : footer}
+        {offline}
+        {moreLine}
+      </StripeCard>
     </View>
   );
 }
@@ -414,6 +420,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
 /** The risk stripe on the card's left edge (DESIGN-V3: 3 px). */
 const STRIPE = HAIRLINE * 3;
 const st = StyleSheet.create({
+  shrink: { flexShrink: 1 },
   card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
   /** Straight, inside the rounded edge (a coloured left border would curve with the corners). */
   stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: STRIPE },
@@ -424,7 +431,7 @@ const st = StyleSheet.create({
   /** The risk words at the top: shape, then word, one line. */
   kicker: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs + SPACE.xs / 2, alignSelf: 'flex-start' },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.md },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, marginTop: SPACE.xs },
   /** Side by side until the words no longer fit, then each takes the row. The label wraps; it is never cut. */
   answer: { flexGrow: 1, flexShrink: 1, flexBasis: '48%', minWidth: '48%' },
   scrollInner: { gap: SPACE.md },
@@ -434,7 +441,11 @@ const st = StyleSheet.create({
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: SPACE.xl },
   fadeBand: { flex: 1 },
   warn: { padding: SPACE.md, borderRadius: RADIUS.control },
-  option: { minHeight: BIG, justifyContent: 'center', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm, borderRadius: RADIUS.control, borderWidth: HAIRLINE, gap: SPACE.xs / 2 },
+  /** Phone v2: an answer is a 52 pt row with a radio (or a box for many), selected = accent ring and tint. */
+  option: { minHeight: BIG + SPACE.xs / 2, flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.control, borderWidth: HAIRLINE * 1.5 },
+  radio: { width: SPACE.lg + SPACE.xs + SPACE.xs / 2, height: SPACE.lg + SPACE.xs + SPACE.xs / 2, borderRadius: RADIUS.pill, borderWidth: HAIRLINE * 1.5, alignItems: 'center', justifyContent: 'center' },
+  radioDot: { width: SPACE.sm + SPACE.xs / 2, height: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.pill },
+  box: { width: SPACE.lg + SPACE.xs + SPACE.xs / 2, height: SPACE.lg + SPACE.xs + SPACE.xs / 2, borderRadius: SPACE.xs + SPACE.xs / 2, borderWidth: HAIRLINE * 1.5 },
   hold: { minHeight: BIG, borderRadius: RADIUS.button, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   holdFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   field: { minHeight: BIG, borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md },
