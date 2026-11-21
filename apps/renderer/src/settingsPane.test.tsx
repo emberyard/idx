@@ -21,7 +21,7 @@ describe('settings, projects, usage copy', () => {
     expect(document.querySelector('[data-settings-pane]')).toHaveAttribute('data-settings-pane', 'dialog');
     expect(document.querySelector('.edge-fade-y')).not.toBeNull();
     expect(screen.getByText('The agent a new chat starts on. Last used follows you.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Accounts & agents' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agents and accounts' })).toBeInTheDocument();
     expect(screen.queryByText(/The CLI a new chat/)).toBeNull();
     expect(screen.queryByText('Accounts & CLIs')).toBeNull();
   });

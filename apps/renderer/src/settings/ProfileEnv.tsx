@@ -1,3 +1,4 @@
+import { SETTINGS_LOOK } from '@idx/protocol/config-settings-look';
 import { type FormEvent, useState } from 'react';
 import type { Profile } from '../host/rpc';
 import { useClient } from '../store/context';
@@ -5,9 +6,9 @@ import { Button, Input, toast } from '../ui';
 
 /** A shell-style variable name (what the profile's Claude process can read). */
 export const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-export const PROFILE_ENV_HELP = "Added to this profile's Claude process and the MCP servers it starts. Applies to chats started after you save.";
+export const PROFILE_ENV_HELP = SETTINGS_LOOK.copy.envHelp;
 /** The same help for a Gemini account: its variables go to that account's Gemini CLI, not to a Claude process. */
-export const PROFILE_ENV_HELP_GEMINI = "Added to this profile's Gemini CLI and the MCP servers it starts. Applies to chats started after you save.";
+export const PROFILE_ENV_HELP_GEMINI = SETTINGS_LOOK.copy.envHelpGemini;
 
 /**
  * Settings ▸ Profiles: a Claude profile's own environment variables (e.g. an MCP server's API key). Values go to the

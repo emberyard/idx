@@ -15,6 +15,9 @@ const here = fileURLToPath(new URL('..', import.meta.url));
 const root = join(here, 'storybook-static');
 const out = process.env.LAB_SHOTS_DIR ?? join(root, 'shots');
 const port = Number(process.env.LAB_SHOTS_PORT ?? 6017);
+const viewW = Number(process.env.LAB_SHOTS_WIDTH ?? 1440);
+const viewH = Number(process.env.LAB_SHOTS_HEIGHT ?? 900);
+const themes = (process.env.LAB_SHOTS_THEMES ?? 'dark,light').split(',').map((t) => t.trim()).filter(Boolean);
 const chrome = process.env.LAB_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 if (!existsSync(join(root, 'index.json'))) {
@@ -38,15 +41,15 @@ await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
 mkdirSync(out, { recursive: true });
 
 const index = await fetch(`http://127.0.0.1:${port}/index.json`).then((r) => r.json());
-const only = process.env.LAB_SHOTS_ONLY ?? '';
-const stories = Object.values(index.entries).filter((e) => e.type === 'story' && (only === '' || String(e.id).includes(only)));
+const only = (process.env.LAB_SHOTS_ONLY ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const stories = Object.values(index.entries).filter((e) => e.type === 'story' && (only.length === 0 || only.some((part) => String(e.id).includes(part))));
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const page = await browser.newPage({ viewport: { width: viewW, height: viewH } });
 
 let n = 0;
 try {
 for (const story of stories) {
-  for (const theme of ['dark', 'light']) {
+  for (const theme of themes) {
     const id = story.id;
     await page.goto(`http://127.0.0.1:${port}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story&globals=theme:${theme}`, { waitUntil: 'domcontentloaded' });
     const ready = page.locator('#storybook-root');
@@ -114,12 +117,27 @@ for (const story of stories) {
       // the bypass colour rule: the notice is the subject. Wait until it is in the document so a late boot cannot drop it in one theme.
       if (id.includes('bypass-notice')) await page.waitForSelector('[data-bypass-notice]', { timeout: 15_000 });
       await page.waitForTimeout(200);
+      // A section that shares a stored page is chosen after the dialog paints. Wait until that choice is the current row.
+      const picked = id.includes('limits-empty') ? 'settings-nav-limits' : id.includes('voice-empty') ? 'settings-nav-voice' : '';
+      if (picked) {
+        await page.waitForFunction(
+          (navId) => {
+            const current = document.querySelector(`[data-testid="${navId}"]`)?.getAttribute('aria-current') === 'true';
+            if (!current) return false;
+            // The voice card arrives after the host answers. A title alone is a blank page.
+            if (navId === 'settings-nav-voice') return document.body.innerText.includes('Dictation');
+            return true;
+          },
+          picked,
+          { timeout: 5_000 },
+        );
+      }
     }
     if (id.includes('model-menu') || id.includes('usage-popover') || id.includes('datetime')) await page.waitForTimeout(800);
     // Settings is a fixed dialog. A 1440×900 viewport shot hides the rest of the page.
     // Grow only the dialog and its pane scrollers so the whole page is in the picture.
     // Row truncation (overflow hidden) is left alone, so a clipped value still shows as clipped.
-    const fullSettings = id.startsWith('screens-settings--') || id === 'screens--settings' || id === 'screens--appearance';
+    const fullSettings = process.env.LAB_SHOTS_GROW !== '0' && (id.startsWith('screens-settings--') || id === 'screens--settings' || id === 'screens--appearance');
     if (fullSettings) {
       await page.waitForTimeout(800);
       if (id.endsWith('-filled') || id.endsWith('-long')) {
@@ -133,7 +151,7 @@ for (const story of stories) {
         // ticket 1259: Settings is the kit Dialog. Grow the dialog box itself and let its page area and list show all their rows.
         const inner = document.querySelector('[data-settings-dialog]');
         const box = inner?.closest('[data-kit="dialog"]');
-        if (!(inner instanceof HTMLElement) || !(box instanceof HTMLElement)) return 900;
+        if (!(inner instanceof HTMLElement) || !(box instanceof HTMLElement)) return window.innerHeight;
         for (const el of [box, inner, ...inner.querySelectorAll('.overflow-y-auto'), ...inner.querySelectorAll('.min-h-0')]) {
           if (!(el instanceof HTMLElement)) continue;
           el.style.height = 'auto';
@@ -144,12 +162,12 @@ for (const story of stories) {
         if (layer instanceof HTMLElement) { layer.style.alignItems = 'start'; layer.style.placeItems = 'start center'; }
         return Math.ceil(box.getBoundingClientRect().bottom + 64);
       });
-      if (height > 900) await page.setViewportSize({ width: 1440, height: Math.min(height, 12_000) });
+      if (height > viewH) await page.setViewportSize({ width: viewW, height: Math.min(height, 12_000) });
     }
     if (id.includes('toast')) await page.waitForSelector('[data-kit="toast"]', { timeout: 5_000 });
     const file = join(out, `${id}--${theme}.png`);
     await page.screenshot({ path: file });
-    if (fullSettings) await page.setViewportSize({ width: 1440, height: 900 });
+    if (fullSettings) await page.setViewportSize({ width: viewW, height: viewH });
     n += 1;
     if (n % 20 === 0) console.log(`lab:shots: ${n} so far (${id} ${theme})`);
   }

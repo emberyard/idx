@@ -128,8 +128,9 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     // the stop reason is on the description line itself, not behind Details
     expect(row.textContent).toContain('Last stopped');
     expect(row.textContent).toContain('SIGSEGV');
-    const nav = document.querySelector('[data-testid="settings-nav-diagnostics"]')!;
-    expect(nav.closest('[data-row]')?.className ?? nav.parentElement!.className).toContain('ml-3'); // an Advanced entry sits indented
+    const nav = document.querySelector('[data-testid="settings-nav-updates"]')!;
+    expect(nav).toHaveAttribute('aria-current', 'true');
+    expect(nav.closest('[data-row]')?.className ?? '').not.toContain('ml-3');
   });
 
   it('IDX-1165: each home key renders once, in the spec order, with the page head buttons', async () => {

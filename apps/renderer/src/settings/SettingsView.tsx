@@ -1,17 +1,22 @@
-import { ChevronDown, Ellipsis, Search, X } from 'lucide-react';
+import { Ellipsis, Search, X } from 'lucide-react';
 import { LAYOUT, SETTINGS_NAV } from '#config';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { devFlavor } from '../lib/devMarker';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
+import type { SettingsSection } from '../store/store';
 import { Button, Dialog, DropdownMenu, IconButton, Tooltip, useOverlayStore, Card as KitCard } from '../ui';
+import { defaultLook, lookById, lookFits, useSettingsLook, visibleLooks } from './look';
+import type { LookId, SettingsLookItem } from '@idx/protocol/config-settings-look';
 import { PAGES } from './pages';
-import { HostSettingsProvider, PageContext } from './row';
+import { LimitsPage } from './pages/limits';
+import { HostSettingsProvider, PageContext, PageTitleContext, SettingsFilterContext, type SettingsFilter } from './row';
 import { StackContext } from './row/context';
 import { HeadSlotContext } from './pages/headSlot';
 import { useRevealOnPage } from './reveal';
-import { pageLabel, PAGE_LIST } from './settingsIndex';
+import { pageLabel } from './settingsIndex';
 import { SettingsNav, useBackLabel } from './SettingsNav';
 import { SettingsSearch, SettingsSearchResults } from './SettingsSearch';
 import { useSettingsSearch } from './searchStore';
@@ -20,19 +25,72 @@ import { useSettingsReset } from './SettingsReset';
 /** Is the keyboard in a place that owns Esc itself (a text field, a menu, a dialog)? */
 const isTyping = (t: EventTarget | null): boolean => t instanceof HTMLElement && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName));
 
+function filterFor(spec: SettingsLookItem, page: SettingsSection): SettingsFilter | null {
+  if (page === spec.section) {
+    if (spec.only) return { only: spec.only };
+    if (spec.except) return { except: spec.except };
+  }
+  return null;
+}
+
+function revealPages(section: SettingsSection, lens: LookId | null): readonly string[] {
+  if (!lens || !lookFits(lens, section)) return [section];
+  if (lens === 'limits') return ['notifications', 'general'];
+  const spec = lookById(lens);
+  return [spec.section, ...(spec.also ?? [])];
+}
+
+function lookTitle(section: SettingsSection, lens: LookId | null): string {
+  if (lens && lookFits(lens, section)) return lookById(lens).label;
+  return pageLabel(section);
+}
+
+function Filtered({ page, filter, children }: { page: SettingsSection; filter: SettingsFilter | null; children: ReactNode }) {
+  return (
+    <SettingsFilterContext.Provider value={filter}>
+      <PageContext.Provider value={page}>{children}</PageContext.Provider>
+    </SettingsFilterContext.Provider>
+  );
+}
+
+function LookBodies({ section }: { section: SettingsSection }) {
+  const active = useSettingsLook((s) => s.active);
+  const lens = useSettingsLook((s) => (active ? s.lens : null));
+  if (lens === 'limits' && lookFits(lens, section)) return <Filtered page="notifications" filter={null}><LimitsPage /></Filtered>;
+  const spec = lens && lookFits(lens, section) ? lookById(lens) : null;
+  if (!spec) {
+    const Body = PAGES[section] ?? PAGES.general;
+    return <Filtered page={section} filter={null}><Body /></Filtered>;
+  }
+  const pages: SettingsSection[] = [spec.section, ...(spec.also ?? [])];
+  return (
+    <>
+      {pages.map((id) => {
+        const Body = PAGES[id];
+        return <Filtered key={id} page={id} filter={filterFor(spec, id)}><Body /></Filtered>;
+      })}
+    </>
+  );
+}
+
 /**
  * The 1024 fallback: under `LAYOUT.settingsTopNavBelow` there is no sidebar slot for the list, so it becomes a row at the top of the column: a Select with
  * the current page and every other page, and a search icon that opens the search field in place.
  */
-function TopNav({ section }: { section: string }) {
+function TopNav({ section }: { section: SettingsSection }) {
   const actions = useActions();
   const [searching, setSearching] = useState(false);
+  const active = useSettingsLook((s) => s.active);
+  const lens = useSettingsLook((s) => s.lens);
+  const title = active && lookFits(lens, section) && lens ? lookById(lens).label : pageLabel(section);
+  const current = active && lookFits(lens, section) && lens ? lens : defaultLook(section);
+  const items = visibleLooks(devFlavor());
   return (
     <div data-testid="settings-top-nav" className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
         <DropdownMenu label={SETTINGS_NAV.copy.topNavLabel} align="start"
-          entries={PAGE_LIST.map((p) => ({ kind: 'item' as const, id: p.id, label: p.label, checked: p.id === section, onSelect: () => actions.openSettings(p.id) }))}
-          trigger={(p) => <Button {...p} variant="secondary" size="sm" aria-label={`${SETTINGS_NAV.copy.topNavLabel}: ${pageLabel(section as never)}`} className="min-w-40 justify-between">{pageLabel(section as never)}<span aria-hidden>▾</span></Button>} />
+          entries={items.map((item) => ({ kind: 'item' as const, id: item.id, label: item.label, checked: item.id === current, onSelect: () => { useSettingsLook.getState().set(item.id); actions.openSettings(item.section); } }))}
+          trigger={(p) => <Button {...p} variant="secondary" size="sm" aria-label={`${SETTINGS_NAV.copy.topNavLabel}: ${title}`} className="min-w-40 justify-between">{title}<span aria-hidden>▾</span></Button>} />
         <IconButton label={SETTINGS_NAV.copy.searchOpen} size="sm" variant="quiet" aria-pressed={searching} onClick={() => { setSearching(!searching); useSettingsSearch.getState().clear(); }}><Search aria-hidden /></IconButton>
       </div>
       {searching ? <KitCard size="sm" className="p-2"><SettingsSearch /></KitCard> : null}
@@ -62,9 +120,10 @@ function PageMenu({ section, title }: { section: string; title: string }) {
 export function SettingsView(_props: { inDialog?: boolean } = {}) {
   const section = useIdx((s) => s.settingsSection);
   const actions = useActions();
-  const Body = PAGES[section] ?? PAGES.general;
   const sub = useIdx((s) => s.settingsSub);
-  const title = sub === 'notices' && section === 'about' ? 'Third-party notices' : pageLabel(section);
+  const active = useSettingsLook((s) => s.active);
+  const lens = useSettingsLook((s) => (active ? s.lens : null));
+  const title = sub === 'notices' && section === 'about' ? 'Third-party notices' : lookTitle(section, lens);
   const page = useRef<HTMLDivElement>(null);
   const outer = useRef<HTMLDivElement>(null);
   const fade = useEdgeFadeY(outer);
@@ -73,7 +132,7 @@ export function SettingsView(_props: { inDialog?: boolean } = {}) {
   const listing = useSettingsSearch((s) => s.query.trim().length > 0 && !s.picked);
   const { width } = useWindowSize();
   const topNav = width < LAYOUT.settingsTopNavBelow;
-  useRevealOnPage(page, outer, section);
+  useRevealOnPage(page, outer, revealPages(section, lens));
   // Esc goes back, unless something in front owns it: a text field, a menu or a dialog.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -99,13 +158,13 @@ export function SettingsView(_props: { inDialog?: boolean } = {}) {
                 <PageMenu section={section} title={title} />
               </div>
             </div>
-            <PageContext.Provider value={section}>
-              <StackContext.Provider value={stack}>
-                <HeadSlotContext.Provider value={headSlot}>
-                  <HostSettingsProvider><Body /></HostSettingsProvider>
-                </HeadSlotContext.Provider>
-              </StackContext.Provider>
-            </PageContext.Provider>
+            <StackContext.Provider value={stack}>
+              <HeadSlotContext.Provider value={headSlot}>
+                <PageTitleContext.Provider value={title}>
+                  <HostSettingsProvider><LookBodies section={section} /></HostSettingsProvider>
+                </PageTitleContext.Provider>
+              </HeadSlotContext.Provider>
+            </StackContext.Provider>
           </>
         )}
       </div>
@@ -124,6 +183,15 @@ export function SettingsShell() {
   const actions = useActions();
   const back = useBackLabel();
   const body = useRef<HTMLDivElement>(null);
+  const section = useIdx((s) => s.settingsSection);
+  useLayoutEffect(() => {
+    const was = useSettingsLook.getState().active;
+    useSettingsLook.getState().setActive(true);
+    const lens = useSettingsLook.getState().lens;
+    // A lens left by a closed dialog is dropped. A lens set while this dialog is open is kept when it still matches.
+    if (!was || !lookFits(lens, section)) useSettingsLook.getState().set(defaultLook(section));
+  }, [section]);
+  useEffect(() => () => useSettingsLook.getState().clear(), []);
   return (
     <Dialog open onOpenChange={(o) => { if (!o) actions.closeSettings(); }} title={SETTINGS_NAV.copy.title} hideTitle size="settings" className="bg-background" initialFocusRef={body}>
       {/* Focus starts on the dialog body, so opening Settings shows no focus ring and no tooltip on the close button; Tab goes to search. */}

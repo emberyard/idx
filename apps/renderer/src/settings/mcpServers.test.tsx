@@ -26,7 +26,7 @@ describe('ticket 201: MCP servers, state and Reconnect', () => {
   it('shows state in plain words, error text, tools, and what each state means', async () => {
     const client = createFakeHost({ 'mcp.status': () => ({ sessionId: 's1', servers: base }) });
     renderWithIdx(<McpServers sessionId="s1" />, { client });
-    const rows = (await screen.findByRole('list', { name: 'MCP servers' })).querySelectorAll('li');
+    const rows = (await screen.findByRole('list', { name: 'Connected tools' })).querySelectorAll('li');
     expect(rows).toHaveLength(4);
     expect(rows[0]).toHaveTextContent('create_issue, list_prs, …');
     expect(rows[1]).toHaveTextContent('spawn figma ENOENT');

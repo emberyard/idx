@@ -51,8 +51,13 @@ export const useSectionWanted = (name: string): boolean => useSettingReveal((s) 
  * Settings page: when a target arrives for the page in front, wait (a frame at a time, up to `findWithinMs`) for its element (a row of
  * host settings appears once they load), scroll it to the middle and ring it. A whole page only scrolls to its top.
  */
-export function useRevealOnPage(root: RefObject<HTMLElement | null>, scroller: RefObject<HTMLElement | null>, page: string): void {
-  const target = useSettingReveal((s) => (s.target?.page === page ? s.target : null));
+export function useRevealOnPage(root: RefObject<HTMLElement | null>, scroller: RefObject<HTMLElement | null>, page: string | readonly string[]): void {
+  const pageKey = typeof page === 'string' ? page : page.join('\0');
+  const target = useSettingReveal((s) => {
+    const wanted = s.target;
+    if (!wanted) return null;
+    return pageKey.split('\0').includes(wanted.page) ? wanted : null;
+  });
   useEffect(() => {
     if (!target) return;
     if (target.isPage) { scroller.current?.scrollTo?.({ top: 0 }); useSettingReveal.getState().done(); return; }
