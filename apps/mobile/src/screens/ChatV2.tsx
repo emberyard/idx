@@ -292,7 +292,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const card = result ? phoneCard(result) : null;
   const changesLine = summaryId && card ? { text: `${card.head} \u00b7 +${card.add} \u2212${card.del}`, onPress: () => go({ name: 'changes', id, summaryId }) } : undefined;
   // ONE line above the text: the voice problem first, then a failed send, then offline.
-  const notice = voice.st.phase === 'error' ? <VoiceNotice v={voice} />
+  const notice = voice.st.phase === 'error' || (voice.st.phase === 'idle' && voice.st.wrote) ? <VoiceNotice v={voice} />
     : error ? <RpcNote raw={error} />
     : offline ? <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T>
     : null;
