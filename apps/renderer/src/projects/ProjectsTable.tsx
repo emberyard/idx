@@ -114,7 +114,6 @@ function Row({ r, now, where, active, selected, card, agents, onHover, onSelect,
           <Truncate text={name} className="type-ui font-medium text-foreground" />
           <SandboxBadge project={i.project} />
           {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
-          {agents.length > 1 ? <span className="flex shrink-0 items-center gap-1" data-testid="projects-col-clis">{agents.slice(0, 3).map((a) => <CliMark key={a} agent={a} always surface="panel" />)}</span> : null}
         </span>
         <span data-project-about={aboutState} title={hover || undefined} className="flex min-w-0 items-center gap-1.5 type-caption text-subtle-foreground">
           {sandbox ? <span data-project-path title={i.project.path} className="shrink-0">{PROJECTS_PAGE.page.sandboxLine}</span>
@@ -161,7 +160,7 @@ function NoProjectRow({ count, active, onOpen, onHover }: { count: number; activ
 function TableHead({ query, setQuery, sort, setSort, onKeyDown }: { query: string; setQuery(q: string): void; sort: BrowserSort; setSort(s: BrowserSort): void; onKeyDown(e: KeyboardEvent<HTMLInputElement>): void }) {
   return (
     <div className="flex flex-wrap items-center gap-3 pb-2">
-      <div className="min-w-48 max-w-xs flex-1 basis-48">
+      <div className="min-w-0 max-w-sm flex-1">
         <SearchField label={`Search ${PROJECTS_PAGE.searchLabel}`} placeholder={`Search ${PROJECTS_PAGE.searchLabel}`} value={query} onValueChange={setQuery} onKeyDown={onKeyDown} size="sm" inputProps={{ 'data-browser-search': '' }} />
       </div>
       <div role="group" aria-label={`Sort ${PROJECTS_PAGE.searchLabel}`} data-projects-sort className="ml-auto flex items-center gap-0.5">

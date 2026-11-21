@@ -13,6 +13,7 @@ import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { ChatMark } from '../sidebar/marks';
 import { glyphFor } from '../sidebar/status';
 import { useActions, useClient, useIdx } from '../store/context';
+import { useWaitingChats } from '../store/useWaiting';
 import { projectChats, projectLabel, sessionLabel } from '../store/selectors';
 import { Button, Kbd, Row, Tooltip, Truncate, TruncatePath } from '../ui';
 import { CliMark } from '../ui/CliMark';
@@ -35,6 +36,9 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const permissions = useIdx((s) => s.permissions);
   const attention = useIdx((s) => s.attention);
+  // What waits on you comes from the one Needs you source, never from a chat's own status.
+  const waiting = useWaitingChats();
+  const waitingIds = useMemo(() => new Set(waiting.map((w) => w.sessionId)), [waiting]);
   const chats = useMemo(() => projectChats({ sessions, pendingArchive }, projectId), [sessions, pendingArchive, projectId]);
   const shown = chats.slice(0, P.chatsMax);
   const schedule = useAsync(() => client.call('schedule.list', {}), [client]);
@@ -81,7 +85,7 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
           {chats.length === 0 ? <p className="type-meta text-muted-foreground">{P.noChats}</p> : (
             <ul className="-mx-2 flex flex-col">
               {shown.map((c) => {
-                const busy = attention.some((a) => a.sessionId === c.id) || c.status === 'needs_you' ? 'needs_you' : c.status === 'working' ? 'working' : null;
+                const busy = waitingIds.has(c.id) ? 'needs_you' : c.status === 'working' ? 'working' : null;
                 const worst = busy === 'needs_you' ? worstRisk(permissions[c.id]) : null;
                 const base = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : glyphFor(c.status, false, c.lastError);
                 const g = worst ? { ...base, kind: glyphOfRisk(worst) } : base;
