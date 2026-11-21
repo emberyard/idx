@@ -989,7 +989,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-chat-row]:has([data-kit="status-glyph"][data-variant="danger"]) > button::before { background: var(--idx-danger); }
 [data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { background: var(--idx-focus); }
 @media (prefers-reduced-motion: no-preference) {
-  [data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { animation: rail-breathe 2.4s ease-in-out infinite; }
+  [data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { animation: rail-breathe var(--idx-motion-pulse-period) var(--ease-standard) infinite; }
 }
 @keyframes rail-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 [data-row-mark] [data-kit="status-glyph"] svg { width: var(--idx-size-icon-sm); height: var(--idx-size-icon-sm); }
