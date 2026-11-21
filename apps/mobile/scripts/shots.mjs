@@ -19,7 +19,7 @@ import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const { bodyStats } = createRequire(import.meta.url)('./png-frame.cjs');
+const { bannerUp, bodyStats } = createRequire(import.meta.url)('./png-frame.cjs');
 const outDir = resolve(process.argv[2] ?? join(tmpdir(), `idx-mobile-shots-${Date.now()}`));
 mkdirSync(outDir, { recursive: true });
 const bundleId = JSON.parse(readFileSync(join(here, '../app.json'), 'utf8')).expo.ios.bundleIdentifier;
@@ -153,6 +153,11 @@ try {
     spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', 'com.apple.keyboard.preferences', 'DidShowContinuousPathIntroduction', '-bool', 'true']);
     spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', 'com.apple.keyboard.preferences', 'KeyboardDidShowProductivityTutorial', '-bool', 'true']);
     spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', 'com.apple.Preferences', 'DidShowMultilingualKeyboardIntroduction', '-bool', 'true']);
+    // English only (a Mac with a second input language hands it to a new simulator, which then shows a two-language keyboard tour).
+    spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', '-g', 'AppleLanguages', '-array', 'en-US']);
+    spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', '-g', 'AppleLocale', 'en_US']);
+    spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', 'com.apple.keyboard.preferences', 'DidShowMultilingualKeyboardIntroduction', '-bool', 'true']);
+    spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', 'com.apple.Preferences', 'KeyboardsCurrentAndNext', '-array', 'en_US@sw=QWERTY;hw=Automatic']);
     for (const appearance of themes) {
       run('xcrun', ['simctl', 'ui', udid, 'appearance', appearance]);
       if (contentSize) run('xcrun', ['simctl', 'ui', udid, 'content_size', contentSize]);
@@ -184,6 +189,12 @@ try {
         let stats = null;
         for (let attempt = 0; attempt < 3; attempt += 1) {
           run('xcrun', ['simctl', 'io', udid, 'screenshot', file]);
+          // A system banner over the top: wait for it to slide away (about 5 s) and take the picture again.
+          for (let wait = 0; wait < 4 && bannerUp(readFileSync(file), appearance); wait += 1) {
+            log(`system banner over ${label}; waiting`);
+            await sleep(4000);
+            run('xcrun', ['simctl', 'io', udid, 'screenshot', file]);
+          }
           stats = bodyStats(readFileSync(file));
           if (!stats.blank) break;
           await sleep(700);
