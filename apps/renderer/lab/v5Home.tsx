@@ -15,7 +15,12 @@ import { DEFAULT_NAV } from '../src/store/nav';
  * every state (waiting on you, working, failed, finished). The names are fixture strings for pictures, not a product list.
  */
 const ROOT = '/private/tmp/idx-lab/outreach-console';
-type Scene = 'home' | 'chat' | 'chat-running';
+type Scene = 'home' | 'chat' | 'chat-running' | 'agy-new' | 'agy-chat';
+const AGY_MODELS: ModelInfo[] = [
+  { value: 'gemini-3.8-flash-high', displayName: 'Gemini 3.8 Flash (High)', description: '' }, { value: 'gemini-3.8-flash-medium', displayName: 'Gemini 3.8 Flash (Medium)', description: '' },
+  { value: 'gemini-3.8-flash-low', displayName: 'Gemini 3.8 Flash (Low)', description: '' }, { value: 'claude-sonnet-4-6', displayName: 'Claude Sonnet 4.6 (Thinking)', description: '' },
+  { value: 'claude-opus-4-6-thinking', displayName: 'Claude Opus 4.6 (Thinking)', description: '' }, { value: 'gpt-oss-120b-medium', displayName: 'GPT-OSS 120B (Medium)', description: '' },
+] as ModelInfo[];
 
 const model = (value: string, displayName: string, description: string, extra: Partial<ModelInfo> = {}): ModelInfo => ({ value, displayName, description, supportsEffort: true, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], ...extra } as ModelInfo);
 const CLAUDE_MODELS = [
@@ -35,7 +40,7 @@ function build(scene: Scene) {
   const profiles = [
     makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' }),
     makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-api-key' }),
-    makeProfile({ id: 'agy', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default' } as never),
+    makeProfile({ id: 'agy', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default', ...(scene === 'agy-chat' ? { env: { IDX_AGY_PERSONAL_CHAT: 'on' } } : {}) } as never),
     makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' } as never),
     makeProfile({ id: 'cursor', label: 'Cursor', provider: 'cursor', kind: 'cursor-default' } as never),
   ];
@@ -47,6 +52,7 @@ function build(scene: Scene) {
     chat('s4', 'Nightly smoke test', { status: 'idle', lastEventAt: now - 5 * 60 * min, lastActivityAt: now - 5 * 60 * min, updatedAt: now - 5 * 60 * min, smart: { summary: 'ok.', tags: [], updatedAt: now, throughTs: now } }),
     chat('s5', 'active-work', { status: 'idle', lastEventAt: now - 5 * 60 * min - 60_000, lastActivityAt: now - 5 * 60 * min - 60_000, updatedAt: now - 5 * 60 * min, smart: { summary: 'Yes, it\'s pushed and now logged.', tags: [], updatedAt: now, throughTs: now } }),
   ];
+  if (scene === 'agy-chat') { const i = sessions.findIndex((x) => x.id === 's1'); sessions[i] = { ...sessions[i]!, kind: 'gemini', profileId: 'agy', model: undefined, status: 'idle', permissionMode: 'ask', turnStartedAt: undefined } as never; }
   const usage = (id: string, percent: number, days: number) => [id, { accountId: id, updatedAt: now - 120_000, windows: [{ id: 'seven_day', percent, resetsAt: now + days * CAPTURE_FIXTURE.dayMs }] }] as const;
   useAccountMeta.setState({
     loaded: true,
@@ -76,10 +82,10 @@ function build(scene: Scene) {
   const host = createFakeHost({
     'project.list': () => [project],
     'profile.list': () => profiles,
-    'account.models': (p: { id: string }) => ({ models: p.id === 'personal' ? CLAUDE_MODELS : p.id === 'gemini' ? PLAIN('gemini-neon', 'Gemini 4 Neon') : PLAIN('x', 'Model'), source: 'cli' as const }) as never,
-    'session.models': () => ({ models: CLAUDE_MODELS, source: 'cli' as const }) as never,
+    'account.models': (p: { id: string }) => ({ models: p.id === 'personal' ? CLAUDE_MODELS : p.id === 'agy' ? AGY_MODELS : p.id === 'gemini' ? PLAIN('gemini-neon', 'Gemini 4 Neon') : PLAIN('x', 'Model'), source: 'cli' as const }) as never,
+    'session.models': () => ({ models: scene === 'agy-chat' ? AGY_MODELS : CLAUDE_MODELS, source: 'cli' as const }) as never,
     'voice.status': () => ({ ready: true, engine: 'local' as const, reason: null, maxSeconds: 300, maxBytes: 10_485_760, chunkBytes: 524_288 }),
-    'window.list': () => [{ id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height }, projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: true, activeSessionByProject: { p1: scene === 'home' ? null : 's1' }, rightPanel: 'closed', windowRole: 'detached', nav: { ...DEFAULT_NAV, expanded: ['p1'] } } } as never],
+    'window.list': () => [{ id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height }, projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: true, activeSessionByProject: { p1: scene === 'home' || scene === 'agy-new' ? null : 's1' }, rightPanel: 'closed', windowRole: 'detached', nav: { ...DEFAULT_NAV, expanded: ['p1'] } } } as never],
     'session.list': () => sessions,
     'session.results': () => [],
     'session.recap': () => ({ sessionId: 's1', kind: 'claude', firstAsks: ['Two people replied yesterday and are going cold. Draft replies in my voice, short, and tell me which one matters more.'], lastAsks: [], lastReply: 'Arnav matters more. He asked for the public link and a comparison, and you told him the end of the month. Juho can wait a day.', files: { count: 0, add: 0, del: 0, paths: [] }, ticket: null, pr: null, contextTokens: 92_000, compacted: false, transcriptPath: null, messageCount: 6 }) as never,
@@ -92,11 +98,11 @@ function build(scene: Scene) {
   });
   const store = createIdxStore('w1', {
     connection: 'open', projects: { p1: project }, profiles, windowProjectIds: ['p1'], activeProjectId: 'p1',
-    sessions: Object.fromEntries(sessions.map((s) => [s.id, s])), activeSessionByProject: { p1: scene === 'home' ? null : 's1' },
+    sessions: Object.fromEntries(sessions.map((s) => [s.id, s])), activeSessionByProject: { p1: scene === 'home' || scene === 'agy-new' ? null : 's1' },
     nav: { ...DEFAULT_NAV, expanded: ['p1'] },
     messages: { s1: s1Messages }, messagesLoad: { s1: { status: 'ready', error: null } },
     permissions, attention, projectCards: { p1: { projectId: 'p1', description: null, descriptionSource: null, stack: [], monorepo: false, git: true, remote: null, branch: 'main', dirty: 0, unpushed: 0, chats: 5, lastActivityAt: now, lastActivitySource: 'chat', state: 'active', unsaved: false, unsavedReasons: [], suggestArchive: false, folderMissing: false, sampled: false, computedAt: now } } as never, sidebarOpen: true, view: 'chat', rightPanel: { open: false, tab: 'info' },
-    draft: { model: null, mode: 'ask', profileId: 'personal', chatOptions: { effort: 'medium' } } as never,
+    draft: { model: null, mode: 'ask', profileId: scene === 'agy-new' ? 'agy' : 'personal', chatOptions: { effort: 'medium' } } as never,
   });
   return { host, store };
 }
@@ -111,7 +117,7 @@ export function V5Home({ scene }: { scene: Scene }): ReactNode {
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
       usePrefs.getState().update({ detailLevel: 'summary', bypassNoticeDismissed: scene !== 'chat', permissionsIntroSeen: true, newChatSuggest: false });
-      boot.store.setState((st) => ({ view: 'chat', activeProjectId: 'p1', draft: { ...st.draft, mode: 'ask' } }));
+      boot.store.setState((st) => ({ view: 'chat', activeProjectId: 'p1', draft: { ...st.draft, mode: 'ask', ...(scene === 'agy-new' ? { profileId: 'agy' } : {}) } }));
       window.setTimeout(() => setReady(true), 2600);
     };
     put();

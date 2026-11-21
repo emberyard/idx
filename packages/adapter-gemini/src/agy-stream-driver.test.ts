@@ -201,7 +201,7 @@ describe('AgyStreamDriver hardening (verify-refute round)', () => {
   it('a signed-out agy is never spawned: `agy models` is checked first (no sign-in flow, nothing on stdin)', async () => {
     const t = rig({ FAKE_AGY_SIGNED_OUT: '1' }, { signedIn: false })
     await expect(t.driver.start({ cwd: t.cwd, mode: 'ask', profileEnv: {} })).rejects.toThrow(/Sign in on New chat/)
-    expect(t.runs).toEqual(['models --output-format json'])
+    expect(t.runs).toEqual(['models'])
     expect(t.spawns).toHaveLength(0)
     expect(t.failures[0]).toMatchObject({ code: 'not_signed_in' })
     await expect(t.driver.send({ text: 'hi' })).rejects.toThrow(/Sign in on New chat/)

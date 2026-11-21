@@ -15,13 +15,13 @@ import { errorMessage } from '../../lib/useAsync';
 import { useActions, useClient, useIdx, useIdxStore } from '../../store/context';
 import { useChatSessionId } from '../../store/chatScope';
 import { agentOf, bypassConfirmed, resolveMode } from '../../store/modes';
-import { chatCli, consentedIn, setProjectDefaultAccount } from '../../store/profiles';
+import { chatCli, consentedIn, isAntigravityAgent, setProjectDefaultAccount } from '../../store/profiles';
 import { usePrefs } from '../../theme/prefs';
 import { BrandIcon } from '../../ui/BrandIcon';
 import { Button, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, Row, SearchField, Segmented, Tooltip, toast } from '../../ui';
 import { BilledModelConfirm } from '../BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from '../billedModel';
-import { chipModel, isAutoChoice, modelChipLabel, savedCustomModels, splitLatest, useChatModels, useModelsSeen } from '../models';
+import { chipModel, isAutoChoice, substitution, modelChipLabel, savedCustomModels, splitLatest, useChatModels, useModelsSeen } from '../models';
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
@@ -61,14 +61,17 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const profiles = useIdx((s) => s.profiles);
   const draftProfileId = useIdx((s) => s.draft.profileId);
   const { profile, cli } = chatCli(profiles, session, draftProfileId);
-  const cliName = AGENT_CHOICE_LABEL[cli];
+  const agy = isAntigravityAgent(profile);
+  const cliName = agy ? AGENT_CHOICE_LABEL.antigravity : AGENT_CHOICE_LABEL[cli];
   const name = CLI_CHIP.label(cliName, profile && profiles.filter((p) => p.provider === profile.provider).length > 1 ? profile.label : undefined);
   const current = useIdx((s) => chipModel(s, chatId));
   const { models, provider, custom, status } = useChatModels();
-  const menu = useMemo(() => menuFor({ provider }, models, custom), [models, provider, custom]);
+  const menu = useMemo(() => menuFor({ provider, agent: agy ? 'antigravity' : cli }, models, custom), [models, provider, custom, agy, cli]);
   // The chip names the model the chat runs: when the agent's default has no name yet it says the agent, never "Default model", a raw id or nothing.
   const answered = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? [])?.model ?? null : null));
-  const label = chipNameOf({ current, menu, models, answered, agentName: cliName });
+  const usage = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? []) : null));
+  const swapped = session?.kind === 'gemini' ? substitution(usage, models) : null;
+  const label = chipNameOf({ current, menu, models, answered, agentName: cliName, ...(swapped ? { ran: swapped.ran } : {}) });
   // The chip names the effort only when one is set and this model lists it (the agent's default otherwise, never invented).
   const { cli: featureCli, model: info, options: chatOptions, loaded } = useChatOptionsState();
   const effort = effortShown(optionsFor(featureCli, info, loaded), chatOptions.effort);
@@ -93,13 +96,13 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const said = isAutoChoice(current, menu) ? menu.auto.description : row?.description && !row.unsourced ? row.description.trim() : undefined;
   const modelTitle = [`Model: ${label}`, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, said].filter(Boolean).join('. ');
   return (
-    <Tooltip label={modelTitle} className="min-w-0 max-w-full shrink">
+    <Tooltip label={modelTitle} className="shrink-0">
       <Button ref={anchorRef} variant="ghost" data-picker="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${label}`} {...(modelTitle !== `Model: ${label}` ? { 'aria-description': modelTitle } : {})}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
-        onClick={toggle} size="sm" className="min-w-0 shrink gap-2 border-0 font-normal text-muted-foreground shadow-none">
+        onClick={toggle} size="sm" className="shrink-0 gap-2 border-0 font-normal text-muted-foreground shadow-none">
         <BrandIcon id={cli} size="icon" />
-        <span data-picker-label className="min-w-0 truncate font-medium text-foreground">{label}</span>
-        {effort ? <span data-picker-effort className="shrink-0">{effortWord(effort)}</span> : null}
+        <span data-picker-label className="max-w-56 shrink-0 truncate font-medium text-foreground">{label}</span>
+        {effort ? <span data-picker-effort className="min-w-0 truncate">{effortWord(effort)}</span> : null}
         <ChevronDown />
       </Button>
     </Tooltip>

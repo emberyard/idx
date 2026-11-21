@@ -792,7 +792,7 @@ button[data-picker] .lucide-chevron-down {
   height: calc(var(--idx-size-spacing) * 10);
   min-width: calc(var(--idx-size-spacing) * 10);
   flex: none;
-  border-radius: 9999px;
+  border-radius: var(--idx-radius-full);
   border: 0;
   box-shadow: none;
   outline: 0;
@@ -803,6 +803,8 @@ button[data-picker] .lucide-chevron-down {
 .composer-surface [data-send] { background-color: var(--idx-overlay-selected); color: var(--idx-muted-foreground); opacity: 1; }
 .composer-surface [data-send][data-ready], .composer-surface [data-stop] { background-color: var(--idx-foreground); color: var(--idx-background); }
 .composer-surface [data-send][data-ready]:hover, .composer-surface [data-stop]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
+.composer-surface [data-open-terminal] { width: auto; min-width: 0; padding-inline: calc(var(--idx-size-spacing) * 4); background-color: var(--idx-foreground); color: var(--idx-background); }
+.composer-surface [data-open-terminal]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
 .composer-surface [data-send] svg {
   width: var(--idx-size-icon);
   height: var(--idx-size-icon);
@@ -911,9 +913,9 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-new-chat-page][data-placement='center'] { overflow-y: auto; scrollbar-gutter: stable; }
 /* design v4 (home): the greeting is left-aligned with the box. */
 [data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; padding-inline-start: calc(var(--idx-size-gutter) + var(--idx-size-spacing) * 6); font-size: calc(var(--idx-size-spacing) * 7.5); line-height: calc(var(--idx-size-spacing) * 9.5); font-weight: 500; letter-spacing: -0.025em; }
-/* v5 (home): the greeting, the box and the Recent list share one measure of 860 px on every window that has the room (the box, its strip and the list line up). */
+/* v5 (home): the greeting, the box and the Recent list share one column: clamp(860, 62% of the chat region, 1100), never past the region less 24 px each side (the box, its strip and the list line up). */
 [data-new-chat-page][data-placement='center'] > *,
-[data-new-chat-page][data-placement='center'] [data-home-board] { --chat-measure: min(calc(var(--idx-size-spacing) * 215), 100cqw - 2 * var(--idx-size-gutter)); }
+[data-new-chat-page][data-placement='center'] [data-home-board] { --chat-measure: calc(min(clamp(calc(var(--idx-size-spacing) * 215), 62cqw, calc(var(--idx-size-spacing) * 275)), 100cqw - var(--idx-size-spacing) * 12) - 2 * var(--idx-size-gutter)); }
 /* ticket 1162: the "In:" row sits directly above the box; the gap from the top belongs to it. */
 /* ticket 1183: the heading and the In row now sit inside `[data-new-chat-intro]` (ticket 1177), so it is the intro block that goes first, in DOM order with the box
    and the one-time offer under it: heading, In row, box, offer. (The old rule matched the children, which are no longer flex items, and left the box above its heading.) */

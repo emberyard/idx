@@ -30,16 +30,29 @@ export function effectiveChatWidth(width: ChatWidth, windowPx: number): ChatWidt
 const PROSE = 'var(--idx-size-prose-measure)';
 
 /** The CSS variables the chat column carries for a drawn width. `cqw` is the chat column (`@container` in ChatView). */
-export function chatWidthVars(drawn: ChatWidthDrawn): Record<string, string> {
-  // ticket 1259 (large display): Wide and Full widen the column (your messages, the message box) and the code, tables and diffs, never the
-  // line of answer text: that stops at the prose measure (about 85 characters) at every width, so a 2560 px window never reads 130-character lines.
-  if (drawn === 'wide') return { '--chat-measure': `${CHAT_WIDTH.wideProse}px`, '--chat-prose': PROSE, '--chat-block': `${CHAT_WIDTH.wideBlock}px` };
-  if (drawn === 'full') {
-    const fill = `calc(100cqw - ${2 * CHAT_WIDTH.fullMargin}px)`;
-    return { '--chat-measure': fill, '--chat-prose': PROSE, '--chat-block': fill };
+export function chatWidthVars(drawn: ChatWidthDrawn | 'auto'): Record<string, string> {
+  const g = 'var(--idx-size-gutter)';
+  // The whole column (gutters included) never passes the region less one 24 px margin on each side.
+  const fit = (col: string): string => `calc(min(${col}, 100cqw - ${2 * COLUMN_MARGIN}px) - 2 * ${g})`;
+  // Auto uses the room the chat really has (the chat region shrinks when Details or panes are open): clamp(820, 62% of it, 1200). Prose keeps a 110-character line.
+  if (drawn === 'auto') {
+    const measure = fit(`clamp(${CHAT_WIDTH.autoMin}px, ${CHAT_WIDTH.autoShare}cqw, ${CHAT_WIDTH.autoMax}px)`);
+    return { '--chat-measure': measure, '--chat-prose': `${CHAT_WIDTH.proseChars}ch`, '--chat-block': measure };
   }
-  return {};
+  if (drawn === 'standard') return { '--chat-measure': fit(`${CHAT_WIDTH.autoMin}px`), '--chat-prose': PROSE, '--chat-block': fit(`${CHAT_WIDTH.autoMin}px`) };
+  // Wide: up to 1400 px of column (code, tables and diffs get the room; the answer line stays at its prose measure).
+  if (drawn === 'wide') return { '--chat-measure': fit(`clamp(${CHAT_WIDTH.autoMin}px, ${CHAT_WIDTH.autoShare}cqw, ${CHAT_WIDTH.wideMax}px)`), '--chat-prose': `${CHAT_WIDTH.proseChars}ch`, '--chat-block': fit(`${CHAT_WIDTH.wideMax}px`) };
+  const fill = `calc(100cqw - ${2 * CHAT_WIDTH.fullMargin}px)`;
+  return { '--chat-measure': fill, '--chat-prose': PROSE, '--chat-block': fill };
 }
+
+/** The column in CSS px (gutters included) that Auto draws for a chat region `regionPx` wide: clamp(820, 62%, 1200), never past the region less 24 px each side. */
+export function autoColumnPx(regionPx: number, drawn: 'auto' | 'standard' | 'wide' = 'auto'): number {
+  const top = drawn === 'wide' ? CHAT_WIDTH.wideMax : drawn === 'standard' ? CHAT_WIDTH.autoMin : CHAT_WIDTH.autoMax;
+  const want = drawn === 'standard' ? CHAT_WIDTH.autoMin : Math.min(top, Math.max(CHAT_WIDTH.autoMin, (regionPx * CHAT_WIDTH.autoShare) / 100));
+  return Math.min(want, regionPx - 2 * COLUMN_MARGIN);
+}
+const COLUMN_MARGIN = 24;
 
 /**
  * The column the CSS draws (gutters included) for a drawn width, a window `windowPx` real px wide and a chat area `panePx` CSS px wide:
@@ -76,7 +89,7 @@ function useRealWindowWidth(): number {
 export function useChatWidthFrame(): { drawn: ChatWidthDrawn; style: Record<string, string> } {
   const { width } = useChatWidth();
   const drawn = effectiveChatWidth(width, useRealWindowWidth());
-  return { drawn, style: chatWidthVars(drawn) };
+  return { drawn, style: chatWidthVars(width === 'auto' ? 'auto' : drawn) };
 }
 
 /**

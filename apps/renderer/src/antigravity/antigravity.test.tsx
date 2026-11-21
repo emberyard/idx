@@ -58,9 +58,9 @@ describe('ticket 275: the Antigravity note and start surface', () => {
     // IDX-734: the draft's mode is kept (here Bypass, which agy has as --dangerously-skip-permissions); the model is still never sent.
     expect(client.calls.find((c) => c.method === 'session.create')?.params).toEqual({ projectId: PROJECT, profileId: 'pro1', kind: 'gemini', permissionMode: 'bypass', asPicked: true });
     const { user } = renderWithIdx(<AntigravityStart />, { store, client });
-    expect(screen.getByText(ANTIGRAVITY.copy.explain)).toBeInTheDocument();
+    expect(screen.getByText(AGY_CHAT.copy.terminalLine, { exact: false })).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Open Antigravity' }));
+    await user.click(screen.getByRole('button', { name: AGY_CHAT.copy.openInTerminal }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.create')).toHaveLength(2));
   });
 
@@ -90,9 +90,11 @@ describe('ticket 1259: the start card offers the chat view switch', () => {
     const client = createFakeHost({ 'profile.setEnv': () => ({ ok: true }) } as never);
     const store = createIdxStore('w1', { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, agyPro], draft: { model: null, mode: 'ask', profileId: 'pro1' } });
     const { user } = renderWithIdx(<AntigravityStart />, { store, client });
-    const box = screen.getByTestId('antigravity-chat-switch');
+    await user.click(screen.getByRole('button', { name: AGY_CHAT.copy.chatViewLink }));
+    const box = await screen.findByTestId('antigravity-chat-switch');
     expect(box).toHaveTextContent(AGY_CHAT.copy.personalChatToggle);
     expect(box).toHaveTextContent(AGY_CHAT.copy.personalChatHint);
+    expect(box).toHaveTextContent(AGY_CHAT.copy.chatViewRisk);
     await user.click(within(box).getByRole('switch', { name: AGY_CHAT.copy.personalChatToggle }));
     await waitFor(() => expect(client.calls.find((c) => c.method === 'profile.setEnv')?.params).toEqual({ profileId: 'pro1', name: AGY_CHAT.personalChatEnv, value: AGY_CHAT.personalChatValue }));
   });

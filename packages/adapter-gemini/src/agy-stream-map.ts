@@ -160,7 +160,9 @@ export function usageDelta(now: AgyUsage | undefined, before: { input: number; o
 export function parseAgyModels(stdout: string): Array<{ value: string; displayName: string; description: string }> {
   let j: unknown
   try { j = JSON.parse(stdout) } catch {
-    // Text fallback: one slug per line.
+    // `agy models` prints `<id><TAB><name>` per line after a "Fetching…" line.
+    const tabbed = stdout.split('\n').map((l) => l.split('\t')).filter((c) => c.length >= 2 && /^[A-Za-z0-9][\w.:/-]*$/.test(c[0]!.trim()))
+    if (tabbed.length > 0) return tabbed.map((c) => ({ value: c[0]!.trim(), displayName: c.slice(1).join(' ').trim() || c[0]!.trim(), description: '' }))
     // Text fallback: one slug per line; a slug has a digit or dash (e.g. "gemini-3-pro"), never a trailing colon.
     return stdout.split('\n').map((l) => l.trim()).filter((l) => /^[A-Za-z0-9][\w.:/-]*[A-Za-z0-9]$/.test(l) && /[\d-]/.test(l))
       .map((v) => ({ value: v, displayName: v, description: '' }))

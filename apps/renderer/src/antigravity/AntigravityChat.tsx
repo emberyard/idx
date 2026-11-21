@@ -1,11 +1,11 @@
-import { ANTIGRAVITY, CLI_SWITCH, GEMINI, RENDERER, SEND_LATENCY } from '#config';
+import { AGY_CHAT, ANTIGRAVITY, CLI_SWITCH, COMPOSER, GEMINI, RENDERER, SEND_LATENCY } from '#config';
 import { Orbit } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isAntigravity } from '../store/profiles';
 import { LazySlot, LazyTerminalView, preloadTerminalView } from '../app/lazySurfaces';
-import { Button, TextLink } from '../ui';
+import { Button, Popover, TextLink } from '../ui';
 import { StartFailure } from '../startfailure/StartFailure';
 import { markWorking, setDraftStartFailure, useDraftStartFailure } from '../startfailure/failedStarts';
 import { CliPicker, ModePicker } from '../composer/Pickers';
@@ -105,6 +105,8 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
 export function AntigravityStart() {
   const actions = useActions();
   const [busy, setBusy] = useState(false);
+  const [pop, setPop] = useState(false);
+  const link = useRef<HTMLSpanElement>(null);
   const kept = useKeptDraft();
   const failure = useDraftStartFailure((s) => s.message);
   const width = useReadingWidth();
@@ -119,35 +121,36 @@ export function AntigravityStart() {
   // ticket 1259 (large display): the start card stands where the message box stands, at its width and in its surface, under the same greeting and
   // above the same Needs you and Recent lists, so the page is one composition and never a lone card in a field. The chat view switch from
   // Settings ▸ Accounts sits on the card itself, with its risk wording, so the person can find it where Antigravity says it opens in a terminal.
+  const draftText = kept?.text ?? '';
   return (
-    <div data-testid="antigravity-start" data-starting={busy || undefined} className={cn('mx-auto flex w-full flex-col gap-2 px-gutter text-left', width)}>
-      <div className="composer-surface flex flex-col rounded-xl">
-        <div className="flex flex-col gap-1 px-4 pb-1 pt-4">
-          <p className="flex items-center gap-2 card-title" title={ANTIGRAVITY.copy.boundary}><Orbit aria-hidden className="size-icon text-muted-foreground" />{ANTIGRAVITY.copy.agentLabel}</p>
-          <p className="type-ui text-muted-foreground">{ANTIGRAVITY.copy.explain}</p>
-        </div>
-        {kept ? (
-          <div data-testid="antigravity-kept-draft" className="mx-4 mt-2 flex flex-col gap-0.5 rounded-lg border border-border bg-muted px-3 py-2 text-left type-meta">
-            <span className="font-medium text-foreground">{CLI_SWITCH.antigravityDraft.heading}{kept.attachments > 0 ? ` · ${CLI_SWITCH.antigravityDraft.attachments(kept.attachments)}` : ''}</span>
-            {kept.text ? <span className="line-clamp-2 break-words text-muted-foreground">{kept.text.slice(0, CLI_SWITCH.antigravityDraft.previewChars)}</span> : null}
-            <span className="text-muted-foreground">{CLI_SWITCH.antigravityDraft.hint}</span>
-          </div>
-        ) : null}
-        <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-3">
+    <div data-testid="antigravity-start" data-starting={busy || undefined} className={cn('mx-auto flex w-full flex-col px-gutter text-left', width)}>
+      {/* The box keeps the look of the message box; its one action opens the terminal. The draft stays in it. */}
+      <div className="composer-surface flex flex-col">
+        <p data-testid="antigravity-kept-draft" className={cn('min-h-[calc(var(--idx-size-spacing)*19.5)] break-words ps-6 pe-3.5 pt-5 text-read', draftText ? 'text-foreground' : 'text-composer-placeholder')}>
+          {draftText ? draftText.slice(0, CLI_SWITCH.antigravityDraft.previewChars) : COMPOSER.placeholderNew}
+        </p>
+        <div data-composer-row className="flex items-center gap-1.5 px-3.5 pb-3">
           <CliPicker terminalStart />
           <ModePicker />
           <span className="flex-1" />
-          <Button disabled={busy} onClick={start}>Open Antigravity</Button>
+          <Button disabled={busy} onClick={start} data-send data-ready data-open-terminal>{AGY_CHAT.copy.openInTerminal}</Button>
         </div>
-        {account ? (
-          <div data-testid="antigravity-chat-switch" className="border-t border-border px-4 py-3">
-            <AgyPersonalChatToggle account={account} tone="card" onChanged={() => void actions.refreshProfiles()} />
-          </div>
-        ) : null}
       </div>
       {/* ticket 663: the click shows at once; the terminal follows when agy has started. */}
-      {busy ? <p role="status" className="px-1 type-meta text-muted-foreground">{SEND_LATENCY.copy.startingAntigravity}</p> : null}
-      <p className="px-1 type-meta text-muted-foreground">{ANTIGRAVITY.copy.noRotation} <FaqLink /></p>
+      {busy ? <p role="status" className="px-6 pt-2 type-meta text-muted-foreground">{SEND_LATENCY.copy.startingAntigravity}</p> : null}
+      <p className="px-6 pt-2 type-meta text-muted-foreground">
+        {AGY_CHAT.copy.terminalLine}{' '}
+        {account ? <span ref={link} className="inline-block"><TextLink data-testid="agy-chat-view-link" onClick={() => setPop(!pop)}>{AGY_CHAT.copy.chatViewLink}</TextLink></span> : null}
+      </p>
+      {account ? (
+        <Popover open={pop} onOpenChange={setPop} anchorRef={link} label={AGY_CHAT.copy.chatViewLink} side="bottom" align="start" className="w-[calc(var(--idx-size-spacing)*100)] max-w-full p-3">
+          <div data-testid="antigravity-chat-switch" className="flex flex-col gap-2">
+            <AgyPersonalChatToggle account={account} tone="card" onChanged={() => void actions.refreshProfiles()} />
+            <p className="type-meta text-muted-foreground">{AGY_CHAT.copy.chatViewRisk} <FaqLink /></p>
+            <p className="type-meta text-muted-foreground">{ANTIGRAVITY.copy.noRotation}</p>
+          </div>
+        </Popover>
+      ) : null}
     </div>
   );
 }

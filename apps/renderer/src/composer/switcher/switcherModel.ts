@@ -11,7 +11,7 @@ import { topWindow } from '../../accounts/meta';
 import { chatCli, type ChatCli } from '../../chat/cliFeatures';
 import { isAntigravity, isAntigravityAgent, isMetered, kindInfo } from '../../store/profiles';
 import { effortControl } from '../ChatOptionsPickers';
-import { buildModelMenu, isAutoChoice, isUnresolvedModelId, modelChipLabel, modelLabel, splitLatest, type ModelMenu, type ModelProvider, type ModelRow } from '../models';
+import { buildModelMenu, earlyFor, isAutoChoice, isUnresolvedModelId, modelChipLabel, modelLabel, splitLatest, type ModelMenu, type ModelProvider, type ModelRow } from '../models';
 import { modelSections, type ModelSort, type ModelStat } from '../modelUse';
 
 /*
@@ -96,7 +96,7 @@ const toRow = (a: Pick<SwitchAccount, 'id' | 'agent' | 'cliName' | 'label'>, men
 });
 
 /** The model menu of one account (the same builder the composer always used: Auto first, then each listed model, early and custom rows). */
-export const menuFor = (a: Pick<SwitchAccount, 'provider'>, models: readonly ModelInfo[], custom: readonly string[] = []): ModelMenu => buildModelMenu(models, a.provider, custom);
+export const menuFor = (a: Pick<SwitchAccount, 'provider'> & { agent?: string | null | undefined }, models: readonly ModelInfo[], custom: readonly string[] = []): ModelMenu => buildModelMenu(models, a.provider, custom, earlyFor(a.provider, a.agent));
 
 /** Every row of one account, Auto first. */
 export function rowsOf(a: SwitchAccount, menu: ModelMenu): PickRow[] {
@@ -311,15 +311,16 @@ export function concreteModelLabel(current: string | null | undefined, menu: Mod
  * v5: the words of the model chip. Always a name a person knows, never blank and never a raw id: the model the chat runs (what answered last,
  * or its pick), else the name the agent's default resolves to, else the agent's own name.
  */
-export function chipNameOf(a: { current: string | null | undefined; menu: ModelMenu; models: readonly ModelInfo[]; answered?: string | null; agentName: string }): string {
+export function chipNameOf(a: { current: string | null | undefined; menu: ModelMenu; models: readonly ModelInfo[]; answered?: string | null; agentName: string; /** The agent ran another model than the one asked for: the chip names the one it ran. */ ran?: string | undefined }): string {
   const { current, menu, models, answered, agentName } = a;
+  if (a.ran && a.ran.trim() !== '') return a.ran;
   const plain = modelChipLabel(current, menu, models);
   let label = plain;
   if (isAutoChoice(current, menu) || plain === MODELS.autoLabel) label = concreteChipLabel(current, menu, models, answered);
   else if (isUnresolvedModelId(current, models)) label = answered ? modelLabel(answered, models) : concreteChipLabel(null, menu, models, null);
   const text = label.trim();
   // The agent's default with no name read yet says the agent, not "Auto" or "Default model".
-  if (text === '' || text === MODELS.unknownLabel || text === MODELS.autoLabel) return agentName;
+  if (text === '' || text === MODELS.unknownLabel || text === MODELS.autoLabel || text === menu.providerLabel) return agentName;
   return text;
 }
 

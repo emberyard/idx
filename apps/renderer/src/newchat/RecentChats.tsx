@@ -9,7 +9,7 @@ import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useReadingWidth } from '../lib/readingWidth';
 import { useNow } from '../lib/useNow';
-import { RowMark, type RowMarkKind } from '../sidebar/marks';
+import { RowAgentMark, RowMark, type RowMarkKind } from '../sidebar/marks';
 import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { useNewChatText } from '../store/newChatText';
@@ -21,7 +21,7 @@ type State = 'needs' | 'working' | 'failed' | 'done';
 const MARK: Record<State, RowMarkKind | null> = { needs: 'needs', working: 'running', failed: 'failed', done: null };
 const WORD: Record<State, string> = { needs: NEEDS_YOU.label, working: PROJECTS_PAGE.recentWorking, failed: NEEDS_YOU.cause.error, done: '' };
 
-interface Item { id: string; projectId: string; state: State; title: string; place: string; line: string; at: number }
+interface Item { id: string; projectId: string; state: State; title: string; place: string; line: string; at: number; session: NeedsYouEntry['session'] }
 
 /** What a chat that waits on you is asking, in plain words (the same reading the inbox rows use). */
 function askOf(e: NeedsYouEntry, fetched: ReadonlySet<string>): string {
@@ -56,7 +56,7 @@ export function RecentChats() {
     const taken = new Set(needs.map((e) => e.sessionId));
     const asked: Item[] = needs.map((e) => ({
       id: e.sessionId, projectId: e.projectId, state: e.waiting.cause === 'error' ? 'failed' : 'needs',
-      title: sessionLabel(e.session), place: placeOf(projects[e.projectId]), line: askOf(e, fetched), at: e.since,
+      title: sessionLabel(e.session), place: placeOf(projects[e.projectId]), line: askOf(e, fetched), at: e.since, session: e.session,
     }));
     const results = new Map(done.results.map((r) => [r.sessionId, r]));
     const rest: Item[] = Object.values(sessions).filter((x) => listed(x) && !taken.has(x.id)).map((x) => {
@@ -64,7 +64,7 @@ export function RecentChats() {
       const r = results.get(x.id);
       const state: State = x.status === 'working' ? 'working' : x.status === 'error' || r?.outcome === 'failed' ? 'failed' : 'done';
       const line = state === 'working' ? '' : firstSentence(x.status === 'error' ? x.lastError : r?.spokenSummary) ?? firstSentence(x.smart?.summary) ?? '';
-      return { id: x.id, projectId: x.projectId, state, title: sessionLabel(x), place: placeOf(projects[x.projectId]), line, at: state === 'working' ? x.turnStartedAt ?? at : at };
+      return { id: x.id, session: x, projectId: x.projectId, state, title: sessionLabel(x), place: placeOf(projects[x.projectId]), line, at: state === 'working' ? x.turnStartedAt ?? at : at };
     });
     // Needs you first (the inbox's own order, most urgent first), then working, failed and finished, each newest first.
     const order = new Map(asked.map((x, i) => [x.id, i]));
@@ -91,7 +91,7 @@ export function RecentChats() {
                 className={cn('grid min-h-10.5 w-full min-w-0 grid-cols-[calc(var(--idx-size-spacing)*4.5)_calc(var(--idx-size-spacing)*75)_minmax(0,1fr)_auto] items-center gap-3 ps-3 pe-3 text-left font-normal type-ui',
                   x.state === 'done' ? 'text-subtle-foreground' : 'text-foreground')}>
                 <span className="grid place-items-center">{mark ? <RowMark kind={mark} label={WORD[x.state]} /> : null}</span>
-                <span data-recent-title className="min-w-0 truncate">{x.title}</span>
+                <span data-recent-title className="flex min-w-0 items-center gap-2"><RowAgentMark session={x.session} /><span className="min-w-0 truncate">{x.title}</span></span>
                 <span data-recent-line className="min-w-0 truncate text-muted-foreground">{step}</span>
                 <time data-recent-age className="type-caption font-mono tabular-nums text-subtle-foreground">{age}</time>
               </Button>
