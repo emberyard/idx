@@ -92,7 +92,7 @@ const PLAIN = [remarkGfm];
 const WITH_PATHS = [remarkGfm, remarkFilePaths];
 
 /** ticket 1177: table numbers: a number, with an optional sign, currency, thousands separators, decimals and a unit or percent ("1,204", "−13%", "$0.76", "42 ms"). */
-const NUMERIC_CELL = /^[+\-\u2212]?[$\u20ac\u00a3]?\d[\d,.\s]*(?:%|ms|s|k|m|b|x|kb|mb|gb)?$/i;
+const NUMERIC_CELL = /^[+\-\u2212]?[$\u20ac\u00a3]?\d[\d,.\s]*(?:%|ms|s|k|m|b|x|kb|mb|gb|h|min|d)?$/i;
 interface HastNode { type: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[]; value?: string }
 const hastText = (n: HastNode): string => (n.type === 'text' ? n.value ?? '' : (n.children ?? []).map(hastText).join(''));
 const cellsOf = (row: HastNode): HastNode[] => (row.children ?? []).filter((c) => c.tagName === 'td' || c.tagName === 'th');

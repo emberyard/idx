@@ -12,16 +12,13 @@ const bash = (command: string) => ({ kind: 'tool' as const, call: { id: 't', nam
 
 // ticket 361: the live status line names the running step. ticket 755: the row names the steps, and the header holds the clock.
 describe('Working row does not repeat the live status line', () => {
-  it('while the turn runs the folded line names the step it is on, present tense, and replaces it as it moves on: no Working word, no clock', () => {
-    const { rerender } = renderWithIdx(<WorkRow item={work({ entries: [{ ...bash('ls'), call: { ...bash('ls').call, id: 'a', output: 'x' } }, bash('pnpm test --filter host')] })} now={65_000} />);
+  it('while the turn runs the folded line names no step: the one running line at the foot of the thread does', () => {
+    renderWithIdx(<WorkRow item={work({ entries: [{ ...bash('ls'), call: { ...bash('ls').call, id: 'a', output: 'x' } }, bash('pnpm test --filter host')] })} now={65_000} />);
     const head = screen.getByRole('button');
-    expect(head.querySelector('[data-live-step]')).toHaveTextContent('Running pnpm test --filter host');
-    expect(head.textContent).toMatch(/· 2 steps$/);
-    expect(head.textContent).not.toMatch(/Working/);
+    expect(document.querySelectorAll('[data-live-step]')).toHaveLength(0);
+    expect(head.textContent).toMatch(/2 steps$/);
+    expect(head.textContent).not.toMatch(/Working|Running|pnpm/);
     expect(head.textContent).not.toMatch(/\d+s/);
-    rerender(<WorkRow item={work({ entries: [{ ...bash('ls'), call: { ...bash('ls').call, id: 'a', output: 'x' } }, { ...bash('pnpm test'), call: { ...bash('pnpm test').call, id: 'b', output: 'ok' } }, { kind: 'tool', call: { id: 'c', name: 'Read', input: { file_path: '/r/src/a.ts' }, output: null, isError: false } }] })} now={66_000} />);
-    expect(document.querySelectorAll('[data-live-step]')).toHaveLength(1);
-    expect(document.querySelector('[data-live-step]')).toHaveTextContent('Reading src/a.ts');
   });
   it('an open live run stays in the transcript, with no inner scroll', async () => {
     const user = userEvent.setup();

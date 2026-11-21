@@ -79,15 +79,12 @@ function FileCard({ abs, info }: { abs: string; info: FileInfo | null }) {
   return (
     <>
       <Tooltip label={hint} className="max-w-full"><button ref={menu.ref} type="button" data-sent-file={abs} data-missing={missing || undefined} aria-label={FILE_OPEN.copy.chipTitle(basename(abs))} aria-description={hint}
-        style={{ width: SENT_FILES.fileCardWidth }}
         onClick={(e) => links?.openFile(abs, { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' })} onContextMenu={menu.onContextMenu}
-        className={cn(cardBase, 'flex max-w-full items-center gap-2.5 border-border px-2.5 py-2', missing && 'text-muted-foreground')}>
-        <span className="flex size-control shrink-0 items-center justify-center rounded-md bg-well"><Icon aria-hidden className="size-icon text-muted-foreground" /></span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className={cn('truncate text-sm', missing ? 'text-muted-foreground' : 'font-medium text-foreground')}>{basename(abs)}</span>
-          <span className="truncate text-xs text-muted-foreground tabular-nums">{facts(abs, info, null)}</span>
-        </span>
-        {missing ? null : <span aria-hidden className="shrink-0 text-xs text-muted-foreground">{SENT_FILES.copy.open}</span>}
+        // v5: a result is one 34 px chip on the raised fill with an inner hairline: its icon, its name, and a short tertiary hint.
+        className={cn('type-ui flex h-result-chip min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-md bg-card pl-2.5 pr-3 text-left ring-1 ring-inset ring-separator transition-quick hover:bg-hover', missing && 'text-muted-foreground')}>
+        <Icon aria-hidden className="size-icon shrink-0 text-muted-foreground" />
+        <span className={cn('min-w-0 truncate', missing ? 'text-muted-foreground' : 'text-foreground')}>{basename(abs)}</span>
+        <span className="type-meta min-w-0 shrink truncate text-subtle-foreground">{facts(abs, info, null)}</span>
       </button></Tooltip>
       {menu.menu}
     </>
@@ -110,7 +107,6 @@ export function SentFilesCard({ call }: { call: ToolCall }) {
   const preview = sent.display !== 'attach';
   return (
     <div data-sent-files={call.id} className="flex min-w-0 flex-col gap-2 py-2">
-      <p className="text-xs font-normal text-muted-foreground">{SENT_FILES.copy.heading(sent.files.length)}</p>
       {sent.caption ? <p className="text-sm text-muted-foreground">{sent.caption}</p> : null}
       <ul aria-label="Files sent to you" className="flex min-w-0 flex-wrap items-start gap-3">
         {sent.files.map((f) => {

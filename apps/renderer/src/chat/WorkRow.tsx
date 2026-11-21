@@ -1,7 +1,7 @@
 
 import { TURN_ACTUALS, WORK_ROW } from '#config';
 import { Brain, Ellipsis } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
 import { formatDuration, formatUsd, plural } from '../lib/format';
@@ -12,7 +12,7 @@ import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { SentFiles } from './SentFiles';
 import { thinkingMarkdown } from './thinkingMarkdown';
 import { replySummary } from './replySummary';
-import { liveStepText, ToolImages, ToolStep } from './ToolStep';
+import { ToolImages, ToolStep } from './ToolStep';
 import { FOLD_HEADER, FoldChevron, useFold } from '../ui/Fold';
 import { usageLine } from './usage';
 import { TurnFooter } from './TurnFooter';
@@ -22,6 +22,15 @@ import { useSimpler } from '../store/labs';
 import { followWorkDefault, useFollow } from './follow';
 import { Button, Tooltip } from '../ui';
 import { STEP_GRID } from './stepGrid';
+
+/** v5: the work line's key numbers ("2 threads", "3 files") in secondary ink at medium weight; the verbs around them stay tertiary. */
+function keyFigures(line: string): ReactNode {
+  return line.split(' \u00b7 ').flatMap((part, i) => {
+    const m = /(\d[\d.,]*\s[A-Za-z]+)/.exec(part);
+    const seg = m ? <span key={i}>{part.slice(0, m.index)}<span data-work-figure className="font-medium text-muted-foreground">{m[1]}</span>{part.slice(m.index + m[1]!.length)}</span> : <span key={i}>{part}</span>;
+    return i === 0 ? [seg] : [' \u00b7 ', seg];
+  });
+}
 
 /** A thinking entry's one line: its first sentence, plain words. */
 const thoughtLine = (text: string): string => replySummary(text.replace(/\*\*/g, ''));
@@ -108,12 +117,8 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   if (empty && item.live && !exp) return null;
   const usageTitle = item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : '';
   const expectedTitle = exp ? (exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)) : '';
-  // The step a running block is on: its newest tool step that has no result yet.
-  const current = item.live ? item.entries.findLast((e): e is Extract<WorkEntry, { kind: 'tool' }> => e.kind === 'tool' && e.call.output === null)?.call ?? null : null;
-  // Folded, the line names it; open, the step row itself does (said once).
-  const named = fold.open ? null : current;
-  // The dot between parts; a running block with no step to name has no word before its first part.
-  const sep = (after: boolean): string => (item.live && !after && !named ? '' : ' \u00b7 ');
+  // v5: a running block never names its step: the one running line at the foot of the thread says it. The dot between parts: none before the first.
+  const sep = (after: boolean): string => (item.live && !after ? '' : ' \u00b7 ');
   const took = !item.live && item.durationMs !== null && item.durationMs > 0 ? formatDuration(item.durationMs) : null;
   const lead = took ? WORK_ROW.workedFor : head;
   // ticket 1259 polish: a finished run with nothing to open is quiet meta on the reading edge ("Worked for 18s"), not a fold header with
@@ -123,15 +128,14 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
     <p data-work-meta className="type-meta min-w-0 truncate text-subtle-foreground" {...(usageTitle ? { 'aria-description': usageTitle } : {})}>
       <span data-work-label>
         {lead}
-        {took ? <span data-work-time className={cn('tabular-nums', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
+        {took ? <span data-work-time className={cn('font-medium tabular-nums text-muted-foreground', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
         {files > 0 ? <>{' \u00b7 '}{plural(files, 'file')}</> : null}
         {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
       </span>
     </p>
   ) : (
     <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty}
-      {...(usageTitle ? { 'aria-description': usageTitle } : {})} className={cn('type-meta justify-start font-normal min-w-0 max-w-full text-muted-foreground', STEP_GRID.button)}>
-      {empty ? null : <FoldChevron open={fold.open} className={STEP_GRID.chevron} />}
+      {...(usageTitle ? { 'aria-description': usageTitle } : {})} className={cn('type-meta -my-1 justify-start font-normal min-w-0 max-w-full text-subtle-foreground', STEP_GRID.button)}>
       {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
       <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
         {/* A running block leads with the step it is on (present tense, replaced as it moves on); a finished one with "Worked for <time>". */}
@@ -139,7 +143,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
           // A finished turn says what it did, in verbs ("Read 3 files · ran 2 commands · edited 2 files"), then the lines its edits
           // changed, then what went wrong (visible without opening), then the time, quietest last.
           <>
-            <span data-work-verbs>{verbLine}</span>
+            <span data-work-verbs>{keyFigures(verbLine)}</span>
             {lines && (lines.add > 0 || lines.del > 0) ? (
               <span data-work-lines title={WORK_ROW.linesTitle(lines.add, lines.del)} className="tabular-nums">
                 {' \u00b7 '}<span className="text-diff-add">+{lines.add}</span>{lines.del > 0 ? <span className="ml-1 text-diff-del">−{lines.del}</span> : null}
@@ -147,12 +151,12 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
             ) : null}
             {failed > 0 ? <span data-failed-count className="text-danger-text">{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
             {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
-            {took ? <>{' \u00b7 '}<span data-work-time className={cn('tabular-nums text-subtle-foreground', ended && 'animate-footer-in')}>{took}</span></> : null}
+            {took ? <>{' \u00b7 '}<span data-work-time className={cn('font-medium tabular-nums text-muted-foreground', ended && 'animate-footer-in')}>{took}</span></> : null}
             {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
           </>
         ) : (
           <>
-            {item.live ? (named ? <span data-live-step>{liveStepText(named)}</span> : null) : lead}
+            {item.live ? null : lead}
             {!item.live && took ? <span data-work-time className={cn('tabular-nums', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
             {steps > 0 ? <>{sep(false)}{plural(steps, 'step')}</> : null}
             {failed > 0 ? <span data-failed-count>{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
@@ -171,6 +175,8 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
           </span>
         </Tooltip>
       ) : null}
+      {/* v5: the fold's chevron sits at the end of the line, after the words. */}
+      {empty ? null : <FoldChevron open={fold.open} size="sm" className="text-subtle-foreground" />}
       {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
     </Button>
   );

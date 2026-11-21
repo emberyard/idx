@@ -300,7 +300,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   box-shadow: var(--idx-shadow-composer);
   /* ticket 1259: a hairline you can see at rest (the input edge, not the faint divider), and it firms to the field ink on focus.
      Neutral like Claude's composer (the textarea has no outline of its own): no glow, no accent ring on a box that is focused most of the time. */
-  outline: var(--idx-size-hairline) solid var(--idx-input);
+  outline: var(--idx-size-hairline) solid var(--idx-border);
   &:focus-within { outline-color: var(--idx-field-border); }
   /* ticket 357: shell mode (a `!` command runs on this Mac): a firmer ring, so the mode is never missed. */
   &[data-mode='shell'], &[data-mode='shell']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-ring); }
@@ -969,13 +969,22 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 }
 [data-desk] > [data-sheet]:first-child { margin-left: var(--sheet-gap); }
 [data-desk] [data-sheet] header[role="banner"] { border-bottom-color: transparent; }
-[data-desk] aside[aria-label="Panel"][data-placement="dock"] { border-left-color: transparent; background: var(--idx-sidebar); }
-[data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-pane-column] { gap: var(--sheet-gap); padding: var(--sheet-gap) var(--sheet-gap) var(--sheet-gap) 0; }
-[data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-stack-id] {
-  border-radius: var(--idx-radius-sheet); overflow: hidden; box-shadow: var(--idx-shadow-sheet);
-  background: color-mix(in oklab, var(--idx-background) 82%, var(--idx-sidebar));
+/*
+ * v5: a docked panel (Details, Changes, Files, ...) is part of the SAME sheet as the chat: the sheet's fill, one hairline at its left edge, no
+ * boxes inside. The chat's sheet loses its right corners and the panel takes them; each clips the ring and shadow it would draw on the seam, so the
+ * seam is the panel's one hairline.
+ */
+[data-desk] [data-sheet]:has(+ aside[aria-label="Panel"][data-placement="dock"]) {
+  margin-right: 0; border-radius: var(--idx-radius-sheet) 0 0 var(--idx-radius-sheet); clip-path: inset(calc(var(--idx-size-spacing) * -12) 0 calc(var(--idx-size-spacing) * -12) calc(var(--idx-size-spacing) * -12));
 }
-[data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-stack-id][data-focused] { box-shadow: var(--idx-shadow-sheet-focus); background: var(--idx-background); }
+[data-desk] aside[aria-label="Panel"][data-placement="dock"] {
+  margin-block: var(--sheet-gap); margin-right: var(--sheet-gap); border-radius: 0 var(--idx-radius-sheet) var(--idx-radius-sheet) 0;
+  border-left-color: var(--idx-separator); background: var(--idx-background); box-shadow: var(--idx-shadow-sheet-focus); overflow: hidden;
+  clip-path: inset(calc(var(--idx-size-spacing) * -12) calc(var(--idx-size-spacing) * -12) calc(var(--idx-size-spacing) * -12) 0);
+}
+[data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-pane-column] { gap: 0; padding: 0; }
+[data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-stack-id],
+[data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-stack-id][data-focused] { border-radius: 0; box-shadow: none; background: transparent; }
 [data-desk] aside[aria-label="Panel"][data-placement="dock"] [data-pane-header] { border-bottom-color: transparent; }
 /* Several chat groups: the shell column is desk, each column a sheet. */
 [data-desk] [data-sheet]:has([data-chat-column]:not([data-columns="1"])) { background: transparent; box-shadow: none; border-radius: 0; margin: 0; overflow: visible; }
@@ -1021,3 +1030,29 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 }
 /* Process lines are lines, not bars. */
 [data-testid="background-work"] { background: transparent; border-color: transparent; }
+
+
+/*
+ * v5: the chat thread, the message box and Details.
+ * Answer tables: the reading column's full width, no outer box, a 10% rule under the header row, 6% rules between rows, figures in mono.
+ */
+.prose-idx > [data-table] { width: 100%; max-width: 100%; }
+.prose-idx [data-table] table { width: 100%; }
+.prose-idx [data-table] :is(th, td) {
+  border-bottom: var(--idx-size-hairline) solid var(--idx-separator);
+  padding: calc(var(--idx-size-spacing) * 1.75) calc(var(--idx-size-spacing) * 3) calc(var(--idx-size-spacing) * 1.75) 0;
+}
+.prose-idx [data-table] th { color: var(--idx-subtle-foreground); font-weight: 500; border-bottom-color: var(--idx-border); padding-block: calc(var(--idx-size-spacing) * 1.5); }
+.prose-idx [data-table] td.num { text-align: start; font-family: var(--idx-font-mono); font-size: var(--idx-text-code-inline); color: var(--idx-muted-foreground); }
+.prose-idx [data-table] th.num { text-align: start; }
+/* The message box: one row of controls inside it. The agent's mark and model read as one chip; the mode and the place are words. */
+[data-composer-row] [data-pickers] { gap: calc(var(--idx-size-spacing) * 1.5); }
+[data-composer-row] button[data-picker] { padding-inline: calc(var(--idx-size-spacing) * 2.5); border-radius: var(--idx-radius-md); }
+[data-composer-row] button[data-picker]:hover, [data-composer-row] button[data-picker][aria-expanded='true'] { background: var(--idx-overlay-hover); }
+[data-composer-row] button[data-picker="profile"] { padding-inline-end: calc(var(--idx-size-spacing) * 0.5); }
+[data-composer-row] button[data-picker="model"] { padding-inline-start: calc(var(--idx-size-spacing) * 0.5); }
+button[data-picker] .lucide-chevron-down { display: none; }
+/* Details and every pane that is alone in its stack: its name is the title (14 px, medium, primary ink), not a tab with a bar under it. */
+[data-pane-header][data-single-tab] { padding-inline: calc(var(--idx-size-spacing) * 4.5) calc(var(--idx-size-spacing) * 3); }
+[data-pane-header][data-single-tab] [role="tab"] { padding-inline: 0; font-size: var(--idx-text-ui); font-weight: 500; color: var(--idx-foreground); }
+[data-pane-header][data-single-tab] [role="tab"]::after { content: none; }

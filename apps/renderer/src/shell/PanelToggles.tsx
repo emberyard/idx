@@ -11,7 +11,7 @@ import { IconButton, Tooltip } from '../ui';
 type ToggleTab = (typeof TOP_BAR.panelToggles)[number];
 const ICON: Record<ToggleTab, LucideIcon> = { info: ListChecks, diff: FileDiff, files: FolderTree, browser: Globe, terminal: SquareTerminal };
 /** An open pane that is not the one in front: no fill, accent ink on the icon, so one button at most reads as pressed. */
-const OPEN_NOT_FRONT = 'aria-pressed:bg-transparent aria-pressed:hover:bg-overlay-hover aria-pressed:text-foreground [&_svg]:text-accent-text';
+const OPEN_NOT_FRONT = 'aria-pressed:bg-transparent aria-pressed:hover:bg-overlay-hover';
 const KEY = { info: 'panel.info', diff: 'panel.diff', files: 'panel.files', browser: 'panel.browser', terminal: 'panel.terminal' } as const satisfies Record<ToggleTab, string>;
 
 /**
@@ -42,7 +42,7 @@ export function PanelToggles() {
         const mark = on && front !== t ? OPEN_NOT_FRONT : undefined;
         return (
           <Tooltip key={t} label={name} keys={keysFor(KEY[t])} side="bottom">
-            <IconButton size="sm" variant="quiet" selectedTone="accent" label={name} aria-pressed={on} {...(passive ? { 'data-pane-toggle': t } : { 'data-panel-toggle': t })} data-front={(on && front === t) || undefined} className={mark} onClick={() => (on ? panes.close(t) : actions.openPanel(t))}>
+            <IconButton size="md" variant="quiet" label={name} aria-pressed={on} {...(passive ? { 'data-pane-toggle': t } : { 'data-panel-toggle': t })} data-front={(on && front === t) || undefined} className={mark} onClick={() => (on ? panes.close(t) : actions.openPanel(t))}>
               <Icon aria-hidden />
             </IconButton>
           </Tooltip>

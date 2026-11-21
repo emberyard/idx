@@ -86,11 +86,19 @@ describe('ticket 810: context ring', () => {
     expect(client.calls.some((c) => c.method === 'session.contextMap')).toBe(false);
   });
 
-  it('IDX-1259: with no reading yet there is no ring (not an empty one), for a CLI that reports and one that never does', () => {
+  it('owner 21 Nov: the ring is never hidden: empty it is the outline alone, with the plain reason as its name', () => {
     renderWithIdx(<ContextRing sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) }, messages: { s1: [] } } });
-    expect(screen.queryByTestId('context-ring')).toBeNull();
+    const ring = screen.getByTestId('context-ring');
+    expect(ring).toHaveAttribute('data-tone', 'unknown');
+    expect(ring).toHaveAccessibleName('No context used yet');
+    expect(ring.querySelectorAll('circle')).toHaveLength(1);
     renderWithIdx(<ContextRing sessionId="s2" />, { state: { sessions: { s2: makeSession({ id: 's2', kind: 'gemini' as 'claude' }) }, messages: { s2: [] } } });
-    expect(screen.queryByTestId('context-ring')).toBeNull();
+    expect(screen.getAllByTestId('context-ring').at(-1)).toHaveAccessibleName('This agent does not report context');
+  });
+
+  it('owner 21 Nov: a new chat with no id yet still shows the empty ring in the message box', () => {
+    renderWithIdx(<Composer />, { state: { activeProjectId: null } as never });
+    expect(screen.getByTestId('context-ring')).toHaveAttribute('data-tone', 'unknown');
   });
 
   it('ticket 1259: the popover lists what the chat itself shows: images sent and the last compaction', async () => {

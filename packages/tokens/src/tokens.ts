@@ -493,7 +493,7 @@ export const size = {
   spacing: '4px',
   /** Separator / outline width, focus ring width and its offset. */
   hairline: '1px', 'focus-ring': '2px', 'focus-offset': '2px',
-  topbar: '44px', 'traffic-inset': '80px',
+  topbar: '44px', 'chat-header': '46px', 'result-chip': '34px', 'bar-thin': '3px', 'traffic-inset': '80px',
   sidebar: '268px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '32px',
   /* IDX-1183: ONE set of control heights, 28 (sm) and 32 (md). `control-xs` keeps its name so every `h-control-xs` still resolves, but it IS 28 now (the review measured 22, 24, 26 and 30 beside 28 and 32 on every screen). A chip is 20 (`chip`), a key cap 16 or 20 (`kbd-sm`, `kbd`). */
   control: '32px', 'control-sm': '28px', 'control-xs': '28px', input: '32px', 'input-sm': '28px', chip: '20px',
@@ -538,7 +538,7 @@ export const size = {
    * a bubble are `attachment` thumbnails with the name capped at `attachment-name-max`; the preview fits `lightbox-*`.
    * IDX-152: an image Claude sent shows as a thumbnail up to `sent-thumb` on its longer side.
    */
-  transcript: '24px', 'block-gap': '16px', 'bubble-max': '75%', 'details-tab': '240px', 'attachment-name-max': '160px', 'attachment-max': '96px', 'sent-thumb': '160px',
+  transcript: '24px', 'block-gap': '16px', 'bubble-max': '78%', 'details-tab': '240px', 'attachment-name-max': '160px', 'attachment-max': '96px', 'sent-thumb': '160px',
   'lightbox-w': '90vw', 'lightbox-h': '80vh',
   /** IDX-263-266 file previews in Details: the HTML frame's least height, a CSV cell's widest text, a notebook image output's tallest. */
   'checker': '16px', 'details-frame': '420px', 'details-cell': '280px', 'details-output': '320px',

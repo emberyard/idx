@@ -49,7 +49,7 @@ function messageSig(messages: readonly { id: string; role: string; queued?: bool
   return sig;
 }
 
-const Line = memo(function Line({ sessionId, input, stepsOpen }: { sessionId: string; input: LiveStatusInput; /** The work row names the running step (its folded line or the open step), so this line only says Working and the clock. */ stepsOpen: boolean }) {
+const Line = memo(function Line({ sessionId, input }: { sessionId: string; input: LiveStatusInput }) {
   const now = useNow(RENDERER.clockTickMs);
   const level = useDetailLevelInForce();
   const askStop = useStopNow();
@@ -57,16 +57,13 @@ const Line = memo(function Line({ sessionId, input, stepsOpen }: { sessionId: st
   const kind = useIdx((st) => st.sessions[sessionId]?.kind);
   const [, rerender] = useState(0);
   const signalAt = lastSignal(sessionId);
-  const base: LiveStatus | null = liveStatus({ ...input, now, lastSignalAt: signalAt });
-  const s: LiveStatus | null = base !== null && stepsOpen && base.kind === 'tool' ? { ...base, step: undefined, stepShort: undefined, sentence: false } : base;
+  const s: LiveStatus | null = liveStatus({ ...input, now, lastSignalAt: signalAt });
   // ticket 393: jobs left running are the Background work list's to show (names, clocks, progress); the line would only repeat it.
   // ticket 755: a wait is dropped by the parent, so this line is only a step that is still going.
   if (!s || s.kind === 'background') return null;
   const quiet = quietLevel(s);
   // ticket 1161: the step's own clock is on the line (the header clock is the whole chat's).
-  const text = liveStatusText(s, level, now, true);
   const age = quiet === 'age' && s.quietMs !== null ? LIVE_STATUS.copy.lastOutput(formatDuration(s.quietMs)) : null;
-  const fullText = age ? `${text} · ${age}` : text;
   const spoken = liveStatusText(s, level, now, false);
   if (quiet === 'quiet' && s.quietMs !== null) {
     // ticket 839: the calm stalled state. How long, what the CLI last said about it (or the plain why), and the three ways on.
@@ -102,14 +99,19 @@ const Line = memo(function Line({ sessionId, input, stepsOpen }: { sessionId: st
       </div>
     );
   }
+  // v5: the ONE running line of a thread: the mark, the present-tense step, and the time it has run in mono. The work row above names no running step.
+  const step = level === 'summary' ? s.stepShort ?? s.step : s.step;
+  const words = step ? (s.sentence ? step : `${s.label} · ${step}`) : s.label;
+  const clock = s.since !== null ? formatDuration(Math.max(0, now - s.since)) : null;
   return (
-    <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="-mt-4 flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-muted-foreground">
+    <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="-mt-4 flex min-h-control-sm min-w-0 items-center gap-2.5 type-ui text-muted-foreground [&_[data-loader-mark]]:text-accent-text!">
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' || s.kind === 'stopped' ? 'idle' : 'working'} label={s.label} title={s.label} />
-      {/* ticket 1177 T9/T10: one string, parts joined with " · " in liveStatus.ts; the quiet part appears only after 30 s without output. */}
       <span aria-hidden className="min-w-0 overflow-hidden">
-        <Truncate data-live-text className="block tabular-nums" text={fullText}>{text}{age ? <span data-live-age>{` · ${age}`}</span> : null}</Truncate>
+        <Truncate data-live-text className="block" text={clock ? `${words} ${clock}` : words}>{words}</Truncate>
       </span>
-      {s.note ? <Truncate data-live-note text={`· ${s.note}`} full={s.note} /> : null}
+      {clock ? <span data-live-clock aria-hidden className="type-caption shrink-0 font-mono font-normal text-subtle-foreground">{clock}</span> : null}
+      {age ? <span data-live-age aria-hidden className="type-meta min-w-0 shrink truncate text-subtle-foreground">{age}</span> : null}
+      {s.note ? <Truncate data-live-note className="type-meta text-subtle-foreground" text={s.note} full={s.note} /> : null}
       <span role="status" aria-live="polite" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
     </div>
   );
@@ -153,10 +155,7 @@ export function LiveStatusLine({ sessionId, items, slot = 'turn' }: { sessionId:
   const input = useMemo<LiveStatusInput>(() => ({ status, connection, items: stableItems, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now: 0 }), [status, connection, stableItems, messages, activity, usage, pending, waiting, approval, sending, sessionId]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
-  // The running step is named once, by the work row (its folded line says it in the present tense; the open list shows the step).
-  const liveWork = stableItems.find((it) => it.kind === 'work' && it.live);
-  const stepsOpen = liveWork !== undefined && liveWork.kind === 'work' && liveWork.entries.length > 0;
   if (!s || s.kind === 'background' || s.kind === 'waiting-you') return null;
   if (slot === 'after' ? s.kind !== 'stopped' : s.kind === 'stopped') return null;
-  return <Line sessionId={sessionId} input={input} stepsOpen={stepsOpen} />;
+  return <Line sessionId={sessionId} input={input} />;
 }

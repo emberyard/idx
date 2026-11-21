@@ -1,6 +1,6 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
 import { PanelToggles } from '../shell/PanelToggles';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, DETAILS, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, Coffee, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -36,7 +36,6 @@ import { useBranchBadge, useConflictPrompt, usePutConflictPrompt } from './branc
 import { useRemoveCopy } from './WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { Button, Dialog, DropdownMenu, IconButton, Input, type MenuEntry, Tooltip, Truncate } from '../ui';
-import { CliMark } from '../ui/CliMark';
 import { detailsMemory } from '../details/detailsMemory';
 import { McpServers } from '../settings/McpServers';
 import { ChatSettingsChip } from '../composer/ChatSettings';
@@ -61,7 +60,6 @@ import type { PhoneState } from '../host/rpc';
 
 import { ContextMeter, RunningTray } from './ChatStatus';
 import { chatCli, featureState, standardEntry } from './cliFeatures';
-import { agentOfSession } from '../ui/CliMark';
 import { buildChatMenu } from './chatMenu';
 import { chatChecklist } from './checklist';
 import { setChecksOpen } from '../ship/shipStore';
@@ -191,8 +189,6 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // Only the fields this row shows: a session's lastEventAt/updatedAt change on every message, and a
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
-  const profiles = useIdx((s) => s.profiles);
-  const headerAgent = session ? agentOfSession(session, profiles) : null;
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
   const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const metered = useMetered(sessionId);
@@ -402,7 +398,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const moreSpan = (
     <span ref={moreRef} className="inline-flex shrink-0">
       <DropdownMenu label="Chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && inBar) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
-        trigger={(p) => <IconButton {...p} label="More chat actions" size="sm" variant="quiet" className={noDrag}><Ellipsis /></IconButton>} />
+        trigger={(p) => <IconButton {...p} label="More chat actions" size="md" variant="quiet" className={noDrag}><Ellipsis /></IconButton>} />
     </span>
   );
   const row = (
@@ -431,8 +427,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
             </button>
           </Tooltip>
         )}
-        {/* ticket 1176 (H3, H1): the CLI is its mark and name in muted ink, no box; narrow, the mark alone (it never vanishes). Then the mode chip (Auto and Bypass only), the status pill and the elapsed time: one left cluster. */}
-        {session && headerAgent ? <CliMark session={session} agent={headerAgent} always words={rowW === null || rowW >= CLI_MARK.headerHideBelow} size="md" surface="panel" className={cn('shrink-0 border-transparent bg-transparent px-0', noDrag)} /> : null}
+        {/* Owner 21 Nov (v5): no agent mark in the header. The agent shows on each reply and in the message box. */}
         <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
       </div>
       {/* ticket 1183 (R2A2, RM-29): after the title the header says at most two things (the CLI in muted ink and one status pill). The model, mode, branch, pull request, ticket, labels and meters are not chips here: the facts that need an action are rows of the one ⋯ menu below (chat actions only), the rest live in the message box and the panel. */}

@@ -24,7 +24,7 @@ const ui = (
 it('lays out banner, sidebar, main and the panel when open', async () => {
   mockMatchMedia(() => true);
   const { user, store, client } = renderWithIdx(ui, { state: { rightPanel: { open: true, tab: 'files' } } });
-  expect(screen.getByRole('banner')).toHaveClass('h-topbar');
+  expect(screen.getByRole('banner')).toHaveClass('h-chat-header');
   expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
   expect(screen.getByRole('main')).toHaveTextContent('chat');
   expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveTextContent('panel');

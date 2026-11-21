@@ -41,7 +41,9 @@ export function contextFacts(messages: readonly Message[], compacting: boolean):
  * ticket 1259 (owner issue 8): the ring is there for every chat. With no reading it is an empty ring, and the popover says plainly why
  * (this CLI never reports it, or no reply has come yet), then lists what the chat itself shows (images sent, compaction).
  */
-export function ContextRing({ sessionId }: { sessionId: string }) {
+export function ContextRing({ sessionId: given }: { sessionId: string | null }) {
+  // A new chat has no id yet: the ring is still there, empty.
+  const sessionId = given ?? '';
   const ctx = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
   const compacting = useIdx((s) => s.activity[sessionId]?.kind === 'compacting');
@@ -51,6 +53,8 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
   const messages = useIdx((s) => (open ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const anchor = useRef<HTMLButtonElement>(null);
   const facts = useMemo(() => (open ? contextFacts(messages, compacting) : []), [open, messages, compacting]);
+  const never = cli ? CONTEXT_MAP.cli[cli].level === 'none' : false;
+  const cliNeverReports = never;
   const known = ctx !== null && ctx.maxTokens > 0;
   const pct = known ? Math.min(100, Math.max(0, ctx.percentage)) : 0;
   const near = known && pct >= AGENT_ACTIVITY.contextWarnPercent;
@@ -58,11 +62,8 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
   const level = full ? ACCOUNTS.copy.meterFull : near ? ACCOUNTS.copy.meterNear : null;
   const used = known ? formatTokens(ctx.usedTokens) : '';
   const max = known ? formatTokens(ctx.maxTokens) : '';
-  const tip = known ? CONTEXT_RING.tooltip(used, max) + (level ? ` · ${level}` : '') : CONTEXT_RING.unknownLabel;
+  const tip = known ? CONTEXT_RING.tooltip(used, max) + (level ? ` · ${level}` : '') : cliNeverReports ? CONTEXT_RING.notReportedTip : CONTEXT_RING.emptyTip;
   const title = known ? CONTEXT_RING.title(used, max) + (level ? ` · ${level}` : '') : CONTEXT_RING.unknownTitle;
-  const never = cli ? CONTEXT_MAP.cli[cli].level === 'none' : false;
-  // (real-app sweep D18): no reading yet means no ring. An empty ring beside a chat that shows 53% read as a broken one.
-  if (!known) return null;
   return (
     <>
       <Tooltip label={tip}>
@@ -91,7 +92,7 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
           ) : null}
         </svg>
         {/* ticket 1259: the ring is never a bare glyph: with a reading it carries its number; without one the popover says why. */}
-        {known ? <span data-context-pct className="type-meta tabular-nums">{CONTEXT_RING.pct(Math.round(pct))}</span> : <span data-context-word className="type-meta">{CONTEXT_RING.word}</span>}
+        {known ? <span data-context-pct className="type-meta tabular-nums">{CONTEXT_RING.pct(Math.round(pct))}</span> : null}
       </button>
       </Tooltip>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top" align="start">

@@ -10,15 +10,15 @@ const { READING_WIDTH, chatColumnPx, chatWidthVars, effectiveChatWidth, autoRead
 beforeEach(() => usePrefs.getState().update({ chatWidth: 'auto', chatWidthByProject: {}, chatWidthByWindow: {} }));
 
 describe('Auto reading column by window width', () => {
-  it('grows from 760 px at 1440 to 880 px at 1600 and stays there', () => {
+  it('grows from 760 px at 1440 to 860 px at 1600 and stays there', () => {
     const at = (w: number) => autoReadingWidth(w).cssPx;
     expect(at(1440)).toBeLessThan(at(1920));
     expect(at(1920)).toBeLessThanOrEqual(at(2560));
-    expect(at(3840)).toBe(880);
-    expect(at(5120)).toBe(880);
+    expect(at(3840)).toBe(860);
+    expect(at(5120)).toBe(860);
   });
-  it('is exactly 760, 760, 880 and 880 at 1280, 1440, 1920 and 2560', () => {
-    expect([1280, 1440, 1920, 2560, 3840].map((w) => readingColumnPx(w))).toEqual([760, 760, 880, 880, 880]);
+  it('is exactly 760, 760, 860 and 860 at 1280, 1440, 1920 and 2560', () => {
+    expect([1280, 1440, 1920, 2560, 3840].map((w) => readingColumnPx(w))).toEqual([760, 760, 860, 860, 860]);
   });
   it('owner issue 11: the column widens on a wide window, and code and tables may break out to the wide-block cap', () => {
     expect(readingColumnPx(1920)).toBeGreaterThan(readingColumnPx(1280));
@@ -96,15 +96,15 @@ describe('IDX-1259 chat width: Standard, Wide, Full and Auto', () => {
       prev = col;
     }
   });
-  it('the margins each width leaves at 1920 beside the sidebar: Standard about 380, Wide about 320, Full 12 outside the gutters (32 to the text)', () => {
+  it('the margins each width leaves at 1920 beside the sidebar: Standard and Wide about 390, Full 12 outside the gutters (32 to the text)', () => {
     const pane = 1920 - sidebar;
-    expect((pane - chatColumnPx('standard', 1920, pane)) / 2).toBe(380);
-    expect((pane - chatColumnPx('wide', 1920, pane)) / 2).toBe(320);
+    expect((pane - chatColumnPx('standard', 1920, pane)) / 2).toBe(390);
+    expect((pane - chatColumnPx('wide', 1920, pane)) / 2).toBe(390);
     expect((pane - chatColumnPx('full', 1920, pane)) / 2 + Number.parseFloat(size.gutter)).toBe(32);
   });
-  it('Wide widens the column to 960 and blocks to 1400; Full fills both; a line of answer text keeps the prose measure in every width; Standard keeps the window frame from :root', () => {
+  it('Wide holds the column at 820 and lets blocks reach 1100; Full fills both; a line of answer text keeps the prose measure in every width; Standard keeps the window frame from :root', () => {
     expect(chatWidthVars('standard')).toEqual({});
-    expect(chatWidthVars('wide')).toEqual({ '--chat-measure': '960px', '--chat-prose': 'var(--idx-size-prose-measure)', '--chat-block': '1400px' });
+    expect(chatWidthVars('wide')).toEqual({ '--chat-measure': '820px', '--chat-prose': 'var(--idx-size-prose-measure)', '--chat-block': '1100px' });
     const full = chatWidthVars('full');
     expect(full['--chat-measure']).toBe('calc(100cqw - 64px)');
     expect(full['--chat-block']).toBe(full['--chat-measure']);

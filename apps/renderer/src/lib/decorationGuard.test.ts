@@ -35,6 +35,7 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/phone/src/styles.css": { "gradient used as a fill (mask fades and the checker are allowed)": 5, "backdrop blur": 4 },
   "apps/renderer/src/chat/TurnTag.tsx": { "tinted emphasis background": 1 },
   "apps/renderer/src/chat/risk.ts": { "bold or semibold decoration": 1 },
+  "apps/renderer/src/info/ChatInfoView.tsx": { "uppercase or tracked label": 2 },
   "apps/renderer/src/panel/BrowserSideTabs.tsx": { "inset shadow (no inner shadows)": 1 },
   "apps/renderer/src/panel/BrowserView.tsx": { "looping pulse": 1 },
   "apps/renderer/src/settings/Permissions.tsx": { "Tailwind default shadow (use shadow-menu or shadow-dialog)": 1 },

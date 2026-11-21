@@ -136,6 +136,8 @@ export function ChatLinksProvider({ projectId, root, children }: { projectId: st
  */
 export const MESSAGE_LINK = 'rounded-sm text-accent-text no-underline decoration-accent-text/60 underline-offset-2 [overflow-wrap:anywhere] transition-quick [box-decoration-break:clone] hover:underline active:bg-overlay-pressed focus-ring';
 const LINK_CLASS = MESSAGE_LINK;
+/** v5: a smart link (a ticket, a pull request, a repo, a page named short) is a small inline chip: 14 px text on a 22 px line, radius sm, a faint fill, primary ink. Plain links stay accent text. */
+const CHIP_LINK = 'type-ui inline-flex items-center rounded-sm bg-overlay-hover px-2 py-px align-baseline text-foreground no-underline transition-quick hover:bg-overlay-pressed active:bg-overlay-pressed focus-ring';
 
 /** The context menu a link opens on right-click (Ctrl-click). */
 function LinkMenu({ anchor, open, onOpenChange, entries, label }: {
@@ -161,9 +163,9 @@ export function WebLink({ url, children, smart = false }: { url: string; childre
   const short = s && text !== null && (isRawAddress(text, url) || (s.kind !== 'web' && /#\d+$/.test(text.trim())));
   const Mark = s ? SMART_MARK[s.kind] : null;
   const anchor = (
-    <a ref={ref} href={url} data-web-link data-smart-link={s ? s.kind : undefined} className={LINK_CLASS} onClick={onLinkClick(url, openInPanel)} onKeyDown={onLinkKeyDown(url, openInPanel)}
+    <a ref={ref} href={url} data-web-link data-smart-link={s ? s.kind : undefined} className={Mark && (short || s!.kind !== 'web') ? CHIP_LINK : LINK_CLASS} onClick={onLinkClick(url, openInPanel)} onKeyDown={onLinkKeyDown(url, openInPanel)}
       onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
-      {Mark && (short || s!.kind !== 'web') ? <Mark aria-hidden data-smart-mark className="mr-1 inline size-icon-sm align-text-bottom" /> : null}
+      {Mark && (short || s!.kind !== 'web') ? <Mark aria-hidden data-smart-mark className="mr-1.5 size-icon-sm shrink-0 text-subtle-foreground" /> : null}
       {short ? s!.label : children}
     </a>
   );
