@@ -239,12 +239,13 @@ describe('old routes land on the right place (ticket 1165)', () => {
     expect(screen.getByRole('radio', { name: /^Archived/ })).toBeInTheDocument();
   });
 
-  it('IDX-1183: one centred column, the row menu is on every row at rest and Open and Pin join it on hover', () => {
+  it('IDX-1183: one centred column; every row action, the menu included, shows on hover or focus', () => {
     renderWithIdx(<ProjectsPage />, { state });
     expect((screen.getByTestId('projects-page') as HTMLElement).style.maxWidth).toBe(`${LAYOUT.pageColumnBase}px`);
     for (const row of rowsOf()) {
       const menu = within(row).getByRole('button', { name: /^Project actions/ });
-      expect(menu.closest('[class*="opacity-0"]'), 'the menu is never inside the hover-only group').toBeNull();
+      // ticket 1259 round 2 (owner sweep): the menu shows on hover / focus like the other row actions, never at rest.
+      expect(menu.closest('[class*="opacity-0"]')).not.toBeNull();
       const open = within(row).getByTestId('projects-new-chat');
       expect(open.closest('[class*="opacity-0"]')).not.toBeNull();
     }

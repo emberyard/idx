@@ -3758,6 +3758,7 @@ export const PROJECTS_PAGE = {
     noResults: 'Nothing finished here today.',
     open: 'Open',
     pick: 'Pick a project to see its chats',
+    sandboxLine: 'Sandbox',
   },
 } as const;
 
