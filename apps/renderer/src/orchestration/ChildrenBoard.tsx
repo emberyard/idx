@@ -1,3 +1,4 @@
+import { LEAD } from '@idx/protocol/config-lead';
 import { ORCHESTRATION, boardCounts, type ChildState } from '@idx/protocol/config-orchestration';
 import { SUBAGENT_BOARD } from '#config';
 import { GitBranch } from 'lucide-react';
@@ -66,17 +67,17 @@ export function ChildrenBoard({ mainId }: { mainId: string }) {
     <section data-testid="children-board" data-main-id={mainId} className="flex min-w-0 flex-col gap-1">
       <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3">
         <GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-        <h3 className="min-w-16 flex-1 truncate group-label text-muted-foreground">{C.boardTitle}</h3>
-        <span data-orch-summary className="shrink-0 text-xs tabular-nums text-muted-foreground">{C.summary(counts.running, counts.needsYou, counts.queued)}</span>
-        <Button size="sm" variant="secondary" data-orch-delegate onClick={() => setDialog(true)}>{C.delegate}</Button>
+        <h3 className="min-w-16 flex-1 truncate group-label text-muted-foreground">{LEAD.workersTitle}</h3>
+        <span data-orch-summary className="shrink-0 type-meta tabular-nums text-muted-foreground">{C.summary(counts.running, counts.needsYou, counts.queued)}</span>
+        <Button size="sm" variant="secondary" data-orch-delegate onClick={() => setDialog(true)}>{LEAD.hand}</Button>
       </header>
-      {error ? <p className="px-3 text-xs text-danger-text">{error}</p> : null}
+      {error ? <p className="px-3 type-meta text-danger-text">{error}</p> : null}
       {rows.length === 0 ? (
-        <EmptyState compact icon={GitBranch} title={C.none} description={C.noneHint} />
+        <EmptyState compact icon={GitBranch} title={LEAD.empty} description={LEAD.emptyHint} />
       ) : (
         <>
           <div role="list" className="flex min-w-0 flex-col px-1">{rows.map((r) => <ChildRow key={r.childId} row={r} now={now} onStop={stop} />)}</div>
-          <p data-orch-foot className="px-3 text-xs text-muted-foreground">
+          <p data-orch-foot className="px-3 type-meta text-muted-foreground">
             {board ? C.capNote(board.perMain) : ''} {board?.tokens != null ? C.treeTotal(board.tokens.toLocaleString()) : C.treeTotalNone}
           </p>
         </>

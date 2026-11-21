@@ -8,9 +8,9 @@ import { GROK_CLI, GROK_ERRORS, INTERRUPT, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import {
+  acpMcpServers,
   type CommandInfo, type DriverEvents, type EffortId, type DriverMessage, type DriverPermission, type FileChange, type IdxPermissionMode, type ModelOption, type Part,
   type PermissionAnswer, type ResumeOptions, type SendInput, type SessionDriver, type SessionStatus, type StartOptions,
-  acpMcpServers,
 } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
 import type {

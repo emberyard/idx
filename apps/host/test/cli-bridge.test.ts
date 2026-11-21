@@ -1,4 +1,5 @@
 import { CLI_BRIDGE } from '@idx/protocol/config';
+import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
 import { CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, type ControlGroup } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -134,7 +135,7 @@ const on = (r: Rig, ...groups: ControlGroup[]): void => { r.settings.set(Object.
 const VALID: Record<string, Record<string, unknown>> = {
   idx_settings_get: { key: 'composerVim' }, idx_chat_status: { chatId: 's3' }, idx_chat_wait: { chatId: 's3' }, idx_settings_set: { key: 'composerVim', value: true },
   idx_settings_reset: { key: 'composerVim' }, idx_alerts_set: { deviceId: 'ph1', enabled: false }, idx_undo: { changeId: 'nope' },
-  idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'claude', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_bring_in: { workerId: 'w1' }, idx_worker_review: { chatId: 's3' },
+  idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'claude', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_bring_in: { workerId: 'w1' }, idx_worker_note: { workerId: 'w1', text: 'look left' }, idx_worker_review: { chatId: 's3' },
   idx_chat_open: { chatId: 's3' }, idx_chat_create: { projectId: P1, cli: 'claude' }, idx_chat_send: { chatId: 's3', text: 'hi' }, idx_chat_interrupt: { chatId: 's2' },
   idx_chat_archive: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
   idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
@@ -385,16 +386,18 @@ describe('IDX-932 CLI control surface (host side)', () => {
     it('Labs off refuses every tool with code off; Read off refuses every tool; nothing reaches the app', async () => {
       for (const g of Object.keys(CONTROL_GROUPS) as ControlGroup[]) on(r, g);
       r.lab.on = false;
-      for (const t of CONTROL_TOOLS) expect(await err(r.bridge.call(t.name, args(t.name)), 'off'), t.name).toBe(CLI_BRIDGE.copy.off);
+      for (const t of CONTROL_TOOLS.filter((x) => !isLeadGate(x.name))) expect(await err(r.bridge.call(t.name, args(t.name)), 'off'), t.name).toBe(CLI_BRIDGE.copy.off);
+      for (const name of LEAD.gate) expect(await err(r.bridge.call(name, args(name)), 'not_verified'), name).toBeTruthy();
       r.lab.on = true;
       r.settings.set({ mcpReadTools: false });
-      for (const t of CONTROL_TOOLS) expect(await err(r.bridge.call(t.name, args(t.name)), 'switch_off'), t.name).toBeTruthy();
+      for (const t of CONTROL_TOOLS.filter((x) => !isLeadGate(x.name))) expect(await err(r.bridge.call(t.name, args(t.name)), 'switch_off'), t.name).toBeTruthy();
+      for (const name of LEAD.gate) expect(await err(r.bridge.call(name, args(name)), 'not_verified'), name).toBeTruthy();
       expect(r.app.calls).toEqual([]);
       expect(await err(r.bridge.call('nope', {}), 'not_found')).toContain('Unknown tool');
     });
 
     it('each group\'s switch gates its tools (defaults: only Read on), and the refusal names the switch', async () => {
-      for (const t of CONTROL_TOOLS.filter((x) => x.group !== 'read' && !CONTROL_GROUPS[x.group].default && x.name !== 'idx_undo')) {
+      for (const t of CONTROL_TOOLS.filter((x) => x.group !== 'read' && !CONTROL_GROUPS[x.group].default && x.name !== 'idx_undo' && !isLeadGate(x.name))) {
         expect(await err(r.bridge.call(t.name, args(t.name)), 'switch_off'), t.name).toContain(CONTROL_GROUPS[t.group].label);
       }
       expect(r.app.acting()).toEqual([]);
@@ -518,6 +521,8 @@ describe('IDX-1271 orchestration over the agent server', () => {
   const workers: OrchRow[] = [];
   const delegated: unknown[] = [];
   const bringIns: string[] = [];
+  const notes: Array<[string, string]> = [];
+  let leadEnabled = true;
   let bringOutcome: OrchBringIn = { ok: true, branch: 'idx/abc', files: ['hello-1.txt'], alreadyIn: false, copyRemoved: true, message: 'Brought in 1 file from idx/abc.' };
   const orch = {
     on: () => true,
@@ -530,6 +535,8 @@ describe('IDX-1271 orchestration over the agent server', () => {
     board: (mainId: string) => ({ mainId, perMain: 4, rows: workers.filter((w) => w.mainId === mainId), tokens: null }),
     collect: (childId: string) => { const w = workers.find((x) => x.childId === childId); if (!w) throw new Error('gone'); return w; },
     stop: async (childId: string) => { const w = workers.find((x) => x.childId === childId)!; w.state = 'stopped'; },
+    note: async (childId: string, text: string) => { notes.push([childId, text]); },
+    leadOn: () => leadEnabled,
     bringIn: async (childId: string): Promise<OrchBringIn> => {
       bringIns.push(childId);
       return bringOutcome;
@@ -539,7 +546,7 @@ describe('IDX-1271 orchestration over the agent server', () => {
   };
   const as = (chat: string, tool: string, a: Record<string, unknown> = {}) => b.call(tool, a, chat, id.token(chat));
   beforeEach(() => {
-    env = makeTestEnv(); r = rig(env); workers.length = 0; delegated.length = 0;
+    env = makeTestEnv(); r = rig(env); workers.length = 0; delegated.length = 0; notes.length = 0; leadEnabled = true;
     id = new CallerIdentity(env.deps.db); audit = new McpAudit(env.deps.db, env.deps.now); mem = new MemoryItems(env.deps.db, env.deps.now);
     b = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, identity: id, audit, memoryItems: mem, orchestration: orch, machine: () => ({ load1: 3.14, cores: 24 }) });
   });
@@ -561,9 +568,8 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(delegated).toEqual([]);
   });
 
-  it('workers: off until "Let a lead agent start workers"; then through the orchestration queue as the verified lead; own workers only; no grandchildren', async () => {
-    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok' }), 'switch_off')).toContain(CONTROL_GROUPS.orchestrate.label);
-    on(r, 'orchestrate');
+  it('workers: on for this chat without the connection switches; off when this chat\'s switch is off; own workers only; no grandchildren', async () => {
+    r.lab.on = false;
     const w = await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok', accountId: 'personal' }));
     expect(w).toMatchObject({ status: 'started', workerId: 'w1', chatId: 's2', cli: 'claude' });
     expect(delegated).toEqual([{ mainId: 's3', task: 'Write ok', cli: 'claude', profileId: 'personal' }]);
@@ -577,6 +583,26 @@ describe('IDX-1271 orchestration over the agent server', () => {
     // IDX-1269: Cursor moved to controlled after a real Ask-first rm run; DeepSeek Harness has none yet.
     expect(await err(as('s3', 'idx_worker_start', { cli: 'dsh', task: 'Write ok' }), 'not_allowed')).toBe(ORCH_MCP.notControlled('DeepSeek Harness', 'unverified'));
     expect(delegated.length).toBe(before);
+    leadEnabled = false;
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'again' }), 'switch_off')).toContain(LEAD.switchOff);
+    expect(delegated.length).toBe(before);
+  });
+
+  it('a batch starts in one call; past the per-minute cap the ones already started stay and the rest are named', async () => {
+    const list = [1, 2, 3, 4, 5].map((n) => ({ cli: 'claude', task: `t${n}` }));
+    const d = await ok(as('s3', 'idx_worker_start', { workers: list }));
+    expect(d.workers).toHaveLength(L.workerStartsPerMinute);
+    expect(d.refused).toHaveLength(1);
+    expect(d.refused[0]).toMatchObject({ code: 'rate_limited' });
+    expect(delegated).toHaveLength(L.workerStartsPerMinute);
+    expect(await err(as('s3', 'idx_worker_start', {}), 'bad_input')).toContain(LEAD.needOne);
+  });
+
+  it('a note reaches that worker; another chat cannot send it', async () => {
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok' }));
+    expect(await ok(as('s3', 'idx_worker_note', { workerId: 'w1', text: 'look left' }))).toMatchObject({ workerId: 'w1', sent: true });
+    expect(notes).toEqual([['w1', 'look left']]);
+    expect(await err(as('s1', 'idx_worker_note', { workerId: 'w1', text: 'no' }), 'not_allowed')).toBe(ORCH_MCP.notYourWorker);
   });
 
   it('a gemini worker runs on the Gemini agent\'s own account, not the Antigravity one listed first; with only Antigravity the refusal names the reason', async () => {
@@ -667,7 +693,7 @@ describe('IDX-1271 orchestration over the agent server', () => {
     await ok(as('s3', 'idx_swarm'));
     await err(b.call('idx_worker_start', { cli: 'claude', task: 'secret brief' }, 's9'));
     const rows = b.state().audit!;
-    expect(rows[0]).toMatchObject({ tool: 'idx_worker_start', caller: 's9', verified: false, outcome: 'switch_off' });
+    expect(rows[0]).toMatchObject({ tool: 'idx_worker_start', caller: 's9', verified: false, outcome: 'not_verified' });
     expect(rows[1]).toMatchObject({ tool: 'idx_swarm', caller: 's3', verified: true, outcome: 'ok', count: 2, group: 'read', callerTitle: 'Idle one', callerCli: 'claude' });
     expect(rows[0]).not.toHaveProperty('callerTitle'); // an unknown caller gets no chat title
     expect(JSON.stringify(rows)).not.toContain('secret brief');

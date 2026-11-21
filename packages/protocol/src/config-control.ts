@@ -4,6 +4,7 @@
  * Browser-safe: no node built-ins.
  */
 import { BYPASS_HELD } from './config-bypass.js';
+import { LEAD } from './config-lead.js';
 import { CHAT_PROCESSES, KEEP_AWAKE, PHONE_ACCESS, PRODUCT_NAME, QUIET_FILES, SANDBOX_CLEANUP_DEFAULT_DAYS, SMART_TITLES } from './config.js';
 
 /**
@@ -170,10 +171,10 @@ export function stricterMode(a: string, b: string): ModeId {
 export const ORCH_MCP = {
   startTool: 'idx_worker_start',
   /**
-   * Phase 2: agents handed the app's own server when a chat starts (Claude through its SDK, the rest in ACP `session/new`). Not Codex
-   * (MCP servers make the app refuse its write modes), not Grok (owned by the harness-parity work), not Antigravity (terminal by default).
+   * Agents handed the app's own server when a chat starts (Claude through its SDK, the rest in ACP `session/new`). Not Codex
+   * (attaching the server makes Codex refuse its write modes) and not Antigravity (it runs in its own window).
    */
-  serverAgents: ['claude', 'gemini', 'cursor', 'kimi', 'opencode', 'dsh'] as readonly string[],
+  serverAgents: ['claude', 'gemini', 'cursor', 'kimi', 'opencode', 'dsh', 'grok'] as readonly string[],
   /** Phase 2: a worker only on an agent whose approvals the app controls (config-approval-control.ts). */
   uncontrolledCaution: 'This agent may run commands without asking.',
   notControlled: (agent: string, state: string) => state === 'not_controlled'
@@ -256,6 +257,8 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   mcpDangerous: { access: 'hidden', default: CONTROL_GROUPS.dangerous.default, help: '' },
   mcpProposeMemory: { access: 'hidden', default: CONTROL_GROUPS.memory.default, help: '' },
   mcpOrchestrate: { access: 'hidden', default: CONTROL_GROUPS.orchestrate.default, help: '' },
+  /** How many workers one chat runs at once. Hidden from agents so a chat cannot raise its own cap. */
+  workersAtOnce: { access: 'hidden', default: LEAD.capDefault, help: '' },
   // IDX-920: Past chats. A CLI never turns its own access to past chats on or off.
   recallIndex: { access: 'hidden', default: true, help: '' },
   recallTools: { access: 'hidden', default: true, help: '' },

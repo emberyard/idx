@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AWAY_ANSWER } from '../config-away.js';
+import { LEAD } from '../config-lead.js';
 import { SPEND_ALERTS } from '../config-spend.js';
 import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, CONNECTIONS, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CODEX_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES, SMART_TITLES } from '../config.js';
 
@@ -1346,8 +1347,10 @@ export const HostSettings = z.object({
   /** IDX-932: the "Run chats" and "Act for me" switches (CONTROL_GROUPS, config-control.ts). Absent = off. */
   mcpControlChats: z.boolean().optional(),
   mcpDangerous: z.boolean().optional(),
-  /** IDX-1271: Let a lead agent start workers (off by default). */
+  /** Kept so an old value still parses. The per-chat switch replaced it; it no longer gates workers. */
   mcpOrchestrate: z.boolean().optional(),
+  /** How many workers one chat runs at once. Absent = the default. */
+  workersAtOnce: z.number().int().min(LEAD.capMin).max(LEAD.capMax).optional(),
   /** IDX-1271: Suggest memories (on by default; the person keeps or dismisses each). */
   mcpProposeMemory: z.boolean().optional(),
   /** IDX-920: Settings > Data, the past-chats index (absent = on), and Settings > Connections, its two read-only tools for chats (absent = on). */

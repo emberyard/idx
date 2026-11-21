@@ -921,6 +921,14 @@ export const methods = {
   'orchestration.collect': { params: z.object({ childId: Id }), result: OrchRow },
   /** Merge a finished worker's branch into the lead's folder (no push), then remove the worker's copy. A conflict leaves nothing half merged. */
   'orchestration.bringIn': { params: z.object({ childId: Id, asUncommitted: z.boolean().optional() }), result: OrchBringIn },
+  /** Send a note to one worker. A worker that has not started yet is refused. */
+  'orchestration.note': { params: z.object({ childId: Id, text: z.string().min(1).max(4_000) }), result: Ok },
+  /** Stop every worker of this chat that has not finished. Does not start the next queued one. */
+  'orchestration.stopAll': { params: z.object({ mainId: Id }), result: Ok },
+  /** Start the same task again, as a new worker. */
+  'orchestration.rerun': { params: z.object({ childId: Id }), result: OrchDelegateResult },
+  /** The per-chat switch. On lets this chat start workers. */
+  'orchestration.setLead': { params: z.object({ mainId: Id, on: z.boolean() }), result: z.object({ on: z.boolean() }).strict() },
   /** IDX-698: snoozed chats (a time, or until the chat replies). Kept in the host database; `snooze.changed` follows every change. */
   /** IDX-522: the lessons ledger (Labs ▸ Lessons). On demand only; entries are never deleted. */
   'lesson.search': { params: LessonSearchParams, result: z.array(Lesson) },
