@@ -180,7 +180,7 @@ describe('IDX-1270 DeepSeek Harness and Antigravity lists', () => {
 
   it('DeepSeek Harness never runs the Claude probe and ignores a Claude list left on its account', async () => {
     let claudeCalls = 0;
-    const { accounts, meta } = setup({ probe: async () => { claudeCalls++; return { models: [{ value: 'opus', displayName: 'Opus' }] }; } });
+    const { accounts, meta } = setup({ probe: async () => { claudeCalls++; return { models: [{ value: 'opus', displayName: 'Opus', description: '', supportsAutoMode: false }] }; } });
     const DSH = ACCOUNTS.defaultIds.dsh;
     meta.patch(DSH, { models: { list: [row('opus'), row('sonnet')], source: 'cli', at: 10_000, v: ACCOUNTS.usage.modelsSchema } });
     const r = await accounts.models(DSH);

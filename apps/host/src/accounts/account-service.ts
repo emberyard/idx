@@ -656,13 +656,14 @@ export class AccountService {
    * remembered this waits for the promptless probe (the menu shows "Loading models…"), and says why when it fails.
    */
   async #agentModels(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode' | 'codex' | 'dsh'): Promise<AccountModels> {
-    const probe = agent === 'dsh' ? undefined : this.#probeOf(agent);
+    const probed = agent === 'dsh' ? undefined : agent;
+    const probe = probed === undefined ? undefined : this.#probeOf(probed);
     const name = agent === 'grok' ? 'Grok' : agent === 'codex' ? 'Codex' : agent === 'kimi' ? 'Kimi' : agent === 'opencode' ? 'OpenCode' : agent === 'dsh' ? 'DeepSeek Harness' : 'Cursor';
     // IDX-1270: only a list this agent reported counts; a Claude list ('cli') recorded on this account by the old fall-through is ignored.
     const read = () => { const m = this.d.meta?.get(id).models; return m?.source === 'acp' ? m : undefined; };
     const answer = (c: NonNullable<ReturnType<typeof read>>): AccountModels => {
       const fresh = c.v === ACCOUNTS.usage.modelsSchema && this.d.now() - c.at < ACCOUNTS.usage.modelsTtlMs && !this.#versionStale.has(id);
-      if (!fresh && probe && !this.#probing.has(id) && this.#probeDue(id)) void this.#probeAgent(id, agent);
+      if (!fresh && probe && probed && !this.#probing.has(id) && this.#probeDue(id)) void this.#probeAgent(id, probed);
       const refreshing = this.#probing.has(id);
       const error = this.#lastProbe.get(id)?.error;
       return {
@@ -673,8 +674,8 @@ export class AccountService {
     };
     const cached = read();
     if (cached) return answer(cached);
-    if (!probe) return { models: [], source: 'none', detail: agent === 'grok' ? `${name} lists its models when a chat starts` : `${name} lists its models once a chat is open` };
-    await this.#probeAgent(id, agent).catch(() => undefined);
+    if (!probe || !probed) return { models: [], source: 'none', detail: agent === 'grok' ? `${name} lists its models when a chat starts` : `${name} lists its models once a chat is open` };
+    await this.#probeAgent(id, probed).catch(() => undefined);
     const after = read();
     if (after) return answer(after);
     const last = this.#lastProbe.get(id);

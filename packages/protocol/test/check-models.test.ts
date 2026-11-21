@@ -4,7 +4,8 @@ import { MODELS, MODEL_MENU, PRICE_TABLE } from '../src/config.js'
 // @ts-expect-error plain .mjs script module, no types
 import { baseId, compareModels, familyOf } from '../../../scripts/check-models-lib.mjs'
 
-const base = {
+type PriceRow = { match: string; name: string }
+const base: { early: Record<string, unknown>; families: Record<string, unknown>; variantWords: string[]; priceRows: PriceRow[]; priceChecked: string; menuVerifiedOn: string; effortFallback: Record<string, string[]>; today: string } = {
   early: {}, families: {}, variantWords: [...MODEL_MENU.variantWords], priceRows: [], priceChecked: '2026-11-20', menuVerifiedOn: '2026-11-20',
   effortFallback: {}, today: '2026-11-21',
 }
