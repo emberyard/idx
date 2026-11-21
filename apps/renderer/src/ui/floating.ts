@@ -3,7 +3,7 @@ import { type RefObject, useLayoutEffect, useState } from 'react';
 
 export interface Rect { left: number; top: number; width: number; height: number }
 export type FloatSide = 'top' | 'bottom';
-export interface FloatOpts { side: FloatSide; align: 'start' | 'end' | 'center'; /** Menus and popovers: clear the edge of the box the anchor sits in (`avoidBox`). Tooltips stay on their anchor. */ avoid?: boolean }
+export interface FloatOpts { side: FloatSide; align: 'start' | 'end' | 'center'; /** Menus and popovers: clear the edge of the box the anchor sits in (`avoidBox`). Tooltips stay on their anchor. */ avoid?: boolean; /** Replaces the usual offset. A path tip above a link passes a larger one so it clears the action bar. */ gap?: number }
 export interface Viewport { width: number; height: number }
 /**
  * Where a floating element goes. `maxHeight` is the room on the chosen side (the element scrolls inside it);
@@ -22,8 +22,7 @@ export function floatTop(viewport: Viewport): number {
 }
 
 /** Room for a floating element on each side of an anchor (gap, top bar and viewport margin taken off). */
-export function spaceAround(a: Rect, viewport: Viewport): Record<FloatSide, number> {
-  const gap = layout.floatOffset;
+export function spaceAround(a: Rect, viewport: Viewport, gap: number = layout.floatOffset): Record<FloatSide, number> {
   const m = layout.viewportMargin;
   return {
     bottom: Math.max(0, viewport.height - m - (a.top + a.height + gap)),
@@ -37,9 +36,9 @@ export function spaceAround(a: Rect, viewport: Viewport): Record<FloatSide, numb
  * `f.height` is the element's natural height (use its scrollHeight when it is already capped).
  */
 export function placeFloating(a: Rect, f: { width: number; height: number }, o: FloatOpts & { viewport: Viewport }): Placement {
-  const gap = layout.floatOffset;
+  const gap = o.gap ?? layout.floatOffset;
   const m = layout.viewportMargin;
-  const room = spaceAround(a, o.viewport);
+  const room = spaceAround(a, o.viewport, gap);
   const other: FloatSide = o.side === 'bottom' ? 'top' : 'bottom';
   let side = o.side;
   // An unmeasured element (height 0) still needs some room: never keep a side with none.
@@ -102,12 +101,13 @@ export function useFloating(
       const f = el?.getBoundingClientRect();
       if (!a || !el || !f) return;
       // Natural height: a capped (scrolling) element reports its full content in scrollHeight.
-      const p = placeFloating(a, { width: f.width, height: Math.max(f.height, el.scrollHeight) }, { side: opts.side, align: opts.align, viewport: viewport() });
+      const placed = { side: opts.side, align: opts.align, viewport: viewport(), ...(opts.gap === undefined ? {} : { gap: opts.gap }) };
+      const p = placeFloating(a, { width: f.width, height: Math.max(f.height, el.scrollHeight) }, placed);
       setPos((prev) => (same(prev, p) ? prev : p));
     };
     update();
     return watch(update, [anchor.current, floating.current]);
-  }, [anchor, floating, open, opts.side, opts.align]);
+  }, [anchor, floating, open, opts.side, opts.align, opts.gap]);
   return pos;
 }
 
