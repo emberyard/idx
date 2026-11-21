@@ -34,13 +34,14 @@ const key = async (k, code, vk) => {
   await sleep(200);
 };
 const menu = () => M.eval(`(() => {
-  const m = document.querySelector('[role=menu][aria-label="Model"], [role=menu][aria-label^="Permissions"]');
+  // IDX-1266: the model list is the picker tray above the box (rows are options of its list); the mode menu is still a menu.
+  const m = document.querySelector('[data-model-tray], [role=menu][aria-label^="Permissions"]');
   if (!m) return null;
   const r = m.getBoundingClientRect();
-  const rows = [...m.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')].map((e) => ({ id: e.id, text: e.innerText.replace(/\\s+/g, ' ').trim(), checked: e.getAttribute('aria-checked'), disabled: e.getAttribute('aria-disabled') === 'true', tag: e.querySelector('[data-badge], .badge')?.textContent ?? null }));
+  const rows = [...m.querySelectorAll('[role=menuitem], [role=menuitemcheckbox], [role=option]')].map((e) => ({ id: e.id, text: e.innerText.replace(/\\s+/g, ' ').trim(), checked: e.getAttribute('aria-checked') ?? (e.querySelector('[aria-label="In use"]') ? 'true' : null), disabled: e.getAttribute('aria-disabled') === 'true', tag: e.querySelector('[data-badge], .badge')?.textContent ?? null }));
   const labels = [...m.querySelectorAll('div')].map((e) => e.childNodes.length === 1 ? e.textContent.trim() : '').filter((t) => t && t.length < 40);
   const search = m.querySelector('[data-model-search]');
-  const firstRow = m.querySelector('[role=menuitem], [role=menuitemcheckbox]');
+  const firstRow = m.querySelector('[role=menuitem], [role=menuitemcheckbox], [role=option]');
   const searchFirst = !!(search && firstRow && (search.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING));
   return { box: { l: r.left, t: r.top, r: r.right, b: r.bottom }, vw: innerWidth, vh: innerHeight, rows, labels, search: search ? { ph: search.placeholder, first: searchFirst } : null, active: m.getAttribute('aria-activedescendant') || document.activeElement?.getAttribute('aria-activedescendant'), focusInMenu: m.contains(document.activeElement) };
 })()`);

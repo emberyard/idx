@@ -3038,7 +3038,7 @@ export const MODELS = {
    */
   switched: {
     idPrefix: 'notice:switch:',
-    title: (model: string, account: string) => `Switched to ${model} · ${account}`,
+    title: (model: string, account: string) => `Model changed to ${model} · ${account}`,
   },
   /** A CLI description longer than this is cut with an ellipsis. */
   descriptionMaxChars: 56,
@@ -4128,6 +4128,30 @@ export const ALL_CHATS = {
     foldHint: 'Click to show or hide this group.',
   },
 } as const;
+/**
+ * IDX-1264 (part 2): sections you make in the sidebar's chat list (like folders for chats). A chat sits in at most one; it leaves its project group
+ * while it is there and goes back when it leaves or the section is deleted. Kept per Mac with the other sidebar choices. Nothing is ever deleted.
+ */
+export const CHAT_SECTIONS = {
+  max: 30,
+  nameMax: 40,
+  copy: {
+    newName: 'New section',
+    newSection: 'New section',
+    moveTo: 'Move to section',
+    remove: 'Take out of section',
+    rename: 'Rename section',
+    delete: 'Delete section',
+    deleteHint: 'Its chats go back to their projects. No chat is deleted.',
+    empty: 'Nothing here yet',
+    emptyHint: 'Move a chat here from its menu (Move to section).',
+    menu: (name: string): string => `${name} section`,
+    renameLabel: 'Section name',
+    deleted: (name: string): string => `Deleted the section \u201c${name}\u201d`,
+    undo: 'Undo',
+  },
+} as const;
+
 export type AllChatsFilter = (typeof ALL_CHATS.filters)[number];
 export type AllChatsSort = (typeof ALL_CHATS.sorts)[number];
 
@@ -9802,9 +9826,10 @@ export const LIMIT_REACHED = {
 export const LIMIT_CARD = {
   labId: 'chats.limit-card',
   /** Failure codes that mean "a limit was reached", per chat kind (the host writes a `limit` notice for them). */
-  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'], codex: ['rate_limit'] } as Readonly<Record<string, readonly string[]>>,
+  // IDX-1269: every agent of the chat view. Claude writes its own notice from `rate_limit_event`; Antigravity's chat view is a Gemini-kind chat.
+  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'], codex: ['rate_limit'], kimi: ['rate_limit'], opencode: ['rate_limit'], dsh: ['rate_limit'] } as Readonly<Record<string, readonly string[]>>,
   /** Where no limit signal is read: said in the PR, never guessed. */
-  notDetected: ['antigravity', 'terminal chats (any agent)', 'shell'] as const,
+  notDetected: ['Antigravity in the terminal', 'terminal chats (any agent)', 'shell'] as const,
   /** The notice row's title; the card names the window from it (`Usage` when the CLI names none). */
   noticeTitle: 'Usage limit reached',
   /** The CLI's own words are kept this long in the notice's detail. */
@@ -9817,7 +9842,7 @@ export const LIMIT_CARD = {
   copy: {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Switch agent',
-    continueTip: 'Opens a new chat in another agent with a hand-off of this one in the message box. Nothing is sent until you press Enter.',
+    continueTip: 'Pick another agent or account. This chat goes on there; the conversation so far travels with your next message.',
     resumeTick: 'Continue this chat when the limit resets',
     resumeArmed: (when: string) => `Will continue at ${when}`,
     resumeUndo: 'Undo',
@@ -13591,11 +13616,24 @@ export type ChatMemoryKind = (typeof CHAT_MEMORY.kinds)[number];
  * Claude to Claude keeps the native Fork (the whole history). Parent and fork are linked both ways. Same Labs switch as the record.
  */
 export const CHAT_FORK = {
-  /** The whole pack, in characters (about 16k tokens at ~4 characters a token: T3's default cap). */
+  /** IDX-1266: the pack's size in tokens, estimated at `charsPerToken` characters a token (T3's portable hand-off default is 16k). */
+  budgetTokens: 16_000,
+  charsPerToken: 4,
+  /** The whole pack, in characters (`budgetTokens` × `charsPerToken`). */
   budgetChars: 64_000,
-  /** Newest turns quoted verbatim (a turn = the person's message and the replies after it), each cut at `turnChars`. */
-  turns: 6,
+  /**
+   * Newest turns quoted verbatim, newest first until the budget is used (a turn = the person's message and the replies after it). Older
+   * asks and replies are cut at `turnChars`; the newest ask is never cut. IDX-1266 raised the cap from 6: the budget decides, not a count.
+   */
+  turns: 40,
   turnChars: 4_000,
+  /** IDX-1266: turns left out to fit are listed by number and their first words, so the new agent can ask for or read them. */
+  omittedListMax: 12,
+  omittedAskChars: 80,
+  /** At most this share of the budget is kept for that list, so a small budget still carries exchanges word for word. */
+  omittedListShare: 0.1,
+  /** Files the chat changed (from its recap) when the record has none of its own. */
+  filesMax: 20,
   /** Record lines per kind in the pack (newest first). */
   perKind: 12,
   /** A source time in the pack: ISO date and minute, UTC ("2026-10-31 09:40"). */
@@ -13626,6 +13664,12 @@ export const CHAT_FORK = {
       recorded: `What ${PRODUCT_NAME} recorded (quoted, each with its source)`,
       turns: 'Last replies, word for word',
       omitted: (n: number) => `${n} earlier ${n === 1 ? 'reply' : 'replies'} left out to fit; they are in the transcript.`,
+      /** IDX-1266: the model the earlier chat ran on (the marker in the new chat names it: old agent and model → new). */
+      modelThere: (model: string) => `Model there: ${model}.`,
+      /** IDX-1266: one listed left-out exchange: its number in the chat and the first words of what I asked. */
+      omittedItem: (n: number, ask: string) => `- Exchange ${n}: \u201C${ask}\u201D`,
+      omittedMore: (n: number) => `- and ${n} more`,
+      files: (paths: readonly string[], more: number) => `Files this chat changed: ${paths.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
       cut: '[cut to fit]',
       me: 'Me',
       reply: 'Reply',
@@ -13633,6 +13677,86 @@ export const CHAT_FORK = {
     },
   },
 } as const;
+/**
+ * IDX-1266: the ONE model picker. One chip in the composer's status row (agent mark · model · effort) opens a tray above the message box
+ * with three columns: agents and their accounts (with each account's limit state), the models (search across every agent, favourites,
+ * ⌘1–⌘9), and the options the highlighted model really supports. Same agent: the model changes in place. Another agent: the chat
+ * continues there after one confirm, carrying this conversation as a budgeted hand-off (CHAT_FORK); the old chat is kept.
+ */
+export const MODEL_SWITCHER = {
+  /** Number shortcuts on the first visible model rows. */
+  shortcutsMax: 9,
+  /** Rows drawn per agent before "Show all" (search always looks through every row). */
+  rowsShown: 12,
+  /** The tray's column widths and height, in 4 px grid units (rail, options; the list takes the rest). */
+  railUnits: 54,
+  optionsUnits: 58,
+  heightUnits: 92,
+  copy: {
+    label: 'Choose agent and model',
+    chipAria: (cli: string, model: string, effort: string | null) => `Model: ${model}${effort ? ` ${effort}` : ''} on ${cli}`,
+    agentAria: (cli: string) => `Agent: ${cli}`,
+    favourites: 'Favourites',
+    agents: 'Agents',
+    notReady: 'Not set up',
+    searchPlaceholder: 'Search every model…',
+    searchLabel: 'Search models',
+    noMatch: 'No matching model',
+    noFavourites: 'Star a model to keep it here.',
+    loading: 'Reading models…',
+    showAll: (n: number) => `Show all ${n}`,
+    star: 'Add to favourites',
+    unstar: 'Remove from favourites',
+    current: 'In use',
+    options: 'Options',
+    effort: 'Effort',
+    effortDefault: 'Default',
+    effortDefaultHelp: 'The agent decides',
+    noOptions: 'Nothing to set for this model.',
+    optionsLater: 'Options show once this agent lists the model.',
+    otherAgent: (cli: string) => `Pick a model to continue this chat in ${cli}.`,
+    footerMode: 'Mode',
+    footerKeys: '↑↓ move · ←→ column · Enter choose · Esc back',
+    limit: {
+      ok: 'Has room',
+      near: (left: number) => `Near limit · ${left}% left`,
+      limited: (when: string) => `Limited until ${when}`,
+      limitedNoTime: 'Limited',
+      payPerToken: 'Pay per token',
+      none: 'Limits not reported',
+    },
+    cannot: {
+      terminalOnly: (cli: string) => `${cli} runs in a terminal here, so it cannot take this chat over`,
+      notReady: (cli: string) => `${cli} is not set up on this Mac`,
+      nothingYet: 'Nothing said in this chat yet',
+      running: 'Wait for the current reply',
+    },
+    confirm: {
+      title: (cli: string, model: string) => `Continue in ${cli} · ${model}?`,
+      what: (cli: string) => `This chat goes on in ${cli}, in the same place. The conversation so far travels with your next message, out of sight; the chat shows one line where it switched.`,
+      carried: (exchanges: number, tokens: string) => `Carried: the last ${exchanges === 1 ? 'exchange' : `${exchanges} exchanges`} word for word, about ${tokens} tokens.`,
+      leftOut: (n: number) => `${n} earlier ${n === 1 ? 'exchange is' : 'exchanges are'} listed by name, not copied; ${n === 1 ? 'it stays' : 'they stay'} in this chat.`,
+      typed: 'What you typed stays in the box. Nothing is sent until you send it.',
+      mode: (mode: string, cli: string) => `Starts in ${mode}, the mode ${cli} uses here. Change it after if you want.`,
+      kept: 'The earlier part stays readable here, and the chat it ran in is kept in the Archive.',
+      account: (account: string) => `Account: ${account}.`,
+      go: 'Continue there',
+      cancel: 'Cancel',
+      building: 'Packing the conversation…',
+      failed: 'Could not carry this chat over.',
+    },
+    marker: {
+      label: 'Handed over',
+      continued: (cli: string, model: string) => `Continued in ${cli} · ${model}`,
+      from: (title: string, cli: string) => `from \u201C${title}\u201D in ${cli}`,
+      show: 'Show what was carried',
+      hide: 'Hide what was carried',
+      open: 'Open the earlier chat',
+      sizes: (exchanges: number, left: number) => `${exchanges === 1 ? '1 exchange' : `${exchanges} exchanges`} carried${left > 0 ? ` · ${left} listed` : ''}`,
+    },
+  },
+} as const;
+
 export type ChatMemoryOrigin = (typeof CHAT_MEMORY.origins)[number];
 export type ChatMemorySourceKind = (typeof CHAT_MEMORY.sourceKinds)[number];
 

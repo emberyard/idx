@@ -21,6 +21,7 @@ exports[`toCss > is stable 1`] = `
   --idx-hover: oklch(0.3 0.02 85 / 0.065);
   --idx-message: oklch(0.92 0.011 85);
   --idx-border: oklch(0.87 0.012 85);
+  --idx-popover-border: oklch(0.87 0.012 85);
   --idx-input: oklch(0.82 0.013 85);
   --idx-field-border: oklch(0.62 0.012 85);
   --idx-field-border-hover: oklch(0.46 0.012 85);
@@ -187,6 +188,7 @@ exports[`toCss > is stable 1`] = `
   --idx-hover: oklch(0.95 0.01 85 / 0.06);
   --idx-message: oklch(0.29 0.0015 85);
   --idx-border: oklch(0.97 0.004 85 / 0.12);
+  --idx-popover-border: oklch(0.97 0.004 85 / 0.06);
   --idx-input: oklch(0.97 0.004 85 / 0.16);
   --idx-field-border: oklch(0.95 0.01 85 / 0.46);
   --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
@@ -354,6 +356,7 @@ exports[`toCss > is stable 1`] = `
     --idx-hover: oklch(0.95 0.01 85 / 0.06);
     --idx-message: oklch(0.29 0.0015 85);
     --idx-border: oklch(0.97 0.004 85 / 0.12);
+    --idx-popover-border: oklch(0.97 0.004 85 / 0.06);
     --idx-input: oklch(0.97 0.004 85 / 0.16);
     --idx-field-border: oklch(0.95 0.01 85 / 0.46);
     --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
@@ -763,6 +766,7 @@ exports[`toCss > is stable 1`] = `
   --idx-hover: oklch(0.3 0.02 85 / 0.065);
   --idx-message: oklch(0.92 0.011 85);
   --idx-border: oklch(0.27 0.02 85 / 0.1);
+  --idx-popover-border: oklch(0.27 0.02 85 / 0.1);
   --idx-input: oklch(0.82 0.013 85);
   --idx-field-border: oklch(0.62 0.012 85);
   --idx-field-border-hover: oklch(0.46 0.012 85);
@@ -930,6 +934,7 @@ exports[`toCss > is stable 1`] = `
   --idx-hover: oklch(0.95 0.01 85 / 0.06);
   --idx-message: oklch(0.29 0.0015 85);
   --idx-border: oklch(0.97 0.004 85 / 0.12);
+  --idx-popover-border: oklch(0.97 0.004 85 / 0.06);
   --idx-input: oklch(0.97 0.004 85 / 0.16);
   --idx-field-border: oklch(0.95 0.01 85 / 0.46);
   --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
@@ -1097,6 +1102,7 @@ exports[`toCss > is stable 1`] = `
     --idx-hover: oklch(0.95 0.01 85 / 0.06);
     --idx-message: oklch(0.29 0.0015 85);
     --idx-border: oklch(0.97 0.004 85 / 0.12);
+    --idx-popover-border: oklch(0.97 0.004 85 / 0.06);
     --idx-input: oklch(0.97 0.004 85 / 0.16);
     --idx-field-border: oklch(0.95 0.01 85 / 0.46);
     --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
@@ -1265,6 +1271,7 @@ exports[`toCss > is stable 1`] = `
   --idx-hover: oklch(0.95 0.01 85 / 0.06);
   --idx-message: oklch(0.386 0.007 85);
   --idx-border: oklch(0.97 0.004 85 / 0.12);
+  --idx-popover-border: oklch(0.97 0.004 85 / 0.06);
   --idx-input: oklch(0.97 0.004 85 / 0.16);
   --idx-field-border: oklch(0.95 0.01 85 / 0.46);
   --idx-field-border-hover: oklch(0.95 0.01 85 / 0.72);
@@ -1437,6 +1444,7 @@ exports[`toCss > is stable 1`] = `
   --color-hover: var(--idx-hover);
   --color-message: var(--idx-message);
   --color-border: var(--idx-border);
+  --color-popover-border: var(--idx-popover-border);
   --color-input: var(--idx-input);
   --color-field-border: var(--idx-field-border);
   --color-field-border-hover: var(--idx-field-border-hover);
