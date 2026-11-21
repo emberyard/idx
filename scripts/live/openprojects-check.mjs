@@ -226,7 +226,7 @@ try {
   const waitTitle = await T(C, `return s.getState().sessions[${JSON.stringify(waitingChat)}]?.title ?? ''`);
   await mode(C, 'side');
   await T(C, `s.actions.setNav({ otherOpen: true }); return 1`);
-  await C.eval(`document.querySelector('[data-testid=nav-inbox]')?.click()`);
+  await C.eval(`document.querySelector('[data-testid=status-strip] [data-status-counts]')?.click()`);
   // Needs you is the one list for a waiting chat, including one whose project is closed (ticket 1183). The Inbox still lists it.
   check('3 a chat that needs you in a closed project is in Needs you and in the Inbox', await until('inbox', () => C.eval(`(() => {
     const title = ${JSON.stringify(String(waitTitle).slice(0, 24))};

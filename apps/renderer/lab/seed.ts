@@ -80,6 +80,8 @@ function activityFilters(scene: string): Record<string, unknown> {
 
 const profile = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
 const workProfile = makeProfile({ id: 'work', label: 'Work', provider: 'claude', kind: 'claude-subscription' });
+const teamProfile = makeProfile({ id: 'team', label: 'Team', provider: 'claude', kind: 'claude-subscription' });
+const spareProfile = makeProfile({ id: 'spare', label: 'Spare', provider: 'claude', kind: 'claude-subscription' });
 
 function project(id: string, name: string, over: Partial<Project> = {}): Project {
   return makeProject({ id, name, path: `/tmp/idx-lab/${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, kind: 'repo', createdAt: Date.now() - 20 * DAY, lastOpenedAt: Date.now() - HOUR, ...over });
@@ -413,7 +415,7 @@ function worldFor(scene: PageScene): World {
     };
     const attention: Attention[] = Object.entries(permissions).map(([sid, [p]]) => ({ sessionId: sid, projectId: sessions.find((x) => x.id === sid)!.projectId, kind: p!.isQuestion ? 'question' : 'permission', since: p!.ts }));
     return listed([repo, site, api, docs, billing, mobile], sessions, {
-      permissions, attention, profiles: [profile, workProfile], messages: { 'h-w1': answer('h-w1') },
+      permissions, attention, profiles: [profile, workProfile, teamProfile, spareProfile], messages: { 'h-w1': answer('h-w1') },
       openIds: ['p1', 'p2', 'p3'], activeProjectId: null, activeSession: {}, resumeAt: { 'h-lim': now + 2 * HOUR + 14 * m },
     });
   }
@@ -503,7 +505,8 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
     'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
     'account.usage': () => {
       if (scene === 'inbox' || scene === 'inbox-many') return [usageOf('personal', 91)];
-      if (showActivity || scene === 'home-board') return [usageOf('personal', 42), usageOf('work', 91)];
+      if (scene === 'home-board') return [usageOf('personal', 42), usageOf('work', 91), usageOf('team', 63), usageOf('spare', 100)];
+      if (showActivity) return [usageOf('personal', 42), usageOf('work', 91)];
       return [];
     },
     'settings.get': () => ({ sandboxCleanupDays: 14 }) as never,

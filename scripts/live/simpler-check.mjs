@@ -62,7 +62,7 @@ try {
   // 1. The sidebar: no Watch list, no Your turn filter, no clock (even with their old switches on).
   await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { watch: true, turnFilter: true } })`);
   await sleep(400);
-  facts.sidebar = await M.eval(`({ watch: !!document.querySelector('[data-watch-list]'), filter: !!document.querySelector('[data-turn-filter]'), clock: !!document.querySelector('[data-testid="time-button"]'), strip: !!document.querySelector('[data-testid=usage-strip]') })`);
+  facts.sidebar = await M.eval(`({ watch: !!document.querySelector('[data-watch-list]'), filter: !!document.querySelector('[data-turn-filter]'), clock: !!document.querySelector('[data-testid="time-button"]'), strip: !!document.querySelector('[aria-label=Sidebar] [data-testid=usage-strip]') })`); // IDX-1259: the topbar placement of the usage strip may exist; the sidebar has none
   await shot('1-sidebar');
   check('1 no Watch list, no Your turn filter, no sidebar clock, no usage strip', !facts.sidebar.watch && !facts.sidebar.filter && !facts.sidebar.clock && !facts.sidebar.strip, facts.sidebar);
 

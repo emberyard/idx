@@ -1,0 +1,11 @@
+{
+  "headline": "Limits and what needs you live in one thin line at the bottom of the window",
+  "new": [
+    "A status strip along the bottom of the main area: how many chats need you and how many are working (a click opens the Inbox), and one small meter per account with plan limits, the account of the chat in front first. Near a limit it turns amber, at the limit red with the reset time on hover; a click shows every account's windows.",
+    "The sidebar footer is one quiet row of icons: Settings, Usage and activity, and room for the update button."
+  ],
+  "fixed": [
+    "The sidebar's top list is New chat, Search and Projects. What needs you is the Needs you group in the list and the status strip; Inbox and Activity keep their shortcuts and palette entries.",
+    "The New chat page no longer repeats the limits; they are in the status strip."
+  ]
+}
