@@ -9,7 +9,7 @@ afterEach(async () => { for (const e of envs.splice(0)) { await e.sessions.stopA
 
 const on: { allows(id: string): boolean } = { allows: (id: string) => id === LIMIT_CARD.labId };
 
-async function chatAs(kind: 'gemini' | 'grok' | 'cursor', labs: { allows(id: string): boolean }) {
+async function chatAs(kind: 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', labs: { allows(id: string): boolean }) {
   env = makeSessionEnv({ labs });
   envs.push(env);
   const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
