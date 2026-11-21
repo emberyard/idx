@@ -1,3 +1,4 @@
+import { ThreadMarker } from './ThreadMarker';
 import { AGENT_ACTIVITY, BACKGROUND_REPLY, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND, TRANSCRIPT_CHECK } from '#config';
 import { Bot, Check, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook, Copy } from 'lucide-react';
 import { memo, useState } from 'react';
@@ -188,6 +189,16 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   if (part.kind === 'rewind') return <RewindNotice part={part} />;
   if (part.kind === 'limit' && part.limitStatus === 'rejected') return <LimitStoppedRow part={part} sessionId={sessionId} />;
   if (isHookBlockNotice(part)) return <HookBlockNotice part={part} id={id} repeat={repeat} />;
+  // One quiet divider for thread events: a compaction and usage coming back read as markers, like a change of agent.
+  if ((part.kind === 'compact' && part.tone !== 'error') || (part.kind === 'limit' && part.limitStatus === 'allowed')) {
+    return (
+      <div data-notice={part.kind}>
+        <ThreadMarker kind={part.kind === 'compact' ? 'compacted' : 'resumed'} label={titleOf(part)} detail={noticeSuffix(part) ?? undefined} foldId={id}>
+          {detail ? <p className="whitespace-pre-line text-center">{detail}</p> : undefined}
+        </ThreadMarker>
+      </div>
+    );
+  }
   // ticket 146: a hook that errored is a muted line (details on click); only a hook that blocked is toned.
   const quietHook = part.kind === 'hook' && part.tone === 'error';
   const toned = !quietHook && (part.tone === 'error' || part.tone === 'warning');

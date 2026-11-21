@@ -2477,6 +2477,35 @@ export const PANES = {
 } as const;
 
 /**
+ * IDX-1273: the main area is a row of chat groups. A group is one chat (its own header, pane buttons, composer and close) and the
+ * panes that belong to it, to its right. Widths are CSS px after the Display size zoom. A chat never goes under `chatMin`, a pane
+ * column never under `paneMin`. When the row does not fit, a group's pane columns fold into tabs (the groups away from the focused
+ * one first), then the row scrolls sideways; nothing is crushed.
+ */
+export const GROUPS = {
+  chatMin: 430,
+  paneMin: 360,
+  /** Beside tool panes a chat aims for this much and gives the rest to its panes (Details alone leaves the chat the rest). */
+  chatIdeal: 620,
+  /** Remembered per window (on this Mac): which chats keep their panes hidden (⌘J), so they stay hidden after focus moves. */
+  hiddenKey: 'idx.paneHidden.v1',
+  /** Arrow keys on a focused divider move it this many px. */
+  keyStepPx: 32,
+  copy: {
+    focused: 'In front',
+    /** A Browser, Reports or Terminal pane shows in one chat at a time (they share the project's pages and shells). */
+    elsewhere: (pane: string, chat: string): string => `${pane} is showing beside ${chat}`,
+    elsewhereHint: 'It shows in one chat at a time, so the pages and shells are not run twice.',
+    showHere: 'Show here',
+    resize: (a: number, b: number): string => `Resize chats ${a} and ${b}`,
+    dropBeside: { left: 'Open on the left', right: 'Open on the right' } as Readonly<Record<'left' | 'right', string>>,
+    alreadyOpen: 'Already on screen',
+    scrollLeft: 'More chats on the left',
+    scrollRight: 'More chats on the right',
+  },
+} as const;
+
+/**
  * IDX-1265: the chat's Details, one scrolling column of plain sections beside the thread. Every figure is what the CLI or the host reported;
  * a CLI that reports less says so in words ("not reported by Codex"), never a made-up number.
  */
@@ -2651,7 +2680,7 @@ export const CHAT_ACTIONS = {
   popOut: { label: ACTION_COPY.popOut, shortcut: 'view.popOut', on: ALL_SURFACES },
   dockBack: { label: 'Dock back', shortcut: 'view.dockBack', on: ALL_SURFACES },
   goToWindow: { label: 'Go to its window', on: ['sidebar'] },
-  openColumn: { label: 'Open in new column', on: ['sidebar'] },
+  openColumn: { label: 'Open beside', on: ['sidebar'] },
   copyAnswer: { label: 'Copy last answer', shortcut: 'answer.copy', on: ['header', 'palette', 'menubar'] },
   copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
   copyMarkdown: { label: 'Copy chat as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
@@ -3041,12 +3070,13 @@ export const LAYOUT = {
    * IDX-217: chat columns. A project's window shows up to `max` live chats side by side (a row of columns, same project), a
    * `railWidth` approvals rail beside them, and the sidebar rows get a preview line. Every number is in CSS px after the
    * Display size zoom (so a 3840-wide window at 1.5x counts as 2560). A column is only shown when it stays at least
-   * `minWidth` wide (about 100 characters at the reading size is the most a line should hold; 640 is the least that
-   * reads comfortably): between two widths the count steps down, the columns themselves resize continuously.
+   * `minWidth` wide (IDX-1273: 430, the least a chat with its own header and composer reads at; owner's reference shows
+   * five working regions on a 2560 window). Since IDX-1273 every chat on the row stays on screen: when the row does not fit, each
+   * chat's panes fold into tabs first, then the row scrolls sideways (see GROUPS).
    * The rail needs room for two columns beside it, else its content moves to the "Needs you" sheet. A divider never leaves
    * a column under `minWidth`.
    */
-  columns: { max: 3, minWidth: 640, railWidth: 320, /** a column header also holds the close button and the "Needs you" badge or sheet: its chip threshold (headerPhoneLabelMinWidth) counts this much less width */ headerExtraPx: 160 },
+  columns: { max: 4, minWidth: 430, railWidth: 320, /** a column header also holds the close button and the "Needs you" badge or sheet: its chip threshold (headerPhoneLabelMinWidth) counts this much less width */ headerExtraPx: 160 },
   /** IDX-15: a Files panel narrower than this shows the preview in place of the tree, with a back control (below the default panel width, so the default splits). */
   filesSplitMinWidth: 520,
 } as const;
@@ -3409,9 +3439,10 @@ export const sendingCopy = (kind: SendingKind): SendingCopy => {
     mode,
     summary: mode === 'steer' ? `${name} reads it at its next step` : mode === 'native-queue' ? `${name} queues it` : `${name} holds it until the reply ends`,
     // IDX-839: the hint says what each key really does with THIS CLI (4 Nov: "↵ queue · ⌘↵ interrupt" showed for every CLI; ⌘↵ is Redirect).
-    hint: mode === 'steer' ? '↵ add to this reply · ⌘↵ stop and send'
-      : mode === 'native-queue' ? `↵ queue in ${name} · ⌘↵ stop and send`
-      : '↵ send after this reply · ⌘↵ stop and send',
+    // IDX-1266 (sweep 15): plain words for the keys, never a row of glyphs.
+    hint: mode === 'steer' ? 'Enter adds to this reply · ⌘ Enter stops it and sends'
+      : mode === 'native-queue' ? `Enter queues it in ${name} · ⌘ Enter stops it and sends`
+      : 'Enter sends after this reply · ⌘ Enter stops it and sends',
     whyQueued: mode === 'steer' ? `${name} reads new messages between its steps, so this waits for the step that runs now. Send now (⌃↵) cuts in sooner; ⌘↵ stops the reply and sends.`
       : mode === 'native-queue' ? `${name} keeps its own line of messages and runs this one when the current reply ends. ⌘↵ stops the reply and sends.`
       : `${name} can't read a message while it works, so ${PRODUCT_NAME} holds it and sends it the moment this reply ends. ⌘↵ stops the reply and sends it now.`,
@@ -3556,6 +3587,100 @@ export const UPDATE_UI = {
   checkFailedNote: "Couldn't check for updates just now. Retrying in the background.",
   checkFailedAt: (at: string) => `Last tried ${at}.`,
   dismissNote: 'Dismiss',
+} as const;
+
+/**
+ * IDX-1113: the update centre. One button in the sidebar footer, one popover ("Update ready"), one dialog that lists the app and every agent
+ * with a newer version, and a progress line in the footer. Agents are updated by their OWN update command (never with elevated rights, never
+ * interactively); the app restarts last and only when no chat is working.
+ */
+export const AGENT_UPDATES = {
+  /** Agents whose newer version IDX can find out without installing anything, in the order they are listed. Cursor, Antigravity and Kimi update themselves or have no check, so they are not listed. */
+  ids: ['claude', 'codex', 'gemini', 'opencode', 'grok'] as const,
+  names: { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', opencode: 'OpenCode', grok: 'Grok' } as const,
+  /** How long an answer from a vendor's version page is kept, and how long the whole check may take. */
+  latestTtlMs: 30 * 60_000,
+  fetchTimeoutMs: 8_000,
+  versionTimeoutMs: 8_000,
+  /** Most output kept from one command, history rows read, and the longest plain reason shown. */
+  maxBufferBytes: 4 * 1024 * 1024,
+  historyRows: 50,
+  /** How long "2 agents updated" stays in the footer. */
+  doneShownMs: 8_000,
+  reasonChars: 120,
+  /** One agent's update may run this long before it is stopped. */
+  runTimeoutMs: 10 * 60_000,
+  /** The first check after the host starts, and the gap between checks. */
+  firstCheckMs: 20_000,
+  recheckMs: 6 * 60 * 60_000,
+  /** The newest version each vendor publishes (read only, nothing is installed). */
+  sources: {
+    claude: { latest: 'https://downloads.claude.ai/claude-code-releases/latest', stable: 'https://downloads.claude.ai/claude-code-releases/stable', docs: 'https://code.claude.com/docs/en/setup#update-manually' },
+    codex: { npm: 'https://registry.npmjs.org/@openai/codex/latest', docs: 'https://learn.chatgpt.com/docs/codex/cli' },
+    gemini: { npm: 'https://registry.npmjs.org/@google/gemini-cli/latest', docs: 'https://github.com/google-gemini/gemini-cli' },
+    opencode: { npm: 'https://registry.npmjs.org/opencode-ai/latest', docs: 'https://opencode.ai/docs/' },
+    grok: { docs: 'https://docs.x.ai/build/overview' },
+  },
+  /** Commands IDX runs (a vendor's own, from its docs) and commands it only shows. */
+  commands: {
+    claude: 'claude update',
+    codexNpm: 'npm install -g @openai/codex@latest',
+    codexOwn: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+    geminiNpm: 'npm install -g @google/gemini-cli@latest',
+    geminiBrew: 'brew upgrade gemini-cli',
+    opencode: 'opencode upgrade',
+    opencodeMajor: 'opencode upgrade --major',
+    grok: 'grok update',
+  },
+  /** Why an update is shown but not run. */
+  why: {
+    needsPassword: `It needs your password, so ${PRODUCT_NAME} leaves it to you.`,
+    bigJump: 'It is a new major version that replaces the old one.',
+    unknownInstall: `It was installed in a way ${PRODUCT_NAME} does not update.`,
+    chatWorking: 'A chat is using it. Update when that chat finishes.',
+  },
+  failed: {
+    timedOut: 'it took too long and was stopped',
+    notStarted: 'it could not be started',
+    sameVersion: 'it finished but the version did not change',
+    generic: 'it stopped with an error',
+  },
+} as const;
+export type UpdatableAgentId = (typeof AGENT_UPDATES.ids)[number];
+
+export const UPDATE_CENTRE = {
+  button: 'Update ready',
+  /** How long ago a build came out: minutes under an hour, hours under two days, then days. */
+  age: { minuteMs: 60_000, minutesPerHour: 60, hoursPerDay: 24, hoursAsDaysFrom: 48 },
+  popover: { title: 'Update ready', update: 'Update', notes: 'Release notes', agentsLead: (n: number): string => (n === 1 ? '1 agent has a newer version' : `${n} agents have a newer version`), more: (n: number): string => (n === 1 ? 'Plus 1 more fix.' : `Plus ${n} more fixes.`), versionLine: (version: string, age: string | undefined): string => (age ? `${version} · ${age}` : version) },
+  dialog: {
+    title: 'Update this Mac?',
+    lead: (app: boolean, agents: number): string => [app ? PRODUCT_NAME : '', agents === 0 ? '' : agents === 1 ? '1 agent' : `${agents} agents`].filter(Boolean).join(' and '),
+    columns: { item: 'What', now: 'Now', next: 'Update to' },
+    appName: PRODUCT_NAME,
+    appNote: 'Restarts last',
+    appNoteBusy: 'Restarts when no chat is working',
+    yourself: (command: string): string => `Update it yourself: ${command}`,
+    copy: 'Copy command',
+    copyWhat: 'Command',
+    cancel: 'Cancel',
+    update: 'Update',
+    chatsKeepWorking: 'Chats keep working while agents update.',
+  },
+  progress: {
+    updating: (name: string, done: number, total: number): string => `Updating ${name} · ${done} of ${total} updated`,
+    waitingIdle: 'Restart when idle',
+    restartNow: 'Restart now',
+    restarting: 'Restarting…',
+    updated: (n: number): string => (n === 1 ? '1 agent updated' : `${n} agents updated`),
+    failed: (name: string, why: string): string => `Couldn't update ${name}: ${why}.`,
+    blocked: (name: string, why: string): string => `${name} is waiting. ${why}`,
+    startFailed: "Couldn't start the update. Try again.",
+    retry: 'Try again',
+    downloading: (version: string, percent: number | undefined): string => (percent === undefined || !Number.isFinite(percent) ? `Downloading ${version}` : `Downloading ${version} · ${Math.round(percent)}%`),
+  },
+  /** The agents' update log line (Settings ▸ Diagnostics history). */
+  log: { updated: (name: string, from: string, to: string): string => `${name} updated from ${from} to ${to}`, failed: (name: string, why: string): string => `${name} could not be updated: ${why}` },
 } as const;
 
 /**
@@ -4803,6 +4928,9 @@ export const COMPOSER = {
   where: (project: string, branch: string): string => `${project}, branch ${branch}`,
   /** IDX-1207 (lead ruling): on a started chat the row names only the branch; the header crumb is the one place for the project. */
   branchOnly: (branch: string): string => `Branch ${branch}`,
+  /** IDX-1266 (sweep 14): a branch the app made for a chat's own working copy (`<project>/<hex id>`) reads as words; the id is in the menu. */
+  ownCopy: 'Own working copy',
+  ownCopyPattern: /^[^/\s]+\/[0-9a-f]{9,}$/i,
   whereMenu: 'Where this chat runs',
   whereFixed: 'The project is fixed for this chat',
   copyBranch: 'Copy branch name',
@@ -7633,7 +7761,7 @@ export const CLI_READINESS = {
   signInSteps: { grok: 'Run `grok` once in a terminal and sign in there.', cursor: 'Run `cursor-agent login` in a terminal.', opencode: 'Run `opencode auth` in a terminal to add a provider, or pick one of its free models.' } as Readonly<Record<'grok' | 'cursor' | 'opencode', string>>,
   oldBuildStep: 'Update it yourself in a terminal:',
   installStep: 'Run this in a terminal, then try again:',
-  neverAuto: `${PRODUCT_NAME} never installs, updates or signs in for you.`,
+  neverAuto: `${PRODUCT_NAME} never installs or signs in for you. It updates an agent only when you press Update.`,
   copyInstall: 'Copy install command',
   copyUpdate: 'Copy update command',
   checkAgain: 'Check again',
@@ -8404,9 +8532,9 @@ export const SHORTCUTS = [
   { id: 'panel.narrower', keys: ['ctrl+mod+shift+right'], label: 'Make the right panel narrower', scope: 'app' },
   // IDX-217: chat columns (2-3 chats of the project side by side on a wide window). ⌥⌘C, ⌥⌘← and ⌥⌘→ were free in the app and are not
   // macOS-wide shortcuts. Opening a chat in a column from the keyboard: ⇧↵ in ⌘K / ⌘P (palette.openInColumn); ⌘W closes the focused column.
-  { id: 'column.new', keys: ['mod+alt+c'], label: 'New chat in a new column', scope: 'app', menu: 'chat', menuLabel: 'New Chat in New Column', command: 'new-column' },
-  { id: 'column.prev', keys: ['mod+alt+left'], label: 'Focus the column on the left', scope: 'app', menu: 'go', menuLabel: 'Previous Column', command: 'prev-column' },
-  { id: 'column.next', keys: ['mod+alt+right'], label: 'Focus the column on the right', scope: 'app', menu: 'go', menuLabel: 'Next Column', command: 'next-column' },
+  { id: 'column.new', keys: ['mod+alt+c'], label: 'New chat beside this one', scope: 'app', menu: 'chat', menuLabel: 'New Chat Beside', command: 'new-column' },
+  { id: 'column.prev', keys: ['mod+alt+left'], label: 'Focus the chat on the left', scope: 'app', menu: 'go', menuLabel: 'Previous Chat Beside', command: 'prev-column' },
+  { id: 'column.next', keys: ['mod+alt+right'], label: 'Focus the chat on the right', scope: 'app', menu: 'go', menuLabel: 'Next Chat Beside', command: 'next-column' },
   // IDX-298 move things to keep what you work on near the first place. ⌥⇧⌘↑ / ⌥⇧⌘↓ move the sidebar row that has focus (else the chat in front)
   // within its own group; ⌥⇧⌘← / ⌥⇧⌘→ move the focused chat column, else the project tab, one place left or right. The plain ⌥⌘ arrows are
   // taken (Previous / Next Chat, Previous / Next Column), so moving is the same chord plus ⇧ (collision check: free in the app and on macOS).
@@ -8465,7 +8593,7 @@ export const SHORTCUTS = [
   // IDX-165: same rows: a project or chat open in another window MOVES into this one (one project, one window).
   { id: 'palette.bringHere', keys: ['alt+enter'], label: 'Bring the result into this window', scope: 'palette' },
   // IDX-217: a chat result opens in a new column beside the one in focus (a wide window; else it simply opens).
-  { id: 'palette.openInColumn', keys: ['shift+enter'], label: 'Open the chat in a new column', scope: 'palette' },
+  { id: 'palette.openInColumn', keys: ['shift+enter'], label: 'Open the chat beside this one', scope: 'palette' },
   // Find bar (⌘F). Handled by chat/FindBar.tsx.
   { id: 'find.next', keys: ['enter'], label: 'Next match', scope: 'find' },
   { id: 'find.prev', keys: ['shift+enter'], label: 'Previous match', scope: 'find' },
@@ -13996,6 +14124,7 @@ export const MODEL_SWITCHER = {
       show: 'Show what was carried',
       hide: 'Hide what was carried',
       open: 'Open the earlier chat',
+      tokens: (n: string) => `about ${n} tokens`,
       sizes: (exchanges: number, left: number) => `${exchanges === 1 ? '1 exchange' : `${exchanges} exchanges`} carried${left > 0 ? ` · ${left} listed` : ''}`,
     },
   },
@@ -14247,9 +14376,10 @@ export const CACHE_WARM = {
   /** The countdown shows at least this many whole minutes; under it, "under a minute". */
   tickMs: 15 * 1000,
   copy: {
-    warm: (mins: number) => (mins < 1 ? 'cache warm <1m' : `cache warm ~${mins}m`),
+    /** IDX-1266 (sweep 8): what it means for the next message, in plain words (the hover has the detail). */
+    warm: (mins: number) => (mins < 1 ? 'fast resend <1m left' : `fast resend ~${mins}m left`),
     /** ticket 925: the header chip says what it means; the hover text has the detail. */
-    cold: 'cache expired',
+    cold: 'next message resends the chat',
     title: 'Prompt cache',
     warmTip: (ttl: string) => `Claude keeps this chat’s earlier text saved for ${ttl} after each use. Sending while it is saved is faster and cheaper. About: counted from the end of the last reply.`,
     coldTip: (ttl: string) => `The saved copy of this chat (kept ${ttl} after each use) has run out. The next message sends the whole chat again, which is slower and costs more.`,

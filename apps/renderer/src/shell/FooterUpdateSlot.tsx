@@ -1,7 +1,6 @@
-/**
- * the round update button at the right of the sidebar's footer row (app and agent updates). The updates work fills this
- * slot; until then it draws nothing and the footer keeps its settings and insights icons.
- */
+import { UpdateButton } from './UpdateButton';
+
+/** Ticket 1113: the footer icon row's slot for the round update button (it renders nothing while nothing is ready). The row owns the layout; this adds none. */
 export function FooterUpdateSlot() {
-  return null;
+  return <UpdateButton />;
 }

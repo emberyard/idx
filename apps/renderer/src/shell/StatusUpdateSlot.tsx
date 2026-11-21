@@ -1,7 +1,6 @@
-/**
- * the place in the window's status strip (bottom of the main area, between the counts at the left and the account meters at the right)
- * for the update centre's progress line. The update centre fills this file; until then it draws nothing.
- */
+import { UpdateProgress } from './UpdateProgress';
+
+/** Ticket 1113: the window status strip's slot for the update progress line (it renders nothing while nothing is going on). The strip owns the layout. */
 export function StatusUpdateSlot() {
-  return null;
+  return <UpdateProgress />;
 }

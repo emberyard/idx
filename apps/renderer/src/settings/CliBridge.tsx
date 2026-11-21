@@ -1,5 +1,6 @@
-import { CLI_BRIDGE, SETTING_HOMES } from '#config';
+import { AGENT_CHOICE_LABEL, CLI_BRIDGE, SETTING_HOMES } from '#config';
 import { ORCH_MCP } from '@idx/protocol/config-control';
+import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { TriangleAlert } from 'lucide-react';
 import type { CliBridgeChange, CliBridgeState, HostSettings } from '@idx/protocol/schemas';
 import { useId, useState } from 'react';
@@ -7,11 +8,22 @@ import { relativeAge } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { setLab, useLab } from '../store/labs';
-import { Button, FoldToggle, Switch, toast } from '../ui';
+import { Badge, Button, FoldToggle, Switch, toast } from '../ui';
 import { KeySwitchRow } from './KeySwitchRow';
 import { Section, SettingRow } from './row';
 
 type Group = NonNullable<CliBridgeState['groups']>[number];
+/** Phase 2: the person reads what an agent did in the tool's own title, not its id. */
+const TOOL_TITLES = new Map(CONTROL_TOOLS.map((t) => [t.name, t.title]));
+const toolTitle = (name: string): string => TOOL_TITLES.get(name) ?? name;
+const agentLabel = (cli: string): string => (AGENT_CHOICE_LABEL as Record<string, string>)[cli] ?? cli;
+type AuditRow = NonNullable<CliBridgeState['audit']>[number];
+/** The calling chat is said once for a run of its calls; a long title is cut. */
+const sameCaller = (prev: AuditRow | undefined, a: AuditRow): boolean => prev !== undefined && prev.verified && a.verified && prev.caller === a.caller;
+const callerName = (a: AuditRow): string => (a.verified ? clipTitle(a.callerTitle ?? a.caller ?? '') : ORCH_MCP.auditUnverified);
+const clipTitle = (s: string): string => (s.length <= ORCH_MCP.callerTitleChars ? s : `${s.slice(0, ORCH_MCP.callerTitleChars - 1).trimEnd()}…`);
+/** A refusal is the app doing its job (quiet); waiting on the person is amber; a failure is red. */
+const outcomeTone = (code: string): 'neutral' | 'attn' | 'danger' => (code === 'needs_person' ? 'attn' : code === 'failed' || code === 'not_running' ? 'danger' : 'neutral');
 /** A change can be undone when the host recorded how (or it is a setting change from before ticket 932), and it was not undone yet. */
 const undoable = (c: CliBridgeChange): boolean => c.undoneAt === undefined && (c.undo !== undefined || c.tool === undefined);
 const homeHelp = (k: string): string => { const h = SETTING_HOMES[k]; return h?.kind === 'setting' ? h.help : ''; };
@@ -31,6 +43,8 @@ export function CliBridge() {
   const [nonce, setNonce] = useState(0);
   const [confirm, setConfirm] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [allAudit, setAllAudit] = useState(false);
+  const auditId = useId();
   const toolsId = useId();
   const data = useAsync(() => client.call('mcp.state', {}), [client, on, nonce]);
   const st = data.data;
@@ -115,11 +129,12 @@ export function CliBridge() {
         </Section>
       ) : null}
       {on && st?.memoryPending ? (
-        <Section name={ORCH_MCP.memoryTitle} title={ORCH_MCP.memoryTitle}>
+        <Section name={ORCH_MCP.memoryTitle} title={ORCH_MCP.memoryTitle} more={ORCH_MCP.memoryHelp}>
           {st.memoryPending.length === 0 ? <SettingRow label={ORCH_MCP.memoryNone} /> : st.memoryPending.map((m) => (
-            <SettingRow key={m.id} label={m.text} legacyHelp={[ORCH_MCP.scope[m.scope], m.project, m.why, relativeAge(Date.now() - m.createdAt)].filter(Boolean).join(' · ')}>
+            <SettingRow key={m.id} label={m.text} attrs={{ 'data-memory-suggestion': m.id }}
+              legacyHelp={[m.scope === 'project' && m.project ? m.project : ORCH_MCP.scope[m.scope], m.why, m.cli ? `${ORCH_MCP.suggestedBy} ${agentLabel(m.cli)}` : null, relativeAge(Date.now() - m.createdAt)].filter(Boolean).join(' · ')}>
               <div className="flex gap-2">
-                <Button size="sm" variant="secondary" onClick={() => decide(m.id, 'dismiss')}>{ORCH_MCP.memoryDismiss}</Button>
+                <Button size="sm" variant="ghost" onClick={() => decide(m.id, 'dismiss')}>{ORCH_MCP.memoryDismiss}</Button>
                 <Button size="sm" variant="secondary" onClick={() => decide(m.id, 'keep')}>{ORCH_MCP.memoryKeep}</Button>
               </div>
             </SettingRow>
@@ -127,12 +142,18 @@ export function CliBridge() {
         </Section>
       ) : null}
       {on && st?.audit ? (
-        <Section name={ORCH_MCP.auditTitle} title={ORCH_MCP.auditTitle}>
-          <SettingRow label={ORCH_MCP.auditHelp} />
-          {st.audit.length === 0 ? <SettingRow label={ORCH_MCP.auditNone} /> : st.audit.map((a) => (
-            <SettingRow key={a.id} label={a.count > 1 ? `${a.tool} ×${a.count}` : a.tool}
-              legacyHelp={[relativeAge(Date.now() - a.at), a.verified ? a.caller : ORCH_MCP.auditUnverified, a.outcome === 'ok' ? null : a.outcome, a.target].filter(Boolean).join(' · ')} />
+        <Section name={ORCH_MCP.auditTitle} title={ORCH_MCP.auditTitle} more={ORCH_MCP.auditHelp}>
+          {st.audit.length === 0 ? <SettingRow label={ORCH_MCP.auditNone} /> : (allAudit ? st.audit : st.audit.slice(0, ORCH_MCP.auditShownFirst)).map((a, i, rows) => (
+            <SettingRow key={a.id} label={toolTitle(a.tool)} attrs={{ 'data-agent-call': a.tool }}
+              legacyHelp={[...(sameCaller(rows[i - 1], a) ? [] : [callerName(a), a.callerCli ? agentLabel(a.callerCli) : null]), a.count > 1 ? ORCH_MCP.auditTimes(a.count) : null, relativeAge(Date.now() - a.at)].filter(Boolean).join(' · ')}>
+              {a.outcome === 'ok' ? null : <Badge tone={outcomeTone(a.outcome)}>{ORCH_MCP.outcome[a.outcome] ?? a.outcome}</Badge>}
+            </SettingRow>
           ))}
+          {st.audit.length > ORCH_MCP.auditShownFirst ? (
+            <div className="px-4 py-2">
+              <FoldToggle open={allAudit} controls={auditId} onToggle={() => setAllAudit(!allAudit)}>{allAudit ? ORCH_MCP.auditShowFewer : ORCH_MCP.auditShowAll(st.audit.length)}</FoldToggle>
+            </div>
+          ) : null}
         </Section>
       ) : null}
     </>

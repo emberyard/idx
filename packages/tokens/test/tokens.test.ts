@@ -78,17 +78,16 @@ describe('themes', () => {
       for (const role of COLOR_ROLES) expect(colors[t][role], `${t}.${role}`).toBeTruthy();
     }
   });
-  it('dark is near-neutral charcoal (hue 85), stepped: background < sidebar < card < message < popover, well between page and card (IDX-1259)', () => {
+  it('dark is near-neutral charcoal (hue 85), stepped (design v4): sidebar (desk) < well < background (sheet) < card < message < popover', () => {
     const L = (role: keyof typeof colors.dark) => Number(/^oklch\(([\d.]+)/.exec(colors.dark[role])![1]);
-    const ladder = (['background', 'sidebar', 'card', 'message', 'popover'] as const).map(L);
+    const ladder = (['sidebar', 'well', 'background', 'card', 'message', 'popover'] as const).map(L);
     expect(ladder).toEqual([...ladder].sort((a, b) => a - b));
-    // IDX-1259: the code well is the panel level, a step above the page and under a card (not a black hole under the page).
-    expect(L('well')).toBeGreaterThan(L('background'));
-    expect(L('well')).toBeLessThan(L('card'));
+    // The well is recessed below the sheet but stays above the desk (never a black hole: >= .17).
+    expect(L('well')).toBeGreaterThanOrEqual(0.17);
     expect(colors.dark.background).toMatch(/ 85\)$/);
   });
   it('IDX-1191 gap B: the composer placeholder is the faintest ink that still clears 4.5 on the message slab', () => {
-    expect(colors.dark['composer-placeholder']).toBe('oklch(0.66 0.0015 85)');
+    expect(colors.dark['composer-placeholder']).toBe('oklch(0.69 0.0015 85)');
     expect(colors.light['composer-placeholder']).toBe('oklch(0.505 0.012 85)');
   });
   it('light is ivory (warm hue 85), not neutral zinc', () => {

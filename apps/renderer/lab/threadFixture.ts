@@ -136,6 +136,7 @@ export function threadMessages(now: number, running: boolean): Message[] {
     sys('task-done:t-ag1:', [{ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: AGENT_REPLY, taskId: 't-ag1', tone: 'info' }], t(26)),
     a('a9', [textPart('The link audit is back: nothing is broken, and the two table links that wrapped badly now break at the slash.')], t(25.9)),
     sys('turn:r3', [{ type: 'worked', durationMs: 4_000, toolCount: 0 }, usage(4_000)], t(25.8)),
+    sys('compact:c1', [{ type: 'notice', kind: 'compact', title: 'Conversation compacted automatically', preTokens: 148_000, postTokens: 21_000 }], t(12)),
   ];
 
   const turn3: Message[] = running ? [

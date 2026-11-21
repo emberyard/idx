@@ -5,6 +5,7 @@ import { SafetyPrefsSnapshot } from './safety.js';
 import { LabsSnapshot } from './labs.js';
 import { Snooze } from './snooze.js';
 import { LimitResume } from './limit-resume.js';
+import { AgentUpdatesState } from './agent-updates.js';
 import { HealthNotice } from './health.js';
 import { Lesson } from './lessons.js';
 import { ContextChanged } from './context.js';
@@ -63,6 +64,8 @@ export const events = {
   'snooze.changed': z.object({ items: z.array(Snooze) }),
   /** IDX-897: the chats set to continue at their limit reset changed (armed, sent, stopped, cancelled). */
   'limitResume.changed': z.object({ items: z.array(LimitResume) }),
+  /** IDX-1113: the agent updates changed (found, running, done, failed). */
+  'agentUpdates.changed': z.object({ state: AgentUpdatesState }),
   /** Ticket 521: a warning or error kept repeating (once per message per cooldown). */
   'health.notice': HealthNotice,
   /** IDX-729: a main chat's children changed (state, queue, result). */

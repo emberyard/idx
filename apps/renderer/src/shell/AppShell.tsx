@@ -25,8 +25,10 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   // ticket 1183 (R2-22, UX-58): under LAYOUT.sidebar.narrowBelow (1100) the sidebar leaves the layout (the overlay behind its toggle) instead of staying 150-224 px wide with chat titles cut to 3-8 characters.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.sidebar.narrowBelow}px)`);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
-  const panelOpen = useIdx(selectPanelOpen);
-  const maximized = useIdx((s) => s.panelMaximized && selectPanelOpen(s));
+  // ticket 1273: with two or more chats side by side each chat group draws its own panes, so the window's panel steps aside.
+  const groupsOn = usePaneStore((s) => s.groupsOn);
+  const panelOpen = useIdx(selectPanelOpen) && !groupsOn;
+  const maximized = useIdx((s) => s.panelMaximized && selectPanelOpen(s)) && !groupsOn;
   // ticket 1178 RP4: the panel leaves with the same 120 ms fade and 12 px slide it arrives with, not a cut.
   const { mounted: panelMounted, closing: panelClosing } = usePresence(panelOpen && !!panel, 'panel');
   const sizes = useIdx((s) => s.sizes);
@@ -99,7 +101,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
     <ShellContext.Provider value={{ wide, rail, overlayOpen, setOverlayOpen, panelReplaces: placement === 'replace' }}>
       {/* The sidebar runs the full window height (its top bar-height strip is the traffic-light drag area);
           the top bar sits over the main column only. */}
-      <div className="relative flex h-dvh max-h-dvh overflow-hidden bg-background text-foreground">
+      <div data-desk className="relative flex h-dvh max-h-dvh overflow-hidden bg-sidebar text-foreground">
         {sidebarDocked ? (
           <SidebarColumn width={sidebarWidth} closing={sidebarClosing}>
             {/* ticket 1176 (W2, W4): the sidebar's top band is the header's height and holds the window buttons' inset, the sidebar toggle and Back / Forward. The edge is the fill step alone in dark; light keeps the hairline. */}
@@ -112,7 +114,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
           </SidebarColumn>
         ) : null}
         {rail ? <SidebarRail onExpand={() => setOverlayOpen(!overlayOpen)} /> : null}
-        <div ref={shellColumn} data-testid="shell-column" className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div ref={shellColumn} data-testid="shell-column" data-sheet className="flex min-h-0 min-w-0 flex-1 flex-col">
           {topBar}
           <div className="relative flex min-h-0 flex-1">
             {!wide && overlaySidebarMounted ? (
