@@ -1,0 +1,14 @@
+{
+  "headline": "Chats side by side, each with its own panes",
+  "new": [
+    "With two or more chats side by side, each chat brings its own panes (Details, Changes, Files, Browser, Terminal) and its own pane buttons, lit only for its own panes.",
+    "Open a chat beside the one in front from its sidebar menu (Open beside), with Shift-Return in the command palette, or start a new chat beside it with Option-Command-C.",
+    "Every chat on screen is highlighted in the sidebar; the one in front carries the accent.",
+    "When the window is too narrow for every chat and its panes, the panes fold into tabs first, then the row of chats scrolls sideways with arrows at its edges; no chat goes under 430 px and no pane under 360 px.",
+    "Browser, Reports and Terminal show in one chat at a time; another chat shows where they are open, with Show here.",
+    "A chat whose panes you put away keeps them away when you come back to it."
+  ],
+  "fixed": [
+    "An approval key always answers the chat in front, never a chat beside it."
+  ]
+}

@@ -112,7 +112,7 @@ function rig(env: TestEnv): Rig {
   const bridge = new CliBridge({
     db: env.deps.db, now: env.deps.now, log: (m, e) => { if (process.env.BRIDGE_DEBUG) console.error(m, e); }, allowed: () => lab.on, labs: () => ({ features: labRows() }), settings,
     projects: { list: () => app.projects.map((p) => ({ id: p.id, name: p.name })) },
-    sessions: { list: () => app.sessions.map((s) => ({ id: s.id, projectId: s.projectId, title: s.title, status: s.status })) },
+    sessions: { list: () => app.sessions.map((s) => ({ id: s.id, projectId: s.projectId, title: s.title, status: s.status, kind: s.kind })) },
     attention: { list: () => app.attention },
     spend: () => spend.v, version: '9.9.9', command: () => cliBridgeCommand({ dataDir: '/data', execPath: '/App/IDX', binPath: '/App/mcp/bin.js', embedded: true }),
     rpc: app.rpc(settings), reveal: (p) => { revealed.push(p); },
@@ -634,7 +634,8 @@ describe('IDX-1271 orchestration over the agent server', () => {
     await err(b.call('idx_worker_start', { cli: 'claude', task: 'secret brief' }, 's9'));
     const rows = b.state().audit!;
     expect(rows[0]).toMatchObject({ tool: 'idx_worker_start', caller: 's9', verified: false, outcome: 'switch_off' });
-    expect(rows[1]).toMatchObject({ tool: 'idx_swarm', caller: 's3', verified: true, outcome: 'ok', count: 2, group: 'read' });
+    expect(rows[1]).toMatchObject({ tool: 'idx_swarm', caller: 's3', verified: true, outcome: 'ok', count: 2, group: 'read', callerTitle: 'Idle one', callerCli: 'claude' });
+    expect(rows[0]).not.toHaveProperty('callerTitle'); // an unknown caller gets no chat title
     expect(JSON.stringify(rows)).not.toContain('secret brief');
   });
 });
