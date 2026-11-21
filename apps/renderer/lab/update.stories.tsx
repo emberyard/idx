@@ -30,10 +30,12 @@ const NOTES = [
   'Smaller fixes to the message box.',
 ];
 const ROWS = [
-  { id: 'gemini', name: 'Gemini CLI', installed: '0.68.0', available: '0.70.0', mode: 'auto' as const, status: 'ready' as const, command: 'npm install -g @google/gemini-cli@latest' },
+  { id: 'gemini', name: 'Gemini', installed: '0.68.0', available: '0.70.0', mode: 'auto' as const, status: 'ready' as const, command: 'npm install -g @google/gemini-cli@latest' },
   { id: 'claude', name: 'Claude Code', installed: '2.1.322', available: '2.1.330', mode: 'auto' as const, status: 'ready' as const, command: 'claude update' },
   { id: 'codex', name: 'Codex', installed: '0.170.0', available: '0.171.0', mode: 'manual' as const, status: 'ready' as const, command: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh', why: 'It was installed in a way IDX does not update.' },
 ];
+const AUTO = ROWS.filter((r) => r.mode === 'auto');
+const ONLY = [AUTO[1]!, ROWS[2]!];
 let ready = false;
 
 function build(scene: Scene): { host: HostClient; store: IdxStore } {
@@ -53,7 +55,7 @@ function build(scene: Scene): { host: HostClient; store: IdxStore } {
   ];
   const ids = Object.keys(projects);
   const nav = { ...DEFAULT_NAV, expanded: ['p0'], otherOpen: true };
-  const rows = scene === 'agents-only' ? ROWS : ROWS;
+  const rows = scene === 'agents-only' ? ONLY : AUTO;
   const host = createFakeHost({
     'project.list': () => Object.values(projects),
     'profile.list': () => [personal],
@@ -80,12 +82,13 @@ function Scene({ scene }: { scene: Scene }): ReactNode {
       if (went || boot.store.getState().boot.status !== 'ready') return;
       went = true;
       window.setTimeout(() => {
-        const agents = { rows: ROWS, running: false, done: 0, total: 0, current: null, checkedAt: Date.now() };
+        const agents = { rows: scene === 'agents-only' ? ONLY : AUTO, running: false, done: 0, total: 0, current: null, checkedAt: Date.now() };
         if (scene === 'popover') setCentre({ agents, agentsLoaded: true, popover: true });
+        else if (scene === 'agents-only') setCentre({ agents, agentsLoaded: true, popover: true });
         else if (scene === 'dialog') setCentre({ agents, agentsLoaded: true, dialog: true });
-        else if (scene === 'updating') setCentre({ phase: 'agents', ids: ['gemini', 'claude'], withApp: true, agentsLoaded: true, agents: { ...agents, rows: ROWS.map((r, i) => (i === 0 ? { ...r, status: 'updating' as const } : r)), running: true, done: 0, total: 2, current: 'Gemini CLI' } });
+        else if (scene === 'updating') setCentre({ phase: 'agents', popover: true, ids: ['gemini', 'claude'], withApp: true, agentsLoaded: true, agents: { ...agents, rows: [{ ...AUTO[0]!, status: 'updating' as const }, { ...AUTO[1]!, status: 'failed' as const, error: 'it took too long and was stopped' }], running: true, done: 1, total: 2, current: 'Gemini' } });
         else if (scene === 'waiting') setCentre({ phase: 'app-wait', withApp: true, agentsLoaded: true, agents: { ...agents, rows: [] } });
-        else if (scene === 'failed') setCentre({ agentsLoaded: true, agents: { ...agents, rows: ROWS.map((r, i) => (i === 0 ? { ...r, status: 'failed' as const, error: 'it took too long and was stopped' } : r)) } });
+        else if (scene === 'failed') setCentre({ agentsLoaded: true, agents: { ...agents, rows: AUTO.map((r, i) => (i === 0 ? { ...r, status: 'failed' as const, error: 'it took too long and was stopped' } : r)) } });
         else setCentre({ agents, agentsLoaded: true });
         window.setTimeout(() => setDone(true), 500);
       }, 700);

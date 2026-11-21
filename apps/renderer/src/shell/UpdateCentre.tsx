@@ -10,7 +10,7 @@ const C = UPDATE_CENTRE;
 
 /** Start the update: the agents first (their own commands, in the host), then the app, which restarts last and only when no chat is working. */
 export async function startUpdate(client: { call: (m: 'agentUpdates.run', p: { ids?: string[] }) => Promise<import('../host/rpc').AgentUpdatesState> }, ids: string[], withApp: boolean): Promise<void> {
-  setCentre({ dialog: false, popover: false });
+  setCentre({ dialog: false, unticked: [] });
   if (ids.length === 0) { setCentre({ phase: 'app-wait', ids: [], withApp }); return; }
   try {
     const agents = await client.call('agentUpdates.run', { ids });
@@ -39,8 +39,8 @@ export function UpdateCentreEngine() {
 
   // Opening the popover or the dialog looks again, so the list is current.
   useEffect(() => {
-    if (s.popover || s.dialog) void client.call('agentUpdates.get', { fresh: true }).then((agents) => setCentre({ agents, agentsLoaded: true })).catch(() => undefined);
-  }, [s.popover, s.dialog, client]);
+    if ((s.popover || s.dialog) && s.phase === 'idle') void client.call('agentUpdates.get', { fresh: true }).then((agents) => { if (centreState().phase === 'idle') setCentre({ agents, agentsLoaded: true }); }).catch(() => undefined);
+  }, [s.popover, s.dialog, s.phase, client]);
 
   // The agents finished: on to the app, or finish.
   useEffect(() => {

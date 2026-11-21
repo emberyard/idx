@@ -1,30 +1,34 @@
-import { UPDATE_CENTRE, UPDATE_NOTES_URL, UPDATE_UI } from '#config';
-import { Copy, Download } from 'lucide-react';
-import { useRef } from 'react';
+import { PRODUCT_NAME, UPDATE_CENTRE } from '#config';
+import { BRAND_ICON_IDS, type BrandIconId } from '@idx/protocol/brand-icons';
+import { Check as Tick, Download, X } from 'lucide-react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { copyText } from '../lib/clipboard';
+import { cn } from '../lib/cn';
 import { preload } from '../host/preload';
-import type { AgentUpdateRow } from '../host/rpc';
-import { useClient, useIdx } from '../store/context';
-import { Button, Dialog, DialogFooter, IconButton, Popover, Table, Td, Th, Tooltip, Tr } from '../ui';
+import { useClient } from '../store/context';
+import { BrandIcon } from '../ui/BrandIcon';
+import { Button, Check, Dialog, DialogFooter, Fold, IconButton, Loader, Popover, TextLink, Tooltip } from '../ui';
 import { startUpdate } from './UpdateCentre';
 import { useUpdateStatus } from './UpdatePill';
-import { ageText, centreView, highlightsOf, setCentre, useCentre, type CentreView } from './updateCentreState';
+import { APP_ROW_ID, centreView, highlightsOf, itemsOf, pickedOf, setCentre, toggleTick, updateLabel, useCentre, type CentreView, type UpdateItem } from './updateCentreState';
 
 const C = UPDATE_CENTRE;
+const P = C.popover;
 
 /**
- * Ticket 1113: the round update button, with its "Update ready" popover and the update dialog. Self-contained and with no layout of its own: the
- * place that mounts it (the sidebar's icon row) decides where it sits. It renders nothing while nothing is ready. Needs `UpdateCentreEngine` mounted once.
+ * The round update button with its "Updates" popover (one row per thing that has an update) and the one dialog that exists only when
+ * the app itself restarts. Self-contained and with no layout of its own: the place that mounts it (the sidebar's icon row) decides where it sits.
+ * It renders nothing while nothing is ready. Needs `UpdateCentreEngine` mounted once.
  */
-const versions = (r: AgentUpdateRow): string => `${r.installed} → ${r.available}`;
-
-/** The sidebar footer's update button (round, quiet, only when something is ready) with its popover and dialog. */
 export function UpdateButton() {
   const app = useUpdateStatus();
   const s = useCentre();
   const view = centreView(app, s.agents);
   const anchor = useRef<HTMLSpanElement>(null);
-  const show = view.ready && s.phase === 'idle';
+  const idle = s.phase === 'idle';
+  const show = (view.ready && idle) || s.popover;
+  // The popover never shows an empty list: when the last thing is done, it closes.
+  useEffect(() => { if (s.popover && idle && !view.ready) setCentre({ popover: false }); }, [s.popover, idle, view.ready]);
   return (
     <>
       {show ? (
@@ -43,86 +47,134 @@ export function UpdateButton() {
   );
 }
 
-export function UpdatePopover({ view, anchor, open, now = Date.now() }: { view: CentreView; anchor: React.RefObject<HTMLElement | null>; open: boolean; now?: number }) {
-  const P = C.popover;
-  const { shown, more } = highlightsOf(view.app?.notes);
-  const age = ageText(view.app?.checkedAt, now);
+/** The agent's own mark; the app has a tile with its initial. */
+function Mark({ item }: { item: UpdateItem }) {
+  if (item.kind === 'agent' && (BRAND_ICON_IDS as readonly string[]).includes(item.id)) return <BrandIcon id={item.id as BrandIconId} size="icon" />;
+  return <span aria-hidden className="grid size-icon place-items-center rounded-sm bg-overlay-selected type-caption text-foreground">{PRODUCT_NAME.slice(0, 1)}</span>;
+}
+
+/** Long versions are cut in the middle ("2026.10.2…ab12c"), never at the end. */
+const cut = (v: string, max = 12): string => (v.length <= max ? v : `${v.slice(0, Math.ceil((max - 1) / 2))}…${v.slice(-Math.floor((max - 1) / 2))}`);
+
+/** "installed → available" in the mono tabular figure style; "newer version" when either one is not known. */
+function Versions({ item }: { item: UpdateItem }) {
+  if (!item.installed || !item.available) return <span className="type-meta text-muted-foreground">{P.newerVersion}</span>;
+  return <span title={`${item.installed} → ${item.available}`} className="type-code whitespace-nowrap tabular-nums text-muted-foreground">{cut(item.installed)} → {cut(item.available)}</span>;
+}
+
+function Lead({ item, ticked, onTick, running }: { item: UpdateItem; ticked: boolean; onTick: () => void; running: boolean }) {
+  if (item.state === 'updating' || item.state === 'queued') return <Loader still={item.state === 'queued'} />;
+  if (item.state === 'waiting' && running) return <Loader still />;
+  if (item.state === 'updated') return <Tick aria-label={P.updated} className="size-icon text-ok-text" />;
+  if (item.state === 'failed') return <X aria-label={P.failed} className="size-icon text-danger-text" />;
+  if (item.manual) return null;
+  return <Check checked={ticked} onChange={onTick} aria-label={P.pick(item.name)} data-update-focus="" />;
+}
+
+function Right({ item, onRetry }: { item: UpdateItem; onRetry: () => void }) {
+  if (item.state === 'failed') {
+    return (
+      <span className="flex items-center gap-1" title={item.error}>
+        <span className="type-meta text-danger-text">{P.failed}</span>
+        <Button size="sm" variant="quiet" onClick={onRetry} data-update-focus="">{P.retry}</Button>
+      </span>
+    );
+  }
+  if (item.state === 'waiting') return <span className="type-meta text-muted-foreground">{P.waiting}</span>;
+  if (item.manual && item.command) {
+    const command = item.command;
+    return (
+      <Tooltip label={command}>
+        <TextLink className="type-meta" data-update-focus="" onClick={() => void copyText(command, P.copyWhat)}>{P.runYourself}</TextLink>
+      </Tooltip>
+    );
+  }
+  return <Versions item={item} />;
+}
+
+export function UpdatePopover({ view, anchor, open }: { view: CentreView; anchor: React.RefObject<HTMLElement | null>; open: boolean }) {
+  const client = useClient();
+  const s = useCentre();
+  const primary = useRef<HTMLButtonElement>(null);
+  const items = itemsOf(view, s, preload().appVersion);
+  const picked = pickedOf(items, s.unticked);
+  const running = s.phase === 'agents' || s.phase === 'app-wait' || s.phase === 'restarting';
+  const done = s.phase === 'done';
+  const hasApp = items.some((i) => i.kind === 'app');
+  const notes = highlightsOf(view.app?.notes).shown;
+  const label = running ? P.updating : done ? P.done : updateLabel(picked.count, picked.total);
+  const start = () => {
+    if (done) { setCentre({ popover: false }); return; }
+    if (picked.withApp) setCentre({ popover: false, dialog: true });
+    else void startUpdate(client, picked.ids, false);
+  };
+  // Up and Down move between the rows; the footer's button is where focus starts, so Enter updates at once.
+  const arrows = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-update-focus]:not(:disabled)')];
+    if (all.length === 0) return;
+    e.preventDefault();
+    const at = all.findIndex((el) => el === document.activeElement || el.contains(document.activeElement));
+    const next = e.key === 'ArrowDown' ? (at < 0 ? 0 : Math.min(all.length - 1, at + 1)) : (at < 0 ? all.length - 1 : Math.max(0, at - 1));
+    all[next]?.focus();
+  };
   return (
-    <Popover open={open} onOpenChange={(o) => setCentre({ popover: o })} anchorRef={anchor} label={P.title} side="top" align="end" className="w-88 max-w-[calc(100vw-1rem)]">
-      <div className="flex flex-col gap-3 p-4" data-testid="update-centre-popover">
-        <div className="flex flex-col gap-0.5">
-          <h2 className="section-title">{P.title}</h2>
-          {view.app ? <p className="type-meta text-muted-foreground tabular-nums">{P.versionLine(view.app.version, age)}</p> : null}
+    <Popover open={open} onOpenChange={(o) => setCentre({ popover: o })} anchorRef={anchor} label={P.title} side="top" align="end" initialFocusRef={primary} className="w-80 max-w-[calc(100vw-1rem)]">
+      <div className="flex flex-col p-3" data-testid="update-centre-popover" onKeyDown={arrows}>
+        <div className="flex h-control items-center justify-between gap-2">
+          <h2 className="type-ui font-medium text-foreground">{P.title}</h2>
+          <span className="type-ui tabular-nums text-muted-foreground" aria-label={`${items.length}`}>{items.length}</span>
         </div>
-        {shown.length > 0 ? (
-          <ul className="flex list-disc flex-col gap-1.5 pl-4 type-ui text-foreground">{shown.map((n) => <li key={n}>{n}</li>)}</ul>
-        ) : null}
-        {more > 0 ? <p className="type-ui font-medium text-foreground-strong">{P.more(more)}</p> : null}
-        {view.auto.length > 0 ? <p className="type-meta text-muted-foreground">{P.agentsLead(view.auto.length)}</p> : null}
-        <div className="flex items-center justify-between gap-2">
-          {view.app ? <Button size="sm" variant="quiet" onClick={() => void preload().openExternal(UPDATE_NOTES_URL(view.app!.version))}>{P.notes}</Button> : <span />}
-          <span className="flex items-center gap-1.5">
-            {view.app ? <Button size="sm" variant="quiet" onClick={() => void preload().update.skip()}>{UPDATE_UI.skip}</Button> : null}
-            <Button size="sm" onClick={() => setCentre({ popover: false, dialog: true })}>{P.update}</Button>
-          </span>
+        <ul className="flex flex-col" data-testid="update-centre-rows">
+          {items.map((item) => (
+            <li key={item.id} data-update-row={item.id} className="flex flex-col">
+              <div className={cn('flex h-control items-center gap-2', item.manual && 'text-foreground')}>
+                <span className="grid size-control-xs shrink-0 place-items-center"><Lead item={item} ticked={!s.unticked.includes(item.id)} onTick={() => toggleTick(item.id)} running={running} /></span>
+                <span className="grid size-icon shrink-0 place-items-center"><Mark item={item} /></span>
+                <span className="min-w-0 flex-1 truncate type-ui text-foreground" title={item.name}>{item.name}</span>
+                <span className="shrink-0"><Right item={item} onRetry={() => void startUpdate(client, [item.id], false)} /></span>
+              </div>
+              {item.id === APP_ROW_ID && notes.length > 0 ? (
+                <Fold label={P.whatsNew} className="pl-14" headerClassName="type-meta">
+                  <ul className="flex flex-col gap-1 pb-1 pl-5 type-meta text-muted-foreground" data-testid="update-centre-notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>
+                </Fold>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        <div className="mt-2 flex items-center gap-2">
+          <p className="min-w-0 flex-1 type-meta text-muted-foreground">{hasApp ? `${P.chatsKeepWorking} ${P.appRestartsLast}` : P.chatsKeepWorking}</p>
+          <Button size="sm" variant="quiet" onClick={() => setCentre({ popover: false })}>{P.later}</Button>
+          <Button ref={primary} size="sm" disabled={running || (!done && picked.count === 0)} onClick={start}>{label}</Button>
         </div>
       </div>
     </Popover>
   );
 }
 
+/** Only when the app itself will restart: says why there is a second step and lists what is ticked. */
 export function UpdateDialog({ view, open }: { view: CentreView; open: boolean }) {
   const client = useClient();
+  const s = useCentre();
   const D = C.dialog;
-  const working = useIdx((st) => Object.values(st.sessions).some((x) => x.status === 'working' && !x.archived));
   const cancel = useRef<HTMLButtonElement>(null);
-  const nothing = !view.app && view.auto.length === 0;
+  const items = itemsOf(view, s, preload().appVersion).filter((i) => !i.manual && !s.unticked.includes(i.id));
+  const picked = pickedOf(items, []);
   return (
-    <Dialog open={open} onOpenChange={(o) => setCentre({ dialog: o })} title={D.title} {...(nothing ? {} : { description: `${D.lead(view.app !== null, view.auto.length)}. ${D.chatsKeepWorking}` })} size="wide" initialFocusRef={cancel}>
-      <div className="flex flex-col gap-3 p-4 pt-3" data-testid="update-centre-dialog">
-        <Table label={D.title} size="md">
-          <thead>
-            <tr><Th className="w-[30%]">{D.columns.item}</Th><Th className="w-[16%]">{D.columns.now}</Th><Th>{D.columns.next}</Th></tr>
-          </thead>
-          <tbody>
-            {view.app ? (
-              <Tr data-row="app">
-                <Td><span className="type-ui text-foreground-strong">{D.appName}</span><span className="block type-meta text-muted-foreground">{working ? D.appNoteBusy : D.appNote}</span></Td>
-                <Td className="tabular-nums text-muted-foreground">{preload().appVersion}</Td>
-                <Td className="tabular-nums">{view.app.version}</Td>
-              </Tr>
-            ) : null}
-            {view.auto.map((r) => (
-              <Tr key={r.id} data-row={r.id}>
-                <Td className="text-foreground-strong">{r.name}</Td>
-                <Td className="tabular-nums text-muted-foreground">{r.installed}</Td>
-                <Td className="tabular-nums">{r.available}</Td>
-              </Tr>
-            ))}
-            {view.manual.map((r) => (
-              <Tr key={r.id} data-row={r.id}>
-                <Td className="text-foreground-strong">{r.name}</Td>
-                <Td className="tabular-nums text-muted-foreground">{r.installed}</Td>
-                <Td>
-                  <span className="flex items-center gap-1.5">
-                    <span className="min-w-0 flex-1">
-                      <span className="block tabular-nums">{r.available}</span>
-                      <span className="block type-meta text-muted-foreground">{r.why}</span>
-                      <code className="block whitespace-normal break-words type-code text-muted-foreground">{D.yourself(r.command ?? '')}</code>
-                    </span>
-                    {r.command ? <IconButton label={`${D.copy} (${r.name})`} size="xs" variant="quiet" onClick={() => void copyText(r.command!, D.copyWhat)}><Copy /></IconButton> : null}
-                  </span>
-                </Td>
-              </Tr>
-            ))}
-          </tbody>
-        </Table>
-      </div>
+    <Dialog open={open} onOpenChange={(o) => setCentre({ dialog: o })} title={D.title} description={D.lead} initialFocusRef={cancel}>
+      <ul className="flex flex-col px-4 pb-3 pt-2" data-testid="update-centre-dialog">
+        {items.map((item) => (
+          <li key={item.id} data-row={item.id} className="flex h-control items-center gap-2">
+            <span className="grid size-icon shrink-0 place-items-center"><Mark item={item} /></span>
+            <span className="min-w-0 flex-1 truncate type-ui text-foreground">{item.name}</span>
+            <Versions item={item} />
+          </li>
+        ))}
+      </ul>
       <DialogFooter>
         <Button ref={cancel} variant="secondary" onClick={() => setCentre({ dialog: false })}>{D.cancel}</Button>
-        <Button disabled={nothing} onClick={() => void startUpdate(client, view.auto.map((r) => r.id), view.app !== null)}>{D.update}</Button>
+        <Button disabled={items.length === 0} onClick={() => { setCentre({ popover: true }); void startUpdate(client, picked.ids, picked.withApp); }}>{D.update}</Button>
       </DialogFooter>
     </Dialog>
   );
 }
-
