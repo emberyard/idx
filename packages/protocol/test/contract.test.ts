@@ -61,7 +61,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'worktree.includeGet', 'worktree.includeSet', 'worktree.bringIn', 'worktree.choiceGet', 'worktree.choiceSet', 'worktree.keepSet',
   'memory.page', 'memory.save', 'memory.update', 'memory.remove', 'memory.setEnabled', 'memory.given', 'memory.pending', 'memory.decide', 'memory.importCopy',
   'schedules.list', 'schedules.save', 'schedules.remove', 'schedules.setPaused', 'schedules.runNow' /* IDX-738 */,
-  'toolbox.status', 'toolbox.scan', 'toolbox.import', 'toolbox.add', 'toolbox.set', 'toolbox.remove', 'toolbox.probe', 'toolbox.preview', 'toolbox.apply', 'toolbox.bridge',
+  'toolbox.status', 'toolbox.scan', 'toolbox.import', 'toolbox.add', 'toolbox.set', 'toolbox.remove', 'toolbox.probe', 'toolbox.trust', 'toolbox.trustImported', 'toolbox.secretDecide', 'toolbox.preview', 'toolbox.apply', 'toolbox.bridge',
   'browser.driveResult'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 

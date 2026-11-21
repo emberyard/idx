@@ -68,6 +68,7 @@
     "./app-memory": { "@idx/source": "./src/app-memory.ts", "types": "./dist/app-memory.d.ts", "default": "./dist/app-memory.js" },
     "./shared-instructions": { "@idx/source": "./src/shared-instructions.ts", "types": "./dist/shared-instructions.d.ts", "default": "./dist/shared-instructions.js" },
     "./config-toolbox": { "@idx/source": "./src/config-toolbox.ts", "types": "./dist/config-toolbox.d.ts", "default": "./dist/config-toolbox.js" },
+    "./config-toolbox-compat": { "@idx/source": "./src/config-toolbox-compat.ts", "types": "./dist/config-toolbox-compat.d.ts", "default": "./dist/config-toolbox-compat.js" },
     "./toolbox": { "@idx/source": "./src/toolbox.ts", "types": "./dist/toolbox.d.ts", "default": "./dist/toolbox.js" },
     "./sync-check": { "@idx/source": "./src/sync-check.ts", "types": "./dist/sync-check.d.ts", "default": "./dist/sync-check.js" },
     "./context-intel": { "@idx/source": "./src/context-intel.ts", "types": "./dist/context-intel.d.ts", "default": "./dist/context-intel.js" },

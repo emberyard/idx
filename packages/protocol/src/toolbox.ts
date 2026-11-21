@@ -1,5 +1,7 @@
 import { planBlockFile, removeBlock, type FilePlan } from './intel-render.js';
-import { TOOLBOX, TOOLBOX_AGENTS, agentGetsGateway, toolboxAgentName } from './config-toolbox.js';
+import { APP_MEMORY } from './config-memory.js';
+import { TOOLBOX, TOOLBOX_AGENTS, agentGetsGateway } from './config-toolbox.js';
+import { TOOLBOX_COMPAT, capabilityForKind, packagePin } from './config-toolbox-compat.js';
 
 /** One row in the app's catalogue. Secrets are store refs, never plaintext. */
 export interface ToolboxItem {
@@ -27,18 +29,36 @@ export interface ToolboxItem {
   keysNote: string | null;
   health: { state: 'connected' | 'failed' | 'unchecked' | 'off' | 'remote'; tools: number; error: string | null; at: number | null };
   toolsCache: { name: string; description: string; readOnly: boolean }[];
+  /** A tool server is off for every agent until this is true. Missing means an old row the host has not settled yet. */
+  trusted?: boolean;
+  /** Command, arguments, package pin and binary stamp. A change clears trust. */
+  fingerprint?: string | null;
+  /** Who was on at the source. Restored when the person trusts the server. Null means on for every agent after trust. */
+  resume?: Record<string, boolean> | null;
+  /** A command that prints one named secret. It is not a tool server process. */
+  secretStore?: boolean;
+}
+
+export interface ToolboxActivity {
+  at: number;
+  agent: string;
+  tool: string;
+  item: string;
 }
 
 export interface ToolboxCatalogue {
   version: 1;
   items: ToolboxItem[];
   chatOff: Record<string, string[]>;
+  activity?: ToolboxActivity[];
+  /** agent+name, or chat+agent+name. Never a secret value. */
+  grants?: Record<string, 'chat' | 'always' | 'never'>;
 }
 
 /** Something read from an agent's own files. `env` is plaintext and must be sealed before it is stored. */
 export interface ToolboxIncoming {
   key: string;
-  kind: ToolboxItem['kind'];
+  kind: ToolboxItem['kind'] | 'memory';
   name: string;
   about: string;
   fromAgent: string;
@@ -52,6 +72,10 @@ export interface ToolboxIncoming {
   body?: string;
   text?: string;
   notPortable?: { kind: string; reason: string }[];
+  /** Set when the row lives in a vendor account. It is never stored as a runnable server. */
+  cloud?: boolean;
+  cloudNote?: string | null;
+  type?: string;
 }
 
 export interface ExposedTool {
@@ -68,15 +92,16 @@ export interface ExposedTool {
 const KNOWN = TOOLBOX_AGENTS.map((a) => a.id);
 
 export function emptyCatalogue(): ToolboxCatalogue {
-  return { version: 1, items: [], chatOff: {} };
+  return { version: 1, items: [], chatOff: {}, activity: [], grants: {} };
 }
 
 export function blankHealth(): ToolboxItem['health'] {
   return { state: 'unchecked', tools: 0, error: null, at: null };
 }
 
-export function agentOn(item: Pick<ToolboxItem, 'enabled' | 'agents' | 'future'>, agent: string): boolean {
+export function agentOn(item: Pick<ToolboxItem, 'enabled' | 'agents' | 'future' | 'trusted'>, agent: string): boolean {
   if (!item.enabled) return false;
+  if (item.trusted === false) return false;
   if (item.agents === null) return true;
   if (Object.prototype.hasOwnProperty.call(item.agents, agent)) return item.agents[agent] === true;
   return item.future;
@@ -119,27 +144,44 @@ export function mergeIncoming(
   incoming: ToolboxIncoming[],
   sealed: (env: Record<string, string> | undefined) => { env: Record<string, string>; note: string | null },
   newId: () => string,
-): { items: ToolboxItem[]; added: number; merged: number } {
+): { items: ToolboxItem[]; added: number; merged: number; skipped: number } {
   const next = items.map((i) => ({ ...i }));
   let added = 0;
   let merged = 0;
+  let skipped = 0;
   for (const inc of incoming) {
+    if (inc.cloud || inc.kind === 'memory') { skipped++; continue; }
     const key = mergeKey(inc.kind, inc.scope, inc.projectId, inc.name);
     const at = next.findIndex((i) => mergeKey(i.kind, i.scope, i.projectId, i.name) === key);
     const secrets = sealed(inc.env);
+    const server = inc.kind === 'server';
     if (at < 0) {
       added++;
+      const resume = server ? agentsForImport(inc.fromAgent, inc.enabledThere) : null;
       next.push({
         id: newId(), kind: inc.kind, name: inc.name, about: inc.about, source: 'imported', fromAgent: inc.fromAgent,
-        scope: inc.scope, projectId: inc.projectId, agents: agentsForImport(inc.fromAgent, inc.enabledThere), future: false,
-        enabled: inc.enabledThere, transport: inc.url && !inc.command ? 'remote' : inc.command ? 'stdio' : null,
+        scope: inc.scope, projectId: inc.projectId,
+        agents: server ? heldAgents(resume!) : agentsForImport(inc.fromAgent, inc.enabledThere),
+        future: false, enabled: server ? false : inc.enabledThere,
+        ...(server ? { trusted: false, fingerprint: null, resume } : {}),
+        transport: inc.url && !inc.command ? 'remote' : inc.command ? 'stdio' : null,
         command: inc.command ?? null, args: inc.args ?? [], env: secrets.env, url: inc.url ?? null, body: inc.body ?? null,
-        text: inc.text ?? null, notPortable: inc.notPortable ?? [], keysNote: secrets.note, health: healthFor(inc), toolsCache: [],
+        text: inc.text ?? null, notPortable: inc.notPortable ?? [], keysNote: secrets.note, health: server ? { state: 'off', tools: 0, error: null, at: null } : healthFor(inc), toolsCache: [],
       });
       continue;
     }
     merged++;
     const cur = next[at]!;
+    if (server && cur.trusted !== true) {
+      const resume = { ...(cur.resume ?? agentsForImport(inc.fromAgent, false)), ...(inc.enabledThere ? { [inc.fromAgent]: true } : {}) };
+      next[at] = {
+        ...cur, about: cur.about || inc.about, resume, trusted: false, enabled: false, agents: heldAgents(resume),
+        env: Object.keys(cur.env).length > 0 ? cur.env : secrets.env, keysNote: cur.keysNote ?? secrets.note,
+        body: cur.body ?? inc.body ?? null, text: cur.text ?? inc.text ?? null,
+        notPortable: cur.notPortable.length > 0 ? cur.notPortable : (inc.notPortable ?? []),
+      };
+      continue;
+    }
     const agents = cur.agents === null ? null : { ...cur.agents, ...(inc.enabledThere ? { [inc.fromAgent]: true } : {}) };
     next[at] = {
       ...cur,
@@ -153,7 +195,57 @@ export function mergeIncoming(
       notPortable: cur.notPortable.length > 0 ? cur.notPortable : (inc.notPortable ?? []),
     };
   }
-  return { items: next, added, merged };
+  return { items: next, added, merged, skipped };
+}
+
+function heldAgents(resume: Record<string, boolean>): Record<string, boolean> {
+  const agents: Record<string, boolean> = {};
+  for (const id of Object.keys(resume)) agents[id] = false;
+  return agents;
+}
+
+/** Trust restores who was on at the source, or turns an added server on for later agents. */
+export function applyTrust(item: ToolboxItem, fingerprint: string): ToolboxItem {
+  const health = item.url && !item.command
+    ? { state: 'remote' as const, tools: 0, error: null, at: null }
+    : { state: 'unchecked' as const, tools: 0, error: null, at: null };
+  if (item.resume) {
+    const agents = { ...item.resume };
+    return { ...item, trusted: true, fingerprint, enabled: Object.values(agents).some(Boolean), agents, future: false, health };
+  }
+  return { ...item, trusted: true, fingerprint, enabled: true, agents: null, future: true, health };
+}
+
+export function trustFingerprint(command: string | null, args: readonly string[], binStamp: string | null): string {
+  return JSON.stringify([command ?? '', [...args], packagePin(command, args) ?? '', binStamp ?? '']);
+}
+
+export function pushActivity(list: readonly ToolboxActivity[] | undefined, row: ToolboxActivity): ToolboxActivity[] {
+  return [...(list ?? []), row].slice(-TOOLBOX_COMPAT.activityCap);
+}
+
+/** Plain sentence when this agent cannot use the capability. Null when it can. */
+export function refusalFor(agent: string, kind: string): string | null {
+  const cell = TOOLBOX_COMPAT.cell(capabilityForKind(kind), agent);
+  if (cell.how === 'Not possible') return cell.why;
+  return null;
+}
+
+export function maskSecrets(text: string): string {
+  let out = text;
+  for (const pattern of APP_MEMORY.secretPatterns) {
+    out = out.replace(new RegExp(pattern.re, 'g'), '…');
+  }
+  return out;
+}
+
+/** Split a store command. `{name}` is replaced. No shell. */
+export function storeArgv(template: string, name: string): string[] | null {
+  if (!TOOLBOX_COMPAT.secretName.test(name)) return null;
+  if (!template.includes('{name}')) return null;
+  const parts = template.trim().split(/\s+/).filter((part) => part !== '');
+  if (parts.length === 0 || !parts[0]) return null;
+  return parts.map((part) => part.replaceAll('{name}', name));
 }
 
 function healthFor(inc: ToolboxIncoming): ToolboxItem['health'] {
@@ -192,7 +284,8 @@ export function isToolboxTool(name: string): boolean {
 /** Tools one chat should see. `chatOff` is the item ids that chat turned off. */
 export function exposeTools(items: readonly ToolboxItem[], agent: string, chatOff: readonly string[]): ExposedTool[] {
   const off = new Set(chatOff);
-  const servers = items.filter((i) => i.kind === 'server' && i.transport === 'stdio' && agentOn(i, agent) && !off.has(i.id));
+  const gateway = agentGetsGateway(agent);
+  const servers = gateway ? items.filter((i) => i.kind === 'server' && !i.secretStore && i.transport === 'stdio' && agentOn(i, agent) && !off.has(i.id)) : [];
   const slugs = assignSlugs(servers.map((s) => ({ id: s.id, name: s.name })));
   const tools: ExposedTool[] = [];
   const skills = items.filter((i) => i.kind === 'skill' && agentOn(i, agent) && !off.has(i.id));
@@ -213,6 +306,13 @@ export function exposeTools(items: readonly ToolboxItem[], agent: string, chatOf
         upstream: tool.name,
       });
     }
+  }
+  const store = items.find((i) => i.secretStore && agentOn(i, agent) && !off.has(i.id) && refusalFor(agent, 'store') === null);
+  if (store) {
+    tools.push({
+      name: TOOLBOX_COMPAT.secretTool, title: 'Read a secret', description: 'Ask for one named secret from the secret store the person set. The person allows it per chat, always, or never.',
+      readOnly: true, args: 'any', serverId: store.id, upstream: TOOLBOX_COMPAT.secretTool,
+    });
   }
   return tools;
 }
@@ -287,6 +387,7 @@ export interface ParsedServer {
   env: Record<string, string>;
   url?: string;
   enabled: boolean;
+  type?: string;
 }
 
 export function parseMcpDocument(json: unknown): ParsedServer[] {
@@ -337,7 +438,8 @@ function serversFromMap(block: Record<string, unknown>, disabled: Set<string>): 
     const env = stringMap(row.env);
     const url = typeof row.url === 'string' ? row.url : undefined;
     const command = typeof row.command === 'string' ? row.command : undefined;
-    out.push({ name, ...(command ? { command } : {}), args: stringList(row.args), env, ...(url ? { url } : {}), enabled });
+    const type = typeof row.type === 'string' ? row.type : undefined;
+    out.push({ name, ...(command ? { command } : {}), args: stringList(row.args), env, ...(url ? { url } : {}), ...(type ? { type } : {}), enabled });
   }
   return out;
 }

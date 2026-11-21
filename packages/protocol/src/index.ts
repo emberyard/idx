@@ -41,6 +41,7 @@ export * from './config-sync-check.js';
 export * from './config-shared-instructions.js';
 export * from './shared-instructions.js';
 export * from './config-toolbox.js';
+export * from './config-toolbox-compat.js';
 export * from './toolbox.js';
 export * from './config-memory.js';
 export * from './app-memory.js';

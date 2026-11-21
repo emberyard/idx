@@ -61,7 +61,8 @@ describe('toolbox gateway on an isolated host', () => {
     host = await startHost({ dataDir, eagerResume: 0, log: () => undefined, drivers: { claude: factory, grok: factory, cursor: factory } });
     app = createRpcClient(new WebSocket(host.url));
     await app.ready;
-    await app.call('toolbox.add', { kind: 'server', name: 'ping', about: 'Answers pong', scope: 'user', command: process.execPath, args: [fixture] });
+    const added = await app.call('toolbox.add', { kind: 'server', name: 'ping', about: 'Answers pong', scope: 'user', command: process.execPath, args: [fixture] });
+    await app.call('toolbox.trust', { id: added.servers[0]!.id });
     await app.call('toolbox.add', { kind: 'skill', name: 'Hello', about: 'A greeting', scope: 'user', body: 'Say hello from the toolbox.' });
     const project = await app.call('project.createSandbox', { name: 'Toolbox proof' });
     const kinds = ['claude', 'grok', 'cursor'] as const;

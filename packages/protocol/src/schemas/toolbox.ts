@@ -21,18 +21,27 @@ export const ToolboxItemView = z.object({
   notPortable: z.array(z.object({ kind: z.string(), reason: z.string() })),
   chatOff: z.boolean(),
   keysNote: z.string().nullable(),
+  trusted: z.boolean().optional(),
+  powers: z.array(z.string()).optional(),
+  worksWith: z.string().optional(),
+  registryWarning: z.string().nullable().optional(),
+  unpinned: z.string().nullable().optional(),
+  confirm: z.string().nullable().optional(),
+  secretStore: z.boolean().optional(),
 });
 export type ToolboxItemView = z.infer<typeof ToolboxItemView>;
 
 export const ToolboxFound = z.object({
   key: z.string(),
-  kind: ToolboxKind,
+  kind: z.enum(['server', 'skill', 'command', 'plugin', 'memory']),
   name: z.string(),
   about: z.string(),
   fromAgent: z.string(),
   agentName: z.string(),
   scopeLabel: z.string(),
   enabledThere: z.boolean(),
+  cloud: z.boolean().optional(),
+  cloudNote: z.string().nullable().optional(),
 });
 export type ToolboxFound = z.infer<typeof ToolboxFound>;
 
@@ -46,6 +55,21 @@ export const ToolboxStatus = z.object({
   found: z.array(ToolboxFound),
   problems: z.array(z.string()),
   agents: z.array(z.object({ id: z.string(), name: z.string(), how: z.string(), note: z.string() })),
+  installed: z.array(z.string()).optional(),
+  compat: z.array(z.object({
+    id: z.string(),
+    label: z.string(),
+    cells: z.array(z.object({
+      agent: z.string(),
+      name: z.string(),
+      how: z.enum(['Works natively', 'Works through the app', 'Not possible']),
+      why: z.string(),
+      here: z.boolean(),
+    })),
+  })).optional(),
+  activity: z.array(z.object({ at: z.number(), agent: z.string(), tool: z.string(), item: z.string() })).optional(),
+  asks: z.array(z.object({ id: z.string(), agent: z.string(), agentName: z.string(), secret: z.string(), chatId: z.string() })).optional(),
+  canTrustImported: z.boolean().optional(),
 });
 export type ToolboxStatus = z.infer<typeof ToolboxStatus>;
 
@@ -94,6 +118,7 @@ export const toolboxMethods = {
       url: z.string().max(500).optional(),
       body: z.string().max(100_000).optional(),
       text: z.string().max(20_000).optional(),
+      store: z.boolean().optional(),
     }),
     result: ToolboxStatus,
   },
@@ -113,6 +138,12 @@ export const toolboxMethods = {
   'toolbox.probe': { params: z.object({ id: z.string().min(1).max(80) }), result: ToolboxStatus },
   'toolbox.preview': { params: Scope.extend({ agent: z.string().min(1).max(32) }), result: ToolboxPreview },
   'toolbox.apply': { params: Scope.extend({ agent: z.string().min(1).max(32) }), result: ToolboxStatus },
+  'toolbox.trust': { params: z.object({ id: z.string().min(1).max(80) }), result: ToolboxStatus },
+  'toolbox.trustImported': { params: z.object({}), result: ToolboxStatus },
+  'toolbox.secretDecide': {
+    params: z.object({ id: z.string().min(1).max(80), decision: z.enum(['chat', 'always', 'never']) }),
+    result: ToolboxStatus,
+  },
   'toolbox.bridge': {
     params: z.object({ caller: z.string().min(1).max(128).optional(), callerToken: z.string().min(1).max(128).optional() }),
     result: z.object({ control: z.boolean(), tools: z.array(ToolboxBridgeTool) }),
