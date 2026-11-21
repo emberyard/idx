@@ -192,6 +192,20 @@ export const DICTATION = {
   bars: 5,
   /** The "added" note stays this long, then the mic goes back to idle. */
   doneMs: 2_500,
+  /** Samples the level meter reads per look (an AnalyserNode size: a power of two). */
+  meterWindow: 1024,
+  /** The recorder hands over a piece of audio this often (so a stop loses at most this much). */
+  sliceMs: 1000,
+  /** A silent bar still shows as a short stub. */
+  meterFloor: 0.15,
+  /** The meter reads the square root of loudness times this, so normal speech fills most of a bar. */
+  meterGain: 1.6,
+  /** The engine the mic's tooltip names is read again after this long. */
+  statusFreshMs: 30_000,
+  /** Random bytes in a dictation's note id (hex: twice as many characters). */
+  noteIdBytes: 12,
+  /** Bytes turned into one base64 string at a time (keeps the argument list of String.fromCharCode small). */
+  base64Slice: 0x8000,
   copy: {
     label: 'Dictate',
     /** Tooltip: what it does, then where the speech is turned into text. */
@@ -272,4 +286,32 @@ export function insertDictation(current: string, start: number, end: number, sai
   const trail = after === '' || /^[\s.,;:!?)\]}]/.test(after) ? '' : ' ';
   const piece = `${lead}${t}${trail}`;
   return { text: `${before}${piece}${after}`, caret: before.length + lead.length + t.length };
+}
+
+/** WAV layout: a 44-byte header, then 16-bit samples. */
+const WAV = { header: 44, riffRest: 36, fmtSize: 16, pcm: 1, bits: 16, bytesPerSample: 2, max: 0x7fff, min: 0x8000 } as const;
+
+/** PCM samples (−1…1) as a 16-bit mono WAV file (what whisper.cpp reads, and what the dictation recorder sends). */
+export function encodeWav(samples: Float32Array, rate: number): Uint8Array {
+  const n = samples.length * WAV.bytesPerSample;
+  const out = new Uint8Array(WAV.header + n);
+  const v = new DataView(out.buffer);
+  let at = 0;
+  const ascii = (s: string) => { for (let i = 0; i < s.length; i += 1) v.setUint8(at + i, s.charCodeAt(i)); at += s.length; };
+  const u32 = (x: number) => { v.setUint32(at, x, true); at += 4; };
+  const u16 = (x: number) => { v.setUint16(at, x, true); at += 2; };
+  ascii('RIFF'); u32(WAV.riffRest + n); ascii('WAVE');
+  ascii('fmt '); u32(WAV.fmtSize); u16(WAV.pcm); u16(1); u32(rate); u32(rate * WAV.bytesPerSample); u16(WAV.bytesPerSample); u16(WAV.bits);
+  ascii('data'); u32(n);
+  for (let i = 0; i < samples.length; i += 1) {
+    const x = Math.max(-1, Math.min(1, samples[i]!));
+    v.setInt16(at, x < 0 ? x * WAV.min : x * WAV.max, true);
+    at += 2;
+  }
+  return out;
+}
+
+/** A dictation's note id (not a secret: it only ties the pieces of one recording together). */
+export function dictationNoteId(random: (n: number) => Uint8Array): string {
+  return `d${Array.from(random(DICTATION.noteIdBytes), (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }

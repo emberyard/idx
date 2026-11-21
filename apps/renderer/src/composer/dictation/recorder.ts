@@ -1,4 +1,4 @@
-import { DICTATION, VOICE_NOTES, voiceParts, type VoiceMime } from '@idx/protocol/config-voice';
+import { DICTATION, VOICE_NOTES, dictationNoteId, encodeWav, voiceParts, type VoiceMime } from '@idx/protocol/config-voice';
 import type { CallOptions, HostClient } from '../../host/rpc';
 import { DictationError, type DictationRecorder } from './controller';
 
@@ -18,14 +18,14 @@ export async function openMicRecorder(): Promise<DictationRecorder> {
   const stream = await media.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   const ctx = new AudioContext();
   const analyser = ctx.createAnalyser();
-  analyser.fftSize = 1024;
+  analyser.fftSize = DICTATION.meterWindow;
   ctx.createMediaStreamSource(stream).connect(analyser);
   const wave = new Float32Array(analyser.fftSize);
   const type = RECORDER_TYPES.find((t) => MediaRecorder.isTypeSupported(t));
   const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: VOICE_NOTES.bitsPerSecond * 2 });
   const chunks: Blob[] = [];
   rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
-  rec.start(1000);
+  rec.start(DICTATION.sliceMs);
   const started = performance.now();
   let closed = false;
   const close = () => {
@@ -41,7 +41,7 @@ export async function openMicRecorder(): Promise<DictationRecorder> {
       let sum = 0;
       for (const v of wave) sum += v * v;
       // Speech sits around 0.02–0.2 RMS; a square root lifts quiet speech so the meter moves when the person talks normally.
-      return Math.min(1, Math.sqrt(Math.sqrt(sum / wave.length)) * 1.6);
+      return Math.min(1, Math.sqrt(Math.sqrt(sum / wave.length)) * DICTATION.meterGain);
     },
     async stop() {
       const durationMs = performance.now() - started;
@@ -79,31 +79,14 @@ export async function toWav(encoded: ArrayBuffer): Promise<Uint8Array> {
   return encodeWav(mono, audio.sampleRate);
 }
 
-/** PCM samples (−1…1) as a 16-bit mono WAV file. */
-export function encodeWav(samples: Float32Array, rate: number): Uint8Array {
-  const out = new Uint8Array(44 + samples.length * 2);
-  const v = new DataView(out.buffer);
-  const ascii = (at: number, s: string) => { for (let i = 0; i < s.length; i += 1) v.setUint8(at + i, s.charCodeAt(i)); };
-  ascii(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); ascii(8, 'WAVE');
-  ascii(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-  ascii(36, 'data'); v.setUint32(40, samples.length * 2, true);
-  for (let i = 0; i < samples.length; i += 1) {
-    const s = Math.max(-1, Math.min(1, samples[i]!));
-    v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-  }
-  return out;
-}
+export { encodeWav };
 
-/** Base64 of a byte range, built in slices so a large piece never overflows the argument list. */
+/** Base64 of bytes, built in slices so a large piece never overflows the argument list. */
 export function base64Of(bytes: Uint8Array): string {
   let bin = '';
-  const step = 0x8000;
-  for (let i = 0; i < bytes.length; i += step) bin += String.fromCharCode(...bytes.subarray(i, i + step));
+  for (let i = 0; i < bytes.length; i += DICTATION.base64Slice) bin += String.fromCharCode(...bytes.subarray(i, i + DICTATION.base64Slice));
   return btoa(bin);
 }
-
-const noteId = (): string => `d${Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
 
 /**
  * Sends a recording to the Mac in `VOICE_NOTES.chunkBytes` pieces (the same `voice.transcribe` the phones use) and returns the text.
@@ -113,7 +96,7 @@ export async function transcribeOnHost(client: Pick<HostClient, 'call'>, rec: Re
   if (rec.bytes.length === 0) throw new DictationError('noSpeech');
   if (rec.bytes.length > VOICE_NOTES.maxBytes) throw new DictationError('failed');
   const parts = voiceParts(rec.bytes.length);
-  const id = noteId();
+  const id = dictationNoteId((n) => crypto.getRandomValues(new Uint8Array(n)));
   const durationMs = Math.min(Math.round(rec.durationMs), VOICE_NOTES.maxDurationMs);
   for (let part = 0; part < parts; part += 1) {
     if (signal.aborted) throw new DictationError('failed');

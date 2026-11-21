@@ -1,3 +1,4 @@
+import { DICTATION } from '@idx/protocol/config-voice';
 import type { VoiceStatus } from '@idx/protocol/schemas';
 import { useEffect, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
@@ -10,10 +11,9 @@ import type { DictationState } from './controller';
  */
 let cached: { client: HostClient; status: VoiceStatus | null; at: number } | null = null;
 const subs = new Set<() => void>();
-const FRESH_MS = 30_000;
 
 export function refreshVoiceStatus(client: HostClient, force = false): void {
-  if (!force && cached?.client === client && Date.now() - cached.at < FRESH_MS) return;
+  if (!force && cached?.client === client && Date.now() - cached.at < DICTATION.statusFreshMs) return;
   cached = { client, status: cached?.client === client ? cached.status : null, at: Date.now() };
   client.call('voice.status', {}).then((r) => {
     if (cached?.client !== client) return;

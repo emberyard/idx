@@ -128,7 +128,7 @@ export const DictationButton = memo(function DictationButton({ box, onText, disa
     <div data-dictation data-phase={phase} className={cn('ml-auto flex min-w-0 shrink items-center justify-end gap-1', className)}>
       {recording ? (
         <div data-dictation-pill role="group" aria-label={C.recording} className="flex h-control min-w-0 items-center gap-2 rounded-full bg-overlay-hover pr-0.5 pl-3 text-foreground">
-          <span aria-hidden data-rec-dot className="size-2 shrink-0 rounded-full bg-foreground motion-safe:animate-pulse-status" />
+          <span aria-hidden data-rec-dot className="size-2 shrink-0 rounded-full bg-foreground" />
           <span data-rec-clock className="type-meta shrink-0 tabular-nums">
             {state.elapsedMs >= DICTATION.warnAtMs ? C.left(voiceClock(VOICE_NOTES.maxDurationMs - state.elapsedMs)) : voiceClock(state.elapsedMs)}
           </span>
@@ -188,7 +188,7 @@ function LevelMeter({ levels }: { levels: readonly number[] }) {
     <span aria-hidden data-rec-level className="flex h-4 shrink-0 items-center gap-0.5">
       {levels.map((v, i) => (
         <span key={i} className="h-4 w-0.5 origin-center rounded-full bg-foreground transition-quick"
-          style={{ transform: `scaleY(${Math.max(0.15, v).toFixed(3)})` }} />
+          style={{ transform: `scaleY(${Math.max(DICTATION.meterFloor, v).toFixed(3)})` }} />
       ))}
     </span>
   );
