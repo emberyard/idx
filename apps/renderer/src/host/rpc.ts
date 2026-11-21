@@ -350,6 +350,8 @@ export interface RpcMap {
   /** ticket 831: Settings ▸ Connections ▸ CLI access (the state, and Undo for a change a CLI made). */
   'mcp.state': { params: Empty; result: CliBridgeState };
   'mcp.undo': { params: { id: string }; result: CliBridgeState };
+  /** ticket 1271: keep or dismiss a memory an agent suggested. */
+  'mcp.memory.decide': { params: { id: string; decision: 'keep' | 'dismiss' }; result: CliBridgeState };
   'rollback.losses': { params: { since: number }; result: RollbackLosses };
   /** ticket 496: usage ledger state, daily rollup, feature event, reset and JSON export. */
   'usage.status': { params: Empty; result: UsageStatus };
