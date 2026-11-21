@@ -4,7 +4,7 @@ import type { DriverMessage, DriverPermission, SessionStatus } from '@idx/protoc
 import type { AcpProcess, AcpSpawn } from '../connection.js'
 import { AcpHarnessDriver } from './driver.js'
 import type { AcpHarnessConfig } from './config.js'
-import { classifySetup, fileChanges, permissionOutcome, resolvedChangePath } from './map.js'
+import { classifySetup, fileChanges, permissionOutcome, resolvedChangePath, toModelOptions } from './map.js'
 
 /** A sample config in the shape a real tool would write (this one mirrors the Kimi 0.20.1 capture: model + mode as config options). */
 export const SAMPLE: AcpHarnessConfig = {
@@ -119,6 +119,19 @@ describe('classifySetup', () => {
   })
   it('reports no model list as no methods', () => {
     expect(classifySetup(SAMPLE, {}).modelMethods).toEqual([])
+  })
+  // IDX-1270: agy 1.5.12 offers XHigh on some sign-ins (Gemini 4 Neon) and not others, so the levels come from its own select.
+  it('takes the effort levels the CLI reports, keeping only IDX effort words, and falls back to the config list', () => {
+    const cfg: AcpHarnessConfig = { ...SAMPLE, effort: { configId: 'thought_level', levels: ['low', 'medium', 'high'] } }
+    const models = [{ type: 'select', id: 'model', category: 'model', currentValue: 'm1', options: [{ value: 'm1', name: 'One' }] }]
+    const effort = { type: 'select', id: 'thought_level', category: 'thought_level', currentValue: 'high', options: [{ value: 'low' }, { value: 'high' }, { value: 'xhigh' }, { value: 'turbo' }] }
+    const s = classifySetup(cfg, { configOptions: [...models, effort] })
+    expect(s.effortLevels).toEqual(['low', 'high', 'xhigh'])
+    expect(toModelOptions(cfg, s.models, s.effortLevels)[0]).toMatchObject({ supportsEffort: true, effortLevels: ['low', 'high', 'xhigh'] })
+    const none = classifySetup(cfg, { configOptions: models })
+    expect(none.effortLevels).toBeUndefined()
+    expect(toModelOptions(cfg, none.models, none.effortLevels)[0]?.effortLevels).toEqual(['low', 'medium', 'high'])
+    expect(toModelOptions(SAMPLE, none.models)[0]?.supportsEffort).toBeUndefined()
   })
 })
 

@@ -46,6 +46,7 @@ export const AGY_HARNESS: AcpHarnessConfig = {
     },
     unavailable: { ...AGY_UNAVAILABLE_MODES },
   },
+  // IDX-1270: used only when agy sends no `thought_level` select; the levels agy reports (XHigh on some sign-ins, 1.5.12) win.
   effort: { configId: 'thought_level', levels: ['low', 'medium', 'high'] },
   usage: {
     fromPrompt: (result) => {

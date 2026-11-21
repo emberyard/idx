@@ -2146,7 +2146,8 @@ export class SessionService {
       return;
     }
     // IDX-515: a Cursor chat's list (and its modes) is kept on its account too, so a terminal-first chat finds it later.
-    if (((driver.kind === 'cursor' || driver.kind === 'kimi') || driver.kind === 'opencode' || driver.kind === 'codex') && hasCatalog(driver) && profileId !== undefined) {
+    // IDX-1270: also DeepSeek Harness, and Gemini-kind chats (Gemini CLI, and Antigravity's chat view, whose account has no other way to learn its plan's list).
+    if (((driver.kind === 'cursor' || driver.kind === 'kimi') || driver.kind === 'opencode' || driver.kind === 'codex' || driver.kind === 'dsh' || driver.kind === 'gemini') && hasCatalog(driver) && profileId !== undefined) {
       const modes = hasModes(driver) ? driver.supportedModes() : Promise.resolve(undefined);
       Promise.all([driver.supportedModels(), modes]).then(
         ([list, m]) => { if (list.length > 0) this.deps.accountSignals?.models(profileId, list.map(toModelInfo), 'acp', m); },
