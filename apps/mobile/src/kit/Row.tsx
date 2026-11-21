@@ -20,6 +20,12 @@ export const ROW_SIZES = { md: 56, lg: 64 } as const;
 /** The status column before a chat title (a spinner, a dot). */
 const LEAD = SPACE.lg;
 
+/** The agent's name for a chat kind (a plain terminal chat is the terminal). */
+export function cliName(raw: string): string {
+  const kind = raw === 'shell' ? 'terminal' : raw;
+  return (AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[kind] ?? (CLI_MARK.names as Readonly<Record<string, string>>)[kind] ?? kind;
+}
+
 /** Which CLI a chat runs on: the company mark (ticket 813), with the name for VoiceOver. */
 export function CliMark({ kind: raw }: { kind: string }) {
   const { c } = useTheme();
@@ -94,6 +100,8 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
             {second || kind ? (
               <View style={[st.meta, marked || kind ? st.metaInset : null]}>
                 {kind ? <CliMark kind={kind} /> : null}
+                {/* A mark alone on a line reads as a stray glyph: with nothing else to say, the agent is named beside it. */}
+                {kind && !second ? <T style={[TYPE.secondary, st.grow, { color: c['ink-3'] }]} numberOfLines={1}>{cliName(kind)}</T> : null}
                 {eyebrow ? <T style={[TYPE.secondary, detail ? st.eyebrow : st.grow, { color: c['ink-2'] }]} numberOfLines={1}>{detail ? `${eyebrow} \u00b7` : eyebrow}</T> : null}
                 {/* A row's second line is a preview: it is cut on purpose, the chat or the result screen shows it whole. */}
                 {detail ? <T style={[TYPE.secondary, st.shrink, st.grow, { color: detailColor }]} numberOfLines={kind && detailLines <= 2 ? 1 : detailLines} cutOk>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
