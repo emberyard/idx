@@ -48,7 +48,7 @@ describe('the relay as a Node process', () => {
     phone.on('message', take(phoneFrames));
     await Promise.all([onceOpen(host), onceOpen(phone)]);
     const hello = await waitFor(() => phoneFrames.map(decodeRelay).find((f) => f?.kind === 2));
-    expect(hello.kind).toBe(2);
+    expect(hello?.kind).toBe(2);
     const payload = new TextEncoder().encode('opaque-ciphertext');
     phone.send(encodeRelay(KIND_DATA, 0n, payload));
     const got = await waitFor(() => hostFrames.map(decodeRelay).find((f) => f?.kind === KIND_DATA));
