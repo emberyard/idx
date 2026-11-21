@@ -5,6 +5,9 @@
     "A chat whose title is only a folder name is shown by its first message. Chat rows with no project give the title the room and no longer show a date beside the age.",
     "The top bar says All chats on the All chats page, the key hints show only while the list has the keyboard, and project names are no longer cut while titles have room.",
     "Project names in the sidebar are the same size as the other group names and easier to read.",
-    "Hover text gives times in plain words, like Today 06:11 or 4 Nov 16:20."
+    "Hover text gives times in plain words, like Today 06:11 or 4 Nov 16:20.",
+    "The All chats preview shows messages as plain text, not raw formatting marks.",
+    "The Needs you header in the sidebar no longer lets rows show through when you scroll.",
+    "With many projects open, project tabs keep a readable width and the rest go into N more."
   ]
 }
