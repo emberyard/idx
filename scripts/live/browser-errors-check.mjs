@@ -73,8 +73,12 @@ try {
   const M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`), WAIT);
-  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await sleep(500);
+  await until('errors chat listed', async () => {
+    const listed = await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].some((b) => /errors chat/i.test(b.innerText))`);
+    if (listed) return true;
+    await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+    return null;
+  }, WAIT);
   await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /errors chat/i.test(b.innerText))?.click()`);
   await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
   await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
@@ -102,8 +106,13 @@ try {
   };
 
   step('control');
-  await until('good page settled', async () => (await panel()) === null && (await tag()) === 'localhost' && (await attached()).length === 1 ? true : null, WAIT);
-  check('0 control: a good page shows no explanation, is tagged localhost, and its native view is attached', (await panel()) === null && (await tag()) === 'localhost' && (await attached()).length === 1, { err: await errOf(), tag: await tag() });
+  // A hidden window never places the native view (visibilityState stays hidden). Focus it, still at opacity 0, so the host can attach.
+  await until('good page settled', async () => {
+    if (await M.eval(`document.visibilityState === 'hidden'`)) await run.main.eval(`__idxWindows.focus(${JSON.stringify(first.id)})`);
+    const word = ((await tag()) ?? '').trim();
+    return (await panel()) === null && word === 'localhost' && (await attached()).length === 1 ? true : null;
+  }, WAIT);
+  check('0 control: a good page shows no explanation, is tagged localhost, and its native view is attached', (await panel()) === null && ((await tag()) ?? '').trim() === 'localhost' && (await attached()).length === 1, { err: await errOf(), tag: await tag() });
 
   step('typed path');
   const GOOD_DIR = join(FILES, 'My Reports');
@@ -192,20 +201,29 @@ try {
   // Annotate ships On. Open and Attach live in More (ticket 760), so the row is back, forward, reload, annotate, developer, more.
   check('8 the toolbar is one row at the window size', r.oneRow && !r.overflow && r.n === 6, r);
   await M.eval(`(() => { const v = document.querySelector('[data-testid=browser-view]'); v.dataset.prevStyle = v.getAttribute('style') ?? ''; v.style.width = '420px'; v.style.flex = 'none'; })()`);
-  await sleep(300);
-  r = await row();
+  r = await until('toolbar at 420', async () => {
+    const rowNow = await row();
+    return rowNow.oneRow && !rowNow.overflow && rowNow.formWidth <= 421 && rowNow.address >= 60 ? rowNow : null;
+  }, 8000).catch(() => row());
   check('8 the toolbar is one row from a 420 px panel, nothing pushed past the edge, the address keeps room', r.oneRow && !r.overflow && r.formWidth <= 421 && r.address >= 60, r);
   await shot('toolbar-420-local-file');
   await M.eval(`(() => { const v = document.querySelector('[data-testid=browser-view]'); v.setAttribute('style', v.dataset.prevStyle); })()`);
-  for (const [w, h] of [[1440, 900], [2560, 1440]]) {
+  const resizeTo = async (w, h) => {
+    const before = await M.eval('innerWidth');
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
-    await sleep(700);
-    r = await row();
+    if (Math.abs(before - w) <= 80) return;
+    await until(`content width ${w}`, async () => (Math.abs(await M.eval('innerWidth') - w) <= 80 ? true : null), 8000);
+  };
+  for (const [w, h] of [[1440, 900], [2560, 1440]]) {
+    await resizeTo(w, h);
+    r = await until(`toolbar at ${w}`, async () => {
+      const rowNow = await row();
+      return rowNow.oneRow && !rowNow.overflow ? rowNow : null;
+    }, 8000).catch(() => row());
     check(`8 the toolbar is one row at ${w}x${h}`, r.oneRow && !r.overflow, r);
     await shot(`toolbar-local-file-${w}x${h}`);
   }
-  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
-  await sleep(500);
+  await resizeTo(1440, 900);
 
   await nav(`${FIX}/slow`);
   await until('loading line', async () => M.eval(`!!document.querySelector('[role=progressbar]')`), WAIT);

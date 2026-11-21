@@ -358,46 +358,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false, everywhe
   );
 }
 
-/**
- * ticket 112: a project's (or the quick chats') All chats page, in this window's main area: never a modal (claude.ai and
- * ChatGPT project pages, Slack's channel directory, Linear's Projects page, VS Code's Show All Sessions). The chat, the
- * strip, the panel and other windows stay usable; ⌘W, Esc on an empty search or Back return to the chat. Virtualised.
- */
-export function ChatsPage() {
-  const projectId = useIdx((s) => s.chatsFor);
-  const project = useIdx((s) => (s.chatsFor ? s.projects[s.chatsFor] : undefined));
-  const actions = useActions();
-  const client = useClient();
-  const store = useIdxStore();
-  // Chats of projects not open in this window are not in the store yet: one cross-project list (shared with Home).
-  useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
-  const back = () => actions.openBrowser(null);
-  const title = projectId === null ? GLOSSARY.chats : projectLabel(project);
-  return (
-    <section aria-label={`All chats: ${title}`} data-chats-page={projectId ?? 'quick'}
-      onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); back(); } }}
-      className="mx-auto flex h-full w-full max-w-browser min-h-0 flex-col gap-2 px-gutter pt-3 pb-3">
-      <header className="flex items-center gap-2">
-        <Tooltip label={ACTION_COPY.backToChats} keys={keysFor('close.focused')}>
-          <IconButton label={ACTION_COPY.backToChats} size="sm" variant="quiet" onClick={back}><ArrowLeft /></IconButton>
-        </Tooltip>
-        <h1 className="flex min-w-0 items-center gap-2 card-title text-foreground">
-          {project ? <PlaceIcon project={project} className="size-icon shrink-0 text-muted-foreground" /> : null}
-          <Truncate text={title} />
-          <span className="font-normal text-muted-foreground">· All chats</span>
-          <SandboxBadge project={project} />
-        </h1>
-      </header>
-      <Card padded={false} className="flex min-h-0 flex-1 flex-col">
-        <ChatBrowserList key={projectId ?? 'quick'} projectId={projectId} onDone={() => undefined} autoFocus />
-      </Card>
-      <footer className="flex flex-wrap items-center gap-3 px-1 text-xs text-muted-foreground">
-        <span>↑↓ Move</span><span>↵ Open</span><span>{formatShortcut(keysFor('palette.bringHere'))} Bring here</span><span>{formatShortcut(keysFor('palette.openNewWindow'))} {ACTION_COPY.openNewWindow}</span>
-        <span>{formatShortcut(keysFor('close.focused'))} Back</span>
-      </footer>
-    </section>
-  );
-}
+// ticket 1264: the All chats page (every chat, every project, select many) is AllChatsPage.tsx; this file keeps the project and per-project chat lists.
 
 /** Days → ms for "active" windows (exported for tests). */
 export const activeSinceMs = (now: number): number => now - LISTS.activeDays * DAY_MS;
