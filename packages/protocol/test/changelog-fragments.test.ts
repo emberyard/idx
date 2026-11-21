@@ -202,6 +202,31 @@ describe('IDX-751 changelog fragments', () => {
     expect(renderReleaseNotes(built)).not.toContain('[behind]');
   });
 
+  it('an internal-only release is valid, and a release with no lines is not', () => {
+    const built = entryFromFragments([
+      { key: 'IDX-9', fragment: { behind: ['The runner waits for the index.'] } },
+    ], NEXT, '2026-11-13', CHANGELOG_LIMITS.maxHeadlines);
+    expect(built.headlines).toEqual([]);
+    expect(built.new).toBeUndefined();
+    expect(built.improved).toBeUndefined();
+    expect(built.fixed).toBeUndefined();
+    expect(built.behind).toEqual(['The runner waits for the index.']);
+    expect(changelogProblems([built])).toEqual([]);
+    const notes = renderReleaseNotes(built);
+    expect(notes).toContain(`### ${CHANGELOG_GROUPS.behind}`);
+    expect(notes).toContain('- The runner waits for the index.');
+    expect(notes).not.toMatch(/\*\*[^*]+\*\*/);
+    const marked = entryFromFragments([
+      { key: 'IDX-8', fragment: { new: ['[behind] Only the check changed.'] } },
+    ], NEXT, '2026-11-13');
+    expect(marked.headlines).toEqual([]);
+    expect(marked.behind).toEqual(['Only the check changed.']);
+    expect(changelogProblems([marked])).toEqual([]);
+    expect(changelogProblems([{ version: NEXT, date: '2026-11-13', headlines: [] }]).join()).toMatch(/lists nothing|headlines/);
+    expect(changelogProblems([{ version: NEXT, date: '2026-11-13', headlines: [], behind: [] }]).join()).toMatch(/lists nothing|headlines/);
+    expect(changelogProblems([{ version: NEXT, date: '2026-11-13', headlines: [], removed: ['The old row is gone.'] }]).join()).toMatch(/headlines/);
+  });
+
   it('one fragment with one line still builds a well-formed entry (IDX-769)', () => {
     const built = entryFromFragments([{ key: 'IDX-9', fragment: { new: ['A single plain line.'] } }], NEXT, '2026-11-01', CHANGELOG_LIMITS.maxHeadlines);
     expect(built.headlines).toEqual(['A single plain line.']);

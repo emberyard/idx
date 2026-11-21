@@ -1,5 +1,5 @@
 import { LISTS } from '#config';
-import { type CSSProperties, type ReactNode, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 
 export interface VirtualListHandle {
@@ -30,6 +30,10 @@ export interface VirtualListProps<T> {
   handle?: Ref<VirtualListHandle>;
   id?: string;
   activeId?: string | undefined;
+  /** ticket 1264: a list that takes focus itself (arrow keys, Space to select), and lets several rows be selected. */
+  tabIndex?: number;
+  onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void;
+  multiselectable?: boolean;
 }
 
 /**
@@ -37,7 +41,7 @@ export interface VirtualListProps<T> {
  * DOM, so 500 projects or 300 chats scroll at frame rate; total height is reserved up front so nothing jumps.
  */
 export const VIRTUAL_LIST_VARIANTS = ['list'] as const;
-export function VirtualList<T>({ items, rowPx, getKey, renderRow, className, role = 'list', label, virtualizeOver = LISTS.virtualizeOver, handle, id, activeId }: VirtualListProps<T>) {
+export function VirtualList<T>({ items, rowPx, getKey, renderRow, className, role = 'list', label, virtualizeOver = LISTS.virtualizeOver, handle, id, activeId, tabIndex, onKeyDown, multiselectable }: VirtualListProps<T>) {
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewport, setViewport] = useState<number>(LISTS.fallbackViewportPx);
@@ -85,6 +89,7 @@ export function VirtualList<T>({ items, rowPx, getKey, renderRow, className, rol
   }
   return (
     <div ref={scroller} onScroll={onScroll} id={id} role={role} data-kit="virtual-list" data-variant="list" aria-label={label} aria-activedescendant={activeId}
+      tabIndex={tabIndex} onKeyDown={onKeyDown} aria-multiselectable={multiselectable || undefined}
       data-virtual={windowed || undefined} data-rendered={end - start} data-total={items.length}
       className={cn('min-h-0 overflow-y-auto overscroll-contain', className)}>
       <div style={windowed ? { position: 'relative', height: items.length * rowPx } : undefined}>{rows}</div>
