@@ -3639,9 +3639,14 @@ export class SessionService {
     const earlier = this.store.getPermission(permission.id);
     if (earlier) { this.onPermissionRevised(sessionId, earlier, p); return; }
     this.store.insertPermission(permission);
-    // IDX-920: reading past chats only reads (and each read already shows as its own line in the chat): never a card, in any mode.
-    if (permission.elicitation === undefined && isRecallTool(permission.tool, CLI_BRIDGE.serverName) && (this.pastChatsOn?.() ?? false)) {
-      void this.answerPermission(sessionId, permission.id, 'allow', { rule: APPROVAL_CARD.copy.rule.pastChats }).catch((err) => this.deps.log(`past-chats allow failed for ${sessionId}`, err));
+    // The app's own reading tools never get a card, in any mode; the decision line names which rule allowed it:
+    // IDX-920 past chats (each read already shows as its own line; Settings switch), and IDX-1271 the app's agent server read tools
+    // (only for chats the app handed the server; every call is in Settings > Connections > Agent activity; Claude's SDK pre-allows the same).
+    const ownRead = permission.elicitation !== undefined ? null
+      : isRecallTool(permission.tool, CLI_BRIDGE.serverName) && (this.pastChatsOn?.() ?? false) ? APPROVAL_CARD.copy.rule.pastChats
+      : ((t) => (t ? `${CLI_BRIDGE.serverName}: ${t}` : null))(this.idxReadTool(sessionId, permission.tool));
+    if (ownRead) {
+      void this.answerPermission(sessionId, permission.id, 'allow', { rule: ownRead }).catch((err) => this.deps.log(`own read tool allow failed for ${sessionId}`, err));
       return;
     }
     // IDX-1271 phase 2: the app's own read tools only read (every call is in Agent activity): no card, as for Claude, whose SDK pre-allows them.
