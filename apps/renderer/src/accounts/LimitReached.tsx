@@ -1,4 +1,4 @@
-import { CLI_MARK, LIMIT_CARD, LIMIT_REACHED } from '#config';
+import { CLI_MARK, LIMIT_CARD, LIMIT_CONTINUE_COPY, LIMIT_REACHED } from '#config';
 import { ArrowRightLeft, BellRing, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { preload } from '../host/preload';
@@ -77,7 +77,7 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
     <div data-testid="limit-banner" data-limit="rejected" data-level="important" className={cn('mx-auto w-full px-gutter pb-2', width)}>
       <Notice variant="action" onDismiss={() => setDismissed(key)} dismissLabel={C.dismiss}>
         <span className="flex min-w-0 flex-col gap-2">
-          <span data-testid="limit-title" className="font-medium text-foreground-strong">{C.title(reach.name, resets)}</span>
+          <span data-testid="limit-title" className="font-medium text-foreground-strong">{LIMIT_CONTINUE_COPY.cardTitle(cli, accountName, resets ?? undefined)}</span>
           {card && session.kind !== 'claude' ? <span data-testid="limit-next" className="type-meta">{L.next(cli, resets)}</span> : <span data-testid="limit-next" className="sr-only">{C.next(resets)}</span>}
           {/* ticket 897: first choice, carry on now on another account or agent (the chat and its work stay here); the one primary action is the first of them. */}
           {canSwitch || canHandOff ? (

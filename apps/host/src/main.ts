@@ -107,6 +107,8 @@ try {
     accountProbe: ({ claudeCli, paths }) => defaultAccountProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
     // IDX-747: plan usage with no chat (the SDK's experimental usage call); absent under the fake driver.
     usageReader: ({ claudeCli, paths, resolveLaunch }) => defaultUsageReader(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root, resolveLaunch }),
+    // A fake-driver run lists nothing from a real agent. Those probes start the real binary.
+    ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : {
     geminiProbe: ({ geminiCli, paths }) => defaultGeminiProbe(process.env, { geminiPath: () => geminiCli.path(), dataRoot: paths.root }),
     // IDX-532: Grok and Cursor lists with no chat and no prompt (initialize + session/new in an empty folder, then killed).
     grokProbe: ({ grokCli, settings, paths }) => defaultGrokProbe(process.env, {
@@ -117,6 +119,7 @@ try {
     kimiProbe: ({ kimiCli, paths }) => defaultKimiProbe(process.env, { kimiPath: () => kimiCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
     opencodeProbe: ({ opencodeCli, paths }) => defaultOpenCodeProbe(process.env, { opencodePath: () => opencodeCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
     cursorProbe: ({ cursorCli, paths }) => defaultCursorProbe(process.env, { cursorPath: () => cursorCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
+    }),
     shellEnv, secretsProviderToken, ...(dataDir ? { dataDir } : {}),
     log: obs.log, errors: obs.errors,
     ...(headless ? {
