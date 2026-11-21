@@ -1,14 +1,14 @@
 import { useFoldRegion } from '../store/foldRegions';
-import { ACTION_COPY, CHAT_LIST, CHAT_SECTIONS, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
+import { ACTION_COPY, ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, GLOSSARY, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
 import { useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
-import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, Plus } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
-import { useActions, useIdx } from '../store/context';
-import { isListedProject, projectLabel, stripProjectIds } from '../store/selectors';
-import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, TextLink, Truncate } from '../ui';
+import { useActions, useIdx, useIdxStore } from '../store/context';
+import { isListedProject, projectLabel, selectActiveSessionId, stripProjectIds } from '../store/selectors';
+import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, TextLink, Tooltip, Truncate } from '../ui';
 import { ProjectRow } from './ProjectRow';
 import { usePrefs } from '../theme/prefs';
 import { rollupFor, useAttentionByProject } from '../store/attention';
@@ -17,7 +17,7 @@ import { reorderKeys } from './reorder';
 import { ParkOldChats } from './ParkOldChats';
 import { sectionOps } from './sections';
 import { sharedProjectOrder } from './projectOrder';
-import { SectionLabel } from './marks';
+import { SectionHead } from './marks';
 import { ICON_SLOT, LABEL_PAD, ROW_PAD, SECTION_HEAD } from './geometry';
 import { chatSortChoice, effectiveProjectSort, type ProjectSort } from '../store/nav';
 
@@ -28,8 +28,9 @@ import { chatSortChoice, effectiveProjectSort, type ProjectSort } from '../store
  * ⌘K, ⌘P, the strip's + (recent first) or a dropped folder, and join the end of this list. A chat working in a closed project is listed
  * under "Running in closed projects"; one that needs you stays in Needs you. A row opens that project; the chevron opens its chats in place.
  */
-export function OtherProjects({ currentId }: { currentId: string | null }) {
+export function OtherProjects({ currentId, labelled = false }: { currentId: string | null; /** Design v5: the list under its own "Projects" label (a link to the Projects page) and a + that adds a folder; every open project is a row, the one in front included. */ labelled?: boolean }) {
   const actions = useActions();
+  const store = useIdxStore();
   const now = useNow(RENDERER.ageTickMs);
   const projects = useIdx((s) => s.projects);
   const here = useIdx((s) => s.windowProjectIds);
@@ -55,7 +56,14 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   // "Open projects 0" heading with a how-to note repeated it. The section comes back with the first project.
   const anyProject = useIdx((s) => Object.values(s.projects).some(isListedProject));
   const anyWorking = useIdx((s) => Object.values(s.sessions).some((x) => x.status === 'working' && !x.archived));
-  const closed = useClosedRunning(here, currentId);
+  const closed = useClosedRunning(here, labelled ? null : currentId);
+  // Design v5: the project holding the chat on screen is open (a deliberate fold of it holds until another chat comes to the front).
+  const frontProject = useIdx((s) => (s.activeProjectId && ordered.includes(s.activeProjectId) ? s.activeProjectId : null));
+  const frontChat = useIdx((s) => (frontProject ? selectActiveSessionId(s) : null));
+  useEffect(() => {
+    if (!labelled || !frontProject) return;
+    if (!store.getState().nav.expanded.includes(frontProject)) actions.toggleExpanded(frontProject, true);
+  }, [labelled, frontProject, frontChat]); // eslint-disable-line react-hooks/exhaustive-deps -- only a change of the chat in front opens its project
   if (!anyProject && !anyWorking) return null;
   const body = (
     <>
@@ -77,9 +85,24 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
           <TextLink onClick={() => actions.openProjects()}>{PROJECT_CLOSE.copy.noneOpenAction}</TextLink>
         </div>
       ) : null}
-      <ClosedRunning rows={closed} />
+      {labelled ? null : <ClosedRunning rows={closed} />}
     </>
   );
+  if (labelled) {
+    return (
+      <section aria-label={GLOSSARY.projects} data-sidebar-section="other-projects" data-fold-region="sidebar" className="group/other flex flex-col gap-0">
+        <SectionHead label={GLOSSARY.projects} testId="projects-head"
+          onLabel={() => actions.openProjects()} labelHint={ALL_CHATS.copy.projectsLinkHint}
+          actions={<>
+            <span className="absolute top-1/2 right-6 -translate-y-1/2 opacity-0 transition-quick group-hover/other:opacity-100 group-focus-within/other:opacity-100"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></span>
+            <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
+              <IconButton label={ACTION_COPY.addFolderAsProject} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><Plus /></IconButton>
+            </Tooltip>
+          </>} />
+        <div className="flex flex-col gap-0">{body}</div>
+      </section>
+    );
+  }
   // Design v5: the list is the one list under the project headers; its name would only repeat them. Its menu (sort, Put away, collapse, new sandbox) is a quiet
   // ⋯ that shows on hover or focus, at the list's corner.
   return (

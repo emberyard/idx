@@ -22,7 +22,7 @@ const state = (chats: Record<string, string[]> = {}) => ({
     e: makeSession({ id: 'e', projectId: 'p1', title: 'Echo', lastEventAt: now - 4000, archived: true }),
   },
 });
-const listed = () => [...document.querySelectorAll<HTMLElement>('[data-sidebar-section=this-project] [data-chat-row]')].map((e) => e.dataset.chatRow);
+const listed = () => [...document.querySelectorAll<HTMLElement>('[data-sidebar-section=other-projects] [data-chat-row]')].map((e) => e.dataset.chatRow);
 
 describe('ticket 339: Previous / Next Chat walk the order the sidebar shows', () => {
   const cases: [string, Record<string, string[]>][] = [['recency', {}], ['your own order', { p1: ['d', 'a'] }], ['a stale id in your order', { p1: ['gone', 'b'] }]];

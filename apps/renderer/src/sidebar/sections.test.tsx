@@ -47,7 +47,7 @@ describe('ticket 1264 user-made sections in the sidebar', () => {
     act(() => sectionOps.move(['b'], id));
     expect(group.querySelector('[data-chat-row="b"]')).not.toBeNull();
     expect(group.querySelector('[data-row-place]')).toHaveTextContent('idx');
-    expect(document.querySelector('[data-sidebar-section="this-project"] [data-chat-row="b"]')).toBeNull();
+    expect(document.querySelector('[data-sidebar-section="other-projects"] [data-chat-row="b"]')).toBeNull();
     await user.click(screen.getByTestId(`section-${id}-fold`));
     expect(group.querySelector('[data-chat-row]')).toBeNull();
     expect(usePrefs.getState().chatSections[0]!.open).toBe(false);

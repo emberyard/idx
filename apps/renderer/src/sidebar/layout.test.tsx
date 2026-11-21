@@ -60,32 +60,25 @@ describe('sidebar layout (ticket 617)', () => {
     expect(document.querySelectorAll('[data-chat-row="a"] [data-cli-mark]')).toHaveLength(1);
   });
 
-  it('Move section up / down from the header menu reorders the sections and is remembered', async () => {
-    // ticket 879: No project is only drawn when it holds a chat, so this window has one.
+  it('design v5: the sections are Pinned (when something is pinned), Projects, then Recents, in that order, whatever the saved section order says', () => {
     const quick = { q1: makeProject({ id: 'q1', name: 'chat-q1', kind: 'sandbox' }) };
-    const { user } = renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, ...quick }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'q1', title: 'Quick one', createdAt: now, lastEventAt: now }) } } });
-    expect(sections()).toEqual(['this-project', 'quick-chats', 'other-projects']);
-    fireEvent.contextMenu(document.querySelector('[data-sidebar-section="this-project"] [data-section-head]')!);
-    const menu = screen.getByRole('menu');
-    expect(within(menu).queryByRole('menuitem', { name: /^Hide/ })).toBeNull(); // This project cannot be hidden
-    expect(within(menu).getByRole('menuitem', { name: SIDEBAR_LAYOUT.copy.moveUp })).toHaveAttribute('aria-disabled', 'true');
-    await user.click(within(menu).getByRole('menuitem', { name: SIDEBAR_LAYOUT.copy.moveDown }));
-    expect(sections()).toEqual(['quick-chats', 'this-project', 'other-projects']);
-    expect(usePrefs.getState().sidebarOrder).toEqual(['chats', 'thisProject', 'openProjects']);
+    usePrefs.getState().update({ sidebarOrder: ['chats', 'thisProject', 'openProjects'] });
+    renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, ...quick }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'q1', title: 'Quick one', createdAt: now, lastEventAt: now }) } } });
+    expect(sections()).toEqual(['other-projects', 'quick-chats']);
   });
 
-  it('This project folds its chats from its header, remembered; the project line stays', async () => {
-    const { user } = renderWithIdx(<Sidebar />, { state });
-    expect(document.querySelector('[data-this-project] [data-chat-row="a"]')).not.toBeNull();
-    await user.click(within(document.querySelector('[data-sidebar-section="this-project"] [data-section-head]') as HTMLElement).getByRole('button'));
-    expect(document.querySelector('[data-this-project] [data-chat-row="a"]')).toBeNull();
-    expect(document.querySelector('[data-this-project-row]')).not.toBeNull();
-    expect(usePrefs.getState().sidebarFolds).toEqual({ thisProject: false });
+  it('design v5: a project folds its chats from its row, remembered per project; the row stays', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state });
+    expect(document.querySelector('[data-project-row="p1"] [data-chat-row="a"]')).not.toBeNull();
+    await user.click(document.querySelector('[data-project-row="p1"] [data-project-open]') as HTMLElement);
+    expect(document.querySelector('[data-project-row="p1"] [data-chat-row="a"]')).toBeNull();
+    expect(document.querySelector('[data-project-row="p1"]')).not.toBeNull();
+    expect(store.getState().nav.expanded).not.toContain('p1');
   });
 
   it('a mouse click on a section header never leaves a focus ring mark; a key press clears the pointer mark', () => {
     renderWithIdx(<Sidebar />, { state });
-    const b = document.querySelector('[data-sidebar-section="this-project"] [data-section-head] button') as HTMLElement;
+    const b = document.querySelector('[data-section-head="projects-head"] button') as HTMLElement;
     fireEvent.pointerDown(b);
     expect(b).toHaveAttribute('data-pointer');
     fireEvent.keyDown(b, { key: 'ArrowDown' });
