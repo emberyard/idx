@@ -62,7 +62,7 @@ const proj = (id: string, name: string, extra: Partial<Project> = {}) => ({ id, 
 const PROJECTS = [proj('p', 'idx', { pinned: true, lastOpenedAt: now }), proj('p2', 'marketing-site'), proj('p3', 'stenograph-pipeline-with-a-long-name'), proj('p4', 'outreach-console')];
 const profile = { id: 'acct', provider: 'claude', label: 'Personal', metered: false } as unknown as Profile;
 const ses = (id: string, projectId: string, kind: string, title: string, status: string, ago: number, extra: Partial<Session> = {}) =>
-  ({ id, projectId, kind, title, status, archived: false, pinned: false, lastEventAt: now - ago, createdAt: now - ago - hour, updatedAt: now - ago, permissionMode: 'ask', model: 'opus', profileId: 'acct', ...extra }) as unknown as Session;
+  ({ id, projectId, kind, title, status, archived: false, pinned: false, lastEventAt: now - ago, createdAt: now - ago - hour, updatedAt: now - ago, permissionMode: 'ask', model: kind === 'claude' ? 'opus' : 'auto', profileId: kind === 'claude' ? 'acct' : `acct-${kind}`, ...extra }) as unknown as Session;
 
 const LONG = [
   'The crop keeps a face inside the frame on a phone. I checked it on the three sizes you care about.',
@@ -269,7 +269,12 @@ const conn = {
     if (method === 'pr.failureReport') return { text: 'The pull request checks failed. PR #894.', failing: 2 };
     if (method === 'session.diff') return DIFF;
     if (method === 'session.results') return [result];
-    if (method === 'account.models') return { models: [{ value: 'opus', displayName: 'Opus 5.5' }, { value: 'sonnet', displayName: 'Sonnet 5.5' }], source: 'cli' };
+    // Each agent offers its own models: a Cursor, Gemini or Grok chat is never shown on a Claude model.
+    if (method === 'account.models') {
+      const account = (params as { id?: string }).id ?? 'acct';
+      return account === 'acct' ? { models: [{ value: 'opus', displayName: 'Opus 5.5' }, { value: 'sonnet', displayName: 'Sonnet 5.5' }], source: 'cli' }
+        : { models: [{ value: 'auto', displayName: 'Auto' }], source: 'cli' };
+    }
     if (method === 'project.cards') return { cards: [{ projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 }] };
     if (method === 'labs.get') return { features: [] };
     if (method === 'phone.alerts.get') return { subscribed: false, enabled: false };

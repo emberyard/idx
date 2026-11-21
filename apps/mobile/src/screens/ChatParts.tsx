@@ -139,6 +139,9 @@ export function columnWidths(head: Inline[][], rows: Inline[][][], fit = Infinit
   const scale = Math.max(fit - cols * TABLE_COL.min, 0) / Math.max(total - cols * TABLE_COL.min, 1);
   return want.map((w) => Math.floor(TABLE_COL.min + (w - TABLE_COL.min) * Math.min(1, scale)));
 }
+/** The right-edge fade: a few thin slices of the page colour, each a little more opaque. */
+const FADE_STEPS = 8;
+const FADE_STEP_PT = SPACE.xs;
 const TABLE_COL = { min: 72, max: 280, perChar: 10 } as const;
 
 /**
@@ -160,14 +163,25 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
       ))}
     </View>
   );
+  const total = widths.reduce((x, y) => x + y, 0);
+  const [x, setX] = useState(0);
+  const [content, setContent] = useState(total);
+  // Columns hidden at the right edge: a soft fade says there is more to scroll to.
+  const more = content - frame - x > SPACE.xs;
   return (
     <View style={[st.table, { borderColor: c.hairline, width: frame }]} testID="md-table-grid">
-      <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: frame }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: frame }} scrollEventThrottle={32}
+        onScroll={(e) => setX(e.nativeEvent.contentOffset.x)} onContentSizeChange={(w) => setContent(w)}>
         <View>
           {line(head, true, 'h')}
           {rows.map((row, r) => line(row, false, `r${r}`, r === rows.length - 1))}
         </View>
       </ScrollView>
+      {more ? (
+        <View pointerEvents="none" style={st.fade} testID="md-table-fade" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {Array.from({ length: FADE_STEPS }, (_, i) => <View key={i} style={{ width: FADE_STEP_PT, backgroundColor: c.background, opacity: (i + 1) / FADE_STEPS }} />)}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -212,6 +226,7 @@ const st = StyleSheet.create({
   codeInner: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
   hint: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
   table: { borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
+  fade: { position: 'absolute', top: 0, bottom: 0, right: 0, flexDirection: 'row' },
   tr: { flexDirection: 'row', borderBottomWidth: HAIRLINE, minHeight: HIT - SPACE.sm },
   td: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, flexShrink: 0 },
   record: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, gap: SPACE.xs },
