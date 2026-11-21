@@ -90,7 +90,7 @@ function Block({ entry, onJump }: { entry: NeedsYouEntry; onJump(): void }) {
 }
 
 /**
- * Design v5: the bell at the end of the sidebar footer. It shows a count only while a chat needs you; the popover above it lists every waiting chat
+ * Design v5: the bell at the right end of the sidebar's top band. It shows a count only while a chat needs you; the popover above it lists every waiting chat
  * (oldest decision first, the Inbox's order) and answers a request with the card's own steps. It reads the one Needs you list.
  */
 export function AttentionBell() {
@@ -99,7 +99,7 @@ export function AttentionBell() {
   const list = useMemo(() => byUrgency(all), [all]);
   const allow = useAllowAllSafe();
   const [open, setOpen] = useState(false);
-  // The popover hangs above the whole footer row (its left edge), not above the bell: the list reads from the sidebar's edge.
+  // The popover hangs below the sidebar's top band (its left edge), not below the bell: the list reads from the sidebar's edge.
   const bell = useRef<HTMLSpanElement | null>(null);
   const anchor = useRef<HTMLElement | null>(null);
   const body = useRef<HTMLDivElement | null>(null);
@@ -126,14 +126,14 @@ export function AttentionBell() {
       <span ref={bell} className="relative inline-flex">
         <Tooltip label={C.label}>
           <IconButton label={C.label} size="md" variant="quiet" data-testid="attention-bell" data-count={count || undefined} aria-haspopup="dialog"
-            aria-pressed={open} onClick={() => { anchor.current = bell.current?.closest<HTMLElement>('[data-testid="sidebar-footer"]') ?? bell.current; setOpen((v) => !v); }}>
+            aria-pressed={open} onClick={() => { anchor.current = bell.current?.closest<HTMLElement>('[data-testid="sidebar-top-strip"]') ?? bell.current; setOpen((v) => !v); }}>
             <Bell />
           </IconButton>
         </Tooltip>
         {count > 0 ? <span aria-hidden data-testid="attention-badge" className="pointer-events-none absolute top-0.5 right-0 grid h-badge-count min-w-badge-count place-items-center rounded-full bg-attn px-1 text-center type-caption text-on-attn tabular-nums">{count}</span> : null}
       </span>
-      <Popover open={open && count > 0} onOpenChange={setOpen} anchorRef={anchor} label={C.popover} side="top" align="start"
-        className="ml-4 w-bell-popover rounded-dialog border-popover-border p-1.5">
+      <Popover open={open && count > 0} onOpenChange={setOpen} anchorRef={anchor} label={C.popover} side="bottom" align="start"
+        className="mt-1 ml-3 w-bell-popover rounded-dialog border-popover-border p-1.5">
         <div ref={body} onKeyDown={move} data-testid="bell-popover">
           <div className="flex items-center justify-between px-2.5 pt-2 pb-1.5 type-caption text-sidebar-header-foreground">
             <span data-testid="bell-header">{C.header(count)}</span>

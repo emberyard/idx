@@ -14,6 +14,7 @@ import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
 import { useKeepAwake } from './KeepAwakeNote';
 import { PanelToggles } from './PanelToggles';
+import { AttentionBell } from './AttentionBell';
 import { UsageStrip } from '../usage/UsageStrip';
 import { UpdatePill } from './UpdatePill';
 import { LockToggle } from './WindowLock';
@@ -44,14 +45,16 @@ export function SidebarToggle() {
   );
 }
 
-/** ticket 1176 (W2): the docked sidebar's top band: the window buttons' inset, then the sidebar toggle and Back / Forward (28 px buttons, 4 px apart). */
+/** ticket 1176 (W2): the docked sidebar's top band: the window buttons' inset, then the sidebar toggle and Back / Forward (28 px buttons, 4 px apart), and the bell at the right end. */
 export function SidebarBand({ exiting = false }: { exiting?: boolean }) {
   return (
-    <div className="app-drag flex h-topbar shrink-0 items-center gap-1 pr-2">
+    <div data-testid="sidebar-band" className="app-drag flex h-topbar shrink-0 items-center gap-1 pr-2">
       <div aria-hidden className="w-traffic-inset shrink-0" />
       <SidebarToggle />
       {/* A band that is sliding out must not own the Back / Forward slot: the header's own slot has taken it. */}
       <span ref={exiting ? undefined : useHeaderSlot.getState().setNavEl} data-testid={exiting ? undefined : 'topbar-nav'} className="flex shrink-0 items-center" />
+      {/* Design v5: the bell is the band's right end; its list opens downward from it. A band that is sliding out leaves it to the sidebar that stays. */}
+      {exiting ? null : <span className="app-no-drag ml-auto flex shrink-0 items-center"><AttentionBell /></span>}
     </div>
   );
 }

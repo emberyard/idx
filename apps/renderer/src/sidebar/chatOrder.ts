@@ -22,7 +22,8 @@ import { orderedActive } from './useChatOrder';
 export function visibleChatIds(st: IdxState, projectId: string, now: number): string[] {
   // Design v5: a chat that waits on you stays in its project's rows (it wears the amber dot there), so the keys walk it too (⌘⇧U walks only the waiting ones).
   // ticket 1264: pinned chats are in the Pinned group, walked before the project's rows.
-  const settled = settledNow(st); // ticket 1264: settled chats are in their own folded group
+  // ticket 1264: in a project's own window settled chats are in their own folded group; the main window lists them in their project (design v5: no Earlier group).
+  const settled = focusedProjectId(st) ? settledNow(st) : new Set<string>();
   const sectioned = sectionIndex(usePrefs.getState().chatSections);
   const chats = projectChats(st, projectId).filter((c) => !c.pinned && !settled.has(c.id) && !sectioned.has(c.id));
   const current = st.activeProjectId === projectId ? selectActiveSessionId(st) : null;

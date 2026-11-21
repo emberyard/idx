@@ -20,6 +20,7 @@ import { FoldChevron } from '../ui/Fold';
 import { ICON_SLOT } from './geometry';
 import { useSidebarFold } from './layout';
 import { SectionRollup } from './RollupMark';
+import { SectionHead } from './marks';
 import { SessionRow } from './SessionRow';
 import { useStableOrder } from './stableOrder';
 import { NO_IDS } from './waitingOnce';
@@ -51,36 +52,32 @@ export function GroupHead({ label, count, open, onToggle, icon, rollup, actions,
 export function PinnedSection() {
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
-  const fold = useSidebarFold('pinned');
   const waiting = NO_IDS;
   const openId = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
   const sessions = useIdx((s) => s.sessions);
   const projects = useIdx((s) => s.projects);
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const only = useIdx(focusedProjectId);
-  const attention = useIdx((s) => s.attention);
   const sectioned = useSectionIndex();
   const wanted = useMemo(() => pinnedChatIds({ sessions, projects, pendingArchive }, waiting, openId, only).filter((id) => !sectioned.has(id)),
     [sessions, projects, pendingArchive, waiting, openId, only, sectioned]);
   // Newest activity first, but never moved under the pointer (the new order lands once it leaves the sidebar). Pin / Unpin shows at once.
   const ids = useStableOrder(wanted, '', { newOnTop: true });
   const shown = ids.filter((id) => wanted.includes(id));
-  const rollup = useMemo(() => rollupOf(shown.map((id) => chatAttention({ session: sessions[id] ?? { status: 'idle' }, unread: isUnread({ attention }, id), parked: false }))), [shown.join('\n'), sessions, attention]); // eslint-disable-line react-hooks/exhaustive-deps
   if (shown.length === 0) return null;
   return (
-    <section aria-label={ALL_CHATS.copy.pinnedGroup} data-sidebar-section="pinned" data-testid="pinned-group" data-count={shown.length} className="mb-2 flex flex-col">
-      <GroupHead testId="pinned" label={ALL_CHATS.copy.pinnedGroup} open={fold.open} onToggle={() => fold.set(!fold.open)} rollup={<SectionRollup rollup={rollup} />} />
-      {fold.open ? (
-        <div className="flex flex-col">
+    <section aria-label={ALL_CHATS.copy.pinnedGroup} data-sidebar-section="pinned" data-testid="pinned-group" data-count={shown.length} className="flex flex-col">
+      {/* Design v5: a plain label; Pinned is a short list, so it does not fold. */}
+      <SectionHead label={ALL_CHATS.copy.pinnedGroup} testId="pinned" />
+      <div className="flex flex-col">
           {shown.map((id) => {
             const x = sessions[id];
             if (!x) return null;
             const p = projects[x.projectId];
-            return <SessionRow key={id} session={x} now={now} nested active={openId === id} place={p ? (isQuickChat(p) ? ALL_CHATS.copy.noProject : projectLabel(p)) : undefined}
+            return <SessionRow key={id} session={x} now={now} active={openId === id} place={p ? (isQuickChat(p) ? ALL_CHATS.copy.noProject : projectLabel(p)) : undefined}
               onSelect={() => { if (openId !== id) hintSwitch('chat'); void actions.openChat(x.projectId, id); }} />;
           })}
-        </div>
-      ) : null}
+      </div>
     </section>
   );
 }

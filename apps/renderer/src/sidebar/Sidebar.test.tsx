@@ -59,16 +59,14 @@ describe('Sidebar nightly line (IDX-1113)', () => {
 });
 
 describe('Sidebar (ticket 66): project-first', () => {
-  it('New chat, Search and Projects first (no Inbox or Activity row), then every project (not quick chats), then a collapsed Quick chats section; no status groups', () => {
+  it('design v5: New chat and Search first (no Projects, Inbox or Activity row), then the Projects label, every project (not quick chats), then Recents; no status groups', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, attention: [], sessions: { ...base.sessions, c: { ...base.sessions.c!, status: 'idle' } } } });
     expect(screen.getAllByRole('button', { name: /^New chat/ })[0]).toHaveAttribute('aria-current', 'true');
-    const projectsBtn = screen.getByRole('button', { name: /^Projects/ });
-    expect(projectsBtn).not.toHaveAttribute('aria-current');
-    // ticket 817: no count on the Projects entry (it read as the count of the list below it).
-    expect(projectsBtn.textContent).not.toMatch(/Projects \d/);
-    // ticket 1259: the nav is New chat, Search, Projects, in that order; Inbox and Activity are no longer rows.
+    const projectsLabel = screen.getByTestId('projects-head');
+    // The Projects label is a link to the Projects page, not a nav row.
+    expect(projectsLabel.closest('[data-kit="row"]')).toBeNull();
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
-    const top = [screen.getAllByRole('button', { name: /^New chat/ })[0]!, screen.getByRole('button', { name: /^Search/ }), projectsBtn];
+    const top = [screen.getAllByRole('button', { name: /^New chat/ })[0]!, screen.getByRole('button', { name: /^Search/ }), projectsLabel];
     top.slice(1).forEach((el, i) => expect(top[i]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
     expect(within(nav).queryByTestId('nav-inbox')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Inbox/ })).toBeNull();
@@ -78,9 +76,12 @@ describe('Sidebar (ticket 66): project-first', () => {
     const list = screen.getByRole('list', { name: 'Open projects' });
     expect(within(list).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p1', 'p2']);
     for (const old of ['Idle', 'Settled', 'Working', 'Needs you', 'Chats in this quick chat']) expect(screen.queryByText(old, { exact: true })).toBeNull();
-    const quick = screen.getByRole('button', { name: /^Chats/ });
-    expect(quick).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('button', { name: /Quick one/ })).toBeNull();
+    // Recents: the chats with no project, always listed, then the one muted All chats row.
+    const recents = screen.getByRole('region', { name: 'Recents' });
+    expect(within(recents).getByRole('button', { name: /Quick one/ })).toBeInTheDocument();
+    expect(within(recents).getByTestId('sidebar-view-all-chats')).toHaveTextContent('All chats \u00b7 4');
+    for (const gone of ['Show more', 'View all chats']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
+    expect(document.querySelector('[data-sandbox-badge]')).toBeNull();
   });
 
   it('a project with chats waiting on you shows a count badge, collapsed', () => {
@@ -91,17 +92,21 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(row.querySelector('[data-glyph="approval"]')).toBeNull();
   });
 
-  it('the chevron expands a project in place: chats newest first with dots; the open header has + for a new chat in it (ticket 1264)', async () => {
+  it('design v5: a project row folds and opens its chats in place (chevron down = open, right = folded); chats newest first with marks, indented under it', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: base });
-    await user.click(screen.getByRole('button', { name: 'Expand idx' }));
+    const open = document.querySelector('[data-project-row="p1"] [data-project-open]') as HTMLElement;
+    expect(open).toHaveAttribute('aria-expanded', 'false');
+    expect(document.querySelector('[data-project-row="p1"] [data-fold-chevron="folded"]')).not.toBeNull();
+    await user.click(open);
     expect(store.getState().nav.expanded).toEqual(['p1']);
-    const row = screen.getByRole('button', { name: 'Collapse idx' }).closest('li')!;
+    expect(open).toHaveAttribute('aria-expanded', 'true');
+    expect(document.querySelector('[data-project-row="p1"] [data-fold-chevron="open"]')).not.toBeNull();
+    const row = open.closest('li')!;
     const titles = within(row).getAllByRole('button').map((b) => b.textContent ?? '').filter((t) => /Fix login|Write docs/.test(t));
     expect(titles[0]).toMatch(/Write docs/);
     expect(titles[1]).toMatch(/Fix login/);
     expect(within(row).getAllByLabelText('Working').length).toBeGreaterThanOrEqual(1);
-    expect(within(row).getByRole('button', { name: 'New chat in idx' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Collapse idx' }));
+    await user.click(open);
     expect(store.getState().nav.expanded).toEqual([]);
   });
 
@@ -180,23 +185,21 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     return { projects: ps, sessions: ss };
   };
 
-  it('ticket 76/112: opens to the newest few (capped), then "All N chats" opens the quick chats page; open/closed persists', async () => {
+  it('design v5: Recents lists the newest few (capped), always open, then one muted "All chats · N" row that opens the All chats page', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...many() } });
-    await user.click(screen.getByRole('button', { name: /^Chats/ }));
-    expect(store.getState().nav.quickOpen).toBe(true);
-    const rows = () => within(screen.getByRole('list', { name: 'Chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
+    const rows = () => within(screen.getByRole('list', { name: 'Recents' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
     expect(rows()).toEqual(Array.from({ length: 12 }, (_, i) => `c${i}`).slice(0, CHAT_LIST.perProject));
-    expect(screen.queryByRole('button', { name: /^See \d+ more$/ })).toBeNull(); // IDX-1183 (R2-23): one link for the rest, not two
-    await user.click(screen.getByRole('button', { name: 'Show more' }));
-    expect(store.getState().view).not.toBe('projects');
-    expect(rows()).toHaveLength(12);
+    expect(screen.queryByRole('button', { name: /^See \d+ more$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Chats/ })).toBeNull(); // no fold, no count in a header
+    await user.click(screen.getByTestId('sidebar-view-all-chats'));
+    expect(store.getState().view).toBe('chats');
   });
 
-  it('design v5: a quick chat waiting on you stays in its own list with the amber dot (there is no Needs you group)', () => {
+  it('design v5: a quick chat waiting on you stays in Recents with the amber dot (there is no Needs you group)', () => {
     const st = many();
     st.sessions.s5 = { ...st.sessions.s5!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: { ...ready, ...st, attention: [{ sessionId: 's5', projectId: 'c5', kind: 'question', since: now }] } });
-    expect(screen.getByRole('button', { name: /^Chats/ })).not.toHaveTextContent('waiting');
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
     expect(document.querySelector('[data-quick-chat="c5"] [data-row-mark-kind="needs"]')).not.toBeNull();
   });
@@ -241,16 +244,17 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
     expect(document.querySelector('[data-open-projects-empty]')).not.toBeNull();
   });
 
-  it('design v5: the top nav is exactly New chat, Search and Projects, keys at the right; the footer is settings, usage, the bell', () => {
+  it('design v5: the top nav is exactly New chat and Search, keys at the right; the footer is settings and usage only (the bell is in the top band)', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
     const rows = [...document.querySelectorAll('[data-sidebar-edge] > div > [data-kit="row"], [data-sidebar-edge] > div [data-kit="row"][data-variant="nav"]')].map((r) => r.querySelector('[data-row-title]')?.textContent);
-    expect(rows).toEqual(['New chat', 'Search', 'Projects']);
+    expect(rows).toEqual(['New chat', 'Search']);
     expect(screen.getByTestId('sidebar-new-chat').querySelector('[data-nav-key]')).toHaveTextContent('⌘N');
     expect(screen.getByTestId('nav-search').querySelector('[data-nav-key]')).toHaveTextContent('⌘K');
     expect(screen.queryByRole('button', { name: /^Inbox/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Activity/ })).toBeNull();
     const footer = screen.getByTestId('sidebar-footer');
     expect(footer).toHaveClass('h-11');
-    expect([...footer.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'))).toEqual(['settings-button', 'activity-button', 'attention-bell']);
+    expect([...footer.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'))).toEqual(['settings-button', 'activity-button']);
+    expect(document.querySelector('[data-testid="attention-bell"]')).toBeNull();
   });
 });

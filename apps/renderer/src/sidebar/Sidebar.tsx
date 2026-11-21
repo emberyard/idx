@@ -67,7 +67,6 @@ function NavItem({ icon, label, keys, current, onClick, count, title, testId, ro
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
 import { FooterUpdateSlot } from '../shell/FooterUpdateSlot';
-import { AttentionBell } from '../shell/AttentionBell';
 export function Sidebar() {
   useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
@@ -121,9 +120,7 @@ export function Sidebar() {
               onClick={() => { void (inFront ? actions.newChatInProject(inFront) : actions.newChat()); const k = keysFor('chat.new'); if (!inFront && k) hintShortcut(k, 'New chat'); }} />
             <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />
-            {/* Three rows only (owner, 21 Nov): what needs you is the bell in the footer and the status strip's count (the strip opens the Inbox); usage and
-                activity open from the footer. Their keys and the command palette entries stay. */}
-            <NavItem roving hideKey icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
+            {/* Two rows only (owner, 21 Nov): New chat and Search. What needs you is the bell in the sidebar's top band and the status strip's count; the Projects page opens from the Projects label below. Their keys and the command palette entries stay. */}
           </div>
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
@@ -134,24 +131,31 @@ export function Sidebar() {
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           // ticket 1164 (K2): under 16rem (the narrow window's sidebar) a chat nested under a project moves 16 px right instead of 24, so a title keeps its room.
-          className="scroll-overlay edge-fade-y min-h-0 flex-1 py-2 pr-2 pl-3 [--spacing-tree-indent:--spacing(0)]">
+          className="scroll-overlay edge-fade-y min-h-0 flex-1 pt-0 pb-2 pr-2 pl-3 [--spacing-tree-indent:--spacing(5)]">
           {/* ticket 1264: pinned chats from every project, above the project groups (a pinned chat is listed here only). */}
           {turnFiltered ? null : <PinnedSection />}
           {turnFiltered ? null : <UserSections />}
           {turnFiltered ? <TurnList /> : null}
           <div hidden={turnFiltered}>
-            {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. Owner issue 12: 8 px between sections (was 12); each section head already carries its own row of air. */}
-            <div className="flex flex-col gap-2">
-              {/* ticket 564: Chats (no project) sit above Open projects by default; ticket 617: the order is the person's (Move section up / down). */}
-              {order.map((id) => (
-                id === 'thisProject' ? (current ? <SectionMenu key={id} label={SIDEBAR_LAYOUT.copy.thisProjectLabel} moveId={id}><ThisProject projectId={current} header={!focused} /></SectionMenu> : null)
-                : id === 'chats' ? (showChats && quickCount > 0 ? <SectionMenu key={id} label={sidebarItem('chats').label} hideId="chats" moveId={id}><ChatsList /></SectionMenu> : null)
-                : focused || !showOpen ? null : <SectionMenu key={id} label={sidebarItem('openProjects').label} hideId="openProjects" moveId={id}><OtherProjects currentId={current} /></SectionMenu>
-              ))}
-            </div>
-            {/* ticket 1264: the one door to every chat (search, filters, select many), at the end of the list. */}
-            <SettledSection />
-            <ViewAllChatsRow />
+            {focused ? (
+              <>
+                <div className="flex flex-col gap-2">
+                  {order.map((id) => (
+                    id === 'thisProject' ? (current ? <SectionMenu key={id} label={SIDEBAR_LAYOUT.copy.thisProjectLabel} moveId={id}><ThisProject projectId={current} header={!focused} /></SectionMenu> : null)
+                    : id === 'chats' ? (showChats && quickCount > 0 ? <SectionMenu key={id} label={sidebarItem('chats').label} hideId="chats" moveId={id}><ChatsList /></SectionMenu> : null)
+                    : null
+                  ))}
+                </div>
+                <SettledSection />
+                <ViewAllChatsRow />
+              </>
+            ) : (
+              <>
+                {/* Design v5: Projects (every open project is one row: its chevron and name; the one with the chat on screen is open), then Recents (chats with no project), then the one muted "All chats · N" row. */}
+                {showOpen ? <OtherProjects currentId={null} labelled /> : null}
+                {showChats ? <ChatsList labelled /> : null}
+              </>
+            )}
           </div>
         </div>
         {/* ticket 1165: the Archived entry is gone (Projects ▸ Archived replaces it); this keeps the per-project archive counts the project menu reads. */}
@@ -161,7 +165,7 @@ export function Sidebar() {
         <StatusUpdateSlot />
         {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}
         <div ref={useHintSlotStore.getState().set} data-hint-slot className="shrink-0 pr-2 pl-3 empty:hidden" />
-        {/* Design v5: the footer is one 44 px row of 32 px icon buttons: settings, usage and activity, the bell, and at the right the update button.
+        {/* Design v5: the footer is one 44 px row of 32 px icon buttons: settings and usage, and at the right the update button (the bell is in the top band).
             Limits live in the window's status strip under the main area, not here. */}
         <footer data-testid="sidebar-footer" className="flex h-11 min-w-0 shrink-0 items-center gap-0.5 pr-2 pl-3.5">
           <Tooltip label={SIDEBAR_FOOTER.settings} keys={keysFor('settings.open')}>
@@ -174,7 +178,6 @@ export function Sidebar() {
               <ChartNoAxesColumn />
             </IconButton>
           </Tooltip>
-          <AttentionBell />
           <span className="ml-auto flex shrink-0 items-center"><FooterUpdateSlot /></span>
         </footer>
       </nav>

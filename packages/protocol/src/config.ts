@@ -4418,6 +4418,12 @@ export const ALL_CHATS = {
     findInProject: (project: string): string => `Find a chat in ${project}`,
     newChatIn: (project: string): string => `New chat in ${project}`,
     pinnedGroup: 'Pinned',
+    /** The sidebar's list of chats that belong to no project. */
+    recentsGroup: 'Recents',
+    /** The last row of the sidebar's chat list: how many chats there are, and the door to all of them. */
+    allChatsRow: (n: number): string => `All chats \u00b7 ${n}`,
+    /** The sidebar's Projects label opens the Projects page; its + adds a folder as a project. */
+    projectsLinkHint: 'Open the Projects page',
     settledGroup: 'Earlier',
     settledHint: 'Finished chats that have been quiet for two days, or whose pull request merged. One comes back here by itself when something happens in it.',
     pinnedHint: 'Chats you pinned, from every project, newest activity first. Unpin one from its menu.',

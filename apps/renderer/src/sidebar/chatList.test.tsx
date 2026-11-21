@@ -25,7 +25,7 @@ const many = () => Object.fromEntries([
 ].map((c) => [c.id, c]));
 const project = makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx' });
 const state = (sessions = many(), extra: object = {}) => ({ ...ready, projects: { p1: project }, sessions, activeProjectId: 'p1', windowProjectIds: ['p1'], sessionsLoad: { p1: { status: 'ready' as const, error: null } }, ...extra });
-const rows = (): string[] => [...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
+const rows = (): string[] => [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
 
 beforeEach(() => { resetKept(); usePrefs.getState().update({ parked: {}, chatListPerProject: null, putAwayArchived: Date.now() }); });
 
@@ -83,16 +83,14 @@ describe('IDX-563 / ticket 617 chat list sections (pure)', () => {
 });
 
 describe('IDX-563 sidebar chat list', () => {
-  it('shows 10, then the chats an older build parked (listed, no put-away fold), then one Show more link', async () => {
+  it('design v5: shows 10, then the chats an older build parked (listed, no put-away fold); no Show more row, the rest is on the All chats page', async () => {
     usePrefs.getState().update({ parked: { c14: 1, c15: 1, c16: 1, c17: 1, c18: 1, c19: 1 } });
-    const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
+    renderWithIdx(<Sidebar />, { state: state() });
     expect(rows().slice(0, 10)).toEqual(Array.from({ length: 10 }, (_, i) => `c${i}`));
     expect(screen.queryByRole('button', { name: /^See .* more$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: PUT_AWAY.copy.row(6) })).toBeNull();
     expect(rows().slice(10)).toEqual(['c14', 'c15', 'c16', 'c17', 'c18', 'c19']);
-    await user.click(screen.getByRole('button', { name: 'Show more' }));
-    expect(store.getState().view).toBe('chat');
-    expect(rows().length).toBeGreaterThan(10);
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
 
   it('design v5: a parked chat that waits on you is back in its list with the amber dot, and no put-away fold shows it', () => {
@@ -197,7 +195,7 @@ describe('IDX-688 one activity time drives both the label and the order', () => 
     chat(3, 0, { lastActivityAt: now - 10 * 3_600_000, lastEventAt: now - 3 * DAY_MS }),
     chat(4, 0, { lastActivityAt: now - 3_600_000 }),
   ].map((c) => [c.id, c]));
-  const ageOf = (id: string) => new Date(document.querySelector(`[data-this-project] [data-chat-row="${id}"] [data-age]`)!.getAttribute('datetime')!).getTime();
+  const ageOf = (id: string) => new Date(document.querySelector(`[data-sidebar-section="other-projects"] [data-chat-row="${id}"] [data-age]`)!.getAttribute('datetime')!).getTime();
 
   it('each row shows its activity time and the rows read newest to oldest top-down', () => {
     const s = mixed();
@@ -212,7 +210,7 @@ describe('IDX-688 one activity time drives both the label and the order', () => 
     const s = mixed();
     const { user } = renderWithIdx(<Sidebar />, { state: state(s) });
     const before = rows(); const labels = before.map(ageOf);
-    await user.click(within(document.querySelector('[data-this-project] [data-chat-row="c2"]') as HTMLElement).getAllByRole('button')[0]!);
+    await user.click(within(document.querySelector('[data-sidebar-section="other-projects"] [data-chat-row="c2"]') as HTMLElement).getAllByRole('button')[0]!);
     expect(rows()).toEqual(before);
     expect(rows().map(ageOf)).toEqual(labels);
   });

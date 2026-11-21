@@ -1,32 +1,31 @@
-import { ALL_CHATS, CHAT_LIST, LISTS, NEEDS_YOU, SIDEBAR_NAV } from '#config';
-import { ChevronRight, Pin } from 'lucide-react';
+import { ALL_CHATS, LISTS, NEEDS_YOU, PROJECT_ROLLUP, SIDEBAR_NAV } from '#config';
+import { ChevronDown, ChevronRight, Pin } from 'lucide-react';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import { useOpenInEntries } from '../lib/editor';
-import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
+import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
-import { IconButton, Row, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { Row, Tooltip, Truncate } from '../ui';
 import { VirtualList } from '../ui/VirtualList';
 import { modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
-import { Age, ModeBadge } from './marks';
+import { ModeBadge, projectMarkKind, RowMark } from './marks';
+import { glyphFor } from './status';
 import { ICON_SLOT, ROW_NESTED } from './geometry';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
 import { modeBadge } from './rowDetail';
-import { glyphFor } from './status';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PROJECT_MIME } from '../shell/drag';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
 import { SessionRow } from './SessionRow';
 import { notPinned } from './waitingOnce';
-import { useSettledIds } from './settled';
 import { useSectionIndex } from './sections';
 import { useSmartTag } from './smartTag';
 import type { MoveTo } from './manualOrder';
@@ -36,7 +35,6 @@ import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { useRowFlip } from './rowFlip';
 
 import { rollupFor, useAttentionByProject } from '../store/attention';
-import { SectionRollup } from './RollupMark';
 import { hoverText, useProjectCard } from '../projects/cards';
 
 /**
@@ -44,7 +42,7 @@ import { hoverText, useProjectCard } from '../projects/cards';
  * project's icon in its own accent (the only place the accent shows), the name in semibold, the mode badge only when the project
  * starts chats in a mode other than New chat does. The icon never changes on hover: the whole row drags, so there is no grip; keyboard reorder is the Move entries in the project menu.
  */
-/** The marks that follow a project's name: sandbox, pinned, and a mode other than New chat's (a row's meta, or after the name in ProjectName). */
+/** The marks that follow a project's name: pinned, and a mode other than New chat's (a row's meta, or after the name in ProjectName). */
 export function ProjectMarks({ project }: { project: Project }) {
   // Select the two primitive mode ids, never the badge object: a selector that returns a new object each call loops forever as soon as a badge exists.
   const projectMode = usePrefs(() => modeForProject(project.id));
@@ -53,7 +51,6 @@ export function ProjectMarks({ project }: { project: Project }) {
   const mode = modeBadge(projectMode, newChatMode, held);
   return (
     <>
-      <SandboxBadge project={project} />
       {project.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status shrink-0 text-sidebar-muted-foreground"><title>Pinned: stays in the order you set</title></Pin> : null}
       {mode ? <ModeBadge info={mode} /> : null}
     </>
@@ -103,8 +100,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project]);
   const tag = useSmartTag();
   const sectioned = useSectionIndex();
-  const settled = useSettledIds(); // ticket 1264
-  const chats = useMemo(() => (expanded ? projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => notPinned(s) && !settled.has(s.id) && !sectioned.has(s.id) && (!tag || s.smart?.tags.includes(tag))) : []), [expanded, sessions, pending, project.id, tag, settled, sectioned]);
+  const chats = useMemo(() => (expanded ? projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => notPinned(s) && !sectioned.has(s.id) && (!tag || s.smart?.tags.includes(tag))) : []), [expanded, sessions, pending, project.id, tag, sectioned]);
   const card = useProjectCard(project.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -128,13 +124,12 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
     // ticket 1183 (UX-17): the project line toggles its chats in place, in every view; a chat row opens the chat. The tree is the same wherever you are.
     actions.toggleExpanded(project.id);
   };
-  // ticket 382: the project's state at the right, by shape: a spinner while a chat works, a diamond + count while chats wait on you; idle says nothing.
-  // ticket 652: folded, a reply you have not read in one of its chats shows the chat row's ink dot here (needs you still wins; it clears with the row's dot).
+  // Design v5: a folded project shows at its right the one roll-up mark of the chats inside it (needs you beats failed beats working), else how many chats it holds;
+  // an open project shows neither (its chats carry their own marks).
   const byProject = useAttentionByProject();
-  // ticket 1264: folded, the three-dot roll-up (waiting, failed, new reply) so the whole sidebar can stay folded.
-  const fresh = !expanded ? rollupFor(byProject, [project.id]) : null;
-  // ticket 1183 (R2A2): amber means "needs you" and shows one way: the chat's own row in the Needs you group (and the Inbox count). A project row never wears the amber triangle for the same chat.
-  const dot = summary.status === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : null; // ticket 617 / 630: a still ring in lists, one spinner only (chat header)
+  const rollup = rollupFor(byProject, [project.id]);
+  const mark = expanded ? null : projectMarkKind({ waiting: rollup?.waiting ?? 0, failed: rollup?.failed ?? 0, working: summary.status === 'working' });
+  const markWords = mark === 'needs' ? PROJECT_ROLLUP.copy.waiting(rollup?.waiting ?? 1) : mark === 'failed' ? PROJECT_ROLLUP.copy.failed(rollup?.failed ?? 1) : glyphFor('working').label;
   if (renaming) {
     return (
       <li className="flex min-h-row-slim items-center px-1">
@@ -149,26 +144,18 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   // The hover + is gone (New chat has three doors: the sidebar button, the key and the palette); an empty project keeps its one text row.
   const newChat = { label: SIDEBAR_NAV.copy.newChatNamed(projectLabel(project)), run: () => void actions.newChatInProject(project.id) };
   return (
-    <li className={cn('mt-1 flex flex-col', expanded && 'mb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
+    <li className="flex flex-col" data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className="group/proj relative">
         <Row
-          variant="list" size="sm" selected={active && !activeSession} accent onClick={open} trailingOnHover={false}
+          variant="list" size="md" selected={active && !activeSession} onClick={open} trailingOnHover={false}
           className={cn('group', DROP_LINE)}
           rootProps={{ 'data-menu-open': menuOpen || undefined, ...target } as never}
           title={projectLabel(project)}
-          // ticket 1259: a project is a quiet group header (caption size, medium, tertiary ink) with its fold chevron in the icon column; the chats under it carry the weight.
+          // Design v5: the fold chevron (down = open, right = folded) and the name; at the right, a folded project's roll-up mark or its chat count.
+          leading={expanded ? <ChevronDown aria-hidden data-fold-chevron="open" className="size-icon-sm text-sidebar-muted-foreground" /> : <ChevronRight aria-hidden data-fold-chevron="folded" className="size-icon-sm text-sidebar-muted-foreground" />}
           meta={
-            <span className="flex items-center gap-1.5">
-              {/* The unread ink dot is the folded row's state. It stays on screen. Age and the other marks stay hover-only. */}
-              <SectionRollup rollup={fresh} />
-            <span className="hidden group-hover:grid group-focus-within:grid group-data-[menu-open]:grid">
-              {/* ticket 1183 (R2-06, 1.9, 1.15): one mark for a project's state (a glyph, never a count: the Inbox row counts); its age shows only on hover. */}
-              <span data-row-trail className="col-start-1 row-start-1 flex shrink-0 items-center justify-end gap-1.5 text-xs transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
-                <ProjectMarks project={project} />
-                {fresh ? null : dot ? <StatusGlyph kind={dot.kind} label={summary.waiting > 0 ? NEEDS_YOU.count(summary.waiting) : dot.label} /> : null}
-              </span>
-              <span data-row-age className="col-start-1 row-start-1 justify-self-end text-xs opacity-0 transition-quick group-hover:mr-14 group-hover:opacity-100 group-focus-within:mr-14 group-focus-within:opacity-100 group-data-[menu-open]:opacity-0"><Age at={summary.activity} now={now} /></span>
-            </span>
+            <span data-row-trail className="inline-flex items-center justify-end group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden">
+              {mark ? <RowMark kind={mark} label={markWords} /> : !expanded && summary.chats > 0 ? <span data-project-count={summary.chats} className="text-xs tabular-nums text-sidebar-subtle-foreground">{summary.chats}</span> : null}
             </span>
           }
           trailing={
@@ -177,8 +164,9 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
               entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
           }
           controlProps={{
-            className: PROJECT_HEADER,
+            className: '[&_[data-row-title]]:text-sidebar-foreground',
             'data-project-open': '',
+            'aria-expanded': expanded,
             'aria-description': [`${projectLabel(project)}: click to show or hide its chats, drag to reorder`, hoverText(card, now)].filter(Boolean).join('\n\n'),
             ...pressToDrag,
             draggable: undefined,
@@ -194,14 +182,6 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             },
           }}
         />
-        {/* ticket 1176 (SB4): the project's icon sits in the one icon column; the chevron takes its place while the row is hovered or focused. */}
-        <Tooltip label={expanded ? 'Hide its chats' : 'Show its chats (→)'} className="absolute left-0 top-0.5">
-          <IconButton label={expanded ? `Collapse ${projectLabel(project)}` : `Expand ${projectLabel(project)}`} aria-expanded={expanded} size="xs" variant="quiet" data-no-roving=""
-            onClick={() => actions.toggleExpanded(project.id)}
-            className="opacity-0 focus-visible:opacity-100">
-            <ChevronRight aria-hidden className={cn('transition-quick', expanded && 'rotate-90')} />
-          </IconButton>
-        </Tooltip>
       </div>
       {expanded ? (
         <div ref={listRef} className={PROJECT_CHATS_NESTED}>
@@ -216,7 +196,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
               onSelect={() => void actions.openChat(project.id, x.id)} />
           ))}
-          <ChatListTail projectId={project.id} listed={shown.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
+          <ChatListTail projectId={project.id} listed={shown.length} total={shown.length + sections.snoozed.length + sections.parked.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
             renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 ? (
             <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<span aria-hidden />}
