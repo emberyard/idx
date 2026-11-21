@@ -11410,6 +11410,20 @@ export type UsageRangeId = (typeof USAGE_PAGE.ranges)[number]['id'];
  * IDX-972: the Activity panel on the Usage page. Reads only the usage ledger (turns run in IDX chats). A CLI that is new to the ledger
  * shows up by itself: the chips come from the values it holds; only the display name below is optional.
  */
+/** IDX-1259 round 2: Activity before anything was recorded: what the page will show, one step, and a small invented picture of it in use. */
+export const ACTIVITY_TEACH = {
+  title: 'Cost, limits and time, once your agents run',
+  meaning: 'Activity adds up what every chat did: what it cost, how close each account is to its limit, and where the time went.',
+  benefits: [
+    'What each agent, chat and project cost',
+    'Every account\'s limits, and when they reset',
+    'Your time and the agents\' time, day by day',
+    'Scheduled work, and when it runs next',
+  ],
+  action: 'Start a chat',
+  example: { cost: '$4.80', costLabel: 'This week', rows: [{ name: 'Checkout tests', value: '$1.90' }, { name: 'Release notes', value: '$1.20' }, { name: 'Login redirect', value: '$0.70' }], limit: 'Personal', limitPct: 62 },
+} as const;
+
 export const USAGE_ACTIVITY = {
   /** ticket 1165 (wave 4): the Breakdown's group switch. Chat first: "which chats cost it". */
   groups: [

@@ -253,19 +253,15 @@ function WorkingColumn({ rows, activeKey, narrow, stacked }: { rows: ReturnType<
       {stalled.length > 0 ? (
         <>
           <ColumnHead label={C.look} count={stalled.length} />
-          <Card padded={false} className="mb-4 overflow-hidden">
-            <ul data-testid="inbox-stalled" className={GROUP}>{stalled.map((r) => row(r, true))}</ul>
-          </Card>
+          <ul data-testid="inbox-stalled" className={cn(GROUP, '-mx-2 mb-4')}>{stalled.map((r) => row(r, true))}</ul>
         </>
       ) : null}
       <ColumnHead label={C.columns.working} count={live.length} />
       {live.length === 0 ? <Empty id="working" text={C.empty.working} /> : (
-        <Card padded={false} className="mb-4 overflow-hidden">
-          <ul ref={listRef} className={GROUP}>
+        <ul ref={listRef} className={cn(GROUP, '-mx-2 mb-4')}>
             {shown.map((r) => row(r, false))}
             {hidden > 0 || all ? <li><Row variant="list" size="sm" title={all ? C.less : C.more(hidden)} leading={<span aria-hidden />} onClick={() => setAll((v) => !v)} controlProps={{ 'data-testid': 'inbox-working-more' }} /></li> : null}
-          </ul>
-        </Card>
+        </ul>
       )}
     </section>
   );
@@ -286,12 +282,10 @@ function DoneColumn({ rows, unsaved, tickets, now, activeKey, stacked }: {
     <section aria-label={C.columns.done} data-testid="inbox-col-done" className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')} style={stacked ? undefined : { flex: HOME_PAGE.columnFlex.done }}>
       <ColumnHead label={C.columns.done} count={rows.length} />
       {rows.length === 0 ? <Empty id="done" text={C.empty.done} /> : (
-        <Card padded={false} className="overflow-hidden">
-          <ul ref={listRef} className={GROUP}>
+        <ul ref={listRef} className={cn(GROUP, '-mx-2')}>
             {shown.map((r) => <DoneRow key={r.session.id} row={r} now={now} active={activeKey === `d:${r.session.id}`} />)}
             {hidden > 0 || all ? <li><Row variant="list" size="sm" title={all ? C.less : C.more(hidden)} leading={<span aria-hidden />} onClick={() => setAll((v) => !v)} controlProps={{ 'data-testid': 'inbox-done-more' }} /></li> : null}
-          </ul>
-        </Card>
+        </ul>
       )}
       <div className="mt-3 flex flex-col pb-4">
         <Fold id="unsaved" label={C.unsaved} count={unsaved.length}>{unsaved.slice(0, HOME_PAGE.foldRowsMax).map((u) => <UnsavedItem key={u.projectId} u={u} now={now} />)}</Fold>
@@ -490,9 +484,9 @@ function Body({ width }: { width: number | null }) {
             <InboxLimitsLine inline />
           </header>
           {twoUp ? (
-            <div data-inbox-split className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-x-10">
-              <div className="flex min-w-0 flex-col gap-6">{needs}<KeyHints /></div>
-              <div className="flex min-w-0 flex-col gap-6">{work}{finished}</div>
+            <div data-inbox-split className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-stretch">
+              <div className="flex min-w-0 flex-col gap-6 pr-10">{needs}<KeyHints /></div>
+              <div className="flex min-w-0 flex-col gap-8 border-l border-border pl-10">{work}{finished}</div>
             </div>
           ) : (
             <>

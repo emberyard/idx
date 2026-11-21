@@ -3,17 +3,16 @@ import type { ActivityQuery } from '@idx/protocol/observability';
 import { formatDuration, formatUsd } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Card } from '../ui';
 
 const S = USAGE_ACTIVITY.page.copy.stats;
 
 /** One figure: the number first (the stat role), its label under it in quiet ink. A figure the ledger did not report says so, never 0. */
 function Tile({ id, label, value }: { id: string; label: string; value: string | null }) {
   return (
-    <Card data-testid={`activity-stat-${id}`} className="flex min-w-0 flex-col gap-1">
+    <div data-testid={`activity-stat-${id}`} className="flex min-w-0 flex-col gap-1 border-l border-border pl-5 first:border-l-0 first:pl-0">
       {value === null ? <span className="type-ui text-muted-foreground">{S.notReported}</span> : <span className="type-stat tabular-nums text-foreground">{value}</span>}
       <span className="type-meta text-muted-foreground">{label}</span>
-    </Card>
+    </div>
   );
 }
 
@@ -27,7 +26,7 @@ export function StatTiles({ query, nonce }: { query: ActivityQuery; nonce: numbe
   const t = res.data?.totals;
   if (!t || t.turns === 0) return null;
   return (
-    <section aria-label={S.label} data-testid="activity-stats" className="grid grid-cols-2 gap-3 @2xl:grid-cols-4">
+    <section aria-label={S.label} data-testid="activity-stats" className="grid grid-cols-2 gap-y-4 @2xl:grid-cols-4">
       <Tile id="cost" label={S.cost} value={t.costCliUsd === null ? null : formatUsd(t.costCliUsd)} />
       <Tile id="chats" label={S.chats} value={t.chats.toLocaleString('en-US')} />
       <Tile id="replies" label={S.replies} value={t.turns.toLocaleString('en-US')} />
