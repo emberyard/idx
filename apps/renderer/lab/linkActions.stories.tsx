@@ -17,11 +17,11 @@ const meta = { title: 'Links' } satisfies Meta;
 export default meta;
 type Story = StoryObj;
 
-const CODE = 'https://github.com/emberyard/idx/blob/dev/apps/renderer/src/links/LinkParts.tsx#L29';
-const PR = 'https://github.com/emberyard/idx/pull/1129';
+const CODE = 'https://github.com/acme/widgets/blob/dev/src/links/LinkParts.tsx#L29';
+const PR = 'https://github.com/acme/widgets/pull/1129';
 const REST = [
-  'Merged https://github.com/emberyard/idx/pull/1129 and closed https://github.com/emberyard/idx/issues/38,',
-  'with https://github.com/emberyard/idx/commit/abcdef1234567 on https://github.com/emberyard/idx/tree/dev in https://github.com/emberyard/idx.',
+  'Merged https://github.com/acme/widgets/pull/1129 and closed https://github.com/acme/widgets/issues/38,',
+  'with https://github.com/acme/widgets/commit/abcdef1234567 on https://github.com/acme/widgets/tree/dev in https://github.com/acme/widgets.',
   'Tracked on https://acme.atlassian.net/browse/ACME-12 before the file /tmp/link-actions/src/links/LinkParts.tsx was named.',
 ].join(' ');
 
