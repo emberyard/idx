@@ -1,6 +1,7 @@
 import { keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 import { attentionBadge } from '@idx/protocol/chat-facts';
-import { Gauge, Inbox, LayoutList, PanelLeft, Settings, SquarePen } from 'lucide-react';
+import { SCHEDULES } from '@idx/protocol/config-schedules';
+import { CalendarClock, Gauge, Inbox, LayoutList, PanelLeft, Settings, SquarePen } from 'lucide-react';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { type ReactNode, useMemo } from 'react';
 import { useNeedsYouList } from '../store/attention';
@@ -51,6 +52,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
       </RailButton>
       <RailButton label="Projects" keys={keysFor('projects.go')} selected={view === 'projects'} testId="rail-projects" onClick={() => actions.openProjects()}><LayoutList aria-hidden className={icon} /></RailButton>
       <RailButton label="Activity" keys={keysFor('activity.go')} selected={view === 'activity'} testId="rail-activity" onClick={() => actions.openActivity()}><Gauge aria-hidden className={icon} /></RailButton>
+      <RailButton label={SCHEDULES.copy.title} selected={view === 'scheduled'} testId="rail-scheduled" onClick={() => actions.openScheduled()}><CalendarClock aria-hidden className={icon} /></RailButton>
       {projects.length > 0 ? <span aria-hidden className="my-1 h-px w-6 bg-sidebar-border" /> : null}
       <ul aria-label={SIDEBAR_NAV.copy.projects} className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
         {projects.map((id) => {

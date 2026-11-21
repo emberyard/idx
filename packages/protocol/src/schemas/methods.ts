@@ -16,6 +16,7 @@ import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { voiceMethods } from './voice.js';
 import { phoneAttachMethods } from './phone-attach.js';
+import { scheduleMethods } from './schedules.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
@@ -335,6 +336,8 @@ export const methods = {
   'host.hello': { params: HostHelloParams, result: HostHelloResult },
   /** IDX-701: this host's stable id, platform and listen address (a client keys paths by `{ host, path }`). */
   'host.info': { params: Empty, result: HostInfo },
+  /** Listening TCP ports of process groups this host started. Empty when none, or when the lookup tool is missing. */
+  'host.previewPorts': { params: Empty, result: z.object({ ports: z.array(z.object({ port: z.number().int(), pid: z.number().int(), address: z.string() })) }) },
   'profile.list': { params: Empty, result: z.array(Profile) },
   /** IDX addition: set (or clear with null) one env var on a profile, e.g. GEMINI_API_KEY. Returns the masked profile. */
   /** Ticket 770: copy GEMINI_API_KEY from the login shell into this account. The value is never returned. */
@@ -518,6 +521,8 @@ export const methods = {
   'pr.status': { params: z.object({ sessionId: Id }), result: PrInfo.nullable() },
   'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },
   'project.create': { params: z.object({ path: z.string().min(1), name: z.string().min(1).optional() }), result: Project },
+  /** Clone a git URL into a folder on this host, then open it as a project. The folder is on this machine. */
+  'project.clone': { params: z.object({ url: z.string().min(1).max(2000), parent: z.string().min(1).optional(), name: z.string().min(1).max(80).optional() }), result: Project },
   /**
    * IDX-109: `asProject` = "New sandbox" (an empty sandbox project, listed under Projects); omitted = a quick chat's
    * sandbox. `gitInit` (default true) runs `git init` so Diff works.
@@ -1319,6 +1324,8 @@ export const methods = {
   ...voiceMethods,
   /** IDX-1113: pictures from a phone (`phone.attachment.put`, `session.image`). */
   ...phoneAttachMethods,
+  /** Host-owned schedules (a prompt on a cadence). Not `schedule.list`, which reads jobs a chat made inside itself. */
+  ...scheduleMethods,
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

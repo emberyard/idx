@@ -4,7 +4,7 @@ import type { VoiceEngine } from '@idx/protocol/config-voice';
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
-import type { ScheduleListResult, AgentUpdatesState, AgentUpdateRow } from '@idx/protocol/schemas';
+import type { ScheduleListResult, ScheduleDraft, ScheduleItem, ScheduleRun, SchedulesSnapshot, AgentUpdatesState, AgentUpdateRow } from '@idx/protocol/schemas';
 export type { ScheduleListResult, AgentUpdatesState, AgentUpdateRow };
 import type { ActivityExportParams, ActivityQuery, ActivityResult, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
 export type { UsageCostBar };
@@ -140,6 +140,8 @@ export interface RpcMap {
   /** ticket 174: the one-time "N idle sandboxes archived" notice (the first window to ask gets the count, then 0). */
   'archive.takeNotice': { params: Empty; result: { idleSandboxes: number; emptyChats: number } };
   'project.create': { params: { path: string }; result: Project };
+  'project.clone': { params: { url: string; parent?: string; name?: string }; result: Project };
+  'host.previewPorts': { params: Empty; result: { ports: Array<{ port: number; pid: number; address: string }> } };
   /** ticket 109: `asProject` = New sandbox (listed under Projects); omitted = a quick chat's sandbox. `gitInit` defaults on. */
   'project.createSandbox': { params: { asProject?: boolean; gitInit?: boolean }; result: Project };
   /** ticket 108: an archived project, deleted for good (a sandbox's folder too; a repo's folder never). */
@@ -380,6 +382,11 @@ export interface RpcMap {
   'usage.export': { params: Empty; result: { path: string; rows: number } };
   'usage.activity': { params: ActivityQuery; result: ActivityResult };
   'schedule.list': { params: Record<string, never>; result: ScheduleListResult };
+  'schedules.list': { params: Record<string, never>; result: SchedulesSnapshot };
+  'schedules.save': { params: ScheduleDraft; result: ScheduleItem };
+  'schedules.remove': { params: { id: string }; result: { ok: true } };
+  'schedules.setPaused': { params: { id: string; paused: boolean }; result: ScheduleItem };
+  'schedules.runNow': { params: { id: string }; result: { run: ScheduleRun } };
   'usage.activityExport': { params: ActivityExportParams; result: { path: string; rows: number } };
   /** ticket 732: the time ledger (same switch as the usage ledger): state, a range's summary, one chat's totals, reset and export. */
   'time.status': { params: Empty; result: TimeStatus };

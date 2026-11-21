@@ -138,4 +138,11 @@ export const IPC = {
   obsNotice: 'idx:obs:notice',
   /** IDX-549: the Recovery screen's report (or null: it is over). */
   recoveryChanged: 'idx:recovery:changed',
+  hostsList: 'idx:hosts:list',
+  hostsCurrent: 'idx:hosts:current',
+  hostsAddAddress: 'idx:hosts:add-address',
+  hostsAddSsh: 'idx:hosts:add-ssh',
+  hostsRemove: 'idx:hosts:remove',
+  hostsUse: 'idx:hosts:use',
+  hostsPreview: 'idx:hosts:preview',
 } as const;

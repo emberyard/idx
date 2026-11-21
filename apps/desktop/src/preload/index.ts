@@ -3,7 +3,7 @@ import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment, PermissionState, PathInfo, MarkdownRead,
   BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
-  BridgeBootstrap, StopDevServerResult, RecoveryResult, RecoveryRun, AnnotateTake, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
+  BridgeBootstrap, StopDevServerResult, RecoveryResult, RecoveryRun, AnnotateTake, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostChoice, HostInfo, HostSummary, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel, latestChannel } from '../shared/held-channel';
@@ -71,6 +71,15 @@ const bridge: IdxBridge = {
   windowKind: args.kind ?? 'project',
   platform: process.platform,
   onHost: (cb) => hostUpdates.subscribe(cb),
+  hosts: {
+    list: () => invoke<HostSummary[]>(IPC.hostsList),
+    current: () => invoke<{ hostId: string | null; label: string; remote: boolean }>(IPC.hostsCurrent),
+    addAddress: (input) => invoke<HostSummary>(IPC.hostsAddAddress, input),
+    addSsh: (input) => invoke<HostSummary>(IPC.hostsAddSsh, input),
+    remove: (id) => invoke<void>(IPC.hostsRemove, id),
+    use: (id) => invoke<HostChoice>(IPC.hostsUse, id),
+    preview: (port) => invoke<{ url: string }>(IPC.hostsPreview, port),
+  },
   display: {
     setZoom: (factor) => invoke<number>(IPC.displaySetZoom, factor),
     setTheme: (pref) => invoke<void>(IPC.displaySetTheme, pref),

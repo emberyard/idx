@@ -78,4 +78,8 @@ it('a table is as wide as its content, not the whole column, and scrolls when wi
   expect(css).toMatch(/& > \[data-table\] \{ width: max-content; \}/);
   expect(css).toMatch(/& table \{[^}]*width: auto; min-width: 0;/);
   expect(css).not.toMatch(/& table \{[^}]*min-width: 100%/);
+  expect(css).toMatch(/& th, & td \{[^}]*overflow-wrap: anywhere;/);
+  expect(css).toMatch(/& th, & td \{[^}]*white-space: normal;/);
+  expect(css).not.toMatch(/td:first-child \{[^}]*white-space:\s*nowrap/);
+  expect(css).not.toMatch(/& th \{[^}]*white-space:\s*nowrap/);
 });
