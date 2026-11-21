@@ -6682,7 +6682,7 @@ export const GROK_CLI = {
    */
   sessionsChangedMethod: '_x.ai/sessions/changed',
   /** IDX-1272: said when Grok reports it runs without asking while the chat's mode says otherwise; the turn is stopped. */
-  unsafeModeText: "Grok reported that it runs commands without asking, but this chat is not in Bypass. The app stopped the reply so nothing runs unseen. Check permission_mode in your Grok settings (~/.grok/config.toml), then send again.",
+  unsafeModeText: "Grok reported that it runs commands without asking, but this chat is set to ask you first. The app stopped the reply so nothing runs unseen. Check permission_mode in your Grok settings (~/.grok/config.toml), then send again.",
   /** IDX-505: Grok's own prompt queue (real capture 24 Oct 2026, 1.0.67): `entries[{id,version,kind,text,position}]`, `runningPromptId`, `runningText`. */
   queueChangedMethod: '_x.ai/queue/changed',
   /** ACP auth method ids (xai-grok-shell auth_method.rs). */
