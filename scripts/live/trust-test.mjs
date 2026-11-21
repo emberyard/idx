@@ -114,7 +114,7 @@ try {
         if (cs.visibility === 'hidden' || cs.display === 'none') continue;
         if (hit(el.getBoundingClientRect())) over.push((el.getAttribute('aria-label') || el.innerText || el.tagName).slice(0, 40));
       }
-      const browser = document.querySelector('#panel-tab-browser');
+      const browser = document.querySelector('[data-pane=browser], button[data-panel-toggle="browser"]');
       return { pos, over, browserTab: !!browser, ask: [Math.round(a.left), Math.round(a.top), Math.round(a.width), Math.round(a.height)], vw: innerWidth };
     })()`);
   };

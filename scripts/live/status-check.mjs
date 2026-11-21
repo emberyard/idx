@@ -56,7 +56,7 @@ try {
     await until('chat open', async () => { await M.eval(`document.querySelector('[data-chat-row="${id}"] button')?.click()`); await sleep(900); return M.eval(`!!document.querySelector('textarea[aria-label=Message]')`); }, 15000, 100);
   };
   const line = () => M.eval(`(() => { const l = document.querySelector('[data-testid=live-status]'); return l ? { text: l.querySelector('[data-live-text]')?.textContent ?? '', all: l.innerText, quiet: l.getAttribute('data-quiet'), kind: l.getAttribute('data-kind'), stop: !!([...l.querySelectorAll('button')].find((b) => /Stop/.test(b.innerText))), spoken: l.querySelector('[role=status]')?.textContent ?? '' } : null; })()`);
-  const chips = () => M.eval(`[...document.querySelectorAll('[data-subagent]')].map((c) => ({ text: c.innerText.replace(/\\s+/g, ' '), live: c.querySelector('[data-testid=subagent-live]')?.textContent ?? null }))`);
+  const chips = () => M.eval(`[...document.querySelectorAll('[data-run-row]')].map((c) => ({ text: c.innerText.replace(/\\s+/g, ' '), live: c.querySelector('[data-run-line]')?.textContent ?? null }))`);
   /** Samples the window and the host together until `done()` or the time is up. */
   async function watch(s, done, ms, extra) {
     const samples = [];

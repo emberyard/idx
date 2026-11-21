@@ -56,7 +56,7 @@ const tabClick = (name) => M.eval(`[...document.querySelectorAll('[role=tab]')].
 
 /** Opens the menu behind `triggerSel`, returns its box, the trigger's box and the window, then closes it. */
 async function menuBox(triggerSel, label) {
-  await M.eval(`document.querySelector(${JSON.stringify(triggerSel)})?.click()`);
+  await M.eval(`(() => { const el = document.querySelector(${JSON.stringify(triggerSel)}); if (!el) return false; if (el.hasAttribute('data-group-header')) el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); else el.click(); return true; })()`);
   const ok = await until(`${label} open`, () => M.eval(`!!document.querySelector('[role=menu]')`), 4000).then(() => true, () => false);
   if (!ok) return { label, opened: false };
   await sleep(250);
@@ -171,7 +171,7 @@ try {
       const scrim = await M.eval(`!!document.querySelector('[data-testid=details-scrim]')`);
       if (!scrim) await click('[data-sent-file$="README.md"]');
       const tag = `${wd}x${ht}${maximized ? ' maximized' : ''}`;
-      const boxes = [await menuBox('[data-panel-menu]', `panel ⋯ ${tag}`)];
+      const boxes = [await menuBox('[data-group-header]', `panel menu ${tag}`)];
       for (const b of boxes) check(`3 ${b.label}: inside the window and next to its trigger`, inside(b) && nextTo(b), b);
     }
   }

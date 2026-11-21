@@ -54,7 +54,7 @@ try {
   const termTabs = () => M.eval(`document.querySelectorAll('aside[aria-label=Panel] [role=tablist][aria-label=Terminals] [role=tab]').length`);
   const browserTabs = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(p1.id)}).tabs.length`);
   const sessions = async () => (await host.call('session.list', { includeArchived: true })).length;
-  const panelTab = (name) => M.eval(`(() => { const b = document.getElementById('panel-tab-${name}'); b?.click(); b?.focus(); return !!b; })()`);
+  const panelTab = (name) => M.eval(`(() => { const b = document.querySelector('button[data-panel-toggle="${name}"]'); b?.click(); b?.focus(); return !!b; })()`);
   const focusTerm = () => M.eval(`(() => { const t = document.querySelector('aside[aria-label=Panel] [role=tabpanel]:not([hidden]) textarea'); t?.focus(); return !!t && document.activeElement === t; })()`);
   const focusComposer = () => M.eval(`(() => { const t = document.querySelector('[data-testid=composer-slot] textarea, [data-testid=composer-slot] [contenteditable]'); t?.focus(); return !!t; })()`);
   const snap = async () => ({ term: await termTabs().catch(() => -1), browser: await browserTabs(), sessions: await sessions() });

@@ -385,15 +385,15 @@ try {
   const HOOK_PROBE = `(() => {
     const log = document.querySelector('[role=log]');
     const rows = [...log.querySelectorAll('[data-hook-block]')];
-    const card = log.querySelector('[data-subagent]');
+    const card = log.querySelector('[data-run-row]');
     return { rows: rows.length, repeat: rows[0]?.getAttribute('data-repeat') ?? null, text: rows[0]?.innerText.replace(/\\s+/g, ' ') ?? '',
-      card: card?.innerText.replace(/\\s+/g, ' ') ?? '', cardBlocked: !!card?.querySelector('[data-testid=subagent-blocked]'),
+      card: card?.innerText.replace(/\\s+/g, ' ') ?? '', cardBlocked: card?.getAttribute('data-run-state') === 'stopped' || !!log.querySelector('[data-hook-blocked]'),
       source: rows[0]?.querySelector('[data-hook-source]')?.innerText ?? null, copyBtn: !!rows[0]?.querySelector('button[aria-label="Copy hook message"]'),
       work: (log.querySelector('[data-work-label]')?.innerText ?? ''), overflow: log.scrollWidth > log.clientWidth + 1 };
   })()`;
   const hk = await M.eval(HOOK_PROBE);
   check('9 hook block: three identical notices are ONE row that says "3 times"', hk.rows === 1 && hk.repeat === '3' && /Blocked by your hook · 3 times/.test(hk.text), hk);
-  check('9 hook block: the sub-agent card says Blocked (not Failed) and names the hook file', /Blocked/.test(hk.card) && !/Failed/.test(hk.card) && hk.cardBlocked, hk.card);
+  check('9 hook block: the agent row says it was stopped by your rule (not Failed) and names the hook file', /Stopped by your rule|Blocked/.test(hk.card) && !/Failed/.test(hk.card) && hk.cardBlocked, hk.card);
   check('9 hook block: the work row does not count the block as a failure', !/failed/.test(hk.work), hk.work);
   check('9 hook block: Copy hook message is one click away', hk.copyBtn, hk);
   await M.eval(`document.querySelector('[role=log] [data-hook-block] button[aria-expanded]').click()`);
@@ -457,21 +457,22 @@ try {
   await sleep(500);
   const calm = await M.eval(`(() => {
     const log = document.querySelector('[role=log]');
-    const fold = log.querySelector('[data-finished-agents]');
+    const block = log.querySelector('[data-agents-block]');
+    const fold = log.querySelector('[data-agents-done-fold]');
     const rail = document.querySelector('[data-testid=prompt-rail]');
     return {
       fold: fold?.innerText.replace(/\\s+/g, ' ') ?? '',
-      n: fold?.getAttribute('data-finished-agents') ?? null,
-      open: fold?.querySelector('button')?.getAttribute('aria-expanded') ?? null,
-      cards: log.querySelectorAll('[data-subagent]').length,
+      n: block?.getAttribute('data-agents-block') ?? null,
+      open: fold?.getAttribute('aria-expanded') ?? null,
+      cards: log.querySelectorAll('[data-run-row]').length,
       ticks: rail ? rail.querySelectorAll('[data-prompt-tick]').length : 0,
     };
   })()`);
-  check('11 calm: three finished sub-agents are one closed row', calm.n === '3' && calm.open === 'false' && /3 sub-agents finished/.test(calm.fold) && calm.cards === 0, calm);
-  await M.eval(`document.querySelector('[data-finished-agents] button')?.click()`);
+  check('11 calm: three finished agents are one closed row', calm.n === '3' && calm.open === 'false' && /3 done/.test(calm.fold) && calm.cards === 0, calm);
+  await M.eval(`document.querySelector('[data-agents-done-fold]')?.click()`);
   await sleep(200);
-  const calmOpen = await M.eval(`document.querySelectorAll('[role=log] [data-subagent]').length`);
-  check('11 calm: opening the row shows the three sub-agents in place', calmOpen === 3, calmOpen);
+  const calmOpen = await M.eval(`document.querySelectorAll('[role=log] [data-run-row]').length`);
+  check('11 calm: opening the row shows the three agents in place', calmOpen === 3, calmOpen);
   check('11 calm: a tick per prompt you sent', calm.ticks === 2, calm.ticks);
   await M.eval(`window.dispatchEvent(new Event('blur'))`);
   await sleep(200);

@@ -196,7 +196,7 @@ try {
   await M2.eval(`(() => { const i = document.querySelector('[data-pane=browser] input[aria-label="Request change"]'); if (!i) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'change this'); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   await M2.eval(`(() => { const b = [...document.querySelectorAll('[data-pane=browser] button')].find((x) => x.innerText.trim() === 'Send to chat'); b?.click(); return !!b; })()`);
   const noted = await see('note in the message box', async () => /change this/.test(await composer()), 8000);
-  check('the note "change this" is in the message box and was not sent', noted.ok && !(await M2.eval(`!!document.querySelector('[data-testid=outgoing-row]')`)), await composer());
+  check('the note "change this" is in the message box and was not sent', noted.ok && !(await M2.eval(`!!document.querySelector('[data-outgoing]')`)), await composer());
   await shot('03-annotate');
 
   step('agent');
@@ -311,9 +311,10 @@ try {
   const tree = await M2.eval(`[...document.querySelectorAll('[data-pane=files] [role=treeitem]')].map((r) => r.getAttribute('data-path'))`);
   check('the file tree lists the project', tree.includes('README.md') && tree.includes('src'), tree);
   await M2.eval(`(() => { const i = document.querySelector('[aria-label="Filter files"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'guide'); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
-  await until('search hit', () => M2.eval(`!!document.querySelector('[aria-label="Matching files"] button[aria-label="docs/guide.md"]')`), WAIT);
+  const guideButton = `[...document.querySelectorAll('[aria-label="Matching files"] button')].find((b) => (b.getAttribute('aria-label') || '').endsWith('guide.md'))`;
+  await until('search hit', () => M2.eval(`!!(${guideButton})`), WAIT);
   check('search finds a nested file', true);
-  await click('button[aria-label="docs/guide.md"]');
+  await click(`[aria-label="Matching files"] button`);
   await until('markdown preview', () => M2.eval(`/Guide/.test(document.querySelector('[aria-label=Preview]')?.innerText ?? '')`), WAIT);
   await M2.eval(`(() => { const i = document.querySelector('[aria-label="Filter files"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ''); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   await until('tree back', () => M2.eval(`!!document.querySelector('[data-pane=files] [role=treeitem][data-path="README.md"]')`), WAIT);

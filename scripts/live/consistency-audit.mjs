@@ -236,7 +236,7 @@ async function main() {
     // Names in the thread only. The sidebar fold is a second surface for the same count, not a second row in the chat.
     texts[`thread-${tag}`] = await C.eval(`(() => {
       const bits = [];
-      for (const el of document.querySelectorAll('[data-testid="background-work"], [data-subagent], [data-tool-step]')) {
+      for (const el of document.querySelectorAll('[data-testid="background-work"], [data-run-row], [data-tool-step]')) {
         if (el.closest('[data-sidebar-section]')) continue;
         bits.push(el.innerText);
       }

@@ -60,11 +60,11 @@ try {
   const chip = () => M.eval(`(() => {
     const c = document.querySelector('[data-testid=plan-usage]');
     if (c) return { tone: c.dataset.tone, text: c.innerText.trim(), name: c.getAttribute('aria-label') };
-    const s = document.querySelector('[data-status-meter]'); // IDX-1259: the status strip meter (the focused chat's account sorts first)
+    const s = document.querySelector('[data-testid=sidebar-usage]');
     if (!s) return null;
-    const text = s.innerText.replace(/\\s+/g, ' ').trim();
-    const name = s.getAttribute('aria-label') ?? text;
-    const tone = s.dataset.state === 'reached' ? 'reached' : s.dataset.state === 'near' ? 'approaching' : 'ok';
+    const text = (s.querySelector('[data-testid=usage-figure]')?.innerText ?? s.innerText).replace(/\\s+/g, ' ').trim();
+    const name = s.querySelector('button')?.getAttribute('aria-label') ?? text;
+    const tone = /Limit/.test(text) ? 'reached' : 'ok';
     return { tone, text, name };
   })()`);
   const placeholder = () => M.eval(`document.querySelector('form[aria-label=Composer] textarea')?.placeholder ?? ''`);
@@ -236,17 +236,17 @@ try {
     const a = await chat();
     await openChat(a.id);
     // IDX-1259: the status strip shows the open chat's account at its headline (weekly) window as "N% left"; the panel lists every window.
-    check('798: the status strip shows no meter until a plan window is reported', await M.eval(`!document.querySelector('[data-status-meter]')`));
+    check('798: the sidebar footer shows no figure until a plan window is reported', await M.eval(`!document.querySelector('[data-testid=usage-figure]')`));
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.42, resetsAt: 3 * 86400 });
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.18, resetsAt: 2 * 3600 });
-    // The weekly window is 42% used, so the meter says "58% left" (the strip shows what is left, not what is used).
-    const bar = await until('usage meter', () => M.eval(`(() => { const t = document.querySelector('[data-status-meter]')?.innerText ?? ''; return /58% left/.test(t) ? t.replace(/\\s+/g, ' ') : null; })()`), 8000).catch(() => null);
-    check('798: the status strip shows the weekly window (42% used = 58% left) once it is reported, and not a credit', /58% left/.test(bar ?? '') && !/credit/i.test(bar ?? ''), bar);
-    await M.eval(`document.querySelector('[data-status-meter]')?.click()`);
-    const panel = await until('usage panel', () => q('[data-testid=usage-strip-panel]'), 8000).catch(() => null);
-    const weekly = await M.eval(`!!document.querySelector('[data-testid=usage-strip-panel] [data-usage-window=seven_day]')`);
-    const fiveHour = await M.eval(`!!document.querySelector('[data-testid=usage-strip-panel] [data-usage-window=five_hour]')`);
-    check('798: the panel lists the weekly 42% used and the 5-hour 18% used, and never shows a credit', weekly && /42% used/.test(panel ?? '') && fiveHour && /18% used/.test(panel ?? '') && !/credit/i.test(panel ?? ''), { panel });
+    // The tighter window leads. Weekly is 42% used and the 5-hour window is 18%, so the footer says "42%".
+    const bar = await until('usage meter', () => M.eval(`(() => { const t = document.querySelector('[data-testid=usage-figure]')?.innerText ?? ''; return /42%/.test(t) ? t.replace(/\\s+/g, ' ') : null; })()`), 8000).catch(() => null);
+    check('798: the sidebar footer shows the tighter window (weekly 42% used) once it is reported, and not a credit', /42%/.test(bar ?? '') && !/credit/i.test(bar ?? ''), bar);
+    await M.eval(`document.querySelector('[data-testid=sidebar-usage] button')?.click()`);
+    const panel = await until('usage panel', () => q('[data-testid=usage-detail]'), 8000).catch(() => null);
+    const weekly = await M.eval(`!!document.querySelector('[data-testid=usage-detail] [data-usage-window=seven_day]')`);
+    const fiveHour = await M.eval(`!!document.querySelector('[data-testid=usage-detail] [data-usage-window=five_hour]')`);
+    check('798: the panel lists the weekly 42% and the 5-hour 18%, and never shows a credit', weekly && /42%/.test(panel ?? '') && fiveHour && /18%/.test(panel ?? '') && !/credit/i.test(panel ?? ''), { panel });
   });
 
 } catch (e) {

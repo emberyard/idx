@@ -40,7 +40,7 @@ const dpr = async (n) => M.send('Emulation.setDeviceMetricsOverride', { width: 0
 const key = (k, opts = {}) => M.eval(`(() => { const t = document.activeElement ?? document.body; t.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true, cancelable: true, ...${JSON.stringify(opts)} })); })()`);
 const st = () => M.eval('JSON.parse(JSON.stringify({ panel: __idxTest.getState().rightPanel }))');
 const active = `(() => { const a = document.activeElement; return { tag: a?.tagName, chip: a?.getAttribute?.('data-detail-chip') ?? null, header: a?.hasAttribute?.('data-details-header') ?? false, composer: !!a?.closest?.('[data-testid=composer-slot]') }; })()`;
-const chipSel = (id) => `[data-detail-chip="agent:${id}"]`;
+const chipSel = (id) => `[data-run-row="${id}"]`;
 // A real pointer click (CDP mouse events: detail 1, focus goes to the button as for a person), not element.click() (detail 0 = a keyboard click).
 const mouseClick = async (sel) => {
   // macOS drops a CDP click once this hidden window is no longer key (another app, or the relaunch).
@@ -54,7 +54,7 @@ const mouseClick = async (sel) => {
 const clickChip = async (id) => {
   // ticket 802: two quiet finished sub-agents share one closed row, so the chip is not in the DOM until that row is opened.
   if (!(await M.eval(`!!document.querySelector(${JSON.stringify(chipSel(id))})`))) {
-    if (await mouseClick('[data-finished-agents] button[aria-expanded="false"]')) await sleep(200);
+    if (await mouseClick('[data-agents-done-fold][aria-expanded="false"]')) await sleep(200);
   }
   return mouseClick(chipSel(id));
 };
@@ -209,7 +209,7 @@ try {
   await until('fallback to the step', async () => /Using Read/.test(await jobLine()) && !/Checking the retry/.test(await jobLine()));
   check('1 IDX-342 a running job shows the model-written progress line on its Background work row, follows the next one in place, and falls back to the step when there is none', /Using Read/.test(await jobLine()) && !/Checking the retry/.test(await jobLine()), await jobLine());
   await setSummary('Reading sync.test.ts');
-  check('1 no inline steps in the thread (the card is a chip)', await M.eval(`!document.querySelector('[role=log] [data-subagent] [data-tool-step]')`));
+  check('1 no inline steps in the thread (the card is a row)', await M.eval(`!document.querySelector('[role=log] [data-run-row] [data-tool-step]')`));
   const closedState = await M.eval(`({ open: __idxTest.getState().rightPanel.open, aside: !!document.querySelector('aside[aria-label=Panel]'), tabs: Object.keys(localStorage).filter((k) => k.startsWith('idx.details.')).length })`);
   check('1 nothing opens by itself: no panel, no remembered item', !closedState.open && !closedState.aside && closedState.tabs === 0, closedState);
   const shotThread = async (name) => { await setBounds(2560, 1440); await dpr(2); await sleep(500); await M.shot(join(OUT, name)); await dpr(1); await setBounds(1440, 960); };
@@ -489,9 +489,9 @@ try {
   await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'everything' })`);
   await openChat('Gemini check', 'Plan and build the thing');
   await sleep(500);
-  await mouseClick(`[data-detail-chip="agent:g-agent"]`);
-  await until('gemini agent', () => M.eval(`!!document.querySelector('[data-testid=agent-view]')`));
-  const ga = await M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, text: document.querySelector('[data-testid=agent-view]')?.innerText ?? '' })`);
+  await mouseClick(`[data-run-row="g-agent"]`);
+  await until('gemini agent', () => M.eval(`!!document.querySelector('[data-testid=agent-run], [data-testid=agent-view]')`));
+  const ga = await M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, text: document.querySelector('[data-testid=agent-run], [data-testid=agent-view]')?.innerText ?? '' })`);
   check('11 a Gemini sub-agent is a chip and opens in Details with the plain "No steps recorded" (ACP sends none)', ga.title === 'codebase_investigator' && /No steps recorded/.test(ga.text), ga);
   await mouseClick(`[data-detail-chip="plan:g-plan"]`); await sleep(400);
   const gp = await M.eval(`document.querySelector('[data-testid=plan-body]')?.innerText ?? ''`);

@@ -125,7 +125,7 @@ try {
   const text = await composerText();
   // A unique id is the selector (`#buy`); the tag is named on its own line. The old pattern required the word button inside the selector.
   check('3 Ask puts Markdown in the message box: address, selector, html, styles, note', text.includes(`Address: ${PAGE_URL}`) && /Selector: `[^`]+`/.test(text) && text.includes('Target: <button>') && text.includes('Buy now') && text.includes('background-color') && text.includes('Why is this grey?'), text.slice(0, 400));
-  check('3 it was not sent (the chat has no new user message)', (await M.eval(`document.body.innerText.includes('Why is this grey?') && !!document.querySelector('[data-testid=outgoing-row]')`)) === false);
+  check('3 it was not sent (the chat has no new user message)', (await M.eval(`document.body.innerText.includes('Why is this grey?') && !!document.querySelector('[data-outgoing]')`)) === false);
   // The cropped screenshot, taken the same way the panel takes it.
   const tabId = (await run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs`))[0].id;
   // vw is the page viewport the rect is in, not the window (the page column is narrower, so 1440 scales the crop down).

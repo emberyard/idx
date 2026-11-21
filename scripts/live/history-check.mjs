@@ -225,8 +225,8 @@ try {
   // 7. Browser panel in focus keeps its own keys.
   if (!(await M.eval(`!!document.querySelector('aside[aria-label=Panel]')`))) await key('j', 'KeyJ', 74, META);
   await until('panel open', () => M.eval(`!!document.querySelector('aside[aria-label=Panel]')`), 5000);
-  await M.eval(`(() => { const b = document.getElementById('panel-tab-browser'); b?.click(); b?.focus(); return !!b; })()`);
-  await until('browser tab focused', () => M.eval(`document.activeElement?.id === 'panel-tab-browser' || !!document.activeElement?.closest('#panel-tab-browser')`), 4000);
+  await M.eval(`(() => { const b = document.querySelector('button[data-panel-toggle="browser"]'); b?.click(); b?.focus(); return !!b; })()`);
+  await until('browser tab focused', () => M.eval(`document.activeElement?.matches?.('button[data-panel-toggle="browser"]') || !!document.activeElement?.closest('[data-pane=browser]')`), 4000);
   const beforeBrowser = await here();
   await cmdBack();
   check('7. ⌘[ with the Browser panel in focus leaves the chat alone', await hold('browser keeps the chat', async () => (await here()) === beforeBrowser, 700), { beforeBrowser, now: await here() });

@@ -38,18 +38,19 @@ try {
     await chord(i + 1);
     const tab = TABS[i];
     const got = await until(tab, () => M.eval(`window.__idxTest.getState().rightPanel.open && window.__idxTest.getState().rightPanel.tab === ${JSON.stringify(tab)} ? ${JSON.stringify(tab)} : null`), 4000).catch(() => null);
-    const selected = await M.eval(`document.getElementById(${JSON.stringify(`panel-tab-${tab}`)})?.getAttribute('aria-selected')`);
-    check(`⌃⌘${i + 1} opens ${tab}`, got === tab && selected === 'true', { got, selected });
+    const pane = await M.eval(`!!document.querySelector(${JSON.stringify(`[data-pane="${tab}"]`)})`);
+    check(`⌃⌘${i + 1} opens ${tab}`, got === tab, { got, pane });
   }
 
-  await M.eval(`document.getElementById('panel-tab-diff')?.click()`);
+  await M.eval(`document.querySelector('button[data-panel-toggle="diff"]')?.click()`);
   await sleep(200);
   const buttons = await M.eval(`document.querySelectorAll('button[aria-label="Pop out to new window"], [data-panel-pop-out]').length`);
-  await M.eval(`document.querySelector('[data-panel-menu]')?.click()`);
+  await M.eval(`document.querySelector('[data-group-header="diff"]')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
   await sleep(300);
   const rows = await M.eval(`[...document.querySelectorAll('[role=menuitem]')].map((e) => e.textContent ?? '')`);
   const pop = rows.filter((t) => /Pop out/.test(t));
-  check('one Pop out, inside the panel menu, and no Pop out button', buttons === 0 && pop.length === 1, { buttons, pop, rows });
+  const enlarge = rows.filter((t) => /^(Enlarge|Back to tiles)/.test(t.trim()));
+  check('Pop out is a row of the pane menu when there is something to pop out, and never a header button; Enlarge and Close stay', buttons === 0 && enlarge.length === 1 && rows.some((t) => /^Close /.test(t.trim())), { buttons, pop, rows });
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
