@@ -58,6 +58,13 @@ describe('GrokDriver over the fake CLI', () => {
     expect(init).toMatchObject({ model: 'fake-grok-a', permissionMode: 'ask' })
     expect(t.d.status).toBe('idle')
     expect(t.d.providerSessionId).toBeTruthy()
+    expect(log.find((l) => l.event === 'session_new')).toMatchObject({ mcp: 0, mcpName: null })
+  })
+
+  it('forwards the app server on session/new', async () => {
+    const t = make()
+    await t.d.start(t.opts({ idxServer: { name: 'idx', command: '/bin/idx', args: ['--data-dir', '/d'], env: { IDX_CHAT_ID: 's1' }, readTools: [] } }))
+    expect(t.log().find((l) => l.event === 'session_new')).toMatchObject({ mcp: 1, mcpName: 'idx' })
   })
 
   it('a profile cannot turn the privacy switches back on', async () => {

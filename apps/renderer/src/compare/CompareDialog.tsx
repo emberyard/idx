@@ -34,7 +34,7 @@ export function LaneColumn({ run, lane, onKeep, onPick, onDiscard, onTests, onOp
   const kept = run.keptLane === lane.n;
   const t = lane.tests;
   const [steer, setSteer] = useState('');
-  const statusClass = lane.status === 'needs_you' ? 'text-warning' : lane.status === 'error' ? 'text-error' : 'text-muted-foreground';
+  const statusClass = lane.status === 'needs_you' ? 'text-attn-text' : lane.status === 'error' ? 'text-error' : 'text-muted-foreground';
   const status = lane.queued ? C.queued : lane.halted ? C.stopped : statusWord(lane);
   return (
     <Card size="sm" role="region" data-compare-lane={lane.n} data-lane-state={lane.state} aria-label={C.runLabel(lane.n)} className="flex min-w-64 flex-1 flex-col gap-2 type-ui">
