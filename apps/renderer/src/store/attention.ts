@@ -4,6 +4,7 @@ import type { Session } from '../host/rpc';
 import { usePrefs } from '../theme/prefs';
 import { useIdx } from './context';
 import type { IdxState } from './store';
+import { isTryLane, tryHideRev, useTryHideRev } from '../compare/tryHide';
 import { type WaitCause, type WaitingChat, waitingChats } from './needsYou';
 import { isUnread } from './selectors';
 import { useWaitingChats } from './useWaiting';
@@ -56,7 +57,7 @@ export function useChatAttention(sessionId: string): ChatAttention {
 /** The waiting list is computed once per store change for every row (cached on its inputs), not once per row. */
 let cache: { key: readonly unknown[]; byId: Map<string, WaitingChat> } | null = null;
 function waitingById(st: Parameters<typeof waitingChats>[0] & { sessions: unknown; attention: unknown; permissions?: unknown; pendingArchive?: unknown }): Map<string, WaitingChat> {
-  const key = [st.sessions, st.attention, st.permissions, st.pendingArchive];
+  const key = [st.sessions, st.attention, st.permissions, st.pendingArchive, tryHideRev()];
   if (cache && cache.key.every((k, i) => k === key[i])) return cache.byId;
   cache = { key, byId: new Map(waitingChats(st).map((w) => [w.sessionId, w])) };
   return cache.byId;
@@ -118,7 +119,7 @@ export function attentionByProject(f: {
 }): Map<string, ChatAttention[]> {
   const out = new Map<string, ChatAttention[]>();
   for (const x of Object.values(f.sessions)) {
-    if (x.archived || f.pendingArchive[x.id] || x.kind === 'shell') continue;
+    if (x.archived || f.pendingArchive[x.id] || x.kind === 'shell' || isTryLane(x.id)) continue;
     const a = chatAttention({ session: x, waiting: f.waiting.get(x.id), unread: f.unread.has(x.id), parked: f.parked[x.id] !== undefined, snoozed: f.snoozed?.[x.id] !== undefined });
     const list = out.get(x.projectId);
     if (list) list.push(a); else out.set(x.projectId, [a]);
@@ -136,7 +137,8 @@ export function useAttentionByProject(): Map<string, ChatAttention[]> {
   const waiting = useIdx((s) => waitingById(s));
   const parked = usePrefs((p) => p.parked);
   const snoozed = useIdx((s) => s.snoozes);
-  return useMemo(() => attentionByProject({ sessions, pendingArchive, waiting, unread: unreadIds(attention), parked, snoozed }), [sessions, pendingArchive, attention, waiting, parked, snoozed]);
+  const hideRev = useTryHideRev();
+  return useMemo(() => attentionByProject({ sessions, pendingArchive, waiting, unread: unreadIds(attention), parked, snoozed }), [sessions, pendingArchive, attention, waiting, parked, snoozed, hideRev]);
 }
 
 /** ticket 652: the roll-up of the given projects' chats (one project for a tab or a row, several for a folded section). */

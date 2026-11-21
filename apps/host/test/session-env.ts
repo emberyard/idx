@@ -68,6 +68,8 @@ export function makeSessionEnv(opts: {
   chatLaunch?: SessionServiceDeps['chatLaunch'];
   /** Lead chats: a worker chat is known here so a later launch does not hand it the tool server. */
   orchestration?: SessionServiceDeps['orchestration'];
+  /** An answers-only run answers a safe read and refuses a write before the chat's own mode. */
+  answersOnly?: SessionServiceDeps['answersOnly'];
   /** IDX-707: the env `!` commands start from; never the developer's real one. */
   shellBaseEnv?: NodeJS.ProcessEnv;
   /** IDX-702: the branch the label rules see (default: none, so a test never shells out to git). */
@@ -152,6 +154,7 @@ export function makeSessionEnv(opts: {
     ...(opts.workChanged ? { workChanged: opts.workChanged } : {}),
     ...(opts.chatLaunch ? { chatLaunch: opts.chatLaunch } : {}),
     ...(opts.orchestration ? { orchestration: opts.orchestration } : {}),
+    ...(opts.answersOnly ? { answersOnly: opts.answersOnly } : {}),
     ...(opts.shellBaseEnv ? { shellBaseEnv: opts.shellBaseEnv } : {}),
     ...(opts.usage ? { usage: opts.usage } : {}),
     ...(opts.accountSignals ? { accountSignals: opts.accountSignals } : {}),

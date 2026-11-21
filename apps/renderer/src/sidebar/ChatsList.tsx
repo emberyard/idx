@@ -8,6 +8,7 @@ import { isContextMenuKey } from '../lib/dom';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
+import { isTryLane, useTryHideRev } from '../compare/tryHide';
 import { type ChatRow, chatTitle, isProjectBusy, isSandbox, sidebarChats } from '../store/selectors';
 import { FolderInput } from 'lucide-react';
 import { useLimitTip } from '../accounts/limit';
@@ -156,12 +157,13 @@ export function ChatsList({ labelled = false }: { /** Design v5: the "Recents" l
   const parkedIds = usePrefs((p) => p.parked);
   const snoozeIds = useIdx((s) => s.snoozes);
   // ticket 298: the quick chats you moved come first (Manual), then the rest. ticket 617: newest-created first (Recent = newest activity, opt-in).
+  const hideRev = useTryHideRev();
   const rows = useMemo(() => {
     const byActivity = sidebarChats({ projects, sessions, pendingArchive: hidden });
     const all = sort === 'recent' ? byActivity : [...byActivity].sort((a, b) => b.project.createdAt - a.project.createdAt || a.project.id.localeCompare(b.project.id));
     const by = new Map(all.map((r) => [r.project.id, r]));
     return applyManualOrder(all.map((r) => r.project.id), manual).flatMap((id) => { const r = by.get(id); return r ? [r] : []; });
-  }, [projects, sessions, hidden, manualKey, sort]); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
+  }, [projects, sessions, hidden, manualKey, sort, hideRev]); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
   // ticket 410: "waiting" is the one selector's list (`store/needsYou.ts`), the same chats the Needs you rail lists.
   const urgent = useMemo(() => new Set(waitingAll.map((w) => w.projectId)), [waitingAll]);
   const waiting = rows.filter((r) => urgent.has(r.project.id)).length;
@@ -193,7 +195,7 @@ export function ChatsList({ labelled = false }: { /** Design v5: the "Recents" l
   const listRef = useRef<HTMLUListElement | null>(null);
   useRowFlip(listRef, quickGroup.visible.join('\n'), 'quickChat');
   const titleCount = useMemo(() => { const m = new Map<string, number>(); for (const r of rows) { const t = chatTitle(r); m.set(t, (m.get(t) ?? 0) + 1); } return m; }, [rows]);
-  const total = useIdx((s) => Object.values(s.sessions).filter((x) => !x.archived && x.kind !== 'shell').length);
+  const total = useMemo(() => Object.values(sessions).filter((x) => !x.archived && x.kind !== 'shell' && !isTryLane(x.id)).length, [sessions, hideRev]);
   if (labelled) {
     if (shown.length === 0 && total === 0) return null;
     return (

@@ -15,6 +15,7 @@ import { useProjectCardsSync } from './cards';
 import { PastChatsTab } from './PastChatsTab';
 import { ProjectsTable } from './ProjectsTable';
 import { ProjectPage } from './ProjectPage';
+import { useTryHideRev } from '../compare/tryHide';
 import { workingByProject } from './table';
 import { useNeedsYouList } from '../store/attention';
 
@@ -43,7 +44,8 @@ export function ProjectsPage() {
   const needsTotal = useNeedsYouList().length;
   const sessions = useIdx((s) => s.sessions);
   const pendingArchive = useIdx((s) => s.pendingArchive);
-  const workingTotal = useMemo(() => [...workingByProject({ sessions, pendingArchive }).values()].reduce((a, b) => a + b, 0), [sessions, pendingArchive]);
+  const hideRev = useTryHideRev();
+  const workingTotal = useMemo(() => [...workingByProject({ sessions, pendingArchive }).values()].reduce((a, b) => a + b, 0), [sessions, pendingArchive, hideRev]);
   // null = the chats with no project; a string = one project's chats; undefined = the table.
   const [drill, setDrill] = useState<string | null | undefined>(legacy === 'noProject' ? null : undefined);
   const [adding, setAdding] = useState(legacy === 'found');

@@ -708,6 +708,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     })),
   });
   let sessions!: SessionService;
+  let answersOnlyGate: ((sessionId: string, tool: string, input: unknown) => 'allow' | 'refuse' | 'ask' | null) | null = null;
   const limitContinue = new LimitContinueService({
     db, now, log: (m) => log(m),
     settings: () => settings.get(),
@@ -743,7 +744,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -836,8 +837,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         const text = last ? last.parts.flatMap((x) => (x.type === 'text' ? [x.text] : [])).join('\n').trim() : '';
         return text || null;
       },
+      post: (id, message) => { sessions.addRow(id, message); },
     },
   });
+  answersOnlyGate = (sessionId, tool, input) => {
+    let cwd = '';
+    try { cwd = sessions.cwdFor(sessions.get(sessionId)); } catch { cwd = ''; }
+    return compare.answersOnlyGate(sessionId, tool, input, { cwd, home: homedir() });
+  };
   // IDX-726 / IDX-627: Jira and the chat's PR, read-only, behind Labs `integrations.jira-pr`. Constructing it reads and runs nothing.
   const links = new LinksService({
     db, now, log, labs, secrets,

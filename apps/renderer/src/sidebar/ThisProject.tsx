@@ -9,6 +9,8 @@ import { useNow } from '../lib/useNow';
 import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { projectChats, projectLabel, selectActiveSessionId } from '../store/selectors';
+import { TryRows } from '../compare/TryRows';
+import { tryNeedsCount, useTryHideRev } from '../compare/tryHide';
 import { InlineEdit } from '../ui/InlineEdit';
 import { cn } from '../lib/cn';
 import { RowActions } from './RowActions';
@@ -51,7 +53,8 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const dots = useRef<HTMLButtonElement | null>(null);
   const sectioned = useSectionIndex(); // ticket 1264: a chat in a section the person made is listed there
   const settled = useSettledIds(); // ticket 1264: finished, quiet chats are in the Settled group
-  const chats = useMemo(() => projectChats({ sessions, pendingArchive: pending }, projectId).filter((x) => notPinned(x) && !settled.has(x.id) && !sectioned.has(x.id)), [sessions, pending, projectId, settled, sectioned]);
+  const hideRev = useTryHideRev();
+  const chats = useMemo(() => projectChats({ sessions, pendingArchive: pending }, projectId).filter((x) => notPinned(x) && !settled.has(x.id) && !sectioned.has(x.id)), [sessions, pending, projectId, settled, sectioned, hideRev]);
   const list = useProjectChatList(projectId, chats, activeSession, now);
   const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
@@ -89,7 +92,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
                     className="min-w-0 flex-1 justify-start gap-2 text-sidebar-header-foreground hover:text-sidebar-foreground">
                     <Truncate text={name} className="min-w-0 sidebar-head" />
                     <ProjectMarks project={project} />
-                    {fold.open ? null : <SectionRollup rollup={rollupFor(byProject, [projectId])} />}
+                    {fold.open ? null : <SectionRollup rollup={(() => { const base = rollupFor(byProject, [projectId]); const extra = tryNeedsCount(projectId, sessions); return extra === 0 ? base : { state: 'needs_you' as const, count: (base?.count ?? 0) + extra, waiting: (base?.waiting ?? 0) + extra, failed: base?.failed ?? 0, fresh: base?.fresh ?? 0 }; })()} />}
                   </Button>
                 </Tooltip>
               </h2>
@@ -101,6 +104,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         </>
       ) : null}
       {header && !fold.open ? null : <div ref={listRef} className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>
+        <TryRows projectId={projectId} nested={header} />
         {pinnedIds.map(row(pinnedGroup))}
         {chats.length === 0 ? null : order.map(row(recentGroup))}
         <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested={header}

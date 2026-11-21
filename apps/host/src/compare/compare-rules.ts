@@ -1,3 +1,4 @@
+import type { Judgement } from '@idx/protocol/approvals';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 
 const T = TRY_N_WAYS;
@@ -116,8 +117,30 @@ export function commandsFromPackage(pkg: unknown, runner: PkgRunner): { dev: str
   };
 }
 
-export function laneTitle(n: number, total: number, task: string): string {
+/** The lane chat's title is the task. The run number stays off it, so a renamed chat still is not a sidebar row. */
+export function laneTitle(_n: number, _total: number, task: string): string {
   const one = task.replace(/\s+/g, ' ').trim();
-  const short = one.length > T.titleTaskChars ? `${one.slice(0, T.titleTaskChars - 1)}…` : one;
-  return `Try ${n}/${total}: ${short}`;
+  return one.length > T.titleTaskChars ? `${one.slice(0, T.titleTaskChars - 1)}…` : one;
+}
+
+const readOnlyRule = (ruleId: string): boolean => ruleId.startsWith('read.') || ruleId === 'mcp.read' || ruleId === 'agent.internal';
+
+/**
+ * What an answers-only run does with one judged call.
+ * A read the app rates safe is allowed. A question, or a read that is not safe, is left to the chat's own mode.
+ * A write, or anything that might write, is refused. No judgement is a refusal.
+ */
+export function answersOnlyCall(j: Judgement | null): 'allow' | 'refuse' | 'ask' {
+  if (!j) return 'refuse';
+  const readOnly = readOnlyRule(j.ruleId);
+  if (j.level === 'safe' && readOnly) return 'allow';
+  if (j.ruleId === 'content.needs-you' || (readOnly && j.level !== 'safe')) return 'ask';
+  return 'refuse';
+}
+
+/** `allow` and `refuse` are answered here. `ask` falls through to the chat's own permission mode. */
+export function answersOnlyAction(call: 'allow' | 'refuse' | 'ask'): 'allow' | 'deny' | 'next' {
+  if (call === 'allow') return 'allow';
+  if (call === 'refuse') return 'deny';
+  return 'next';
 }

@@ -2,15 +2,16 @@ import { AGENT_CHOICE_LABEL, CLI_CHIP, type AgentChoice } from '#config';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { CompareLane, CompareRun, HostClient, ModelInfo, Profile } from '../host/rpc';
+import type { CompareRun, HostClient, ModelInfo, Profile } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { formatDuration } from '../lib/format';
 import { agentGroups, chipNameOf, menuFor, providerOf, rowsOf } from '../composer/switcher/switcherModel';
-import { useActions, useClient, useIdx } from '../store/context';
+import { useClient, useIdx, useIdxStore } from '../store/context';
+import { loadMessages, loadSessions } from '../store/hydrate';
 import { useLab } from '../store/labs';
 import { isAntigravity, kindInfo } from '../store/profiles';
-import { Badge, Button, Card, Dialog, DialogFooter, DropdownMenu, Fold, Input, Textarea, type MenuEntry } from '../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, Fold, Input, Textarea, type MenuEntry } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
+import { noteStarted } from './tryHide';
 
 const C = TRY_N_WAYS.copy;
 
@@ -26,70 +27,6 @@ const useCompareOpen = (): { projectId: string | null; rev: number; seed: string
   const rev = useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb); }; }, () => openRev);
   return { projectId: openFor, rev, seed: seedTask };
 };
-
-const STATUS_WORD: Record<string, string> = { working: C.working, needs_you: C.waiting, error: C.error, done: C.done, idle: C.done };
-const statusWord = (l: CompareLane): string => (l.status === null ? C.stopped : STATUS_WORD[l.status] ?? C.stopped);
-
-/** A lane's column: what it did, side by side with the others. Missing figures read "Not reported", never 0. */
-export function LaneColumn({ run, lane, onKeep, onPick, onDiscard, onTests, onOpen, onSteer, onStop, onPreview, busy }: {
-  run: CompareRun; lane: CompareLane; onKeep(): void; onPick?: (() => void) | undefined; onDiscard(): void; onTests(): void; onOpen(): void;
-  onSteer?: ((text: string) => void) | undefined; onStop?: (() => void) | undefined; onPreview?: ((url: string) => void) | undefined; busy: boolean;
-}) {
-  const kept = run.keptLane === lane.n;
-  const t = lane.tests;
-  const [steer, setSteer] = useState('');
-  const statusClass = lane.status === 'needs_you' ? 'text-attn-text' : lane.status === 'error' ? 'text-error' : 'text-muted-foreground';
-  const status = lane.queued ? C.queued : lane.halted ? C.stopped : statusWord(lane);
-  return (
-    <Card size="sm" role="region" data-compare-lane={lane.n} data-lane-state={lane.state} aria-label={C.runLabel(lane.n)} className="flex min-w-64 flex-1 flex-col gap-2 type-ui">
-      <header className="flex items-center gap-2">
-        <span className="font-medium text-foreground">{C.runLabel(lane.n)}</span>
-        <span className="truncate text-xs text-muted-foreground">{lane.kind}{lane.model ? ` · ${lane.model}` : ''}</span>
-        <span className="ml-auto flex items-center gap-1">
-          {kept ? <Badge>{C.kept}</Badge> : lane.state === 'discarded' ? <Badge>{C.discarded}</Badge> : null}
-          <span data-lane-status className={`text-xs ${statusClass}`}>{status}</span>
-        </span>
-      </header>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-        <dt className="text-muted-foreground">Time</dt><dd data-lane-time>{lane.ms === null ? C.notReported : formatDuration(lane.ms)}</dd>
-        <dt className="text-muted-foreground">Cost</dt><dd data-lane-cost>{lane.costUsd === null ? C.notReported : `$${lane.costUsd.toFixed(2)}`}</dd>
-        {lane.summary ? (<><dt className="text-muted-foreground">{C.summary}</dt><dd data-lane-summary>{lane.summary}</dd></>) : null}
-        {run.mode === 'code' ? (
-          <>
-            <dt className="text-muted-foreground">Changes</dt>
-            <dd data-lane-diff>{lane.diff === null ? C.notReported : lane.diff.files === 0 ? C.noChanges : C.filesChanged(lane.diff.files, lane.diff.added, lane.diff.removed)}</dd>
-            {lane.diff && lane.diff.files > 0 ? (<><dt className="text-muted-foreground">Diff</dt><dd data-lane-diff-size>{C.diffSize(lane.diff.added, lane.diff.removed)}</dd></>) : null}
-            <dt className="text-muted-foreground">Tests</dt>
-            <dd data-lane-tests={t.state}>{t.state === 'passed' ? C.testsPassed : t.state === 'failed' ? C.testsFailed : t.state === 'running' ? C.testsRunning : C.testsNone}</dd>
-            <dt className="text-muted-foreground">Risks</dt>
-            <dd data-lane-risks>{lane.risks.length === 0 ? (lane.diff === null ? C.notReported : TRY_N_WAYS.risk_copy.none) : lane.risks.join('; ')}</dd>
-          </>
-        ) : null}
-      </dl>
-      {lane.installError ? <p className="text-xs text-error">{C.installFailed}</p> : null}
-      {lane.previewUrl && run.devCommand && lane.port ? <p className="text-xs text-muted-foreground">{C.previewHint(run.devCommand, lane.port)}</p> : null}
-      <div data-lane-answer className="max-h-72 min-h-16 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-hover/50 p-2 text-sm text-foreground">
-        {lane.answer ?? <span className="text-muted-foreground">{C.noAnswer}</span>}
-      </div>
-      <footer className="mt-auto flex flex-col gap-1">
-        {lane.state === 'active' && !kept && onSteer ? (
-          <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); const text = steer.trim(); if (!text) return; setSteer(''); onSteer(text); }}>
-            <Input aria-label={C.steer} value={steer} placeholder={C.steerPlaceholder} onChange={(e) => { setSteer(e.target.value); }} />
-            <Button size="sm" variant="quiet" type="submit" disabled={busy || steer.trim() === ''}>{C.steer}</Button>
-            {onStop ? <Button size="sm" variant="quiet" type="button" disabled={busy} onClick={onStop}>{C.stopLane}</Button> : null}
-          </form>
-        ) : null}
-        <div className="flex flex-wrap items-center gap-1">
-          <Button size="sm" variant="quiet" onClick={onOpen}>{C.open_chat}</Button>
-          {lane.previewUrl && onPreview ? <Button size="sm" variant="quiet" onClick={() => { onPreview(lane.previewUrl!); }}>{C.preview}</Button> : null}
-          {run.mode === 'code' && run.testCommand && lane.worktree ? <Button size="sm" variant="quiet" disabled={busy || t.state === 'running'} onClick={onTests}>{C.runTests}</Button> : null}
-          {run.keptLane === null && lane.state === 'active' ? <Button size="sm" variant="primary" disabled={busy} onClick={onPick ?? onKeep}>{C.pick}</Button> : null}
-          {run.mode === 'code' && lane.worktree && !kept ? <Button size="sm" variant="quiet" disabled={busy} onClick={onDiscard}>{C.discard}</Button> : null}
-        </div>
-      </footer>
-    </Card>
-  );
-}
 
 const TOOL_WORD = /\bgit\b|\bcommits?\b/i;
 function plain(message: string): string {
@@ -138,16 +75,22 @@ function AgentMark({ agent, className }: { agent: AgentChoice; className?: strin
   return <BrandIcon id={agent} size="icon" {...(className ? { className } : {})} />;
 }
 
+function laneLabel(profiles: readonly Profile[], models: Record<string, ModelInfo[]>, pick: LanePick): string {
+  const profile = profiles.find((p) => p.id === pick.profileId);
+  const agent = profile ? kindInfo(profile).agent : 'claude';
+  const agentName = profile ? AGENT_CHOICE_LABEL[agent] : 'Agent';
+  const list = profile ? models[profile.id] ?? [] : [];
+  const menu = menuFor({ provider: profile ? providerOf(profile) : 'claude', agent }, list);
+  return profile ? chipNameOf({ current: pick.model === '' ? null : pick.model, menu, models: list, agentName }) : agentName;
+}
+
 function AgentRow({ profiles, models, pick, onPick, onRemove, canRemove }: {
   profiles: readonly Profile[]; models: Record<string, ModelInfo[]>; pick: LanePick;
   onPick(next: LanePick): void; onRemove(): void; canRemove: boolean;
 }) {
   const profile = profiles.find((p) => p.id === pick.profileId);
   const agent = profile ? kindInfo(profile).agent : 'claude';
-  const agentName = profile ? AGENT_CHOICE_LABEL[agent] : 'Agent';
-  const list = profile ? models[profile.id] ?? [] : [];
-  const menu = menuFor({ provider: profile ? providerOf(profile) : 'claude', agent }, list);
-  const label = profile ? chipNameOf({ current: pick.model === '' ? null : pick.model, menu, models: list, agentName }) : agentName;
+  const label = laneLabel(profiles, models, pick);
   const groups = agentGroups(profiles, {}, [], 0, () => '');
   const entries: MenuEntry[] = [];
   for (const g of groups) {
@@ -180,8 +123,9 @@ function AgentRow({ profiles, models, pick, onPick, onRemove, canRemove }: {
   );
 }
 
-function StartForm({ client, projectId, seed, onCancel, onStarted }: { client: HostClient; projectId: string; seed: string; onCancel(): void; onStarted(): void }) {
+function StartForm({ client, projectId, seed, onCancel, onStarted }: { client: HostClient; projectId: string; seed: string; onCancel(): void; onStarted(run: CompareRun): void }) {
   const all = useIdx((s) => s.profiles);
+  const sourceId = useIdx((s) => (s.activeProjectId === projectId ? s.activeSessionByProject[projectId] : undefined));
   const profiles = useMemo(() => all.filter((p) => !isAntigravity(p)), [all]);
   const [task, setTask] = useState(seed);
   const [rows, setRows] = useState<LanePick[]>(() => defaultLanes(profiles));
@@ -214,13 +158,25 @@ function StartForm({ client, projectId, seed, onCancel, onStarted }: { client: H
     setError(null);
     setBusy(true);
     try {
-      await client.call('compare.start', {
+      const run = await client.call('compare.start', {
         projectId, task, mode: 'code',
-        lanes: rows.map((r) => ({ ...(r.profileId ? { profileId: r.profileId } : {}), ...(r.model ? { model: r.model } : {}) })),
+        ...(sourceId ? { sourceSessionId: sourceId } : {}),
+        lanes: rows.map((r) => {
+          const label = laneLabel(profiles, models, r).slice(0, 200);
+          return { ...(r.profileId ? { profileId: r.profileId } : {}), ...(r.model ? { model: r.model } : {}), ...(label ? { label } : {}) };
+        }),
         ...(setup.trim() ? { installCommand: setup.trim() } : {}),
         ...(check.trim() ? { testCommand: check.trim() } : {}),
       });
-      onStarted();
+      noteStarted({
+        id: run.id,
+        projectId: run.projectId,
+        task: run.task,
+        lanes: run.lanes,
+        keptLane: run.keptLane,
+        ...(run.archived === undefined ? {} : { archived: run.archived }),
+      }, { projectId, task, lanes: rows.length });
+      onStarted(run);
     } catch (e) {
       setError(plain((e as Error).message));
     } finally {
@@ -283,13 +239,19 @@ function StartForm({ client, projectId, seed, onCancel, onStarted }: { client: H
 export function CompareDialogHost() {
   const { projectId, rev, seed } = useCompareOpen();
   const client = useClient();
-  const actions = useActions();
+  const store = useIdxStore();
   const lab = useLab(TRY_N_WAYS.labId);
   if (!lab.allows({ projectId })) return null;
   return (
     <Dialog open={projectId !== null} onOpenChange={(o) => { if (!o) closeCompare(); }} title={C.title} description={C.intro}>
       {projectId !== null ? (
-        <StartForm key={rev} client={client} projectId={projectId} seed={seed} onCancel={closeCompare} onStarted={() => { closeCompare(); actions.openPanel('agents'); }} />
+        <StartForm key={rev} client={client} projectId={projectId} seed={seed} onCancel={closeCompare} onStarted={(run) => {
+          closeCompare();
+          const id = run.projectId || projectId;
+          store.setState({ view: 'chat', activeProjectId: id });
+          if (!store.getState().sessionsLoad[id]) void loadSessions(client, store, id);
+          for (const lane of run.lanes ?? []) if (lane.sessionId) void loadMessages(client, store, lane.sessionId);
+        }} />
       ) : null}
     </Dialog>
   );

@@ -10,6 +10,8 @@ import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
+import { TryRows } from '../compare/TryRows';
+import { tryNeedsCount, useTryHideRev } from '../compare/tryHide';
 import { Row, Tooltip, Truncate } from '../ui';
 import { VirtualList } from '../ui/VirtualList';
 import { modeForProject } from '../store/modes';
@@ -97,10 +99,11 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const pending = useIdx((s) => s.pendingArchive);
   const attention = useIdx((s) => s.attention);
   const permissions = useIdx((s) => s.permissions);
-  const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project]);
+  const hideRev = useTryHideRev();
+  const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project, hideRev]);
   const tag = useSmartTag();
   const sectioned = useSectionIndex();
-  const chats = useMemo(() => (expanded ? projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => notPinned(s) && !sectioned.has(s.id) && (!tag || s.smart?.tags.includes(tag))) : []), [expanded, sessions, pending, project.id, tag, sectioned]);
+  const chats = useMemo(() => (expanded ? projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => notPinned(s) && !sectioned.has(s.id) && (!tag || s.smart?.tags.includes(tag))) : []), [expanded, sessions, pending, project.id, tag, sectioned, hideRev]);
   const card = useProjectCard(project.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -128,8 +131,10 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   // an open project shows neither (its chats carry their own marks).
   const byProject = useAttentionByProject();
   const rollup = rollupFor(byProject, [project.id]);
-  const mark = expanded ? null : projectMarkKind({ waiting: rollup?.waiting ?? 0, failed: rollup?.failed ?? 0, working: summary.status === 'working' });
-  const markWords = mark === 'needs' ? PROJECT_ROLLUP.copy.waiting(rollup?.waiting ?? 1) : mark === 'failed' ? PROJECT_ROLLUP.copy.failed(rollup?.failed ?? 1) : glyphFor('working').label;
+  const tryNeeds = tryNeedsCount(project.id, sessions);
+  const waiting = (rollup?.waiting ?? 0) + tryNeeds;
+  const mark = expanded ? null : projectMarkKind({ waiting, failed: rollup?.failed ?? 0, working: summary.status === 'working' });
+  const markWords = mark === 'needs' ? PROJECT_ROLLUP.copy.waiting(waiting || 1) : mark === 'failed' ? PROJECT_ROLLUP.copy.failed(rollup?.failed ?? 1) : glyphFor('working').label;
   if (renaming) {
     return (
       <li className="flex min-h-row-slim items-center px-1">
@@ -185,6 +190,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
       </div>
       {expanded ? (
         <div ref={listRef} className={PROJECT_CHATS_NESTED}>
+          <TryRows projectId={project.id} />
           {shown.length > LISTS.virtualizeOver ? (
             <VirtualList items={shown} rowPx={NEEDS_YOU.rowPx.one} label={projectLabel(project)} virtualizeOver={LISTS.virtualizeOver} className="max-h-80"
               getKey={(item) => item.x.id}

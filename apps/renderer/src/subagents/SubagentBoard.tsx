@@ -5,6 +5,7 @@ import type { Session } from '../host/rpc';
 import { showInDetails } from '../details/useDetails';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
+import { isTryLane, useTryHideRev } from '../compare/tryHide';
 import { sessionLabel } from '../store/selectors';
 import { useActions, useIdx } from '../store/context';
 import { Button, EmptyState } from '../ui';
@@ -56,13 +57,14 @@ export function SubagentBoard() {
   const sessions = useIdx((s) => s.sessions);
   const loaded = useIdx((s) => s.messagesLoad);
   const profiles = useIdx((s) => s.profiles);
-  const list = useMemo(() => Object.values(sessions).filter((x) => !x.archived && x.kind !== 'shell' && loaded[x.id]?.status === 'ready'), [sessions, loaded]);
+  const hideRev = useTryHideRev();
+  const list = useMemo(() => Object.values(sessions).filter((x) => !x.archived && x.kind !== 'shell' && !isTryLane(x.id) && loaded[x.id]?.status === 'ready'), [sessions, loaded, hideRev]);
   const [counts, setCounts] = useState<Record<string, { running: number; shown: number }>>({});
   const report = useCallback<Report>((id, running, shown) => setCounts((c) => (c[id]?.running === running && c[id]?.shown === shown ? c : { ...c, [id]: { running, shown } })), []);
   const total = list.reduce((n, x) => n + (counts[x.id]?.running ?? 0), 0);
   const shownAny = list.some((x) => (counts[x.id]?.shown ?? 0) > 0);
   // A working chat on a CLI that reports no sub-agents: named once, honestly.
-  const silent = Object.values(sessions).filter((x) => !x.archived && x.kind !== 'shell').flatMap((x) => {
+  const silent = Object.values(sessions).filter((x) => !x.archived && x.kind !== 'shell' && !isTryLane(x.id)).flatMap((x) => {
     const agent = agentOfSession(x, profiles);
     return agent && !SUBAGENT_BOARD.reported[agent] && x.status === 'working' ? [{ session: x, agent }] : [];
   });

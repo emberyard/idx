@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RecallRead } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { useTryHideRev } from '../compare/tryHide';
 import { isListedSession, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { Button, Dialog, DropdownMenu, toast, Tooltip, type MenuEntry } from '../ui';
 import { Marked } from '../ui/Listbox';
@@ -55,13 +56,14 @@ export function PastChatViewer() {
   const excerpt = chosen && data ? quoteExcerpt(chosen.text.slice(0, RECALL.read.maxChars), source, data.title) : '';
 
   // Chats to quote into: the one in front first, then the newest others (never more than a short menu).
+  const hideRev = useTryHideRev();
   const targets = useMemo(() => {
     const st = store.getState();
     const front = selectActiveSessionId(st);
     const listed = Object.values(sessions).filter((x) => isListedSession(x, projects, st.pendingArchive) && x.kind !== 'shell');
     listed.sort((a, b) => Number(b.id === front) - Number(a.id === front) || b.lastEventAt - a.lastEventAt);
     return listed.slice(0, RECALL.read.around + 2);
-  }, [sessions, projects, store]);
+  }, [sessions, projects, store, hideRev]);
   const quoteInto = (sessionId: string, projectId: string, title: string) => {
     if (!excerpt) return;
     // A draft only: the excerpt lands in that chat's message box (before anything typed there); the person sends it, or not.

@@ -50,9 +50,12 @@ import { DockFlip, useExitHold } from './useDockFlip';
 import { ChatTerminal, useChatTerminalTab } from '../chat/ChatTerminal';
 import { focusedTerminalView } from '../terminal';
 import { AntigravityChat, AntigravityStart, useIsAntigravityChat, useIsAntigravityDraft } from '../antigravity/AntigravityChat';
+import { useOpenTryFor } from '../compare/tryHide';
+import { TryPage } from '../compare/TryPage';
 
 export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
+  const openTryId = useOpenTryFor(projectId);
   const project = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : undefined));
   const sessionId = useChatSessionId();
   // ticket 217: in a chat column only the focused one owns the window keys (else Fork would run once per column).
@@ -177,6 +180,7 @@ export function ChatView() {
   // One tree for the New chat page, an empty chat and a chat, so the Composer keeps its draft, attachments and focus when
   // it docks (Home → the new sandbox's transcript too): centred, the space below it grows as much as the
   // space above; a chat docks it. On Home the space below holds the recents.
+  if (openTryId) return <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col"><TryPage runId={openTryId} /></div>;
   if (popped) return <div className="flex min-h-0 flex-1 flex-col"><PoppedOutStub view={popped} /></div>;
   if (agyChat && projectId && sessionId) {
     return (
