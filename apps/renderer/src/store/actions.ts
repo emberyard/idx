@@ -1,3 +1,4 @@
+import type { AllChatsFilter } from '#config';
 import { CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -27,12 +28,13 @@ import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity,
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
+import { paneKey, usePaneStore } from '../panes/paneStore';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } from './closeFocused';
 import { focusAreaItem, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting } from './needsYou';
-import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectChatHasChanges, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
@@ -214,6 +216,8 @@ export interface Actions {
    * projects goes to Home's full project list (a project's own window: the ⌘K switcher). null leaves the page.
    */
   openBrowser(spec: BrowserSpec | null): void;
+  /** ticket 1264: the All chats page in this window's main area, every chat in every project, optionally starting on one project. */
+  openAllChats(projectId?: string | null, filter?: AllChatsFilter): void;
   /** ticket 76: pin a project (to the end of Pinned) or unpin it; shown at once, restored if the host refuses. */
   pinProject(projectId: string, pinned: boolean): Promise<void>;
   /** ticket 76: move a pinned project up (-1) or down (+1) in Pinned's manual order. */
@@ -360,10 +364,12 @@ export function activeChats(s: { windowProjectIds: readonly string[]; activeSess
   return out;
 }
 
-/** ticket 1178: the tab a closed panel opens on (see `togglePanel`). */
+/**
+ * ticket 1178, ticket 1265 (owner, 21 Nov: he directs agents and manages by exception): a closed panel opens on this chat's own panes, the
+ * pane in front of its first stack; a chat with none opens on Details. Changes, Files and Terminal are one click away and never the default.
+ */
 function openingTab(s: IdxState): PanelTab {
-  if (selectChatHasChanges(s)) return 'diff';
-  return s.rightPanel.tab === 'diff' ? 'files' : s.rightPanel.tab;
+  return usePaneStore.getState().get(paneKey(s)).columns[0]?.stacks[0]?.active ?? 'info';
 }
 
 export function createActions(client: HostClient, store: IdxStore): Actions {
@@ -1316,9 +1322,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!spec) { if (get().view === 'chats') set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })); return; }
       // ticket 456: the chats with no project are a tab of the Projects page (a project's own window has no such page: the old list).
       if (spec.kind === 'chats' && spec.projectId === null && !focusedProjectId(get())) { openProjects('noProject'); return; }
-      if (spec.kind === 'chats') { set({ view: 'chats', chatsFor: spec.projectId, paletteOpen: false }); return; }
+      if (spec.kind === 'chats') { api.openAllChats(spec.projectId); return; }
       openProjects();
     },
+    openAllChats: (projectId, filter) => set((s) => ({ view: 'chats', chatsFor: projectId ?? null, chatsStartFilter: filter ?? null, chatsOpened: s.chatsOpened + 1, paletteOpen: false })),
     openNow: (projectId) => useOpenNow.getState().open(projectId),
     putAwayFinished(projectId) {
       const ids = finishedChats(get(), projectId).map((x) => x.id);
