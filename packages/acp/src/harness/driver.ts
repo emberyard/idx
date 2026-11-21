@@ -215,7 +215,7 @@ export class AcpHarnessDriver implements SessionDriver {
         if (method === 'session/set_config_option' && shown !== undefined && shown !== model) { lastError = new Error(`it answered but still shows ${shown}`); continue }
         this.#currentModel = model
         // IDX-1269: another model may list other thinking levels (or none); the chosen one is set again where the new model has it.
-        this.#noteEffortValues(result?.configOptions)
+        this.#noteEffortValues(result?.configOptions, true)
         if (this.#effort && this.#effortValues?.includes(this.#effort)) await this.#applyEffort(this.#effort)
         return true
       } catch (e) {
@@ -469,11 +469,13 @@ export class AcpHarnessDriver implements SessionDriver {
   }
 
   /** The effort select's values in a `configOptions` list. A list without the select means this model has none. Not a list: unchanged. */
-  #noteEffortValues(raw: unknown): void {
+  #noteEffortValues(raw: unknown, absentMeansNone = false): void {
     const id = this.#cfg.effort?.configId
     if (id === undefined || !Array.isArray(raw)) return
     const sel = (raw as Array<{ id?: unknown; options?: Array<{ value?: unknown }> }>).find((o) => o?.id === id)
-    this.#effortValues = sel ? (sel.options ?? []).map((o) => String(o?.value)) : []
+    // session/new may list only a few options and send the rest later (OpenCode): there, a missing select means "not known yet".
+    // The answer to a model switch is the full list: there, a missing select means this model has no level.
+    this.#effortValues = sel ? (sel.options ?? []).map((o) => String(o?.value)) : absentMeansNone ? [] : undefined
   }
 
   /** A `config_option_update` replaces the CLI's idea of the current model and mode (the answer to a switch, or the CLI's own change). */

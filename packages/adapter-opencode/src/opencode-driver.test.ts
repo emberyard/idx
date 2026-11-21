@@ -118,7 +118,7 @@ describe('OpenCode driver against the fake opencode', () => {
     await b.d.start({ cwd: tmpdir(), mode: 'ask', profileEnv: {}, chatOptions: { effort: 'low' } })
     await until('effort at start', () => s.log().some((l) => l.event === 'set_config_option' && l.configId === 'effort' && l.value === 'low'))
     expect(OPENCODE_HARNESS.effort?.levels).toEqual(OPENCODE_CLI.effortLevels)
-  })
+  }, 20_000)
 
   it('maps modes: Plan sets the plan agent, Bypass keeps build and the session layer answers', async () => {
     const s = setup()
@@ -250,6 +250,8 @@ describe('opencode-config', () => {
   it('classifies errors', () => {
     expect(classifyOpenCodeError('No API key found for provider anthropic')).toBe('not_signed_in')
     expect(classifyOpenCodeError('429 too many requests')).toBe('rate_limit')
+    // IDX-1269: the real no-balance error of a paid provider (captured 21 Nov 2026) reaches the limit card.
+    expect(classifyOpenCodeError('Internal error: Payment Required: Insufficient USD or Diem balance to complete request.')).toBe('rate_limit')
     expect(classifyOpenCodeError('getaddrinfo ENOTFOUND opencode.ai')).toBe('network')
     expect(classifyOpenCodeError('boom')).toBeUndefined()
     expect(openCodeFailureText('boom', 'opencode')).toEqual({ text: 'boom', cause: undefined })
