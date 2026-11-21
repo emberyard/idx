@@ -1,4 +1,6 @@
-import { ALL_CHATS, CHAT_SECTIONS, RENDERER } from '#config';
+import { ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, RENDERER } from '#config';
+import { ShowAllChats } from './ProjectRow';
+import { useChatListLimits } from './ChatListTail';
 import { Ellipsis, Folder, ListFilter, Pencil, Pin, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { hintSwitch } from '../keys/hints';
@@ -95,6 +97,9 @@ export function SettledSection() {
   const projects = useIdx((s) => s.projects);
   const only = useIdx(focusedProjectId);
   const openId = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
+  const { cap } = useChatListLimits();
+  const [extra, setExtra] = useState(0);
+  const shownCount = cap + extra;
   const sectioned = useSectionIndex();
   const ids = useMemo(() => [...settled].filter((id) => { const x = sessions[id]; if (sectioned.has(id)) return false; const p = x ? projects[x.projectId] : undefined; return !!x && !!p && !p.archived && !isQuickChat(p) && (only === null || x.projectId === only); })
     .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [settled, sessions, projects, only, sectioned]);
@@ -103,10 +108,12 @@ export function SettledSection() {
     <section aria-label={ALL_CHATS.copy.settledGroup} data-sidebar-section="settled" data-testid="settled-group" data-count={ids.length} className="mt-2 flex flex-col">
       <GroupHead testId="settled" label={ALL_CHATS.copy.settledGroup} count={ids.length} open={fold.open} onToggle={() => fold.set(!fold.open)}
         actions={<Tooltip label={ALL_CHATS.copy.settledHint}><IconButton label={ALL_CHATS.copy.settledGroup} size="xs" variant="quiet" onClick={() => actions.openAllChats(null, 'settled')}><ListFilter /></IconButton></Tooltip>} />
-      {fold.open ? ids.map((id) => {
+      {fold.open ? ids.slice(0, shownCount).map((id) => {
         const x = sessions[id]!;
         return <SessionRow key={id} session={x} now={now} nested active={openId === id} place={projectLabel(projects[x.projectId])} onSelect={() => void actions.openChat(x.projectId, id)} />;
       }) : null}
+      {/* A long Settled group lists a page at a time, like a project group. */}
+      {fold.open && ids.length > shownCount ? <ShowAllChats projectId="settled" total={ids.length - shownCount} nested onExpand={() => setExtra(extra + CHAT_LIST.pageSize)} /> : null}
     </section>
   );
 }
