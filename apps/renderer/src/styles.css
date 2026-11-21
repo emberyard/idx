@@ -970,7 +970,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 }
 [data-desk] [data-chat-column][data-focused]:not([data-columns="1"]) {
   background: var(--idx-background);
-  box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--idx-focus) 70%, transparent), var(--idx-shadow-sheet-focus);
+  box-shadow: 0 0 0 calc(var(--idx-size-hairline) * 1.5) color-mix(in oklab, var(--idx-focus) 70%, transparent), var(--idx-shadow-sheet-focus);
 }
 
 /* Secondary ink on a selected or highlighted row is lifted, so .74 secondary keeps 4.5:1 on the selection wash (contrast pair "menu description highlighted"). */
@@ -986,8 +986,8 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* State rail: a chat row's state, readable from across the desk. Needs you amber, failed red, working steel (breathing). Glyph and word stay. */
 [data-chat-row] > button { position: relative; }
 [data-chat-row]:has([data-kit="status-glyph"]:is([data-variant="attn"], [data-variant="danger"], [aria-label="Working"])) > button::before {
-  content: ''; position: absolute; left: 1px; top: calc(var(--idx-size-spacing) * 1.75); bottom: calc(var(--idx-size-spacing) * 1.75);
-  width: 3px; border-radius: var(--idx-radius-full); background: var(--idx-attn); pointer-events: none;
+  content: ''; position: absolute; left: var(--idx-size-hairline); top: calc(var(--idx-size-spacing) * 1.75); bottom: calc(var(--idx-size-spacing) * 1.75);
+  width: calc(var(--idx-size-hairline) * 3); border-radius: var(--idx-radius-full); background: var(--idx-attn); pointer-events: none;
 }
 [data-chat-row]:has([data-kit="status-glyph"][data-variant="danger"]) > button::before { background: var(--idx-danger); }
 [data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { background: var(--idx-focus); }
