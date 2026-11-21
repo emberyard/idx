@@ -1,6 +1,6 @@
 import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { appIdentity } from '@idx/protocol/config';
+import { DATA_PERMISSIONS, appIdentity } from '@idx/protocol/config';
 
 export class CopyStableError extends Error {}
 
@@ -94,14 +94,14 @@ export function seedFromStable(source: string, dest: string, o: { now: number; a
     from = [db, ...(existsSync(`${db}-wal`) ? [`${db}-wal`] : [])];
     name = 'idx.db'; at = statSync(db).mtimeMs; kind = 'live';
   }
-  mkdirSync(plan.dest, { recursive: true, mode: 0o700 });
+  mkdirSync(plan.dest, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
   const stamp = new Date(o.now).toISOString().replace(/[-:.]/g, '');
   const aside = join(plan.dest, `replaced-${stamp}`);
   let setAside: string | null = null;
   const moveAside = (file: string): void => {
     const p = join(plan.dest, file);
     if (!existsSync(p)) return;
-    mkdirSync(aside, { recursive: true, mode: 0o700 });
+    mkdirSync(aside, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
     renameSync(p, join(aside, file));
     setAside = aside;
   };
@@ -112,7 +112,7 @@ export function seedFromStable(source: string, dest: string, o: { now: number; a
   if (from[1]) copyFileSync(from[1], `${tmp}-wal`);
   if (from[1]) renameSync(`${tmp}-wal`, join(plan.dest, 'idx.db-wal'));
   renameSync(tmp, join(plan.dest, 'idx.db'));
-  chmodSync(join(plan.dest, 'idx.db'), 0o600);
+  chmodSync(join(plan.dest, 'idx.db'), DATA_PERMISSIONS.fileMode);
   const files = ['idx.db'];
   for (const f of o.settingsFiles) {
     const p = join(plan.source, f);

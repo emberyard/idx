@@ -25,7 +25,7 @@ interface PermissionStore {
 }
 
 /**
- * IDX-1113: macOS keeps a permission per code-signing identity. When a Nightly build is signed by a different identity than the build
+ * ticket 1113: macOS keeps a permission per code-signing identity. When a Nightly build is signed by a different identity than the build
  * that saw a permission granted (an ad hoc build, then the Developer ID one), the grant is gone for a reason that is not the person's:
  * forget the old "seen granted" memory once, so no "A permission was turned off" banner fires for permissions this signer never had.
  */

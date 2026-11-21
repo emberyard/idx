@@ -86,7 +86,7 @@ export function About() {
   const failed = failure !== undefined;
   useEffect(() => { if (!failed) setDismissed(null); }, [failed]);
   const P = ABOUT.page;
-  // IDX-1113: Nightly updates through its own script (Nightly section), not the release feed, so the feed rows are left out.
+  // ticket 1113: Nightly updates through its own script (Nightly section), not the release feed, so the feed rows are left out.
   const nightly = nightlyFlavor();
   return (
     <Sections>

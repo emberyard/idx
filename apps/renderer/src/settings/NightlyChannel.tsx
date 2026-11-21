@@ -16,7 +16,7 @@ export function nightlyLine(info: NightlyInfo | null, now: number): string | nul
 }
 
 /**
- * IDX-1113 (21 Nov): Settings ▸ About on the Nightly app. What this app is, the build it runs, what changed since the previous
+ * ticket 1113 (21 Nov): Settings ▸ About on the Nightly app. What this app is, the build it runs, what changed since the previous
  * Nightly, and the three actions (update now or apply a ready update, roll back one build, bring the data over again).
  * Main runs the update script; the warning for "Bring my data over again" is main's own dialog.
  */

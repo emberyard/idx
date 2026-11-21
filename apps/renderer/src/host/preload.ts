@@ -243,7 +243,7 @@ export interface IdxPreload {
     restoreAndQuit(version: string): Promise<RollbackResult>;
     onProgress(cb: (p: RollbackProgress) => void): () => void;
   };
-  /** IDX-1113: the Nightly channel; null on any other app (or an older main). */
+  /** ticket 1113: the Nightly channel; null on any other app (or an older main). */
   nightly: {
     info(): Promise<NightlyInfo | null>;
     run(action: NightlyAction): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }>;
