@@ -75,6 +75,8 @@ import type { RecallService } from './recall/recall-service.js';
 import { invalid } from './errors.js';
 import { cloneGitRepo } from './projects/clone.js';
 import { listChildListenPorts } from './preview/ports.js';
+import type { ScheduleService } from './schedules/schedule-service.js';
+import { SCHEDULES } from '@idx/protocol/config-schedules';
 
 export interface HostServices {
   profiles: ProfileService;
@@ -180,6 +182,8 @@ export interface HostServices {
   contextReview?: ((p: ContextReviewParams) => ContextReviewResult) | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
+  /** Host-owned schedules (optional so older test wiring keeps compiling; startHost always passes it). */
+  schedules?: ScheduleService | undefined;
 }
 
 const ok = { ok: true as const };
@@ -304,6 +308,15 @@ export function registerCoreHandlers(
     return s.usage.exportActivity(p);
   });
   server.handle('schedule.list', () => ({ items: s.sessions.scheduleList() }));
+  const schedules = (): ScheduleService => {
+    if (!s.schedules) throw new RpcError(RpcErrorCode.Conflict, SCHEDULES.copy.unavailable);
+    return s.schedules;
+  };
+  server.handle('schedules.list', () => schedules().list());
+  server.handle('schedules.save', (p) => schedules().save(p));
+  server.handle('schedules.remove', (p) => schedules().remove(p.id));
+  server.handle('schedules.setPaused', (p) => schedules().setPaused(p.id, p.paused));
+  server.handle('schedules.runNow', (p) => schedules().runNow(p.id));
   server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
   server.handle('supervisor.list', () => s.supervisor?.list() ?? { enabled: false, watching: 0, checkedAt: null, chats: [] });
   // IDX-732: the time ledger (same switch as the usage ledger; local only, ids and times).

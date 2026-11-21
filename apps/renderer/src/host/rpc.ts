@@ -4,7 +4,7 @@ import type { VoiceEngine } from '@idx/protocol/config-voice';
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
-import type { ScheduleListResult, AgentUpdatesState, AgentUpdateRow } from '@idx/protocol/schemas';
+import type { ScheduleListResult, ScheduleDraft, ScheduleItem, ScheduleRun, SchedulesSnapshot, AgentUpdatesState, AgentUpdateRow } from '@idx/protocol/schemas';
 export type { ScheduleListResult, AgentUpdatesState, AgentUpdateRow };
 import type { ActivityExportParams, ActivityQuery, ActivityResult, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
 export type { UsageCostBar };
@@ -382,6 +382,11 @@ export interface RpcMap {
   'usage.export': { params: Empty; result: { path: string; rows: number } };
   'usage.activity': { params: ActivityQuery; result: ActivityResult };
   'schedule.list': { params: Record<string, never>; result: ScheduleListResult };
+  'schedules.list': { params: Record<string, never>; result: SchedulesSnapshot };
+  'schedules.save': { params: ScheduleDraft; result: ScheduleItem };
+  'schedules.remove': { params: { id: string }; result: { ok: true } };
+  'schedules.setPaused': { params: { id: string; paused: boolean }; result: ScheduleItem };
+  'schedules.runNow': { params: { id: string }; result: { run: ScheduleRun } };
   'usage.activityExport': { params: ActivityExportParams; result: { path: string; rows: number } };
   /** ticket 732: the time ledger (same switch as the usage ledger): state, a range's summary, one chat's totals, reset and export. */
   'time.status': { params: Empty; result: TimeStatus };
