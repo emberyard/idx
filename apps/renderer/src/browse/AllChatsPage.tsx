@@ -20,7 +20,7 @@ import { CliMark } from '../ui/CliMark';
 import { InlineEdit } from '../ui/InlineEdit';
 import { ChatRowMenu } from './RowMenus';
 import {
-  type AllChatItem, bulkPlan, EMPTY_SELECTION, filterCounts, keepShown, listChats, liveItems, NO_PROJECT, type Selection, selectAll, selectRange, toggleOne, toItem,
+  type AllChatItem, bulkPlan, plainPreview, EMPTY_SELECTION, filterCounts, keepShown, listChats, liveItems, NO_PROJECT, type Selection, selectAll, selectRange, toggleOne, toItem,
 } from './allChats';
 
 const C = ALL_CHATS.copy;
@@ -44,7 +44,7 @@ function usePreviewMessages(sessionId: string | null): { state: 'idle' | 'loadin
   return got.id === sessionId ? got : { state: sessionId ? 'loading' : 'idle', messages: [] };
 }
 
-const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+const textOf = (m: Message): string => plainPreview(m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'));
 
 /** Chats whose messages match the query (the search index; quiet when it is off or still building). */
 function useMessageHits(query: string): ReadonlyMap<string, string> {

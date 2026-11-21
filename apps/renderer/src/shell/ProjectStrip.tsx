@@ -196,8 +196,9 @@ export function ProjectStrip() {
           const p = projects[id];
           if (!p) return null;
           // ticket 631: the hover text is the name and the folder (two lines); what project tabs are lives in the Shortcuts guide.
+          // ticket 1264 (sweep D36): the tooltip wrapper keeps the tab's own floor (min-w-0 there let 18 tabs shrink to one letter); past it the strip scrolls and the rest go to "N more".
           const tabEl = (
-            <Tooltip label={`${projectLabel(p)}\n${shortPath(p.path)}`} className="min-w-0">
+            <Tooltip label={`${projectLabel(p)}\n${shortPath(p.path)}`} className="flex min-w-fit">
             <button
             ref={(el) => { tabs.current[id] = el; }}
             type="button"
