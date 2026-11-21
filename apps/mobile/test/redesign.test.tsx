@@ -19,7 +19,7 @@ jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(async () => null),
 
 import { COMMAND_FOLD_LINES, commandLines } from '../src/chat/Approval';
 import { cardAction } from '../src/screens/InboxV2';
-import { CODE_SHOWN, CodeBlock, columnWidths } from '../src/screens/ChatParts';
+import { CODE_SHOWN, CodeBlock, breakUnbroken, columnWidths } from '../src/screens/ChatParts';
 import { fireEvent, render } from '@testing-library/react-native';
 import { restoreLists, saveLists } from '../src/cache';
 import { resetData, setHome, useApp } from '../src/store';
@@ -64,6 +64,13 @@ describe('markdown table', () => {
     const fit = columnWidths(head, rows, 340);
     expect(fit.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(340);
     for (const w of fit) expect(w).toBeGreaterThanOrEqual(72);
+  });
+  it('breaks a long unbroken token and leaves a short sentence whole', () => {
+    const broken = breakUnbroken('x'.repeat(40));
+    expect(broken.includes('\u200b')).toBe(true);
+    expect(broken.replaceAll('\u200b', '')).toBe('x'.repeat(40));
+    const owner = '15\u201318 Nov follow\u2011up: "I\'d rather be direct" + one proof line (doc accuracy 60%\u219295\u2013100%, months\u2192days)';
+    expect(breakUnbroken(owner)).toBe(owner);
   });
 });
 
