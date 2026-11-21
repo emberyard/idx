@@ -55,6 +55,8 @@ describe('continue at the limit reset over the host', () => {
     const chat = await a.call('session.create', { projectId: project.id, kind: 'claude' });
     await a.call('session.send', { id: chat.id, input: { text: 'build it' } });
     await waitFor(() => (drivers.get(chat.id)?.status === 'done' ? true : undefined));
+    // Ask me first is the default and does not arm a wait. This test is the automatic wait.
+    await a.call('settings.set', { limitContinueMode: 'auto' });
     // The CLI says the weekly limit was reached, with its reset time (what Claude's rate_limit_event becomes).
     const reset = clock + 5 * HOUR;
     drivers.get(chat.id)!.events.emit('message', {

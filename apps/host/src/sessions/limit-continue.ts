@@ -195,7 +195,7 @@ export class LimitContinueService {
     const text = lineToSend(session.kind, messages, open);
     const notes = [...decision.notes];
     if (open && !notes.includes(LIMIT_CONTINUE_COPY.toolStill)) notes.push(LIMIT_CONTINUE_COPY.toolStill);
-    let outcome = LIMIT_CONTINUE_COPY.waitingForYou;
+    let outcome: string = LIMIT_CONTINUE_COPY.waitingForYou;
     if (decision.action === 'wait' && decision.resetsAt !== undefined) {
       outcome = LIMIT_CONTINUE_COPY.waiting(limitWhenLabel(decision.resetsAt));
       for (const title of notes) this.say(sessionId, title);
