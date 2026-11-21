@@ -38,7 +38,7 @@ describe('IDX-151 web links in the chat', () => {
 
   it('⌘-click opens the other way (the built-in browser, when the setting is your browser)', async () => {
     renderChat('Artifact: https://claude.ai/artifact/abc');
-    fireEvent.click(screen.getByRole('link', { name: 'https://claude.ai/artifact/abc' }), { metaKey: true });
+    fireEvent.click(screen.getByRole('link', { name: 'claude.ai › Abc' }) /* a bare address reads short */, { metaKey: true });
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'https://claude.ai/artifact/abc');
     expect(pm().openExternal).not.toHaveBeenCalled();
   });

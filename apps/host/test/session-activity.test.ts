@@ -64,6 +64,17 @@ describe('IDX-62 agent activity in the host', () => {
     expect(env.sessions.get(s.id).turnStartedAt).toBeUndefined();
   });
 
+  it('a working chat carries its latest tool step in present tense; an idle one carries none', async () => {
+    const { s, d } = await started();
+    d.events.emit('status', { status: 'working' });
+    expect(env.sessions.get(s.id).activity).toBeUndefined();
+    d.events.emit('message', { id: 'a1', sessionId: s.id, role: 'assistant', ts: 1100, parts: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pnpm test' } }] });
+    expect(env.sessions.get(s.id).activity?.step).toBe('Running pnpm test');
+    expect(env.sessions.list().find((x) => x.id === s.id)?.activity?.step).toBe('Running pnpm test');
+    d.events.emit('status', { status: 'idle' });
+    expect(env.sessions.get(s.id).activity).toBeUndefined();
+  });
+
   it('stops a task through the driver', async () => {
     const { s, d } = await started();
     await env.sessions.stopTask(s.id, 'b1');
