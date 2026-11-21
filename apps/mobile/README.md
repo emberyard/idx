@@ -12,3 +12,18 @@ IDX_MOBILE_APP=<printed .app path> node apps/mobile/scripts/shots.mjs <outDir>
 `shots:build` is a Release build for the iOS Simulator with the fixture root compiled in (`EXPO_PUBLIC_PHONE_SHOTS=1`), so it runs without Metro. Signing is the local ad-hoc identity only. If Xcode asks for an Apple account or a development team, stop. CocoaPods 1.15+ is required (`IDX_POD` when `pod` on `PATH` is older). Derived data goes to `IDX_SHOTS_DERIVED` or a temp directory.
 
 `shots.mjs` reads the scene ids from `src/shots-scene-ids.json` (a test keeps it equal to the scenes in `src/shots.tsx`; an unknown id is refused, never shown as another screen), boots throwaway simulators (iPhone SE, 3rd generation, and iPhone 16 Pro), and switches dark and light with `simctl`. A scene server on a free port per run (passed to the app as a launch argument) picks the screen. The app says "drawn" only after the scene's view was laid out and two frames were presented; the script then takes the picture, decodes it and refuses one whose body is a single flat colour (retried twice, then listed in `FAILED.md`, exit 1). One app launch per phone and theme; every scene is a switch on the server. `--scenes a,b`, `--phone SE|Pro` and `--theme dark|light` narrow a run. It shuts the simulators down and deletes them, also on Ctrl-C.
+
+## IDX Nightly (IDX-1113)
+
+A second app, **IDX Nightly** (`dev.emberyard.idx.phone.nightly`, scheme `idx-nightly`), built from the same project with `IDX_PHONE_VARIANT=nightly` (`app.config.js`). It installs beside the stable app and pairs with the IDX Nightly desktop app. Only Nightly turns expo-updates on; the stable app has it linked but off.
+
+| Step | Command | When |
+|---|---|---|
+| Signing key + update address (once) | `node scripts/nightly-keys.mjs [--url <manifest url>]` | first time; keys in `~/.config/idx-nightly/phone-update` (private key 0600, never in the repo) |
+| Binary | `node scripts/nightly-build.mjs [--sim] [--device [--install]]` | once, and when native code changes (new runtime version) |
+| JavaScript update | `node scripts/nightly-bundle.mjs --out ~/Library/Caches/idx-nightly/phone/<sha>/` | every Nightly desktop update step |
+
+- The Nightly host (started by the Nightly desktop app with `IDX_NIGHTLY_PHONE_DIR`) serves `/nightly/phone/manifest` and `/nightly/phone/assets/…` (expo-updates protocol 1) to paired phones only. The phone sends `idx-update-key: sha256(device token)`; every manifest is signed with the Mac's key and the app refuses any other signature.
+- An update is served only for the same runtime version (expo fingerprint of the native project) and a protocol version the Mac speaks; the phone checks the protocol again before downloading.
+- The app checks on launch and from Settings › Nightly › Check for updates, downloads, and starts the update on the next launch. A bundle that crashes before its first screen is marked failed and the last good one (or the built-in one) starts; Settings says so.
+- The default update address is `http://<this Mac's Bonjour name>.local:47625/nightly/phone/manifest` (home Wi-Fi; the Nightly host's phone port is 47625 so it runs beside the stable one). Changing it needs a new binary.

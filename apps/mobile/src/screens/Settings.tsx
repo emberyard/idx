@@ -13,6 +13,7 @@ import { ConnectionLine, Screen } from '../ui';
 import { Grouped, NavBar, Row, Section, Segmented, SwitchRow, T, type IconName } from '../kit';
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { setSendStraightAway, useSendStraightAway } from '../chat/voice';
+import { NightlySection } from '../nightly/NightlySection';
 
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;
@@ -117,6 +118,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           <Row variant="nav" first icon="chart" title={PHONE_USAGE.copy.title} accessory={glance ? <T style={[TYPE.rowTitle, TYPE.num, { color: c['ink-2'] }]}>{glance}</T> : undefined}
             onPress={() => go({ name: 'usage' })} testID="settings-usage" accessibilityLabel={glance ? `${PHONE_USAGE.copy.title}, ${glance}` : PHONE_USAGE.copy.title} />
         </Section>
+        <NightlySection />
         <Section grouped title={NS.about}>
           <Fact icon="info" label={S.appVersion} value={APP_VERSION} testID="app-version" first />
         </Section>

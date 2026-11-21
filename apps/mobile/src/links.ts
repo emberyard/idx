@@ -10,12 +10,15 @@ import { go, useApp, type Route } from './store';
  * Android also accepts `idx://pair?origin=<url>&code=<code>` so a link can open this app
  * without putting the device token in the link. The code is the one-time pairing code, not a token.
  */
+/** IDX-1113: the stable app's scheme, and IDX Nightly's (a link to one never opens the other). */
+const OWN_SCHEMES = new Set(['idx:', 'idx-nightly:']);
+
 export function targetFromLink(raw: string): PairTarget | null {
   const scanned = parsePairingUrl(raw);
   if (scanned) return scanned;
   let u: URL;
   try { u = new URL(raw.trim()); } catch { return null; }
-  if (u.protocol !== 'idx:') return null;
+  if (!OWN_SCHEMES.has(u.protocol)) return null;
   if (u.hostname !== 'pair') return null;
   return pairTargetFromTyped(u.searchParams.get('origin') ?? '', u.searchParams.get('code') ?? '');
 }
@@ -24,7 +27,7 @@ export function targetFromLink(raw: string): PairTarget | null {
 export function chatIdFromLink(raw: string): string | null {
   let u: URL;
   try { u = new URL(raw.trim()); } catch { return null; }
-  if (u.protocol !== 'idx:' || u.hostname !== 'chat') return null;
+  if (!OWN_SCHEMES.has(u.protocol) || u.hostname !== 'chat') return null;
   const id = decodeURIComponent(u.pathname.replace(/^\//, '')).trim();
   return id || null;
 }

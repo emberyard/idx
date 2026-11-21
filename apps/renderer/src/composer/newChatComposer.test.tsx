@@ -27,13 +27,13 @@ describe('IDX-1162: new chat and message box', () => {
     renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'gem' }) } } as never });
     expect(screen.queryByTestId('in-chip')).toBeNull();
   });
-  it('a started chat whose CLI cannot change has no CLI chip; a new chat keeps it', () => {
+  it('ticket 1266: a started chat keeps the agent mark (fixed; another agent continues the chat); a new chat can change it', () => {
     const started = renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'gem' }) } } as never });
-    expect(document.querySelector('[data-picker=profile]')).toBeNull();
+    expect(document.querySelector('[data-picker=profile]')).toHaveAttribute('data-locked', 'true');
     expect(document.querySelector('[data-picker=model]')).not.toBeNull();
     started.unmount();
     renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
-    expect(document.querySelector('[data-picker=profile]')).not.toBeNull();
+    expect(document.querySelector('[data-picker=profile]')).not.toHaveAttribute('data-locked');
   });
   it('the message box takes the same reading width as the conversation, in Auto and in Wide', () => {
     usePrefs.getState().update({ chatWidth: 'auto' });
