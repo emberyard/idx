@@ -35,7 +35,9 @@ export function AnswerActions({ sessionId, answer, latest, ended = false }: { se
     { kind: 'item', id: 'fork', label: 'Fork chat', icon: GitFork, disabled: !canFork, tooltip: canFork ? 'Fork: copy this whole chat into a new one' : 'Nothing to fork yet', ...(canFork ? { keys: keysFor('session.fork') } : {}), onSelect: () => void sa.forkSession(sessionId) },
   ];
   return (
-    <div className={cn('mt-1 flex min-w-0 items-center gap-2', ended && 'animate-footer-in')}>
+    // Measured 21 Nov: an earlier answer's hidden buttons held a row of space between turns (60 px against the reference's 42). Without a
+    // footer they now sit over the gap under the answer and take no room; the latest answer keeps them in the flow.
+    <div data-answer-actions className={cn('flex min-w-0 items-center gap-2', !latest && !answer.usage ? 'absolute left-0 top-full z-10' : 'mt-1', ended && 'animate-footer-in')}>
       {/* ticket 381: the buttons' tips open BELOW the row: above it they sat on the answer text being read. */}
       {/* ticket 187: the footer is always visible; only the buttons wait for hover or focus (except on the latest answer). */}
       {answer.usage ? <TurnFooter sessionId={sessionId} usage={answer.usage} sameModel={answer.sameModel === true} omitTime={answer.timeShown === true} className="min-w-0 truncate" /> : null}

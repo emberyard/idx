@@ -144,6 +144,19 @@ const RunningTrayMemo = memo(RunningTray);
 const ContextMeterMemo = memo(ContextMeter);
 const ChatWidthButtonMemo = memo(ChatWidthButton);
 
+/**
+ * Real-app sweep D02: the Bypass notice repeated above the message box of every chat. It now shows in the first Bypass chat of a project
+ * this window opens (and stays on that chat); every other chat says Bypass through its mode chip alone. "Don't show again" still ends it.
+ */
+const bypassNoticeChat = new Map<string, string>();
+export function bypassNoticeHere(projectId: string | null, chatKey: string): boolean {
+  const p = projectId ?? '';
+  const first = bypassNoticeChat.get(p);
+  if (first === undefined) { bypassNoticeChat.set(p, chatKey); return true; }
+  return first === chatKey;
+}
+export function resetBypassNoticeForTests(): void { bypassNoticeChat.clear(); }
+
 export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
   const actions = useActions();
   const projectId = useIdx((s) => s.activeProjectId);
@@ -1095,7 +1108,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         </div>
         <div className="hidden" data-composer-palette>{compact ? <ChatSettingsChipMemo compact={compact} /> : null}</div>
         {/* ticket 1259 round 2: what Run without asking means is one quiet line under the mode chip (it sat as a wide bar between the greeting and the box). */}
-        {mode === 'bypass' && !bypassNoticeOff ? <BypassNotice onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} /> : null}
+        {mode === 'bypass' && !bypassNoticeOff && bypassNoticeHere(projectId, key) ? <BypassNotice onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} /> : null}
       </form>
     </div>
   );

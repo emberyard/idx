@@ -2168,9 +2168,9 @@ export const STOPPED_ASK = {
     resumeHelp: 'What happens next',
     sendAnswer: 'Resume and send answer',
     sendAnswers: 'Resume and send answers',
-    /** The buttons stay Allow and Deny. The line under them says the chat will start again. */
-    allow: 'Allow',
-    deny: 'Deny',
+    /** Real-app sweep D35: a stopped chat's card says what each button really does: the chat starts again, then the answer is sent. */
+    allow: 'Resume and allow',
+    deny: 'Resume and deny',
     denyWhy: 'Resume and send',
     resuming: 'Resuming…',
     resume: 'Resume',

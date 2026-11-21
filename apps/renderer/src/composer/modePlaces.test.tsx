@@ -249,3 +249,14 @@ describe('drift guard: every source that draws a mode is a known place', () => {
     }
   });
 });
+
+describe('the Bypass notice shows once per project in a window (real-app sweep D02)', () => {
+  it('the first Bypass chat of a project keeps it; other chats of that project rely on the mode chip; another project gets its own', async () => {
+    const { bypassNoticeHere, resetBypassNoticeForTests } = await import('./Composer');
+    resetBypassNoticeForTests();
+    expect(bypassNoticeHere('p1', 's1')).toBe(true);
+    expect(bypassNoticeHere('p1', 's1')).toBe(true);
+    expect(bypassNoticeHere('p1', 's2')).toBe(false);
+    expect(bypassNoticeHere('p2', 's3')).toBe(true);
+  });
+});
