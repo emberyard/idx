@@ -5,6 +5,8 @@ import { App } from '../src/app/App';
 import { useAccountMeta } from '../src/accounts/meta';
 import { installCapturePreload, setLabBridge } from '../harness/preloadStub';
 import { useInAppGuide } from '../src/guide/guideStore';
+import { usePermissions } from '../src/settings/Permissions';
+import { PERMISSIONS } from '#config';
 import type { HostClient, Permission } from '../src/host/rpc';
 import type { IdxStore } from '../src/store/store';
 import { DEFAULT_NAV } from '../src/store/nav';
@@ -26,7 +28,8 @@ import { threadMessages } from './threadFixture';
 export function seedLabPrefs(scene: LabScene): void {
   usePrefs.getState().update({
     detailLevel: scene === 'work' ? 'everything' : 'summary',
-    bypassNoticeDismissed: scene !== 'bypass',
+    bypassNoticeDismissed: scene !== 'bypass' && scene !== 'home-real',
+    permissionsIntroSeen: scene !== 'home-real',
     ...(scene === 'age' ? { tuning: { tooltipDelayMs: 0 } } : {}),
   });
 }
@@ -418,6 +421,8 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
       seedLabPrefs(scene);
       if (isPageScene(scene)) {
         boot.store.setState(placeFor(scene));
+        // The first-run permissions offer: macOS has not been asked anything yet.
+        if (scene === 'home-real') usePermissions.setState({ loaded: true, states: Object.fromEntries(PERMISSIONS.defs.filter((d) => d.setup === true).map((d) => [d.id, { status: 'not-asked' as const }])) });
         useInAppGuide.setState({ open: scene === 'guide' });
       } else {
         boot.store.setState({

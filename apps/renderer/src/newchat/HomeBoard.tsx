@@ -1,7 +1,7 @@
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { APPROVALS, LAYOUT, NEEDS_YOU, PROJECTS_PAGE, RENDERER, USAGE_PAGE } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
-import { CheckCheck, Loader2, TriangleAlert } from 'lucide-react';
+import { CheckCheck, Gauge, Loader2, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStopChat } from '../chat/stopChat';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
@@ -32,6 +32,7 @@ import { Bar } from '../usage/UsageStrip';
 import { headlineWindow } from '../usage/barModel';
 import { stripAccounts } from '../usage/stripModel';
 import { RecentChats } from './RecentChats';
+import { PermissionsOffer, usePermissionsOffer } from '../settings/Permissions';
 
 const B = PROJECTS_PAGE.board;
 
@@ -104,7 +105,7 @@ function NeedLine({ entry, fetched, disarmed }: { entry: NeedsYouEntry; fetched:
   );
 }
 
-function NeedsArea({ list, fetched, className }: { list: readonly NeedsYouEntry[]; fetched: ReadonlySet<string>; className?: string }) {
+function NeedsArea({ list, fetched, offer, className }: { list: readonly NeedsYouEntry[]; fetched: ReadonlySet<string>; offer: ReturnType<typeof usePermissionsOffer>; className?: string }) {
   const actions = useActions();
   const shown = list.slice(0, B.needsMax);
   const more = list.length - shown.length;
@@ -121,7 +122,9 @@ function NeedsArea({ list, fetched, className }: { list: readonly NeedsYouEntry[
   }, [shape]);
   return (
     <Area id="needs" label={B.needs} count={list.length} tone="attn" className={className}>
-      {list.length === 0 ? <Calm text={B.calm.needs} /> : (
+      {/* A first-run question from the app itself (macOS permissions) waits here with the agents' questions, never floating over the page. */}
+      {offer.show ? <PermissionsOffer offer={offer} /> : null}
+      {list.length === 0 ? (offer.show ? null : <Calm text={B.calm.needs} />) : (
         <ul className="flex flex-col">
           {shown.map((e) => <NeedLine key={e.sessionId} entry={e} fetched={fetched} disarmed={disarmed} />)}
           {more > 0 ? (
@@ -184,7 +187,7 @@ function ResultsArea({ rows, hasChats, className }: { rows: ReturnType<typeof do
   if (rows.length === 0 && hasChats) {
     return (
       <Area id="results" label={B.recentChats} count={0} className={className}>
-        <div className="-mx-2"><RecentChats bare /></div>
+        <div className="-mx-2"><RecentChats bare heading={false} /></div>
       </Area>
     );
   }
@@ -247,8 +250,8 @@ function Teach() {
           <h2 className="section-title text-pretty">{T.title}</h2>
           <ul className="flex flex-col gap-2.5">
             {T.benefits.map((b, i) => {
-              const Icon = [TriangleAlert, Loader2, CheckCheck, TriangleAlert][i]!;
-              return <li key={b} className="flex items-center gap-3 type-ui text-foreground"><Icon aria-hidden className={cn('size-icon shrink-0 text-muted-foreground', i === 3 && 'opacity-0')} />{b}</li>;
+              const Icon = [TriangleAlert, Loader2, CheckCheck, Gauge][i]!;
+              return <li key={b} className="flex items-center gap-3 type-ui text-foreground"><Icon aria-hidden className="size-icon shrink-0 text-muted-foreground" />{b}</li>;
             })}
           </ul>
           <Button data-home-add-project onClick={() => setAdding(true)}>{T.action}</Button>
@@ -303,7 +306,8 @@ function useBoard() {
   const results = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy, queued, away }), [done.results, sessions, projects, pendingArchive, attention, busy, queued, away]);
   const hasChats = useMemo(() => Object.values(sessions).some((x) => !x.archived && projects[x.projectId] && !projects[x.projectId]!.archived), [sessions, projects]);
   const hasProjects = useMemo(() => Object.values(projects).some(isListedProject), [projects]);
-  return { needs, fetched, working, limited, results, hasChats, hasProjects };
+  const offer = usePermissionsOffer();
+  return { needs, fetched, working, limited, results, hasChats, hasProjects, offer };
 }
 
 /**
@@ -311,20 +315,27 @@ function useBoard() {
  * between them), Needs you beside the other two on a laptop, one column on a small window. Nothing is boxed: rows sit on the page.
  */
 export function HomeBoard() {
-  const { needs, fetched, working, limited, results, hasChats, hasProjects } = useBoard();
-  const any = needs.length > 0 || working.length > 0 || limited.length > 0 || results.length > 0 || hasChats;
+  const { needs, fetched, working, limited, results, hasChats, hasProjects, offer } = useBoard();
+  const any = offer.show || needs.length > 0 || working.length > 0 || limited.length > 0 || results.length > 0 || hasChats;
   if (!any) return hasProjects ? null : <Teach />;
+  const quiet = !offer.show && needs.length === 0 && working.length === 0 && limited.length === 0 && results.length === 0;
+  const summary = B.summary(needs.length, working.length + limited.length, results.length);
   return (
-    <div data-home-board className="@container mx-auto w-full px-page-gutter pt-14 pb-12" style={{ maxWidth: LAYOUT.pageColumnSplit }}>
-      <div className="mb-5 flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border pb-3">
-        <h2 className="type-meta text-muted-foreground">{B.summary(needs.length, working.length + limited.length, results.length)}</h2>
+    <div data-home-board data-quiet={quiet || undefined} className="@container mx-auto w-full px-page-gutter pt-14 pb-12" style={{ maxWidth: quiet ? LAYOUT.pageColumnWide : LAYOUT.pageColumnSplit }}>
+      <div className="mb-5 flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border pb-3">
+        <h2 className="type-meta text-muted-foreground">{quiet ? B.calm.all : summary}</h2>
         <LimitsGlance />
       </div>
-      <div className="grid grid-cols-1 items-start gap-y-10 @5xl:grid-cols-2 @7xl:grid-cols-3">
-        <NeedsArea list={needs} fetched={fetched} className="@5xl:row-span-2 @5xl:pr-10 @7xl:row-span-1" />
-        <WorkingArea rows={working} limited={limited} className="@5xl:border-l @5xl:border-border @5xl:pl-10 @7xl:pr-10" />
-        <ResultsArea rows={results} hasChats={hasChats} className="@5xl:border-l @5xl:border-border @5xl:pl-10" />
-      </div>
+      {quiet ? (
+        // Nothing waits, runs or finished today: the board is one calm line and the last chats, in two columns, not three empty headings.
+        <section aria-label={B.recentChats} data-home-area="recent" className="-mx-2"><RecentChats bare columns heading={false} /></section>
+      ) : (
+        <div className="grid grid-cols-1 items-start gap-y-10 @5xl:grid-cols-2 @7xl:grid-cols-3">
+          <NeedsArea list={needs} fetched={fetched} offer={offer} className="@5xl:row-span-2 @5xl:self-stretch @5xl:border-r @5xl:border-border @5xl:pr-10 @7xl:row-span-1" />
+          <WorkingArea rows={working} limited={limited} className="@5xl:pl-10 @7xl:self-stretch @7xl:border-r @7xl:border-border @7xl:pr-10" />
+          <ResultsArea rows={results} hasChats={hasChats} className="@5xl:pl-10" />
+        </div>
+      )}
     </div>
   );
 }

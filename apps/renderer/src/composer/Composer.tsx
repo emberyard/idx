@@ -109,6 +109,12 @@ function takeDraft(store: IdxStore, key: string): SavedDraft | null {
  * Home and an empty sandbox are a fresh chat. ticket 149: a chat under way is asked, not only told to change code ("Describe
  * the change" read oddly in a sandbox chat about screenshots).
  */
+/**
+ * ticket 1259 round 2: a saved draft that is only spaces or new lines comes back empty. Restored as it was, it hid the placeholder and
+ * made the box two lines tall with nothing in it (seen on a real New chat).
+ */
+export const blankless = (t: string): string => (t.trim() === '' ? '' : t);
+
 const composerPlaceholder = (emptySandbox: boolean): string => (emptySandbox ? COMPOSER.placeholderNew : COMPOSER.placeholder);
 
 /**
@@ -216,7 +222,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   if (initial.current === null) initial.current = takeDraft(idxStoreForDraft, key);
   // ticket 357: a draft saved in shell mode starts with `!` (see shellMode.ts); the box shows the command without it.
   const [shell, setShell] = useState(() => decodeBox(initial.current?.text ?? '').shell);
-  const [text, setText] = useState(() => decodeBox(initial.current?.text ?? '').text);
+  const [text, setText] = useState(() => blankless(decodeBox(initial.current?.text ?? '').text));
   const textRef = useRef(text);
   textRef.current = text;
   const shellRef = useRef(shell);
@@ -311,9 +317,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     draftKey.current = key;
     const next = takeDraft(idxStoreForDraft, key);
     const box = decodeBox(next?.text ?? '');
-    setText(box.text);
+    setText(blankless(box.text));
     setShell(box.shell);
-    textRef.current = box.text;
+    textRef.current = blankless(box.text);
     shellRef.current = box.shell;
     resetAttachments(next ? loadAttachments(next.attachments) : []);
     setTrigger(null);
@@ -868,7 +874,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       ) : null}
       <UsageWarningMemo profileId={accountId} sessionId={sessionId} />
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
-      {mode === 'bypass' && !bypassNoticeOff ? <BypassNotice onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
@@ -1081,6 +1086,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           </div>
         </div>
         <div className="hidden" data-composer-palette>{compact ? <ChatSettingsChipMemo compact={compact} /> : null}</div>
+        {/* ticket 1259 round 2: what Run without asking means is one quiet line under the mode chip (it sat as a wide bar between the greeting and the box). */}
+        {mode === 'bypass' && !bypassNoticeOff ? <BypassNotice onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} /> : null}
       </form>
     </div>
   );

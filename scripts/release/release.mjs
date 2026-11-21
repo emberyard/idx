@@ -102,7 +102,12 @@ function quoteLine(s) {
 export function renderChangelogEntry(entry) {
   const indent = '  ';
   const list = (key, lines) => {
-    if (!lines || lines.length === 0) return '';
+    if (!lines || lines.length === 0) {
+      // Headlines are always present on an entry. An internal-only release has none; write the empty
+      // array so a reader gets [] rather than a missing field (those two are not the same value).
+      if (key === 'headlines') return `${indent}  headlines: [],\n`;
+      return '';
+    }
     return `${indent}  ${key}: [\n${lines.map((l) => `${indent}    ${quoteLine(l)},`).join('\n')}\n${indent}  ],\n`;
   };
   return `${indent}{\n${indent}  version: '${entry.version}', date: '${entry.date}',\n${list('headlines', entry.headlines)}${list('new', entry.new)}${list('improved', entry.improved)}${list('fixed', entry.fixed)}${list('removed', entry.removed)}${list('behind', entry.behind)}${list('switches', entry.switches)}${indent}},\n`;
