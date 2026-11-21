@@ -40,7 +40,6 @@ import { usePutAwayArchiveMigration } from '../store/putAway';
 import { sectionOrder, sidebarItem, useItemShown } from './layout';
 import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
-import { FooterUpdateSlot } from '../shell/FooterUpdateSlot';
 import { UpdateCentreEngine } from '../shell/UpdateCentre';
 import { StatusUpdateSlot } from '../shell/StatusUpdateSlot';
 
@@ -168,8 +167,6 @@ export function Sidebar() {
         {/* ticket 1113: the update centre. The progress line sits above the footer; the round button is in the footer row, only when something is ready. */}
         <UpdateCentreEngine />
         <StatusUpdateSlot />
-        {/* Until the footer icon row lands, the slot sits here (the old update pill's place); that row renders <FooterUpdateSlot /> itself and this line goes. */}
-        <div className="flex shrink-0 justify-end px-2 empty:hidden"><FooterUpdateSlot /></div>
         {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}
         <div ref={useHintSlotStore.getState().set} data-hint-slot className="shrink-0 px-2 empty:hidden" />
         {/* the footer is one quiet icon row: settings, usage and activity, and the update button at the right. Limits live in
