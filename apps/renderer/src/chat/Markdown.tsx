@@ -68,7 +68,7 @@ const components: Components = {
     if (typeof marked === 'string') return <FileLink path={marked}>{children}</FileLink>;
     // ticket 634: [Grok](file:///Users/…/Application%20Support/…/grok.html) and [spec](docs/spec.md): any local target, checked on disk.
     const t = linkTarget(href);
-    if (t.kind === 'web') return <WebLink url={t.url}>{children}</WebLink>;
+    if (t.kind === 'web') return <WebLink url={t.url} smart>{children}</WebLink>;
     if (t.kind === 'file') return <FileLink path={t.path}>{children}</FileLink>;
     if (t.kind === 'mail') {
       return (

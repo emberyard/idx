@@ -1,4 +1,5 @@
 import { CHAT_LINKS } from '#config';
+import { GITHUB_REF, githubRefUrl } from '../links/smartLink';
 
 /*
  * ticket 634: the one detector for links in an assistant message. It finds every web URL, file:// URL and path-shaped run in a
@@ -91,6 +92,13 @@ export function findLinksInText(text: string, mode: DetectMode = 'prose'): LinkH
       if (path) hits.push({ start, end: start + url.length, kind: 'file', value: path });
     } else {
       try { new URL(url); hits.push({ start, end: start + url.length, kind: 'web', value: url }); } catch { /* not a URL */ }
+    }
+  }
+  // owner/repo#123 in prose is a GitHub issue or pull request (a lone #123 is not: it needs the repository).
+  if (mode === 'prose') {
+    for (const m of text.matchAll(GITHUB_REF)) {
+      const start = m.index; const end = start + m[0].length;
+      if (!overlaps(hits, start, end)) hits.push({ start, end, kind: 'web', value: githubRefUrl(m[1]!, m[2]!, m[3]!) });
     }
   }
   const add = (re: RegExp, ok: (p: string) => boolean) => {

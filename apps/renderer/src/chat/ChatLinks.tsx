@@ -1,5 +1,5 @@
 import { CHAT_LINKS, FILE_OPEN, RUN_SHELL } from '#config';
-import { Copy, FolderOpen } from 'lucide-react';
+import { CircleDot, Copy, FolderOpen, FileCode, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, type LucideIcon, Ticket, BookMarked } from 'lucide-react';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { createContext, type ReactNode, type RefObject, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,6 +10,8 @@ import { useOptionalTerminalRegistry } from '../terminal/TerminalRegistryContext
 import { sendToTerminal, type NotSent, type SentTo } from '../terminal/sendToTerminal';
 import { DropdownMenu, Tooltip, type MenuEntry } from '../ui';
 import { LinkHoverButtons, onLinkClick, onLinkKeyDown, useLinkMenuEntries } from '../links/LinkParts';
+import { redactUrl } from '../links/classify';
+import { isRawAddress, smartLink, type SmartLinkKind } from '../links/smartLink';
 import { fileMenu, openFile, pathWithLine, splitTarget, type OpenOptions } from '../files/openFile';
 import { useFileDeps } from '../files/useFileDeps';
 import { registerLinks } from './activeLinks';
@@ -147,22 +149,43 @@ function LinkMenu({ anchor, open, onOpenChange, entries, label }: {
  * project's Browser panel by default; sign-in pages go to the default browser). ⌘-click / ⌘↵: the other way.
  * Right-click: both ways, "always for this site", Copy link. Hover: open the other way, copy.
  */
-export function WebLink({ url, children }: { url: string; children: ReactNode }) {
+export function WebLink({ url, children, smart = false }: { url: string; children: ReactNode; /** In answers: a bare address shows short with its mark (GitHub, Jira, site › page). */ smart?: boolean }) {
   const links = useChatLinks();
   const ref = useRef<HTMLAnchorElement>(null);
   const [menu, setMenu] = useState(false);
   const openInPanel = links?.openInPanel;
   const entries = useLinkMenuEntries(url, openInPanel);
+  const text = smart ? textOf(children) : null;
+  const s = useMemo(() => (text !== null ? smartLink(url) : null), [text, url]);
+  // Only the link's own address (or a bare owner/repo#123) is replaced; words the agent chose stay, with the mark for GitHub and Jira.
+  const short = s && text !== null && (isRawAddress(text, url) || (s.kind !== 'web' && /#\d+$/.test(text.trim())));
+  const Mark = s ? SMART_MARK[s.kind] : null;
+  const anchor = (
+    <a ref={ref} href={url} data-web-link data-smart-link={s ? s.kind : undefined} className={LINK_CLASS} onClick={onLinkClick(url, openInPanel)} onKeyDown={onLinkKeyDown(url, openInPanel)}
+      onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
+      {Mark && (short || s!.kind !== 'web') ? <Mark aria-hidden data-smart-mark className="mr-1 inline size-[1em] -translate-y-px align-middle" /> : null}
+      {short ? s!.label : children}
+    </a>
+  );
   return (
     <span className="group/link relative">
-      <a ref={ref} href={url} data-web-link className={LINK_CLASS} onClick={onLinkClick(url, openInPanel)} onKeyDown={onLinkKeyDown(url, openInPanel)}
-        onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
-        {children}
-      </a>
+      {s && short ? <Tooltip label={`${s.title} \u00b7 ${redactUrl(url)}`}>{anchor}</Tooltip> : anchor}
       <LinkHoverButtons url={url} openInPanel={openInPanel} />
       {menu ? <LinkMenu anchor={ref} open={menu} onOpenChange={setMenu} entries={entries} label={url} /> : null}
     </span>
   );
+}
+
+/** The mark before a smart link: what kind of thing it opens (no brand logos, no favicons fetched). */
+const SMART_MARK: Record<SmartLinkKind, LucideIcon> = {
+  pr: GitPullRequest, issue: CircleDot, commit: GitCommitHorizontal, branch: GitBranch, code: FileCode, repo: BookMarked, ticket: Ticket, web: Globe,
+};
+
+/** The plain text of a link's children when it is only text, else null. */
+function textOf(children: ReactNode): string | null {
+  if (typeof children === 'string') return children;
+  if (Array.isArray(children) && children.every((c) => typeof c === 'string')) return children.join('');
+  return null;
 }
 
 /** ticket 634: full paths named anywhere in the message being rendered (a shorter mention of the same file resolves to it). */
