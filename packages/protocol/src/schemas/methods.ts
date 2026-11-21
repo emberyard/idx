@@ -591,6 +591,29 @@ export const methods = {
     }),
     result: Session,
   },
+  /**
+   * Continue this chat in another agent, in the same folder. When that agent already took part and its provider
+   * session can be resumed, resume it and quote only the turns it missed. Otherwise start a new session.
+   * Pictures that still exist are returned for agents that accept them. Nothing on the earlier chat is deleted.
+   */
+  'session.handover': {
+    params: z.object({
+      fromChatId: Id,
+      profileId: Id,
+      kind: SessionKind,
+      model: z.string().min(1).optional(),
+      permissionMode: PermissionMode.optional(),
+      chatOptions: ChatOptions.optional(),
+      asPicked: z.boolean().optional(),
+    }).strict(),
+    result: z.object({
+      session: Session,
+      pack: ForkPack,
+      images: z.array(z.string().min(1)).max(20),
+      resumed: z.boolean(),
+      fallback: z.string().nullable(),
+    }).strict(),
+  },
   /** IDX addition: a project-less chat = a fresh sandbox plus a Claude session in it, in one call. */
   'session.quickStart': {
     // IDX-61: `firstPrompt` names the quick chat's folder `<date>-<first words>-<id>` (the prompt itself is sent after).
@@ -723,7 +746,7 @@ export const methods = {
   'context.refresh': { params: z.object({ chatId: Id }).strict(), result: ContextRecord },
   /** IDX-460 A3: the hand-off pack of a chat (record lines with sources + last turns verbatim + transcript path), capped at `CHAT_FORK.budgetChars`. */
   // IDX-1269: `before` = only the turns before that message (the app's "start again from here" for agents that cannot rewind).
-  'context.pack': { params: z.object({ chatId: Id, before: Id.optional() }).strict(), result: ForkPack },
+  'context.pack': { params: z.object({ chatId: Id, before: Id.optional(), toProfileId: Id.optional() }).strict(), result: ForkPack },
   /** IDX-460 A3: record that `childId` was forked from `parentId` (both records get a link line; `context.forks` lists them). */
   'context.linkFork': { params: z.object({ parentId: Id, childId: Id }).strict(), result: z.object({ ok: z.literal(true) }) },
   'context.forks': { params: z.object({ chatId: Id }).strict(), result: ForkLinks },

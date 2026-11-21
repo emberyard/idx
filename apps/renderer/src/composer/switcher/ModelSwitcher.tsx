@@ -26,7 +26,7 @@ const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
 import { autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
-import { continueInAgent, withModels } from './carry';
+import { continueInAgent } from './carry';
 import { latestUsage } from '../../chat/usage';
 
 /*
@@ -520,7 +520,7 @@ function CarryConfirm({ parentId, target, row, effort, typed, fromLabel, toLabel
   const go = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     let alive = true;
-    client.call('context.pack', { chatId: parentId }).then((p) => { if (alive) setPack(p); }, (e: unknown) => { if (alive) setFailed(errorMessage(e)); });
+    client.call('context.pack', { chatId: parentId, toProfileId: target.id }).then((p) => { if (alive) setPack(p); }, (e: unknown) => { if (alive) setFailed(errorMessage(e)); });
     return () => { alive = false; };
   }, [client, parentId]);
   const agent = agentOf(target.profile.provider);
@@ -534,7 +534,7 @@ function CarryConfirm({ parentId, target, row, effort, typed, fromLabel, toLabel
       if (target.metered && !consentedIn(target.profile, projectId) && !(await actions.confirmMetered(target.id))) { setBusy(false); return; }
       const ok = await continueInAgent({ client, actions, store }, {
         parentId, target: target.profile, model: row.auto ? null : row.value, effort: effort && effort !== 'default' ? effort : null, mode, typed,
-        pack: (() => { const text = withModels(pack.text, fromLabel, { cli: target.cliName, model: toLabel }); return { ...pack, text, chars: text.length, title: store.getState().sessions[parentId]?.title ?? '', cli: target.cliName, model: toLabel }; })(),
+        fromLabel, to: { cli: target.cliName, model: toLabel },
       });
       if (ok) onDone(); else setBusy(false);
     } catch (e) {

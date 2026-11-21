@@ -319,6 +319,11 @@ export interface CreateSessionInput {
   /** Hand-over: keep working in this earlier chat's folder instead of a fresh copy. */
   continueFrom?: string | undefined;
   /**
+   * Hand-over only (not on session.create): resume this provider session instead of starting a new one.
+   * The earlier chat is stopped first. Its messages, provider session id and files stay.
+   */
+  resumeProvider?: { providerSessionId: string; fromSessionId: string } | undefined;
+  /**
    * Set only by the lead when it starts a worker. `session.create` does not include this field, so a client cannot set it.
    * A worker does not receive the lead's tool server (it cannot start workers of its own).
    */
@@ -496,6 +501,8 @@ export class SessionService {
   private readonly launching = new Map<string, Promise<void>>();
   /** IDX-713: a chat whose start failed inside `create`. The first send right after reuses that failure instead of starting the CLI a second time. */
   private readonly createFailures = new Map<string, number>();
+  /** Whether a hand-over resumed the earlier provider session, or had to start a new one. Read once. */
+  private readonly handoverNotes = new Map<string, { resumed: boolean; fallback: boolean }>();
   /**
    * Polish A: one launch per session at a time. Eager resume, a send and a pop-out can all ask for the same session
    * while its CLI is still spawning; without this each one passed `needsLaunch` and spawned its own driver, and the
@@ -815,14 +822,37 @@ export class SessionService {
       } catch (err) { this.deps.log('per-chat copy was not made', err); }
     }
     if (input.deferStart === true) return this.get(session.id);
+    const resumeFrom = input.resumeProvider;
+    let resumed = false;
     try {
-      await this.launch(session, { kind: 'start' });
+      if (resumeFrom) {
+        // One writer: the earlier chat's process lets go. Its rows and provider session id stay.
+        try { await this.stop(resumeFrom.fromSessionId); } catch (err) { this.deps.log('hand-over could not stop the earlier session', err); }
+        try {
+          await this.launch(session, { kind: 'resume', providerSessionId: resumeFrom.providerSessionId, fork: false });
+          resumed = true;
+        } catch (err) {
+          this.deps.log('hand-over resume failed; starting a new session', err);
+          await this.launch(session, { kind: 'start' });
+        }
+      } else {
+        await this.launch(session, { kind: 'start' });
+      }
       this.deps.afterLaunch?.(this.get(session.id));
     } catch (err) {
       this.createFailures.set(session.id, this.deps.now()); // IDX-713: the send that follows shows this failure; it does not start the CLI again
+      if (resumeFrom) this.handoverNotes.set(session.id, { resumed: false, fallback: true });
       return this.setStatus(session.id, 'error', { error: launchError('Start', err) });
     }
+    if (resumeFrom) this.handoverNotes.set(session.id, { resumed, fallback: !resumed });
     return this.get(session.id);
+  }
+
+  /** Read once: whether the hand-over resumed the earlier provider session. */
+  takeHandoverNote(id: string): { resumed: boolean; fallback: boolean } | undefined {
+    const note = this.handoverNotes.get(id);
+    this.handoverNotes.delete(id);
+    return note;
   }
 
   /**

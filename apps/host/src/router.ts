@@ -48,6 +48,7 @@ import type { LabsService } from './labs/labs-service.js';
 import type { HealthService } from './health/health-service.js';
 import type { ChatTimeline, ContextReviewParams, ContextReviewResult } from '@idx/protocol/schemas';
 import type { ContextLedger } from './context/context-ledger.js';
+import { previewHandoverPack, runHandover } from './context/handover.js';
 import type { ContextChanges } from './context/context-changes.js';
 import type { ContextIntelService } from './sync/context-intel-service.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
@@ -261,7 +262,11 @@ export function registerCoreHandlers(
   server.handle('context.remove', (p) => { memory().remove(p.entryId); return ok; });
   server.handle('context.refresh', (p) => { memory().rebuild(p.chatId); return memory().read({ chatId: p.chatId }); });
   // IDX-460 A3: Fork to another CLI. The transcript path comes from the recap (only the session service knows the account's folder).
-  server.handle('context.pack', async (p) => { const r = await s.sessions.recap(p.chatId); return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths, p.before)); });
+  server.handle('context.pack', async (p) => {
+    const r = await s.sessions.recap(p.chatId);
+    if (p.toProfileId) return known(() => previewHandoverPack({ sessions: s.sessions, ledger: memory() }, p.chatId, p.toProfileId, r.transcriptPath));
+    return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths, p.before));
+  });
   server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
   server.handle('context.forks', (p) => memory().forks(p.chatId));
   server.handle('context.layers', (p) => {
@@ -607,6 +612,7 @@ export function registerCoreHandlers(
 
   server.handle('session.list', (p) => s.sessions.list(p));
   server.handle('session.create', (p) => s.sessions.create(p));
+  server.handle('session.handover', (p) => runHandover({ sessions: s.sessions, ledger: memory() }, p));
   server.handle('session.quickStart', (p) => s.sessions.quickStart(p));
   server.handle('session.setChatOptions', (p) => s.sessions.setChatOptions(p.id, { effort: p.effort, fastMode: p.fastMode, outputStyle: p.outputStyle }));
   server.handle('session.chatOptionsInfo', (p) => s.sessions.chatOptionsInfo(p.id));

@@ -261,7 +261,12 @@ export interface RpcMap {
   'context.remove': { params: { entryId: string }; result: { ok: true } };
   'context.refresh': { params: { chatId: string }; result: ContextRecord };
   /** ticket 460 A3: Fork to another CLI: the hand-off pack, the link once the fork exists, and a chat's fork links. */
-  'context.pack': { params: { chatId: string; before?: string }; result: ForkPack };
+  'context.pack': { params: { chatId: string; before?: string; toProfileId?: string }; result: ForkPack };
+  /** Continue this chat in another agent. Resumes that agent's own session when it can, and returns the pack and pictures for the next message. */
+  'session.handover': {
+    params: { fromChatId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; asPicked?: boolean };
+    result: { session: Session; pack: ForkPack; images: string[]; resumed: boolean; fallback: string | null };
+  };
   'context.linkFork': { params: { parentId: string; childId: string }; result: { ok: true } };
   'context.forks': { params: { chatId: string }; result: ForkLinks };
   /** Ticket 757 slice 3: Details ▸ Layers for the open project. */

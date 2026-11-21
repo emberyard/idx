@@ -388,7 +388,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
       </div>
     </div>
   );
-  return carried ? <div className="flex min-w-0 flex-col gap-transcript"><CarriedMarker sessionId={sessionId} parts={carried} />{shownText.trim() ? row : null}</div> : row;
+  return carried ? <div className="flex min-w-0 flex-col gap-transcript"><CarriedMarker sessionId={sessionId} parts={carried} images={item.images} />{shownText.trim() ? row : null}</div> : row;
 }
 
 function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
