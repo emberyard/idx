@@ -649,7 +649,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
     copyWorkspace: (sessionId) => copies?.pathFor(sessionId) ?? null,
-    prepareCopy: (session) => copies?.prepare(session) ?? Promise.resolve(),
+    prepareCopy: (session, shareFrom) => copies?.prepare(session, shareFrom) ?? Promise.resolve(),
     afterLaunch: (session) => copies?.maybeSetup(session),
     lastUsed: new LastUsedStore(db),
     ...deps, spendGate: () => {
