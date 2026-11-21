@@ -1,0 +1,6 @@
+{
+  "behind": [
+    "A pull request no longer needs a changelog fragment, and the check that wanted one is gone; fragments that exist are still folded at release.",
+    "The check that failed a pull request for a number written outside the config file is gone."
+  ]
+}

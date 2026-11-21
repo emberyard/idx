@@ -148,7 +148,7 @@ export function gatePlan(cfg, { versionBump = false } = {}) {
   for (let i = 1; i <= cfg.rendererShards; i++) {
     boxes.push({ role: `shard${i}`, steps: [[`renderer tests shard ${i}/${cfg.rendererShards}`, `pnpm --filter @idx/renderer exec vitest run --shard=${i}/${cfg.rendererShards}`]] });
   }
-  const local = [['changelog fragment for the ticket', null]];
+  const local = [];
   if (versionBump) local.push(['rollback schema table', 'node scripts/check-rollback-schemas.mjs']);
   return { boxes: boxes.map((b) => ({ ...b, steps: b.steps.map(([name, cmd]) => ({ name, cmd })) })), local: local.map(([name, cmd]) => ({ name, cmd })) };
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { CI_JOBS, isFragmentFor, line, packageOf, parseArgs, plan, ticketFromBranch } from './check-pr-lib.mjs';
+import { CI_JOBS, line, packageOf, parseArgs, plan, ticketFromBranch } from './check-pr-lib.mjs';
 
 test('ticket key comes from the branch name', () => {
   assert.equal(ticketFromBranch('feat/IDX-843-check-pr'), 'IDX-843');
@@ -12,14 +12,6 @@ test('files map to the longest package dir', () => {
   assert.equal(packageOf('apps/renderer/src/a.tsx'), 'apps/renderer');
   assert.equal(packageOf('scripts/dev/x.mjs'), null);
   assert.equal(packageOf('docs/KT.md'), null);
-});
-
-test('fragment names: KEY.json and KEY-suffix.json only', () => {
-  assert.ok(isFragmentFor('packages/protocol/changelog.d/IDX-9.json', 'IDX-9'));
-  assert.ok(isFragmentFor('packages/protocol/changelog.d/IDX-9-a.json', 'IDX-9'));
-  assert.ok(!isFragmentFor('packages/protocol/changelog.d/IDX-90.json', 'IDX-9'));
-  assert.ok(!isFragmentFor('packages/protocol/src/x.json', 'IDX-9'));
-  assert.ok(!isFragmentFor('packages/protocol/changelog.d/IDX-9.json', null));
 });
 
 test('a small renderer change: renderer guards, KT, budgets, typecheck renderer only', () => {

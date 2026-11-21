@@ -72,10 +72,10 @@ describe('related tests plan (IDX-1207)', () => {
     expect(rel.existingFromNameStatus('M\ta.ts\nD\tb.ts\nA\tc.ts\n')).toEqual(['a.ts', 'c.ts']);
   });
 
-  it('the real repo: a renderer change no longer drags in the scanners (tokenGuard, constantsLint, kitGuard run daily)', () => {
+  it('the real repo: a renderer change no longer drags in the scanners (tokenGuard, kitGuard run daily)', () => {
     const real = rel.readTests(ROOT.replace(/\/$/, ''));
     const [p] = rel.planRelated({ files: ['apps/renderer/src/shell/TopBar.tsx'], packages: ['@idx/renderer'], tests: real, runner: (d: string) => rel.runnerOf(ROOT, d) });
-    for (const t of ['src/lib/tokenGuard.test.ts', 'src/lib/constantsLint.test.ts', 'src/ui/kitGuard.test.ts', 'src/store/needsYouSites.test.ts']) expect(p?.always ?? []).not.toContain(t);
+    for (const t of ['src/lib/tokenGuard.test.ts', 'src/ui/kitGuard.test.ts', 'src/store/needsYouSites.test.ts']) expect(p?.always ?? []).not.toContain(t);
   });
 });
 
