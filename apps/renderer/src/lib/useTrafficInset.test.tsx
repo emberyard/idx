@@ -1,29 +1,39 @@
-import { render } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, render, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { getPreloadMock } from '../test/preloadMock';
 import { TrafficInset } from './useTrafficInset';
 
-const size = (w: number, h: number, sw: number, sh: number): void => {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
-  Object.defineProperty(window, 'innerHeight', { configurable: true, value: h });
-  Object.defineProperty(window.screen, 'width', { configurable: true, value: sw });
-  Object.defineProperty(window.screen, 'height', { configurable: true, value: sh });
-};
-afterEach(() => vi.restoreAllMocks());
+const inset = (c: HTMLElement) => c.querySelector('[data-traffic-inset]');
 
-describe('header offset for the window buttons (IDX-1259)', () => {
-  it('a Mac window leaves room for the window buttons', () => {
-    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
-    size(1440, 860, 1512, 982);
-    expect(render(<TrafficInset />).container.querySelector('[data-traffic-inset]')).not.toBeNull();
+describe('header offset for the window buttons (IDX-1259): driven by the app, never by window size', () => {
+  it('shows the offset while main says the buttons are there', async () => {
+    vi.mocked(getPreloadMock().windowButtons.current).mockResolvedValue(true);
+    const { container } = render(<TrafficInset />);
+    await waitFor(() => expect(inset(container)).not.toBeNull());
   });
-  it('full screen has no window buttons: no offset', () => {
-    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
-    size(1512, 982, 1512, 982);
-    expect(render(<TrafficInset />).container.querySelector('[data-traffic-inset]')).toBeNull();
+  it('drops it in native full screen and brings it back on leaving, on the change event', async () => {
+    const mock = getPreloadMock();
+    let push: (v: boolean) => void = () => {};
+    vi.mocked(mock.windowButtons.current).mockResolvedValue(true);
+    vi.mocked(mock.windowButtons.onChange).mockImplementation((cb: (v: boolean) => void) => { push = cb; return () => {}; });
+    const { container } = render(<TrafficInset />);
+    await waitFor(() => expect(inset(container)).not.toBeNull());
+    act(() => push(false));
+    expect(inset(container)).toBeNull();
+    act(() => push(true));
+    expect(inset(container)).not.toBeNull();
   });
-  it('a platform without those buttons has no offset', () => {
-    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
-    size(1440, 860, 1512, 982);
-    expect(render(<TrafficInset />).container.querySelector('[data-traffic-inset]')).toBeNull();
+  it('a window as big as the screen keeps the offset: size is not the signal', async () => {
+    Object.defineProperty(window.screen, 'width', { configurable: true, value: window.innerWidth });
+    Object.defineProperty(window.screen, 'height', { configurable: true, value: window.innerHeight });
+    vi.mocked(getPreloadMock().windowButtons.current).mockResolvedValue(true);
+    const { container } = render(<TrafficInset />);
+    await waitFor(() => expect(inset(container)).not.toBeNull());
+  });
+  it('no buttons reported (another platform, or no app): no offset', async () => {
+    vi.mocked(getPreloadMock().windowButtons.current).mockResolvedValue(false);
+    const { container } = render(<TrafficInset />);
+    await act(async () => { await Promise.resolve(); });
+    expect(inset(container)).toBeNull();
   });
 });

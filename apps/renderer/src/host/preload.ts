@@ -89,6 +89,8 @@ export interface IdxPreload {
   listWindows(): Promise<Array<{ id: string; projectIds: string[]; locked: boolean; detached?: boolean }>>;
   /** ticket 165: a move or Bring Here targeted this locked window. */
   onUnlockPrompt(cb: (p: { projectId: string }) => void): () => void;
+  /** Are the native window buttons on screen (a Mac window outside native full screen)? `current` once, `onChange` after. No bridge: false. */
+  windowButtons: { current(): Promise<boolean>; onChange(cb: (shown: boolean) => void): () => void };
   /** D1: focus the other window that holds this project; false when no other window does (nothing moves). */
   focusProjectElsewhere(projectId: string): Promise<boolean>;
   /**
@@ -319,6 +321,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     setThemePreference: (pref) => (b.display?.setTheme ? b.display.setTheme(pref).catch(() => {}) : Promise.resolve()),
     setWindowLocked: (locked) => (b.window.setLocked ? b.window.setLocked(locked).then((r) => r.ok).catch(() => false) : Promise.resolve(false)),
     listWindows: () => (b.window.list ? b.window.list().catch(() => []) : Promise.resolve([])),
+    windowButtons: { current: () => (b.window.buttons ? b.window.buttons().catch(() => false) : Promise.resolve(false)), onChange: (cb) => (b.window.onButtons ? b.window.onButtons(cb) : () => {}) },
     onUnlockPrompt: (cb) => (b.window.onUnlockPrompt ? b.window.onUnlockPrompt(cb) : () => {}),
     reopenClosedWindow: () => b.window.reopenClosed().catch(() => false),
     // ticket 53: through main (the close button's path: a pop-out docks back, a closed window can be reopened).
