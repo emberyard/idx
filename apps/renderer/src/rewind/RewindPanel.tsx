@@ -194,7 +194,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
 }
 
 /**
- * IDX-1269: an agent that cannot go back in a conversation still gets a way back: a new chat on the same account from a summary of the
+ * an agent that cannot go back in a conversation still gets a way back: a new chat on the same account from a summary of the
  * turns before this message, with the message itself in the box. Nothing is sent until Enter; this chat is kept. Files: the snapshot
  * restore below (any agent).
  */

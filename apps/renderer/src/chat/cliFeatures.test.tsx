@@ -102,7 +102,7 @@ describe('ticket 473: every CLI shows the same controls in the same place (matri
         const menu = screen.getByRole('menu', { name: 'Chat' });
         for (const [name, control] of MENU_ROWS) {
           const row = Array.from(menu.querySelectorAll('[role^="menuitem"]')).find((r) => name.test(r.textContent ?? ''));
-          // IDX-1269: an agent with no fork of its own still gets Fork: the app's fork from the hand-off summary, which says so.
+          // an agent with no fork of its own still gets Fork: the app's fork from the hand-off summary, which says so.
           if (control === 'fork' && !featureState(cli, control).supported) { expect(row, `${cli} fork`).toBeDefined(); expect(row!.textContent).toContain(CHAT_ACTIONS.reasons.forkBySummary(CLI_FEATURES.names[cli])); continue; }
           if (!featureState(cli, control).supported) expect(row, `${cli} ${control}`).toBeUndefined();
           if (row) expect(row).not.toHaveAttribute('aria-disabled', 'true');
@@ -112,7 +112,7 @@ describe('ticket 473: every CLI shows the same controls in the same place (matri
   }
 });
 
-describe('IDX-1269: Fork for an agent with no fork of its own', () => {
+describe('Fork for an agent with no fork of its own', () => {
   it('opens a new chat on the same account with the hand-off summary in the box (nothing sent)', async () => {
     const { user, client, store } = render('grok');
     await user.click(await screen.findByRole('button', { name: 'More chat actions' }));

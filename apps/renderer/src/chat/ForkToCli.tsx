@@ -28,7 +28,7 @@ const cliName = (provider: string): string => CLI_MARK.names[provider as keyof t
 
 /** Opens the fork draft: the parent's project, a New chat on `profileId` (and `model`), the pack in the box, the link marked for the first send. */
 export async function startFork(client: { call: (m: 'context.pack', p: { chatId: string; before?: string }) => Promise<{ text: string }> }, actions: Actions, store: IdxStore, parentId: string, profileId: string, model: string | null,
-  /** IDX-1269: start again from an earlier message: only the turns before `before`, then `then` (that message's words) after the pack. */
+  /** start again from an earlier message: only the turns before `before`, then `then` (that message's words) after the pack. */
   from?: { before: string; then: string }): Promise<boolean> {
   const parent = store.getState().sessions[parentId];
   if (!parent) return false;

@@ -39,7 +39,7 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
     return {
       pin: (pinned) => void sa.pinSession(sessionId, pinned),
       fork: () => void sa.forkSession(sessionId),
-      // IDX-1269: the app's fork for an agent with none: a new chat on the same account and model, the hand-off summary in its box.
+      // the app's fork for an agent with none: a new chat on the same account and model, the hand-off summary in its box.
       forkSummary: () => {
         const s = session();
         if (!s) return;

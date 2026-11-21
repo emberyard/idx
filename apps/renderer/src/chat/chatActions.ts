@@ -71,7 +71,7 @@ export interface ChatActionOps {
   rename(): void;
   pin(pinned: boolean): void;
   fork(): void;
-  /** IDX-1269: Fork where the agent cannot copy a chat: a new chat on the same account with the hand-off summary in the box. */
+  /** Fork where the agent cannot copy a chat: a new chat on the same account with the hand-off summary in the box. */
   forkSummary?(): void;
   /** ticket 460 A3: Fork to another CLI (opens its dialog). */
   forkTo?(): void;
@@ -217,7 +217,7 @@ function addTail(f: ChatFacts, ops: ChatActionOps, add: Add): void {
   // Fork is Claude-only (the host forks Claude history); ticket 473: other CLIs keep the row, dimmed with the reason.
   const fork = f.cli === null ? { reason: CLI_FEATURES.unavailable } : featureState(f.cli, 'fork');
   if ('reason' in fork && f.cli !== null && ops.forkSummary) {
-    // IDX-1269: no native fork: the same row starts a new chat on this agent from the hand-off summary (the app's own fork).
+    // no native fork: the same row starts a new chat on this agent from the hand-off summary (the app's own fork).
     const ready = f.started || f.hasMessages;
     add('fork', ops.forkSummary, { disabled: !ready, ...(ready ? { hint: R.forkBySummary(CLI_FEATURES.names[f.cli]) } : { reason: R.nothingToFork }) });
   } else {

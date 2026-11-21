@@ -121,7 +121,7 @@ describe('IDX-227 Rewind panel', () => {
     expect(screen.queryByRole('radio')).toBeNull();
   });
 
-  it('IDX-1269: an agent that cannot rewind offers Start a new chat from here: a pack of the turns before, then the prompt, in a new chat on the same account', async () => {
+  it('an agent that cannot rewind offers Start a new chat from here: a pack of the turns before, then the prompt, in a new chat on the same account', async () => {
     const { client, user, store } = renderWithIdx(<Harness />, { state: state('gemini') });
     handlers(client)['session.rewindPlan'] = () => ok({ provider: 'gemini', terminalFallback: true, code: { available: false, reason: C.geminiUnavailable, ...none }, conversation: { available: false, reason: C.geminiUnavailable } });
     handlers(client)['context.pack'] = () => ({ text: 'PACK BEFORE' });
