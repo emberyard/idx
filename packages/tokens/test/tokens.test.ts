@@ -78,13 +78,14 @@ describe('themes', () => {
       for (const role of COLOR_ROLES) expect(colors[t][role], `${t}.${role}`).toBeTruthy();
     }
   });
-  it('dark is near-neutral charcoal (hue 85), stepped (design v4): sidebar (desk) < well < background (sheet) < card < message < popover', () => {
+  it('dark is near-neutral charcoal, stepped (design v5): sidebar (desk) < well < background (sheet) < card < message < popover', () => {
     const L = (role: keyof typeof colors.dark) => Number(/^oklch\(([\d.]+)/.exec(colors.dark[role])![1]);
     const ladder = (['sidebar', 'well', 'background', 'card', 'message', 'popover'] as const).map(L);
     expect(ladder).toEqual([...ladder].sort((a, b) => a - b));
     // The well is recessed below the sheet but stays above the desk (never a black hole: >= .17).
-    expect(L('well')).toBeGreaterThanOrEqual(0.17);
-    expect(colors.dark.background).toMatch(/ 85\)$/);
+    expect(L('well')).toBeGreaterThanOrEqual(0.16);
+    // Design v5: the mock's greys carry a hair of cool chroma (under .006), so the family is neutral charcoal, no longer hue 85.
+    expect(colors.dark.background).toMatch(/^oklch\(0\.\d+ 0\.00[0-5]\d* \d+\)$/);
   });
   it('IDX-1191 gap B: the composer placeholder is the faintest ink that still clears 4.5 on the message slab', () => {
     expect(colors.dark['composer-placeholder']).toBe('oklch(0.69 0.0015 85)');
@@ -161,7 +162,7 @@ describe('scales', () => {
     expect(size.control).toBe('32px');
     expect(radius.md).toBe('8px');
     expect(size.topbar).toBe('44px');
-    expect(size.sidebar).toBe('280px');
+    expect(size.sidebar).toBe('268px');
     expect(size.toast).toBe('400px');
     expect(size['model-menu']).toBe('200px');
     expect(size['model-menu-max']).toBe('320px');

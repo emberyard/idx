@@ -72,12 +72,13 @@ describe('ticket 415: the sidebar lists open projects only', () => {
     expect(useToasts.getState().items.some((i) => i.title === PROJECT_CLOSE.copy.toast('website') && i.action?.label === 'Undo')).toBe(true);
   });
 
-  it('a chat that needs you in a CLOSED project still shows in Needs you (and its row opens the project); a working one is listed under Running in closed projects', async () => {
+  it('a chat that needs you in a CLOSED project is counted on the bell; a working one is listed under Running in closed projects', async () => {
     const working = { ...sessions, n: { ...sessions.n, status: 'working' as const } };
     const { user } = renderWithIdx(<Sidebar />, { state: { ...state, sessions: working, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })], windowProjectIds: ['p1'] } });
     expect(rowsOf()).toEqual([]);
-    // IDX-1163: the pinned Needs you group lists it (the chat is in a project that is not open here).
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Hero copy')).toBeInTheDocument();
+    // Design v5: the bell counts it (the chat is in a project that is not open here); the sidebar has no group for it.
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    expect(screen.getByTestId('attention-badge')).toHaveTextContent('1');
     const closed = document.querySelector('[data-closed-running]')!;
     expect(closed).not.toBeNull();
     expect(closed.querySelector('[data-closed-running-row="p3"]')).not.toBeNull();

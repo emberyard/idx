@@ -80,24 +80,12 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
       <ClosedRunning rows={closed} />
     </>
   );
-  // ticket 1183 (R2A2, UX-06): the header earns its place only where it tells two lists apart: under "This project". With no project in front the list is the one list, and its name just repeated the Projects row above;
-  // its menu (sort, Put away, collapse, new sandbox) is then a quiet ⋯ that shows on hover or focus, at the list's corner.
-  if (!currentId) {
-    return (
-      <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" data-no-header className="group/other relative flex flex-col gap-0">
-        <div data-header-actions-corner className="absolute -top-1 right-0 z-10 opacity-0 transition-quick group-hover/other:opacity-100 group-focus-within/other:opacity-100"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></div>
-        <div className="flex flex-col gap-0">{body}</div>
-      </section>
-    );
-  }
+  // Design v5: the list is the one list under the project headers; its name would only repeat them. Its menu (sort, Put away, collapse, new sandbox) is a quiet
+  // ⋯ that shows on hover or focus, at the list's corner.
   return (
-    <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0">
-      <Fold id="other-projects" defaultOpen className="[&_[data-header-actions]]:opacity-0 [&_[data-fold-head]:hover_[data-header-actions]]:opacity-100 [&_[data-fold-head]:focus-within_[data-header-actions]]:opacity-100" title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
-        label={<SectionLabel label={label} count={ordered.length === 0 && closed.length > 0 ? undefined : ordered.length > 0 ? SIDEBAR_NAV.copy.sectionCount(ordered.length) : undefined} />}
-        headerClassName={SECTION_HEAD} panelClassName="flex flex-col gap-0"
-        actions={<>{open ? null : <SectionRollup rollup={rollupFor(byProject, ordered)} />}<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></>}>
-        {body}
-      </Fold>
+    <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" data-no-header className="group/other relative flex flex-col gap-0">
+      <div data-header-actions-corner className="absolute -top-1 right-0 z-10 opacity-0 transition-quick group-hover/other:opacity-100 group-focus-within/other:opacity-100"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></div>
+      <div className="flex flex-col gap-0">{body}</div>
     </section>
   );
 }

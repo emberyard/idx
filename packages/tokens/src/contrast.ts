@@ -104,7 +104,8 @@ export const PAIRS: readonly Pair[] = [
   T('subtle text on card', 'subtle-foreground', ['card']),
   T('file tree: ignored entry on hovered row', 'subtle-foreground', ['background', 'overlay-hover']),
   S('user bubble vs window (IDX-1155: a bubble must stand off the page)', ['background', 'message'], ['background'], { min: 1.15 }),
-  S('card vs window', ['card'], ['background']),
+  // Design v5: the mock's raised step measures 1.074 on the sheet.
+  S('card vs window', ['card'], ['background'], { min: 1.07 }),
   S('popover vs window', pop, ['background']),
   S('hover fill vs window', ['background', 'overlay-hover'], ['background'], { min: 1.1 }),
   S('hover fill vs card', ['card', 'overlay-hover'], ['card'], { min: 1.1 }),
@@ -133,6 +134,7 @@ export const PAIRS: readonly Pair[] = [
   T('sidebar meta on hovered row', 'sidebar-muted-foreground', ['sidebar', 'grain', 'sidebar-row-hover']),
   T('sidebar title on selected row', 'sidebar-foreground', ['sidebar', 'grain', 'sidebar-row-active']),
     T('group header', 'sidebar-subtle-foreground', ['sidebar', 'grain']),
+  T('sidebar section header', 'sidebar-header-foreground', ['sidebar', 'grain']),
   T('sidebar subtle on selected row', 'sidebar-subtle-foreground', ['sidebar', 'grain', 'sidebar-row-active']),
   T('sidebar subtle on hovered row', 'sidebar-subtle-foreground', ['sidebar', 'grain', 'sidebar-row-hover']),
   S('sidebar row hover vs sidebar', ['sidebar', 'grain', 'sidebar-row-hover'], ['sidebar', 'grain'], { min: 1.06 }),
@@ -263,7 +265,7 @@ export const PAIRS: readonly Pair[] = [
   T('badge ok', 'ok-text', ['background', 'ok-surface']),
   // Code wells, syntax, diff
   // Dark: the well is a darker fill. Light (claude.ai): a near-white fill whose hairline carries the edge.
-  S('code well vs window', ['well'], ['background'], { themes: ['dark'] }),
+  S('code well vs window', ['well'], ['background'], { themes: ['dark'], min: 1.06 }),
   S('code well vs card', ['well'], ['card'], { themes: ['dark'] }),
   S('code well hairline vs window', ['background', 'well-border'], ['background'], { themes: ['light'], min: 1.15 }),
   S('code well hairline vs card', ['card', 'well-border'], ['card'], { themes: ['light'], min: 1.15 }),

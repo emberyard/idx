@@ -38,17 +38,16 @@ describe('sidebar layout (ticket 617)', () => {
     expect(row.querySelector('button')!.getAttribute('aria-description')).toMatch(/Fix login · .*Grok/);
   });
 
-  it('right-click a section header: Hide this hides it; Settings shows it again; Reset restores every default', async () => {
+  it('design v5: Open projects has no header of its own; Settings hides and shows it, Reset restores every default', async () => {
     const { user } = renderWithIdx(<><Sidebar /><SettingsView /></>, { state: { ...state, view: 'settings', settingsSection: 'appearance' } });
     expect(sections()).toContain('other-projects');
-    const head = document.querySelector('[data-sidebar-section="other-projects"] [data-fold-head]')!;
-    fireEvent.contextMenu(head);
-    await user.click(screen.getByRole('menuitem', { name: SIDEBAR_LAYOUT.copy.hide('Open projects') }));
-    expect(sections()).not.toContain('other-projects');
-    expect(usePrefs.getState().sidebarItems).toEqual({ openProjects: false });
+    expect(document.querySelector('[data-sidebar-section="other-projects"] [data-fold-head]')).toBeNull();
     await user.click(document.querySelector('[data-advanced-toggle="appearance"]')!);
     const box = screen.getByRole('switch', { name: 'Sidebar: Open projects' });
-    expect(box).not.toBeChecked();
+    expect(box).toBeChecked();
+    await user.click(box);
+    expect(sections()).not.toContain('other-projects');
+    expect(usePrefs.getState().sidebarItems).toEqual({ openProjects: false });
     await user.click(box);
     expect(sections()).toContain('other-projects');
     expect(document.querySelectorAll('[data-chat-row="a"] [data-cli-mark]')).toHaveLength(1);
@@ -65,15 +64,14 @@ describe('sidebar layout (ticket 617)', () => {
     // ticket 879: No project is only drawn when it holds a chat, so this window has one.
     const quick = { q1: makeProject({ id: 'q1', name: 'chat-q1', kind: 'sandbox' }) };
     const { user } = renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, ...quick }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'q1', title: 'Quick one', createdAt: now, lastEventAt: now }) } } });
-    expect(sections().filter((x) => x !== 'needs-you')).toEqual(['this-project', 'quick-chats', 'other-projects']);
-    fireEvent.contextMenu(document.querySelector('[data-sidebar-section="other-projects"] [data-fold-head]')!);
-    await user.click(screen.getByRole('menuitem', { name: SIDEBAR_LAYOUT.copy.moveUp }));
-    expect(sections()).toEqual(['this-project', 'other-projects', 'quick-chats']);
-    expect(usePrefs.getState().sidebarOrder).toEqual(['thisProject', 'openProjects', 'chats']);
+    expect(sections()).toEqual(['this-project', 'quick-chats', 'other-projects']);
     fireEvent.contextMenu(document.querySelector('[data-sidebar-section="this-project"] [data-section-head]')!);
     const menu = screen.getByRole('menu');
     expect(within(menu).queryByRole('menuitem', { name: /^Hide/ })).toBeNull(); // This project cannot be hidden
     expect(within(menu).getByRole('menuitem', { name: SIDEBAR_LAYOUT.copy.moveUp })).toHaveAttribute('aria-disabled', 'true');
+    await user.click(within(menu).getByRole('menuitem', { name: SIDEBAR_LAYOUT.copy.moveDown }));
+    expect(sections()).toEqual(['quick-chats', 'this-project', 'other-projects']);
+    expect(usePrefs.getState().sidebarOrder).toEqual(['chats', 'thisProject', 'openProjects']);
   });
 
   it('This project folds its chats from its header, remembered; the project line stays', async () => {
@@ -87,7 +85,7 @@ describe('sidebar layout (ticket 617)', () => {
 
   it('a mouse click on a section header never leaves a focus ring mark; a key press clears the pointer mark', () => {
     renderWithIdx(<Sidebar />, { state });
-    const b = document.querySelector('[data-sidebar-section="other-projects"] [data-fold-head] button') as HTMLElement;
+    const b = document.querySelector('[data-sidebar-section="this-project"] [data-section-head] button') as HTMLElement;
     fireEvent.pointerDown(b);
     expect(b).toHaveAttribute('data-pointer');
     fireEvent.keyDown(b, { key: 'ArrowDown' });

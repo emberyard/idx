@@ -47,15 +47,15 @@ describe('UX-18: one stable tree, newest first', () => {
     expect(rows()).toEqual(['n', 'a', 'b', 'c']);
   });
 
-  it('a chat that was answered comes back without jumping the list under the pointer', async () => {
+  it('a chat that waits and is then answered never jumps the list under the pointer', async () => {
     const st = world({ ...base(), w: chat('w', 'Waits', 1) });
     const { user, store } = renderWithIdx(<Sidebar />, { state: st });
     expect(rows()).toEqual(['w', 'a', 'b', 'c']);
     act(() => store.setState({ attention: [makeAttention({ sessionId: 'w', projectId: 'p1', kind: 'question', since: now })], sessions: { ...st.sessions, w: { ...st.sessions.w!, status: 'needs_you' } } }));
-    expect(rows()).toEqual(['a', 'b', 'c']); // listed once: in the Needs you group
+    expect(rows()).toEqual(['w', 'a', 'b', 'c']); // design v5: it keeps its row (and wears the amber dot)
     await user.hover(screen.getByRole('navigation', { name: 'Sidebar' }));
     act(() => store.setState({ attention: [], sessions: { ...st.sessions } }));
-    expect(rows()).toEqual(['a', 'b', 'c', 'w']); // back, appended: nothing moved under the pointer
+    expect(rows()).toEqual(['w', 'a', 'b', 'c']); // answered: nothing moved under the pointer
   });
 
   it('a put-away chat that wakes is appended, so rows under the pointer keep their place', async () => {
@@ -70,11 +70,12 @@ describe('UX-18: one stable tree, newest first', () => {
 });
 
 describe('RM-22 / R2-20: a waiting chat is listed once', () => {
-  it('it is in the Needs you group only; the project list leaves it out, and the project row shows a glyph, not a count', () => {
+  it('design v5: it is in its project list once with the amber dot, and the project row shows no count', () => {
     renderWithIdx(<Sidebar />, { state: world({ ...base(), w: chat('w', 'Please answer', 1, { status: 'needs_you' }) }, { attention: [makeAttention({ sessionId: 'w', projectId: 'p1', kind: 'question', since: now })] }) });
     expect(screen.getAllByText('Please answer')).toHaveLength(1);
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Please answer')).toBeInTheDocument();
-    expect(rows()).toEqual(['a', 'b', 'c']);
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    expect(rows()).toEqual(['w', 'a', 'b', 'c']);
+    expect(document.querySelector('[data-chat-row="w"] [data-row-mark-kind="needs"]')).not.toBeNull();
     expect(document.querySelector('[data-project-row="p2"] [data-badge-tone]')).toBeNull();
   });
 });

@@ -2,7 +2,6 @@ import { CLI_MARK } from '#config';
 import { act, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { SessionRow } from '../sidebar/SessionRow';
-import { NeedsYouRail } from '../sidebar/NeedsYouRail';
 import { makeAttention, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { installResizeObserver } from '../test/resizeObserver';
 import { renderWithIdx } from '../test/render';
@@ -110,20 +109,6 @@ describe('agent mark in every list (IDX-474)', () => {
     expect(document.querySelector('[data-cli-mark]')).toBeNull();
   });
 
-  it('Needs you rail: marks the non-default agent chat only', () => {
-    const now = Date.now();
-    renderWithIdx(<NeedsYouRail />, {
-      state: {
-        profiles,
-        projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) },
-        sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Cursor ask', profileId: 'cur', kind: 'cursor' }), s2: makeSession({ id: 's2', projectId: 'p1', title: 'Claude ask' }) },
-        attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'question', since: now - 60_000 }), makeAttention({ sessionId: 's2', projectId: 'p1', kind: 'question', since: now - 30_000 })],
-      },
-    });
-    const marks = document.querySelectorAll('[data-cli-mark]');
-    expect(marks).toHaveLength(1);
-    expect(screen.getByRole('img', { name: /^Runs on Cursor CLI/ })).toBeInTheDocument();
-  });
 
 });
 

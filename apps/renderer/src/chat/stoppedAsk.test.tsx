@@ -4,7 +4,6 @@ import { makePermission, makeSession } from '../test/fixtures';
 import { IdxProvider } from '../store/context';
 import { renderWithIdx } from '../test/render';
 import { PermissionCard } from './PermissionCard';
-import { NeedsYouRail } from '../sidebar/NeedsYouRail';
 import { stoppedAnswerText } from './stoppedAsk';
 import { questionDraftId, saveAnswerDraft } from '../store/answerDrafts';
 import { makeProject } from '../test/fixtures';
@@ -94,21 +93,3 @@ describe('ticket 371: the answer text', () => {
   });
 });
 
-describe('ticket 371: the Needs you rail does not call a dead request live', () => {
-  it('a stopped chat\'s question reads "Stopped · question waiting"; a live one does not', () => {
-    const st = (live: boolean) => ({
-      projects: { p1: makeProject({ id: 'p1', name: 'fit', kind: 'repo', path: '/x/fit' }) },
-      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'claude chats history', providerSessionId: 'prov' }) },
-      attention: [{ sessionId: 's1', projectId: 'p1', kind: 'question' as const, since: Date.now() - 1000 }],
-      live: live ? { s1: true as const } : {}, liveKnown: true,
-    });
-    const a = renderWithIdx(<NeedsYouRail />, { state: st(false) });
-    // IDX-1163: the row is one line; the stopped words are its hover text and accessible name.
-    // ticket 1164 (K2): the hover text sits on the kit Row's outer element ([data-needs-row]), not on the button.
-    const row = () => screen.getAllByRole('button').find((b) => !!b.closest('[data-needs-row]'))!.closest('[data-needs-row]')!;
-    expect(row()).toHaveAttribute('title', expect.stringContaining('Stopped · question waiting'));
-    a.unmount();
-    renderWithIdx(<NeedsYouRail />, { state: st(true) });
-    expect(row().getAttribute('title')).not.toContain('Stopped');
-  });
-});

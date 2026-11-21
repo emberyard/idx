@@ -15,7 +15,7 @@ export const TRAIL = 'flex h-control-sm shrink-0 items-center justify-end gap-1.
 export const LABEL_PAD = 'pl-[calc(--spacing(2)+var(--spacing-icon)+--spacing(2))]';
 export const LABEL_PAD_NESTED = 'pl-[calc(var(--spacing-tree-indent)+--spacing(2)+var(--spacing-icon)+--spacing(2))]';
 /** A section header row (Fold button): chevron in the icon column, label in the label column. */
-export const SECTION_HEAD = 'h-control-sm min-h-0 gap-2 overflow-hidden pl-2 text-sidebar-muted-foreground hover:text-sidebar-foreground';
+export const SECTION_HEAD = 'h-control-sm min-h-0 gap-2 overflow-hidden pl-2 text-sidebar-header-foreground hover:text-sidebar-foreground';
 /**
  * ticket 1164 (K2), ticket 1192: indent the row's main control only (pass this as `controlProps.className`).
  * Margin, not padding: the selected fill starts after the tree guide. `max-w` keeps the margin inside the row.

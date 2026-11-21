@@ -1,20 +1,18 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
-import { keysFor, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
-import { attentionBadge } from '@idx/protocol/chat-facts';
+import { keysFor, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
 
-import { ChartNoAxesColumn, ChevronDown, CircleAlert, Gauge, Inbox, LayoutList, Search, Settings, SquarePen } from 'lucide-react';
+import { ChartNoAxesColumn, ChevronDown, CircleAlert, LayoutList, Plus, Search, Settings, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
-import { useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
-import { Button, IconButton, Kbd, Row, Tooltip } from '../ui';
+import { IconButton, Row, Tooltip } from '../ui';
 import { useHintSlotStore } from '../ui/Toast';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
@@ -29,7 +27,6 @@ import { TurnList } from './TurnList';
 import { FrecencyEngine } from './FrecencyEngine';
 import { ObserverEngine } from './ObserverEngine';
 import { SupervisorEngine } from './SupervisorEngine';
-import { NeedsYouRail } from './NeedsYouRail';
 import { PinnedSection, SettledSection, UserSections } from './PinnedSection';
 import { ViewAllChatsRow } from './ChatListTail';
 import { useTurnFilter } from './turnFilterStore';
@@ -43,17 +40,19 @@ import { usePrefs } from '../theme/prefs';
 import { UpdateCentreEngine } from '../shell/UpdateCentre';
 import { StatusUpdateSlot } from '../shell/StatusUpdateSlot';
 
-function NavItem({ icon, label, keys, current, onClick, count, title, testId, roving, failedDot, countTone = 'attn' }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; title?: string | undefined; testId?: string; roving?: boolean; failedDot?: boolean; countTone?: 'attn' | 'danger' }) {
+function NavItem({ icon, label, keys, current, onClick, count, title, testId, roving, failedDot, countTone = 'attn', strong = false, hideKey = false }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; title?: string | undefined; testId?: string; roving?: boolean; failedDot?: boolean; countTone?: 'attn' | 'danger'; /** The row that does the daily thing (New chat) reads in the full ink; the others in the quiet one. */ strong?: boolean; /** The key still opens the row's hint when it is pressed; it is just not drawn. */ hideKey?: boolean }) {
   // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The count and the key hint share the right edge; the hint takes the count's place on hover (no shift).
-  const hasMeta = count !== undefined || !!keys;
+  const shownKeys = hideKey ? undefined : keys;
+  const hasMeta = count !== undefined || !!shownKeys;
   return (
-    <Row variant="nav" size="md" title={label} leading={icon} selected={current} accent
+    <Row variant="nav" size="md" title={label} leading={icon} selected={current}
       onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
-      controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}) }}
+      controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}), className: cn(strong ? '[&_[data-row-title]]:text-sidebar-foreground' : '[&_[data-row-title]]:text-sidebar-muted-foreground', current && 'bg-card inset-ring-1 inset-ring-separator [&_[data-row-title]]:text-sidebar-foreground') }}
       {...(hasMeta ? { meta: (
         <span className="grid text-right text-xs tabular-nums">
+          {count === undefined && shownKeys ? <span data-nav-key className="col-start-1 row-start-1 font-mono type-caption text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span> : null}
           {count !== undefined ? <span className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick group-hover/row:opacity-0 group-focus-within/row:opacity-0">{countTone === 'danger' ? <CircleAlert aria-hidden data-glyph="error" className="my-auto size-icon-sm shrink-0 text-danger" /> : failedDot ? <span aria-hidden data-failed-dot className="my-auto size-1.5 shrink-0 rounded-full bg-error" /> : null}<span data-nav-count={count} data-tone={countTone} title={title} className={`font-normal ${countTone === 'danger' ? 'text-danger' : 'text-attn-text'}`}>{count}</span></span> : null}
-          {keys ? <span className="col-start-1 row-start-1 opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100"><span className="text-muted-foreground">{formatShortcut(keys)}</span></span> : null}
+          {count !== undefined && shownKeys ? <span className="col-start-1 row-start-1 opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100"><span className="text-muted-foreground">{formatShortcut(shownKeys)}</span></span> : null}
         </span>
       ) } : {})} />
   );
@@ -68,6 +67,7 @@ function NavItem({ icon, label, keys, current, onClick, count, title, testId, ro
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
 import { FooterUpdateSlot } from '../shell/FooterUpdateSlot';
+import { AttentionBell } from '../shell/AttentionBell';
 export function Sidebar() {
   useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
@@ -112,24 +112,18 @@ export function Sidebar() {
       <nav ref={ref} aria-label="Sidebar" data-sidebar-edge {...pointerFocus} data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
         className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground ')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
-          <div className="flex flex-col px-2 pt-2">
+          <div className="flex flex-col pr-2 pl-3 pt-2">
             {/* ticket 886: New chat starts where you are: in the project in front, and with no project only when none is in front
                 (Home, Projects, a chat with no project). ⌘N stays the key for a chat with no project, so the key is shown only when the button does that
                 (⌘T follows focus and is not always a chat: ticket 469). */}
-            {/* ticket 1259: New chat is the one raised, full-width button of the sidebar, its key shown at the right; the rows under it are quiet navigation. */}
-            <Button variant="secondary" size="md" data-testid="sidebar-new-chat" aria-current={onNewChat ? 'true' : undefined}
-              className="mb-1 w-full justify-start gap-2"
-              onClick={() => { void (inFront ? actions.newChatInProject(inFront) : actions.newChat()); const k = keysFor('chat.new'); if (!inFront && k) hintShortcut(k, 'New chat'); }}>
-              <SquarePen aria-hidden />
-              <span className="flex-1 text-left">New chat</span>
-              {/* ticket 1259 (design v3): the key always shows; ⌘N follows the project in front like this button (ticket 1162), so ticket 886's hiding no longer applies. */}
-              {keysFor('chat.new') ? <Kbd keys={keysFor('chat.new')!} size="sm" /> : null}
-            </Button>
+            {/* Design v5: three rows, one look. New chat reads in the full ink and carries its key; the project in front is where it starts (ticket 886, 1162). */}
+            <NavItem roving strong testId="sidebar-new-chat" icon={<Plus aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat}
+              onClick={() => { void (inFront ? actions.newChatInProject(inFront) : actions.newChat()); const k = keysFor('chat.new'); if (!inFront && k) hintShortcut(k, 'New chat'); }} />
             <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />
-            {/* Three rows only (owner, 21 Nov): what needs you is the Needs you group in the list below and the status strip's count (both open the
-                Inbox); usage and activity open from the footer. Their keys and the command palette entries stay. */}
-            <NavItem roving icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
+            {/* Three rows only (owner, 21 Nov): what needs you is the bell in the footer and the status strip's count (the strip opens the Inbox); usage and
+                activity open from the footer. Their keys and the command palette entries stay. */}
+            <NavItem roving hideKey icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
           </div>
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
@@ -140,9 +134,7 @@ export function Sidebar() {
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           // ticket 1164 (K2): under 16rem (the narrow window's sidebar) a chat nested under a project moves 16 px right instead of 24, so a title keeps its room.
-          className="scroll-overlay edge-fade-y min-h-0 flex-1 px-2 py-2 @max-3xs:[--spacing-tree-indent:--spacing(4)]">
-          {/* ticket 1163: Needs you is pinned here, above This project: every chat that waits, from the one list the header count and the palette also read. */}
-          <NeedsYouRail />
+          className="scroll-overlay edge-fade-y min-h-0 flex-1 py-2 pr-2 pl-3 [--spacing-tree-indent:--spacing(0)]">
           {/* ticket 1264: pinned chats from every project, above the project groups (a pinned chat is listed here only). */}
           {turnFiltered ? null : <PinnedSection />}
           {turnFiltered ? null : <UserSections />}
@@ -168,20 +160,21 @@ export function Sidebar() {
         <UpdateCentreEngine />
         <StatusUpdateSlot />
         {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}
-        <div ref={useHintSlotStore.getState().set} data-hint-slot className="shrink-0 px-2 empty:hidden" />
-        {/* the footer is one quiet icon row: settings, usage and activity, and the update button at the right. Limits live in
-            the window's status strip under the main area, not here. */}
-        <footer data-testid="sidebar-footer" className="flex h-8 min-w-0 shrink-0 items-center gap-0.5 px-2">
+        <div ref={useHintSlotStore.getState().set} data-hint-slot className="shrink-0 pr-2 pl-3 empty:hidden" />
+        {/* Design v5: the footer is one 44 px row of 32 px icon buttons: settings, usage and activity, the bell, and at the right the update button.
+            Limits live in the window's status strip under the main area, not here. */}
+        <footer data-testid="sidebar-footer" className="flex h-11 min-w-0 shrink-0 items-center gap-0.5 pr-2 pl-3.5">
           <Tooltip label={SIDEBAR_FOOTER.settings} keys={keysFor('settings.open')}>
-            <IconButton label={SIDEBAR_FOOTER.settings} size="sm" variant="quiet" data-testid="settings-button" onClick={() => actions.openSettings()}>
+            <IconButton label={SIDEBAR_FOOTER.settings} size="md" variant="quiet" data-testid="settings-button" onClick={() => actions.openSettings()}>
               <Settings />
             </IconButton>
           </Tooltip>
           <Tooltip label={SIDEBAR_FOOTER.insights} keys={keysFor('activity.go')}>
-            <IconButton label={SIDEBAR_FOOTER.insights} size="sm" variant="quiet" data-testid="activity-button" aria-pressed={onActivity} onClick={() => actions.openActivity()}>
+            <IconButton label={SIDEBAR_FOOTER.insights} size="md" variant="quiet" data-testid="activity-button" aria-pressed={onActivity} onClick={() => actions.openActivity()}>
               <ChartNoAxesColumn />
             </IconButton>
           </Tooltip>
+          <AttentionBell />
           <span className="ml-auto flex shrink-0 items-center"><FooterUpdateSlot /></span>
         </footer>
       </nav>

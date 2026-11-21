@@ -61,7 +61,7 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
   const tip = known ? CONTEXT_RING.tooltip(used, max) + (level ? ` · ${level}` : '') : CONTEXT_RING.unknownLabel;
   const title = known ? CONTEXT_RING.title(used, max) + (level ? ` · ${level}` : '') : CONTEXT_RING.unknownTitle;
   const never = cli ? CONTEXT_MAP.cli[cli].level === 'none' : false;
-  // IDX-1259 (real-app sweep D18): no reading yet means no ring. An empty ring beside a chat that shows 53% read as a broken one.
+  // (real-app sweep D18): no reading yet means no ring. An empty ring beside a chat that shows 53% read as a broken one.
   if (!known) return null;
   return (
     <>

@@ -157,6 +157,8 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
   const ATTN_FILES = [
     // The window's status strip: the dot beside "N need you", and an account near its plan limit (it will soon wait on you).
     /^shell\/StatusStrip\.tsx$/,
+    // Design v5: the footer bell's count and its risk chips (a request that needs care): they exist because chats wait on you.
+    /^shell\/AttentionBell\.tsx$/,
     // ticket 1259 round 2: the New chat page's Needs you area; its dot is amber because chats there wait on you.
     /^newchat\/HomeBoard\.tsx$/,
     // ticket 1265: the Details column's tool-server dot is amber only for a server that needs the person to sign in (it waits on them).

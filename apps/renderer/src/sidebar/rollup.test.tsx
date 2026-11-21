@@ -66,19 +66,19 @@ describe('ticket 652 the roll-up on tabs and folded sidebar headers', () => {
     expect(dot.closest('.hidden')).toBeNull();
     act(() => store.setState({ nav: { ...DEFAULT_NAV, expanded: ['p3'] } }));
     expect(row('p3').querySelector(':scope > div [data-rollup]')).toBeNull();
-    expect(document.querySelector('[data-chat-row="c"] [data-glyph="done"]')).not.toBeNull();
+    // design v5: an unread reply is a brighter title, not a mark: the row is there and wears no mark.
+    expect(document.querySelector('[data-chat-row="c"]')).not.toBeNull();
+    expect(document.querySelector('[data-chat-row="c"] [data-row-mark-kind]')).toBeNull();
   });
-  it('a folded Open projects header rolls up its projects: needs you wins over a new reply', () => {
-    const { store } = renderWithIdx(<Sidebar />, { state: { ...state, nav: { ...DEFAULT_NAV, otherOpen: false }, attention: [done('c', 'p3')] } });
-    const head = () => document.querySelector('[data-sidebar-section="other-projects"] [data-fold-head]')!;
-    expect(head().querySelector('[data-rollup="new_reply"]')).not.toBeNull();
+  it('design v5: a folded project row rolls up its own chats: needs you wins over a new reply', () => {
+    const { store } = renderWithIdx(<Sidebar />, { state: { ...state, attention: [done('c', 'p3')] } });
+    expect(row('p3').querySelector('[data-rollup="new_reply"]')).not.toBeNull();
     act(() => store.setState({ sessions: { ...sessions, b: { ...sessions.b, status: 'needs_you' } }, attention: [done('c', 'p3'), ask('b', 'p2')] }));
-    expect(head().querySelector('[data-rollup="needs_you"]')).not.toBeNull();
-    // ticket 1264: three small dots (waiting, failed, new reply), the counts in words.
-    expect(head().querySelector('[data-rollup="needs_you"] [data-rollup-dot="waiting"]')).not.toBeNull();
-    expect(head().querySelector('[data-rollup="needs_you"] [data-rollup-dot="fresh"]')).not.toBeNull();
-    expect(head().querySelector('[data-rollup="needs_you"]')).toHaveAccessibleName('1 waits on you, 1 new reply');
-    act(() => store.setState({ nav: { ...DEFAULT_NAV, otherOpen: true } }));
-    expect(head().querySelector('[data-rollup]')).toBeNull();
+    // ticket 1264: small dots (waiting, failed, new reply), the counts in words.
+    expect(row('p2').querySelector('[data-rollup="needs_you"] [data-rollup-dot="waiting"]')).not.toBeNull();
+    expect(row('p2').querySelector('[data-rollup="needs_you"]')).toHaveAccessibleName('1 waits on you');
+    expect(row('p3').querySelector('[data-rollup="new_reply"]')).not.toBeNull();
+    act(() => store.setState({ nav: { ...DEFAULT_NAV, expanded: ['p2', 'p3'] } }));
+    expect(row('p2').querySelector(':scope > div [data-rollup]')).toBeNull();
   });
 });

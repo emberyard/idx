@@ -30,17 +30,21 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
       </>,
       { state },
     );
+    const newChat = screen.getByTestId('sidebar-new-chat');
     const search = screen.getByRole('button', { name: /^Search/ });
     const projects = screen.getByRole('button', { name: /^Projects/ });
     const alpha = screen.getByRole('button', { name: /Alpha row/ });
     const beta = screen.getByRole('button', { name: /Beta row/ });
     const actions = within(alpha.closest('[data-chat-row]') as HTMLElement).getByRole('button', { name: 'Chat actions' });
-    // IDX-1259: Search is the first quiet nav row under the raised New chat button, so it holds the group's Tab stop.
-    expect(search).toHaveAttribute('tabindex', '0');
+    // Design v5: New chat, Search and Projects are three nav rows of one kind; the first holds the group's Tab stop.
+    expect(newChat).toHaveAttribute('tabindex', '0');
+    expect(search).toHaveAttribute('tabindex', '-1');
     expect(projects).toHaveAttribute('tabindex', '-1');
     expect(alpha).toHaveAttribute('tabindex', '0');
     expect(actions).toHaveAttribute('tabindex', '-1');
-    search.focus();
+    newChat.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(search).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(projects).toHaveFocus();
     // ticket 1259: the nav is New chat, Search, Projects only; arrows stop at Projects.

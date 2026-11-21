@@ -87,13 +87,13 @@ describe('chat identity row (ticket 599)', () => {
     expect(within(btn('c').parentElement!).getByRole('img', { name: /Grok/ }).querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
     expect(btn('e').parentElement!.querySelector('[data-cli-mark]')).toBeNull();
   });
-  it('IDX-755 / IDX-1183: a chat that waits is listed once, in the Needs you group with one mark (no cause word, no rail), not again in its project', () => {
+  it('IDX-755 / design v5: a chat that waits is listed once, in its project, with one mark (the amber dot; no cause word, no rail)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    expect(screen.queryByRole('button', { name: /summarise the release notes/ })).toBeNull(); // not in the project list
-    const group = within(screen.getByRole('region', { name: 'Needs you' }));
-    const r = group.getAllByRole('button').find((b) => !!b.closest('[data-needs-row]'))!;
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    const r = btn('d');
     expect(r.querySelector('[data-turn-tag]')).toBeNull();
-    expect(r.closest('[data-needs-row]')!.querySelector('[data-glyph]')?.getAttribute('data-glyph')).not.toBe('idle');
+    // d failed: its one mark is the red dot (a failure is still a chat that needs you, so the bell lists it too).
+    expect(r.closest('[data-chat-row]')!.querySelector('[data-row-mark-kind]')).toHaveAttribute('data-row-mark-kind', 'failed');
     expect(document.querySelector('[data-turn-rail]')).toBeNull();
     // ticket 617: a finished reply and a working chat say nothing on the row either (the unread dot and the spinner do).
     expect(within(btn('a')).queryByRole('img', { name: TURN.label.ai })).toBeNull();
@@ -162,10 +162,10 @@ describe('chat identity row (ticket 599)', () => {
   it('Recent keeps recency; a stored Your turn first order reads as Latest activity', () => {
     const view = renderWithIdx(<Sidebar />, { state: state() });
     // No lastActivityAt, so these share one activity time. The tie is the stored title (Billing rewrite, then Hi), then the id.
-    expect(ids()).toEqual(['b', 'a', 'c', 'e']); // d waits: it is in the Needs you group
+    expect(ids()).toEqual(['b', 'a', 'c', 'd', 'e']); // d waits: it keeps its row and wears the amber dot
     view.unmount();
     renderWithIdx(<Sidebar />, { state: state({ chatSort: 'turn' }) });
-    expect(ids()).toEqual(['b', 'a', 'c', 'e']); // d waits: it is in the Needs you group
+    expect(ids()).toEqual(['b', 'a', 'c', 'd', 'e']);
   });
 });
 

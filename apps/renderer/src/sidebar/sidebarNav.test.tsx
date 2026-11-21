@@ -35,13 +35,14 @@ describe('IDX-295 sidebar sections', () => {
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
   });
 
-  it('Needs you (any project) comes first, then This project, then Chats (IDX-564) when there is one, then Open projects', () => {
+  it('design v5: no Needs you section; Pinned, then This project, then Chats (IDX-564) when there is one, then Open projects', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
     // ticket 879: an empty No project fold is not drawn. IDX-1163: Needs you is pinned first again, from the one list.
     // ticket 1264: Pinned (every project's pinned chats) sits under Needs you, above the project groups.
-    expect(names).toEqual(['needs-you', 'pinned', 'this-project', 'other-projects']);
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Hero copy')).toBeInTheDocument();
+    expect(names).toEqual(['pinned', 'this-project', 'other-projects']);
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    expect(screen.getByTestId('attention-badge')).toHaveTextContent('1'); // the bell counts the waiting chat
   });
 
   it('This project shows the project in front; its pinned chat is in Pinned (ticket 1264), not repeated here; it is not repeated in Other projects', () => {
@@ -87,32 +88,17 @@ describe('IDX-295 sidebar sections', () => {
     }
   });
 
-  it('a project window has This project (its chats) and Needs you, and no Other projects', () => {
+  it('a project window has This project (its chats), and the bell counts what waits in any project, and no Other projects', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, dedicatedProjectId: 'p1', windowProjectIds: ['p1'], attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'question', since: now })] } });
     expect(screen.getByRole('region', { name: 'This project' })).toBeInTheDocument();
-    // IDX-1163: the count is the same in every window, so a project window shows the pinned group too.
-    expect(screen.getByRole('region', { name: 'Needs you' })).toBeInTheDocument();
+    // IDX-1163: the count is the same in every window, so a project window's bell shows it too.
+    expect(screen.getByTestId('attention-badge')).toHaveTextContent('1');
     expect(screen.queryByRole('region', { name: 'Open projects' })).toBeNull();
   });
 
-  it('Other projects collapses to its header and opens again', async () => {
-    const { user } = renderWithIdx(<Sidebar />, { state });
-    const head = screen.getByRole('button', { name: /Other projects/ });
-    expect(head).toHaveAttribute('aria-expanded', 'true');
-    await user.click(head);
-    expect(head).toHaveAttribute('aria-expanded', 'false');
-    expect(document.querySelector('[data-project-row]')).toBeNull();
-  });
 });
 
 describe('IDX-249 sidebar folds', () => {
-  it('the Other projects fold is remembered in the window nav (saved with the layout) and restored', async () => {
-    const { user, store } = renderWithIdx(<Sidebar />, { state });
-    await user.click(screen.getByRole('button', { name: /Other projects/ }));
-    expect(store.getState().nav.otherOpen).toBe(false);
-    expect(navFromSaved(JSON.parse(JSON.stringify(store.getState().nav))).otherOpen).toBe(false);
-    expect(navFromSaved({ expanded: [] }).otherOpen).toBe(true);
-  });
 
   it('Collapse all / Expand all in the header menu', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state });
@@ -148,7 +134,7 @@ describe('IDX-249 sidebar folds', () => {
   it('ticket 1259: New chat always shows its key, with a project in front too (⌘N follows the project in front, ticket 1162)', () => {
     const { store } = renderWithIdx(<Sidebar />, { state });
     expect(store.getState().activeProjectId).toBe('p1');
-    expect(screen.getByTestId('sidebar-new-chat').querySelector('kbd')).not.toBeNull();
+    expect(screen.getByTestId('sidebar-new-chat').querySelector('[data-nav-key]')).not.toBeNull();
   });
 
   it('ArrowRight on a project line opens its chats, ArrowLeft closes them', async () => {
@@ -161,11 +147,10 @@ describe('IDX-249 sidebar folds', () => {
     expect(store.getState().nav.expanded).toEqual([]);
   });
 
-  it('IDX-1183: a quick chat that waits on you is in the Needs you group only, not in the (closed) Quick chats fold', () => {
+  it('design v5: a quick chat that waits on you stays listed (with the amber dot) while the Chats fold is closed', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, c1: makeProject({ id: 'c1', name: 'Quick', kind: 'sandbox' }) }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'c1', title: 'Quick', status: 'needs_you' }) }, attention: [makeAttention({ sessionId: 'q', projectId: 'c1', kind: 'question', since: now })] } });
     expect(screen.getByRole('button', { name: /^Chats/ })).toHaveAttribute('aria-expanded', 'false');
-    expect(document.querySelector('[data-quick-chat="c1"]')).toBeNull();
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Quick')).toBeInTheDocument();
+    expect(document.querySelector('[data-quick-chat="c1"] [data-row-mark-kind="needs"]')).not.toBeNull();
   });
 
   it('IDX-564: opening a chat with no project changes no project fold (This project stays, expanded projects stay expanded)', async () => {

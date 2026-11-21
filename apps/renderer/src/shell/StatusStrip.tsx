@@ -1,7 +1,9 @@
 import { ACCOUNTS, STATUS_STRIP, USAGE_STRIP } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { CircleAlert } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { preload } from '../host/preload';
+import { devFooterBadge, nightlyFlavor } from '../lib/devMarker';
 import { resetText, useAccountMeta } from '../accounts/meta';
 import { Popover } from '../chat/ChatStatus';
 import { cn } from '../lib/cn';
@@ -22,7 +24,7 @@ const C = STATUS_STRIP;
 const WARN = ACCOUNTS.usage.warnAtPercent;
 const FULL = USAGE_STRIP.fullPercent;
 
-/** One account: its agent mark, a small bar and what is left; the reset time on hover. Near the limit the figure is amber, at the limit red. */
+/** One account: its agent mark, a 44 px bar and what is left, in mono; the reset time on hover. Near the limit the figure is amber, at the limit red. */
 function Meter({ a, now, focused, onOpen }: { a: StripAccount; now: number; focused: boolean; onOpen(el: HTMLButtonElement): void }) {
   const profiles = useIdx((s) => s.profiles);
   const w = headlineWindow(a);
@@ -37,15 +39,32 @@ function Meter({ a, now, focused, onOpen }: { a: StripAccount; now: number; focu
     <Tooltip label={C.meterAria(a.label, state, reset)}>
       <Button size="sm" variant="quiet" data-status-meter={a.id} data-focused={focused || undefined} data-state={hit ? 'reached' : near ? 'near' : 'ok'}
         aria-label={C.meterAria(a.label, state, reset)} onClick={(e) => onOpen(e.currentTarget)}
-        className={cn('gap-1.5 font-normal tabular-nums', focused ? 'text-foreground' : 'text-muted-foreground')}>
+        className={cn('gap-2 font-normal tabular-nums', focused ? 'text-muted-foreground' : 'text-sidebar-header-foreground')}>
         {icon ? <BrandIcon id={icon} size="icon-sm" /> : null}
-        <span className={cn('max-w-28 truncate', !focused && 'hidden @5xl:inline')}>{a.label}</span>
-        <Bar w={w} className="w-10" />
+        <Bar w={w} className="w-11" />
         {hit ? <CircleAlert aria-hidden className="size-icon-sm shrink-0 text-danger" /> : null}
-        <span className={cn('font-mono', hit ? 'text-danger-text' : near ? 'text-attn-text' : undefined)}>{state}</span>
+        <span className={cn('font-mono type-caption', hit ? 'text-danger-text' : near ? 'text-attn-text' : undefined)}>{hit ? state : `${Math.max(0, FULL - w.percent)}%`}</span>
       </Button>
     </Tooltip>
   );
+}
+
+/** The build the window runs, in words: "Nightly · 09:03" on the Nightly app, the commit on a dev build, nothing on a stable one. */
+function useBuildLabel(): string | null {
+  const [label, setLabel] = useState<string | null>(() => devFooterBadge());
+  useEffect(() => {
+    if (!nightlyFlavor()) return;
+    let live = true;
+    void preload().nightly.info().then((info) => {
+      const at = info?.build?.builtAt;
+      if (!live || !at) return;
+      const d = new Date(at);
+      if (Number.isNaN(d.getTime())) return;
+      setLabel(`${STATUS_STRIP.nightly} \u00b7 ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`);
+    }, () => {});
+    return () => { live = false; };
+  }, []);
+  return label;
 }
 
 /**
@@ -71,24 +90,29 @@ export function StatusStrip() {
     .sort((x, y) => Number(y.id === focusedAccount) - Number(x.id === focusedAccount)), [all, focusedAccount]);
   const shown = compact ? limited.slice(0, 1) : limited;
   const more = limited.length - shown.length;
+  const build = useBuildLabel();
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement | null>(null);
   const openAt = (el: HTMLButtonElement): void => { anchor.current = el; setOpen(true); };
-  const counts = [needs > 0 ? C.needs(needs) : '', working > 0 ? C.working(working) : ''].filter(Boolean).join(' · ') || C.calm;
   return (
     <div ref={root} role="status" aria-label={C.label} data-testid="status-strip" data-compact={compact || undefined}
-      className="@container flex h-7 shrink-0 items-center gap-2 bg-background px-3 type-caption text-muted-foreground">
-      <Button size="sm" variant="quiet" data-status-counts onClick={() => actions.openHome()}
-        className={cn('font-normal tabular-nums', needs > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-        {needs > 0 ? <span aria-hidden className="size-1.5 rounded-full bg-attn" /> : null}{counts}
+      className="@container flex h-7 shrink-0 items-center gap-4 bg-background px-3.5 type-caption font-normal text-sidebar-header-foreground">
+      <Button size="sm" variant="quiet" data-status-counts onClick={() => actions.openHome()} className="gap-0 font-normal tabular-nums text-sidebar-header-foreground">
+        {needs > 0 ? <span data-needs className="font-medium text-attn-text">{C.needs(needs)}</span> : null}
+        {needs > 0 && working > 0 ? <span aria-hidden className="px-1">{'\u00b7'}</span> : null}
+        {working > 0 ? <span data-working className={needs > 0 ? undefined : 'text-muted-foreground'}>{C.working(working)}</span> : null}
+        {needs === 0 && working === 0 ? C.calm : null}
       </Button>
       <StatusUpdateSlot />
-      {off || shown.length === 0 ? null : (
-        <div role="group" aria-label={C.limits} data-status-meters className="ml-auto flex min-w-0 items-center gap-1">
-          {shown.map((a) => <Meter key={a.id} a={a} now={now} focused={a.id === focusedAccount} onOpen={openAt} />)}
-          {more > 0 ? <Button size="sm" variant="quiet" data-status-more onClick={(e) => openAt(e.currentTarget)} className="font-normal tabular-nums">{C.more(more)}</Button> : null}
-        </div>
-      )}
+      <div className="ml-auto flex min-w-0 items-center gap-4">
+        {off || shown.length === 0 ? null : (
+          <div role="group" aria-label={C.limits} data-status-meters className="flex min-w-0 items-center gap-1">
+            {shown.map((a) => <Meter key={a.id} a={a} now={now} focused={a.id === focusedAccount} onOpen={openAt} />)}
+            {more > 0 ? <Button size="sm" variant="quiet" data-status-more onClick={(e) => openAt(e.currentTarget)} className="font-normal tabular-nums">{C.more(more)}</Button> : null}
+          </div>
+        )}
+        {build ? <span data-status-build className="shrink-0 whitespace-nowrap">{build}</span> : null}
+      </div>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={C.limits}>
         <UsageDetails accounts={all} now={now} />
       </Popover>
