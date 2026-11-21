@@ -301,7 +301,8 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 @container (max-width: 470px) { [data-picker="mode"] [data-picker-label] { display: none; } }
 /* Empty states inside a group: 16 px of padding, wrapped inside the group; under 280 px wide only the icon and the action show. */
 [data-pane-body] { container-type: inline-size; }
-[data-pane-body] [data-empty-page] { padding-inline: calc(var(--idx-size-spacing) * 4); }
+[data-pane-body] { overflow-y: auto; }
+[data-pane-body] [data-empty-page] { padding: calc(var(--idx-size-spacing) * 4); justify-content: safe center; }
 @container (max-width: 280px) { [data-pane-body] [data-empty-page] p { display: none; } }
 /* A group's tabs (drawn in its header by the view): the active one is a faint filled pill, its wrapper; no underline and no second fill. They take their own width. */
 [data-group-tabs] .idx-tab[aria-selected='true'] { background-color: transparent; }

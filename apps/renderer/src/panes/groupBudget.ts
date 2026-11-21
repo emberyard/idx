@@ -29,7 +29,7 @@ export interface BudgetOpts { chatMin: number; detailsPx: number; paneMin: numbe
 export interface RowPlan { groups: GroupPlan[]; /** The row is wider than the area: it scrolls sideways. */ overflow: boolean; width: number }
 
 /** The least a group can be: its chat, plus Details when open, plus the pane area when any pane group is open. */
-export const minOf = (n: GroupNeed, o: BudgetOpts): number => o.chatMin + (n.details ? o.detailsPx : 0) + (n.panes ? o.paneMin : 0);
+export const minOf = (n: GroupNeed, o: BudgetOpts): number => o.chatMin + (n.details ? o.detailsPx : 0) + (n.panes ? o.paneMin + 1 : 0);
 
 /**
  * Group widths. Without `weights` every group gets its minimum plus an equal share of what is left; with `weights` (dragged on the
@@ -66,8 +66,10 @@ export function splitGroup(width: number, need: GroupNeed, o: BudgetOpts): { cha
   let area = 0;
   if (need.panes) {
     const want = Math.max(o.colIdeal, width - details - o.chatIdeal);
-    const hi = Math.max(o.paneMin, width - details - o.chatMin);
-    area = Math.round(Math.min(Math.max(want, o.paneMin), hi));
+    // +1: the pane area's own hairline is inside its width.
+    const lo = o.paneMin + 1;
+    const hi = Math.max(lo, width - details - o.chatMin);
+    area = Math.round(Math.min(Math.max(want, lo), hi));
   }
   const panes = details + area;
   return { chat: width - panes, panes, cols: (need.details ? 1 : 0) + (need.panes ? 1 : 0) };

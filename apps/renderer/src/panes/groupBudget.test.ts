@@ -16,22 +16,22 @@ describe('chat group minimums', () => {
     expect([GROUPS.chatMin, PANES.detailsWidth, GROUPS.paneMin]).toEqual([480, 300, 360]);
     expect(minOf(none, o)).toBe(480);
     expect(minOf(detailsOnly, o)).toBe(780);
-    expect(minOf(panesOnly, o)).toBe(840);
-    expect(minOf(full, o)).toBe(1140);
+    expect(minOf(panesOnly, o)).toBe(841);
+    expect(minOf(full, o)).toBe(1141);
   });
 
-  it('two chats with everything open do not fit at 2560 (2 x 1140 needs 2280, the row has 2240): the row scrolls, every region keeps its minimum', () => {
+  it('two chats with everything open do not fit at 2560 (2 x 1141 needs 2282, the row has 2240): the row scrolls, every region keeps its minimum', () => {
     const r = planRow(ROW.w2226, [full, full], 0, o);
     expect(r.overflow).toBe(true);
-    for (const g of r.groups) { expect(g.chat).toBeGreaterThanOrEqual(480); expect(g.panes).toBeGreaterThanOrEqual(300 + 360); expect(g.width).toBeGreaterThanOrEqual(1140); }
+    for (const g of r.groups) { expect(g.chat).toBeGreaterThanOrEqual(480); expect(g.panes).toBeGreaterThanOrEqual(300 + 360); expect(g.width).toBeGreaterThanOrEqual(1141); }
     expect(r.width).toBeGreaterThan(ROW.w2226);
   });
 
   it('a row that fits shares the extra and fills exactly, nothing under its minimum', () => {
-    const r = planRow(2400, [full, full], 0, o);
+    const r = planRow(2500, [full, full], 0, o);
     expect(r.overflow).toBe(false);
-    expect(r.groups.reduce((n, g) => n + g.width, 0)).toBe(2400);
-    for (const g of r.groups) { expect(g.chat).toBeGreaterThanOrEqual(480); expect(g.panes).toBeGreaterThanOrEqual(660); expect(g.chat + g.panes).toBe(g.width); }
+    expect(r.groups.reduce((n, g) => n + g.width, 0)).toBe(2500);
+    for (const g of r.groups) { expect(g.chat).toBeGreaterThanOrEqual(480); expect(g.panes).toBeGreaterThanOrEqual(661); expect(g.chat + g.panes).toBe(g.width); }
   });
 
   it('nothing is ever squeezed at any window width, with any mix of what is open', () => {
@@ -42,7 +42,7 @@ describe('chat group minimums', () => {
         r.groups.forEach((g, i) => {
           expect(g.width, `${total}/${i}`).toBeGreaterThanOrEqual(minOf(needs[i]!, o));
           expect(g.chat).toBeGreaterThanOrEqual(480);
-          if (needs[i]!.panes) expect(g.panes - (needs[i]!.details ? 300 : 0)).toBeGreaterThanOrEqual(360);
+          if (needs[i]!.panes) expect(g.panes - (needs[i]!.details ? 300 : 0)).toBeGreaterThanOrEqual(361);
           expect(g.chat + g.panes).toBe(g.width);
         });
         expect(r.overflow).toBe(needs.reduce((a, n) => a + minOf(n, o), 0) > total);
