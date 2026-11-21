@@ -18,8 +18,12 @@ export function slotCount(env = process.env, confText = '') {
 
 /** Run `worker(item)` with at most `limit` calls in flight. Results stay in input order. */
 export async function runBounded(items, limit, worker) {
+  const n = Number(limit);
+  // Math.max(1, NaN) is NaN, the loop never runs, and the caller gets a full array of holes
+  // without a single worker call. That is a false pass if the caller only checks the length.
+  if (!Number.isFinite(n)) throw new Error(`runBounded limit must be a finite number, got '${limit}'`);
   const results = new Array(items.length);
-  const width = Math.min(Math.max(1, limit), items.length);
+  const width = Math.min(Math.max(1, n), items.length);
   let cursor = 0;
   const loops = [];
   for (let w = 0; w < width; w++) {
