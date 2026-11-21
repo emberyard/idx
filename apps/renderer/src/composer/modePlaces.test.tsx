@@ -236,6 +236,7 @@ const MODE_PLACES: Record<string, string> = {
   'sidebar/ProjectRow.tsx': 'mounts ModeBadge',
   'sidebar/SessionRow.tsx': 'mounts ModeBadge',
   'shell/placeMenu.ts': 'a text label of the trust level',
+  'schedules/ScheduledPage.tsx': 'the schedule form picks a mode by name (schedules/ScheduledPage.test.tsx)',
 };
 describe('drift guard: every source that draws a mode is a known place', () => {
   const needle = /\bpermissionModeInfo\(|\bPERMISSION_MODES\b|\bModeGlyph\b|\bModeBadge\b|\bTRUST_LEVELS\[/;

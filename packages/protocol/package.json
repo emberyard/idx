@@ -57,6 +57,8 @@
     "./supervisor": { "@idx/source": "./src/supervisor.ts", "types": "./dist/supervisor.d.ts", "default": "./dist/supervisor.js" },
     "./config-sync-check": { "@idx/source": "./src/config-sync-check.ts", "types": "./dist/config-sync-check.d.ts", "default": "./dist/config-sync-check.js" },
     "./config-shared-instructions": { "@idx/source": "./src/config-shared-instructions.ts", "types": "./dist/config-shared-instructions.d.ts", "default": "./dist/config-shared-instructions.js" },
+    "./config-memory": { "@idx/source": "./src/config-memory.ts", "types": "./dist/config-memory.d.ts", "default": "./dist/config-memory.js" },
+    "./app-memory": { "@idx/source": "./src/app-memory.ts", "types": "./dist/app-memory.d.ts", "default": "./dist/app-memory.js" },
     "./shared-instructions": { "@idx/source": "./src/shared-instructions.ts", "types": "./dist/shared-instructions.d.ts", "default": "./dist/shared-instructions.js" },
     "./sync-check": { "@idx/source": "./src/sync-check.ts", "types": "./dist/sync-check.d.ts", "default": "./dist/sync-check.js" },
     "./context-intel": { "@idx/source": "./src/context-intel.ts", "types": "./dist/context-intel.d.ts", "default": "./dist/context-intel.js" },

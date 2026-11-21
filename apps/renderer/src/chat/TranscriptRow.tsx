@@ -1,4 +1,4 @@
-import { CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, QUEUED_WORD, RENDERER, SENDING, sendingCopyFor } from '#config';
+import { APP_MEMORY, CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, QUEUED_WORD, RENDERER, SENDING, sendingCopyFor } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { ArrowDown, ArrowUp, CircleAlert, Ellipsis, GripVertical } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState } from 'react';
@@ -314,10 +314,13 @@ function RepairedDivider({ item, sessionId }: { item: Extract<TimelineItem, { ki
 }
 
 /** R3-37: one … beside the bubble (hover or focus). Edit and resend, and Rewind, live in it. */
-function PromptMenu({ sessionId, promptId, editable, onEdit }: { sessionId: string; promptId: string; editable: boolean; onEdit: () => void }) {
+function PromptMenu({ sessionId, promptId, text, editable, onEdit }: { sessionId: string; promptId: string; text: string; editable: boolean; onEdit: () => void }) {
+  const actions = useActions();
+  const session = useIdx((s) => s.sessions[sessionId]);
   const entries: MenuEntry[] = [
     ...(editable ? [{ kind: 'item' as const, id: 'edit', label: EDIT_PROMPT.edit, onSelect: onEdit }] : []),
     { kind: 'item', id: 'rewind', label: SHIP_UI.restoreHere, onSelect: () => useRewind.getState().open(sessionId, promptId) },
+    { kind: 'item', id: 'remember', label: APP_MEMORY.copy.remember, onSelect: () => actions.openRemember({ text, sessionId, messageId: promptId, projectId: session?.projectId ?? null, agent: session?.kind ?? null, title: session?.title ?? null }) },
   ];
   return (
     <DropdownMenu label="Message actions" entries={entries}
@@ -368,7 +371,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
         <div data-bubble data-testid="user-message" className="relative flex min-w-0 max-w-full flex-col gap-2 break-words text-pretty rounded-xl rounded-br-sm bg-message px-4 py-2.5 text-read">
           {editing ? <EditPrompt sessionId={sessionId} promptId={item.id} text={item.text} onDone={() => setEditing(false)} /> : (
             <>
-              <NotInEarlier><PromptMenu sessionId={sessionId} promptId={item.id} editable={editable} onEdit={() => setEditing(true)} /></NotInEarlier>
+              <NotInEarlier><PromptMenu sessionId={sessionId} promptId={item.id} text={item.text} editable={editable} onEdit={() => setEditing(true)} /></NotInEarlier>
               {item.held === true ? null : <BubbleAttachments paths={item.images} names={item.imageNames} />}
               {item.reviewComments ? <ReviewCommentsBubble sessionId={sessionId} items={item.reviewComments} text={item.text} /> : isFixRequest(item.text) ? <FixRequestText text={item.text} /> : <SentText text={shownText} />}
               <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
