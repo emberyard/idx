@@ -22,7 +22,7 @@
 //   243: the agent keeps a checklist with TaskCreate / TaskUpdate; the header shows "To-do 1/2" naming the item in hand, its list says each
 //        status in words, and the thread reads "Add to checklist" instead of a tool id.
 //   626: the usage strip (sidebar footer by default; top bar / off by the setting) shows each account's fullest window, percent, reset time
-//        and an even-pace tick, with a popover of every window; a Claude chat shows "cache warm ~Nm" after a turn only when the CLI
+//        and an even-pace tick, with a popover of every window; a Claude chat shows "fast resend ~Nm" after a turn only when the CLI
 //        reported the cache lifetime (cache_creation split), nothing otherwise.
 //   401: Labs ▸ Next-step chips. With the switch On at chat start the CLI is asked for prompt suggestions (initialize.promptSuggestions)
 //        and the finished turn's one suggestion shows as a chip above the empty box; Tab puts it in the box and sends nothing (the
@@ -188,14 +188,14 @@ try {
   await calm(c5);
   const warm5 = await until('cache chip', () => q('[data-testid=cache-warm]'), 8000).catch(() => null);
   const usagePart = (await host.call('session.messages', { id: c5.id })).messages.flatMap((m) => m.parts.filter((x) => x.type === 'usage').map((x) => ({ ts: m.ts, ...x }))).pop();
-  check('626: after a turn the chat says "cache warm ~Nm" (5-minute lifetime reported by the CLI)', /^cache warm ~[345]m$/.test(warm5 ?? ''), { warm5, ttl: usagePart?.cacheTtl ?? null, w: usagePart?.cacheWriteTokens ?? null, ts: usagePart?.ts, now: Date.now() });
+  check('626: after a turn the chat says "fast resend ~Nm" (5-minute lifetime reported by the CLI)', /^fast resend ~[345]m left$/.test(warm5 ?? ''), { warm5, ttl: usagePart?.cacheTtl ?? null, w: usagePart?.cacheWriteTokens ?? null, ts: usagePart?.ts, now: Date.now() });
   check('626: the chip carries the lifetime it used', (await M.eval(`document.querySelector('[data-testid=cache-warm]')?.dataset.ttl`)) === '5m');
   const c1 = await chat();
   await openChat(c1.id);
   await send(c1, '!cache:1h');
   await calm(c1);
   const warm1 = await until('cache chip 1h', () => q('[data-testid=cache-warm]'), 8000).catch(() => null);
-  check('626: a 1-hour lifetime counts from an hour (about an hour)', /^cache warm ~(5[89]|60)m$/.test(warm1 ?? ''), warm1);
+  check('626: a 1-hour lifetime counts from an hour (about an hour)', /^fast resend ~(5[89]|60)m left$/.test(warm1 ?? ''), warm1);
   const cn = await chat();
   await openChat(cn.id);
   await send(cn, '!cache:nosplit');
@@ -363,7 +363,7 @@ try {
   await M.eval(`document.querySelector('[data-testid=chat-setting-effort] button').click()`);
   await M.eval(`[...document.querySelectorAll('[data-testid=chat-setting-effort] [role=radio]')].find((e) => /^Medium/.test(e.innerText.trim()))?.click()`);
   check('504: Medium effort chosen in the popover reaches the CLI', !!(await until('apply medium', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.effortLevel === 'medium'), 8000).catch(() => null)));
-  check('504: the effort chip and the popover row agree', await until('row says Medium', () => M.eval(`/Medium$/.test(document.querySelector('[data-picker=model] [data-picker-label]')?.innerText ?? '') && /Medium/.test(document.querySelector('[data-testid=chat-setting-effort]')?.innerText ?? '')`), 6000).catch(() => false));
+  check('504: the effort chip and the popover row agree', await until('row says Medium', () => M.eval(`/Medium left$/.test(document.querySelector('[data-picker=model] [data-picker-label]')?.innerText ?? '') && /Medium/.test(document.querySelector('[data-testid=chat-setting-effort]')?.innerText ?? '')`), 6000).catch(() => false));
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   });
 

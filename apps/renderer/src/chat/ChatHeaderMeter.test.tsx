@@ -119,14 +119,14 @@ describe('IDX-941: tokens and cost in the header', () => {
     expect(screen.queryByTestId('chat-header-unpriced')).toBeNull();
     expect(screen.queryByTestId('chat-header-meter')).toBeNull();
   });
-  it('a Claude turn with a cache lifetime says cache warm ~Nm in the hover and carries the lifetime', () => {
+  it('a Claude turn with a cache lifetime says fast resend ~Nm in the hover and carries the lifetime', () => {
     const messages = { s1: [makeMessage({ role: 'assistant', ts: Date.now() - 60_000, parts: [{ type: 'usage', inputTokens: 10, outputTokens: 1, cacheWriteTokens: 100, cacheTtl: '5m', costUsd: 0.01, model: 'claude-sonnet' } as never] })] };
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="personal" />, { state: { profiles, messages, sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) } } });
     const meter = screen.getByTestId('chat-header-meter');
-    expect(meter.getAttribute('aria-description')).toMatch(/cache warm ~[34]m/);
-    expect(meter.getAttribute('aria-label')).toMatch(/cache warm ~[34]m/);
+    expect(meter.getAttribute('aria-description')).toMatch(/fast resend ~[34]m/);
+    expect(meter.getAttribute('aria-label')).toMatch(/fast resend ~[34]m/);
     expect(meter).toHaveAttribute('data-ttl', '5m');
     expect(meter).not.toHaveTextContent(CACHE_WARM.copy.cold);
-    expect(meter.textContent ?? '').not.toMatch(/cache warm/);
+    expect(meter.textContent ?? '').not.toMatch(/fast resend/);
   });
 });
