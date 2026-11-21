@@ -44,6 +44,13 @@ export const SF_SYMBOL = {
   check: 'checkmark',
   model: 'cpu',
   mode: 'hand.raised',
+  /** Phone v2: the ⋯ menu, the list filter, attach, the jump-to-latest arrow, Usage, Projects. */
+  more: 'ellipsis',
+  filter: 'line.3.horizontal.decrease',
+  attach: 'plus',
+  'arrow-down': 'arrow.down',
+  usage: 'chart.bar',
+  projects: 'square.stack',
 } as const;
 
 export type IconName = keyof typeof SF_SYMBOL;
