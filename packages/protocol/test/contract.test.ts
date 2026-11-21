@@ -18,7 +18,7 @@ const SPEC_METHODS = [
 const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'account.status', 'account.consent', 'account.usage', 'account.details', 'account.lastStatus', 'account.diagnose', 'account.repair', 'account.info', 'account.setNote', 'account.validateFolder', 'account.sharing', 'account.setSharing', 'account.relinkShare', 'account.revealFolder', 'account.folderState', 'account.retiredFolders', 'account.revealRetired', 'account.deleteFolder', 'account.dismissFolder', 'account.models', 'account.checkEndpoint', 'session.setAccount', 'session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'settings.reset', 'rules.get', 'rules.forChat', 'defaults.get', 'defaults.set', 'defaults.texts', 'intel.preview', 'intel.apply', 'intel.remove', 'session.setPinned',
   'session.unarchive', 'project.unarchive', 'archive.takeNotice', 'project.saveAsProject', 'project.delete', 'project.setPinned', 'project.reorderPinned', 'profile.setEnv', 'session.search', 'search.status', 'search.setEnabled', 'search.rebuild', 'prompt.history', 'session.revert', 'mcp.status', 'session.contextMap', 'session.contextChanges', 'session.cliLoaded', 'mcp.reconnect', 'mcp.toggle', 'mcp.call', 'mcp.state', 'mcp.undo', 'mcp.memory.decide', 'connections.overview', 'session.setChatOptions', 'session.moveToBackground', 'session.chatOptionsInfo', 'session.smartSummarise', // IDX-1132
-  'secrets.status', 'secrets.provide', 'secrets.reset', 'host.info', 'claude.check', 'gemini.check', 'gemini.adoptShellKey', 'grok.check', 'cursor.check', 'codex.safety', 'codex.verify', 'kimi.check', 'opencode.check', 'opencode.providers', 'opencode.saveProvider', 'dsh.check', 'shellEnv.status', 'shellEnv.refresh',
+  'secrets.status', 'secrets.provide', 'secrets.reset', 'host.info', 'host.previewPorts', 'project.clone', 'claude.check', 'gemini.check', 'gemini.adoptShellKey', 'grok.check', 'cursor.check', 'codex.safety', 'codex.verify', 'kimi.check', 'opencode.check', 'opencode.providers', 'opencode.saveProvider', 'dsh.check', 'shellEnv.status', 'shellEnv.refresh',
   'view.list', 'view.open', 'view.move', 'view.close', 'view.locate',
   'session.continueAfterRestart', 'session.dismissRestart', 'runstate.snapshot', // IDX-422
   'session.stopTask', 'session.jobTail', 'session.runShell', 'session.stopShell', 'draft.editCreate', 'draft.editRead', 'draft.editDiscard', 'terminal.rerun', 'terminal.foreground', 'terminal.clear',
@@ -31,7 +31,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'project.cards', // IDX-706
   'instructions.status', 'instructions.preview', 'instructions.apply', // IDX-736
   'syncCheck.run', // IDX-520
-  'compare.list', 'compare.start', 'compare.get', 'compare.runTests', 'compare.keep', 'compare.discard', // IDX-597
+  'compare.list', 'compare.start', 'compare.get', 'compare.runTests', 'compare.keep', 'compare.discard', 'compare.steer', 'compare.stop', 'compare.note', 'compare.pick', 'compare.archive', 'compare.keepRun', 'compare.cleanup', // IDX-597
   'bgAgents.list', 'bgAgents.stop', 'bgAgents.peek', // IDX-236
   'found.list', 'found.scan', 'found.ignore', 'found.restore', 'found.config', 'found.setConfig', // IDX-725
   'jira.status', 'jira.save', 'jira.clear', 'jira.issue', 'jira.tag', 'jira.chat', 'pr.status', // IDX-726 / IDX-627
@@ -56,7 +56,9 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'context.layers' /* IDX-757 slice 3 */,
   'lesson.search', 'lesson.add', 'lesson.update', 'lesson.setStatus', 'lesson.check', 'lesson.context' /* IDX-522 */,
   'branch.badges', 'worktree.setupGet', 'worktree.setupSet', 'worktree.preview', 'worktree.remove', 'worktree.undo' /* IDX-625 */,
-  'worktree.conflicts', 'worktree.copies', 'worktree.reclaim' /* IDX-804 */];
+  'worktree.conflicts', 'worktree.copies', 'worktree.reclaim' /* IDX-804 */,
+  'worktree.includeGet', 'worktree.includeSet', 'worktree.choiceGet', 'worktree.choiceSet', 'worktree.keepSet',
+  'schedules.list', 'schedules.save', 'schedules.remove', 'schedules.setPaused', 'schedules.runNow' /* IDX-738 */];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 
 describe('rpc contract', () => {

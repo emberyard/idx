@@ -297,7 +297,7 @@ a { color: inherit; text-decoration: none; }
 .msg-streaming { color: var(--idx-muted-foreground); }
 .msg-meta-end { margin: 0; text-align: end; }
 .msg-meta { display: block; font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
-.rich { min-width: 0; font-size: var(--idx-ios-body); line-height: var(--idx-ios-leading-prose); }
+.rich { min-width: 0; overflow-wrap: anywhere; font-size: var(--idx-ios-body); line-height: var(--idx-ios-leading-prose); }
 .rich h1 { font-size: var(--idx-ios-title3); line-height: 1.3; font-weight: 600; margin: 0 0 calc(var(--s) * 2); }
 .rich h2 { font-size: var(--idx-ios-headline); line-height: 1.3; font-weight: 600; margin: 0 0 calc(var(--s) * 2); }
 .rich h3 { font-size: var(--idx-ios-body); font-weight: 600; margin: 0 0 calc(var(--s) * 2); }
@@ -313,12 +313,12 @@ a { color: inherit; text-decoration: none; }
 .rich li.task { list-style: none; margin-left: -1.25em; }
 .rich li.task input { margin-right: calc(var(--s) * 1.5); accent-color: var(--idx-primary); }
 .rich blockquote { margin: 0 0 calc(var(--s) * 2); padding-left: 0.75em; border-left: var(--idx-size-focus-ring) solid var(--idx-border); color: var(--idx-muted-foreground); }
-/* Tables keep their grid; a wide one scrolls inside its own box (a table cannot wrap), with the first column pinned. */
+/* A cell wraps inside its column. A table that is still wider than the reply scrolls inside its own box, with the first column pinned. */
 .rich .md-table { max-width: var(--full); overflow-x: auto; margin: 0 0 calc(var(--s) * 2); border-radius: var(--idx-radius-md); border: var(--line); }
-.rich table { border-collapse: separate; border-spacing: 0; min-width: var(--full); font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); }
-.rich th, .rich td { border-bottom: var(--line); padding: calc(var(--s) * 2) calc(var(--s) * 3); text-align: start; vertical-align: top; background: var(--idx-card); color: var(--idx-foreground); }
+.rich table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 0; font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); }
+.rich th, .rich td { border-bottom: var(--line); padding: calc(var(--s) * 2) calc(var(--s) * 3); text-align: start; vertical-align: top; background: var(--idx-card); color: var(--idx-foreground); min-width: 7em; max-width: 32em; white-space: normal; overflow-wrap: anywhere; }
 .rich tr:last-child td { border-bottom: 0; }
-.rich th { font-weight: 600; background: var(--idx-muted); white-space: nowrap; }
+.rich th { font-weight: 600; background: var(--idx-muted); }
 .rich th:first-child, .rich td:first-child, .md-sticky { position: sticky; left: 0; z-index: 1; }
 /* Code wraps on a phone: the whole line is readable without scrolling sideways. */
 .rich .md-code { margin: 0 0 calc(var(--s) * 2); border-radius: var(--idx-radius-lg); background: var(--code-background); color: var(--code-foreground); overflow: hidden; border: var(--line); }
@@ -617,7 +617,7 @@ a { color: inherit; text-decoration: none; }
 .rich hr { border: 0; border-top: var(--line); margin: calc(var(--s) * 3) 0; }
 b, strong, .rich strong { font-weight: 600; }
 .rich .md-link { color: var(--idx-phone-link); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
-.rich td, .rich th { overflow-wrap: normal; word-break: normal; hyphens: auto; }
+.rich td, .rich th { overflow-wrap: anywhere; word-break: normal; white-space: normal; hyphens: auto; }
 
 /* IDX-922: one composer bar: the box grows to five lines then scrolls inside; Stop and Send sit inside it (Send is ink only with text). */
 .composer-stop { flex: none; border-radius: var(--idx-size-phone-pill); padding-inline: calc(var(--s) * 3); }

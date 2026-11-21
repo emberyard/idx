@@ -44,8 +44,9 @@ export interface ThreadMarkerProps {
 }
 
 /** The plain words of a marker, for its accessible name and for tests. */
-export function threadMarkerText({ label, from, to, detail }: Pick<ThreadMarkerProps, 'label' | 'from' | 'to' | 'detail'>): string {
-  const sides = from && to ? ` ${from.label} → ${to.label}` : to ? ` ${to.label}` : from ? ` ${from.label}` : '';
+export function threadMarkerText({ kind, label, from, to, detail }: Pick<ThreadMarkerProps, 'kind' | 'label' | 'from' | 'to' | 'detail'>): string {
+  const between = kind === 'handoff' ? ' to ' : ' → ';
+  const sides = from && to ? ` ${from.label}${between}${to.label}` : to ? ` ${to.label}` : from ? ` ${from.label}` : '';
   return `${label}${sides}${detail ? ` · ${detail}` : ''}`;
 }
 
@@ -57,12 +58,12 @@ function Side({ side }: { side: ThreadMarkerSide }) {
 export function ThreadMarker({ kind, label, from, to, detail, action, children, foldId, defaultOpen = false, size = 'md', tone = 'quiet', className, data }: ThreadMarkerProps) {
   const foldable = children !== undefined && children !== null && children !== false;
   const fold = useFold(foldId ?? null, defaultOpen, { disabled: !foldable });
-  const name = threadMarkerText({ label, from, to, detail });
+  const name = threadMarkerText({ kind, label, from, to, detail });
   const words = (
     <>
       <span className={cn('shrink-0', tone === 'attention' ? 'font-medium text-foreground' : 'text-subtle-foreground')}>{label}</span>
       {from ? <Side side={from} /> : null}
-      {from && to ? <span aria-hidden className="shrink-0">{'\u2192'}</span> : null}
+      {from && to ? <span aria-hidden className="shrink-0">{kind === 'handoff' ? 'to' : '\u2192'}</span> : null}
       {to ? <Side side={to} /> : null}
       {detail ? <span data-marker-detail className="min-w-0 truncate">{`\u00b7 ${detail}`}</span> : null}
       {foldable ? <FoldChevron open={fold.open} size="sm" className="text-subtle-foreground" /> : null}

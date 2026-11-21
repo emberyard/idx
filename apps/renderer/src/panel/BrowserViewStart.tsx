@@ -1,4 +1,6 @@
 import { BROWSER, BROWSER_LOAD, PANEL_EMPTY, recentUrl, resolveSearchTemplate, searchQueryOf } from '#config';
+import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
+import { useHostUi } from '../host/hostSession';
 import { usePrefs } from '../theme/prefs';
 import { Clock, FileText, Globe, Server, TriangleAlert } from 'lucide-react';
 import { preload, type DevServer } from '../host/preload';
@@ -24,7 +26,7 @@ function useProjectIndex(projectId: string): string | null {
  * ticket 735: one running dev server: open it, see which chat started it (and a "Left running" flag once that chat has
  * ended), and Stop it (asked first; main stops that exact process tree by pid, never by name).
  */
-function DevServerRow({ projectId, server: s, rowCls, onOpen }: { projectId: string; server: DevServer; rowCls: string; onOpen: (url: string) => void }) {
+function DevServerRow({ projectId, server: s, rowCls, onOpen, remote }: { projectId: string; server: DevServer; rowCls: string; onOpen: (url: string) => void; remote?: boolean }) {
   const copy = BROWSER_LOAD.start;
   const chat = useIdx((st) => (s.chatId ? st.sessions[s.chatId] : undefined));
   const confirm = useStopConfirm<HTMLButtonElement>();
@@ -44,7 +46,7 @@ function DevServerRow({ projectId, server: s, rowCls, onOpen }: { projectId: str
           <span className="min-w-0 flex-1 truncate type-code">{hp}</span>
           <span className="shrink-0 text-xs text-muted-foreground">{s.process} · {s.pid}</span>
         </button>
-        <Button ref={confirm.trigger} size="xs" variant="quiet" aria-label={copy.stopAria(hp)} data-action="stop-dev-server" onClick={confirm.ask}>{copy.stop}</Button>
+        {remote ? null : <Button ref={confirm.trigger} size="xs" variant="quiet" aria-label={copy.stopAria(hp)} data-action="stop-dev-server" onClick={confirm.ask}>{copy.stop}</Button>}
       </div>
       {startedBy || s.leaked ? (
         <p className="flex flex-wrap items-center gap-x-2 px-2 text-xs text-muted-foreground">
@@ -65,6 +67,9 @@ function DevServerRow({ projectId, server: s, rowCls, onOpen }: { projectId: str
  */
 export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRecent, onTypeAddress }: { projectId: string; servers: DevServer[]; recent: string[]; onOpen: (url: string) => void; onClearRecent?: () => void; /** ticket 1247 r2: the empty start page's one action puts the caret in the address bar. */ onTypeAddress?: () => void }) {
   const copy = BROWSER_LOAD.start;
+  const remote = useHostUi((s) => s.remote);
+  const [portText, setPortText] = useState('');
+  const [portError, setPortError] = useState('');
   const index = useProjectIndex(projectId);
   const lastFile = recent.find((u) => /^file:/i.test(u)) ?? null;
   // ticket 631: main stores clean addresses; showing goes through the same rule again (no sign-in page, no query string ever on screen).
@@ -80,7 +85,7 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
   return (
     // ticket 1247 r2: no fill of its own: the start page sits on the panel's surface like every other tab's body.
     <div data-testid="browser-start" className="absolute inset-0 overflow-auto">
-      {mine.length === 0 && servers.length === 0 && web.length === 0 ? (
+      {mine.length === 0 && servers.length === 0 && web.length === 0 && !remote ? (
         <EmptyState variant="page" icon={Globe} title={PANEL_EMPTY.browser.title} description={PANEL_EMPTY.browser.body}
           {...(onTypeAddress ? { action: <Button size="sm" variant="secondary" data-start="type-address" onClick={onTypeAddress}>{PANEL_EMPTY.browser.action}</Button> } : {})} />
       ) : (
@@ -99,10 +104,22 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
         ) : null}
         <section aria-label="Dev servers" className="flex flex-col gap-1">
           {servers.length === 0 ? (
-            <EmptyState compact centered icon={Globe} title={copy.noServer} description={mine.length === 0 && web.length === 0 ? copy.hint : null} />
+            <EmptyState compact centered icon={Globe} title={remote ? REMOTE_HOST.copy.previewNone : copy.noServer} description={remote || mine.length > 0 || web.length > 0 ? null : copy.hint} />
           ) : <><h2 className="px-2 group-label text-muted-foreground">{copy.running}</h2>{servers.map((s) => (
-            <DevServerRow key={s.port} projectId={projectId} server={s} rowCls={rowCls} onOpen={onOpen} />
+            <DevServerRow key={s.port} projectId={projectId} server={s} rowCls={rowCls} onOpen={onOpen} remote={remote} />
           ))}</>}
+          {remote ? (
+            <form className="flex items-center gap-2 px-2" onSubmit={(e) => {
+              e.preventDefault();
+              const port = Number(portText);
+              if (!Number.isInteger(port) || port < 1 || port > 65535) { setPortError(REMOTE_HOST.copy.previewRefused); return; }
+              void preload().hosts?.preview(port).then((r) => { setPortError(''); onOpen(r.url); }).catch(() => setPortError(REMOTE_HOST.copy.previewDown));
+            }}>
+              <input data-testid="open-port" value={portText} onChange={(e) => setPortText(e.target.value)} inputMode="numeric" aria-label={REMOTE_HOST.copy.openPort} className="h-control-sm w-24 rounded-md border border-field-border bg-transparent px-2 text-sm text-foreground" />
+              <Button type="submit" size="sm" variant="primary">{REMOTE_HOST.copy.openPort}</Button>
+              {portError ? <span role="alert" className="text-xs text-danger-text">{portError}</span> : null}
+            </form>
+          ) : null}
         </section>
         {web.length > 0 ? (
           <section aria-label="Recent" className="flex flex-col gap-1">

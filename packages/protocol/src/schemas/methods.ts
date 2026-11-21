@@ -15,6 +15,7 @@ import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { voiceMethods } from './voice.js';
 import { phoneAttachMethods } from './phone-attach.js';
+import { scheduleMethods } from './schedules.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
@@ -22,7 +23,7 @@ import { SharedPreview, SharedScopeParams, SharedScopeView, SharedCliId } from '
 import { OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchRow } from './orchestration.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { BgAgentsResult, BgPeekResult } from './bg-agents.js';
-import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
+import { CompareCleanupResult, CompareListResult, CompareRun, CompareStartParams } from './compare.js';
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { CommitPlan, GitCommitParams, GitStatus, PrChecksResult, PrCreateParams, PrPlan, ReviewCommentParams, ReviewComment, ReviewGetResult, SessionChangesParams, SessionChangesResult } from './review.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
@@ -297,6 +298,8 @@ export const methods = {
   'host.hello': { params: HostHelloParams, result: HostHelloResult },
   /** IDX-701: this host's stable id, platform and listen address (a client keys paths by `{ host, path }`). */
   'host.info': { params: Empty, result: HostInfo },
+  /** Listening TCP ports of process groups this host started. Empty when none, or when the lookup tool is missing. */
+  'host.previewPorts': { params: Empty, result: z.object({ ports: z.array(z.object({ port: z.number().int(), pid: z.number().int(), address: z.string() })) }) },
   'profile.list': { params: Empty, result: z.array(Profile) },
   /** IDX addition: set (or clear with null) one env var on a profile, e.g. GEMINI_API_KEY. Returns the masked profile. */
   /** Ticket 770: copy GEMINI_API_KEY from the login shell into this account. The value is never returned. */
@@ -443,13 +446,24 @@ export const methods = {
   'bgAgents.stop': { params: z.object({ id: z.string().min(1).max(128) }), result: BgAgentsResult },
   /** Last lines of `claude logs <id>` for an id the CLI just listed. There is no reply method: the CLI has no send command. */
   'bgAgents.peek': { params: z.object({ id: z.string().min(1).max(128) }), result: BgPeekResult },
-  // IDX-597: Try it N ways (Labs). `compare.list` answers `enabled: false` when the switch is Off; the others refuse.
-  'compare.list': { params: z.object({ projectId: z.string().optional() }), result: CompareListResult },
+  // IDX-597: Try it N ways. `compare.list` answers `enabled: false` when the switch is Off; the others refuse.
+  'compare.list': { params: z.object({ projectId: z.string().optional(), includeArchived: z.boolean().optional() }), result: CompareListResult },
   'compare.start': { params: CompareStartParams, result: CompareRun },
   'compare.get': { params: z.object({ id: z.string() }), result: CompareRun },
   'compare.runTests': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
   'compare.keep': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
   'compare.discard': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  /** One lane, while it is still going. A queued lane keeps the note until it starts. */
+  'compare.steer': { params: z.object({ id: z.string(), n: z.number().int().positive(), text: z.string().min(1) }), result: CompareRun },
+  /** Stop one lane. A queued lane never starts. */
+  'compare.stop': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  /** The same note to every lane that is still in the try. A working lane is queued so the turn is not cut. */
+  'compare.note': { params: z.object({ id: z.string(), text: z.string().min(1) }), result: CompareRun },
+  /** Bring this lane into the person's folder (the same path as a worker) and remove the other copies. */
+  'compare.pick': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  'compare.archive': { params: z.object({ id: z.string() }), result: CompareRun },
+  'compare.keepRun': { params: z.object({ id: z.string() }), result: CompareRun },
+  'compare.cleanup': { params: Empty, result: CompareCleanupResult },
   'found.scan': { params: Empty, result: FoundListResult },
   'found.ignore': { params: z.object({ path: z.string().min(1).max(4096), scope: z.enum(['folder', 'parent']).optional() }), result: FoundListResult },
   'found.restore': { params: Empty, result: FoundListResult },
@@ -469,6 +483,8 @@ export const methods = {
   'pr.status': { params: z.object({ sessionId: Id }), result: PrInfo.nullable() },
   'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },
   'project.create': { params: z.object({ path: z.string().min(1), name: z.string().min(1).optional() }), result: Project },
+  /** Clone a git URL into a folder on this host, then open it as a project. The folder is on this machine. */
+  'project.clone': { params: z.object({ url: z.string().min(1).max(2000), parent: z.string().min(1).optional(), name: z.string().min(1).max(80).optional() }), result: Project },
   /**
    * IDX-109: `asProject` = "New sandbox" (an empty sandbox project, listed under Projects); omitted = a quick chat's
    * sandbox. `gitInit` (default true) runs `git init` so Diff works.
@@ -521,6 +537,14 @@ export const methods = {
       asPicked: z.boolean().optional(),
       /** IDX-1113: set by the phone gateway from the paired device when a phone starts a chat in Run without asking, never trusted from the client. */
       phoneName: z.string().min(1).max(60).optional(),
+      /** Own copy, or the project folder. Omitted keeps today's default for this project. */
+      ownCopy: z.boolean().optional(),
+      /** Remember `ownCopy` for the next chat in this project. */
+      rememberCopy: z.boolean().optional(),
+      /** Make the copy from this chat's folder (same project only). */
+      copyFromSessionId: Id.optional(),
+      /** Hand-over: this chat continues in that chat's folder. */
+      continueFrom: Id.optional(),
     }),
     result: Session,
   },
@@ -895,7 +919,7 @@ export const methods = {
   'orchestration.stop': { params: z.object({ childId: Id }), result: Ok },
   'orchestration.collect': { params: z.object({ childId: Id }), result: OrchRow },
   /** Merge a finished worker's branch into the lead's folder (no push), then remove the worker's copy. A conflict leaves nothing half merged. */
-  'orchestration.bringIn': { params: z.object({ childId: Id }), result: OrchBringIn },
+  'orchestration.bringIn': { params: z.object({ childId: Id, asUncommitted: z.boolean().optional() }), result: OrchBringIn },
   /** IDX-698: snoozed chats (a time, or until the chat replies). Kept in the host database; `snooze.changed` follows every change. */
   /** IDX-522: the lessons ledger (Labs ▸ Lessons). On demand only; entries are never deleted. */
   'lesson.search': { params: LessonSearchParams, result: z.array(Lesson) },
@@ -1191,6 +1215,7 @@ export const methods = {
   'worktree.copies': {
     params: Empty,
     result: z.object({
+      keepDays: z.number().int().nonnegative().optional(),
       copies: z.array(z.object({
         sessionId: Id,
         title: z.string(),
@@ -1198,6 +1223,9 @@ export const methods = {
         idle: z.boolean(),
         bytes: z.number().int().nonnegative(),
         paths: z.array(z.string()).max(200),
+        totalBytes: z.number().int().nonnegative().optional(),
+        usedAt: z.number().int().nonnegative().optional(),
+        sizePartial: z.boolean().optional(),
       })),
     }),
   },
@@ -1206,6 +1234,21 @@ export const methods = {
     params: z.object({ id: Id, paths: z.array(z.string().max(500)).max(200) }),
     result: z.object({ freed: z.number().int().nonnegative() }),
   },
+  /** The project's include list (defaults when the file is absent). */
+  'worktree.includeGet': {
+    params: z.object({ projectId: ProjectId }),
+    result: z.object({ text: z.string(), saved: z.boolean(), patterns: z.array(z.string()).max(WORKTREE_TASK.seed.maxPatterns) }),
+  },
+  /** Write the include list into the project. A bad line writes nothing. */
+  'worktree.includeSet': {
+    params: z.object({ projectId: ProjectId, text: z.string().max(20_000) }),
+    result: z.object({ text: z.string(), patterns: z.array(z.string()).max(WORKTREE_TASK.seed.maxPatterns) }),
+  },
+  /** Where the next chat in this project works. Unset reads as an own copy (the lab still decides). */
+  'worktree.choiceGet': { params: z.object({ projectId: ProjectId }), result: z.object({ mode: z.enum(['copy', 'folder']) }) },
+  'worktree.choiceSet': { params: z.object({ projectId: ProjectId, mode: z.enum(['copy', 'folder']) }), result: z.object({ mode: z.enum(['copy', 'folder']) }) },
+  /** How many days a finished copy is kept. 0 keeps them. */
+  'worktree.keepSet': { params: z.object({ days: z.number().int().min(0).max(WORKTREE_TASK.keep.maxDays) }), result: z.object({ days: z.number().int().nonnegative() }) },
   /** IDX-114 (temporary): Pick projects from Yantra. */
   ...yantraImportMethods,
   /** IDX-169/170: trust levels' folder trust, Always-allow rules, macOS permission guide. */
@@ -1214,6 +1257,8 @@ export const methods = {
   ...voiceMethods,
   /** IDX-1113: pictures from a phone (`phone.attachment.put`, `session.image`). */
   ...phoneAttachMethods,
+  /** Host-owned schedules (a prompt on a cadence). Not `schedule.list`, which reads jobs a chat made inside itself. */
+  ...scheduleMethods,
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

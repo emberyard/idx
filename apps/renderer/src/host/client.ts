@@ -270,16 +270,18 @@ const defaultDeps: HostClientDeps = {
   rpc: (s) => createRpcClient(s) as unknown as RawRpcClient,
 };
 
-export const hostUrl = (port: number, token: string | null): string =>
-  `ws://127.0.0.1:${port}/${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+export const hostUrl = (port: number, token: string | null, address = '127.0.0.1'): string => {
+  const host = address.includes(':') && !address.startsWith('[') ? `[${address}]` : address;
+  return `ws://${host}:${port}/${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+};
 
 export interface ReconnectingHostClient extends HostClient {
-  /** Point at a new endpoint (host restarted) and reconnect now. */
-  setEndpoint(port: number, token: string | null): void;
+  /** Point at a new endpoint (host restarted, or another machine) and reconnect now. */
+  setEndpoint(port: number, token: string | null, address?: string): void;
 }
 
-export function createHostClient(opts: { port: number; token: string | null }, deps: HostClientDeps = defaultDeps): ReconnectingHostClient {
-  let url = hostUrl(opts.port, opts.token);
+export function createHostClient(opts: { port: number; token: string | null; address?: string }, deps: HostClientDeps = defaultDeps): ReconnectingHostClient {
+  let url = hostUrl(opts.port, opts.token, opts.address);
   const handlers = new Map<string, Set<(p: unknown) => void>>();
   const statusHandlers = new Set<(s: 'connecting' | 'open' | 'closed') => void>();
   let raw: RawRpcClient;
@@ -355,8 +357,8 @@ export function createHostClient(opts: { port: number; token: string | null }, d
       statusHandlers.add(handler);
       return () => { statusHandlers.delete(handler); };
     },
-    setEndpoint(port, token) {
-      url = hostUrl(port, token);
+    setEndpoint(port, token, address) {
+      url = hostUrl(port, token, address);
       attempt = 0;
       generation += 1;
       clearTimeout(timer);

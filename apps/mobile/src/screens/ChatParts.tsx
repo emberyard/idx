@@ -23,24 +23,29 @@ export async function copyText(text: string): Promise<void> {
   await Share.share({ message: text });
 }
 
+/** A wrap chance inside a long unbroken token. The characters stay the same; copy still reads the original text. */
+export function breakUnbroken(text: string): string {
+  return text.replace(/\S{24,}/g, (run) => run.replace(/(.{24})(?=\S)/g, '$1\u200b'));
+}
+
 function Inlines({ items, color, style }: { items: Inline[]; color: string; style?: object | undefined }) {
   const { c } = useTheme();
   return (
     <T style={[TYPE.reading, style, { color }]} selectable>
       {items.map((part, i) => {
-        if (part.t === 'text') return <T key={i}>{part.s}</T>;
-        if (part.t === 'strong') return <T key={i} style={SEMIBOLD}>{part.s}</T>;
-        if (part.t === 'em') return <T key={i} style={st.em}>{part.s}</T>;
-        if (part.t === 'code') return <T key={i} style={[TYPE.code, st.pill, { color: c['well-foreground'], backgroundColor: c.well }]}>{part.s}</T>;
+        if (part.t === 'text') return <T key={i}>{breakUnbroken(part.s)}</T>;
+        if (part.t === 'strong') return <T key={i} style={SEMIBOLD}>{breakUnbroken(part.s)}</T>;
+        if (part.t === 'em') return <T key={i} style={st.em}>{breakUnbroken(part.s)}</T>;
+        if (part.t === 'code') return <T key={i} style={[TYPE.code, st.pill, { color: c['well-foreground'], backgroundColor: c.well }]}>{breakUnbroken(part.s)}</T>;
         if (part.t === 'link' || part.t === 'url') {
           const href = part.t === 'link' ? part.href : part.href;
           const label = part.t === 'link' ? part.s : part.href;
           return (
-            <T key={i} style={[TYPE.reading, st.link, { color: c.link }]} accessibilityRole="link" onPress={() => void Linking.openURL(href)}>{label}</T>
+            <T key={i} style={[TYPE.reading, st.link, { color: c.link }]} accessibilityRole="link" onPress={() => void Linking.openURL(href)}>{breakUnbroken(label)}</T>
           );
         }
         return (
-          <T key={i} style={[TYPE.code, st.link, { color: c.link }]} accessibilityRole="link" onPress={() => void copyText(part.s)}>{part.s}</T>
+          <T key={i} style={[TYPE.code, st.link, { color: c.link }]} accessibilityRole="link" onPress={() => void copyText(part.s)}>{breakUnbroken(part.s)}</T>
         );
       })}
     </T>
@@ -70,7 +75,7 @@ function Items({ items, depth }: { items: ListItem[]; depth: number }) {
 
 /** A wrap chance after punctuation, so a long line breaks at the syntax. Copy keeps the original text. */
 export function softBreaks(line: string): string {
-  return line.replace(/([,;:.()[\]{}])/g, '$1\u200b');
+  return breakUnbroken(line).replace(/([,;:.()[\]{}])/g, '$1\u200b');
 }
 
 export function CodeBlock({ text, lang, open }: { text: string; lang?: string; open?: boolean }) {

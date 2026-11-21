@@ -1159,4 +1159,43 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX agent_updates_ts ON agent_updates(ts);
   `,
+  // v60: schedules the host starts while it is open. One row per schedule, one row per run. Additive: two new tables, no foreign keys
+  // (a chat that is gone is skipped when read). An older build ignores the tables.
+  `
+  CREATE TABLE work_schedules (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    profile_id TEXT,
+    permission_mode TEXT NOT NULL,
+    allow_without_asking INTEGER NOT NULL DEFAULT 0,
+    cadence_json TEXT NOT NULL,
+    where_chat TEXT NOT NULL CHECK (where_chat IN ('new','same')),
+    session_id TEXT,
+    skip_if_running INTEGER NOT NULL DEFAULT 1,
+    stop_after_min INTEGER,
+    pause_near_limit INTEGER NOT NULL DEFAULT 1,
+    catch_up INTEGER NOT NULL DEFAULT 1,
+    shape TEXT NOT NULL CHECK (shape IN ('one','try','lead')),
+    try_count INTEGER,
+    worker_count INTEGER,
+    paused INTEGER NOT NULL DEFAULT 0,
+    pause_reason TEXT,
+    paused_by TEXT CHECK (paused_by IS NULL OR paused_by IN ('you','limit')),
+    next_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE work_schedule_runs (
+    id TEXT PRIMARY KEY,
+    schedule_id TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    finished_at INTEGER,
+    state TEXT NOT NULL,
+    reason TEXT,
+    session_ids TEXT NOT NULL DEFAULT '[]'
+  );
+  CREATE INDEX work_schedule_runs_sched ON work_schedule_runs(schedule_id, started_at DESC);
+  `,
 ];
