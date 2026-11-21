@@ -88,7 +88,9 @@ function useArchivedItems(on: boolean, waiting: ReadonlySet<string>): AllChatIte
   return rows;
 }
 
-const statusWords = (c: AllChatItem): string => (c.archived ? ALL_CHATS.copy.filters.archived : c.waiting ? ALL_CHATS.copy.filters.needsYou : c.settled ? ALL_CHATS.copy.filters.settled : c.session.status === 'idle' ? '' : glyphFor(c.session.status, false, c.session.lastError).label);
+/** Only the exceptions get a word (Needs you, Working, Failed, Settled, Archived); a quiet chat shows nothing, so the eye lands on what matters. */
+const statusWords = (c: AllChatItem): string => (c.archived ? ALL_CHATS.copy.filters.archived : c.waiting ? ALL_CHATS.copy.filters.needsYou
+  : c.working || c.session.status === 'error' ? glyphFor(c.session.status, false, c.session.lastError).label : c.settled ? ALL_CHATS.copy.filters.settled : '');
 
 interface RowProps {
   /** What the chat waits on you for (or how it failed): the line a person managing by exception reads first. */
