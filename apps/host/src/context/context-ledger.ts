@@ -244,7 +244,9 @@ export class ContextLedger {
     if (memoryOn) this.rebuild(chatId);
     return buildForkPack({
       chatId, title: session.title, cli: CLI_MARK.names[session.kind as keyof typeof CLI_MARK.names] ?? session.kind,
-      entries: this.rowsOf(chatId), messages: this.d.messages(chatId, 0, CHAT_MEMORY.scanMessages), transcriptPath,
+      // IDX-1266: the hand-over carries the conversation itself (word for word, budgeted), not the record's quoted lines: those read
+      // as a task list and made the next agent go investigating. The record stays in Details.
+      entries: [], messages: this.d.messages(chatId, 0, CHAT_MEMORY.scanMessages), transcriptPath,
       budget: CHAT_FORK.budgetChars, files, model: session.model ?? null,
     });
   }

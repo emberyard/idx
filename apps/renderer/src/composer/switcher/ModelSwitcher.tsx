@@ -25,8 +25,9 @@ import { chipModel, isAutoChoice, modelChipLabel, savedCustomModels, splitLatest
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
-import { carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
-import { continueInAgent } from './carry';
+import { concreteModelLabel, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
+import { continueInAgent, withModels } from './carry';
+import { latestUsage } from '../../chat/usage';
 
 /*
  * ticket 1266: the one model picker. The status row shows ONE choice (agent mark, then model and effort); either half opens the tray
@@ -490,6 +491,8 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
         }} />
       {carry && chatId ? (
         <CarryConfirm parentId={chatId} target={carry.account} row={carry.row} effort={carry.effort} typed={typed}
+          fromLabel={concreteModelLabel(current, menus.get(currentId ?? '') ?? menuFor({ provider: 'claude' }, []), modelsOf(currentId ?? ''), latestUsage(store.getState().messages[chatId] ?? [])?.model ?? null)}
+          toLabel={carry.row.auto ? concreteModelLabel(menus.get(carry.account.id)!.auto.value, menus.get(carry.account.id)!, modelsOf(carry.account.id)) : carry.row.label}
           onCancel={() => setCarry(null)}
           onDone={() => { setCarry(null); close(); takeText(); }} />
       ) : null}
@@ -501,7 +504,7 @@ function TrayBody({ scope, typed, takeText, focusComposer, askAccount }: { scope
  * The one confirm before a chat continues on another agent: what happens, what is carried (from the real pack), the mode it starts in
  * (that agent's own, never this chat's), and that this chat is kept.
  */
-function CarryConfirm({ parentId, target, row, effort, typed, onCancel, onDone }: { parentId: string; target: SwitchAccount; row: PickRow; effort: string | null; typed: string; onCancel: () => void; onDone: () => void }) {
+function CarryConfirm({ parentId, target, row, effort, typed, fromLabel, toLabel, onCancel, onDone }: { parentId: string; target: SwitchAccount; row: PickRow; effort: string | null; typed: string; fromLabel: string; toLabel: string; onCancel: () => void; onDone: () => void }) {
   const client = useClient();
   const actions = useActions();
   const store = useIdxStore();
@@ -518,7 +521,7 @@ function CarryConfirm({ parentId, target, row, effort, typed, onCancel, onDone }
   const agent = agentOf(target.profile.provider);
   const mode: PermissionMode = carryMode({ resolved: resolveMode(projectId, agent).mode, offered: modesOf(target.agent), confirmed: bypassConfirmed(projectId) });
   const D = C.confirm;
-  const modelName = row.label;
+  const modelName = toLabel;
   const continueNow = async () => {
     if (!pack) return;
     setBusy(true);
@@ -526,7 +529,7 @@ function CarryConfirm({ parentId, target, row, effort, typed, onCancel, onDone }
       if (target.metered && !consentedIn(target.profile, projectId) && !(await actions.confirmMetered(target.id))) { setBusy(false); return; }
       const ok = await continueInAgent({ client, actions, store }, {
         parentId, target: target.profile, model: row.auto ? null : row.value, effort: effort && effort !== 'default' ? effort : null, mode, typed,
-        pack: { ...pack, title: store.getState().sessions[parentId]?.title ?? '', cli: target.cliName, model: row.label },
+        pack: (() => { const text = withModels(pack.text, fromLabel, { cli: target.cliName, model: toLabel }); return { ...pack, text, chars: text.length, title: store.getState().sessions[parentId]?.title ?? '', cli: target.cliName, model: toLabel }; })(),
       });
       if (ok) onDone(); else setBusy(false);
     } catch (e) {

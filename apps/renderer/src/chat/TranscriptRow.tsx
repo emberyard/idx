@@ -20,6 +20,7 @@ import { ChildResultRow } from './ChildResultRow';
 import { BypassOfferRow } from './BypassOfferRow';
 import { SubagentCard } from '../details/AgentChip';
 import { AnswerActions } from './AnswerActions';
+import { NotInEarlier } from './earlierRows';
 import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
 import { CarriedMarker } from '../composer/switcher/Carried';
@@ -372,7 +373,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
         <div data-bubble data-testid="user-message" className="relative flex min-w-0 max-w-full flex-col gap-2 break-words text-pretty rounded-xl bg-message px-3.5 py-2.5 text-read">
           {editing ? <EditPrompt sessionId={sessionId} promptId={item.id} text={item.text} onDone={() => setEditing(false)} /> : (
             <>
-              <PromptMenu sessionId={sessionId} promptId={item.id} editable={editable} onEdit={() => setEditing(true)} />
+              <NotInEarlier><PromptMenu sessionId={sessionId} promptId={item.id} editable={editable} onEdit={() => setEditing(true)} /></NotInEarlier>
               {item.held === true ? null : <BubbleAttachments paths={item.images} names={item.imageNames} />}
               {item.reviewComments ? <ReviewCommentsBubble sessionId={sessionId} items={item.reviewComments} text={item.text} /> : isFixRequest(item.text) ? <FixRequestText text={item.text} /> : <SentText text={shownText} />}
               <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
@@ -455,7 +456,7 @@ function TextRow({ item, sessionId, latest, ended = false }: { item: TextItem; s
       {/* ticket 940: the answer shows in full (Settings ▸ Show long answers in full); only a very large one folds (display only; Copy answer keeps all of it). */}
       <ReplyBody id={`${item.id}:rest`} text={text} />
       {item.sent ? <SentCalls calls={item.sent} /> : null}
-      <AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} ended={ended} />
+      <NotInEarlier><AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} ended={ended} /></NotInEarlier>
     </div>
   ) : (
     <div key="text" data-streaming={item.streaming || undefined} data-interim={item.interim || undefined} className={cn('min-w-0 max-w-full', item.streaming && 'stream-in')}>

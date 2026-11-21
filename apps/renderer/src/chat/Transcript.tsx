@@ -18,6 +18,7 @@ import { FoldScopeContext } from '../ui/Fold';
 import { DetailLevelContext, useChatDetailLevel } from './detailLevel';
 import { useReadingWidth } from '../lib/readingWidth';
 import { NoMessagesYet } from './EmptyThreadTitle';
+import { EarlierParts, useHasEarlier } from './EarlierParts';
 import { AsyncBoundary, Button, EmptyState, SkeletonList } from '../ui';
 import { paintMatches } from './find';
 import { buildTimeline } from './timeline';
@@ -64,6 +65,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const sendingOut = useHasOutgoing(sessionId ?? '');
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
   const width = useReadingWidth();
+  const hasEarlier = useHasEarlier(sessionId);
   const { level } = useChatDetailLevel(sessionId);
   // ticket 217: a pending card takes keyboard focus and the 1/2/3 keys only in the focused column.
   const focused = useChatFocused();
@@ -249,7 +251,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       errorTitle="This chat didn't load"
       compact={false}
       skeleton={slowFirstPage ? <div className={cn('mx-auto w-full px-gutter py-6', width)}><SkeletonList rows={3} rowClassName="h-control" label="Loading transcript" /></div> : null}
-      empty={<NoMessagesYet />}
+      empty={hasEarlier ? (
+        <div role="log" aria-label="Transcript" className={cn('mx-auto flex min-h-full w-full flex-col justify-end gap-transcript px-gutter pb-6 pt-6', width)}><EarlierParts sessionId={sessionId} /></div>
+      ) : <NoMessagesYet />}
     >
       {history.loadingOlder ? (
         // Overlaid at the top edge, outside the row flow, so it never shifts the rows being read.
@@ -271,6 +275,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
         <div aria-hidden className="pointer-events-none sticky top-0 z-10 -mb-4 h-4 shrink-0 bg-linear-to-b from-background to-transparent" />
         <h2 className="sr-only">Transcript</h2>
+        {/* ticket 1266: the earlier part of a chat that went on in another agent, as it was, above this chat's own messages. */}
+        {start === 0 ? <EarlierParts sessionId={sessionId} /> : null}
         <LiveItemsContext.Provider value={stableItems}>
           <FollowContext.Provider value={follow}>
           {(() => {

@@ -13900,14 +13900,20 @@ export const CHAT_FORK = {
     linkParent: (title: string, cli: string) => `Forked from \u201C${title}\u201D (${cli})`,
     linkChild: (title: string, cli: string) => `Forked to \u201C${title}\u201D (${cli})`,
     pack: {
-      heading: (cli: string, title: string, id: string) => `Hand-off from a ${cli} chat \u201C${title}\u201D (${PRODUCT_NAME} chat id ${id}). Continue the work here; that chat is kept.`,
-      transcript: (path: string) => `Its full transcript: ${path} (read it for anything not quoted here).`,
-      noTranscript: 'Its full transcript is not in a file this agent can read; ask me for anything missing.',
+      /**
+       * IDX-1266: the pack is context, not a task. The agent is told plainly not to act on it, re-check or summarise it, and to answer the
+       * message after "Next:" as the next turn of the same conversation (a bare "hi" after a hand-off must get a plain reply).
+       */
+      heading: (cli: string, title: string, id: string) => `Earlier part of this conversation, carried over from ${cli} (chat \u201C${title}\u201D, ${PRODUCT_NAME} chat id ${id}). Context only: do not act on it, re-check or summarise it. Answer the message after \u201CNext:\u201D as the next turn of this same conversation.`,
+      transcript: (path: string) => `The full earlier transcript is at ${path}; open it only if you need something not quoted here.`,
+      noTranscript: 'Anything not quoted here is not available; ask me if you need it.',
       recorded: `What ${PRODUCT_NAME} recorded (quoted, each with its source)`,
       turns: 'Last replies, word for word',
       omitted: (n: number) => `${n} earlier ${n === 1 ? 'reply' : 'replies'} left out to fit; they are in the transcript.`,
       /** IDX-1266: the model the earlier chat ran on (the marker in the new chat names it: old agent and model → new). */
       modelThere: (model: string) => `Model there: ${model}.`,
+      /** IDX-1266: the agent and model the conversation goes on with (the hand-over line in the chat names both, by display name). */
+      modelHere: (cli: string, model: string) => `Now with: ${cli} \u00B7 ${model}.`,
       /** IDX-1266: one listed left-out exchange: its number in the chat and the first words of what I asked. */
       omittedItem: (n: number, ask: string) => `- Exchange ${n}: \u201C${ask}\u201D`,
       omittedMore: (n: number) => `- and ${n} more`,
@@ -13987,6 +13993,10 @@ export const MODEL_SWITCHER = {
       building: 'Packing the conversation…',
       failed: 'Could not carry this chat over.',
     },
+    /** Details ▸ Environment: the agents a chat ran on, oldest first (each earlier leg is its own chat, kept in the Archive). */
+    agentsUsed: 'Agents used in this chat',
+    openLeg: 'Open',
+    nowLeg: 'Now',
     marker: {
       label: 'Handed over',
       continued: (cli: string, model: string) => `Continued in ${cli} · ${model}`,

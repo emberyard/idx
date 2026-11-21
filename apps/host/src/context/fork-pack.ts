@@ -30,12 +30,24 @@ function detailWords(e: ContextEntry): string {
   return '';
 }
 
+const HEAD_LEAD = CHAT_FORK.copy.pack.heading('\u0000', '', '').split('\u0000')[0]!;
+const NEXT_LINE = `\n${CHAT_FORK.copy.pack.next}\n`;
+/**
+ * IDX-1266: a message that carried an earlier conversation counts only for what the person asked after it. A pack never carries a pack:
+ * repeated hand-offs (A → B → C) quote each chat's own words, not the conversation it was handed.
+ */
+export function askOf(text: string): string {
+  if (!text.startsWith(HEAD_LEAD)) return text;
+  const at = text.lastIndexOf(NEXT_LINE);
+  return at < 0 ? '' : text.slice(at + NEXT_LINE.length).trim();
+}
+
 /** The newest turns: each is the person's message and the replies with text after it, main thread only. */
 export function turnsOf(messages: readonly Message[]): Array<{ ask: string; replies: string[] }> {
   const out: Array<{ ask: string; replies: string[] }> = [];
   for (const m of messages) {
     if (m.parentToolUseId !== undefined) continue;
-    const t = textOf(m);
+    const t = m.role === 'user' ? askOf(textOf(m)) : textOf(m);
     if (m.role === 'user' && t !== '') out.push({ ask: t, replies: [] });
     else if (m.role === 'assistant' && t !== '' && out.length > 0) out[out.length - 1]!.replies.push(t);
   }

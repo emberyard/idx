@@ -12,7 +12,7 @@ import { topWindow } from '../../accounts/meta';
 import { chatCli, type ChatCli } from '../../chat/cliFeatures';
 import { isAntigravity, isAntigravityAgent, isMetered, kindInfo } from '../../store/profiles';
 import { effortControl } from '../ChatOptionsPickers';
-import { buildModelMenu, isAutoChoice, splitLatest, type ModelMenu, type ModelProvider, type ModelRow } from '../models';
+import { buildModelMenu, isAutoChoice, modelLabel, splitLatest, type ModelMenu, type ModelProvider, type ModelRow } from '../models';
 import { modelSections, type ModelSort, type ModelStat } from '../modelUse';
 
 /*
@@ -258,3 +258,19 @@ export const tokensText = (chars: number): string => formatTokens(Math.round(cha
 
 export const isCurrentRow = (row: PickRow, currentAccountId: string | null, current: string, menu: ModelMenu | undefined): boolean =>
   row.accountId === currentAccountId && (row.auto ? (menu ? isAutoChoice(current, menu) : false) : row.value === current && !(menu && isAutoChoice(current, menu)));
+
+/**
+ * ticket 1266: a model by the name a person knows, never "Default model" or a raw id: what really answered last when known, else the
+ * picked model, else what the agent's default resolves to (its default row's model, the one Auto runs, the one the agent started on),
+ * else the agent's own name.
+ */
+export function concreteModelLabel(current: string | null | undefined, menu: ModelMenu, models: readonly ModelInfo[], answered?: string | null): string {
+  if (answered) return modelLabel(answered, models);
+  if (current && !isAutoChoice(current, menu)) return modelLabel(current, models);
+  const def = models.find((m) => m.isDefault === true || m.value === MODELS.defaultAlias);
+  if (def?.resolvedModel && def.resolvedModel !== def.value) return modelLabel(def.resolvedModel, models);
+  if (menu.autoTarget) return modelLabel(menu.autoTarget, models);
+  const started = models.find((m) => m.cliDefault === true && m.isDefault !== true);
+  if (started) return modelLabel(started.value, models);
+  return menu.providerLabel;
+}
