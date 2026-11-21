@@ -1,52 +1,214 @@
-import { INTERRUPT, LIMIT_CARD } from '@idx/protocol/config';
+import { CLI_MARK, INTERRUPT, LIMIT_CARD } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import type { LimitResume, PermissionMode, Session } from '@idx/protocol/schemas';
+import type { Db } from '../db/database.js';
 
-/** One chat armed to send a single Continue when its limit resets. Not saved: a closed app has none. */
-export interface ResumeAtResetItem { sessionId: string; at: number }
+const R = LIMIT_CARD.resume;
+const W = LIMIT_CARD.copy.stopped;
 
-export interface ResumeAtResetDeps {
-  now: () => number;
-  /** Sends the one resume line. A failure is logged and not tried again. */
-  send: (sessionId: string, text: string) => Promise<unknown>;
-  log: (message: string) => void;
-  setTimer?: (fn: () => void, ms: number) => unknown;
-  clearTimer?: (t: unknown) => void;
+interface Row {
+  session_id: string; project_id: string; profile_id: string; kind: string; reset_at: number; text: string;
+  state: LimitResume['state']; source: LimitResume['source']; tries: number; reason: string | null; since: number; sent_at: number | null;
 }
+const toItem = (r: Row): LimitResume => ({
+  sessionId: r.session_id, projectId: r.project_id, profileId: r.profile_id, kind: r.kind, at: r.reset_at, state: r.state, source: r.source,
+  tries: r.tries, ...(r.reason ? { reason: r.reason } : {}), since: r.since,
+});
+
+/** Modes that run tools without asking: the host never arms a continue for them by itself (the person's tick still does). */
+const UNATTENDED: readonly PermissionMode[] = ['bypass', 'auto'];
+
+type ChatFacts = Pick<Session, 'id' | 'projectId' | 'profileId' | 'kind' | 'status' | 'archived'> & { permissionMode?: PermissionMode | undefined };
+
+export interface LimitResumeDeps {
+  db: Db;
+  now: () => number;
+  /** The chat, or undefined when it is gone. */
+  session: (id: string) => ChatFacts | undefined;
+  /** Open approvals and questions of the chat. A chat that waits for one never continues by itself. */
+  pendingApprovals: (id: string) => number;
+  /** Sends the one line in the chat's own mode (never a mode change). */
+  send: (sessionId: string, text: string) => Promise<unknown>;
+  /** Settings ▸ General ▸ Continue chats when a usage limit resets (absent = on). */
+  autoOn: () => boolean;
+  /** The reset time the account's own usage report gives, when the limit notice had none. */
+  resetFor?: ((profileId: string) => number | undefined) | undefined;
+  changed: (items: LimitResume[]) => void;
+  log: (message: string) => void;
+}
+
+/** What the session service hands over when a chat's turn hits a usage limit. */
+export interface LimitHit {
+  /** The reset time the CLI gave (ms), if any. */
+  resetsAt?: number | undefined;
+  /** When the limit notice was written. Only a fresh one arms anything. */
+  ts: number;
+  /** The line to send at the reset: Continue, or the person's own prompt when the CLI refused it before answering. */
+  text?: string | undefined;
+}
+
+const cliName = (kind: string): string => CLI_MARK.names[kind as keyof typeof CLI_MARK.names] ?? kind;
 
 /**
- * Ticket 800: one Continue at the reset time, only after the person ticks the box on that chat.
- * The timer lives in this process. Nothing is written down, so a closed app does not continue the chat.
+ * Ticket 800, IDX-897: continue a chat once when its account's usage limit resets, even after the app was closed. Each chat's wait is a
+ * row in `limit_resumes` (migration v57), so a restart keeps it and `start()` re-arms it. A check every `checkMs` (and once at start)
+ * sends what is due, so a reset that passed while the Mac slept continues on wake. Once only: the row is moved from `waiting` to `sent` in
+ * the database BEFORE the line is sent, so two checks, two hosts or a restart can never send it twice (a crash in between sends nothing:
+ * at most once, never twice). The line goes through the normal send, in the chat's own mode: nothing is approved, no mode changes.
+ * A continue that hits the limit again waits for the new reset, up to `maxTries`; then, or when the reset passed too long ago, the chat
+ * waits for an approval, or moved to another account, the row stops and says why.
  */
-export function createResumeAtReset(d: ResumeAtResetDeps) {
-  const setTimer = d.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
-  const clearTimer = d.clearTimer ?? ((t: unknown) => clearTimeout(t as ReturnType<typeof setTimeout>));
-  const pending = new Map<string, { at: number; timer: unknown }>();
-  const drop = (sessionId: string): void => {
-    const row = pending.get(sessionId);
-    if (!row) return;
-    clearTimer(row.timer);
-    pending.delete(sessionId);
-  };
-  const fire = (sessionId: string): void => {
-    if (!pending.delete(sessionId)) return;
-    void d.send(sessionId, INTERRUPT.continuePrompt).catch(() => { d.log('resume at reset: the message was not sent'); });
-  };
-  return {
-    list(): ResumeAtResetItem[] {
-      return [...pending.entries()].map(([sessionId, row]) => ({ sessionId, at: row.at })).sort((a, b) => a.at - b.at || a.sessionId.localeCompare(b.sessionId));
-    },
-    arm(sessionId: string, at: number): ResumeAtResetItem {
-      const wait = at - d.now();
-      if (!Number.isFinite(wait) || wait <= 0 || wait > LIMIT_CARD.resume.maxAheadMs) throw new RpcError(RpcErrorCode.InvalidParams, 'That reset time cannot be used');
-      if (!pending.has(sessionId) && pending.size >= LIMIT_CARD.resume.maxPending) throw new RpcError(RpcErrorCode.Conflict, 'Too many chats set to continue');
-      drop(sessionId);
-      pending.set(sessionId, { at, timer: setTimer(() => fire(sessionId), wait) });
-      return { sessionId, at };
-    },
-    clear(sessionId: string): void { drop(sessionId); },
-    /** Tests and shutdown: no timer left running. */
-    stop(): void { for (const id of [...pending.keys()]) drop(id); },
-  };
+export class LimitResumeService {
+  private timer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(private readonly d: LimitResumeDeps) {}
+
+  list(): LimitResume[] {
+    return (this.d.db.prepare('SELECT * FROM limit_resumes ORDER BY reset_at ASC, session_id ASC').all() as Row[]).map(toItem);
+  }
+
+  private row(sessionId: string): Row | undefined {
+    return this.d.db.prepare('SELECT * FROM limit_resumes WHERE session_id = ?').get(sessionId) as Row | undefined;
+  }
+
+  private validAt(at: number): boolean {
+    const wait = at - this.d.now();
+    return Number.isFinite(wait) && wait > 0 && wait <= R.maxAheadMs;
+  }
+
+  private waitingCount(except: string): number {
+    return (this.d.db.prepare("SELECT COUNT(*) AS n FROM limit_resumes WHERE state = 'waiting' AND session_id != ?").get(except) as { n: number }).n;
+  }
+
+  private put(s: ChatFacts, at: number, source: LimitResume['source'], text: string, tries: number): void {
+    this.d.db.prepare(`INSERT INTO limit_resumes (session_id, project_id, profile_id, kind, reset_at, text, state, source, tries, reason, since, sent_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'waiting', ?, ?, NULL, ?, NULL)
+      ON CONFLICT(session_id) DO UPDATE SET project_id = excluded.project_id, profile_id = excluded.profile_id, kind = excluded.kind,
+        reset_at = excluded.reset_at, text = excluded.text, state = 'waiting', source = excluded.source, tries = excluded.tries, reason = NULL,
+        since = excluded.since, sent_at = NULL`)
+      .run(s.id, s.projectId, s.profileId, s.kind, at, text, source, tries, this.d.now());
+  }
+
+  private stopRow(sessionId: string, reason: string): void {
+    this.d.db.prepare("UPDATE limit_resumes SET state = 'stopped', reason = ? WHERE session_id = ?").run(reason, sessionId);
+    this.d.log(`limit resume ${sessionId}: stopped (${reason})`);
+  }
+
+  private drop(sessionId: string): boolean {
+    return this.d.db.prepare('DELETE FROM limit_resumes WHERE session_id = ?').run(sessionId).changes > 0;
+  }
+
+  private emit(): LimitResume[] {
+    const items = this.list();
+    this.d.changed(items);
+    return items;
+  }
+
+  /** The person's tick on the chat: continue once at `at`. Replaces any earlier wait for the chat. Works in every mode. */
+  arm(sessionId: string, at: number): LimitResume {
+    const s = this.d.session(sessionId);
+    if (!s || s.archived) throw new RpcError(RpcErrorCode.NotFound, 'That chat is not here any more');
+    if (!this.validAt(at)) throw new RpcError(RpcErrorCode.InvalidParams, 'That reset time cannot be used');
+    if (this.waitingCount(sessionId) >= R.maxPending) throw new RpcError(RpcErrorCode.Conflict, 'Too many chats set to continue');
+    const old = this.row(sessionId);
+    this.put(s, at, 'you', old?.text ?? INTERRUPT.continuePrompt, old?.state === 'sent' ? old.tries : 0);
+    this.emit();
+    return toItem(this.row(sessionId)!);
+  }
+
+  /** Cancel: the chat does not continue by itself (Undo of the tick, or Cancel on the waiting line). */
+  clear(sessionId: string): void {
+    if (this.drop(sessionId)) this.emit();
+  }
+
+  /** A chat's turn hit a usage limit (a `limit` notice with status rejected). */
+  limitHit(sessionId: string, hit: LimitHit): void {
+    const now = this.d.now();
+    if (now - hit.ts > R.freshMs) return;
+    const s = this.d.session(sessionId);
+    if (!s || s.archived) return;
+    const at = hit.resetsAt !== undefined && hit.resetsAt > now ? hit.resetsAt : this.d.resetFor?.(s.profileId);
+    const old = this.row(sessionId);
+    if (old?.state === 'sent') {
+      // The continue itself hit the limit again: read the new reset and wait again, up to the cap.
+      if (old.tries >= R.maxTries) this.stopRow(sessionId, W.tries(old.tries));
+      else if (at === undefined || !this.validAt(at)) this.stopRow(sessionId, W.noTime(cliName(s.kind)));
+      else this.put(s, at, old.source, old.text, old.tries);
+      this.emit();
+      return;
+    }
+    if (old?.state === 'waiting') {
+      if (at !== undefined && this.validAt(at) && at !== old.reset_at) { this.put(s, at, old.source, old.text, old.tries); this.emit(); }
+      return;
+    }
+    if (!this.d.autoOn()) return;
+    if (s.permissionMode !== undefined && UNATTENDED.includes(s.permissionMode)) return;
+    if (at === undefined || !this.validAt(at)) return;
+    if (this.waitingCount(sessionId) >= R.maxPending) { this.d.log(`limit resume ${sessionId}: not armed, too many chats waiting`); return; }
+    this.put(s, at, 'auto', hit.text?.trim() ? hit.text : INTERRUPT.continuePrompt, 0);
+    this.d.log(`limit resume ${sessionId}: armed for ${new Date(at).toISOString()}`);
+    this.emit();
+  }
+
+  /**
+   * A turn started in the chat. A wait (or a stopped line) the person did not start themselves goes: they took over. The host's own
+   * continue is `sent` by then and is kept, so a limit it hits again counts as a retry.
+   */
+  turnStarted(sessionId: string): void {
+    const old = this.row(sessionId);
+    if (old && old.state !== 'sent' && this.drop(sessionId)) this.emit();
+  }
+
+  /** A chat was archived or removed: its wait goes with it. */
+  forget(sessionId: string): void {
+    if (this.drop(sessionId)) this.emit();
+  }
+
+  /** Send every continue that is due. Returns the chats it sent to. */
+  tick(): string[] {
+    const now = this.d.now();
+    let changed = false;
+    // A sent continue that did not hit the limit again within `freshMs` went through: its row is done.
+    if (this.d.db.prepare("DELETE FROM limit_resumes WHERE state = 'sent' AND sent_at < ?").run(now - R.freshMs).changes > 0) changed = true;
+    const due = this.d.db.prepare("SELECT * FROM limit_resumes WHERE state = 'waiting' AND reset_at <= ? ORDER BY reset_at ASC").all(now - R.graceMs) as Row[];
+    const sent: string[] = [];
+    for (const r of due) {
+      changed = true;
+      const s = this.d.session(r.session_id);
+      if (!s || s.archived) { this.drop(r.session_id); continue; }
+      if (now - r.reset_at > R.maxOverdueMs) { this.stopRow(r.session_id, W.overdue); continue; }
+      if (s.profileId !== r.profile_id) { this.stopRow(r.session_id, W.moved); continue; }
+      if (s.status === 'needs_you' || this.d.pendingApprovals(s.id) > 0) { this.stopRow(r.session_id, W.approval); continue; }
+      if (s.status === 'working') { this.drop(r.session_id); continue; }
+      // Claim first: only the check that moves the row from waiting to sent sends the line.
+      const claim = this.d.db.prepare("UPDATE limit_resumes SET state = 'sent', sent_at = ?, tries = tries + 1 WHERE session_id = ? AND state = 'waiting' AND reset_at = ?")
+        .run(now, r.session_id, r.reset_at);
+      if (claim.changes !== 1) continue;
+      sent.push(r.session_id);
+      this.d.log(`limit resume ${r.session_id}: sending at the reset (try ${r.tries + 1})`);
+      void this.d.send(r.session_id, r.text).catch((e: unknown) => {
+        this.d.log(`limit resume ${r.session_id}: send failed: ${e instanceof Error ? e.message : String(e)}`);
+        this.stopRow(r.session_id, W.sendFailed);
+        this.emit();
+      });
+    }
+    if (changed) this.emit();
+    return sent;
+  }
+
+  /** Re-arm at host start (a reset that passed while closed is sent now, within `maxOverdueMs`), then check on a timer. */
+  start(): void {
+    try { this.tick(); } catch (e) { this.d.log(`limit resume: first check failed: ${(e as Error).message}`); }
+    if (this.timer) return;
+    this.timer = setInterval(() => { try { this.tick(); } catch { /* the next check retries */ } }, R.checkMs);
+    this.timer.unref?.();
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
 }
 
-export type ResumeAtReset = ReturnType<typeof createResumeAtReset>;
+/** Old name kept for the router's type. */
+export type ResumeAtReset = Pick<LimitResumeService, 'list' | 'arm' | 'clear'>;

@@ -13,7 +13,7 @@ import { useLab } from '../store/labs';
 import { Button, Check, Notice, toast, Tooltip } from '../ui';
 import { ContinueWithAccount } from './ContinueWithAccount';
 import { useAccountCapabilities } from './capabilities';
-import { reminderKey, useChatLimit, useLimitReminders, whenText } from './limit';
+import { reminderKey, switchTargets, useChatLimit, useLimitReminders, whenText } from './limit';
 
 const L = LIMIT_CARD.copy;
 const C = { ...LIMIT_REACHED.copy, fallbackAccount: LIMIT_REACHED.fallbackAccount };
@@ -39,7 +39,7 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   const marks = useLimitReminders.getState();
   const client = useClient();
   const store = useIdxStore();
-  const armedAt = useIdx((s) => s.resumeAt[sessionId]);
+  const resume = useIdx((s) => s.resumeAt[sessionId]);
   if (!reach || !session) return null;
   const accountName = account?.label ?? C.fallbackAccount;
   const key = `${reach.name}:${reach.resetsAt ?? ''}`;
@@ -48,6 +48,7 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   // ticket 728: the card says the CLI by name, and offers the hand-off only when another CLI has an account to receive it.
   const cli = CLI_MARK.names[session.kind as keyof typeof CLI_MARK.names] ?? C.fallbackAccount;
   const canHandOff = card && forkTargets(profiles).some((p) => p.provider !== session.kind);
+  const canSwitch = switchTargets(profiles, account ?? undefined, true).length > 0;
   const waiting = reach.resetsAt !== undefined && reminded === reach.resetsAt;
   const wait = (): void => {
     const at = reach.resetsAt;
@@ -56,12 +57,14 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
       .then((ok) => { if (ok) marks.mark(rkey, at); else toast({ title: "Couldn't set the reminder", tone: 'error' }); });
   };
   const cancel = (): void => { marks.clear(rkey); void preload().cancelReminder(rkey); };
-  const armed = reach.resetsAt !== undefined && armedAt === reach.resetsAt;
+  // ticket 897: the host keeps the wait (armed by itself at the limit, or by this tick) and continues the chat once at the reset.
+  const armed = resume?.state === 'waiting' ? resume : undefined;
+  const stoppedReason = resume?.state === 'stopped' ? resume.reason : undefined;
   const armResume = (): void => {
     const at = reach.resetsAt;
     if (at === undefined) return;
     void client.call('limitResume.arm', { sessionId, at }).then(
-      (row) => store.setState((s) => ({ resumeAt: { ...s.resumeAt, [row.sessionId]: row.at } })),
+      (row) => store.setState((s) => ({ resumeAt: { ...s.resumeAt, [row.sessionId]: row } })),
       () => toast({ title: "Couldn't set this chat to continue", tone: 'error' }),
     );
   };
@@ -76,28 +79,23 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
         <span className="flex min-w-0 flex-col gap-2">
           <span data-testid="limit-title" className="font-medium text-foreground-strong">{C.title(reach.name, resets)}</span>
           {card && session.kind !== 'claude' ? <span data-testid="limit-next" className="type-meta">{L.next(cli, resets)}</span> : <span data-testid="limit-next" className="sr-only">{C.next(resets)}</span>}
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {reach.resetsAt !== undefined ? (
-              waiting ? (
-                <span data-testid="limit-waiting" className="flex items-center gap-1 text-muted-foreground" title={C.waitingNote}>
-                  <BellRing aria-hidden className="size-icon-sm" />{C.waiting(whenText(reach.resetsAt, now))}
-                  <Button size="sm" variant="quiet" onClick={cancel}>{C.cancelWait}</Button>
-                </span>
-              ) : (
-                <Tooltip label={C.waitingNote}><Button size="sm" variant="secondary" data-testid="limit-wait" onClick={wait}>{C.wait}</Button></Tooltip>
-              )
-            ) : null}
-            <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly />
-            {canHandOff ? (
-              <Tooltip label={L.continueTip}><Button size="sm" variant="ghost" data-testid="limit-handoff" onClick={() => openFork(sessionId)}><ArrowRightLeft />{L.continueElsewhere}</Button></Tooltip>
-            ) : null}
-            {caps.usageStyle === 'plan-windows' ? (
-              <Button size="sm" variant="ghost" data-testid="limit-usage" onClick={() => openLink(LIMIT_REACHED.usageUrl)}><ExternalLink />{C.openUsage}</Button>
-            ) : null}
-            {armed && reach.resetsAt !== undefined ? (
-              <span data-testid="limit-resume-armed" className="flex items-center gap-1">
-                {L.resumeArmed(whenText(reach.resetsAt, now))}
-                <Button size="sm" variant="quiet" data-testid="limit-resume-undo" onClick={undoResume}>{L.resumeUndo}</Button>
+          {/* ticket 897: first choice, carry on now on another account or agent (the chat and its work stay here); the one primary action is the first of them. */}
+          {canSwitch || canHandOff ? (
+            <span data-testid="limit-continue-now" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="type-meta">{L.continueNowLead}</span>
+              <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="primary" />
+              {canHandOff ? (
+                <Tooltip label={L.continueTip}><Button size="sm" variant={canSwitch ? 'secondary' : 'primary'} data-testid="limit-handoff" onClick={() => openFork(sessionId)}><ArrowRightLeft />{L.continueElsewhere}</Button></Tooltip>
+              ) : null}
+            </span>
+          ) : null}
+          {/* The fallback: wait for the reset. The host continues the chat by itself once it resets (or the person ticks it). */}
+          <span data-testid="limit-fallback" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {canSwitch || canHandOff ? <span className="type-meta">{L.fallbackLead}</span> : null}
+            {armed ? (
+              <span data-testid="limit-resume-armed" className="flex items-center gap-1" title={L.waitingHint}>
+                {L.waiting(cli, whenText(armed.at, now))}
+                <Button size="sm" variant="quiet" data-testid="limit-resume-undo" onClick={undoResume}>{L.resumeCancel}</Button>
               </span>
             ) : (
               <label className="-ml-1 flex items-center gap-1" title={reach.resetsAt === undefined ? L.resumeNoTime : L.resumeClosed}>
@@ -105,6 +103,21 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
                 {L.resumeTick}
               </label>
             )}
+            {/* The reminder is for a chat that will not continue by itself; a scheduled continue already acts at the reset. */}
+            {reach.resetsAt !== undefined && !armed ? (
+              waiting ? (
+                <span data-testid="limit-waiting" className="flex items-center gap-1 text-muted-foreground" title={C.waitingNote}>
+                  <BellRing aria-hidden className="size-icon-sm" />{C.waiting(whenText(reach.resetsAt, now))}
+                  <Button size="sm" variant="quiet" onClick={cancel}>{C.cancelWait}</Button>
+                </span>
+              ) : (
+                <Tooltip label={C.waitingNote}><Button size="sm" variant={canSwitch || canHandOff ? 'quiet' : 'secondary'} data-testid="limit-wait" onClick={wait}>{C.wait}</Button></Tooltip>
+              )
+            ) : null}
+            {caps.usageStyle === 'plan-windows' ? (
+              <Button size="sm" variant="quiet" data-testid="limit-usage" onClick={() => openLink(LIMIT_REACHED.usageUrl)}><ExternalLink />{C.openUsage}</Button>
+            ) : null}
+            {stoppedReason ? <span data-testid="limit-resume-stopped" className="type-meta">{L.stoppedLine(stoppedReason)}</span> : null}
             <span data-testid="limit-resume-closed" className="sr-only">{L.resumeClosed}</span>
           </span>
         </span>

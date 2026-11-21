@@ -10,6 +10,7 @@ import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
+import { acpMcpServers } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
 import { AcpTerminals, type AcpTerminal, type TerminalSpawn } from './acp-terminals.js'
 import { ACP_MODE, aggregateChanges, fileChanges, geminiFailureText, geminiToolName, isUntrustedFolderError, permissionOutcome, planAsTodos, planFileText, presentTool, toolOutput } from './acp-map.js'
@@ -348,11 +349,11 @@ export class GeminiAcpDriver implements SessionDriver {
       this.#replayDone = new Promise<void>((r) => { this.#replayEnded = r })
       // IDX-77: known before the request, so updates that arrive with (or before) the response match this session.
       this.#acpSessionId = loadId
-      setup = await conn.request<AcpSessionSetup>('session/load', { sessionId: loadId, cwd: opts.cwd, mcpServers: [] }, ms)
+      setup = await conn.request<AcpSessionSetup>('session/load', { sessionId: loadId, cwd: opts.cwd, mcpServers: acpMcpServers(opts.idxServer) }, ms)
       // The transcript replay streams around the response; IDX already has it, so it is dropped until the CLI is quiet.
       this.#armReplay()
     } else {
-      setup = await conn.request<AcpSessionSetup>('session/new', { cwd: opts.cwd, mcpServers: [] }, ms)
+      setup = await conn.request<AcpSessionSetup>('session/new', { cwd: opts.cwd, mcpServers: acpMcpServers(opts.idxServer) }, ms)
       if (typeof setup.sessionId !== 'string') throw new Error('gemini --acp returned no session id')
       this.#acpSessionId = setup.sessionId
     }

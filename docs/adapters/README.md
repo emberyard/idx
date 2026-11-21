@@ -48,6 +48,10 @@ IDX drives six agent CLIs (the big feature table below covers the first five; Ki
 
 Notes on cells: whose turn it is comes from `TURN.signal` / `TURN.cli` in config.ts (one sentence per CLI and cause) and `store/turn.ts`; the "Chat | Terminal" and ⌥⌘T cells come from `docs/adapters/grok.md`, `cursor.md` and the changelog; Fork is from `CLI_FEATURES.claudeOnly`, the mark from `ui/CliMark.tsx`. Not checked this pass: whether the Cursor mode menu lists Auto and Don't ask (U), Gemini print-mode resume (U), the post-reply idle screens of the Grok and Cursor terminals (U, see each note).
 
+## Model lists (IDX-1270)
+
+Model lists come from each agent at run time; the only model facts written down are `MODELS.early`, `MODEL_MENU.families` (Cursor), `PRICE_TABLE` and fallback effort levels in `packages/protocol/src/config.ts`. To refresh: run `pnpm check:models` (asks every installed agent for its list with no prompt, then prints a WARN for each written-down fact that is out of date), fix each WARN from the vendor's own page, and record the date and source next to the row.
+
 ## Adding an ACP harness in an hour (IDX-968)
 
 For a CLI that speaks the Agent Client Protocol over stdio (`<cli> acp`). The base is `AcpHarnessDriver` in `packages/acp/src/harness/`; a tool is **a config value, a fake, a capture and a table row**. Grok, Cursor and Gemini keep their own drivers (their tests pin them); new tools start on the base. The first tool on it is Kimi (`packages/adapter-kimi`, [kimi.md](kimi.md)): copy it. OpenCode ([opencode.md](opencode.md)) shows the other shapes: models that arrive in a later `config_option_update`, permission rules handed in by environment (`env`) because the CLI asks nothing by default, and usage read from `usage_update`.

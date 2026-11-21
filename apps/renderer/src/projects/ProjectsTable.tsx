@@ -12,7 +12,7 @@ import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { useActions, useIdx } from '../store/context';
 import { needsYouByProject, useNeedsYouList } from '../store/attention';
 import type { OpenMode } from '../store/actions';
-import { type BrowserSort, chatsByProject, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
+import { type BrowserSort, chatsByProject, isSandbox, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
 import type { AgentChoice } from '#config';
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { EmptyShowcase } from '../shell/EmptyShowcase';
@@ -21,45 +21,21 @@ import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
 
 /**
- * ticket 1259 (pages): one set of column classes shared by the header and every row so they line up. A row is 56 px: a 32 px project tile, the name over its
- * path (middle-cut), what it is, which CLIs its chats run on, what is waiting or running, when it last moved, and New chat. Columns give way from the right.
+ * ticket 1259 round 2: a project row is a plain line on the page, no table around it: the project's mark, its name over one quiet line (path ·
+ * branch, and "Unsaved" when there is work not saved), what waits or runs (only then), when it last moved, and on hover its actions. The
+ * description is the row's hover text and leads the project page.
  */
 const COL = {
-  tile: 'relative flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground',
-  // N10-95-03: the description answers "which project is this", so it gets the bigger share and shows from a 768 px table; Path and State give way first.
-  name: 'flex min-w-16 flex-[2] flex-col justify-center gap-0.5 @2xl:min-w-40',
-  about: 'hidden min-w-48 flex-[3] flex-col justify-center gap-0.5 @3xl:flex',
-  clis: 'hidden w-16 shrink-0 items-center gap-1 @2xl:flex',
-  status: 'flex w-28 shrink-0 flex-col items-start justify-center gap-0.5 overflow-hidden',
-  chats: 'hidden w-12 shrink-0 text-right tabular-nums @5xl:block',
-  activity: 'hidden w-16 shrink-0 text-right tabular-nums @xl:block',
-  state: 'hidden w-28 shrink-0 @6xl:block',
-  /** The row's own actions: a slot in the row (never drawn over a column), wide enough for New chat, Pin and the menu (ticket 1259: 144 px let New chat spill over Active). */
-  actions: 'flex w-44 shrink-0 items-center justify-end gap-1',
-  window: 'hidden w-28 shrink-0 @7xl:block',
+  status: 'flex shrink-0 items-center gap-3 overflow-hidden',
+  activity: 'hidden w-14 shrink-0 text-right tabular-nums @md:block',
+  /** The row's own actions: a slot of its own (never drawn over another column); shown on hover, focus or the selected row. */
+  actions: 'flex w-28 shrink-0 items-center justify-end gap-0.5',
 } as const;
 
 /** The project's own words only: no filler for a missing description, and "No git" is not worth a line. */
 function quietMeta(card: ProjectCard | undefined): string {
   const m = metaLine(card);
   return m === PROJECT_CARDS.copy.noGit ? '' : m.replace(new RegExp(` · ${PROJECT_CARDS.copy.noGit}$`), '');
-}
-
-function AboutCell({ card, now }: { card: ProjectCard | undefined; now: number }) {
-  const load = useIdx((s) => s.projectCardsLoad);
-  const meta = quietMeta(card);
-  const pending = !card || card.computedAt === null;
-  if (pending && !card?.folderMissing) {
-    if (load === 'error' || load === 'settled') return <span className={cn(COL.about)} data-project-about="empty" />;
-    return <span className={cn(COL.about, 'flex-col justify-center')} data-project-about="loading"><Skeleton className="h-3 w-2/3" /></span>;
-  }
-  const text = card?.folderMissing ? aboutLine(card) : card?.description ?? '';
-  return (
-    <span className={cn(COL.about)} data-project-about title={hoverText(card, now) || undefined}>
-      {text ? <span className={cn('block truncate type-meta', card?.description ? 'text-foreground' : 'text-muted-foreground')}>{text}</span> : null}
-      {meta ? <span className="block truncate type-caption text-subtle-foreground">{meta}</span> : null}
-    </span>
-  );
 }
 
 /** A path that keeps its last folder: the front is cut with "…", never the end (the folder is what tells two projects apart). */
@@ -74,19 +50,17 @@ export function MiddlePath({ path, className }: { path: string; className?: stri
   );
 }
 
-function StateCell({ card, now, name }: { card: ProjectCard | undefined; now: number; name: string }) {
+/** What the project's card has to say beyond "active": its state word, and the one-click Archive suggestion. Nothing for an active project. */
+function StateNote({ card, now, name }: { card: ProjectCard | undefined; now: number; name: string }) {
   const actions = useActions();
-  // ticket 1183 r2: "Active" on every row says nothing; only another state (and unsaved work) is written.
-  if (!card || card.computedAt === null) return <span className={COL.state} />;
-  const why = unsavedWhy(card).join('; ');
+  if (!card || card.computedAt === null || (card.state === 'active' && !card.suggestArchive)) return null;
   return (
-    <span className={cn(COL.state, 'min-w-0')} data-project-state={card.state}>
-      {card.state === 'active' ? null : <span title={sinceLine(card, now)} className="block truncate text-xs text-muted-foreground">{PROJECT_CARDS.copy.states[card.state]}</span>}
-      {card.unsaved ? <Badge data-project-unsaved title={why} className="max-w-full truncate">{PROJECT_CARDS.copy.unsaved}</Badge> : null}
+    <span className="flex min-w-0 items-center gap-2 type-caption text-subtle-foreground" data-project-state={card.state}>
+      {card.state === 'active' ? null : <span title={sinceLine(card, now)} className="truncate">{PROJECT_CARDS.copy.states[card.state]}</span>}
       {card.suggestArchive ? (
         <Tooltip label={PROJECT_CARDS.copy.suggestArchiveHint}>
           <TextLink data-project-suggest-archive={card.projectId} aria-label={`${PROJECT_CARDS.copy.suggestArchive}: ${name}`}
-            onClick={() => void actions.archiveProject(card.projectId)} className="block max-w-full truncate text-xs no-underline hover:underline">
+            onClick={() => void actions.archiveProject(card.projectId)} className="truncate type-caption no-underline hover:underline">
             {PROJECT_CARDS.copy.suggestArchive}
           </TextLink>
         </Tooltip>
@@ -97,68 +71,74 @@ function StateCell({ card, now, name }: { card: ProjectCard | undefined; now: nu
 
 /** Waiting and running, in words: "2 need you", "1 working". Nothing at rest (an idle project is the quiet default). */
 function StatusCell({ r }: { r: ProjectRow }) {
+  if (r.needs === 0 && r.working === 0) return null;
   return (
     <span className={COL.status}>
-      <span data-testid="projects-col-needs" data-count={r.needs} className={cn('flex max-w-full items-center gap-1.5 overflow-hidden', r.needs === 0 && 'hidden')}>
-        <StatusGlyph kind="approval" mark="dot" label={PROJECTS_PAGE.needsCount(r.needs)} />
-        <span className="truncate type-meta font-medium text-attn-text">{PROJECTS_PAGE.needsShort(r.needs)}</span>
-      </span>
-      <span data-testid="projects-col-working" data-count={r.working} className={cn('flex max-w-full items-center gap-1.5 overflow-hidden', r.working === 0 && 'hidden')}>
-        <StatusGlyph kind="working" label={PROJECTS_PAGE.workingCount(r.working)} />
-        <span className="truncate type-meta text-muted-foreground">{PROJECTS_PAGE.workingCount(r.working)}</span>
-      </span>
+      {r.needs > 0 ? (
+        <span data-testid="projects-col-needs" data-count={r.needs} className="flex items-center gap-1.5">
+          <StatusGlyph kind="approval" mark="dot" label={PROJECTS_PAGE.needsCount(r.needs)} />
+          <span className="truncate type-meta font-medium text-attn-text">{PROJECTS_PAGE.needsShort(r.needs)}</span>
+        </span>
+      ) : null}
+      {r.working > 0 ? (
+        <span data-testid="projects-col-working" data-count={r.working} className="flex items-center gap-1.5">
+          <StatusGlyph kind="working" label={PROJECTS_PAGE.workingCount(r.working)} />
+          <span className="truncate type-meta text-muted-foreground">{PROJECTS_PAGE.workingCount(r.working)}</span>
+        </span>
+      ) : null}
     </span>
   );
 }
 
-/** The CLIs this project's chats run on, newest first, up to three marks (always drawn: here the mark answers "which CLI", not "which is unusual"). */
-function ClisCell({ agents }: { agents: readonly AgentChoice[] }) {
-  return (
-    <span className={COL.clis} data-testid="projects-col-clis">
-      {agents.slice(0, 3).map((a) => <CliMark key={a} agent={a} always surface="panel" />)}
-    </span>
-  );
-}
-
-function Row({ r, now, where, active, card, agents, onHover, showWindow, showState, onAllChats }: {
-  r: ProjectRow; now: number; where: 'here' | 'elsewhere' | null; active: boolean; card: ProjectCard | undefined; agents: readonly AgentChoice[]; onHover(): void; showWindow: boolean; showState: boolean; onAllChats(): void;
+function Row({ r, now, where, active, selected, card, agents, onHover, onSelect, onAllChats }: {
+  r: ProjectRow; now: number; where: 'here' | 'elsewhere' | null; active: boolean; selected: boolean; card: ProjectCard | undefined; agents: readonly AgentChoice[]; onHover(): void; onSelect(): void; onAllChats(): void;
 }) {
   const actions = useActions();
   const i = r.info;
   const name = projectLabel(i.project);
+  // A sandbox is the app's own folder: its path is an id and its branch says nothing, so the line names it a sandbox instead.
+  const sandbox = isSandbox(i.project);
+  const branch = !sandbox && card && card.computedAt !== null && card.git ? card.branch : null;
+  const hover = [hoverText(card, now), where === 'elsewhere' ? PROJECTS_PAGE.window.elsewhere : ''].filter(Boolean).join('\n');
+  // The card's reading state on the quiet line: still reading, read with nothing to say, or read. A host that is done never leaves "reading" behind.
+  const load = useIdx((s) => s.projectCardsLoad);
+  const pending = !card || card.computedAt === null;
+  const aboutState = pending && !card?.folderMissing ? (load === 'error' || load === 'settled' ? 'empty' : 'loading') : card?.description ? '' : 'empty';
   return (
-    <div role="row" data-projects-row={i.project.id} data-active={active || undefined} aria-selected={active} onMouseEnter={onHover}
-      className="group relative flex h-full min-w-0 items-center gap-3 overflow-hidden border-b border-border pl-3 pr-2 transition-quick state-fill data-[active]:bg-overlay-selected">
-      <span className={COL.tile} aria-hidden>
-        <PlaceIcon project={i.project} className="size-icon shrink-0" />
-      </span>
-      <button type="button" data-projects-open={i.project.id} onClick={(e) => void (e.metaKey ? actions.openProjectWindow(i.project.id) : e.altKey ? actions.bringProjectHere(i.project.id) : actions.openChat(i.project.id))}
-        className={cn(COL.name, 'h-full rounded-md text-left outline-none focus-ring')}>
+    <div role="row" data-projects-row={i.project.id} data-active={active || undefined} data-selected={selected || undefined} aria-selected={selected} onMouseEnter={onHover}
+      className="group relative flex h-full min-w-0 items-center gap-3 border-b border-border px-3 transition-quick hover:bg-overlay-hover data-[active]:bg-overlay-hover data-[selected]:bg-overlay-selected">
+      <PlaceIcon project={i.project} className="size-icon shrink-0 text-muted-foreground" />
+      <button type="button" data-projects-open={i.project.id} onClick={(e) => (e.metaKey ? void actions.openProjectWindow(i.project.id) : e.altKey ? void actions.bringProjectHere(i.project.id) : onSelect())}
+        className="flex h-full min-w-16 flex-1 flex-col justify-center gap-0.5 rounded-md text-left outline-none focus-ring @2xl:min-w-40">
         <span className="flex min-w-0 items-center gap-1.5">
-          <Truncate text={name} className="header-title" />
+          <Truncate text={name} className="type-ui font-medium text-foreground" />
           <SandboxBadge project={i.project} />
           {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
         </span>
-        <span title={i.project.path} data-project-path className="flex min-w-0"><TruncatePath path={shortPath(i.project.path)} className="type-caption text-subtle-foreground" /></span>
+        <span data-project-about={aboutState} title={hover || undefined} className="flex min-w-0 items-center gap-1.5 type-caption text-subtle-foreground">
+          {sandbox ? <span data-project-path title={i.project.path} className="shrink-0">{PROJECTS_PAGE.page.sandboxLine}</span>
+            : <span data-project-path title={i.project.path} className="flex min-w-0 shrink"><TruncatePath path={shortPath(i.project.path)} className="type-caption text-subtle-foreground" /></span>}
+          {branch ? <><span aria-hidden>·</span><span className="flex min-w-0 max-w-1/3 shrink-0 items-center gap-1"><GitBranch aria-hidden className="size-icon-status shrink-0" /><span className="truncate">{branch}</span></span></> : null}
+          {card?.unsaved ? <><span aria-hidden>·</span><span data-project-unsaved title={unsavedWhy(card).join('; ')} className="shrink-0 text-attn-text">{PROJECT_CARDS.copy.unsaved}</span></> : null}
+        </span>
       </button>
-      <AboutCell card={card} now={now} />
-      <ClisCell agents={agents} />
+      <StateNote card={card} now={now} name={name} />
       <StatusCell r={r} />
-      <span className={cn(COL.chats, 'type-meta text-muted-foreground')}>{i.chats > 0 ? i.chats : null}</span>
       <span className={cn(COL.activity, 'type-meta text-muted-foreground')}>{formatAge(now - i.lastAt)}</span>
-      {showState ? <StateCell card={card} now={now} name={name} /> : null}
-      {showWindow ? <span className={cn(COL.window, 'type-meta text-muted-foreground')}>{where === 'elsewhere' ? PROJECTS_PAGE.window.elsewhere : where === 'here' ? PROJECTS_PAGE.window.here : PROJECTS_PAGE.window.closed}</span> : null}
-      {/* The row's actions have a slot of their own (no column is ever drawn over): the menu is always there, New chat and Pin join it on hover, focus or the selected row. */}
+      {/* The row's actions have a slot of their own (no column is ever drawn over): shown on hover, focus or the keyboard row. */}
       <div className={COL.actions} data-row-actions>
-        <span className="flex items-center gap-1 opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100">
-          <Button size="xs" variant="secondary" data-testid="projects-new-chat" aria-label={`${PROJECTS_PAGE.newChat}: ${name}`} onClick={() => void actions.newChatInProject(i.project.id)}><MessageSquarePlus aria-hidden />{PROJECTS_PAGE.newChat}</Button>
+        <span className="flex items-center gap-0.5 opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100 group-data-[selected]:opacity-100">
+          <Tooltip label={PROJECTS_PAGE.newChat}>
+            <IconButton size="xs" variant="quiet" data-testid="projects-new-chat" label={`${PROJECTS_PAGE.newChat}: ${name}`} onClick={() => void actions.newChatInProject(i.project.id)}><MessageSquarePlus /></IconButton>
+          </Tooltip>
           <Tooltip label={i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pinProject}>
             <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="quiet" onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>
               <Pin />
             </IconButton>
           </Tooltip>
         </span>
-        <span className="text-muted-foreground"><ProjectManageMenu project={i.project} onAllChats={onAllChats} /></span>
+        {/* ticket 1259 round 2 (owner sweep): every row action, the menu too, shows on hover, focus or the keyboard row; the list at rest is names only. */}
+        <span className="opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100 group-data-[selected]:opacity-100 has-[[aria-expanded=true]]:opacity-100"><ProjectManageMenu project={i.project} onAllChats={onAllChats} /></span>
       </div>
     </div>
   );
@@ -166,56 +146,43 @@ function Row({ r, now, where, active, card, agents, onHover, showWindow, showSta
 
 function NoProjectRow({ count, active, onOpen, onHover }: { count: number; active: boolean; onOpen(): void; onHover(): void }) {
   return (
-    <div role="row" data-projects-no-project data-active={active || undefined} onMouseEnter={onHover} className="flex h-full items-center gap-3 pl-3 pr-2 transition-quick state-fill data-[active]:bg-overlay-selected">
-      <span className={COL.tile} aria-hidden><MessageSquare className="size-icon" /></span>
-      <button type="button" data-testid="projects-no-project-row" onClick={onOpen} className={cn(COL.name, 'h-full rounded-md text-left outline-none focus-ring')}>
-        <Truncate text={PROJECTS_PAGE.noProjectRow(count)} className="header-title" />
+    <div role="row" data-projects-no-project data-active={active || undefined} onMouseEnter={onHover} className="flex h-full items-center gap-3 px-3 transition-quick hover:bg-overlay-hover data-[active]:bg-overlay-hover">
+      <MessageSquare aria-hidden className="size-icon shrink-0 text-muted-foreground" />
+      <button type="button" data-testid="projects-no-project-row" onClick={onOpen} className="flex h-full min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-md text-left outline-none focus-ring">
+        <Truncate text={PROJECTS_PAGE.noProjectRow(count)} className="type-ui font-medium text-foreground" />
         <span className="truncate type-caption text-subtle-foreground">{PROJECTS_PAGE.noProjectAbout}</span>
       </button>
     </div>
   );
 }
 
-function TableHeader({ showWindow, showState }: { showWindow: boolean; showState: boolean }) {
-  return (
-    <div role="row" className="flex h-9 shrink-0 items-center gap-3 border-b border-border pl-3 pr-2 whitespace-nowrap group-label text-muted-foreground">
-      <span aria-hidden className={cn(COL.tile, 'h-0 bg-transparent')} />
-      <span role="columnheader" className={COL.name}>{PROJECTS_PAGE.columns.name}</span>
-      <span role="columnheader" className={COL.about}>{PROJECT_CARDS.copy.column}</span>
-      <span role="columnheader" className={COL.clis}>{PROJECTS_PAGE.columns.clis}</span>
-      <span role="columnheader" className={COL.status}>{PROJECTS_PAGE.columns.status}</span>
-      <span role="columnheader" className={cn(COL.chats, 'text-right')}>{PROJECTS_PAGE.columns.chats}</span>
-      <span role="columnheader" className={cn(COL.activity, 'text-right')}>{PROJECTS_PAGE.columns.activityShort}</span>
-      {showState ? <span role="columnheader" className={COL.state}>{PROJECTS_PAGE.statesColumn}</span> : null}
-      {showWindow ? <span role="columnheader" className={COL.window}>{PROJECTS_PAGE.columns.window}</span> : null}
-      <span aria-hidden className={COL.actions} />
-    </div>
-  );
-}
-
-/** Search and the sort (Recent · Name · Needs you). The sort ids are the window's stored `homeSort` values. */
+/** Search and the sort (Recent · Name · Needs you) as quiet text: no field box beyond the search's own, no segmented frame. The sort ids are the window's stored `homeSort` values. */
 function TableHead({ query, setQuery, sort, setSort, onKeyDown }: { query: string; setQuery(q: string): void; sort: BrowserSort; setSort(s: BrowserSort): void; onKeyDown(e: KeyboardEvent<HTMLInputElement>): void }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 pb-3">
-      <div className="min-w-48 max-w-sm flex-1 basis-48">
+    <div className="flex flex-wrap items-center gap-3 pb-2">
+      <div className="min-w-0 max-w-sm flex-1">
         <SearchField label={`Search ${PROJECTS_PAGE.searchLabel}`} placeholder={`Search ${PROJECTS_PAGE.searchLabel}`} value={query} onValueChange={setQuery} onKeyDown={onKeyDown} size="sm" inputProps={{ 'data-browser-search': '' }} />
       </div>
-      <span className="ml-auto" />
-      <Segmented label={`Sort ${PROJECTS_PAGE.searchLabel}`} value={sort} onValueChange={setSort} options={PROJECTS_PAGE.sorts.map((o) => ({ value: o.id, label: o.label }))} />
+      <div role="group" aria-label={`Sort ${PROJECTS_PAGE.searchLabel}`} data-projects-sort className="ml-auto flex items-center gap-0.5">
+        {PROJECTS_PAGE.sorts.map((o) => (
+          <Button key={o.id} size="xs" variant="quiet" aria-pressed={sort === o.id} data-sort={o.id} onClick={() => setSort(o.id)}
+            className={cn('font-normal', sort === o.id ? 'text-foreground' : 'text-muted-foreground')}>{o.label}</Button>
+        ))}
+      </div>
     </div>
   );
 }
 
 type Item = { kind: 'project'; r: ProjectRow } | { kind: 'none' };
 
-/** The card's natural height: the header row, the rows and the card's two hairlines. */
-const tableHeight = (rows: number): string => `${RENDERER.projects.tableHeadPx + rows * RENDERER.projects.tableRowPx + 2}px`;
+/** The list's natural height: the rows and the hairline above them. */
+const tableHeight = (rows: number): string => `${rows * RENDERER.projects.tableRowPx + 1}px`;
 
 /**
  * ticket 1165 (wave 4): the Projects tab. One table of every project (open or not). Needs you and Working are counted from the single Needs you list
  * and the sidebar's chat list; the "No project" row opens the chats that belong to no folder. Virtualised, so hundreds of projects scroll at frame rate.
  */
-export function ProjectsTable({ onAllChats, onAdd }: { onAllChats(projectId: string | null): void; onAdd(): void }) {
+export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onAllChats(projectId: string | null): void; onAdd(): void; /** The project whose page shows (beside the list, or instead of it). */ selectedId?: string | null | undefined; onSelect(projectId: string): void }) {
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
   const projects = useIdx((s) => s.projects);
@@ -254,11 +221,10 @@ export function ProjectsTable({ onAllChats, onAdd }: { onAllChats(projectId: str
     if (!it) return;
     if (it.kind === 'none') { onAllChats(null); return; }
     const id = it.r.info.project.id;
+    // The keyboard keeps its meaning (Enter opens the project); a click on the name shows the project's page.
     void (mode === 'newWindow' ? actions.openProjectWindow(id) : mode === 'bringHere' ? actions.bringProjectHere(id) : actions.openChat(id));
   };
   const keys = useListKeys(items.length, handle, open);
-  // ticket 1183 r2: "Active" on every row says nothing, so the State column is there only while some project has something to say (another state, unsaved work, a suggestion).
-  const showState = list.some((r) => { const c = cards[r.info.project.id]; return c !== undefined && c.computedAt !== null && (c.state !== 'active' || c.unsaved || c.suggestArchive); });
   const firstLoad = load.status !== 'ready' && load.status !== 'error' && Object.keys(sessions).length === 0;
   return (
     <div className="@container flex min-h-0 flex-1 flex-col" data-project-browser data-projects-table>
@@ -288,16 +254,16 @@ export function ProjectsTable({ onAllChats, onAdd }: { onAllChats(projectId: str
             )} />
         ) : <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{ACTION_COPY.noMatch('projects', query)}</p>
       ) : (
-        // The card is as tall as its rows (never a tall empty box under four projects) and scrolls inside once the page is full.
-        <Card padded={false} role="table" aria-label={PROJECTS_PAGE.title} className="flex min-h-0 flex-col overflow-hidden" style={{ flex: `0 1 ${tableHeight(items.length)}` }}>
-          <TableHeader showWindow={elsewhere.size > 0} showState={showState} />
+        // ticket 1259 round 2: no box around the list: rows sit on the page with a hairline under each; the list is as tall as its rows and scrolls inside once the page is full.
+        <div role="table" aria-label={PROJECTS_PAGE.title} data-projects-list className="flex min-h-0 flex-col border-t border-border" style={{ flex: `0 1 ${tableHeight(items.length)}` }}>
           <VirtualList handle={handle} items={items} rowPx={RENDERER.projects.tableRowPx} role="list" label={PROJECTS_PAGE.title} className="min-h-0 flex-1"
             getKey={(it) => (it.kind === 'none' ? 'no-project' : it.r.info.project.id)}
             renderRow={(it, idx) => it.kind === 'none'
               ? <NoProjectRow count={noProject} active={idx === keys.active} onHover={() => keys.setActive(idx)} onOpen={() => onAllChats(null)} />
               : <Row r={it.r} now={now} card={cards[it.r.info.project.id]} agents={agentsBy.get(it.r.info.project.id) ?? []} active={idx === keys.active} onHover={() => keys.setActive(idx)} onAllChats={() => onAllChats(it.r.info.project.id)}
-                where={here.includes(it.r.info.project.id) ? 'here' : elsewhere.has(it.r.info.project.id) ? 'elsewhere' : null} showWindow={elsewhere.size > 0} showState={showState} />} />
-        </Card>
+                selected={selectedId === it.r.info.project.id} onSelect={() => onSelect(it.r.info.project.id)}
+                where={here.includes(it.r.info.project.id) ? 'here' : elsewhere.has(it.r.info.project.id) ? 'elsewhere' : null} />} />
+        </div>
       )}
     </div>
   );
