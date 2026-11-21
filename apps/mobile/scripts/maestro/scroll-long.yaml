@@ -1,0 +1,19 @@
+appId: dev.emberyard.idx.phone
+# Scroll a 300-turn chat up and down (fixture scene chat-long) while the pictures build counts frames. Driven by journeys.mjs.
+---
+- extendedWaitUntil:
+    visible:
+      id: chat-thread
+    timeout: 15000
+- repeat:
+    times: 6
+    commands:
+      - swipe:
+          direction: DOWN
+          duration: 300
+- repeat:
+    times: 6
+    commands:
+      - swipe:
+          direction: UP
+          duration: 300
