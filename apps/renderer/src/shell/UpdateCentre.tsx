@@ -1,4 +1,4 @@
-import { UPDATE_CENTRE, UPDATE_NOTES_URL, UPDATE_UI } from '#config';
+import { AGENT_UPDATES, UPDATE_CENTRE, UPDATE_NOTES_URL, UPDATE_UI } from '#config';
 import { Copy, Download, RotateCw } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { copyText } from '../lib/clipboard';
@@ -67,7 +67,7 @@ export function UpdateCentreEngine() {
 
   useEffect(() => {
     if (s.phase !== 'done') return;
-    const t = setTimeout(() => setCentre({ phase: 'idle' }), 8000);
+    const t = setTimeout(() => setCentre({ phase: 'idle' }), AGENT_UPDATES.doneShownMs);
     return () => clearTimeout(t);
   }, [s.phase]);
   return null;

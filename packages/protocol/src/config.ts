@@ -3571,6 +3571,12 @@ export const AGENT_UPDATES = {
   latestTtlMs: 30 * 60_000,
   fetchTimeoutMs: 8_000,
   versionTimeoutMs: 8_000,
+  /** Most output kept from one command, history rows read, and the longest plain reason shown. */
+  maxBufferBytes: 4 * 1024 * 1024,
+  historyRows: 50,
+  /** How long "2 agents updated" stays in the footer. */
+  doneShownMs: 8_000,
+  reasonChars: 120,
   /** One agent's update may run this long before it is stopped. */
   runTimeoutMs: 10 * 60_000,
   /** The first check after the host starts, and the gap between checks. */
@@ -3613,6 +3619,8 @@ export type UpdatableAgentId = (typeof AGENT_UPDATES.ids)[number];
 
 export const UPDATE_CENTRE = {
   button: 'Update ready',
+  /** How long ago a build came out: minutes under an hour, hours under two days, then days. */
+  age: { minuteMs: 60_000, minutesPerHour: 60, hoursPerDay: 24, hoursAsDaysFrom: 48 },
   popover: { title: 'Update ready', update: 'Update', notes: 'Release notes', agentsLead: (n: number): string => (n === 1 ? '1 agent has a newer version' : `${n} agents have a newer version`), more: (n: number): string => (n === 1 ? 'Plus 1 more fix.' : `Plus ${n} more fixes.`), versionLine: (version: string, age: string | undefined): string => (age ? `${version} · ${age}` : version) },
   dialog: {
     title: 'Update this Mac?',

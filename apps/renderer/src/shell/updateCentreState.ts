@@ -1,3 +1,4 @@
+import { UPDATE_CENTRE } from '#config';
 import { useSyncExternalStore } from 'react';
 import type { AgentUpdateRow, AgentUpdatesState } from '../host/rpc';
 import type { UpdateStatus } from '../host/preload';
@@ -71,12 +72,13 @@ export function highlightsOf(notes: readonly string[] | undefined, max = 5): { s
 /** "17h ago", "3 days ago"; undefined when the time is not known. */
 export function ageText(at: number | undefined, now: number): string | undefined {
   if (at === undefined || !Number.isFinite(at) || at > now) return undefined;
-  const m = Math.floor((now - at) / 60_000);
+  const A = UPDATE_CENTRE.age;
+  const m = Math.floor((now - at) / A.minuteMs);
   if (m < 1) return 'just now';
-  if (m < 60) return `${m} min ago`;
-  const h = Math.floor(m / 60);
-  if (h < 48) return `${h}h ago`;
-  return `${Math.floor(h / 24)} days ago`;
+  if (m < A.minutesPerHour) return `${m} min ago`;
+  const h = Math.floor(m / A.minutesPerHour);
+  if (h < A.hoursAsDaysFrom) return `${h}h ago`;
+  return `${Math.floor(h / A.hoursPerDay)} days ago`;
 }
 
 /** The progress line the footer shows now, or null when nothing is going on. */

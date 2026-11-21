@@ -25,7 +25,7 @@ export type Runner = (file: string, args: readonly string[], timeoutMs: number, 
 export const realRunner: Runner = (file, args, timeoutMs, extra) => loginEnvReady().then(() => new Promise<RunResult>((resolve) => {
   const env = { ...process.env, ...(extra ?? {}), NO_COLOR: '1', NO_UPDATE_NOTIFIER: '1', PATH: [dirname(file), process.env.PATH].filter(Boolean).join(':') };
   delete (env as Record<string, string | undefined>).SUDO_ASKPASS;
-  const child = execFile(file, [...args], { timeout: timeoutMs, killSignal: 'SIGKILL', env, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+  const child = execFile(file, [...args], { timeout: timeoutMs, killSignal: 'SIGKILL', env, maxBuffer: AGENT_UPDATES.maxBufferBytes }, (err, stdout, stderr) => {
     const e = err as (NodeJS.ErrnoException & { killed?: boolean; code?: number | string }) | null;
     resolve({ code: e === null ? 0 : typeof e.code === 'number' ? e.code : null, stdout: String(stdout), stderr: String(stderr), timedOut: e?.killed === true, ...(e && typeof e.code !== 'number' ? { error: e.message } : {}) });
   });
@@ -319,7 +319,7 @@ export class AgentUpdatesService {
   }
 
   /** The kept history, newest first. */
-  history(limit = 50): { ts: number; agent: string; kind: 'updated' | 'failed'; from: string | null; to: string | null; detail: string | null }[] {
+  history(limit: number = AGENT_UPDATES.historyRows): { ts: number; agent: string; kind: 'updated' | 'failed'; from: string | null; to: string | null; detail: string | null }[] {
     return (this.deps.db.prepare('SELECT ts, agent, kind, from_version AS "from", to_version AS "to", detail FROM agent_updates ORDER BY id DESC LIMIT ?').all(limit)) as never;
   }
 }
@@ -328,6 +328,7 @@ export class AgentUpdatesService {
 export function lastLine(text: string): string | undefined {
   const line = text.split('\n').map((l) => l.replace(/\u001b\[[0-9;]*m/g, '').trim()).filter(Boolean).pop();
   if (!line) return undefined;
-  const cut = line.length > 120 ? `${line.slice(0, 117)}…` : line;
+  const max = AGENT_UPDATES.reasonChars;
+  const cut = line.length > max ? `${line.slice(0, max - 3)}…` : line;
   return cut.replace(/[.!]+$/, '');
 }

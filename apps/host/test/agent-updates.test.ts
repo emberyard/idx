@@ -34,7 +34,7 @@ describe('version helpers', () => {
   });
   it('cuts a command output to one plain line', () => {
     expect(lastLine('a\n\u001b[31mnpm ERR! EACCES permission denied\u001b[0m\n')).toBe('npm ERR! EACCES permission denied');
-    expect(lastLine('x'.repeat(200))!.length).toBe(118);
+    expect(lastLine('x'.repeat(200))!.length).toBe(AGENT_UPDATES.reasonChars - 2);
     expect(lastLine('  \n')).toBeUndefined();
   });
 });
