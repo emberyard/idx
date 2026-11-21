@@ -42,7 +42,7 @@ const B = PROJECTS_PAGE.board;
 function Area({ id, label, count, tone = 'muted', className, children }: { id: string; label: string; count: number; tone?: 'muted' | 'attn'; className?: string | undefined; children: ReactNode }) {
   return (
     <section aria-label={label} data-home-area={id} className={cn('flex min-w-0 flex-col gap-2', className)}>
-      <h2 className="flex h-7 items-center gap-2 type-ui font-medium text-foreground">
+      <h2 className="flex h-7 items-center gap-2 card-title text-foreground">
         {tone === 'attn' && count > 0 ? <span aria-hidden className="size-1.5 rounded-full bg-attn" /> : null}
         {label}
         {count > 0 ? <span className="tabular-nums font-normal text-muted-foreground">{count}</span> : null}
@@ -351,7 +351,7 @@ export function HomeBoard() {
   return (
     <div data-home-board data-quiet={quiet || undefined} className="@container mx-auto w-full px-page-gutter pt-14 pb-12" style={{ maxWidth: quiet ? LAYOUT.pageColumnWide : LAYOUT.pageColumnSplit }}>
       <div className="mb-5 flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border pb-3">
-        <h2 className="type-meta text-muted-foreground">{quiet ? B.calm.all : summary}</h2>
+        <p className="type-meta text-muted-foreground">{quiet ? B.calm.all : summary}</p>
         <LimitsGlance />
       </div>
       {quiet ? (
