@@ -4,6 +4,7 @@ import { ThreadMarker } from '../../chat/ThreadMarker';
 import { useActions, useIdx, useIdxStore } from '../../store/context';
 import { IconButton, TextLink, Tooltip } from '../../ui';
 import { modelLabel } from '../models';
+import { latestUsage } from '../../chat/usage';
 import type { ModelInfo } from '../../host/rpc';
 import { splitCarried, type CarriedParts } from './carry';
 
@@ -56,9 +57,12 @@ export function CarriedMarker({ sessionId, parts }: { sessionId: string; parts: 
     }
     return null;
   });
+  // The earlier side reads the same way: the model that answered last there, named by the same rule, so one model never has two names.
+  const lastThere = useIdx((s) => latestUsage(s.messages[parts.parentId] ?? [])?.model ?? null);
   const to = answered ? modelLabel(answered, models) : parts.toModel ?? (model ? modelLabel(model, models) : nameOfKind(kind));
+  const from = lastThere ? modelLabel(lastThere, models) : parts.model ?? parts.cli;
   const toAgent = (kind || (parts.toCli ? agentOfName(parts.toCli) : null) || null) as AgentChoice | null;
-  return <HandOverLine id={sessionId} from={parts.model ?? parts.cli} fromAgent={agentOfName(parts.cli)} to={to} toAgent={toAgent} parts={parts} />;
+  return <HandOverLine id={sessionId} from={from} fromAgent={agentOfName(parts.cli)} to={to} toAgent={toAgent} parts={parts} />;
 }
 
 /** Above the box of a chat that just went on in another agent, until its next message: the same line, with a way to drop the carried part. */
