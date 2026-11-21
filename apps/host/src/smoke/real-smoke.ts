@@ -149,9 +149,14 @@ export async function runAskProbe(probe: AskProbe, repo: string, timeoutMs: numb
   d.events.on('permission', (p) => { asked = true; d.answerPermission(p.id, { decision: 'deny', message: REAL_SMOKE.askProbe.refusal }); });
   try {
     await d.start({ cwd: repo, mode: 'ask', profileEnv: {} });
+    let started = false;
     void d.send({ text: REAL_SMOKE.askProbe.prompt }).catch(() => undefined);
-    while (!asked && !['done', 'error', 'idle'].includes(d.status) && Date.now() - t0 < timeoutMs) await new Promise((r) => setTimeout(r, 300));
-    while (!asked && d.status === 'idle' && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 300));
+    // The reply first leaves idle (working), then ends (done / error) or stops at the request. A reply that never starts times out.
+    while (!asked && Date.now() - t0 < timeoutMs) {
+      if (d.status !== 'idle') started = true;
+      if (started && ['done', 'error', 'idle'].includes(d.status)) break;
+      await new Promise((r) => setTimeout(r, 300));
+    }
   } catch (e) {
     return { cli: probe.cli, status: 'fail', version: null, ms: Date.now() - t0, detail: `Could not start: ${e instanceof Error ? e.message : String(e)}`.slice(0, REAL_SMOKE.detailChars), harness: 'unknown' };
   } finally { await d.stop().catch(() => undefined); }
