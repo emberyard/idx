@@ -81,6 +81,27 @@ describe('measureToolbar (responsive matrix regression)', () => {
     measureToolbar(bar);
     expect(chip.style.getPropertyValue('--picker-min')).toBe('60px');
   });
+
+  it('IDX-1340: chips inside the lead and the trail are not counted twice, so a roomy row keeps the model name', async () => {
+    const { measureToolbar } = await import('./toolbarFit');
+    const bar = document.createElement('div');
+    bar.innerHTML = '<div data-lead><button data-plus></button><div data-pickers><button data-picker="mode"><span data-picker-label></span></button></div></div>'
+      + '<div data-trail><span data-ring></span><button data-picker="model"><span data-picker-label></span></button><div data-actions></div></div>';
+    document.body.append(bar);
+    const box = (el: Element, w: number, natural?: number) => {
+      (el as HTMLElement).getBoundingClientRect = () => ({ width: w }) as DOMRect;
+      if (natural !== undefined) Object.defineProperty(el, 'scrollWidth', { value: natural });
+    };
+    Object.defineProperty(bar, 'clientWidth', { value: 650 });
+    const mode = bar.querySelector('[data-picker=mode]')!;
+    const model = bar.querySelector('[data-picker=model]')!;
+    box(bar.querySelector('[data-lead]')!, 36 + 167); box(mode, 167); box(mode.querySelector('[data-picker-label]')!, 125, 125);
+    box(bar.querySelector('[data-trail]')!, 84 + 142); box(model, 142); box(model.querySelector('[data-picker-label]')!, 56, 56);
+    measureToolbar(bar);
+    // Room beside the chips: 650 - (36 + 84); the chips need 315. Counted twice (old) they did not fit and the model lost its name.
+    expect((model as HTMLElement).dataset.iconOnly).toBeUndefined();
+    bar.remove();
+  });
 });
 
 // IDX-484: a pane too narrow for every chip's minimum (a panel splitter dragged to its end) must not push the Mode chip out.

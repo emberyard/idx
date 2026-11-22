@@ -5,9 +5,11 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, ANTIGRAVITY, GOOGLE_ROUTES, SECRETS, type AccountKindId } from '@idx/protocol/config';
 import { ACP_COPY, ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
-import type { AccountConfig, FolderValidation, Profile, Provider, RetiredFolder } from '@idx/protocol/schemas';
+import { CLAUDE_SIGNINS } from '@idx/protocol/config-claude-signins';
+import type { AccountConfig, ClaudeSignInCandidate, FolderValidation, Profile, Provider, RetiredFolder } from '@idx/protocol/schemas';
 import { pluginSeed, type ShareMode } from '../accounts/share-setup.js';
 import { deleteFolderFiles, folderInUse, folderNames, folderSize, plainAbsolute, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
+import { scanClaudeSignIns, validateSlot as validateSlotFolder, type SignInFs, type UsedSlot } from '../accounts/claude-signins.js';
 import { accountFolder, buildAccountEnv, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
 import type { HostDeps } from '../context.js';
 import { conflict, notFound } from '../errors.js';
@@ -75,6 +77,8 @@ export interface ProfileServiceOptions {
   opencodeEnabled?: (() => boolean) | undefined;
   /** IDX-1167: is Codex offered as an agent (Labs > Codex as an agent)? Absent = offered (unit tests of accounts). The host always passes it. */
   codexOffered?: (() => boolean) | undefined;
+  /** IDX-1340: how Claude sign-in folders are listed (tests pass a fake; names only, never contents). */
+  signInFs?: SignInFs | undefined;
   prepareFolder?: ((account: { id: string; kind: AccountKindId; folder: string; sharing?: { mode: ShareMode; selected: string[] } | undefined }) => Promise<void>) | undefined;
 }
 
@@ -242,6 +246,7 @@ export class ProfileService {
     }
     this.guardLabel(label);
     await this.guardFolder(info.provider, cleaned);
+    if (kind === CLAUDE_SIGNINS.kind) await this.guardSlot(cleaned.secureStorageDir ?? '');
     if (Object.keys(cleaned).some(isSecretField)) await this.secrets.whenUnlocked(SECRETS.saveWaitMs);
     const id = randomUUID();
     this.deps.db.transaction(() => {
@@ -277,6 +282,7 @@ export class ProfileService {
     }
     if (patch.label !== undefined && patch.label.trim() !== '' && patch.label.trim() !== current.label) this.guardLabel(patch.label, id);
     await this.guardFolder(current.provider, Object.fromEntries(Object.entries(config).filter((e): e is [string, string] => e[1] !== null && e[1].trim() !== '').map(([k, v]) => [k, v.trim()])), id);
+    if (kindOf(current) === CLAUDE_SIGNINS.kind && config.secureStorageDir !== undefined) await this.guardSlot(config.secureStorageDir ?? '', id);
     if (Object.entries(config).some(([k, v]) => v !== null && v.trim() !== '' && isSecretField(k))) await this.secrets.whenUnlocked(SECRETS.saveWaitMs);
     this.deps.db.transaction(() => {
       const r = this.row(id);
@@ -670,6 +676,42 @@ export class ProfileService {
     if (block) throw conflict(block.text);
   }
 
+  /** IDX-1340: the Keychain slot folders and Claude folders accounts here already use, with their labels. */
+  private usedSlots(selfId?: string): UsedSlot[] {
+    const out: UsedSlot[] = [];
+    for (const r of this.deps.db.prepare('SELECT * FROM profiles').all() as ProfileRow[]) {
+      if (r.id === selfId || r.provider !== 'claude') continue;
+      const c = parseEnv(r.config);
+      for (const k of ['secureStorageDir', 'configDir'] as const) {
+        const v = c[k];
+        if (typeof v === 'string' && v.trim() !== '') out.push({ label: r.label, path: v });
+      }
+    }
+    return out;
+  }
+
+  private defaultClaudeConfigDir(): string {
+    const env = this.opts.env ?? process.env;
+    return env[ACCOUNTS.env.claudeConfigDir]?.trim() || join(this.opts.home ?? homedir(), ACCOUNTS.claudeDefaultConfigRelative);
+  }
+
+  /** IDX-1340: Claude sign-ins already on this Mac (names only; never a file's contents). */
+  claudeSignIns(): Promise<ClaudeSignInCandidate[]> {
+    return scanClaudeSignIns({ home: this.opts.home ?? homedir(), used: this.usedSlots(), ...(this.opts.signInFs ? { fs: this.opts.signInFs } : {}) });
+  }
+
+  /** IDX-1340: the checks for a Keychain slot folder typed by hand. */
+  validateSlot(typed: string, selfId?: string): Promise<FolderValidation> {
+    return validateSlotFolder({ typed, home: this.opts.home ?? homedir(), defaultConfigDir: this.defaultClaudeConfigDir(), used: this.usedSlots(selfId), ...(this.opts.signInFs ? { fs: this.opts.signInFs } : {}) });
+  }
+
+  private async guardSlot(path: string, selfId?: string): Promise<void> {
+    if (path.trim() === '') throw conflict('Needs its Keychain slot folder');
+    const r = await this.validateSlot(path, selfId);
+    const block = r.checks.find((c) => c.state === 'block');
+    if (block) throw conflict(block.text);
+  }
+
   private cleanConfig(config: Partial<AccountConfig>): Record<string, string> {
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(config)) {
@@ -684,7 +726,7 @@ export class ProfileService {
    * lexical `..` names another place than the one that was checked). Other settings pass through unchanged.
    */
   private plainFolder(key: string, value: string): string {
-    if (key !== 'configDir' && key !== 'geminiHome') return value;
+    if (key !== 'configDir' && key !== 'geminiHome' && key !== 'secureStorageDir') return value;
     if (value.split(/[\\/]/).includes('..')) throw conflict(ACCOUNTS.copy.folderDotDot);
     const home = this.opts.home ?? homedir();
     return resolve(value === '~' ? home : value.startsWith('~/') ? join(home, value.slice(2)) : value);

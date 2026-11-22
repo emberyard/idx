@@ -14,6 +14,7 @@ const GENERIC: Partial<Record<AccountKindId, BrandIconId>> = {
   'claude-api-key': 'api-key',
   'gemini-api-key': 'api-key',
   'claude-subscription': 'subscription',
+  'claude-keychain': 'subscription',
 };
 export const accountKind = (p: Pick<Profile, 'kind' | 'provider'>): AccountKindId => p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : p.provider === 'cursor' ? 'cursor-default' : p.provider === 'acp' ? 'acp' : 'claude-default');
 export const AccountIcon = ({ account, className }: { account: Pick<Profile, 'kind' | 'provider' | 'config'>; className?: string }) => {

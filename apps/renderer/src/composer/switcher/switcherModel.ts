@@ -1,12 +1,12 @@
 import {
-  ACCOUNTS, AGENT_CHOICE_LABEL, CHAT_FORK, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
+  ACCOUNTS, AGENT_CHOICE_LABEL, CHAT_FORK, LIMIT_REACHED, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
   agyPermissionModes, codexPermissionModes, usageLimitLabel, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
   opencodePermissionModes, permissionModeInfo, type AgentChoice,
 } from '#config';
-import type { AccountUsage, ModelInfo, PermissionMode, Profile } from '../../host/rpc';
+import type { AccountUsage, Message, ModelInfo, PermissionMode, Profile, Session } from '../../host/rpc';
 import { capabilitiesOf } from '../../accounts/capabilities';
 import { formatTokens } from '../../lib/format';
-import { reachFromUsage } from '../../accounts/limit';
+import { chatReach, reachFromMessages, reachFromUsage, type LimitReach } from '../../accounts/limit';
 import { topWindow } from '../../accounts/meta';
 import { chatCli, type ChatCli } from '../../chat/cliFeatures';
 import { isAntigravity, isAntigravityAgent, isMetered, kindInfo } from '../../store/profiles';
@@ -28,20 +28,21 @@ export const AGENT_ORDER: readonly AgentChoice[] = ['claude', 'codex', 'gemini',
 // ---------- limits ----------
 
 export type LimitTone = 'ok' | 'near' | 'limited' | 'pay' | 'none';
-export interface LimitState { tone: LimitTone; text: string; percentUsed?: number }
+export interface LimitState { tone: LimitTone; text: string; percentUsed?: number; /** ticket 1340: a plan account with no usage reading yet (never shown as room). */ unread?: boolean }
 
 /**
  * One account's limit state at a glance, from its last usage reading. Never guessed: no reading says nothing. A plan account shows the
  * tightest window (the one closest to its limit) and when it resets; at or past the warning line it is "near"; a reached window is "limited".
  */
-export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: AccountUsage | undefined, now: number, when: (at: number) => string): LimitState {
-  const reach = reachFromUsage(usage, now);
-  if (reach) return { tone: 'limited', text: reach.resetsAt !== undefined ? C.limit.limited(when(reach.resetsAt)) : C.limit.limitedNoTime, percentUsed: 100 };
+export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: AccountUsage | undefined, now: number, when: (at: number) => string, known?: LimitReach | null): LimitState {
+  // ticket 1340: the caller may pass the reach the limit bar sees (usage plus the chat's own limit notice), so a row never shows room the bar denies.
+  const reach = known === undefined ? reachFromUsage(usage, now) : known;
+  if (reach) return { tone: 'limited', text: C.limit.limited(reach.resetsAt !== undefined ? when(reach.resetsAt) : null, reach.name === LIMIT_REACHED.fallbackName ? undefined : reach.name), percentUsed: 100 };
   const caps = capabilitiesOf(account);
   if (caps.billing === 'per-token') return { tone: 'pay', text: C.limit.payPerUse };
   if (caps.usageStyle !== 'plan-windows') return { tone: 'none', text: '' };
   const top = topWindow(usage, now);
-  if (!top || top.percent === undefined) return { tone: 'none', text: '' };
+  if (!top || top.percent === undefined) return { tone: 'none', text: '', unread: true };
   const used = Math.min(100, Math.max(0, top.percent));
   const role = usageLimitLabel(top.id, top.resetsAt).role;
   const span = C.limit.spans[top.id === 'monthly' ? 'monthly' : role] ?? C.limit.spans.weekly!;
@@ -60,23 +61,24 @@ export interface AgentGroup { agent: AgentChoice; name: string; accounts: Switch
 export const providerOf = (p: Pick<Profile, 'provider'>): ModelProvider =>
   (p.provider in MODELS.providerLabel ? p.provider : 'claude') as ModelProvider;
 
-export function switchAccount(p: Profile, usage: AccountUsage | undefined, now: number, when: (at: number) => string): SwitchAccount {
+export function switchAccount(p: Profile, usage: AccountUsage | undefined, now: number, when: (at: number) => string, known?: LimitReach | null): SwitchAccount {
   const agent = kindInfo(p).agent;
   const added = agent === 'acp';
   return {
     id: p.id, label: p.label, agent, cliName: added ? (p.config?.acpName ?? p.label) : AGENT_CHOICE_LABEL[agent], provider: providerOf(p), cli: chatCli(p.provider, isAntigravityAgent(p)),
-    profile: p, limit: limitState(p, usage, now, when), metered: isMetered(p),
+    profile: p, limit: limitState(p, usage, now, when, known), metered: isMetered(p),
     ...(p.config?.acpMark ? { mark: p.config.acpMark } : {}),
   };
 }
 
 /** Every agent with at least one account, in rail order; agents that are not set up on this Mac go last. */
-export function agentGroups(profiles: readonly Profile[], usage: Record<string, AccountUsage | undefined>, notReady: readonly string[], now: number, when: (at: number) => string): AgentGroup[] {
+export function agentGroups(profiles: readonly Profile[], usage: Record<string, AccountUsage | undefined>, notReady: readonly string[], now: number, when: (at: number) => string, reaches?: Readonly<Record<string, LimitReach | null>>): AgentGroup[] {
   const groups: AgentGroup[] = [];
+  const known = (id: string): LimitReach | null | undefined => (reaches && id in reaches ? reaches[id] : undefined);
   for (const agent of AGENT_ORDER) {
     const list = profiles.filter((p) => kindInfo(p).agent === agent);
     if (list.length === 0) continue;
-    groups.push({ agent, name: AGENT_CHOICE_LABEL[agent], accounts: list.map((p) => switchAccount(p, usage[p.id], now, when)), ready: !notReady.includes(agent) });
+    groups.push({ agent, name: AGENT_CHOICE_LABEL[agent], accounts: list.map((p) => switchAccount(p, usage[p.id], now, when, known(p.id))), ready: !notReady.includes(agent) });
   }
   const added = new Map<string, Profile[]>();
   for (const p of profiles) {
@@ -90,7 +92,7 @@ export function agentGroups(profiles: readonly Profile[], usage: Record<string, 
     groups.push({
       agent: 'acp', acpId, name: first.config?.acpName ?? first.label,
       ...(mark ? { mark } : {}),
-      accounts: list.map((p) => switchAccount(p, usage[p.id], now, when)),
+      accounts: list.map((p) => switchAccount(p, usage[p.id], now, when, known(p.id))),
       ready: !notReady.includes('acp'),
     });
   }
@@ -363,7 +365,7 @@ export function chipNameOf(a: { current: string | null | undefined; menu: ModelM
 export function limitShort(l: LimitState): { text: string; hot: boolean } {
   if (l.tone === 'pay') return { text: C.short.pay, hot: false };
   if (l.tone === 'limited') return { text: C.short.limited, hot: true };
-  if (l.percentUsed === undefined) return { text: '', hot: false };
+  if (l.percentUsed === undefined) return { text: l.unread ? C.short.unread : '', hot: false };
   const left = Math.max(0, Math.round(100 - l.percentUsed));
   return { text: C.short.left(left), hot: left < MODEL_SWITCHER.amberUnderLeft };
 }
@@ -378,3 +380,54 @@ export function compactRows(all: readonly PickRow[], menu: ModelMenu, inUse: (r:
   const cur = all.find(inUse);
   return cur && !rows.includes(cur) ? [cur, ...rows] : rows;
 }
+
+// ---------- ticket 1340: one limit truth per account, and the account to suggest at a limit ----------
+
+/**
+ * Each account's reached limit as the limit bar sees it: the account's own usage report, settled by and joined with the newest limit notice
+ * of the chats that run on it (the chat in front with its own model). An account no chat and no report speaks for is absent (the picker
+ * then reads its usage alone).
+ */
+export function accountReaches(
+  profiles: readonly Pick<Profile, 'id'>[], usage: Record<string, AccountUsage | undefined>,
+  chats: readonly { id: string; profileId: string; messages: readonly Message[]; model?: string | null | undefined }[], now: number, front?: string | null,
+): Record<string, LimitReach | null> {
+  const out: Record<string, LimitReach | null> = {};
+  for (const p of profiles) {
+    const u = usage[p.id];
+    // The chat in front first: it is the one whose limit bar the person is looking at.
+    const mine = chats.filter((c) => c.profileId === p.id).sort((a, b) => Number(b.id === front) - Number(a.id === front));
+    let reach: LimitReach | null = reachFromUsage(u, now);
+    for (const c of mine) {
+      if (reach) break;
+      reach = c.id === front ? chatReach(u, c.messages, now, c.model ?? null) : reachFromMessages(c.messages, now, u, c.model ?? null);
+    }
+    out[p.id] = reach;
+  }
+  return out;
+}
+
+/** The chats a picker reads limits from: every loaded chat that has an account. */
+export function chatsForReach(sessions: Record<string, Pick<Session, 'profileId' | 'model'> | undefined>, messages: Record<string, readonly Message[] | undefined>): { id: string; profileId: string; messages: readonly Message[]; model?: string | null }[] {
+  const out: { id: string; profileId: string; messages: readonly Message[]; model?: string | null }[] = [];
+  for (const [id, s] of Object.entries(sessions)) {
+    const list = messages[id];
+    if (!s?.profileId || !list || list.length === 0) continue;
+    out.push({ id, profileId: s.profileId, messages: list, model: s.model ?? null });
+  }
+  return out;
+}
+
+/**
+ * Another account of the chat's own agent that has room: not this one, not limited, not pay per use, a sign-in. The one with the most room
+ * first (an unknown reading after every known one). Null when there is none.
+ */
+export function roomyAccount(accounts: readonly SwitchAccount[], current: Pick<SwitchAccount, 'id' | 'agent'> | null | undefined): SwitchAccount | null {
+  if (!current) return null;
+  const pool = accounts.filter((a) => a.id !== current.id && a.agent === current.agent && a.agent !== 'acp' && !a.metered && a.limit.tone !== 'limited' && a.limit.tone !== 'pay' && (a.limit.percentUsed ?? 0) < 100 && kindInfo(a.profile).signIn);
+  const left = (a: SwitchAccount): number => (a.limit.percentUsed === undefined ? -1 : 100 - a.limit.percentUsed);
+  return [...pool].sort((x, y) => left(y) - left(x))[0] ?? null;
+}
+
+/** "Claude · Work · 61% left": the suggested account's row. */
+export const suggestedLabel = (a: SwitchAccount): string => C.suggested(a.cliName, a.label, limitShort(a.limit).text);

@@ -10,6 +10,7 @@ import { Check, Copy } from 'lucide-react';
 import { Button, Dialog, Fold, IconButton, Segmented } from '../ui';
 import { CapabilityCatalogue, markCapabilitiesSeen } from '../settings/pages/capabilities';
 import { BringIn } from '../settings/Toolbox';
+import { ClaudeSignInsFirstRun } from '../accounts/ClaudeSignInsOnMac';
 import { type FirstRunChecks, type FirstRunCli, cliStates, isFreshInstall, readyClis } from './firstRun';
 
 const C = FIRST_RUN.copy;
@@ -107,6 +108,7 @@ export function FirstRunSetup() {
           )}
           <div className="pt-1"><Button size="sm" variant="quiet" onClick={check}>{C.checkAgain}</Button></div>
         </section>
+        <ClaudeSignInsFirstRun enabled={pending} />
         <BringIn />
         <CapabilityCatalogue />
         {ready.length > 1 ? (

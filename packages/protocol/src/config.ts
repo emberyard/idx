@@ -10404,12 +10404,14 @@ export const LIMIT_CARD = {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Switch agent',
     continueTip: 'Pick another agent or account. This chat goes on there; the conversation so far travels with your next message.',
+    /** IDX-1340: the account Switch agent opens on, when another account of the same agent has room. */
+    suggestFirst: (row: string) => `Opens on ${row}.`,
     /** IDX-1328: one choice for the reset on the banner's quiet row; nothing is picked until the person picks. */
     whenLabel: 'When it resets:',
     whenContinue: 'Continue by itself',
     whenTell: 'Just tell me',
     resumeClosed: `If ${PRODUCT_NAME} is closed at the reset, the chat continues when it opens again, up to ${LIMIT_RESUME_OVERDUE_HOURS} hours later.`,
-    resumeNoTime: 'This agent did not say when the limit resets, so this chat cannot continue on its own.',
+    resumeNoTime: 'Reset time not reported, so this chat cannot continue on its own.',
     /** IDX-897: the chat waits for the reset (thread banner, sidebar row hover, phone list). */
     waiting: (cli: string, when: string) => `Waiting for ${cli} limit · resumes ${when}`,
     waitingHint: 'Sends Continue once at the reset, in the same mode. Nothing else changes.',
@@ -10871,6 +10873,9 @@ export const ANTIGRAVITY = {
  */
 export const ACCOUNT_KINDS = [
   'claude-default', 'claude-subscription', 'claude-api-key', 'claude-bedrock', 'claude-vertex', 'claude-custom',
+  // IDX-1340: a second Claude sign-in that shares the default config folder and differs only by its Keychain slot
+  // (CLAUDE_SECURESTORAGE_CONFIG_DIR), as a shell alias such as `CLAUDE_SECURESTORAGE_CONFIG_DIR=~/.claude-work claude` keeps it.
+  'claude-keychain',
   'gemini-default', 'gemini-api-key', 'gemini-google', 'gemini-vertex',
   // IDX-459: Cursor CLI (`cursor-agent acp`), included Grok / Composer usage on the user's Cursor plan.
   'cursor-default',
@@ -11138,6 +11143,7 @@ export const AGENT_RUNS = {
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'claude-default': { provider: 'claude', agent: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },
   'claude-subscription': { provider: 'claude', agent: 'claude', label: 'Claude subscription', description: 'Another Pro / Max / Team login, kept in its own Claude Code config folder.', metered: false, signIn: true, addable: true },
+  'claude-keychain': { provider: 'claude', agent: 'claude', label: 'Claude sign-in on this Mac', description: 'A Claude login already on this Mac in its own Keychain slot. It shares your Claude folder: chats, memory files and settings are the same as your own setup.', metered: false, signIn: true, addable: true },
   'claude-api-key': { provider: 'claude', agent: 'claude', label: 'Claude API key', description: 'A Claude Console API key. Billed per token.', metered: true, signIn: false, addable: true },
   'claude-bedrock': { provider: 'claude', agent: 'claude', label: 'Claude via Amazon Bedrock', description: 'Your AWS account. Billed per token by AWS.', metered: true, signIn: false, addable: true },
   'claude-vertex': { provider: 'claude', agent: 'claude', label: "Claude via Google Cloud (Vertex)", description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
@@ -11229,6 +11235,13 @@ export const ACCOUNT_CAPABILITIES = {
     usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'cli',
   },
   'claude-subscription': {
+    capabilities: {
+      phoneAccess: cell('yes', 'S2'), connectors: cell('yes', 'S9'), fastMode: cell('yes', 'S3', { note: 'through usage credits only', billing: CHAT_OPTIONS.fastHelpSubscription }),
+      routines: cell('yes', 'S10'), webSearch: cell('yes', 'S6'),
+    },
+    usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'cli',
+  },
+  'claude-keychain': {
     capabilities: {
       phoneAccess: cell('yes', 'S2'), connectors: cell('yes', 'S9'), fastMode: cell('yes', 'S3', { note: 'through usage credits only', billing: CHAT_OPTIONS.fastHelpSubscription }),
       routines: cell('yes', 'S10'), webSearch: cell('yes', 'S6'),
@@ -11333,8 +11346,10 @@ export const CAPABILITY_COPY = {
 export const ACCOUNT_WIZARD = {
   choices: [
     {
-      id: 'claude-subscription', kinds: ['claude-subscription'], title: 'Claude subscription', pitch: 'Your Pro, Max or Team login, in its own folder.',
+      id: 'claude-subscription', kinds: ['claude-subscription'], title: 'Claude subscription', pitch: 'Your Pro, Max or Team login: a new one, or one already on this Mac.',
       signIn: 'browser', signInText: 'Sign in opens your browser for the Claude page.',
+      // IDX-1340: "Use a sign-in already on this Mac" under this choice adds a Keychain slot as its own kind.
+      via: ['claude-keychain'],
     },
     {
       id: 'claude-api-key', kinds: ['claude-api-key'], title: 'Claude API key', pitch: 'A Console key. You pay per token.',
@@ -11358,7 +11373,7 @@ export const ACCOUNT_WIZARD = {
       signIn: 'browser', signInText: 'Sign in opens agy in a terminal, then your browser for the Google page.',
       warn: 'Terminal only on personal plans until you turn on the chat view in Settings. No automatic switching.',
     },
-  ] as ReadonlyArray<{ id: string; kinds: readonly AccountKindId[]; title: string; pitch: string; signIn: 'browser' | 'none' | 'outside'; signInText: string; warn?: string }>,
+  ] as ReadonlyArray<{ id: string; kinds: readonly AccountKindId[]; title: string; pitch: string; signIn: 'browser' | 'none' | 'outside'; signInText: string; warn?: string; /** Kinds this choice adds through one of its "Where its sign-in lives" options. */ via?: readonly AccountKindId[] }>,
   copy: {
     chooseHeading: 'What kind of account?',
     detailsHeading: 'Details',
@@ -11782,7 +11797,7 @@ export const ACCOUNTS = {
     } as Record<'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp', string>,
     agentLabel: { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', acp: 'Agent' } as Record<'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp', string>,
     signInMethod: {
-      'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
+      'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-keychain': 'Keychain slot, shared folder', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
       'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'cursor-default': 'Your own setup', 'gemini-api-key': 'API key',
       'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account', 'grok-default': 'Your own setup', 'dsh-default': 'Your own DeepSeek key',
       'codex-home': 'Own folder', 'kimi-home': 'Own folder', 'grok-home': 'Own folder', 'cursor-home': 'Own folder', 'opencode-config': 'Extra settings folder',
@@ -14448,7 +14463,14 @@ export const MODEL_SWITCHER = {
   copy: {
     label: 'Choose agent and model',
     /** v5: the short limit at the right of an agent's row, and the row that opens the whole list of that agent. */
-    short: { left: (pct: number): string => `${pct}% left`, pay: 'pay per use', limited: 'limit hit' },
+    short: { left: (pct: number): string => `${pct}% left`, pay: 'pay per use', limited: 'Limit reached', unread: 'usage not reported' },
+    /** IDX-1340: the account this chat runs on, at the right of its rail row. */
+    inUse: 'In use',
+    /** IDX-1340: after the model on the chip when the agent has several accounts ("Opus · Work"). */
+    chipAccount: (account: string): string => `\u00b7 ${account}`,
+    /** IDX-1340: the first rail row when the chat's account hit its limit and another account of the same agent has room. */
+    suggested: (agent: string, account: string, left: string) => `${agent} · ${account}${left ? ` · ${left}` : ''}`,
+    suggestedTip: (account: string) => `Moves this chat to ${account}. The chat, its history and its work stay.`,
     allModels: (agent: string): string => `All ${agent} models`,
     fewerModels: 'Fewer models',
     effortDefaultNow: 'Agent default',
@@ -14484,8 +14506,9 @@ export const MODEL_SWITCHER = {
      */
     limit: {
       left: (pct: number, span: string, when: string | null) => `${pct}% of ${span} left${when ? ` \u00B7 resets ${when}` : ''}`,
-      limited: (when: string) => `Limit hit \u00B7 resets ${when}`,
-      limitedNoTime: 'Limit hit',
+      /** IDX-1340: the window by name ("Weekly limit reached"), and the reset or that none was reported. */
+      limited: (when: string | null, window?: string) => `${window ? `${window} limit reached` : 'Limit reached'} \u00B7 ${when ? `resets ${when}` : 'reset time not reported'}`,
+      limitedNoTime: 'Limit reached \u00B7 reset time not reported',
       payPerUse: 'Pay per use',
       spans: { weekly: 'week', session: '5 hours', monthly: 'month' } as Readonly<Record<string, string>>,
     },
@@ -16018,7 +16041,7 @@ export const ACCOUNT_DIAGNOSE = {
   statusTimeoutMs: 10_000,
   /** How an account is signed in, for the report: subscription (the CLI's login), API key, cloud provider, or no sign-in IDX can read. */
   classOf: {
-    'claude-default': 'subscription', 'claude-subscription': 'subscription', 'claude-api-key': 'api-key', 'claude-bedrock': 'cloud',
+    'claude-default': 'subscription', 'claude-subscription': 'subscription', 'claude-keychain': 'subscription', 'claude-api-key': 'api-key', 'claude-bedrock': 'cloud',
     'claude-vertex': 'cloud', 'claude-custom': 'api-key', 'gemini-default': 'subscription', 'gemini-api-key': 'api-key',
     'gemini-google': 'subscription', 'gemini-vertex': 'cloud', 'cursor-default': 'none', 'dsh-default': 'none', 'antigravity-default': 'none',
     'antigravity-google': 'none', 'grok-default': 'none', 'kimi-default': 'none', 'codex-default': 'none', 'opencode-default': 'none',

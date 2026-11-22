@@ -10,7 +10,7 @@ import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSumm
 import {
   RunningProcesses, ReleaseResult, HostInfo,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, CodexCheck, CodexSafety, KimiCheck, OpenCodeCheck, DshCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneFcmAlerts, PhoneFcmSubscription, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ConnectionsOverview, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
-  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, ClaudeSignInCandidate, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
@@ -374,6 +374,10 @@ export const methods = {
   'account.info': { params: ById, result: AccountInfo },
   'account.setNote': { params: z.object({ id: Id, note: z.string().max(200) }), result: Ok },
   /** Ticket 281: the checks for a folder the user already has, before it is used for an account (`selfId`: editing that account). */
+  /** IDX-1340: Claude sign-ins already on this Mac (`~/.claude-*` Keychain slots and folders), by folder and entry names only. Asked only on a click. */
+  'account.claudeSignIns': { params: z.object({}), result: z.array(ClaudeSignInCandidate) },
+  /** IDX-1340: the checks for a Keychain slot folder typed by hand, before a "Claude sign-in on this Mac" account uses it. */
+  'account.validateSlot': { params: z.object({ path: z.string().max(4096), selfId: Id.optional() }), result: FolderValidation },
   'account.validateFolder': { params: z.object({ provider: z.enum(['claude', 'gemini', 'cursor']), path: z.string().max(4096), selfId: Id.optional() }), result: FolderValidation },
   /** Ticket 279 Share my setup: what the account inherits; pick the mode; put one link back (`replace` keeps a backup of a file in the way). */
   'account.sharing': { params: ById, result: AccountSharing },

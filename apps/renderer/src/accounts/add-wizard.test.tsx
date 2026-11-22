@@ -21,7 +21,7 @@ function setup() {
 
 describe('IDX-284 wizard data', () => {
   it('every addable kind belongs to exactly one choice, and every choice kind is addable', () => {
-    const inChoices = ACCOUNT_WIZARD.choices.flatMap((c) => [...c.kinds]);
+    const inChoices = ACCOUNT_WIZARD.choices.flatMap((c) => [...c.kinds, ...(c.via ?? [])]);
     expect(new Set(inChoices).size).toBe(inChoices.length);
     // Kinds the wizard does not list would be impossible to add: this fails if a new kind is made addable without a choice.
     expect([...inChoices].sort()).toEqual(ACCOUNT_KINDS.filter((k) => ACCOUNT_KIND_INFO[k].addable).sort());

@@ -89,9 +89,9 @@ describe('IDX-1328 items 3 and 4: the banner is two rows and says the time witho
     const visible = [...screen.getByTestId('limit-row-main').parentElement!.children].filter((c) => !c.classList.contains('sr-only'));
     expect(visible.map((c) => c.getAttribute('data-testid'))).toEqual(['limit-row-main', 'limit-fallback']);
   });
-  it('with no reset time the title ends cleanly', () => {
+  it('with no reset time the title says so once (ticket 1340)', () => {
     renderWithIdx(<LimitReached sessionId="s1" />, { client: createFakeHost({}), state: chat() });
-    expect(screen.getByTestId('limit-title').textContent).toBe('Claude Personal hit its limit');
+    expect(screen.getByTestId('limit-title').textContent).toBe('Claude Personal hit its limit · reset time not reported');
   });
   it('a reset time read from the agent\'s sentence is a time, shown in the person\'s own zone without the zone name', () => {
     const parsed = limitTextReset(SAID, NOW);
