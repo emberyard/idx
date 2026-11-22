@@ -30,6 +30,7 @@ import { RunningProcesses } from '@idx/protocol/schemas';
 import { DevServerScanner, type ProjectRoot } from './browser/dev-servers';
 import { debounced, execText, probeHttp } from './browser/host-probe';
 import { createElectronView, debugPages, windowViewHost } from './browser/electron-views';
+import { shownUrlOf } from './browser/page-protocol';
 import { toHostInfo } from './host/endpoint';
 import { HostConnection, pingHost } from './host/host-api';
 import { isPidAlive, readHostLock, waitForHostLock } from './host/lockfile';
@@ -434,7 +435,7 @@ async function main(): Promise<void> {
         return found;
       },
       pageKey: (url: string, keyCode: string, modifiers: string[]) => {
-        const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL() === url);
+        const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && shownUrlOf(w.getURL()) === url);
         if (!wc) return false;
         wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers: modifiers as never });
         wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers: modifiers as never });

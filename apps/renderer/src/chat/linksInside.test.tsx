@@ -125,7 +125,9 @@ describe('IDX-1331 ⌘-click, the hover button and the menu open outside', () =>
     fireEvent.click(await screen.findByRole('link', { name: 'src/sync.ts' }), { metaKey: true });
     expect(pm().openInEditor).toHaveBeenCalledWith('/Users/sam/notes/src/sync.ts', expect.anything());
     fireEvent.click(await screen.findByRole('link', { name: 'src/queue' }), { metaKey: true });
-    expect(pm().openInEditor).toHaveBeenCalledWith('/Users/sam/notes/src/queue', 'default');
+    // IDX-1333: a folder is revealed in Finder, never opened with the OS (a "folder" can be an app bundle macOS would launch).
+    expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/sam/notes/src/queue');
+    expect(pm().openInEditor).not.toHaveBeenCalledWith('/Users/sam/notes/src/queue', expect.anything());
     expect(pm().browser.newTab).not.toHaveBeenCalled();
   });
 
@@ -175,7 +177,8 @@ describe('IDX-1331 ⌘-click, the hover button and the menu open outside', () =>
     const { user } = answer('Reports are in `~/Library/Caches/reports`.');
     const dir = await screen.findByRole('link', { name: '~/Library/Caches/reports' });
     await user.click(dir);
-    expect(pm().openInEditor).toHaveBeenCalledWith('/Users/sam/Library/Caches/reports', 'default');
+    expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/sam/Library/Caches/reports');
+    expect(pm().openInEditor).not.toHaveBeenCalled();
     expect(useToasts.getState().items.at(-1)).toMatchObject({ title: 'Opened in Finder', description: "The Files pane lists this project's folder only." });
     fireEvent.contextMenu(dir);
     const menu = await screen.findByRole('menu');

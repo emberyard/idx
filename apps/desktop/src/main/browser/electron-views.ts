@@ -9,13 +9,14 @@ import { browserKeyAction } from './browser-keys';
 import { presentedFrameAvailable } from './presented-frame';
 import { BLANK_PAGE_SCRIPT } from './load-error';
 import { isPageNavigationAllowed, isPageOpenableUrl } from './url';
+import { installPageProtocol, isLocalPageUrl, loadUrlFor, shownUrlOf } from './page-protocol';
 
 interface Native { page: WebContentsView; devtools: WebContentsView | null; devtoolsWindow: BrowserWindow | null }
 const nativeViews = new WeakMap<ViewHandle, Native>();
 const livePages = new Map<WebContents, WebContentsView>();
 /** Dev live checks: each page's URL, real zoom factor, whether a CDP session is attached, and its native bounds (window DIP). */
 export function debugPages(): Array<{ url: string; zoom: number; debugger: boolean; bounds: Rect }> {
-  return [...livePages].filter(([w]) => !w.isDestroyed()).map(([w, v]) => ({ url: w.getURL(), zoom: w.getZoomFactor(), debugger: w.debugger.isAttached(), bounds: v.getBounds() }));
+  return [...livePages].filter(([w]) => !w.isDestroyed()).map(([w, v]) => ({ url: shownUrlOf(w.getURL()), zoom: w.getZoomFactor(), debugger: w.debugger.isAttached(), bounds: v.getBounds() }));
 }
 /** IDX-556: a frozen still of a view as drawn now (JPEG keeps the IPC small; at screen resolution it reads as the page). */
 /** A hidden owner has no presented frame. capturePage waits on one and never returns; callers use CDP instead. */
@@ -38,9 +39,11 @@ const ALLOWED_PERMISSIONS: ReadonlySet<string> = new Set(['clipboard-sanitized-w
 function hardenPartition(partition: string): void {
   if (hardenedPartitions.has(partition)) return; // Electron allows one handler per session
   hardenedPartitions.add(partition);
-  session.fromPartition(partition).setPermissionRequestHandler((_wc, permission, callback) => {
+  const s = session.fromPartition(partition);
+  s.setPermissionRequestHandler((_wc, permission, callback) => {
     callback(ALLOWED_PERMISSIONS.has(permission));
   });
+  installPageProtocol(s); // IDX-1333: local HTML pages load from their own folder only, never as file://
 }
 
 /** CDP over `webContents.debugger` (device emulation, throttling, full-page capture). Attached on first use. */
@@ -79,15 +82,16 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
   let zoom = 1;
   const fail = (): void => cb.onChange();
 
-  wc.on('did-navigate', (_e, url) => { cb.onNavigated(url); cb.onChange(); });
-  wc.on('did-navigate-in-page', (_e, url, isMainFrame) => { if (isMainFrame) cb.onNavigated(url); cb.onChange(); });
+  // IDX-1333: a local page loads as idx-page://; the tab (address bar, history, reports) keeps its file:// address.
+  wc.on('did-navigate', (_e, url) => { cb.onNavigated(shownUrlOf(url)); cb.onChange(); });
+  wc.on('did-navigate-in-page', (_e, url, isMainFrame) => { if (isMainFrame) cb.onNavigated(shownUrlOf(url)); cb.onChange(); });
   wc.on('page-title-updated', () => cb.onChange());
   wc.on('did-start-loading', () => cb.onChange());
   wc.on('did-stop-loading', () => cb.onChange());
   // A failed load can still "finish" (Chromium commits an error page): that page is the failure, never judged empty.
   let failedLoad = false;
   wc.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
-    if (isMainFrame) { if (!BROWSER_LOAD.ignoredCodes.includes(code)) failedLoad = true; cb.onLoadFailed(code, description, url); }
+    if (isMainFrame) { if (!BROWSER_LOAD.ignoredCodes.includes(code)) failedLoad = true; cb.onLoadFailed(code, description, shownUrlOf(url)); }
     cb.onChange();
   });
   // Ticket 524: a new main-frame navigation clears the last failure; a page that finishes loading with nothing on it is reported.
@@ -98,7 +102,7 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
   wc.on('did-finish-load', () => {
     stopBlankCheck();
     const url = wc.getURL();
-    if (failedLoad || !/^(https?|file):/i.test(url)) return;
+    if (failedLoad || !/^(https?|file|idx-page):/i.test(url)) return;
     blankTimer = setTimeout(() => {
       blankTimer = null;
       if (wc.isDestroyed() || wc.isLoading() || wc.getURL() !== url) return;
@@ -146,7 +150,15 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
   // (and tearing down the docked view fires its own close), which is not the user closing DevTools.
   let switchedAt = 0;
   wc.on('devtools-closed', () => { if (Date.now() - switchedAt > BROWSER.devtoolsSwitchGraceMs) cb.onDevToolsClosed(); });
-  wc.on('will-navigate', (event) => { if (!isPageNavigationAllowed(wc.getURL(), event.url)) event.preventDefault(); });
+  wc.on('will-navigate', (event) => {
+    const from = wc.getURL();
+    // A local page's own links (relative, same scheme) stay in the scheme; nothing else may navigate into it.
+    if (isLocalPageUrl(event.url)) { if (!isLocalPageUrl(from)) event.preventDefault(); return; }
+    if (!isPageNavigationAllowed(shownUrlOf(from), event.url)) { event.preventDefault(); return; }
+    // IDX-1333: a link to another local page loads it through the scheme too (scoped to that page's folder), never as file://.
+    const via = loadUrlFor(event.url);
+    if (via !== event.url) { event.preventDefault(); wc.loadURL(via).catch(fail); }
+  });
   wc.setWindowOpenHandler(({ url }) => {
     if (isPageOpenableUrl(url)) cb.onOpenUrl(url);
     return { action: 'deny' };
@@ -186,8 +198,8 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
   wc.on('did-finish-load', () => { if (device) void applyDevice(lastScale); });
 
   const handle: ViewHandle = {
-    load: (url) => { wc.loadURL(url).catch(fail); },
-    url: () => wc.getURL(),
+    load: (url) => { wc.loadURL(loadUrlFor(url)).catch(fail); },
+    url: () => shownUrlOf(wc.getURL()),
     title: () => wc.getTitle(),
     loading: () => wc.isLoading(),
     canGoBack: () => wc.navigationHistory.canGoBack(),
