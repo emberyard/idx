@@ -342,7 +342,7 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
   };
   return (
     <>
-      <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) reset(); }} title="Add an account" initialFocusRef={first}>
+      <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) reset(); }} title="Add an account" size="wide" initialFocusRef={first}>
         <form aria-label="Add an account" onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 p-4">
           <p className="text-xs text-foreground">{ACCOUNT_WIZARD.copy.chooseHeading}</p>
           <WizardChoices kind={kind} onPick={(c) => { setKind(c.kinds[0]!); setValues({}); setSource('new'); setFolderOk(false); }} />
@@ -352,7 +352,7 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
           ) : null}
           <WizardNotes kind={kind} />
           <p className="pt-1 text-xs text-foreground">{ACCOUNT_WIZARD.copy.detailsHeading}</p>
-          <p className="text-xs text-muted-foreground"><InlineCode text={info.description} /></p>
+          <p data-testid="add-account-details" className="text-xs text-muted-foreground">{fromMac ? (onMac?.kind === 'slot' ? CLAUDE_SIGNINS.copy.detailsSlot : onMac?.kind === 'config' ? CLAUDE_SIGNINS.copy.detailsConfig : CLAUDE_SIGNINS.copy.detailsNone) : <InlineCode text={info.description} />}</p>
           {kind === 'claude-custom' && values.endpointMode === 'local'
             ? <p className="flex items-center gap-2 text-xs text-muted-foreground"><LocalBadge />{CUSTOM.copy.localNote}</p>
             : info.metered ? <p className="flex items-center gap-2 text-xs text-muted-foreground"><MeteredBadge />Never picked on its own; asks once per project.</p> : null}

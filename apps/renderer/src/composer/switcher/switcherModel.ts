@@ -28,7 +28,7 @@ export const AGENT_ORDER: readonly AgentChoice[] = ['claude', 'codex', 'gemini',
 // ---------- limits ----------
 
 export type LimitTone = 'ok' | 'near' | 'limited' | 'pay' | 'none';
-export interface LimitState { tone: LimitTone; text: string; percentUsed?: number }
+export interface LimitState { tone: LimitTone; text: string; percentUsed?: number; /** ticket 1340: a plan account with no usage reading yet (never shown as room). */ unread?: boolean }
 
 /**
  * One account's limit state at a glance, from its last usage reading. Never guessed: no reading says nothing. A plan account shows the
@@ -42,7 +42,7 @@ export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: A
   if (caps.billing === 'per-token') return { tone: 'pay', text: C.limit.payPerUse };
   if (caps.usageStyle !== 'plan-windows') return { tone: 'none', text: '' };
   const top = topWindow(usage, now);
-  if (!top || top.percent === undefined) return { tone: 'none', text: '' };
+  if (!top || top.percent === undefined) return { tone: 'none', text: '', unread: true };
   const used = Math.min(100, Math.max(0, top.percent));
   const role = usageLimitLabel(top.id, top.resetsAt).role;
   const span = C.limit.spans[top.id === 'monthly' ? 'monthly' : role] ?? C.limit.spans.weekly!;
@@ -365,7 +365,7 @@ export function chipNameOf(a: { current: string | null | undefined; menu: ModelM
 export function limitShort(l: LimitState): { text: string; hot: boolean } {
   if (l.tone === 'pay') return { text: C.short.pay, hot: false };
   if (l.tone === 'limited') return { text: C.short.limited, hot: true };
-  if (l.percentUsed === undefined) return { text: '', hot: false };
+  if (l.percentUsed === undefined) return { text: l.unread ? C.short.unread : '', hot: false };
   const left = Math.max(0, Math.round(100 - l.percentUsed));
   return { text: C.short.left(left), hot: left < MODEL_SWITCHER.amberUnderLeft };
 }

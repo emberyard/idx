@@ -58,7 +58,9 @@ describe('IDX-1340 Use a sign-in already on this Mac', () => {
     await user.click(within(form).getByRole('radio', { name: S.sources.onMac }));
     await user.click(await within(form).findByText('~/.claude-work'));
     expect(within(form).getByLabelText('Account name')).toHaveValue('work');
-    expect(within(form).getByTestId('claude-signin-shared')).toHaveTextContent(S.shared);
+    expect(within(form).getByTestId('add-account-details')).toHaveTextContent(S.detailsSlot);
+    expect(within(form).queryAllByText(/shares your Claude folder/)).toHaveLength(1); // said once
+    expect(within(form).queryByText(/CLAUDE_SECURESTORAGE_CONFIG_DIR/)).toBeNull(); // behind the disclosure, closed
     await user.click(within(form).getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(client.calls.find((c) => c.method === 'account.create')?.params).toEqual({ kind: 'claude-keychain', label: 'work', config: { secureStorageDir: '/h/.claude-work' } }));
     // The usual Check runs on the new account.
@@ -70,7 +72,7 @@ describe('IDX-1340 Use a sign-in already on this Mac', () => {
     const form = await openOnMac(user);
     await user.click(within(form).getByRole('radio', { name: S.sources.onMac }));
     await user.click(await within(form).findByText('~/.claude-team'));
-    expect(within(form).getByTestId('claude-signin-shared')).toHaveTextContent(S.ownFolder);
+    expect(within(form).getByTestId('add-account-details')).toHaveTextContent(S.detailsConfig);
     await user.click(within(form).getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(client.calls.find((c) => c.method === 'account.create')?.params).toEqual({ kind: 'claude-subscription', label: 'team', config: { configDir: '/h/.claude-team' } }));
   });

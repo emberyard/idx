@@ -14459,7 +14459,7 @@ export const MODEL_SWITCHER = {
   copy: {
     label: 'Choose agent and model',
     /** v5: the short limit at the right of an agent's row, and the row that opens the whole list of that agent. */
-    short: { left: (pct: number): string => `${pct}% left`, pay: 'pay per use', limited: 'Limit reached' },
+    short: { left: (pct: number): string => `${pct}% left`, pay: 'pay per use', limited: 'Limit reached', unread: 'usage not reported' },
     /** IDX-1340: the account this chat runs on, at the right of its rail row. */
     inUse: 'In use',
     /** IDX-1340: after the model on the chip when the agent has several accounts ("Opus · Work"). */

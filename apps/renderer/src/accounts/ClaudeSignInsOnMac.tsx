@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import type { ClaudeSignInCandidate, FolderValidation } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient } from '../store/context';
-import { Button, Input, Listbox, Loader, toast } from '../ui';
+import { Button, Fold, Input, Listbox, Loader, toast } from '../ui';
 
 const S = CLAUDE_SIGNINS.copy;
 const MARK = { ok: '✓', warn: '!', block: '✕' } as const;
@@ -86,6 +86,7 @@ export function ClaudeSignInsOnMac({ picked, onPick }: { picked: PickedSignIn | 
         <Input aria-label={S.typeLabel} placeholder="~/.claude-work" autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} data-testid="claude-slot-typed" />
         <span>{S.typeHint}</span>
       </label>
+      <Fold label={S.curiousLabel} data-testid="claude-slot-curious"><p className="pt-1 text-muted-foreground">{S.curious}</p></Fold>
       {typed.trim() !== '' ? (
         <ul data-testid="claude-slot-checks" aria-busy={busy} className="flex flex-col gap-0.5">
           {busy && !check ? <li className="text-muted-foreground">{S.checking}</li> : null}
@@ -96,7 +97,6 @@ export function ClaudeSignInsOnMac({ picked, onPick }: { picked: PickedSignIn | 
           ))}
         </ul>
       ) : null}
-      {picked ? <p data-testid="claude-signin-shared" role="note" className="text-foreground">{picked.kind === 'slot' ? S.shared : S.ownFolder}</p> : null}
     </div>
   );
 }
