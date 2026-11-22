@@ -118,6 +118,8 @@ function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnTy
               domId={`opened-tab-${t.i}`} tabId={t.id} selected={t.id === activeKey} icon={<t.Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
               label={t.label} {...(t.ref.kind === 'file' ? { cut: 'middle' as const } : {})} tip={t.tip} onSelect={() => select(t.ref)}
               closeLabel={`${DETAILS.copy.closeItem}: ${t.label}`} closeKeys={keysFor('close.focused')} onClose={() => closeItem(t.ref)}
+              // In the group header every tab shows its ×, as the Browser pane's do there (no hidden × leaving a blank gap).
+              closeAlways
               // A keyboard open moves focus to the tab in front.
               {...(t.id === activeKey ? { tabAttrs: { 'data-details-header': true } } : {})} />
           ))}
