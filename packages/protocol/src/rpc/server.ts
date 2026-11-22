@@ -56,6 +56,8 @@ export interface RpcServerOptions {
   token: string;
   /** IDX-1334: scoped credentials. `chat` checks a chat id and its caller token; `bridgeToken` is the bridge-only token. Absent: none accepted. */
   scoped?: { chat?: ((chatId: string, token: string) => boolean) | undefined; bridgeToken?: (() => string | undefined) | undefined } | undefined;
+  /** IDX-1334: a scoped caller was refused a method (e.g. an older desktop pinging with the old-shape token). */
+  onScopedRefused?: ((client: RpcClientInfo, method: string) => void) | undefined;
   onError?: (err: unknown) => void;
   /** GET /health. The body is sent as JSON and must not include the token (it is stripped if present). */
   health?: () => Record<string, unknown>;
@@ -132,7 +134,8 @@ export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer>
       const spec: MethodSpec | undefined = (methods as Record<string, MethodSpec>)[method];
       const handler = handlers.get(method);
       // IDX-1334: a scoped caller is refused before the method is even looked up, so an unknown name tells it nothing.
-      const allowed = scopedParams(client, method, params ?? {});
+      let allowed: unknown;
+      try { allowed = scopedParams(client, method, params ?? {}); } catch (err) { try { opts.onScopedRefused?.(client, method); } catch { /* a hook never breaks the answer */ } throw err; }
       if (!spec || !handler) throw new RpcError(RpcErrorCode.MethodNotFound, `Method not found: ${method}`);
       const parsed = spec.params.safeParse(allowed);
       if (!parsed.success) throw new RpcError(RpcErrorCode.InvalidParams, z.prettifyError(parsed.error));

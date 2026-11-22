@@ -331,6 +331,10 @@ export interface RunningHost {
   readonly paths: IdxPaths;
   readonly context: HostContext;
   readonly eagerResume: Promise<void>;
+  /** IDX-1334: live work in plain words (running turns, waiting approvals, open scheduled runs, phone connections); empty when none. */
+  busy(): string[];
+  /** IDX-1334: an older desktop pinged with the old-shape (bridge) token: it cannot adopt this host. */
+  oldDesktopKnocked(): boolean;
   close(): Promise<void>;
 }
 
@@ -394,6 +398,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const bridgeToken = randomBytes(HOST_TOKEN_BYTES).toString('hex');
   // IDX-1334: set once the chat identity exists (a little later in startup); until then no chat token is accepted.
   let verifyChat: ((chatId: string, chatToken: string) => boolean) | null = null;
+  // IDX-1334: only an older desktop pings with the bridge token (it reads it as the old `token`); a tool server never calls host.ping.
+  let oldDesktopKnocked = false;
   let reportedHostId = 'unknown';
   // IDX-550: a stored row that cannot be read is skipped and logged here, and shows quietly in Diagnostics (an error record of kind `row`).
   onRowProblem((p) => {
@@ -431,6 +437,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     server = await startRpcServer({
       host: bind, port: options.port ?? HOST_PORT, token,
       scoped: { chat: (chatId, chatToken) => verifyChat?.(chatId, chatToken) === true, bridgeToken: () => bridgeToken },
+      onScopedRefused: (client, method) => {
+        if (client.role === 'bridge' && method === 'host.ping' && !oldDesktopKnocked) { oldDesktopKnocked = true; log('an older desktop pinged with the old-shape token'); }
+      },
       health: () => ({ ok: true, hostId: reportedHostId, version: HOST_VERSION }),
       onError: (err) => {
         log('rpc handler failed', err);
@@ -1406,6 +1415,24 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     paths,
     context,
     eagerResume,
+    busy() {
+      const out: string[] = [];
+      try {
+        const all = sessions.list({ includeArchived: true });
+        const working = all.filter((x) => x.status === 'working').length;
+        const waiting = all.filter((x) => x.status === 'needs_you').length;
+        if (working > 0) out.push(`${working} chat turn(s) running (workers and try lanes included)`);
+        if (waiting > 0) out.push(`${waiting} approval(s) or question(s) waiting`);
+      } catch (err) { out.push('chat state unknown'); log('busy check: chats', err); }
+      try {
+        const open = (db.prepare('SELECT COUNT(*) AS n FROM work_schedule_runs WHERE finished_at IS NULL').get() as { n: number }).n;
+        if (open > 0) out.push(`${open} scheduled run(s) open`);
+      } catch (err) { log('busy check: schedules', err); }
+      const phones = phone.liveConnections();
+      if (phones > 0) out.push(`${phones} phone connection(s)`);
+      return out;
+    },
+    oldDesktopKnocked: () => oldDesktopKnocked,
     async close() {
       if (closed) return;
       closed = true;

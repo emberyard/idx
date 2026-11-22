@@ -245,7 +245,9 @@ async function main(): Promise<void> {
     read: () => { try { return readFileSync(hostTokenFile); } catch { return null; } },
     write: (sealed) => { const tmp = `${hostTokenFile}.tmp`; writeFileSync(tmp, sealed, { mode: SECRETS.fileMode }); renameSync(tmp, hostTokenFile); },
     liveHostWithoutToken: earlier !== null && earlier.token === undefined && isPidAlive(earlier.pid),
-    secureStoreInUse: existsSync(join(userData, SECRETS.keyFile)),
+    // A signed, installed app owns its Keychain item (no prompt), so it always keeps the copy and a crash relaunch adopts the host still
+    // running, as before IDX-1334. A dev build only does when the folder already uses the Keychain (no new prompt on every rebuild).
+    secureStoreInUse: app.isPackaged || existsSync(join(userData, SECRETS.keyFile)),
     log: (m) => createLogger('host')('info', m),
   });
   const supervisor = new HostSupervisor(

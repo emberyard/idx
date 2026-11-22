@@ -168,15 +168,19 @@ const shutdown = (signal: string): void => {
   obs.log(`host stopping (${signal})`);
   void host.close().finally(() => process.exit(0));
 };
-// IDX-1334: a desktop-started host that lost its desktop (and every app connection) for HOST_ORPHAN.graceMs, or whose host.json another pid
-// now owns, closes cleanly and exits, so an orphan never shares idx.db with a host an older build starts.
+// IDX-1334: a desktop-started host that lost its desktop keeps running while work is live (a relaunched desktop adopts it, as before) and
+// closes cleanly HOST_ORPHAN.graceMs after the last work ends; at once if another live pid owns host.json or an older desktop knocks.
+// The full rule and why: lifecycle/orphan-watch.ts.
 if (!headless) {
   const startPpid = process.ppid;
   startOrphanWatch({
     ...HOST_ORPHAN, startPpid, selfPid: process.pid, now: Date.now, log: obs.log,
     ppid: () => process.ppid,
     fullClients: () => host.context.server.fullClientCount(),
+    busy: () => host.busy(),
+    oldDesktopKnocked: () => host.oldDesktopKnocked(),
     lockPid: () => readLock(host.paths.lockfile)?.pid ?? null,
+    alive: (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } },
     stop: (why) => shutdown(`orphan: ${why}`),
   });
 }
