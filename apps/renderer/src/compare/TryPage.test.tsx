@@ -13,6 +13,8 @@ import { projectChats } from '../store/selectors';
 import { shownAsk } from './laneAsk';
 import { TryPage } from './TryPage';
 import { TryRows } from './TryRows';
+import { Sidebar } from '../sidebar/Sidebar';
+import { DEFAULT_NAV } from '../store/nav';
 import { resetTryHide, setTryRuns, triesFor } from './tryHide';
 
 const C = TRY_N_WAYS.copy;
@@ -142,6 +144,29 @@ describe('try page', () => {
     expect(shownAsk(`Explain the flag\n\n${C.portAsk(4100)}\n\nKeep it short.`)).toBe('Explain the flag\n\nKeep it short.');
     expect(shownAsk(`${C.answersOnly}\n\nExplain the flag`)).toBe('Explain the flag');
     expect(shownAsk('Use port 4100 if you like.')).toBe('Use port 4100 if you like.');
+  });
+
+  it('an added line never reaches the person\'s bubble or a title, even when the task itself carries one', async () => {
+    const dirty = `${C.answersOnly}\n\nExplain the flag\n\n${C.portAsk(4100)}`;
+    await shown(runOf([lane({ n: 1, sessionId: 's1', status: 'working', port: 4100 }), lane({ n: 2, sessionId: 's2', status: 'done', port: 4101 })], { task: dirty }), {
+      messages: { s2: [makeMessage({ id: 'u2', sessionId: 's2', role: 'user', parts: [textPart(`Explain the flag\n\n${C.portAsk(4101)}`)] })] },
+    });
+    const bubbles = [...document.querySelectorAll('[data-try-lane] [data-user-row] [data-bubble]')].map((el) => el.textContent);
+    expect(bubbles).toEqual(['Explain the flag', 'Explain the flag']);
+    const titles = [document.querySelector('[data-try-page] > header')?.textContent ?? '', ...[...document.querySelectorAll('[data-lane-header]')].map((el) => el.textContent ?? '')];
+    for (const title of titles) {
+      expect(title).not.toContain('dev server');
+      expect(title).not.toContain(C.answersOnly);
+    }
+    expect(titles[0]).toContain('Explain the flag');
+  });
+
+  it('lanes on the same agent are numbered; different agents keep the plain name', async () => {
+    await shown(runOf([
+      lane({ n: 1, sessionId: 's1', label: 'Claude' }), lane({ n: 2, sessionId: 's2', label: 'Gemini' }), lane({ n: 3, sessionId: 's3', label: 'Claude' }),
+    ]));
+    expect([...document.querySelectorAll('[data-lane-name]')].map((el) => el.textContent)).toEqual(['Claude · 1', 'Gemini', 'Claude · 2']);
+    expect(document.querySelector('[data-lane-number]')?.className).toContain('text-muted-foreground');
   });
 
   it('Keep this one and Open chat sit in the lane header', async () => {
@@ -275,5 +300,14 @@ describe('try row', () => {
     expect(document.querySelector('[data-row-mark-kind="needs"]')).not.toBeNull();
     expect(document.body.textContent ?? '').not.toMatch(/Try \d\/\d/);
     expect(screen.getByText('Explain the flag')).toBeInTheDocument();
+  });
+  it('a project whose only items are tries does not say it has no chats', () => {
+    const projects = { p1: makeProject({ id: 'p1', name: 'Site', kind: 'repo', path: '/code/site', lastOpenedAt: 30 }), p2: makeProject({ id: 'p2', name: 'Docs', kind: 'repo', path: '/code/docs', lastOpenedAt: 20 }) };
+    const lanes = { l1: makeSession({ id: 'l1', projectId: 'p1', title: 'Try 1/2' }), l2: makeSession({ id: 'l2', projectId: 'p1', title: 'Try 2/2' }) };
+    setTryRuns([{ id: 'r1', projectId: 'p1', task: 'Explain the flag', lanes: 2, laneSessionIds: ['l1', 'l2'], archived: false, keptLane: null, needsYou: false }]);
+    renderWithIdx(<Sidebar />, { state: { recentLoad: ready, projects, sessions: lanes, activeProjectId: 'p2', windowProjectIds: ['p1', 'p2'], nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } });
+    expect(document.querySelector('[data-try-row]')).not.toBeNull();
+    expect(document.querySelector('[data-new-chat-in="p1"]')).toBeNull();
+    expect(document.querySelector('[data-new-chat-in="p2"]')).not.toBeNull();
   });
 });
