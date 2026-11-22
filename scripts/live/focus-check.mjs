@@ -255,6 +255,14 @@ const escAll = async () => { for (let i = 0; i < 4 && (await fx('__fx.layerCount
 const activeOk = (a, want) => !a.body;
 const shot = async (name) => { if (!SHOTS) return; mkdirSync(join(OUT, 'shots'), { recursive: true }); await M.shot(join(OUT, 'shots', `${PHASE}-${SIZE}-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 80)}.png`)); };
 const SHOT_DONE = new Set();
+/** A picture with where focus is marked: a box round document.activeElement and a caption ("focus: page body" when nothing has it). */
+const focusShot = async (name) => {
+  if (!SHOTS || !SIZE.startsWith('2560') || SHOT_DONE.has(name)) return; SHOT_DONE.add(name);
+  await M.eval(`(() => { const a = document.activeElement; const lost = !a || a === document.body || a === document.documentElement; const m = document.createElement('div'); m.id = '__fxmark'; m.setAttribute('aria-hidden', 'true'); m.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;'; const cap = document.createElement('div'); cap.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;font:600 18px system-ui;padding:4px 10px;border-radius:6px;background:#ff2bd6;color:#000;'; if (lost) { cap.textContent = 'focus: page body (the next key goes nowhere)'; cap.style.left = '50%'; cap.style.top = '12px'; } else { const r = a.getBoundingClientRect(); m.style.cssText += 'left:' + (r.left - 5) + 'px;top:' + (r.top - 5) + 'px;width:' + (r.width + 10) + 'px;height:' + (r.height + 10) + 'px;border:3px dashed #ff2bd6;border-radius:8px;'; cap.textContent = 'focus here'; cap.style.left = Math.max(4, r.left) + 'px'; cap.style.top = (r.top > 44 ? r.top - 40 : r.bottom + 10) + 'px'; } cap.id = '__fxcap'; document.body.append(m, cap); return true; })()`);
+  await shot(name);
+  await M.eval(`document.getElementById('__fxmark')?.remove(); document.getElementById('__fxcap')?.remove(); 0`);
+};
+const SHOT_TRIGGERS = /^(More chat actions|Mode: |Add to this message|Project actions|More answer actions)/;
 const shotOnce = async (kind, name) => { if (!SHOTS || SHOT_DONE.has(`${SIZE}|${kind}|${name}`)) return; SHOT_DONE.add(`${SIZE}|${kind}|${name}`); await shot(`${kind}-${name}`); };
 
 /* ---------- A. layers: focus goes back to the opener ---------- */
@@ -305,6 +313,7 @@ async function layers(scope) {
           await press(away.x, away.y); await settle(320);
           const gone = (await fx('__fx.layerCount()')) === before;
           const a2 = await fx('__fx.active()');
+          if (SHOT_TRIGGERS.test(t.name)) await focusShot(`menu-click-away-${t.name}`);
           const back2 = await fx(`__fx.activeIs(${t.id})`) || (t.composerChip && a2.composer) || (away.focusable && !a2.body);
           if (gone && !back2 && a2.body) { add('return', t.where, `${t.name}: after a click away focus is on the page body`, { closedBy: 'click away', body: true }); await shotOnce('return-away', t.name); }
           if (!gone) await escAll();
@@ -345,6 +354,7 @@ async function listnav(t, layer) {
   if (!home || home.label !== live[0].label) add('listnav', t.where, `${t.name}: Home goes to "${home?.label ?? 'nothing'}", not the first row "${live[0].label}"`);
   await key('ArrowDown'); await settle(80);
   const down = await fx(`__fx.activeRow(${layer.id})`);
+  if (SHOT_TRIGGERS.test(t.name)) await focusShot(`menu-arrowdown-${t.name}`);
   if (!down || down.label !== live[1].label) add('listnav', t.where, `${t.name}: ArrowDown from the first row goes to "${down?.label ?? 'nothing'}", not "${live[1].label}"`);
   await key('ArrowUp'); await settle(80);
   const up = await fx(`__fx.activeRow(${layer.id})`);
@@ -444,6 +454,7 @@ async function landCheck(name, act, { from = 'composer' } = {}) {
     await settle(700);
     const a = await until(`${name}: focus lands`, async () => { const x = await fx('__fx.active()'); return x.composer ? x : null; }, 2500, 100).catch(async () => fx('__fx.active()'));
     LANDS.push({ size: SIZE, name, active: a });
+    await focusShot(`land-${name}`);
     if (!a.composer) { add('land', name, `focus is on ${a.body ? 'the page body' : `${a.tag} "${a.name}" (${a.where})`}, not the message box`, { body: !!a.body }); await shotOnce('land', name); }
   } catch (e) { add('harness', name, String(e).slice(0, 200)); }
 }

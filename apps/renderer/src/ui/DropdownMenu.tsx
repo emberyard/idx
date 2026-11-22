@@ -11,7 +11,7 @@ import { InlineCode } from './InlineCode';
 import { optionDomId } from './Listbox';
 import { hintShortcut } from '../keys/hints';
 import { Kbd } from './Kbd';
-import { focusAfter, returnFocusIfLost } from './focus';
+import { focusAfter, returnFocus, returnFocusIfLost } from './focus';
 import { useOverlayRegistration } from './overlay';
 import { Portal } from './Portal';
 import { usePresence } from './presence';
@@ -225,6 +225,10 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
     wasOpen.current = false;
     returnFocusIfLost(anchor.current ?? triggerEl.current, priorFocus.current);
   }, [open, anchor]);
+  // A menu its owner unmounts while it is open (rendered only while open) has no closing render: it hands focus back as it goes.
+  const openNow = useRef(open);
+  openNow.current = open;
+  useEffect(() => () => { if (openNow.current) returnFocusIfLost(anchor.current ?? triggerEl.current, priorFocus.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the active row visible when the list scrolls inside its cap (keyboard or type-ahead).
   useEffect(() => {
@@ -240,7 +244,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
     // ticket 793: a composer menu returns focus to the message box, so the chip does not keep a focus ring.
     if (area instanceof HTMLTextAreaElement) {
       queueMicrotask(() => { if (!document.querySelector('[role="dialog"]')) area.focus(); });
-    } else if (refocus) trigger?.focus();
+    } else if (refocus) returnFocus(trigger, priorFocus.current); // ticket 1353: an anchor that cannot take focus (a wrapper span) hands it to what opened the menu
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target === searchRef.current) e.stopPropagation();

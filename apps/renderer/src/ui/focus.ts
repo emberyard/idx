@@ -118,7 +118,8 @@ export function installFocusKeeper(doc: Document = document): () => void {
     const gone = last;
     last = null;
     const run = () => { if (focusIsLost(doc) && !gone.isConnected) returnFocus(null); };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run); else setTimeout(run, 0);
+    // two frames: a layer that closed in the same commit hands focus to its own opener first (one frame), and that wins
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(run)); else setTimeout(run, 0);
   });
   mo.observe(doc.body, { childList: true, subtree: true });
   return () => { doc.removeEventListener('focusin', onIn, true); mo.disconnect(); };

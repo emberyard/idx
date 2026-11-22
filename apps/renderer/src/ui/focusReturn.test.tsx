@@ -93,3 +93,27 @@ it('a popover closed by a click away on nothing gives focus back to its anchor',
   await frame(); await frame();
   expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus();
 });
+
+function SpanAnchored() {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLSpanElement>(null);
+  return (
+    <>
+      <textarea aria-label="Message" />
+      <span ref={anchor}><button type="button" aria-haspopup="menu" onClick={() => setOpen(true)}>More</button></span>
+      {open ? <DropdownMenu label="More" anchorRef={anchor} open onOpenChange={(o) => { if (!o) setOpen(false); }} entries={[{ kind: 'item', id: 'a', label: 'Timeline', onSelect: () => {} }]} /> : null}
+    </>
+  );
+}
+it('a menu anchored on a wrapper (rendered only while open) gives focus back to the button that opened it, not the message box', async () => {
+  const user = userEvent.setup();
+  render(<SpanAnchored />);
+  const more = screen.getByRole('button', { name: 'More' });
+  more.focus();
+  await user.keyboard('{Enter}');
+  await frame();
+  expect(screen.getByRole('menu', { name: 'More' })).toHaveFocus();
+  await user.keyboard('{Escape}');
+  await frame(); await frame(); await frame();
+  expect(more).toHaveFocus();
+});
