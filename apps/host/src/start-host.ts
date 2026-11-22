@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { cpus, homedir, hostname, loadavg } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
-  CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
+  CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, insecureSecretsAllowed, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -427,7 +427,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-624 S2: phone alerts watch the same broadcasts the windows get (set once the phone service exists).
   let broadcastTap: ((event: string, payload: unknown) => void) | null = null;
   const deps: HostDeps = { db, paths, now, log, broadcast: (event, payload) => { server.broadcast(event, payload); broadcastTap?.(event, payload); } };
-  const insecure = options.insecureSecrets ?? process.env[ENV_INSECURE_SECRETS] === '1';
+  const insecure = options.insecureSecrets ?? insecureSecretsAllowed(process.env);
+  if (!insecure && process.env[ENV_INSECURE_SECRETS] === '1') log(`${ENV_INSECURE_SECRETS} ignored: a shipped build keeps profile secrets in the keychain`);
   if (insecure) log(`${ENV_INSECURE_SECRETS}: profile secrets use a key file next to the database, not the keychain`);
   let profilesRef: ProfileService | null = null;
   const secrets = new SecretStore(deps, {

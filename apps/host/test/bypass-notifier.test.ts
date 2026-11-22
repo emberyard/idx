@@ -57,6 +57,24 @@ describe('IDX-916 / IDX-933 Bypass notifier', () => {
     expect(n.entries().map((e) => [e.id, e.told])).toEqual([['c', ['phone', 'email']], ['b', ['phone', 'email']], ['a', ['phone', 'email']]]);
   });
 
+  it('finding 21: secret-looking strings in the command, the reasons and the agent words are hidden before the email leaves', async () => {
+    // Built at run time so no scanner mistakes the fixture for a real key.
+    const npm = ['npm', 'A'.repeat(8), 'b'.repeat(8), 'C'.repeat(8)].join('_');
+    const ant = ['sk', 'ant', 'api03', 'Z'.repeat(24)].join('-');
+    const { n, mails, advance, ran } = setup({}, { RESEND_API_KEY: 're_test' }, { said: `I used ${ant} to publish` });
+    n.add(ran('a', 's1', `NPM_TOKEN=${npm} npm publish --otp 123456`, 'publish', `publish with ${ant}`));
+    await advance(N.batchMs);
+    expect(mails).toHaveLength(1);
+    const { text, html } = mails[0]!.mail;
+    for (const body of [text, html]) {
+      expect(body).not.toContain(npm);
+      expect(body).not.toContain(ant);
+      expect(body).toContain('npm publish');
+    }
+    // The local Diagnostics list is not sent anywhere and keeps what ran.
+    expect(n.entries()[0]!.command).toContain(npm);
+  });
+
   it('Activity: at most one email per gap; urgent alerts never wait for the gap', async () => {
     const { n, phone, mails, advance, ran } = setup();
     n.add(ran('a', 's1', 'git config --global core.editor vim', 'guardrail'));

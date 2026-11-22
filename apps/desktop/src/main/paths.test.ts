@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
+import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry, shippedHostEnv } from './paths';
+import { insecureSecretsAllowed } from '@idx/protocol/config';
 
 describe('resolveHostCommand', () => {
   it('packaged: unpacked host under Electron-as-Node', () => {
@@ -47,9 +48,9 @@ describe('resolveDataDir', () => {
 });
 
 describe('resolveRendererEntry', () => {
-  it('packaged: loads resources/renderer/index.html', () => {
+  it('packaged: serves resources/renderer as idx-app://app/ and loads its index.html (IDX-1336: never file://)', () => {
     expect(resolveRendererEntry({ isPackaged: true, env: {}, resourcesPath: '/R', devDefaultUrl: 'http://localhost:5733' }))
-      .toEqual({ kind: 'file', path: '/R/renderer/index.html' });
+      .toEqual({ kind: 'scheme', url: 'idx-app://app/index.html', root: '/R/renderer' });
   });
   it('dev: IDX_RENDERER_URL overrides the default dev url', () => {
     expect(resolveRendererEntry({ isPackaged: false, env: { IDX_RENDERER_URL: 'http://localhost:6000' }, resourcesPath: '/R', devDefaultUrl: 'http://localhost:5733' }))
@@ -70,5 +71,26 @@ describe('readBundleId (IDX-41)', () => {
   it('is undefined when the plist is unreadable or has no id', () => {
     expect(readBundleId('/x/MacOS/y', () => { throw new Error('ENOENT'); })).toBeUndefined();
     expect(readBundleId('/x/MacOS/y', () => '<plist/>')).toBeUndefined();
+  });
+});
+
+describe('shippedHostEnv (security review 22 Nov, finding 20)', () => {
+  it('a packaged Stable or Nightly host is marked shipped and the test-key switch is blanked', () => {
+    for (const flavor of ['prod', 'nightly'] as const) {
+      expect(shippedHostEnv({ isPackaged: true, flavor })).toEqual({ IDX_SHIPPED_BUILD: '1', IDX_INSECURE_SECRETS: '' });
+    }
+  });
+  it('the dev app and the package:dir IDX Dev build keep the test key for live checks', () => {
+    expect(shippedHostEnv({ isPackaged: false, flavor: 'prod' })).toEqual({});
+    expect(shippedHostEnv({ isPackaged: true, flavor: 'dev' })).toEqual({});
+  });
+  it('the host ignores IDX_INSECURE_SECRETS=1 when the launch env and the shipped env are merged the way the spawner does', () => {
+    const launchEnv = { IDX_INSECURE_SECRETS: '1' };
+    const merged = { ...launchEnv, ...shippedHostEnv({ isPackaged: true, flavor: 'prod' }) };
+    expect(insecureSecretsAllowed(merged)).toBe(false);
+    // Even a host that somehow still sees `1` refuses it once it is marked shipped.
+    expect(insecureSecretsAllowed({ IDX_INSECURE_SECRETS: '1', IDX_SHIPPED_BUILD: '1' })).toBe(false);
+    expect(insecureSecretsAllowed({ IDX_INSECURE_SECRETS: '1' })).toBe(true);
+    expect(insecureSecretsAllowed({})).toBe(false);
   });
 });

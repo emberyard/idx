@@ -5,7 +5,7 @@ import { ABOUT, DMG_LAYOUT } from '@idx/protocol/config';
 import { MAC_BUNDLE_INFO } from '@idx/protocol/config-desktop';
 import { colors } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
-import config, { PACKAGE_EXCLUDES, builderConfig, packageExcludesFor } from '../../electron-builder.ts';
+import config, { FUSES, PACKAGE_EXCLUDES, builderConfig, packageExcludesFor } from '../../electron-builder.ts';
 import { resolveHostCommand } from './paths';
 
 describe('packaging: no asar archive', () => {
@@ -297,5 +297,17 @@ describe('finalize-dmg: latest-mac.yml patching', () => {
   it('fails loudly when the file is not listed', async () => {
     const { patchLatestYml } = await import('../../scripts/finalize-dmg.ts');
     expect(() => patchLatestYml(yml, 'nope.dmg', { sha512: 'x', size: 1 })).toThrow(/no files entry/);
+  });
+});
+
+describe('packaging: Electron fuses (IDX-1336, security review 22 Nov findings 3 and 8)', () => {
+  it('every flavour flips file:// extra privileges, NODE_OPTIONS and --inspect off, and keeps RunAsNode for the host', () => {
+    for (const flavor of ['prod', 'nightly'] as const) expect(builderConfig(flavor).electronFuses).toEqual(FUSES);
+    // The unsigned local build is re-signed ad hoc after the flip, or macOS kills it at launch.
+    expect(builderConfig('dev').electronFuses).toEqual({ ...FUSES, resetAdHocDarwinSignature: true });
+    expect(FUSES).toEqual({ runAsNode: true, grantFileProtocolExtraPrivileges: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false });
+  });
+  it('RunAsNode stays on only because the host is still started as ELECTRON_RUN_AS_NODE (turn the fuse off when this changes)', () => {
+    expect(resolveHostCommand({ execPath: '/A/IDX', appPath: '/A/Resources/app', dataDir: '/d', env: {} }).env.ELECTRON_RUN_AS_NODE).toBe('1');
   });
 });

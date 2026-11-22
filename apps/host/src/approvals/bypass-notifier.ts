@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { redact } from '@idx/protocol/observability';
 import { BYPASS_HELD, type HeldCategory } from '@idx/protocol/config-bypass';
 import { emailSender, type EmailPurpose } from '@idx/protocol/config-email';
 import { renderBypassActivity, renderRiskAlert, splitByTier, type BypassAction, type EmailChat, type RenderedEmail } from '@idx/protocol/email';
@@ -167,7 +168,7 @@ export class BypassNotifier {
     return {
       sessionId, project: names?.project ?? '', chat: names?.chat ?? sessionId, cli: ctx?.cli,
       url: base ? `${base}${PHONE_REMOTE.push.chatUrl(sessionId)}` : null,
-      status: names ? ctx?.status : 'gone', said: said ? ctx?.said : undefined,
+      status: names ? ctx?.status : 'gone', said: said && ctx?.said !== undefined ? redact(ctx.said, { home: this.d.home }) : undefined,
     };
   }
 
@@ -199,8 +200,11 @@ export class BypassNotifier {
 
   /** IDX-933: the actions as the email system reads them, with what each chat is doing now. */
   actions(items: readonly BypassRan[], base: string | null): BypassAction[] {
+    // Security review 22 Nov, finding 21: the email leaves the Mac (Resend, then the mailbox), so anything that looks like a secret
+    // in the command, the agent's reason or the hold reasons is masked first. The local Diagnostics log keeps the original.
+    const mask = (t: string): string => redact(t, { home: this.d.home });
     return items.map((r) => ({
-      id: r.id, ts: r.ts, tool: r.tool, command: r.command, kinds: r.notices.map((n) => n.category), reasons: r.notices.map((n) => n.reason), why: r.why,
+      id: r.id, ts: r.ts, tool: r.tool, command: mask(r.command), kinds: r.notices.map((n) => n.category), reasons: r.notices.map((n) => mask(n.reason)), why: r.why === undefined ? undefined : mask(r.why),
       chat: this.emailChat(r.sessionId, base),
     }));
   }

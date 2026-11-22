@@ -30,16 +30,16 @@ beforeEach(() => { vi.useFakeTimers(); dir = mkdtempSync(join(tmpdir(), 'idx-awa
 afterEach(() => { vi.useRealTimers(); rmSync(dir, { recursive: true, force: true }); });
 
 describe('Answer for me when away (IDX-742)', () => {
-  it('away after the default 3 minutes: the recommended option is answered, noted and logged', async () => {
+  it('away after the default 3 minutes: the first option is answered (an agent "Recommended" label is ignored, finding 24), noted and logged', async () => {
     const a = make();
     expect(a.watchAway('s1', question('q1'))).toBe('choice');
     await vi.advanceTimersByTimeAsync(3 * MIN - 1000);
     expect(answers).toEqual([]);
     now += 3 * MIN;
     await vi.advanceTimersByTimeAsync(2000);
-    expect(answers).toEqual([{ id: 'q1', extra: { answers: { 'Which runner?': 'vitest (Recommended)' } } }]);
-    expect(notes).toEqual(['vitest (Recommended)']);
-    expect(a.entries()[0]).toMatchObject({ id: 'q1', outcome: 'away-chose', summary: 'vitest (Recommended)' });
+    expect(answers).toEqual([{ id: 'q1', extra: { answers: { 'Which runner?': 'jest' } } }]);
+    expect(notes).toEqual(['jest']);
+    expect(a.entries()[0]).toMatchObject({ id: 'q1', outcome: 'away-chose', summary: 'jest' });
   });
 
   it('IDX-786: Wait for me (0 minutes) never answers', async () => {
@@ -89,14 +89,16 @@ describe('Answer for me when away (IDX-742)', () => {
     expect(answers).toEqual([]);
   });
 
-  it('a plan keeps the chat\'s mode', async () => {
-    mode = 'accept-edits';
-    const a = make();
-    expect(a.watchAway('s1', { id: 'p1', tool: 'ExitPlanMode', input: { plan: 'Add a test.' } })).toBe('plan');
-    now += 3 * MIN;
-    await vi.advanceTimersByTimeAsync(3 * MIN + 1000);
-    expect(answers).toEqual([{ id: 'p1', extra: { mode: 'accept-edits' } }]);
-    expect(notes[0]).toMatch(/Approve the plan \(Accept edits\)/);
+  it('finding 24: a plan is never approved for the person, in any mode, however long they are away', async () => {
+    for (const m of ['plan', 'ask', 'accept-edits', 'bypass']) {
+      mode = m;
+      const a = make();
+      expect(a.watchAway('s1', { id: `p-${m}`, tool: 'ExitPlanMode', input: { plan: 'Add a test.' } })).toBe('plan');
+      now += 60 * MIN;
+      await vi.advanceTimersByTimeAsync(60 * MIN);
+    }
+    expect(answers).toEqual([]);
+    expect(notes).toEqual([]);
   });
 
   it('the Labs switch off: nothing is armed, and a switch turned off while it waited stops it', async () => {
