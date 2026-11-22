@@ -66,7 +66,7 @@ export function CliBridge() {
   const undo = (id: string) => {
     client.call('mcp.undo', { id }).then(() => { toast({ title: C.undone }); refresh(); }, () => { toast({ title: C.undoFailed, tone: 'error' }); refresh(); });
   };
-  // IDX-1334: "Change settings" and "Act for me" do nothing for an agent (its tool server is scoped), so they are not shown as switches.
+  // ticket 1334: "Change settings" and "Act for me" do nothing for an agent (its tool server is scoped), so they are not shown as switches.
   const groups = (st?.groups ?? []).filter((g) => g.id !== 'orchestrate' && !SCOPED_DEAD_GROUPS.includes(g.id));
   const differing = groups.filter((g) => !g.isDefault);
   const label = (g: Group): string => g.label;
