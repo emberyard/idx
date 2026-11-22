@@ -16,6 +16,7 @@ import { loadMessages } from '../store/hydrate';
 import { BrandIcon } from '../ui/BrandIcon';
 import { Button, DropdownMenu, IconButton, StatusGlyph, Tabs, Truncate } from '../ui';
 import { laneItems, shownAsk } from './laneAsk';
+import { laneNumbers } from './laneNames';
 import { forgetTry, noteLaneIds, tryById } from './tryHide';
 
 const C = TRY_N_WAYS.copy;
@@ -30,12 +31,11 @@ function laneName(lane: CompareLane): string {
   return table[lane.kind] ?? lane.kind;
 }
 
-/** Two or more lanes on the same agent are told apart by a number: "Claude · 1", "Claude · 2". Different agents keep the plain name. */
-function laneNumbers(lanes: readonly CompareLane[]): Map<number, number> {
-  const seen = new Map<string, number[]>();
-  for (const lane of lanes) { const name = laneName(lane); seen.set(name, [...(seen.get(name) ?? []), lane.n]); }
+/** Lane number by lane, from the rule the sidebar uses for the same runs (compare/laneNames). */
+function laneNumbersOf(lanes: readonly CompareLane[]): Map<number, number> {
+  const numbers = laneNumbers(lanes.map(laneName));
   const out = new Map<number, number>();
-  for (const group of seen.values()) if (group.length > 1) group.forEach((n, i) => out.set(n, i + 1));
+  lanes.forEach((lane, i) => { const n = numbers[i]; if (n) out.set(lane.n, n); });
   return out;
 }
 
@@ -164,8 +164,8 @@ export function TryPage({ runId }: { runId: string }) {
   }, []);
 
   const task = shownAsk(run?.task || seed?.task || '');
-  const numbers = laneNumbers(run?.lanes ?? []);
-  const tabName = (lane: CompareLane): string => { const n = numbers.get(lane.n); return n ? `${laneName(lane)} · ${n}` : laneName(lane); };
+  const numbers = laneNumbersOf(run?.lanes ?? []);
+  const tabName = (lane: CompareLane): string => { const n = numbers.get(lane.n); return n ? C.laneNumbered(laneName(lane), n) : laneName(lane); };
   const lanes = (run?.lanes ?? []).filter((lane) => (run?.keptLane != null ? lane.n === run.keptLane : lane.state === 'active' || lane.state === 'kept'));
   const tabValue = lanes.some((lane) => String(lane.n) === tab) ? tab : String(lanes[0]?.n ?? '1');
   const act = async (work: () => Promise<void>): Promise<void> => {

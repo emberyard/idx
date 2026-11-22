@@ -21,7 +21,6 @@ import { ROW_NESTED } from './geometry';
 import { SessionRow } from './SessionRow';
 import { notPinned } from './waitingOnce';
 import { nestedUnder, useNestRev, workersUnder } from './nest';
-import { triesFor } from '../compare/tryHide';
 import { useSettledIds } from './settled';
 import { useSectionIndex } from './sections';
 import { rollupFor, useAttentionByProject } from '../store/attention';
