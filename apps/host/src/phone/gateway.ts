@@ -472,6 +472,8 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     let advertised = new Set<string>();
     /** What this socket's phone said it is. Until hello, the version stored at pairing. Unknown stays on the old-phone wire. */
     let phoneVersion: string | undefined = device.app?.version;
+    /** IDX-1344: ids of this socket's `host.hello` calls from a native phone: their answers get the Mac's current addresses. */
+    const helloIds = new Set<number>();
     const frameForPhone = (raw: string, decoded: DecodedFrame): string => {
       if (surface !== 'phone' || !phoneNeedsWireShape(phoneVersion)) return raw;
       if (decoded.kind === 'result') {
@@ -504,6 +506,18 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         if (eventOk) toPhone(frameForPhone(raw, decoded));
         return;
       }
+      if (decoded.kind === 'result' && decoded.frame.id !== null && helloIds.delete(decoded.frame.id)) {
+        const r = decoded.frame.result;
+        // Additive: an older phone's decoder drops the unknown field. A failing address list never blocks the hello.
+        let addresses: string[] | null = null;
+        try { addresses = deps.addresses?.() ?? null; } catch { addresses = null; }
+        if (addresses && r !== null && typeof r === 'object' && !Array.isArray(r)) {
+          const next = encodeResult(decoded.frame.id, { ...(r as object), addresses });
+          const again = decodeFrame(next);
+          return toPhone(again ? frameForPhone(next, again) : next);
+        }
+      }
+      if (decoded.kind === 'error' && decoded.frame.id !== null) helloIds.delete(decoded.frame.id);
       if (decoded.kind === 'result' || decoded.kind === 'error') toPhone(decoded.kind === 'result' ? frameForPhone(raw, decoded) : raw);
     });
     link.onPong(() => { alive = true; });
@@ -546,6 +560,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
           const pr = protocolOf(a?.protocol) ?? undefined;
           if (v || pr) deps.store.setApp(device.id, { version: v, protocol: pr });
           advertised = new Set(Array.isArray(a?.features) ? a.features.filter((x): x is string => typeof x === 'string' && x.length <= PHONE_COMPAT.versionMaxChars) : []);
+          if (surface === 'phone' && (a as { client?: unknown } | null)?.client === 'native') helloIds.add(id);
         }
         // IDX-1134: fcm answers exist only for a phone that advertised alerts-fcm on this socket.
         const feat = featureOfMethod(method);

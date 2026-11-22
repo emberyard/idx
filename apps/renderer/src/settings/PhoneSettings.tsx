@@ -201,8 +201,9 @@ export function PhoneSettings() {
   }
   const listeningLine = s.error ?? (s.listening === 'lan' ? C.listeningLan(s.port) : s.listening === 'loopback' ? C.listeningLoopback(s.port) : C.notListening);
   const tailscaleReady = s.tailscale.running && s.tailscale.serving === true && Boolean(s.tailscale.dnsName);
-  // One place: the pairing code and QR exist only while the paired list is empty.
-  const offerPair = s.enabled && s.devices.length === 0;
+  // ticket 1344: a pairing code can be shown whenever phone access is on, so a second phone (or the other iPhone app) can be added.
+  const offerPair = s.enabled;
+  const pairLabel = s.devices.length > 0 ? C.pairAnother : C.pairTitle;
   const canPair = s.listening !== 'off' && (tailscaleReady || s.lanUrls.length > 0);
   const minutesLeft = pairing ? Math.max(0, Math.ceil((pairing.expiresAt - now) / UNITS.minuteMs)) : 0;
   const pairOff = async () => {
@@ -273,7 +274,7 @@ export function PhoneSettings() {
               {s.relayAddress ? <Button size="sm" variant="secondary" data-testid="phone-unpair-all" disabled={busy} onClick={() => setUnpairAll(true)}>{R.unpairAll}</Button> : null}
             </SettingRow>
             {offerPair && s.awayAddress && !canPair ? (
-              <SettingRow label={C.pairTitle} help={C.pairScan}
+              <SettingRow label={pairLabel} help={C.pairScan}
                 below={pairVia === 'away' && pairing ? (
                   <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
                     <PairingQr matrix={pairing.qr} label={C.pairTitle} />
@@ -288,7 +289,7 @@ export function PhoneSettings() {
               </SettingRow>
             ) : null}
             {offerPair ? (
-              <SettingRow label={C.pairTitle} help={canPair ? C.pairScan : C.pairNeedsAddress}
+              <SettingRow label={pairLabel} help={canPair ? C.pairScan : C.pairNeedsAddress}
                 below={(s.pairingLocked && !pairing) || ((pairVia === 'lan' || pairVia === 'tailscale') && pairing) ? (
                   <>
                     {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="type-meta text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairLocked}</p> : null}

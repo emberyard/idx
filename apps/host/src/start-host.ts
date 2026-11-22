@@ -284,6 +284,8 @@ export interface StartHostOptions {
   /** IDX-624 tests: the phone app folder (null = none) and Tailscale facts without running the CLI. */
   phoneDir?: string | null | undefined;
   phoneTailscale?: ((port: number) => Promise<PhoneTailscale>) | undefined;
+  /** IDX-1344 tests: this Mac's home addresses and Bonjour name, instead of reading the real ones. */
+  phoneLan?: { addresses: () => string[]; localHostName: () => string | null } | undefined;
   /** IDX-624 S2 tests: a fake push service (no real Apple / Google call). */
   phonePushTransport?: PushTransport | undefined;
   /** IDX-916 tests: a fake email sender (no real email ever leaves a test). Default: Resend over HTTPS. */
@@ -1130,6 +1132,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     onSessionCall: (sessionId) => { time.notePhone(sessionId); },
     desktopEnabled: () => labs.allows('desktop.browser'),
     ...(options.phoneTailscale ? { tailscale: options.phoneTailscale } : {}),
+    ...(options.phoneLan ? { lanAddresses: options.phoneLan.addresses, localHostName: options.phoneLan.localHostName } : {}),
     push: {
       initialAttention: attention.list(),
       // Only the project and the chat name: never message text, tool output or paths.

@@ -5,11 +5,11 @@ import { PhoneNav } from './nav';
 import { AppState, Linking } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import type { Connection } from '@idx/phone-core';
-import { loadHosts, originsOf, type PairedHost } from './hosts';
+import { originOfSocketUrl, type Connection } from '@idx/phone-core';
+import { loadHosts, type PairedHost } from './hosts';
 import { wayOf } from '@idx/protocol/phone-ways';
 import { restoreLists, saveLists } from './cache';
-import { connect, loadHome, loadLabs } from './net';
+import { connect, learnAddresses, loadHome, loadLabs } from './net';
 import { onProject, onProjectRemoved, onSessionEvent, useApp } from './store';
 import { useTheme } from './theme';
 import { PairScreen } from './screens/Pair';
@@ -37,7 +37,9 @@ export function App() {
 }
 
 function Paired({ host }: { host: PairedHost }) {
-  const conn = useMemo(() => connect(host), [host]);
+  // IDX-1344: one connection per pairing. A changed address list updates it in place (a new host object must not reconnect).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const conn = useMemo(() => connect(host), [host.origin, host.token]);
   useLive(conn, host);
   useSavedLists(host.origin);
   useOpenWaiting();
@@ -95,13 +97,12 @@ const SAVE_DELAY_MS = 1500;
 
 function useLive(conn: Connection, host: PairedHost): void {
   useEffect(() => {
-    const origins = originsOf(host);
-    const setWay = (): void => useApp.setState({ way: origins[conn.activeIndex] ? wayOf(origins[conn.activeIndex]!) : null });
+    const setWay = (): void => useApp.setState({ way: wayOf(originOfSocketUrl(conn.activeUrl)) });
     setWay();
     const offs = [
       conn.onAddress(setWay),
       conn.onState((st) => useApp.setState((x) => ({ conn: st, offlineSince: st === 'online' ? null : x.offlineSince ?? Date.now() }))),
-      conn.onCompat((n) => useApp.setState({ compat: n })),
+      conn.onCompat((n) => { useApp.setState({ compat: n }); void learnAddresses(conn, host.origin, n.addresses); }),
       conn.onOnline(() => { void loadHome(conn).catch(() => undefined); void loadLabs(conn); }),
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
       conn.on('attention.changed', (p) => useApp.setState({ attention: p.items })),
@@ -119,5 +120,6 @@ function useLive(conn: Connection, host: PairedHost): void {
       sub.remove();
       conn.stop();
     };
-  }, [conn, host]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conn]);
 }

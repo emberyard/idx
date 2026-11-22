@@ -1,0 +1,12 @@
+{
+  "headline": "Your phone stays connected when you leave home, and goes back to home Wi-Fi by itself",
+  "fixed": [
+    "A phone paired at home now learns this Mac's Tailscale name, its .local name and the away address, and keeps the list fresh on every connect. Leaving the house moves it to Tailscale or the away address in a few seconds, with nothing to tap.",
+    "Back home, the phone moves back to home Wi-Fi by itself, checked in the background and each time the app comes to the front.",
+    "When this Mac's home address changes, the phone finds it again through the .local name without pairing again.",
+    "Settings > Phone can pair another phone while one is already paired."
+  ],
+  "behind": [
+    "host.hello gains an optional addresses list for native phones. Older phones ignore it; a phone on this build works with a Mac on the last release as before."
+  ]
+}

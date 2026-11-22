@@ -320,6 +320,11 @@ const HostHelloResult = z.object({
   deprecated: z.array(z.object({ name: z.string(), removeAfter: z.string().optional() })).default([]),
   phoneMin: z.string().nullable().default(null),
   phoneLatest: z.string().nullable().default(null),
+  /**
+   * IDX-1344: this Mac's current addresses (home Wi-Fi, its `.local` name, Tailscale when Serve forwards, the away address), sent by
+   * the phone gateway to a native phone on every connect. Optional: an older Mac omits it, an older phone ignores it.
+   */
+  addresses: z.array(z.string().max(512)).max(16).optional(),
 });
 
 /** ticket 1165: one waiting scheduled job and the chat that holds it (`scheduledJobs` in `scheduled.ts` works the list out). */

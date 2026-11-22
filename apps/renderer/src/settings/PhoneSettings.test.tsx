@@ -114,21 +114,33 @@ describe('Settings > Phone (ticket 624)', () => {
     act(() => { client.emit('phone.changed', { ...lanOn, devices: [{ id: 'd1', name: 'iPhone', pairedAt: Date.now(), connected: 1 }] }); });
     await waitFor(() => expect(screen.queryByTestId('phone-pairing')).toBeNull());
     expect(screen.getByText('iPhone')).toBeInTheDocument();
+    // IDX-1344: the code is used up, but another phone can still be paired.
     expect(screen.queryByText(C.pairTitle)).toBeNull();
-    expect(screen.queryByTestId('phone-pair-lan')).toBeNull();
-    expect(screen.queryByTestId('phone-pair-tailscale')).toBeNull();
+    expect(screen.getByText(C.pairAnother)).toBeInTheDocument();
+    expect(screen.getByTestId('phone-pair-lan')).toBeEnabled();
     expect(screen.queryByTestId('phone-qr')).toBeNull();
   });
 
-  it('hides Pair a phone and the QR actions while a phone is listed, and shows them again once none are', async () => {
-    const listed = on({ devices: [{ id: 'd1', name: 'Audit phone', pairedAt: Date.now(), connected: 0 }] });
-    const client = createFakeHost({ 'phone.status': () => listed, 'phone.revoke': () => on() });
+  it('IDX-1344: offers Pair another phone while a phone is listed, shows a second code, and Pair a phone again once none are', async () => {
+    const listed = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], devices: [{ id: 'd1', name: 'Audit phone', pairedAt: Date.now(), connected: 0 }] });
+    const client = createFakeHost({
+      'phone.status': () => listed,
+      'phone.revoke': () => on(),
+      'phone.startPairing': () => ({ code: 'WXYZ6789', url: 'http://192.168.1.5:47624/pair', expiresAt: Date.now() + 600_000, qr: [[true, false], [false, true]] }),
+    });
     const { user } = renderWithIdx(ui, { ...phone, client });
     expect(await screen.findByText('Audit phone')).toBeInTheDocument();
     expect(screen.queryByText(C.pairTitle)).toBeNull();
-    expect(screen.queryByTestId('phone-pair-lan')).toBeNull();
-    expect(screen.queryByTestId('phone-pair-tailscale')).toBeNull();
-    expect(screen.queryByTestId('phone-qr')).toBeNull();
+    expect(screen.getByText(C.pairAnother)).toBeInTheDocument();
+    await user.click(screen.getByTestId('phone-pair-lan'));
+    expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'lan' });
+    expect(await screen.findByTestId('phone-pair-code')).toHaveTextContent('WXYZ 6789');
+    expect(screen.getByTestId('phone-qr')).toBeInTheDocument();
+    // The second phone pairs: its code is used up and the QR goes, the row stays for a third.
+    act(() => { client.emit('phone.changed', { ...listed, devices: [...listed.devices, { id: 'd2', name: 'Second iPhone', pairedAt: Date.now(), connected: 1 }] }); });
+    await waitFor(() => expect(screen.queryByTestId('phone-qr')).toBeNull());
+    expect(screen.getByText('Second iPhone')).toBeInTheDocument();
+    expect(screen.getByTestId('phone-pair-lan')).toBeInTheDocument();
     await revokeVia(user, 'Audit phone');
     await user.click(within(screen.getByRole('dialog')).getByTestId('phone-revoke-confirm'));
     expect(await screen.findByText(C.pairTitle)).toBeInTheDocument();
