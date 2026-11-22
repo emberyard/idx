@@ -21,6 +21,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { appPidsFromPs } from './process-match.mjs';
 import { realDeps, verifyDevRange } from './verify-dev.mjs';
 
 const HOME = homedir();
@@ -89,8 +90,8 @@ function moveAway(path) {
 
 // ---- Is Nightly in use? (its own activity file, written every 30 s by the app) ----
 function nightlyPids() {
-  const r = spawnSync('pgrep', ['-f', `${APP_NAME}.app/Contents/MacOS/${APP_NAME}`], { encoding: 'utf8' });
-  return (r.stdout || '').split('\n').map((s) => Number(s.trim())).filter((n) => n > 0);
+  const r = spawnSync('ps', ['-axo', 'pid=,comm='], { encoding: 'utf8' });
+  return appPidsFromPs(r.stdout, APP_NAME);
 }
 function usage() {
   const pids = nightlyPids();
