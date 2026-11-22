@@ -996,7 +996,9 @@ describe('phone gateway end to end', () => {
     expect(info).toMatchObject({ app: 'idx', hostVersion: HOST_VERSION, protocol: PHONE_COMPAT.protocol, pairing: { native: true } });
     expect(info.features).toEqual(PHONE_COMPAT.features.map((f) => f.id));
     // Nothing but those facts: no paths, names, chats.
-    expect(Object.keys(info).sort()).toEqual(['app', 'features', 'hostVersion', 'pairing', 'phone', 'protocol']);
+    // IDX-1347: plus where the sealed home Wi-Fi path is and this Mac's link id (bound into the seal; not a secret).
+    expect(Object.keys(info).sort()).toEqual(['app', 'features', 'hostVersion', 'link', 'pairing', 'phone', 'protocol']);
+    expect(Object.keys(info.link as object).sort()).toEqual(['path', 'room']);
     expect((await http(port, 'GET', PHONE_COMPAT.infoPath, { host: 'evil.example' })).status).toBe(421);
   });
 
