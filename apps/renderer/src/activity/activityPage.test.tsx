@@ -125,6 +125,20 @@ describe('Activity page: limits (ticket 1165)', () => {
   });
 });
 
+describe('ticket 1352: Limits keeps one height while it loads, when it lands and when it fails', () => {
+  it('loading and "none" sit in the same reserved one-card-row box, so Time below never moves', async () => {
+    useAccountMeta.setState({ loaded: false, usage: {}, details: {} });
+    renderWithIdx(<ActivityPage />, { client: host(), state: { ...state, profiles: [] } });
+    const body = screen.getByTestId('activity-limits-body');
+    expect(body).toHaveClass('min-h-36');
+    expect(body.querySelector('[aria-busy]')).toHaveClass('h-36', 'overflow-hidden');
+    act(() => { useAccountMeta.setState({ loaded: true }); });
+    const none = await screen.findByTestId('activity-limits-none');
+    expect(none.closest('[data-testid=activity-limits-body]')).toBe(screen.getByTestId('activity-limits-body'));
+    expect(screen.getByTestId('activity-limits-body')).toHaveClass('min-h-36');
+  });
+});
+
 describe('Activity page: cost (ticket 1165)', () => {
   it('headline, by agent, and a Breakdown by chat; a figure no reply reported is "Not reported"', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });

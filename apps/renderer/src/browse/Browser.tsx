@@ -349,7 +349,8 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false, everywhe
       <ListHeader label={label} query={query} setQuery={setQuery} sort={sort} setSort={setSort}
         onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); return; } keys.onKeyDown(e); }} autoFocus={autoFocus} count={list.length} listId={listId} activeDomId={rowId(keys.active)}
         extra={(<>
-          <Segmented label="Show" value={status} onValueChange={setStatus} options={STATUS_FILTERS.map((o) => ({ value: o.id, label: o.label }))} />
+          {/* ticket 1352: "Status", not "Show": the All chats tab's own filter above is named "Show"; two controls with one name read as one. */}
+          <Segmented label="Status" value={status} onValueChange={setStatus} options={STATUS_FILTERS.map((o) => ({ value: o.id, label: o.label }))} />
           <Chip variant="filter" size="sm" label={GLOSSARY.archive} icon={<Archive aria-hidden />} selected={archived} onClick={() => setArchived(!archived)} />
           {archived ? <Button size="sm" variant="quiet" onClick={() => actions.openArchive()}>Open the Archive page</Button> : null}
         </>)} />
