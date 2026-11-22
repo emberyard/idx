@@ -232,6 +232,13 @@ describe('IDX-746 P2 the contract tests can fail', () => {
     expect(JSON.stringify(shapeWireForPhone(list, '0.1.82'))).toContain('"codex"');
     expect(decoderProblems(newest(), current())).toEqual([]);
   });
+  it('IDX-1340: a phone older than 0.1.89 is sent the Keychain-slot Claude account as a Claude subscription, a 0.1.89 phone gets the real kind', () => {
+    const list = samples(current().methods['profile.list']!.result);
+    expect(JSON.stringify(list)).toContain('"claude-keychain"');
+    for (const v of ['0.1.77', '0.1.84', '0.1.88']) expect(JSON.stringify(shapeWireForPhone(list, v))).not.toContain('"claude-keychain"');
+    expect(JSON.stringify(shapeWireForPhone(list, '0.1.89'))).toContain('"claude-keychain"');
+    expect(decoderProblems(newest(), current())).toEqual([]);
+  });
   it('A notices a Mac whose answer the current phone cannot decode (the top-level shape is wrong)', async () => {
     const snap = JSON.parse(JSON.stringify(newest())) as ProtocolSnapshot;
     snap.methods['session.list']!.result = { type: 'object', properties: {}, required: [] };

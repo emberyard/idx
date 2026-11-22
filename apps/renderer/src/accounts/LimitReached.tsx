@@ -8,6 +8,9 @@ import { useReadingWidth } from '../lib/readingWidth';
 import { openLink } from '../links/openLink';
 import { forkTargets } from '../chat/ForkToCli';
 import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
+import { accountReaches, chatsForReach, roomyAccount, suggestedLabel, switchAccount } from '../composer/switcher/switcherModel';
+import { useAccountMeta } from './meta';
+import { kindInfo } from '../store/profiles';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { Button, Notice, Segmented, toast, Tooltip } from '../ui';
@@ -31,7 +34,11 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   const card = useLab(LIMIT_CARD.labId).allows();
   const profiles = useIdx((s) => s.profiles);
   // ticket 1266: Switch agent opens the one model picker on its agents; another agent continues this chat in place, the conversation carried.
-  const openFork = (id: string) => useSwitcher.getState().open(switcherScope(id, null), 'rail');
+  // ticket 1340: when another account of the same agent has room, the picker opens on it, first and selected.
+  const openFork = (id: string, suggest: string | null) => useSwitcher.getState().open(switcherScope(id, null), 'rail', suggest);
+  const usageAll = useAccountMeta((s) => s.usage);
+  const sessionsAll = useIdx((s) => s.sessions);
+  const messagesAll = useIdx((s) => s.messages);
   const width = useReadingWidth();
   const [dismissed, setDismissed] = useState<string | null>(null);
   const rkey = reminderKey(session?.profileId ?? sessionId);
@@ -49,6 +56,10 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   const cli = CLI_MARK.names[session.kind as keyof typeof CLI_MARK.names] ?? C.fallbackAccount;
   const canHandOff = card && forkTargets(profiles).some((p) => p.provider !== session.kind);
   const canSwitch = switchTargets(profiles, account ?? undefined, true).length > 0;
+  const sameAgent = account ? profiles.filter((p) => kindInfo(p).agent === kindInfo(account).agent) : [];
+  const reaches = accountReaches(sameAgent, usageAll, chatsForReach(sessionsAll, messagesAll), now, sessionId);
+  const sameAccounts = sameAgent.map((p) => switchAccount(p, usageAll[p.id], now, (at) => whenText(at, now), reaches[p.id]));
+  const roomy = roomyAccount(sameAccounts, account ? sameAccounts.find((a) => a.id === account.id) : null);
   const waiting = reach.resetsAt !== undefined && reminded === reach.resetsAt;
   const wait = (): void => {
     const at = reach.resetsAt;
@@ -82,15 +93,15 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   };
   // ticket 1328: the single place to act on a limit, two rows at most. Row 1: who hit the limit and when it resets, with the one filled action
   // (Switch agent; Switch account when no other agent can take the chat). Row 2: the quiet ways to wait. The amber glyph is the only colour.
-  const primary = canHandOff ? (
-    <Tooltip label={L.continueTip}><Button size="sm" variant="primary" data-testid="limit-handoff" onClick={() => openFork(sessionId)}><ArrowRightLeft />{L.continueElsewhere}</Button></Tooltip>
+  const primary = canHandOff || roomy ? (
+    <Tooltip label={roomy ? `${L.continueTip} ${L.suggestFirst(suggestedLabel(roomy))}` : L.continueTip}><Button size="sm" variant="primary" data-testid="limit-handoff" data-suggest={roomy?.id} onClick={() => openFork(sessionId, roomy?.id ?? null)}><ArrowRightLeft />{L.continueElsewhere}</Button></Tooltip>
   ) : canSwitch ? <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="primary" /> : null;
   return (
     <div data-testid="limit-banner" data-limit="rejected" data-level="important" className={cn('mx-auto w-full px-gutter pb-2', width)}>
       <Notice variant="action" onDismiss={() => setDismissed(key)} dismissLabel={C.dismiss} {...(primary ? { className: '[&>svg]:mt-1.5' } : {})}>
         <span className="flex min-w-0 flex-col gap-1">
           <span data-testid="limit-row-main" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <span data-testid="limit-title" className="min-w-0 flex-1 basis-48 font-medium text-foreground-strong">{LIMIT_CONTINUE_COPY.cardTitle(cli, accountName, resets ?? undefined)}</span>
+            <span data-testid="limit-title" className="min-w-0 flex-1 basis-48 font-medium text-foreground-strong">{LIMIT_CONTINUE_COPY.cardTitle(cli, accountName, resets ?? undefined, noTime)}</span>
             {primary ? <span data-testid="limit-continue-now" className="flex shrink-0 items-center gap-2">{primary}</span> : null}
           </span>
           {/* What happens next, for a screen reader (the title and the tick's own words say it on screen). */}
@@ -105,7 +116,7 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
                 { value: 'tell', label: L.whenTell, disabled: noTime, hint: noTime ? L.resumeNoTime : waiting && reach.resetsAt !== undefined ? `${C.waiting(whenText(reach.resetsAt, now))}. ${C.waitingNote}` : C.waitingNote },
               ]} />
             </span>
-            {canHandOff && canSwitch ? <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="ghost" /> : null}
+            {(canHandOff || roomy) && canSwitch ? <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="ghost" /> : null}
             {caps.usageStyle === 'plan-windows' ? (
               <Button size="sm" variant="quiet" data-testid="limit-usage" onClick={() => openLink(LIMIT_REACHED.usageUrl)}><ExternalLink />{C.openUsage}</Button>
             ) : null}

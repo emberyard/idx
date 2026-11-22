@@ -149,9 +149,9 @@ const ChatRow = memo(function ChatRow({ asks, c, idx, domId, now, active, picked
     <div id={domId} role="option" aria-selected={picked} data-all-chat={c.id} data-active={active || undefined} data-picked={picked || undefined}
       onMouseEnter={() => onHover(idx)}
       onClick={(e: MouseEvent) => { if (e.shiftKey || e.metaKey || selecting) { e.preventDefault(); onPick(idx, e); return; } onOpen(idx, e); }}
-      className={cn('group relative flex h-full cursor-default items-center gap-3 rounded-md border-b border-border pr-2 pl-1 transition-quick',
+      data-reveal-group="" data-reveal-on={active ? '' : undefined} className={cn('group relative flex h-full cursor-default items-center gap-3 rounded-md border-b border-border pr-2 pl-1 transition-quick',
         picked ? 'bg-accent-surface' : active ? 'bg-overlay-selected' : 'hover:bg-overlay-hover')}>
-      <span className={cn('flex shrink-0 transition-quick', selecting || picked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-data-[active]:opacity-100')}
+      <span data-reveal="" data-shown={selecting || picked ? '' : undefined} className="flex shrink-0"
         onClick={(e) => e.stopPropagation()}>
         <Check checked={picked} aria-label={C.selectRow(c.title)} tabIndex={-1} onChange={() => undefined}
           onClick={(e) => { e.stopPropagation(); onPick(idx, e); }} />
@@ -173,7 +173,7 @@ const ChatRow = memo(function ChatRow({ asks, c, idx, domId, now, active, picked
       <span className="hidden w-48 shrink-0 truncate type-meta text-muted-foreground @5xl/list:block @7xl/list:w-64" title={c.projectName}>{c.projectName}</span>
       <span className="hidden w-28 shrink-0 truncate type-meta text-muted-foreground @3xl/list:block">{statusWords(c)}</span>
       <span className="w-14 shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatAge(now - c.lastAt)}</span>
-      <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-quick group-hover:opacity-100 group-focus-within:opacity-100 group-data-[active]:opacity-100" onClick={(e) => e.stopPropagation()}>
+      <span data-reveal="" className="flex shrink-0 items-center gap-0.5 transition-quick" onClick={(e) => e.stopPropagation()}>
         {c.archived ? null : (
           <Tooltip label={c.pinned ? C.unpin(1) : C.pin(1)}>
             <IconButton label={`${c.pinned ? C.unpin(1) : C.pin(1)}: ${c.title}`} size="xs" variant="quiet" onClick={() => void actions.setPinned(c.id, !c.pinned)}>{c.pinned ? <PinOff /> : <Pin />}</IconButton>
@@ -430,7 +430,7 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
         </Card>
       ) : null}
       <div className="flex min-h-0 flex-1 gap-4">
-        <div className="group/keys @container/list flex min-h-0 min-w-0 flex-1 flex-col">
+        <div data-reveal-group="" className="group/keys @container/list flex min-h-0 min-w-0 flex-1 flex-col">
           {/* One header line: the box that selects all shown, the count, and (with chats picked) the actions for all of them. Same height either way: nothing jumps. */}
           <div data-testid="all-chats-bar" data-selected={sel.ids.size || undefined}
             className={cn('flex h-10 shrink-0 items-center gap-2 pr-3 pl-1 transition-quick', selecting && 'rounded-md bg-accent-surface')}>
@@ -473,7 +473,7 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
             </div>
           )}
           {/* The key hints show while the list has the keyboard (Tab into it), not as a permanent strip. */}
-          <footer className="hidden shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-2 pt-2 type-caption text-muted-foreground group-focus-within/keys:flex">
+          <footer data-reveal-in="" className="shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-2 pt-2 type-caption text-muted-foreground">
             <span>↑↓ {C.keysHint.move}</span><span>↵ {C.keysHint.open}</span><span>{formatShortcut(keysFor('palette.openNewWindow'))} {C.openNewWindow}</span><span>Space {C.keysHint.select}</span>
             <span>⇧ click {C.keysHint.range}</span><span>{formatShortcut(ALL_CHATS.keys.selectAll)} {C.keysHint.all}</span><span>Esc {C.keysHint.clear}</span>
             {keysFor('chats.go') ? <span className="ml-auto">{formatShortcut(keysFor('chats.go')!)} {C.title}</span> : null}

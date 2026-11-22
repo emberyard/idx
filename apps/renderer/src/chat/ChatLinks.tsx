@@ -8,9 +8,9 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { useOptionalTerminalRegistry } from '../terminal/TerminalRegistryContext';
 import { sendToTerminal, type NotSent, type SentTo } from '../terminal/sendToTerminal';
-import { DropdownMenu, Tooltip, type MenuEntry } from '../ui';
+import { DropdownMenu, type MenuEntry } from '../ui';
 import { toast } from '../ui/Toast';
-import { LinkOutsideButton, onLinkClick, onLinkKeyDown, useLinkMenuEntries, WebLinkOutside } from '../links/LinkParts';
+import { LinkWithBar, onLinkClick, onLinkKeyDown, useLinkMenuEntries, useWebLinkOther } from '../links/LinkParts';
 import { fileMenu, openFile, pathWithLine, splitTarget, type OpenOptions } from '../files/openFile';
 import { useFileDeps } from '../files/useFileDeps';
 import { foldMemory } from '../store/foldMemory';
@@ -161,7 +161,7 @@ function LinkMenu({ anchor, open, onOpenChange, entries, label }: {
 /**
  * A web link (ticket 294: the same two ways everywhere). Click / Enter: where Settings ▸ General ▸ Open links in says (the built-in
  * browser by default; sign-in pages go to the default browser). ⌘-click / ⌘↵: the other way. Right-click: both ways, "always for this
- * site", Copy link. Hover: one icon after the link opens it the other way; the full address is the tip under the link.
+ * site", Copy link. Hover or keyboard focus: the link bar (ticket 1339) under its end: the full address, the other way, Copy.
  * ticket 1331: an address is shown exactly as written, never replaced by a short chip, so it can be read and copied; every link has
  * the one look (the link colour, an underline on hover).
  */
@@ -171,17 +171,17 @@ export function WebLink({ url, children }: { url: string; children: ReactNode; /
   const [menu, setMenu] = useState(false);
   const openInPanel = links?.openInPanel;
   const entries = useLinkMenuEntries(url, openInPanel);
+  const other = useWebLinkOther(url, openInPanel);
   return (
-    <span className="group/link">
-      <Tooltip label={url} side="bottom">
+    <>
+      <LinkWithBar tip={url} other={other} copy={{ label: CHAT_LINKS.copyLink, text: url, what: 'Link' }}>
         <a ref={ref} href={url} data-web-link className={LINK_CLASS} onClick={onLinkClick(url, openInPanel)} onKeyDown={onLinkKeyDown(url, openInPanel)}
           onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
           {children}
         </a>
-      </Tooltip>
-      <WebLinkOutside url={url} openInPanel={openInPanel} />
+      </LinkWithBar>
       {menu ? <LinkMenu anchor={ref} open={menu} onOpenChange={setMenu} entries={entries} label={url} /> : null}
-    </span>
+    </>
   );
 }
 
@@ -208,7 +208,7 @@ const foldersDownTo = (rel: string): string[] => rel.split('/').filter(Boolean).
 /**
  * ticket 1331: a folder a message names. In the chat's project: the Files tab comes to the front with the tree opened down to it. Anywhere
  * else the Files pane cannot show it (it lists the project's own tree only): it is revealed in Finder and a quiet line says why. `outside`
- * (⌘-click, the hover icon, the menu) is Finder, asked for, so nothing is said.
+ * (⌘-click, the link bar, the menu) is Finder, asked for, so nothing is said.
  */
 export function openFolder(actions: { showFolderInPanel(projectId: string, path: string): void }, projectId: string, root: string, abs: string, outside: boolean): 'files' | 'finder' {
   const rel = insideProject(root, abs);
@@ -256,23 +256,23 @@ export function FileLink({ path, children }: { path: string; verify?: boolean; a
     if (dir) links.openFolder(r.abs, { outside: other });
     else links.openFile(target, { other, by });
   };
-  // The hover icon is the other way than a click: out of the app when a click opens it here (the default), and the reverse.
+  // The bar's button is the other way than a click: out of the app when a click opens it here (the default), and the reverse.
   const clickHere = dir ? links.showsFolder(r.abs) : primary === 'idx';
   const entries = dir
     ? pathLinkMenu(r.abs, links.showsFolder(r.abs) ? () => { links.openFolder(r.abs); } : undefined, () => { links.openFolder(r.abs, { outside: true }); })
     : pathLinkMenu(r.abs, () => { links.openFile(target, { way: 'idx' }); }, () => { links.openFile(target, { way: 'editor' }); });
+  const other = clickHere || !dir ? { label: clickHere ? CHAT_LINKS.openInBrowser : CHAT_LINKS.openInPanel, outside: clickHere, onOpen: () => open(true, 'mouse') } : null;
   return (
-    <span className="group/link">
-      <Tooltip label={r.abs} side="bottom">
+    <>
+      <LinkWithBar tip={r.abs} other={other} copy={{ label: CHAT_LINKS.copyPath, text: r.abs, what: 'Path' }}>
       <a ref={ref} href={fileHref(r.abs)} data-file-link={r.abs} data-link-kind={r.kind} aria-description={r.abs} className={cn(LINK_CLASS, 'cursor-pointer')}
         onClick={(e) => { e.preventDefault(); open(e.metaKey, e.detail === 0 ? 'keyboard' : 'mouse'); }}
         onKeyDown={(e) => { if (e.key === 'Enter' && e.metaKey) { e.preventDefault(); e.stopPropagation(); open(true, 'keyboard'); } }}
         onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
         {children}
       </a>
-      </Tooltip>
-      {clickHere || !dir ? <LinkOutsideButton label={`${clickHere ? CHAT_LINKS.openInBrowser : CHAT_LINKS.openInPanel}: ${r.abs}`} outside={clickHere} onOpen={() => open(true, 'mouse')} /> : null}
+      </LinkWithBar>
       {menu ? <LinkMenu anchor={ref} open={menu} onOpenChange={setMenu} entries={entries} label={r.abs} /> : null}
-    </span>
+    </>
   );
 }

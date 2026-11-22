@@ -3,7 +3,7 @@ import { HEADLESS } from '../src/config.js';
 import { REMOTE_HOST } from '../src/config-remote-host.js';
 import {
   argvWithoutDetach, gitRemoteUrlOk, healthOk, hostTokenOk, parsePreviewPath, previewUpstreamPath,
-  shellQuote, sshForwardArgv, sshStartArgv, sshTokenArgv,
+  headlessTokenPath, shellQuote, sshForwardArgv, sshStartArgv, sshTokenArgv,
 } from '../src/remote-host.js';
 
 describe('remote host checks', () => {
@@ -32,7 +32,9 @@ describe('remote host checks', () => {
       'ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'StrictHostKeyChecking=accept-new',
       '-i', '/keys/id', 'me@box', `'idx-host' start --data '/srv/idx' --port 47110 --bind 127.0.0.1 --detach`,
     ]);
-    expect(sshTokenArgv({ target: 'box' }, '/srv/idx')[sshTokenArgv({ target: 'box' }, '/srv/idx').length - 1]).toBe(`cat '/srv/idx/host.json'`);
+    // IDX-1334: the token comes from the host's own file outside the data folder; host.json only for a host from before.
+    expect(sshTokenArgv({ target: 'box' }, '/srv/idx').at(-1)).toBe(`cat "$HOME"/'.config/idx-host/%2Fsrv%2Fidx.token' 2>/dev/null || cat '/srv/idx/host.json'`);
+    expect(headlessTokenPath('/home/me', '/srv/my idx/')).toBe('/home/me/.config/idx-host/%2Fsrv%2Fmy%20idx.token');
     expect(sshForwardArgv({ target: 'box' }, 2000, 47110)).toContain('127.0.0.1:2000:127.0.0.1:47110');
     expect(sshForwardArgv({ target: 'box' }, 2000, 47110)).toContain('ExitOnForwardFailure=yes');
   });

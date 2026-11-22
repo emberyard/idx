@@ -106,7 +106,7 @@ export function ActivityPage() {
 
   return (
     <div ref={scroller} className="scrollbar-gutter-stable @container h-0 min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="activity-page">
-      <div className="sticky top-0 z-10 border-b border-border bg-background py-2">
+      <div className="sticky top-0 layer-sticky border-b border-border bg-background py-2">
        <div data-page-column style={{ maxWidth: column }} className="mx-auto flex min-h-12 px-page-gutter flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="page-title">{H.title}</h1>
         <span className="flex-1" />

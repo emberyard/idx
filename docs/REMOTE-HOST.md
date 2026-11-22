@@ -12,7 +12,7 @@ On the machine that should keep running:
 idx-host start --data ~/.local/share/idx --bind 127.0.0.1 --port 47110
 ```
 
-`--data` is the host's own folder (projects, chats, the connection token). It is created owner-only. `--token` is optional; when you omit it, the host writes a random one to `<data>/host.json` (mode 0600). The ready line on stdout does not include the token.
+`--data` is the host's own folder (projects, chats, the connection token). It is created owner-only. `--token` is optional; when you omit it, the host writes a random one to `~/.config/idx-host/<data folder, %-encoded>.token` (mode 0600), outside the data folder (IDX-1334; it is never in `host.json`). The ready line on stdout does not include the token.
 
 `idx-host start` is the same process as `idx-host --headless`. The systemd unit keeps using `--headless`. A desktop spawn that does not start with `start` or pass `--headless` is unchanged.
 
@@ -27,7 +27,7 @@ Bind addresses are loopback or a Tailscale address, same as the headless host. A
 
 ## Add it in the app
 
-The top bar names the machine this window is on. **This Mac** is the host the app started. **Add by address** saves a host name, address, port and the token from that machine's `host.json`, after a health check. If the host is not answering, it is not saved.
+The top bar names the machine this window is on. **This Mac** is the host the app started. **Add by address** saves a host name, address, port and the token from that machine's `~/.config/idx-host/` token file, after a health check. If the host is not answering, it is not saved.
 
 **Add over SSH** uses the `ssh` you already have. The app runs `idx-host start … --detach` on that machine, reads `host.json` over the same ssh, and forwards one local port (`ssh -L`) to the host's loopback port. No extra port is opened on the remote machine. A password prompt fails in plain words: use a key that signs in without one. Closing the app drops the forward. It does not stop the remote host, so chats keep going.
 

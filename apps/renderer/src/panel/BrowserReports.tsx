@@ -132,7 +132,7 @@ function ReportsList({ fill = false, projectId, reports, tabs, activeId, onOpen,
               return (
                 <Row key={r.path} variant="list" size="sm" selected={on} onClick={() => onOpen(r, changed)} trailingOnHover={false}
                   title={reportName(r)} leading={<FileText aria-hidden />}
-                  meta={r.gone ? COPY.gone : r.mtime > 0 ? <span className="group-hover/row:hidden">{formatAge(Math.max(0, now - r.mtime))}</span> : undefined}
+                  meta={r.gone ? COPY.gone : r.mtime > 0 ? <span data-reveal-out="">{formatAge(Math.max(0, now - r.mtime))}</span> : undefined}
                   rootProps={{ role: 'listitem', 'data-report': r.path, 'data-active': on ? '' : undefined, 'data-changed': changed ? '' : undefined }}
                   controlProps={{ 'aria-current': on ? 'page' : undefined, 'aria-description': r.gone ? `${r.path} \u00b7 ${COPY.gone}` : r.path }}
                   trailing={
@@ -146,7 +146,7 @@ function ReportsList({ fill = false, projectId, reports, tabs, activeId, onOpen,
                       ) : null}
                       <Tooltip label={COPY.removeHelp}>
                         <IconButton label={`${COPY.remove}: ${reportName(r)}`} size="xs" variant="quiet" data-report-remove={r.path}
-                          className="hidden group-hover/row:flex group-focus-within/row:flex" onClick={() => onRemove(r)}><X /></IconButton>
+                          data-reveal-in="" onClick={() => onRemove(r)}><X /></IconButton>
                       </Tooltip>
                     </>
                   } />

@@ -5,6 +5,7 @@
  * Run: node apps/host/test/limit-sim-proof.mjs
  */
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +14,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 const WT = '/Users/rahulsoni/idx-wt/w1-limit';
 const HOST = join(WT, 'apps/host');
 const data = mkdtempSync(join(tmpdir(), 'idx-limit-proof-'));
+// IDX-1334: the proof gives the host its token (--token), so nothing is written outside the scratch folder and host.json holds none.
+const TOKEN = randomBytes(32).toString('hex');
 const folder = mkdtempSync(join(tmpdir(), 'idx-limit-proj-'));
 const stub = join(data, 'stub-agent');
 writeFileSync(stub, '#!/bin/sh\necho 0.0.0\n');
@@ -35,7 +38,7 @@ function scrub(text) {
 function startHost() {
   const child = spawn('pnpm', [
     '--dir', HOST, 'exec', 'tsx', '--conditions=@idx/source', 'src/main.ts',
-    '--headless', '--data', data, '--bind', '127.0.0.1', '--port', '0', '--secrets', 'keyfile',
+    '--headless', '--data', data, '--bind', '127.0.0.1', '--port', '0', '--secrets', 'keyfile', '--token', TOKEN,
   ], {
     cwd: HOST,
     env: {
@@ -72,8 +75,8 @@ function startHost() {
 
 function readLock() {
   const lock = JSON.parse(readFileSync(join(data, 'host.json'), 'utf8'));
-  if (typeof lock.port !== 'number' || typeof lock.token !== 'string') throw new Error('host lock is missing its port');
-  return lock;
+  if (typeof lock.port !== 'number') throw new Error('host lock is missing its port');
+  return { ...lock, token: TOKEN };
 }
 
 function connect(port, token) {

@@ -15,7 +15,7 @@ import { errorMessage } from '../../lib/useAsync';
 import { useActions, useClient, useIdx, useIdxStore } from '../../store/context';
 import { useChatSessionId } from '../../store/chatScope';
 import { agentOf, bypassConfirmed, resolveMode } from '../../store/modes';
-import { chatCli, consentedIn, isAntigravityAgent, setProjectDefaultAccount } from '../../store/profiles';
+import { chatCli, consentedIn, isAntigravityAgent, kindInfo, setProjectDefaultAccount } from '../../store/profiles';
 import { usePrefs } from '../../theme/prefs';
 import { BrandIcon } from '../../ui/BrandIcon';
 import { Button, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, Row, SearchField, Segmented, Tooltip, toast } from '../../ui';
@@ -25,7 +25,7 @@ import { chipModel, isAutoChoice, substitution, modelChipLabel, savedCustomModel
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
-import { autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
+import { autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, accountReaches, chatsForReach, suggestedLabel, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
 import { continueInAgent } from './carry';
 import { latestUsage } from '../../chat/usage';
 
@@ -50,13 +50,15 @@ const COMPACT_MAX = 6;
 type Start = 'search' | 'rail';
 export const useSwitcher = create<{
   scope: string | null; start: Start; nonce: number;
+  /** ticket 1340: the account the tray opens on, first and selected (Switch agent at a limit, when another account of the agent has room). */
+  suggest: string | null;
   /** The open tray's row picker for ⌘1–⌘9 (the app's own ⌘1–⌘9 project switch yields while the tray is open). */
   slot: ((index: number) => void) | null;
-  open(scope: string, start: Start): void; close(): void; setSlot(fn: ((index: number) => void) | null): void;
+  open(scope: string, start: Start, suggest?: string | null): void; close(): void; setSlot(fn: ((index: number) => void) | null): void;
 }>((set) => ({
-  scope: null, start: 'search', nonce: 0, slot: null,
-  open: (scope, start) => set((s) => ({ scope, start, nonce: s.nonce + 1 })),
-  close: () => set({ scope: null, slot: null }),
+  scope: null, start: 'search', nonce: 0, slot: null, suggest: null,
+  open: (scope, start, suggest = null) => set((s) => ({ scope, start, suggest, nonce: s.nonce + 1 })),
+  close: () => set({ scope: null, slot: null, suggest: null }),
   setSlot: (slot) => set({ slot }),
 }));
 export const switcherScope = (sessionId: string | null, projectId: string | null): string => sessionId ?? `draft:${projectId ?? ''}`;
@@ -71,7 +73,9 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const { profile, cli } = chatCli(profiles, session, draftProfileId);
   const agy = isAntigravityAgent(profile);
   const cliName = agy ? AGENT_CHOICE_LABEL.antigravity : AGENT_CHOICE_LABEL[cli];
-  const name = CLI_CHIP.label(cliName, profile && profiles.filter((p) => p.provider === profile.provider).length > 1 ? profile.label : undefined);
+  // ticket 1340: an agent with several accounts names the account on the chip ("Opus · Work"); Antigravity is its own agent, not Gemini.
+  const several = !!profile && profiles.filter((p) => kindInfo(p).agent === kindInfo(profile).agent).length > 1;
+  const name = CLI_CHIP.label(cliName, several ? profile.label : undefined);
   const current = useIdx((s) => chipModel(s, chatId));
   const { models, provider, custom, status } = useChatModels();
   const menu = useMemo(() => menuFor({ provider, agent: agy ? 'antigravity' : cli, cliName }, models, custom), [models, provider, custom, agy, cli, cliName]);
@@ -102,14 +106,16 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   // The hover says the model, its effort and the agent's own words about it (quoted from its list, never ours).
   const row = menu.rows.find((r) => r.value === current);
   const said = isAutoChoice(current, menu) ? menu.auto.description : row?.description && !row.unsourced ? row.description.trim() : undefined;
-  const modelTitle = [`Model: ${label}`, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, said].filter(Boolean).join('. ');
+  const shown = several && profile ? `${label} ${MODEL_SWITCHER.copy.chipAccount(profile.label)}` : label;
+  const modelTitle = [`Model: ${shown}`, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, said].filter(Boolean).join('. ');
   return (
     <Tooltip label={modelTitle} className="min-w-0 shrink">
-      <Button ref={anchorRef} variant="ghost" data-picker="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${label}`} {...(modelTitle !== `Model: ${label}` ? { 'aria-description': modelTitle } : {})}
+      <Button ref={anchorRef} variant="ghost" data-picker="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${shown}`} {...(modelTitle !== `Model: ${shown}` ? { 'aria-description': modelTitle } : {})}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
         onClick={toggle} size="sm" className="min-w-0 max-w-full shrink gap-2 border-0 font-normal text-muted-foreground shadow-none">
         <AgentMark agent={cli} mark={profile?.config?.acpMark} />
         <span data-picker-label className="min-w-14 max-w-56 shrink truncate font-medium text-foreground">{label}</span>
+        {several && profile ? <span data-picker-account className="min-w-0 max-w-32 shrink-[2] truncate text-muted-foreground">{MODEL_SWITCHER.copy.chipAccount(profile.label)}</span> : null}
         {effort ? <span data-picker-effort className="shrink-0 truncate">{effortWord(effort)}</span> : null}
         <ChevronDown className="shrink-0" />
       </Button>
@@ -118,8 +124,8 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
 }
 
 
-/** A mark only for a state that matters: near the limit (amber), at the limit (red). Normal, pay-per-use and unknown have none. */
-const toneClass: Partial<Record<string, string>> = { near: 'bg-attn', limited: 'bg-danger' };
+/** A mark only for a state that matters: near or at the limit (amber, "waits on you"; ticket 1340). Normal, pay-per-use and unknown have none. */
+const toneClass: Partial<Record<string, string>> = { near: 'bg-attn', limited: 'bg-attn' };
 const LimitMark = ({ tone }: { tone: string }) => (toneClass[tone] ? <span aria-hidden data-limit-mark={tone} className={cn('inline-block size-2 shrink-0 rounded-full', toneClass[tone])} /> : null);
 
 interface ListState { models: ModelInfo[]; loaded: boolean; at?: number | undefined; stale?: boolean; refreshing?: boolean; detail?: string | undefined; failed?: boolean }
@@ -159,7 +165,11 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const nonce = useSwitcher((s) => s.nonce);
   const close = useSwitcher((s) => s.close);
   const [now] = useState(() => Date.now());
-  const groups = useMemo(() => agentGroups(profiles, usage, notReady, now, (at) => whenText(at, now)), [profiles, usage, notReady, now]);
+  // ticket 1340: every row reads the same limit the limit bar reads (usage plus the chats' own limit notices), never room the bar denies.
+  const sessionsAll = useIdx((s) => s.sessions);
+  const messagesAll = useIdx((s) => s.messages);
+  const reaches = useMemo(() => accountReaches(profiles, usage, chatsForReach(sessionsAll, messagesAll), now, chatId), [profiles, usage, sessionsAll, messagesAll, now, chatId]);
+  const groups = useMemo(() => agentGroups(profiles, usage, notReady, now, (at) => whenText(at, now), reaches), [profiles, usage, notReady, now, reaches]);
   const accounts = useMemo(() => groups.flatMap((g) => g.accounts), [groups]);
   const multi = (agent: string) => (groups.find((g) => g.agent === agent)?.accounts.length ?? 0) > 1;
 
@@ -213,7 +223,10 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const messages = useIdx((s) => s.messages);
   const stats = useMemo(() => tallyModelUse(sessions, messages, projectId), [sessions, messages, projectId]);
 
-  const [rail, setRail] = useState<string>(currentId ?? accounts[0]?.id ?? 'fav');
+  // ticket 1340: Switch agent at a limit opens on the suggested account (another account of this agent with room), first and selected.
+  const suggestId = useSwitcher((s) => s.suggest);
+  const suggested = suggestId ? accounts.find((a) => a.id === suggestId && a.id !== currentId) ?? null : null;
+  const [rail, setRail] = useState<string>(suggested?.id ?? currentId ?? accounts[0]?.id ?? 'fav');
   const defaultHere = usePrefs((p) => (projectId ? p.defaultAccountByProject[projectId] : undefined));
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState(false);
@@ -382,6 +395,15 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
         <div id={trayId(scope)} data-model-tray style={{ width: panelW, gridTemplateColumns: colsW }} className="grid max-w-full text-foreground">
           {/* Agents and accounts */}
           <nav aria-label={C.agents} style={{ maxHeight: scrollMax }} className="flex min-w-0 flex-col gap-0.5 overflow-y-auto border-r border-border p-2">
+            {suggested ? (
+              <div data-switch-suggested={suggested.id} className="flex flex-col gap-0.5 border-b border-border pb-1">
+                <Tooltip className="w-full" label={C.suggestedTip(suggested.label)}>
+                  <Row variant="selectable" size="lg" className="w-full" title={suggestedLabel(suggested)} selected={rail === suggested.id && !searching}
+                    leading={<AgentMark agent={suggested.agent} mark={suggested.mark} />}
+                    onClick={() => pickRail(suggested)} controlProps={{ 'data-switch-suggest': suggested.id, 'aria-label': `${suggestedLabel(suggested)}. ${C.suggestedTip(suggested.label)}` }} />
+                </Tooltip>
+              </div>
+            ) : null}
             {pinned.length > 0 ? (
               <Row variant="selectable" size="lg" title={C.favourites} leading={<Star aria-hidden className="fill-current" />} selected={rail === 'fav' && !searching}
                 onClick={() => { setRail('fav'); setQuery(''); search.current?.focus(); }} controlProps={{ 'data-switch-rail': 'fav' }} />
@@ -394,15 +416,20 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                   const blocked = p.kind === 'blocked' ? p.reason : null;
                   const short = limitShort(a.limit);
                   const selected = rail === a.id && !searching;
-                  const tip = [g.accounts.length > 1 ? `${g.name} · ${a.label}` : g.name, a.limit.text, !g.ready ? C.notReady : null, blocked].filter(Boolean).join('. ');
+                  const inUse = a.id === currentId;
+                  const tip = [g.accounts.length > 1 ? `${g.name} · ${a.label}` : g.name, inUse ? C.inUse : null, a.limit.text, !g.ready ? C.notReady : null, blocked].filter(Boolean).join('. ');
                   return (
                     <Tooltip key={a.id} className="w-full" label={tip}>
                       <Row variant="selectable" size="lg" className="w-full" title={g.accounts.length > 1 ? a.label : g.name} selected={selected}
                         leading={g.accounts.length > 1 ? <LimitMark tone={a.limit.tone} /> : <AgentMark agent={g.agent} mark={g.mark ?? a.mark} />}
-                        meta={!g.ready ? <span className="type-caption text-subtle-foreground">{C.notReady}</span>
-                          : short.text ? <span data-limit-short className={cn('font-mono type-caption', short.hot ? 'text-attn-text' : 'text-subtle-foreground')}>{short.text}</span> : undefined}
+                        meta={!g.ready ? <span className="type-caption text-subtle-foreground">{C.notReady}</span> : (
+                          <span className="flex items-center gap-1.5">
+                            {short.text ? <span data-limit-short className={cn('type-caption', a.limit.tone === 'limited' ? 'font-medium' : 'font-mono', short.hot ? 'text-attn-text' : 'text-subtle-foreground')}>{short.text}</span> : null}
+                            {inUse && g.accounts.length > 1 ? <Check data-switch-in-use aria-label={C.inUse} className="size-icon-sm shrink-0 text-foreground" /> : null}
+                          </span>
+                        )}
                         onClick={() => pickRail(a)}
-                        controlProps={{ 'data-switch-account': a.id, 'data-limit': a.limit.tone, 'aria-label': tip }} />
+                        controlProps={{ 'data-switch-account': a.id, 'data-limit': a.limit.tone, 'data-in-use': inUse ? '' : undefined, 'aria-label': tip }} />
                     </Tooltip>
                   );
                 })}

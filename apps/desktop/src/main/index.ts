@@ -5,7 +5,7 @@ import { stat } from 'node:fs/promises';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { NIGHTLY_CHANNEL, ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { NIGHTLY_CHANNEL, ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, HOST_RPC_SCOPE, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { PANES_DRIVE } from '@idx/protocol/config-panes';
 import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
@@ -34,6 +34,7 @@ import { shownUrlOf } from './browser/page-protocol';
 import { toHostInfo } from './host/endpoint';
 import { HostConnection, pingHost } from './host/host-api';
 import { isPidAlive, readHostLock, waitForHostLock } from './host/lockfile';
+import { resolveHostToken } from './host/host-token';
 import { protocolClientFactory } from './host/protocol-client';
 import { createHostSpawner } from './host/spawn';
 import { HostSupervisor } from './host/supervisor';
@@ -51,7 +52,7 @@ if (process.env.NODE_V8_COVERAGE) {
   const timer = setInterval(flush, COVERAGE_FLUSH_MS);
   timer.unref();
 }
-import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
+import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry, shippedHostEnv } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { pathInfo } from './shell/path-info';
 import { readMarkdown } from './shell/read-markdown';
@@ -78,6 +79,7 @@ import { listBackups, readMarker, readVersionSchemas, restoreBackup } from '@idx
 import { readSkippedVersion, writeSkippedVersion } from './updater/prefs';
 import { DragCoordinator } from './windows/drag';
 import { createElectronWindowFactory } from './windows/electron-window';
+import { installAppProtocol, migrateRendererStorage } from './app-scheme/electron';
 import { createFolderOpener } from './windows/open-folders';
 import { WindowPersister } from './windows/persister';
 import { readWindowHint, writeWindowHint } from './windows/window-hint';
@@ -226,8 +228,28 @@ async function main(): Promise<void> {
   const providerTokenFile = join(userData, SECRETS.providerTokenFile);
   const hostSpawner = createHostSpawner(join(userData, 'logs', 'host.log'), C.HOST_OUTPUT_TAIL_LINES);
   const renderer = resolveRendererEntry({ isPackaged: app.isPackaged, env: process.env, resourcesPath: process.resourcesPath, devDefaultUrl: C.RENDERER_DEV_URL_DEFAULT });
+  if (renderer.kind === 'scheme') {
+    // IDX-1336: the packaged UI comes from idx-app://, not file://; settings kept under the old origin are copied over once, first.
+    installAppProtocol(session.defaultSession, renderer.root);
+    await migrateRendererStorage({ dataDir: userData, log: createLogger('app-scheme') });
+  }
 
   const host = new HostConnection(protocolClientFactory, C.HOST_RECONNECT_DELAY_MS);
+  // IDX-1334: the host's FULL token. Made here, given to each host this run spawns on its stdin, kept only in this process's memory: never in
+  // host.json, env or argv, so an agent (same Mac user) cannot read it. Agents get their chat's scoped token instead.
+  const hostTokenFile = join(userData, SECRETS.hostTokenFile);
+  const earlier = await readHostLock(lockPath).catch(() => null);
+  const hostToken = await resolveHostToken({
+    safeStorage: auditedSafeStorage(safeStorage, (m) => createLogger('secrets')('info', `keychain access (host token): ${m}`)),
+    platform: process.platform,
+    read: () => { try { return readFileSync(hostTokenFile); } catch { return null; } },
+    write: (sealed) => { const tmp = `${hostTokenFile}.tmp`; writeFileSync(tmp, sealed, { mode: SECRETS.fileMode }); renameSync(tmp, hostTokenFile); },
+    liveHostWithoutToken: earlier !== null && earlier.token === undefined && isPidAlive(earlier.pid),
+    // A signed, installed app owns its Keychain item (no prompt), so it always keeps the copy and a crash relaunch adopts the host still
+    // running, as before IDX-1334. A dev build only does when the folder already uses the Keychain (no new prompt on every rebuild).
+    secureStoreInUse: app.isPackaged || existsSync(join(userData, SECRETS.keyFile)),
+    log: (m) => createLogger('host')('info', m),
+  });
   const supervisor = new HostSupervisor(
     {
       command: () => {
@@ -235,10 +257,11 @@ async function main(): Promise<void> {
         // IDX-34: a fresh one-time provider token per spawned host, on its stdin (never env: `ps eww` shows env).
         // IDX-1113 phone half: only a Nightly host serves /nightly/phone/* (the phone bundle built from the same dev sha) and defaults its phone port to 47625.
         const nightlyPhone = FLAVOR === 'nightly' ? { IDX_NIGHTLY_PHONE_DIR: join(homedir(), NIGHTLY_CHANNEL.dir) } : {};
-        return { ...cmd, env: { ...cmd.env, ...nightlyPhone, [ENV_SECRETS_PROVIDER_STDIN]: '1' }, stdin: `${issueProviderToken(providerTokenFile)}\n` };
+        return { ...cmd, env: { ...cmd.env, ...nightlyPhone, ...shippedHostEnv({ isPackaged: app.isPackaged, flavor: FLAVOR }), [ENV_SECRETS_PROVIDER_STDIN]: '1', [HOST_RPC_SCOPE.tokenStdinEnv]: '1' }, stdin: `${issueProviderToken(providerTokenFile)}\n${hostToken}\n` };
       },
       spawn: (cmd) => hostSpawner.spawn(cmd),
       readLock: () => readHostLock(lockPath),
+      hostToken: () => hostToken,
       waitForLock: (pid, signal) => waitForHostLock({
         read: () => readHostLock(lockPath), pid, signal, timeoutMs: C.HOST_START_TIMEOUT_MS, intervalMs: C.HOST_LOCK_POLL_MS,
         sleep: (ms) => new Promise<void>((r) => { setTimeout(r, ms); }), now: Date.now,

@@ -21,6 +21,11 @@ export interface SupervisorDeps {
   command(): HostCommand;
   spawn(cmd: HostCommand): ChildLike;
   readLock(): Promise<HostLock | null>;
+  /**
+   * IDX-1334: the full token this desktop gives every host it spawns (over stdin; never on disk). A lockfile no longer carries it, so a host
+   * started by an earlier desktop run cannot be adopted: it is stopped and a new one spawned. An older lockfile that still has a token is used.
+   */
+  hostToken?: (() => string) | undefined;
   /** Must resolve (null) promptly once `signal` aborts: the child died, stop polling. */
   waitForLock(pid: number | undefined, signal: AbortSignal): Promise<HostLock | null>;
   isPidAlive(pid: number): boolean;
@@ -39,6 +44,8 @@ export interface SupervisorDeps {
   onFatal?: ((code: number) => void) | undefined;
 }
 
+const STRAY_POLL_MS = 100;
+
 export interface SupervisorOptions {
   baseMs: number;
   maxMs: number;
@@ -54,11 +61,10 @@ export interface SupervisorOptions {
   suspendMaxAwakeMs: number;
 }
 
-const endpointOf = (lock: HostLock): HostEndpoint => ({ port: lock.port, token: lock.token });
 
 /**
  * Keeps exactly one host alive. Adopts a running host found via the lockfile, otherwise spawns one
- * (the host picks an ephemeral port and publishes it, with its token, in host.json). Restarts on exit
+ * (the host picks an ephemeral port and publishes it in host.json; IDX-1334: the token is the one this desktop gave it on stdin). Restarts on exit
  * with exponential backoff and recycles a host that stops answering pings.
  */
 export class HostSupervisor {
@@ -86,6 +92,20 @@ export class HostSupervisor {
   private readonly fatalWaiters = new Set<(code: number) => void>();
   private resolveFirst: ((endpoint: HostEndpoint) => void) | null = null;
   private readonly firstReady: Promise<HostEndpoint>;
+
+  private endpointOf(lock: HostLock): HostEndpoint {
+    return { port: lock.port, token: lock.token ?? this.deps.hostToken?.() ?? '' };
+  }
+
+  /** IDX-1334: a live host this desktop cannot talk to (it holds the data folder): SIGTERM, wait out the grace, then SIGKILL. */
+  private async stopStray(pid: number): Promise<void> {
+    this.deps.log('info', `host pid=${pid} from an earlier run cannot be adopted (its token is not on disk); stopping it`);
+    this.deps.killPid(pid, 'SIGTERM');
+    for (let waited = 0; this.deps.isPidAlive(pid) && waited < this.opts.stopGraceMs; waited += STRAY_POLL_MS) {
+      await new Promise<void>((r) => { setTimeout(r, STRAY_POLL_MS); });
+    }
+    if (this.deps.isPidAlive(pid)) this.deps.killPid(pid, 'SIGKILL');
+  }
 
   constructor(private readonly deps: SupervisorDeps, private readonly opts: SupervisorOptions) {
     this.backoff = new Backoff(opts.baseMs, opts.maxMs);
@@ -122,12 +142,14 @@ export class HostSupervisor {
 
   async start(): Promise<HostEndpoint> {
     const lock = await this.deps.readLock();
-    if (lock && this.deps.isPidAlive(lock.pid) && (await this.deps.ping(endpointOf(lock)))) {
+    const alive = lock !== null && this.deps.isPidAlive(lock.pid);
+    if (lock && alive && (await this.deps.ping(this.endpointOf(lock)))) {
       this.deps.log('info', `adopting running host pid=${lock.pid} port=${lock.port}`);
       this.adoptedPid = lock.pid;
-      this.markReady(endpointOf(lock));
-      return endpointOf(lock);
+      this.markReady(this.endpointOf(lock));
+      return this.endpointOf(lock);
     }
+    if (lock && alive && lock.token === undefined && lock.pid !== process.pid) await this.stopStray(lock.pid);
     void this.spawnOnce();
     return this.firstReady;
   }
@@ -244,7 +266,7 @@ export class HostSupervisor {
       child.kill('SIGKILL'); // exit handler schedules the restart
       return;
     }
-    this.markReady(endpointOf(lock));
+    this.markReady(this.endpointOf(lock));
   }
 
   private onExit(child: ChildLike, reason: string, code: number | null = null): void {

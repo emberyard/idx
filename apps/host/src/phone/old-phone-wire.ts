@@ -9,6 +9,8 @@ import { compareVersions, isVersionString } from '@idx/protocol/config-compat';
 export const CODEX_ON_THE_PHONE_SINCE = '0.1.82';
 /** First release that can read an added agent. No phone snapshot through 0.1.84 can. */
 export const ACP_ON_THE_PHONE_SINCE = '0.1.85';
+/** IDX-1340: first release whose phone can read the Keychain-slot Claude account kind (main is at 0.1.88; this ships after it). */
+export const CLAUDE_KEYCHAIN_ON_THE_PHONE_SINCE = '0.1.89';
 
 const DROP = Symbol('drop-from-list');
 
@@ -205,6 +207,20 @@ export const OLD_PHONE_WIRE: readonly OldPhoneWireEntry[] = [
     to: 'opencode-default',
     omitFromList: true,
     shows: 'An OpenCode account in its own folder is absent.',
+    scope: 'account',
+  },
+  {
+    // IDX-1340: a Claude sign-in that shares the Claude folder and has its own Keychain slot. It is a Claude subscription login, so an
+    // older phone is sent that kind: the account stays, with its own id and label, and chats on it keep working.
+    id: 'profile-kind-claude-keychain',
+    since: CLAUDE_KEYCHAIN_ON_THE_PHONE_SINCE,
+    introducedBy: '#1297',
+    what: 'profile.list kind "claude-keychain"',
+    field: 'kind',
+    from: 'claude-keychain',
+    to: 'claude-subscription',
+    omitFromList: false,
+    shows: 'The account stays in the list under its own name, as a Claude subscription login.',
     scope: 'account',
   },
   {

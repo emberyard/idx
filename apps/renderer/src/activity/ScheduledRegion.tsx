@@ -37,7 +37,7 @@ function Row({ item, session, project, now, onCancel }: { item: ScheduledItem; s
   const icon = brandIconForAccountKind(session?.kind);
   const title = session?.title ?? USAGE_ACTIVITY.copy.unknown.chat;
   return (
-    <li data-testid="activity-scheduled-row" data-session={item.sessionId} data-kind={j.kind} className="group relative flex h-11 items-center gap-3 px-3 state-fill">
+    <li data-reveal-group="" data-testid="activity-scheduled-row" data-session={item.sessionId} data-kind={j.kind} className="group relative flex h-11 items-center gap-3 px-3 state-fill">
       <button type="button" aria-label={`Open chat ${title}`} onClick={() => void actions.openChat(item.projectId, item.sessionId)} className="flex min-w-0 flex-1 flex-col rounded-sm py-1 text-left focus-ring">
         <span className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 truncate type-ui">{title}</span>
@@ -58,7 +58,7 @@ function Row({ item, session, project, now, onCancel }: { item: ScheduledItem; s
           <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>{C.cancelKeep}</Button>
         </span>
       ) : (
-        <Tooltip label={C.cancelHint}><Button size="sm" variant="ghost" className={cn('shrink-0 opacity-0 transition-quick focus-visible:opacity-100 group-hover:opacity-100')} onClick={() => setAsking(true)}>{C.cancel}</Button></Tooltip>
+        <Tooltip label={C.cancelHint}><Button data-reveal="" size="sm" variant="ghost" className={cn('shrink-0 transition-quick')} onClick={() => setAsking(true)}>{C.cancel}</Button></Tooltip>
       )}
     </li>
   );

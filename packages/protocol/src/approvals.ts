@@ -1,4 +1,4 @@
-import { APPROVALS, CLI_BRIDGE, type ApprovalLevel } from './config.js';
+import { APPROVALS, CLI_BRIDGE, PRODUCT_NAME, type ApprovalLevel } from './config.js';
 import { approvalControlOf } from './config-approval-control.js';
 import { ORCH_MCP } from './config-control.js';
 import { cloudAction, downloadsAndRuns, isHelpOnly } from './command-steps.js';
@@ -41,8 +41,16 @@ const worst = (a: Judgement, b: Judgement): Judgement => (a.ruleId === 'bash.noo
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const credFile = new RegExp(APPROVALS.credentialFiles, 'i');
 const credOk = new RegExp(APPROVALS.credentialFileOk, 'i');
+const appFile = new RegExp(APPROVALS.appDataFiles, 'i');
+const appLine = new RegExp(APPROVALS.appDataLine, 'i');
+/** IDX-1334: the reason shown when a request touches IDX's own data. */
+export const APP_DATA_REASON = (what: string): string => `Touches ${PRODUCT_NAME}'s own data (its connection file, secrets key or database): ${what}`;
+/** IDX-1334: a command line that names IDX's own data anywhere (a secret file of the app, or a data folder on its own). */
+export function namesAppData(command: string): boolean {
+  return appLine.test(command.toLowerCase().replace(/\\ /g, ' '));
+}
 
-type Zone = 'credential' | 'safeguard' | 'dotfile' | 'project' | 'scratch' | 'cli-scratch' | 'home' | 'outside' | 'unknown';
+type Zone = 'app-data' | 'credential' | 'safeguard' | 'dotfile' | 'project' | 'scratch' | 'cli-scratch' | 'home' | 'outside' | 'unknown';
 
 export function normalize(p: string): string {
   const out: string[] = [];
@@ -66,6 +74,8 @@ export function zoneOf(raw: string, ctx: JudgeContext): Zone {
   p = (ctx.resolvePath ?? ((x) => x))(p);
   const low = p.toLowerCase() + '/';
   const base = p.split('/').pop() ?? '';
+  // IDX-1334: the folder itself or a file directly in it (host.json, idx.db, secrets.key), or one of the app's secret files anywhere.
+  if (appFile.test(base) || APPROVALS.appDataDirs.some((d) => low.endsWith(d) || (low.includes(d) && !low.slice(low.indexOf(d) + d.length, -1).includes('/')))) return 'app-data';
   if (APPROVALS.credentialDirs.some((d) => low.includes(d)) || (credFile.test(base) && !credOk.test(base))) return 'credential';
   if (APPROVALS.safeguardPaths.some((d) => low.includes(d))) return 'safeguard';
   if (p.startsWith(ctx.home + '/') && (APPROVALS.dotfiles as readonly string[]).includes(base) && p === `${ctx.home}/${base}`) return 'dotfile';
@@ -85,6 +95,7 @@ function zoneOfGlob(raw: string, ctx: JudgeContext): Zone {
 
 function readPath(path: string, ctx: JudgeContext): Judgement {
   const z = zoneOf(path, ctx);
+  if (z === 'app-data') return j('serious', 'app.data', APP_DATA_REASON(path));
   if (z === 'credential') return j('serious', 'read.credential', `Reads a credential or secret file: ${path}`);
   if (z === 'unknown') return j('caution', 'read.unknown', `Reads a path that can't be resolved: ${path}`);
   return j('safe', 'read.safe', 'Only reads');
@@ -92,6 +103,7 @@ function readPath(path: string, ctx: JudgeContext): Judgement {
 
 function writePath(path: string, ctx: JudgeContext, del = false): Judgement {
   switch (zoneOf(path, ctx)) {
+    case 'app-data': return j('serious', 'app.data', APP_DATA_REASON(path));
     case 'credential': return j('serious', 'write.credential', `Touches a credential or secret: ${path}`);
     case 'safeguard': return j('serious', 'write.safeguard', `Changes a safeguard (settings or hooks): ${path}`);
     case 'dotfile': return j('serious', 'write.dotfile', `Changes a shell start-up file: ${path}`);
@@ -388,6 +400,7 @@ export function secretSend(seg: Segment, ctx: JudgeContext): { what: string; to:
 }
 
 export function judgeBash(command: string, ctx: JudgeContext): Judgement {
+  if (namesAppData(command)) return j('serious', 'app.data', APP_DATA_REASON(command.length > 120 ? `${command.slice(0, 119)}…` : command));
   const { segments, substitution, pipeToShell } = splitCommand(command);
   if (pipeToShell) return j('serious', 'pipe-to-shell', 'Downloads a script and runs it');
   for (const s of segments) { const x = secretSend(s, ctx); if (x) return j('serious', 'secret.send', APPROVALS.copy.sendsSecret(x.what, x.to)); }

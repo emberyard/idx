@@ -25,7 +25,7 @@ it('centres the dialog above its scrim (IDX-1217 D19)', () => {
   const scrim = document.querySelector('[data-dialog-scrim]');
   expect(scrim).not.toBeNull();
   expect(dialog.compareDocumentPosition(scrim!)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
-  expect(dialog.className).toContain('z-10');
+  expect(dialog.className).toContain('layer-sticky'); // ticket 1339: the z-order scale
   expect(dialog.parentElement?.className).toContain('place-items-center');
   expect(dialog.parentElement?.className).not.toContain('dialog-backdrop');
 });

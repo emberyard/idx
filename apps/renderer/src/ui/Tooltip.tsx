@@ -40,7 +40,8 @@ export function Tooltip({ label, keys, side = 'top', className, gap, children }:
   const floating = useRef<HTMLDivElement>(null);
   const id = useId();
   const { mounted, closing } = usePresence(open);
-  const pos = useFloating(anchor, floating, mounted, gap === undefined ? { side, align: 'center' } : { side, align: 'center', gap });
+  // ticket 1339: a tip whose trigger scrolls away or is removed closes.
+  const pos = useFloating(anchor, floating, mounted, { side, align: 'center', ...(gap === undefined ? {} : { gap }), onLost: () => setOpen(false) });
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => {
     if (!open) return;
@@ -78,9 +79,9 @@ export function Tooltip({ label, keys, side = 'top', className, gap, children }:
             data-kit="tooltip" data-variant={keys ? 'label-key' : 'label'}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-tooltip-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
             data-closing={closing || undefined}
-            className="pointer-events-none fixed z-50 flex overflow-hidden animate-tooltip-in items-center gap-2 rounded-md border border-popover-border bg-popover px-2 py-1 type-caption text-foreground shadow-menu data-[closing]:animate-tooltip-out"
+            className="pointer-events-none fixed layer-tooltip flex overflow-hidden animate-tooltip-in items-center gap-2 rounded-md border border-popover-border bg-popover px-2 py-1 type-caption text-foreground shadow-menu data-[closing]:animate-tooltip-out"
           >
-            <span className="whitespace-pre-line">{label}</span>
+            <span className="whitespace-pre-line wrap-anywhere">{label}</span>
             {keys ? <Kbd keys={keys} /> : null}
           </div>
         </Portal>

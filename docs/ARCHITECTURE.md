@@ -63,7 +63,7 @@ Package READMEs in this tree: `services/relay/README.md` and `docs/adapters/READ
 | File or directory | What |
 |---|---|
 | `idx.db` | SQLite. Sessions, messages, settings. |
-| `host.json` | Host lock: pid, port, token. |
+| `host.json` | Host lock: pid, port and the bridge-only token. IDX-1334: never the full token (the desktop gives the host that on stdin); a headless host that made its own token also keeps it here. |
 | `sandboxes/` | Per-account and sandbox folders. |
 | `logs/` | `main.log` (desktop) and `host.log` (host stdout and stderr). |
 

@@ -5,8 +5,9 @@ import { ABOUT, DMG_LAYOUT } from '@idx/protocol/config';
 import { MAC_BUNDLE_INFO } from '@idx/protocol/config-desktop';
 import { colors } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
-import config, { PACKAGE_EXCLUDES, builderConfig, packageExcludesFor } from '../../electron-builder.ts';
+import config, { FUSES, PACKAGE_EXCLUDES, builderConfig, packageExcludesFor } from '../../electron-builder.ts';
 import { resolveHostCommand } from './paths';
+import { verifyBuiltApps } from '../../scripts/verify-built-app.ts';
 
 describe('packaging: no asar archive', () => {
   // node-pty rewrites its spawn-helper path 'app.asar' → 'app.asar.unpacked'. Loaded from an already
@@ -297,5 +298,33 @@ describe('finalize-dmg: latest-mac.yml patching', () => {
   it('fails loudly when the file is not listed', async () => {
     const { patchLatestYml } = await import('../../scripts/finalize-dmg.ts');
     expect(() => patchLatestYml(yml, 'nope.dmg', { sha512: 'x', size: 1 })).toThrow(/no files entry/);
+  });
+});
+
+describe('packaging: Electron fuses (IDX-1336, security review 22 Nov findings 3 and 8)', () => {
+  it('every flavour flips file:// extra privileges, NODE_OPTIONS and --inspect off, and keeps RunAsNode for the host', () => {
+    for (const flavor of ['prod', 'nightly'] as const) expect(builderConfig(flavor).electronFuses).toEqual(FUSES);
+    // The unsigned local build is re-signed ad hoc after the flip, or macOS kills it at launch.
+    expect(builderConfig('dev').electronFuses).toEqual({ ...FUSES, resetAdHocDarwinSignature: true });
+    expect(FUSES).toEqual({ runAsNode: true, grantFileProtocolExtraPrivileges: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false });
+  });
+  it('RunAsNode stays on only because the host is still started as ELECTRON_RUN_AS_NODE (turn the fuse off when this changes)', () => {
+    expect(resolveHostCommand({ execPath: '/A/IDX', appPath: '/A/Resources/app', dataDir: '/d', env: {} }).env.ELECTRON_RUN_AS_NODE).toBe('1');
+  });
+});
+
+describe('packaging: a fuse-flipped app with a broken signature is never left to start (IDX-1337 guard)', () => {
+  const tree: Record<string, string[]> = { rel: ['mac-arm64', 'builder-debug.yml'], 'rel/mac-arm64': ['IDX Dev.app'] };
+  it('a bundle that fails codesign --verify is deleted and reported; a valid one is kept', () => {
+    const removed: string[] = [];
+    const deps = (ok: boolean) => ({ list: (d: string) => tree[d] ?? [], verify: () => (ok ? null : 'code has no resources but signature indicates they must be present'), remove: (a: string) => { removed.push(a); } });
+    expect(verifyBuiltApps('rel', deps(true))).toEqual([]);
+    expect(removed).toEqual([]);
+    expect(verifyBuiltApps('rel', deps(false))).toEqual([{ app: 'rel/mac-arm64/IDX Dev.app', why: 'code has no resources but signature indicates they must be present' }]);
+    expect(removed).toEqual(['rel/mac-arm64/IDX Dev.app']);
+  });
+  it('package:dir runs the guard right after electron-builder', () => {
+    const pkg = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../package.json'), 'utf8')) as { scripts: Record<string, string> };
+    expect(pkg.scripts['package:dir']).toMatch(/electron-builder [^;]*&& node scripts\/verify-built-app\.ts release\)/);
   });
 });

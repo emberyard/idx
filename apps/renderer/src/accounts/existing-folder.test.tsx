@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, type Mock } from 'vitest';
-import { ACCOUNTS } from '#config';
+import { ACCOUNTS, CLAUDE_SIGNINS } from '#config';
 import type { FolderValidation } from '../host/rpc';
 import { SettingsView } from '../settings/SettingsView';
 import { createFakeHost } from '../test/fakeHost';
@@ -30,7 +30,7 @@ function setup(validate: (p: { path: string }) => FolderValidation, accounts = [
 const openExisting = async (user: ReturnType<typeof setup>['user']) => {
   await user.click(await screen.findByRole('button', { name: 'Add account' }));
   const form = await screen.findByRole('form', { name: 'Add an account' });
-  await user.click(within(form).getByRole('radio', { name: V.heading }));
+  await user.click(within(form).getByRole('radio', { name: CLAUDE_SIGNINS.copy.sources.existing }));
   return form;
 };
 

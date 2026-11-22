@@ -103,7 +103,8 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   }), [anchorRef]);
   const menu = useRef<HTMLDivElement>(null);
   const { mounted, closing } = usePresence(open);
-  const pos = useFloating(anchor, menu, mounted, { side, align, avoid: true });
+  // ticket 1339: the menu closes when its trigger scrolls out of sight or is removed (it used to stay, pinned to nothing).
+  const pos = useFloating(anchor, menu, mounted, { side, align, avoid: true, onLost: () => { if (open) setOpen(false); } });
   // ticket 204: one level of drill-down inside the same popup (no flyout to place), so it anchors and scrolls like the menu itself.
   // ticket 639: a submenu can hold submenus (Project settings ▸ Colour ▸); Back and ← return one level, not to the top.
   const [subs, setSubs] = useState<Array<{ label: string; entries: MenuEntry[] }>>([]);
@@ -279,7 +280,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
             aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(${shape === 'model' ? '--idx-size-model-menu-max' : '--idx-size-menu-max'}), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
-            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain overflow-x-hidden border border-popover-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-max min-w-model-menu max-w-model-menu-max rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-y-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
+            className={cn('app-no-drag fixed layer-menu min-w-menu-min animate-popup-in overscroll-contain overflow-x-hidden border border-popover-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-max min-w-model-menu max-w-model-menu-max rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-y-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
           >
             {filtering && search ? (
               <input
@@ -292,7 +293,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                 value={query}
                 onChange={(ev) => setQuery(ev.target.value)}
                 onKeyDown={onKeyDown}
-                className="sticky top-0 z-10 mb-1 shrink-0 rounded-sm border border-border bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                className="sticky top-0 layer-sticky mb-1 shrink-0 rounded-sm border border-border bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
               />
             ) : null}
             {filtering && search?.sort ? (

@@ -189,7 +189,7 @@ export const BYPASS_HELD = {
     undoLabel: 'To undo',
     /** Email. */
     emailLabel: 'Email me what Run without asking ran',
-    emailHelp: 'Risky actions that cannot be taken back, are public or cost money: an email right away. The rest: one Activity email at most every 10 minutes. Each shows the whole command, why, what it touched and how to undo it. Uses your Resend key (RESEND_API_KEY in IDX’s environment, or a key file). Empty = no email.',
+    emailHelp: 'Risky actions that cannot be taken back, are public or cost money: an email right away. The rest: one Activity email at most every 10 minutes. Each shows the command, why, what it touched and how to undo it, with anything that looks like a password or key hidden. The command text leaves your Mac: it is sent through Resend to this mailbox. Uses your Resend key (RESEND_API_KEY in IDX’s environment, or a key file). Empty = no email.',
     emailPlaceholder: 'you@example.com',
     emailKeyFileLabel: 'Resend key file',
     emailKeyFileHelp: 'Optional: a file with a line RESEND_API_KEY=… (read when an email goes out, never shown or stored by IDX).',
@@ -699,8 +699,28 @@ export const COMPACT_TIME = {
 export const AGE_LABELS = { monthDays: 30, yearDays: 365, resetDateAfterDays: 6 } as const;
 /** Highest TCP port; a host lockfile naming a port above it is corrupt. */
 export const MAX_TCP_PORT = 65_535;
-/** The host lockfile (it carries the WebSocket token) is readable by the user only. */
+/** The host lockfile is readable by the user only. IDX-1334: it carries the port and pid, never the app's full token (a headless host that made its own token is the one exception). */
 export const HOST_LOCKFILE_MODE = 0o600;
+/**
+ * IDX-1334: who may call which host method. The FULL token (the app's windows and its own helpers) may call everything. An agent's tool server
+ * gets a SCOPED credential: its chat's caller token (`chat`) or the bridge-only token in the lockfile (`bridge`, for the `claude mcp add` line run
+ * outside the app). A scoped caller may call ONLY `scopedMethods`, only for its own chat, and gets no events. Everything else is refused (default deny).
+ */
+/**
+ * IDX-1334: a desktop-started host whose desktop is gone stops itself `graceMs` after its last live work ends (never while work runs; a line
+ * per `capNoteMs` once past `capMs`), and at once when host.json names another live pid or an older desktop knocks. See apps/host/src/lifecycle/orphan-watch.ts for the rule and why. A headless host is never watched.
+ */
+export const HOST_ORPHAN = { graceMs: 20_000, intervalMs: 2_000, capMs: 6 * 3_600_000, capNoteMs: 3_600_000 } as const;
+export const HOST_RPC_SCOPE = {
+  scopedMethods: ['mcp.call', 'toolbox.bridge'] as readonly string[],
+  /** The upgrade query names a scoped caller uses: `?chat=<chat id>&token=<that chat's token>`. */
+  chatParam: 'chat',
+  /** Desktop main hands the host its full token as one stdin line when this env var is 1 (never env or argv: `ps eww` shows those). */
+  tokenStdinEnv: 'IDX_HOST_TOKEN_STDIN',
+  tokenStdinTimeoutMs: 5_000,
+  refused: 'This connection can only reach the tools an agent is given.',
+  otherChat: 'This connection can only act for its own chat.',
+} as const;
 /** Bytes of entropy in the host's WebSocket token. */
 export const HOST_TOKEN_BYTES = 32;
 /** IDX-1212: how long the host waits for macOS to say the Mac's own name (System Settings > General > About) before using the host name. */
@@ -732,6 +752,16 @@ export const FAKE_DRIVER_HOLD_PROMPT = '!hold';
  */
 export const ENV_INSECURE_SECRETS = 'IDX_INSECURE_SECRETS';
 /**
+ * Security review 22 Nov, finding 20: set to `1` by desktop main when it spawns the host from a packaged Stable or Nightly
+ * build. Such a host ignores IDX_INSECURE_SECRETS, so a launch environment can never move the data key out of the Keychain
+ * into a plain file. The unpackaged dev app and the `package:dir` IDX Dev build (live checks, tests) keep the test key.
+ */
+export const ENV_SHIPPED_BUILD = 'IDX_SHIPPED_BUILD';
+/** Finding 20: the test key is honoured only when asked for AND the host is not a shipped build. */
+export function insecureSecretsAllowed(env: Record<string, string | undefined>): boolean {
+  return env[ENV_INSECURE_SECRETS] === '1' && env[ENV_SHIPPED_BUILD] !== '1';
+}
+/**
  * IDX-34: `1` tells the host that desktop main writes the provider token (a random one-time secret per spawn) as the
  * first line of its stdin. `secrets.provide` / `secrets.reset` must carry that token, so a window (which also holds the
  * host token) can never install or wipe the secrets key. The token itself is never in any env (`ps eww` shows a
@@ -761,6 +791,8 @@ export const SECRETS = {
    * provide. Rewritten at every host spawn. Not host.json: windows get that file's token, never this one.
    */
   providerTokenFile: 'secrets.provider',
+  /** IDX-1334: the host's full token as safeStorage ciphertext, so a relaunch after a crash can adopt the host still running. Never plain. */
+  hostTokenFile: 'host-token.sealed',
   providerTokenBytes: 32,
   /** The host gives up reading the token from stdin after this long (it then runs with no provider). */
   providerStdinTimeoutMs: 5_000,
@@ -6026,6 +6058,10 @@ export const CHAT_LINKS = {
   openInPanel: `Open in ${PRODUCT_NAME}`,
   openInBrowser: 'Open outside',
   copyLink: 'Copy link',
+  /** IDX-1339: a link in running text shows its bar (the full address or path, Open outside, Copy) after the pointer rests this long; keyboard focus shows it at once. */
+  barShowMs: 150,
+  /** IDX-1339: the bar's group label for screen readers. */
+  barLabel: 'Link actions',
   /** IDX-1331: a folder outside the chat's project cannot be listed by the Files pane (it lists the project's own tree), so it opens in Finder and says so. */
   folderOutsideProject: 'Opened in Finder',
   folderOutsideProjectWhy: 'The Files pane lists this project\'s folder only.',
@@ -6779,6 +6815,14 @@ export const USAGE_READERS = {
     expired: 'Kimi sign-in has expired. Run kimi once in a terminal, then check again.',
     unauthorized: 'Kimi refused the saved API key.',
     otherProvider: 'Kimi uses a provider whose usage IDX cannot read.',
+    /**
+     * Security review 22 Nov, finding 22: the saved Kimi token or key is sent only to Moonshot's own API hosts, over https on the
+     * default port. Checked live 22 Nov 2026: kimi.com/code/docs (KIMI_CODE_BASE_URL default https://api.kimi.com/coding/v1;
+     * KIMI_BASE_URL default https://api.moonshot.ai/v1) and platform.kimi.ai/docs/api/balance (api.moonshot.cn for China accounts).
+     */
+    hosts: { managed: ['api.kimi.com'], apiKey: ['api.moonshot.ai', 'api.moonshot.cn'] },
+    /** A base_url outside those hosts: refused before any token leaves the Mac. */
+    untrustedHost: (host: string) => `Kimi's config points usage at ${host}, which is not a Kimi server, so IDX did not send your Kimi sign-in there.`,
     failed: 'Kimi usage could not be checked.',
     badShape: 'Kimi usage was not the expected shape.',
     http: (status: number) => `Kimi usage failed (HTTP ${status}).`,
@@ -10410,12 +10454,14 @@ export const LIMIT_CARD = {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Switch agent',
     continueTip: 'Pick another agent or account. This chat goes on there; the conversation so far travels with your next message.',
+    /** IDX-1340: the account Switch agent opens on, when another account of the same agent has room. */
+    suggestFirst: (row: string) => `Opens on ${row}.`,
     /** IDX-1328: one choice for the reset on the banner's quiet row; nothing is picked until the person picks. */
     whenLabel: 'When it resets:',
     whenContinue: 'Continue by itself',
     whenTell: 'Just tell me',
     resumeClosed: `If ${PRODUCT_NAME} is closed at the reset, the chat continues when it opens again, up to ${LIMIT_RESUME_OVERDUE_HOURS} hours later.`,
-    resumeNoTime: 'This agent did not say when the limit resets, so this chat cannot continue on its own.',
+    resumeNoTime: 'Reset time not reported, so this chat cannot continue on its own.',
     /** IDX-897: the chat waits for the reset (thread banner, sidebar row hover, phone list). */
     waiting: (cli: string, when: string) => `Waiting for ${cli} limit · resumes ${when}`,
     waitingHint: 'Sends Continue once at the reset, in the same mode. Nothing else changes.',
@@ -10877,6 +10923,9 @@ export const ANTIGRAVITY = {
  */
 export const ACCOUNT_KINDS = [
   'claude-default', 'claude-subscription', 'claude-api-key', 'claude-bedrock', 'claude-vertex', 'claude-custom',
+  // IDX-1340: a second Claude sign-in that shares the default config folder and differs only by its Keychain slot
+  // (CLAUDE_SECURESTORAGE_CONFIG_DIR), as a shell alias such as `CLAUDE_SECURESTORAGE_CONFIG_DIR=~/.claude-work claude` keeps it.
+  'claude-keychain',
   'gemini-default', 'gemini-api-key', 'gemini-google', 'gemini-vertex',
   // IDX-459: Cursor CLI (`cursor-agent acp`), included Grok / Composer usage on the user's Cursor plan.
   'cursor-default',
@@ -11144,6 +11193,7 @@ export const AGENT_RUNS = {
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'claude-default': { provider: 'claude', agent: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },
   'claude-subscription': { provider: 'claude', agent: 'claude', label: 'Claude subscription', description: 'Another Pro / Max / Team login, kept in its own Claude Code config folder.', metered: false, signIn: true, addable: true },
+  'claude-keychain': { provider: 'claude', agent: 'claude', label: 'Claude sign-in on this Mac', description: 'A Claude login already on this Mac in its own Keychain slot. It shares your Claude folder: chats, memory files and settings are the same as your own setup.', metered: false, signIn: true, addable: true },
   'claude-api-key': { provider: 'claude', agent: 'claude', label: 'Claude API key', description: 'A Claude Console API key. Billed per token.', metered: true, signIn: false, addable: true },
   'claude-bedrock': { provider: 'claude', agent: 'claude', label: 'Claude via Amazon Bedrock', description: 'Your AWS account. Billed per token by AWS.', metered: true, signIn: false, addable: true },
   'claude-vertex': { provider: 'claude', agent: 'claude', label: "Claude via Google Cloud (Vertex)", description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
@@ -11235,6 +11285,13 @@ export const ACCOUNT_CAPABILITIES = {
     usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'cli',
   },
   'claude-subscription': {
+    capabilities: {
+      phoneAccess: cell('yes', 'S2'), connectors: cell('yes', 'S9'), fastMode: cell('yes', 'S3', { note: 'through usage credits only', billing: CHAT_OPTIONS.fastHelpSubscription }),
+      routines: cell('yes', 'S10'), webSearch: cell('yes', 'S6'),
+    },
+    usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'cli',
+  },
+  'claude-keychain': {
     capabilities: {
       phoneAccess: cell('yes', 'S2'), connectors: cell('yes', 'S9'), fastMode: cell('yes', 'S3', { note: 'through usage credits only', billing: CHAT_OPTIONS.fastHelpSubscription }),
       routines: cell('yes', 'S10'), webSearch: cell('yes', 'S6'),
@@ -11339,8 +11396,10 @@ export const CAPABILITY_COPY = {
 export const ACCOUNT_WIZARD = {
   choices: [
     {
-      id: 'claude-subscription', kinds: ['claude-subscription'], title: 'Claude subscription', pitch: 'Your Pro, Max or Team login, in its own folder.',
+      id: 'claude-subscription', kinds: ['claude-subscription'], title: 'Claude subscription', pitch: 'Your Pro, Max or Team login: a new one, or one already on this Mac.',
       signIn: 'browser', signInText: 'Sign in opens your browser for the Claude page.',
+      // IDX-1340: "Use a sign-in already on this Mac" under this choice adds a Keychain slot as its own kind.
+      via: ['claude-keychain'],
     },
     {
       id: 'claude-api-key', kinds: ['claude-api-key'], title: 'Claude API key', pitch: 'A Console key. You pay per token.',
@@ -11364,7 +11423,7 @@ export const ACCOUNT_WIZARD = {
       signIn: 'browser', signInText: 'Sign in opens agy in a terminal, then your browser for the Google page.',
       warn: 'Terminal only on personal plans until you turn on the chat view in Settings. No automatic switching.',
     },
-  ] as ReadonlyArray<{ id: string; kinds: readonly AccountKindId[]; title: string; pitch: string; signIn: 'browser' | 'none' | 'outside'; signInText: string; warn?: string }>,
+  ] as ReadonlyArray<{ id: string; kinds: readonly AccountKindId[]; title: string; pitch: string; signIn: 'browser' | 'none' | 'outside'; signInText: string; warn?: string; /** Kinds this choice adds through one of its "Where its sign-in lives" options. */ via?: readonly AccountKindId[] }>,
   copy: {
     chooseHeading: 'What kind of account?',
     detailsHeading: 'Details',
@@ -11788,7 +11847,7 @@ export const ACCOUNTS = {
     } as Record<'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp', string>,
     agentLabel: { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', acp: 'Agent' } as Record<'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp', string>,
     signInMethod: {
-      'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
+      'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-keychain': 'Keychain slot, shared folder', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
       'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'cursor-default': 'Your own setup', 'gemini-api-key': 'API key',
       'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account', 'grok-default': 'Your own setup', 'dsh-default': 'Your own DeepSeek key',
       'codex-home': 'Own folder', 'kimi-home': 'Own folder', 'grok-home': 'Own folder', 'cursor-home': 'Own folder', 'opencode-config': 'Extra settings folder',
@@ -13074,6 +13133,22 @@ export const APPROVALS = {
   credentialDirs: ['/.cache/huggingface/', '/.huggingface/', '/.ssh/', '/.aws/', '/.gnupg/', '/library/keychains/', '/.kube/', '/.docker/config', '/.config/gcloud/', '/.config/gh/', '/.config/claude-vault/', '/.azure/', '/.config/claude-sheets/'],
   credentialFiles: '^(\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.atlassian-token|.*\\.pem|.*\\.p12|id_(rsa|ed25519|ecdsa)(\\.pub)?|credentials(\\.json)?|secrets?\\.(json|ya?ml|env)|\\.env(\\..+)?)$',
   credentialFileOk: '^\\.env\\.(example|sample|template)$',
+  /**
+   * IDX-1334: IDX's own data folders (stable, nightly, dev; Mac and Linux), lower-cased. A path directly in one of them (host.json, idx.db,
+   * secrets.key, toolbox.json…) or the folder itself is the app's data: reading or writing it is serious and Run without asking always holds it.
+   * Sub-folders an agent is pointed at (screenshots, outputs, skills) are judged as before.
+   */
+  appDataDirs: ['/library/application support/idx/', '/library/application support/idx-nightly/', '/library/application support/idx-dev/',
+    '/.local/share/idx/', '/.local/share/idx-nightly/', '/.local/share/idx-dev/',
+    // A headless host's own token file (REMOTE_HOST.tokenDir), kept outside the data folder.
+    '/.config/idx-host/'] as readonly string[],
+  /** IDX-1334: the app's secret files by name, wherever the data folder is (a custom IDX_DATA_DIR too). */
+  appDataFiles: '^(host\\.json|host-token\\.sealed|secrets\\.key|secrets\\.headless\\.key|secrets\\.provider|secrets\\.insecure\\.key|idx\\.db(-wal|-shm|-journal)?)$',
+  /**
+   * IDX-1334: the same, over a whole command line (lower-cased, `\\ ` read as a space), so a substitution, a quote or an unknown command
+   * cannot hide it: a secret file's name, or a data folder named on its own (`ls ~/Library/Application\\ Support/IDX`, `grep -r x …/IDX/`).
+   */
+  appDataLine: `(^|[\\s/'"=<>(:])(host\\.json|host-token\\.sealed|secrets\\.(key|headless\\.key|provider|insecure\\.key)|idx\\.db(-wal|-shm|-journal)?)($|[\\s'")|;&>])|(application support|\\.local/share)/idx(-nightly|-dev)?/?($|[\\s'"*|;&)])|\\.config/idx-host(/|$|[\\s'"*|;&)])`,
   /** ticket 1259: a packager's options that take the next word (`pnpm --filter web test` runs `test`). */
   packagerValueFlags: ['--filter', '-F', '--dir', '-C', '--prefix', '--workspace', '--cwd'],
   /** ticket 1259: commands that delete what they are given (`find -exec rm`, `xargs rm`). */
@@ -13338,11 +13413,17 @@ export const WORK_ROW = {
 } as const;
 
 export const DETAILS = {
-  /** Local-storage key prefix: `idx.details.<chat id>` holds `{ v: { pinned, preview, active }, at }`. */
+  /** Local-storage key prefix: `idx.details.<chat id>` holds `{ v: { tabs, active, history, cursor, pictures }, at }` (older entries: `pinned` + `preview`). */
   keyPrefix: 'idx.details.',
   saveDebounceMs: 400,
-  /** Most pinned items per chat (the oldest pin is dropped first). */
-  maxPinned: 12,
+  /** IDX-1338: most open tabs per chat in Opened (the oldest tab that is not in front is dropped first). */
+  maxTabs: 40,
+  /** IDX-1338: a tab name longer than this is cut in the middle, so its start and its extension both show ("4722216…fb.png"). */
+  tabNameMaxChars: 18,
+  /** IDX-1338: letters kept before the extension when a tab name is cut ("…fb.png"). */
+  tabNameTailChars: 2,
+  /** IDX-1338: the file name at the end of a file's path line is cut in the middle past this many characters (the folder part shortens first). */
+  pathNameMaxChars: 40,
   /** Items kept in a chat's back / forward history (the oldest is dropped first). */
   historyMax: 30,
   /** The Details panel never docks narrower than this (px, after Display size zoom). */
@@ -13367,16 +13448,14 @@ export const DETAILS = {
     gone: 'This item is no longer available',
     goneHint: 'It is not in the part of this chat that is loaded. Scroll up in the chat to load earlier messages.',
     open: 'Open',
-    pinTab: 'Keep open',
-    unpinTab: 'Stop keeping',
-    /** The hover text of a tab that is only a preview (the next item you open replaces it). */
-    previewHint: 'Preview: the next item you open replaces this tab. Double-click to keep it open.',
     closeItem: 'Close item',
+    /** IDX-1338: the tab row of Opened, its list of every tab when some do not fit, and the name of a picture whose file name is a random code. */
+    tabs: 'Opened items',
+    allTabs: (n: number): string => `All tabs ${n}`,
+    allTabsLabel: 'All opened items',
+    pictureName: (n: number): string => `Picture ${n}`,
+    copyPath: 'Copy path',
     closePanel: 'Close Opened',
-    /** The panel header over an item: its place among the chat's items of that kind (the item's own name is in the view below). */
-    itemTitle: (kind: string, index: number, total: number): string => { const k = ({ agent: 'Sub-agent', output: 'Output', diff: 'Change', plan: 'Plan', todos: 'To-do', file: 'File' } as Record<string, string>)[kind] ?? 'Item'; return total > 1 && index >= 0 ? `${k} ${index + 1} of ${total}` : k; },
-    previousOf: (kind: string): string => `Previous ${({ agent: 'sub-agent', output: 'output', diff: 'change', plan: 'plan', todos: 'item', file: 'file' } as Record<string, string>)[kind] ?? 'item'}`,
-    nextOf: (kind: string): string => `Next ${({ agent: 'sub-agent', output: 'output', diff: 'change', plan: 'plan', todos: 'item', file: 'file' } as Record<string, string>)[kind] ?? 'item'}`,
     prompt: 'Prompt',
     steps: 'Steps',
     result: 'Result',
@@ -14450,7 +14529,14 @@ export const MODEL_SWITCHER = {
   copy: {
     label: 'Choose agent and model',
     /** v5: the short limit at the right of an agent's row, and the row that opens the whole list of that agent. */
-    short: { left: (pct: number): string => `${pct}% left`, pay: 'pay per use', limited: 'limit hit' },
+    short: { left: (pct: number): string => `${pct}% left`, pay: 'pay per use', limited: 'Limit reached', unread: 'usage not reported' },
+    /** IDX-1340: the account this chat runs on, at the right of its rail row. */
+    inUse: 'In use',
+    /** IDX-1340: after the model on the chip when the agent has several accounts ("Opus · Work"). */
+    chipAccount: (account: string): string => `\u00b7 ${account}`,
+    /** IDX-1340: the first rail row when the chat's account hit its limit and another account of the same agent has room. */
+    suggested: (agent: string, account: string, left: string) => `${agent} · ${account}${left ? ` · ${left}` : ''}`,
+    suggestedTip: (account: string) => `Moves this chat to ${account}. The chat, its history and its work stay.`,
     allModels: (agent: string): string => `All ${agent} models`,
     fewerModels: 'Fewer models',
     effortDefaultNow: 'Agent default',
@@ -14486,8 +14572,9 @@ export const MODEL_SWITCHER = {
      */
     limit: {
       left: (pct: number, span: string, when: string | null) => `${pct}% of ${span} left${when ? ` \u00B7 resets ${when}` : ''}`,
-      limited: (when: string) => `Limit hit \u00B7 resets ${when}`,
-      limitedNoTime: 'Limit hit',
+      /** IDX-1340: the window by name ("Weekly limit reached"), and the reset or that none was reported. */
+      limited: (when: string | null, window?: string) => `${window ? `${window} limit reached` : 'Limit reached'} \u00B7 ${when ? `resets ${when}` : 'reset time not reported'}`,
+      limitedNoTime: 'Limit reached \u00B7 reset time not reported',
       payPerUse: 'Pay per use',
       spans: { weekly: 'week', session: '5 hours', monthly: 'month' } as Readonly<Record<string, string>>,
     },
@@ -16020,7 +16107,7 @@ export const ACCOUNT_DIAGNOSE = {
   statusTimeoutMs: 10_000,
   /** How an account is signed in, for the report: subscription (the CLI's login), API key, cloud provider, or no sign-in IDX can read. */
   classOf: {
-    'claude-default': 'subscription', 'claude-subscription': 'subscription', 'claude-api-key': 'api-key', 'claude-bedrock': 'cloud',
+    'claude-default': 'subscription', 'claude-subscription': 'subscription', 'claude-keychain': 'subscription', 'claude-api-key': 'api-key', 'claude-bedrock': 'cloud',
     'claude-vertex': 'cloud', 'claude-custom': 'api-key', 'gemini-default': 'subscription', 'gemini-api-key': 'api-key',
     'gemini-google': 'subscription', 'gemini-vertex': 'cloud', 'cursor-default': 'none', 'dsh-default': 'none', 'antigravity-default': 'none',
     'antigravity-google': 'none', 'grok-default': 'none', 'kimi-default': 'none', 'codex-default': 'none', 'opencode-default': 'none',

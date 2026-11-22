@@ -410,7 +410,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
-      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-1' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : cn('group/hdr relative z-10 flex min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2 bg-background px-3', multi ? 'h-topbar gap-1 border-b border-border' : 'h-control')}>
+      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-1' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : cn('group/hdr relative layer-sticky flex min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2 bg-background px-3', multi ? 'h-topbar gap-1 border-b border-border' : 'h-control')}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {embedded || inViewWindow || multi || !sidebarOpen ? null : inBar ? (navEl ? createPortal(<HistoryButtons className={noDrag} />, navEl) : null) : <HistoryButtons className={noDrag} />}
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}

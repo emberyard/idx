@@ -217,6 +217,7 @@
     "apps/host/test/account-folders.test.ts": "The word link is a temp symlink path inside the host test; no file under packages/link is read.",
     "apps/host/test/account-migration.test.ts": "The word link is a symlink label in a temp listing; no file under packages/link is read.",
     "apps/host/test/bypass-notifier.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "apps/host/test/claude-keychain.test.ts": "Reads only its own host source file (claude-signins.ts) to prove it never opens a file; it mocks @idx/adapter-claude by name and reads no file of it (traced 2026-11-22).",
     "apps/host/test/faults/cli-faults.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "apps/host/test/found-folders.test.ts": "The word link is a symlink label in a temp listing; no file under packages/link is read.",
     "apps/host/test/phone-attachments.test.ts": "The word phone is a temp folder name (join(dir, 'phone')); no file of apps/phone is read.",

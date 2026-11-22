@@ -306,7 +306,7 @@ it('ticket 415: the × has its own hit target and gap from the menu button, away
   expect(tab.contains(close)).toBe(false);
   expect(tab.querySelector('[data-place-icon], svg')).not.toBeNull();
   // The inactive tab's × is hidden until hover or focus.
-  expect(screen.getByRole('button', { name: 'Close sandbox-7' }).className).toContain('invisible');
+  expect(screen.getByRole('button', { name: 'Close sandbox-7' })).toHaveAttribute('data-reveal'); // ticket 1339: the kit reveal
 });
 it('IDX-611: every tab has the same box: the same end slot and body padding active or not; the menu button and × sit over the slot and only visibility differs', () => {
   renderWithIdx(<ProjectStrip />, { state });
@@ -329,7 +329,7 @@ it('IDX-611: every tab has the same box: the same end slot and body padding acti
     expect(c.style.height).toBe(`${PROJECT_CLOSE.hit}px`);
     expect(c.className).not.toMatch(/group-hover\/tab:(hidden|block|inline|w-|ml-|mr-)/);
   }
-  expect(closeBack.className).toContain('group-hover/tab:visible');
+  expect(closeBack).toHaveAttribute('data-reveal'); // ticket 1339: the kit reveal (tab hover or focus), same box at rest
   // The menu button: only the front tab has one, absolutely placed, so it takes no width; it keeps its label and menu popup.
   const menu = screen.getByRole('button', { name: 'idx: project actions' });
   expect(menu.className).toContain('absolute');

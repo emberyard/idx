@@ -72,7 +72,7 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     expect(container.querySelector('[data-counts]')).toHaveTextContent('+1−1');
     // One honest count: the step's own size shows on hover only, and says it is this edit's, so it never sits beside the turn total.
     expect(container.querySelector('[data-counts]')).toHaveAttribute('title', CHANGED_FILES.thisEdit);
-    expect(container.querySelector('[data-counts]')!.className).toMatch(/\bhidden\b.*group-hover\/step:inline/);
+    expect(container.querySelector('[data-counts]')).toHaveAttribute('data-reveal-in'); // ticket 1339: joins the step's row on hover or focus
     expect(container.querySelector('[data-count-scope]')).toBeNull();
   });
   it('MultiEdit and Write diffs; a long Write shows more on demand', async () => {

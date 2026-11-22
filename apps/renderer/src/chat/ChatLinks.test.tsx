@@ -52,9 +52,12 @@ describe('IDX-151 web links in the chat', () => {
     await waitFor(async () => expect(await navigator.clipboard.readText()).toBe('https://www.figma.com/design/x'));
   });
 
-  it('IDX-1331: hover shows one icon, open outside; Copy is in the menu, not on the link', async () => {
+  it('ticket 1339: hover shows the link bar (the address, Open outside, Copy link); nothing is drawn beside the link at rest', async () => {
     const { user } = renderChat('[x](https://example.com/a)');
     expect(screen.queryByRole('button', { name: /^Copy link/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Open outside: / })).toBeNull();
+    await user.hover(screen.getByRole('link', { name: 'x' }));
+    expect(await screen.findByRole('button', { name: 'Copy link' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Open outside: / }));
     expect(pm().openExternal).toHaveBeenCalledWith('https://example.com/a');
     expect(pm().browser.newTab).not.toHaveBeenCalled();

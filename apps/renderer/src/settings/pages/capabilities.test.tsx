@@ -47,7 +47,9 @@ describe('What IDX can do', () => {
     expect(row('lan')).toBeNull(); // ticket 1335: plain home Wi-Fi for the phone is no longer offered
     expect(row('away-address')).toHaveAttribute('data-capability-state', 'off');
     expect(row('run-chats')).toHaveAttribute('data-capability-state', 'off');
-    expect(row('act')).toHaveAttribute('data-capability-state', 'off');
+    // IDX-1334: "Act for me" and "Change settings" do nothing for an agent, so they are not listed as switches.
+    expect(document.querySelector('[data-capability="act"]')).toBeNull();
+    expect(document.querySelector('[data-capability="change-settings"]')).toBeNull();
     expect(document.querySelector('[data-capability="codex"]')).toBeNull(); // ticket 1327: a held agent has no switch
     expect(row('deepseek')).toHaveAttribute('data-capability-state', 'needs');
     expect(row('browser-chat')).toHaveAttribute('data-capability-state', 'off');

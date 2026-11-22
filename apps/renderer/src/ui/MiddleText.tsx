@@ -1,0 +1,59 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { cn } from '../lib/cn';
+import { fitMiddle, fontOf, measureText, useFontsVersion } from './tabFit';
+
+/** Cut `name` to `max` characters in the middle, keeping its start and its extension ("4722216…fb.png"). `max` counts the "…". */
+export function cutMiddle(name: string, max: number, tailChars = 2): string {
+  if (name.length <= max) return name;
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 && name.length - dot <= 8 ? name.slice(dot) : '';
+  const stem = ext ? name.slice(0, dot) : name;
+  const tail = stem.slice(-(ext ? tailChars : tailChars * 2)) + ext;
+  const head = Math.max(1, max - 1 - tail.length);
+  return `${name.slice(0, head)}…${tail}`;
+}
+
+/**
+ * ticket 1338: one line of text cut in the MIDDLE to the width its box has (start, "…", end, whole extension), measured in its own font, so it
+ * fills the box and no letter is ever half hidden. `reserve` px at the right end are left free (a close button that overlays them).
+ * The accessible name is the whole text.
+ */
+export function MiddleText({ text, reserve = 0, className }: { text: string; reserve?: number; className?: string }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const shownRef = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(text);
+  const fonts = useFontsVersion();
+  const avail = useRef(0);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    const fit = () => {
+      if (el.clientWidth <= 0) { setShown(text); return; }
+      avail.current = el.clientWidth - reserve;
+      const font = fontOf(el);
+      setShown(fitMiddle(text, avail.current, (s) => measureText(s, font)));
+    };
+    fit();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [text, reserve, fonts]);
+  // Rule: no letter is ever half hidden. If the drawn text still runs past the room (a font the canvas measured differently), cut again by the excess.
+  useLayoutEffect(() => {
+    const el = box.current; const t = shownRef.current;
+    if (!el || !t || el.clientWidth <= 0) return;
+    const excess = t.offsetWidth - (el.clientWidth - reserve);
+    if (excess > 0.5 && shown.length > 3) {
+      const font = fontOf(el);
+      avail.current -= Math.ceil(excess);
+      const next = fitMiddle(text, avail.current, (s) => measureText(s, font));
+      if (next !== shown) setShown(next);
+    }
+  }, [shown, text, reserve]);
+  return (
+    <span ref={box} className={cn('block min-w-0 overflow-hidden whitespace-nowrap', className)}>
+      <span ref={shownRef} aria-hidden data-middle-text className="inline-block">{shown}</span>
+      <span className="sr-only">{text}</span>
+    </span>
+  );
+}

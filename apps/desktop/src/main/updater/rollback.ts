@@ -113,6 +113,10 @@ export class RollbackController {
       return { ok: false, fallback: true, message: ROLLBACK.copy.updaterFailed(why) };
     }
     u.removeListener('download-progress', onProgress);
+    // Security review 22 Nov, finding 25: downgrade is only needed for the check above. The verified download is installed whatever
+    // this flag says, so it goes back off now: if the switch below never happens (restore fails, quitAndInstall returns), a stable
+    // app does not keep accepting older builds from the feed.
+    u.allowDowngrade = false;
     this.d.emit({ phase: 'installing', version });
     // Point of no return: the older app is downloaded and verified. Stop everything, then restore, then switch.
     await this.d.stopEverything();

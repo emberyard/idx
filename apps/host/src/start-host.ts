@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { accessSync, chmodSync, constants, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { EMAIL } from '@idx/protocol/config-email';
 import { execFileSync } from 'node:child_process';
 import { cpus, homedir, hostname, loadavg } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
-  CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
+  CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, insecureSecretsAllowed, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -146,7 +146,7 @@ import { FRECENCY } from '@idx/protocol/config-frecency';
 import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
 import { GrokCliService } from './grok/grok-cli-service.js';
 import { GrokDriver } from '@idx/adapter-grok';
@@ -197,8 +197,13 @@ export interface StartHostOptions {
   port?: number | undefined;
   /** IDX-701: the address to listen on (default 127.0.0.1). main.ts allows only loopback or a Tailscale address. */
   bind?: string | undefined;
-  /** Connection token. Absent: a new random token, written only to host.json. */
+  /**
+   * The FULL connection token. IDX-1334: the desktop passes it over stdin and it is never written to disk. Absent: a new random token,
+   * returned as `RunningHost.token`. A headless host that made its own also writes it to `tokenFile` (the ssh flow reads it there).
+   */
   token?: string | undefined;
+  /** IDX-1334: a headless host's own token file, outside the data folder (`headlessTokenPath`): `{ token, port }`, 0600 in a 0700 folder. */
+  tokenFile?: string | undefined;
   /** IDX-701: started with `--headless` (no desktop); reported by `host.info`. */
   headless?: boolean | undefined;
   /** IDX-701: a headless host's own secrets key (Secret Service or key file), instead of waiting for the desktop. */
@@ -309,6 +314,16 @@ export interface HostContext {
   readonly phone: PhoneService;
 }
 
+/** IDX-1334: a headless host's own token, written atomically and owner-only; never into the data folder. */
+function writeTokenFile(file: string, token: string, port: number): void {
+  const dir = dirname(file);
+  mkdirSync(dir, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+  chmodSync(dir, DATA_PERMISSIONS.dirMode);
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ token, port }), { mode: DATA_PERMISSIONS.fileMode });
+  renameSync(tmp, file);
+}
+
 export interface RunningHost {
   readonly port: number;
   readonly token: string;
@@ -316,6 +331,10 @@ export interface RunningHost {
   readonly paths: IdxPaths;
   readonly context: HostContext;
   readonly eagerResume: Promise<void>;
+  /** IDX-1334: live work in plain words (running turns, waiting approvals, open scheduled runs, phone connections); empty when none. */
+  busy(): string[];
+  /** IDX-1334: an older desktop pinged with the old-shape (bridge) token: it cannot adopt this host. */
+  oldDesktopKnocked(): boolean;
   close(): Promise<void>;
 }
 
@@ -375,6 +394,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let server: RpcServer;
   const errors = options.errors ?? new ErrorStore(join(paths.root, OBSERVABILITY.errors.dir, OBSERVABILITY.errors.file), { version: HOST_VERSION, home: homedir(), now });
   const token = options.token ?? randomBytes(HOST_TOKEN_BYTES).toString('hex');
+  // IDX-1334: the bridge-only credential (a tool server with no chat, e.g. the `claude mcp add` line). It reaches mcp.call and toolbox.bridge only.
+  const bridgeToken = randomBytes(HOST_TOKEN_BYTES).toString('hex');
+  // IDX-1334: set once the chat identity exists (a little later in startup); until then no chat token is accepted.
+  let verifyChat: ((chatId: string, chatToken: string) => boolean) | null = null;
+  // IDX-1334: only an older desktop pings with the bridge token (it reads it as the old `token`); a tool server never calls host.ping.
+  let oldDesktopKnocked = false;
   let reportedHostId = 'unknown';
   // IDX-550: a stored row that cannot be read is skipped and logged here, and shows quietly in Diagnostics (an error record of kind `row`).
   onRowProblem((p) => {
@@ -411,6 +436,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   try {
     server = await startRpcServer({
       host: bind, port: options.port ?? HOST_PORT, token,
+      scoped: { chat: (chatId, chatToken) => verifyChat?.(chatId, chatToken) === true, bridgeToken: () => bridgeToken },
+      onScopedRefused: (client, method) => {
+        if (client.role === 'bridge' && method === 'host.ping' && !oldDesktopKnocked) { oldDesktopKnocked = true; log('an older desktop pinged with the old-shape token'); }
+      },
       health: () => ({ ok: true, hostId: reportedHostId, version: HOST_VERSION }),
       onError: (err) => {
         log('rpc handler failed', err);
@@ -427,7 +456,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-624 S2: phone alerts watch the same broadcasts the windows get (set once the phone service exists).
   let broadcastTap: ((event: string, payload: unknown) => void) | null = null;
   const deps: HostDeps = { db, paths, now, log, broadcast: (event, payload) => { server.broadcast(event, payload); broadcastTap?.(event, payload); } };
-  const insecure = options.insecureSecrets ?? process.env[ENV_INSECURE_SECRETS] === '1';
+  const insecure = options.insecureSecrets ?? insecureSecretsAllowed(process.env);
+  if (!insecure && process.env[ENV_INSECURE_SECRETS] === '1') log(`${ENV_INSECURE_SECRETS} ignored: a shipped build keeps profile secrets in the keychain`);
   if (insecure) log(`${ENV_INSECURE_SECRETS}: profile secrets use a key file next to the database, not the keychain`);
   let profilesRef: ProfileService | null = null;
   const secrets = new SecretStore(deps, {
@@ -676,6 +706,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let copies: WorktreeService | undefined;
   // IDX-1271: every agent program the app starts learns which chat it is (id + token); the agents in ORCH_MCP.serverAgents also get the app's own server.
   const callerIdentity = new CallerIdentity(db);
+  verifyChat = (chatId, chatToken) => callerIdentity.verify(chatId, chatToken) !== undefined;
   const readToolNames = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
   const toolboxRef: { current: ToolboxService | null } = { current: null };
   // Reassigned once orchestration exists. A call happens at launch, so the later function is the one that runs.
@@ -1242,7 +1273,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     drive: (p) => browserDrive.ask(p),
     toolbox: (tool, args, chatId) => toolbox.handle(tool, args, chatId),
   });
-  server.handle('mcp.call', (p) => cliBridge.call(p.tool, p.args, p.caller, p.callerToken));
+  // IDX-1334: a scoped connection (an agent's tool server) is told to the bridge, which refuses the tools that approve, change settings or modes.
+  server.handle('mcp.call', (p, client) => cliBridge.call(p.tool, p.args, p.caller, p.callerToken, { scoped: client.role !== undefined && client.role !== 'full' }));
   server.handle('mcp.memory.decide', (p) => {
     try { return cliBridge.memoryDecide(p.id, p.decision); } catch (err) { throw new RpcError(RpcErrorCode.NotFound, err instanceof Error ? err.message : String(err)); }
   });
@@ -1312,7 +1344,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, time, errors, phone };
   try {
     await options.register?.(context);
-    writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
+    if (options.tokenFile) writeTokenFile(options.tokenFile, token, server.port);
+    // IDX-1334: `token` carries the BRIDGE-only token, never the full one. An older build (a rollback) reads `token` as required: with it the
+    // lock parses, the live pid is seen and the older host refuses to start a second host on this database (it used to treat a token-less
+    // lock as no lock). An older desktop's ping with it is refused (scoped), so it never adopts this host either.
+    writeLock(paths.lockfile, { pid: process.pid, port: server.port, token: bridgeToken, bridgeToken, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
     // IDX-700: past chat text is indexed once, in the background, in short chunks (a no-op when it is already done or switched off).
     sessions.searchIndex().startBackfill();
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)
@@ -1380,6 +1416,24 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     paths,
     context,
     eagerResume,
+    busy() {
+      const out: string[] = [];
+      try {
+        const all = sessions.list({ includeArchived: true });
+        const working = all.filter((x) => x.status === 'working').length;
+        const waiting = all.filter((x) => x.status === 'needs_you').length;
+        if (working > 0) out.push(`${working} chat turn(s) running (workers and try lanes included)`);
+        if (waiting > 0) out.push(`${waiting} approval(s) or question(s) waiting`);
+      } catch (err) { out.push('chat state unknown'); log('busy check: chats', err); }
+      try {
+        const open = (db.prepare('SELECT COUNT(*) AS n FROM work_schedule_runs WHERE finished_at IS NULL').get() as { n: number }).n;
+        if (open > 0) out.push(`${open} scheduled run(s) open`);
+      } catch (err) { log('busy check: schedules', err); }
+      const phones = phone.liveConnections();
+      if (phones > 0) out.push(`${phones} phone connection(s)`);
+      return out;
+    },
+    oldDesktopKnocked: () => oldDesktopKnocked,
     async close() {
       if (closed) return;
       closed = true;

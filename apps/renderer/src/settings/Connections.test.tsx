@@ -81,16 +81,18 @@ describe('Settings ▸ Connections (audit Later)', () => {
     useLabsStore.setState({ snapshot: { features: [{ id: CLI_BRIDGE.labId, name: 'x', what: '', writes: '', since: '0', ships: 'off', limited: { kind: 'projects' }, state: 'on', projects: [], cap: null }] } as never, load: 'ready' });
     const client = createFakeHost({
       'mcp.status': () => ({ sessionId: null, servers: [] }),
-      'mcp.state': () => ({ on: true, projectMemory: true, command: 'x', tools: [], later: [], changes: [], groups: ['mcpReadTools', 'mcpReadChats', 'mcpWriteSettings', 'mcpControlChats', 'mcpDangerous'].map((k) => ({ id: k, setting: k, label: k, help: '', on: false, isDefault: true })) } as never),
+      'mcp.state': () => ({ on: true, projectMemory: true, command: 'x', tools: [], later: [], changes: [], groups: [['read', 'mcpReadTools'], ['chatText', 'mcpReadChats'], ['settings', 'mcpWriteSettings'], ['chats', 'mcpControlChats'], ['dangerous', 'mcpDangerous']].map(([id, k]) => ({ id, setting: k, label: k, help: '', on: false, isDefault: true })) } as never),
     } as never);
     renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'connections' } });
     // ticket 1327: the per-kind switches are one closed row
     await waitFor(() => expect(document.querySelector('[data-cli-access-toggle]')).not.toBeNull());
     await act(async () => { (document.querySelector('[data-cli-access-toggle]') as HTMLElement).click(); });
-    await screen.findByRole('switch', { name: 'Act for me' });
-    for (const k of ['mcpReadTools', 'mcpReadChats', 'mcpWriteSettings', 'mcpControlChats', 'mcpDangerous', 'projectMemory', 'recallTools', 'workersAtOnce']) {
+    await screen.findByRole('switch', { name: 'Run chats' });
+    for (const k of ['mcpReadTools', 'mcpReadChats', 'mcpControlChats', 'projectMemory', 'recallTools', 'workersAtOnce']) {
       expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
     }
+    // IDX-1334: an agent can never use these two, so they are not shown as switches.
+    for (const k of ['mcpWriteSettings', 'mcpDangerous']) expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(0);
     expect(document.querySelector('[data-settings-section="Workers"]')).toHaveTextContent(LEAD.capLabel);
     const titles = [...document.querySelectorAll('[data-settings-section]')].map((e) => (e as HTMLElement).dataset.settingsSection);
     // ticket 1327: the changes log has nothing in it here, so it is not drawn.

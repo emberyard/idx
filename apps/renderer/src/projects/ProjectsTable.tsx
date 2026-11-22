@@ -109,7 +109,7 @@ function Row({ r, now, where, active, selected, card, agents, clash, onHover, on
   const aboutState = pending && !card?.folderMissing ? (load === 'error' || load === 'settled' ? 'empty' : 'loading') : card?.description ? '' : 'empty';
   return (
     <div role="row" data-projects-row={i.project.id} data-active={active || undefined} data-selected={selected || undefined} aria-selected={selected} onMouseEnter={onHover}
-      className="group relative flex h-full min-w-0 items-center gap-3 border-b border-border px-3 transition-quick hover:bg-overlay-hover data-[active]:bg-overlay-hover data-[selected]:bg-overlay-selected">
+      data-reveal-group="" data-reveal-on={active || selected ? '' : undefined} className="group relative flex h-full min-w-0 items-center gap-3 border-b border-border px-3 transition-quick hover:bg-overlay-hover data-[active]:bg-overlay-hover data-[selected]:bg-overlay-selected">
       <PlaceIcon project={i.project} className="size-icon shrink-0 text-muted-foreground" />
       <button type="button" data-projects-open={i.project.id} onClick={(e) => (e.metaKey ? void actions.openProjectWindow(i.project.id) : e.altKey ? void actions.bringProjectHere(i.project.id) : onSelect())}
         className="flex h-full min-w-16 flex-1 flex-col justify-center gap-0.5 rounded-md text-left outline-none focus-ring @2xl:min-w-40">
@@ -130,7 +130,7 @@ function Row({ r, now, where, active, selected, card, agents, clash, onHover, on
       <span className={cn(COL.activity, 'type-meta text-muted-foreground')}>{formatAge(now - i.lastAt)}</span>
       {/* The row's actions have a slot of their own (no column is ever drawn over): shown on hover, focus or the keyboard row. */}
       <div className={COL.actions} data-row-actions>
-        <span className="flex items-center gap-0.5 opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100 group-data-[selected]:opacity-100">
+        <span data-reveal="" className="flex items-center gap-0.5 transition-quick">
           <Tooltip label={PROJECTS_PAGE.newChat}>
             <IconButton size="xs" variant="quiet" data-testid="projects-new-chat" label={`${PROJECTS_PAGE.newChat}: ${name}`} onClick={() => void actions.newChatInProject(i.project.id)}><MessageSquarePlus /></IconButton>
           </Tooltip>
@@ -141,7 +141,7 @@ function Row({ r, now, where, active, selected, card, agents, clash, onHover, on
           </Tooltip>
         </span>
         {/* ticket 1259 round 2 (owner sweep): every row action, the menu too, shows on hover, focus or the keyboard row; the list at rest is names only. */}
-        <span className="opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100 group-data-[selected]:opacity-100 has-[[aria-expanded=true]]:opacity-100"><ProjectManageMenu project={i.project} onAllChats={onAllChats} /></span>
+        <span data-reveal="" className="transition-quick"><ProjectManageMenu project={i.project} onAllChats={onAllChats} /></span>
       </div>
     </div>
   );

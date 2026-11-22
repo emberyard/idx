@@ -154,14 +154,20 @@ try {
   await until('one tab again (1c)', async () => (await tabsMain()).length === 1, 6000);
   await M.eval(`window.__idxTest.prefs.getState().update({ showShortcutHints: true })`);
   await until('page in the panel', () => M.eval(`!!document.querySelector('[data-testid=native-view-host]')`), 8000).catch(() => null);
-  let tipShown = false;
-  for (let i = 0; i < 12 && !tipShown; i++) {
-    await M.eval(`document.querySelector('button[aria-label="Toggle sidebar"]')?.click()`); await sleep(500);
-    tipShown = await M.eval(`!!document.querySelector('[data-toast-region="bottom"] [role=status]')`);
+  // IDX-1207: a shortcut tip is passive: it is drawn in the sidebar's footer slot (data-hint-slot), and not at all while the sidebar is hidden.
+  const TIP_SEL = '[data-hint-slot] [role=status], [data-hint-slot] [data-toast]';
+  const toggle = `(() => { const b = [...document.querySelectorAll('button[aria-label="Toggle sidebar"], button[aria-label="Open sidebar"]')].find((e) => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; }); b?.click(); })()`;
+  for (let i = 0; i < 8; i++) {
+    await M.eval(toggle);
+    if (await until('tip drawn', () => M.eval(`!!document.querySelector(${JSON.stringify(TIP_SEL)})`), 500).then(() => true, () => false)) break;
   }
-  await sleep(400);
+  // The clicks have all counted; if the sidebar is hidden now the tip is waiting, so bring the sidebar back once to read it.
+  if (!(await M.eval(`!!document.querySelector(${JSON.stringify(TIP_SEL)})`))) {
+    await M.eval(toggle);
+    await until('tip in the sidebar', () => M.eval(`!!document.querySelector(${JSON.stringify(TIP_SEL)})`), 3000).catch(() => null);
+  }
   const tip = await M.eval(`(() => {
-    const t = document.querySelector('[data-toast-region="bottom"] [role=status]'); if (!t) return { shown: false };
+    const t = document.querySelector(${JSON.stringify(TIP_SEL)}); if (!t) return { shown: false };
     const b = t.getBoundingClientRect(); const hit = [];
     for (const e of document.querySelectorAll('[data-testid=composer-slot] :is(button, textarea, input, [role=tab], [contenteditable=true])')) {
       const r = e.getBoundingClientRect(); const s = getComputedStyle(e);

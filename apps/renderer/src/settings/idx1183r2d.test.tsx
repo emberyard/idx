@@ -28,7 +28,7 @@ describe('IDX-1183 round 2: Settings', () => {
     await screen.findByRole('heading', { level: 1, name: 'General' });
     const more = screen.getAllByRole('button', { name: 'More' });
     expect(more.length).toBeGreaterThan(0);
-    expect(more[0]!.className).toContain('group-hover/row:opacity-100');
+    expect(more[0]!).toHaveAttribute('data-reveal'); // ticket 1339: the kit reveal (row hover or focus)
     expect(document.querySelector('[data-setting-help] a, [data-setting-help] [data-kit=link]')).toBeNull();
     await user.click(more[0]!);
     expect(more[0]).toHaveAttribute('aria-expanded', 'true');

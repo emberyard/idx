@@ -66,7 +66,7 @@ describe('sidebar session row menu', () => {
     const dots = screen.getAllByRole('button', { name: 'Chat actions' });
     expect(dots).toHaveLength(2);
     // ticket 66: the ⋯ fades in with its wrapper (opacity-only reveal). ticket 565: no Pop out button beside it, that action is in the menu.
-    expect(dots[0]!.parentElement).toHaveClass('opacity-0');
+    expect(dots[0]!.closest('[data-reveal]')).not.toBeNull(); // ticket 1339: the kit Row's trailing slot is the reveal (opacity only)
     expect(within(dots[0]!.parentElement!).queryByRole('button', { name: /pop out|new window/i })).toBeNull();
     expect(dots[0]).toHaveAttribute('aria-haspopup', 'menu');
     const a = menuTree(openVia('hover', 'Fix login'));

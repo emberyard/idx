@@ -55,9 +55,7 @@ describe('working features are on when unset', () => {
 
   it('the features a person could not find are on, and the costly ones stay off', () => {
     for (const id of ['agents-talk', 'workers', 'past-chats', 'copy', 'try', 'schedule', 'search', 'toolbox', 'subagents']) expect(byId(id).defaultOn, id).toBe(true);
-    for (const id of ['run-chats', 'act', 'autonomous', 'away-approvals', 'restart', 'daily', 'grok-claude', 'mac-apps', 'intel', 'phone', 'away-address', 'browser-chat', 'codex', 'deepseek', 'archive']) expect(byId(id).defaultOn, id).toBe(false);
-    // IDX-1335 (security review finding 2): plain home Wi-Fi for the phone is no longer offered at all.
-    expect(CAPABILITIES.some((d) => d.id === 'lan')).toBe(false);
+    for (const id of ['run-chats', 'autonomous', 'away-approvals', 'restart', 'daily', 'grok-claude', 'mac-apps', 'intel', 'phone', 'lan', 'away-address', 'browser-chat', 'codex', 'deepseek', 'archive']) expect(byId(id).defaultOn, id).toBe(false);
   });
 
   it('each line is one sentence of at most 80 characters', () => {

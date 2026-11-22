@@ -28,3 +28,20 @@ describe('readFirstLine (IDX-34 provider token on stdin)', () => {
     expect(await readFirstLine(new PassThrough(), 20)).toBeUndefined();
   });
 });
+
+describe('readLines (IDX-1334: provider token, then the host token, on stdin)', () => {
+  it('returns the first n lines, in order, and undefined for a missing one', async () => {
+    const { PassThrough } = await import('node:stream');
+    const { readLines } = await import('../src/secrets/stdin-token.js');
+    const s = new PassThrough();
+    const r = readLines(s, 2, 1_000);
+    s.write('prov');
+    s.write('ider\nhost-token-0123456789\nignored\n');
+    expect(await r).toEqual(['provider', 'host-token-0123456789']);
+    const t = new PassThrough();
+    const r2 = readLines(t, 2, 1_000);
+    t.end('only-one\n');
+    expect(await r2).toEqual(['only-one', undefined]);
+    expect(await readLines(new PassThrough(), 2, 20)).toEqual([undefined, undefined]);
+  });
+});

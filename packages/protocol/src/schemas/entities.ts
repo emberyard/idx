@@ -153,6 +153,15 @@ export const FolderValidation = z.object({
 });
 export type FolderValidation = z.infer<typeof FolderValidation>;
 
+/** IDX-1340: a Claude sign-in folder in the home folder (`~/.claude-<name>`), found by names only. `usedBy` = the account that already uses it. */
+export const ClaudeSignInCandidate = z.object({
+  path: z.string(),
+  name: z.string(),
+  kind: z.enum(['slot', 'config']),
+  usedBy: z.string().optional(),
+});
+export type ClaudeSignInCandidate = z.infer<typeof ClaudeSignInCandidate>;
+
 /** Ticket 279: "What this account inherits". `target` is the path inside the account's folder (absent for a settings layer). */
 export const AccountSharing = z.object({
   applicable: z.boolean(),
@@ -1132,11 +1141,17 @@ export function normalizeViewPath(path: string): string | null {
   return out.join('/');
 }
 
-/** Contents of <root>/host.json, read by the desktop app to find the host. */
+/**
+ * Contents of <root>/host.json: how to find the host (pid, port). IDX-1334: the full token is never here. `bridgeToken` is the bridge-only
+ * credential for a tool server outside the app: it reaches `mcp.call` / `toolbox.bridge` and nothing else. A current host also writes it as
+ * `token`, so an older build still parses the lock and sees the host is alive; `token === bridgeToken` means "no full token here". An older
+ * lockfile's `token` (different from `bridgeToken`, or alone) is that host's full token.
+ */
 export const HostLock = z.object({
   pid: z.number().int().positive(),
   port: z.number().int().positive(),
-  token: z.string().min(16),
+  token: z.string().min(16).optional(),
+  bridgeToken: z.string().min(16).optional(),
   version: z.string(),
   protocol: z.number().int(),
   startedAt: Timestamp,
@@ -1145,6 +1160,9 @@ export const HostLock = z.object({
   hostId: z.string().optional(),
 });
 export type HostLock = z.infer<typeof HostLock>;
+/** IDX-1334: the full token a lockfile holds: only an older host's (`token` without a matching `bridgeToken`). */
+export const lockFullToken = (lock: { token?: string | undefined; bridgeToken?: string | undefined }): string | undefined =>
+  lock.token !== undefined && lock.token !== lock.bridgeToken ? lock.token : undefined;
 
 /**
  * IDX-701 ("the machine is just a value"): a path on one host. Today every path a host returns is on that host; a client

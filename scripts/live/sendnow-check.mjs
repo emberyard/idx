@@ -22,7 +22,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, hostTokenOf, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-sendnow-'));
 mkdirSync(OUT, { recursive: true });
@@ -51,7 +51,7 @@ const gl = (s) => readLog(GEMINI_LOG).filter((e) => s.prov !== undefined && e.se
 /** Every `session.event` the host broadcasts, kept (a second socket beside the window's own). */
 async function hostEvents(dir) {
   const lock = JSON.parse(readFileSync(join(dir, 'data', 'host.json'), 'utf8'));
-  const ws = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(lock.token)}`);
+  const ws = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(await hostTokenOf(dir, lock))}`);
   await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
   const seen = [];
   ws.addEventListener('message', (m) => { try { const d = JSON.parse(m.data); if (d.method === 'session.event') seen.push(d.params); } catch { /* not json */ } });

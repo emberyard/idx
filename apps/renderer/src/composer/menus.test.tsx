@@ -39,16 +39,16 @@ describe('composer menus', () => {
   it('model picker works before any session: cached list, Default first, choice remembered per project', async () => {
     const client = host();
     const { user, store } = renderWithIdx(<Composer />, { client, state: state(false) });
-    const tray = await openModelTray(user, 'Model: Fam A 5.5');
+    const tray = await openModelTray(user, 'Model: Fam A 5.5 · Personal');
     expect(client.calls.find((c) => c.method === 'session.models')?.params).toEqual({});
     await user.click(trayRow(tray, 'Fam B 4.6'));
     expect(store.getState().draft.model).toBe('fam-b-4-6');
     expect(modelForProject('p1')).toBe('fam-b-4-6');
-    expect(screen.getByRole('button', { name: 'Model: Fam B 4.6' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Model: Fam B 4.6 · Personal' })).toBeInTheDocument();
   });
   it('model chip names the agent when no list was ever cached (never "Default model", never "Model: default", never the mode name Auto)', async () => {
     renderWithIdx(<Composer />, { client: createFakeHost(), state: state(false) });
-    expect(await screen.findByRole('button', { name: 'Model: Claude' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Model: Claude · Personal' })).toBeInTheDocument();
   });
   it('@ opens a file listbox; Enter inserts the path', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });
@@ -84,7 +84,7 @@ describe('composer menus', () => {
   it('model and mode pickers call the host; profile picker locks once a session exists', async () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: state() });
-    const tray = await openModelTray(user, 'Model: Fam A 5.5');
+    const tray = await openModelTray(user, 'Model: Fam A 5.5 · Personal');
     // ticket 76 / 1266: the agent in the rail, Default first and explained (now in front, ticked), then Latest; search is always there.
     expect(within(tray).getByRole('navigation', { name: MODEL_SWITCHER.copy.agents })).toHaveTextContent(/Claude/);
     expect(within(tray).getByRole('combobox', { name: MODEL_SWITCHER.copy.searchLabel })).toHaveFocus();

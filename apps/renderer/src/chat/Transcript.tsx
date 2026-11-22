@@ -259,7 +259,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     >
       {history.loadingOlder ? (
         // Overlaid at the top edge, outside the row flow, so it never shifts the rows being read.
-        <div className="pointer-events-none sticky top-0 z-10 h-0">
+        <div className="pointer-events-none sticky top-0 layer-sticky h-0">
           <p role="status" className="absolute inset-x-0 top-2 text-center text-xs text-muted-foreground">Loading earlier…</p>
         </div>
       ) : null}
@@ -275,7 +275,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         </div>
       ) : null}
       <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
-        <div aria-hidden className="pointer-events-none sticky top-0 z-10 -mb-4 h-4 shrink-0 bg-linear-to-b from-background to-transparent" />
+        <div aria-hidden className="pointer-events-none sticky top-0 layer-sticky -mb-4 h-4 shrink-0 bg-linear-to-b from-background to-transparent" />
         <h2 className="sr-only">Transcript</h2>
         {/* ticket 1266: the earlier part of a chat that went on in another agent, as it was, above this chat's own messages. */}
         {start === 0 ? <EarlierParts sessionId={sessionId} /> : null}
