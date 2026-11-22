@@ -97,7 +97,7 @@ try {
   M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
-  await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ editor: 'default' })); location.reload()`);
+  await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ editor: 'default', linkMode: 'browser', linkModeChosen: true })); location.reload()`);
   // The old page's CDP session dies on reload. rendererFor polls for the new one (IDX-1030: a fixed 2.5 s missed it under load).
   M = await rendererFor(PORTS, first.id, 20000);
   await until('sidebar again', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
@@ -142,22 +142,23 @@ try {
   const webUrl = 'http://127.0.0.1:9/never.json';
   const extBefore = await run.main.eval('globalThis.__idxOpenedExternal.slice()');
   await click('[role=log] a[data-code-link][data-web-link]');
-  // Settings default is the Mac browser (ticket 294). The click must still open the address; the live stub records it and does not launch a real browser.
+  // This run chose Default browser in Settings (IDX-1331: the default is the built-in browser). The click must still open the address; the live stub records it and does not launch a real browser.
   const extOpened = await until('external web open', async () => {
     const ext = await run.main.eval('globalThis.__idxOpenedExternal.slice()');
     return ext.length === extBefore.length + 1 && ext.at(-1) === webUrl ? true : null;
   }, 8000).catch(() => false);
-  check('click on the URL in the code block: it opens in the default browser (recorded), the Settings default', extOpened, { ext: await run.main.eval('globalThis.__idxOpenedExternal.slice()'), tabs: await tabsMain() });
+  check('click on the URL in the code block: it opens in the default browser (recorded), as chosen in Settings', extOpened, { ext: await run.main.eval('globalThis.__idxOpenedExternal.slice()'), tabs: await tabsMain() });
 
   step('the other ways');
   const before = (await editorCalls()).length;
-  await click(sel(FOLDER));
+  // IDX-1331: a plain click on a folder of the project shows it in the Files tab; ⌘-click is the way out to Finder.
+  await click(sel(FOLDER), { modifiers: MODS.meta });
   // The open is recorded after the click returns. Under load the record arrives a moment later; the next click used to collect it.
   const folderOpened = await until('folder opened in the default app', async () => {
     const calls = await editorCalls();
     return calls.length >= before + 1 && calls[before] === FOLDER ? calls : null;
   }, 8000).then((calls) => calls, () => null);
-  check('click on a folder: it opens in Finder (the default app, recorded)', !!folderOpened, (folderOpened ?? await editorCalls()).slice(-2));
+  check('⌘-click on a folder: it opens in Finder (the default app, recorded)', !!folderOpened, (folderOpened ?? await editorCalls()).slice(-2));
   await click(sel(TILDE), { modifiers: MODS.meta });
   const calls = await until('tilde path opened in the default app', async () => {
     const next = await editorCalls();

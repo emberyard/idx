@@ -164,6 +164,8 @@ export interface Prefs {
   terminalScrollback: number;
   /** ticket 294: Settings ▸ General ▸ Open links in: the built-in Browser panel, the default browser, or ask each time. */
   linkMode: OpenLinkMode;
+  /** ticket 1331: the person picked `linkMode` in Settings. A stored "Default browser" without this is the old default, not a choice, so it follows the new one (Built-in browser). */
+  linkModeChosen: boolean;
   /** ticket 365: what a click on a file does: 'idx' = open it in Details (⌘-click: the editor), 'editor' = the other way round. */
   fileOpen: FileOpenMode;
   /** ticket 523: where the person pinned a kind of thing to open (OPEN_PLACE.allowed); a missing kind opens at its home tab. */
@@ -256,7 +258,7 @@ export const DEFAULT_PREFS: Prefs = {
 defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, openBackgroundReplies: false, showLongAnswersInFull: true, latestModelsFirst: true, modelListSort: 'recent', pinnedModels: [], recentModelIds: [], profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, lastKimiMode: null, lastOpenCodeMode: null, lastDshMode: null, lastAcpMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokContextWindow: grokContextWindow(undefined), grokStartByProject: {}, lastProfileId: null, lastProfileByCli: {}, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: false, bypassNoticeDismissed: false, runWithoutAskingSeen: false, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, showRowModel: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, chatSections: [], observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, putAwayArchived: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, linkModeChosen: false, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, showRowModel: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, chatSections: [], observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, putAwayArchived: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -281,6 +283,16 @@ const linkSites = (v: unknown): Record<string, OpenLinkWay> =>
   (isRecord(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, OpenLinkWay] => e[1] === 'panel' || e[1] === 'browser').slice(0, OPEN_LINKS.maxSites)) : {});
 const isSurface = (v: unknown): v is ChatSurface => v === 'chat' || v === 'terminal';
 const isOpenMode = (v: unknown): v is OpenMode => v === 'chat' || v === 'terminal' || v === 'last';
+/**
+ * ticket 1331: where links open. The default moved from the default browser to the built-in browser. The stored blob holds every key, so a
+ * stored "Default browser" from an older build cannot be told from that build's default: it follows the new default unless the person
+ * picked it in Settings from this build on (`linkModeChosen`). "Ask each time" was never a default, so it could only have been picked: it stays.
+ */
+export function migrateLinkMode(stored: unknown, chosen: boolean): OpenLinkMode {
+  if (!isLinkMode(stored)) return OPEN_LINKS.default;
+  if (stored === 'browser' && !chosen) return OPEN_LINKS.default;
+  return stored;
+}
 /** ticket 293: an explicit pick (or a stored Terminal, which could only have been picked) stays; anything else is the new default. */
 export function migrateOpenMode(stored: unknown, chosen: boolean): OpenMode {
   if (!isOpenMode(stored)) return OPEN_MODE.default;
@@ -393,7 +405,8 @@ function sanitizeKnown(raw: unknown): Prefs {
     terminalCopyOnSelect: r.terminalCopyOnSelect === true,
     terminalFontStep: Number.isInteger(r.terminalFontStep) ? Math.min(TERMINAL.fontStepMax, Math.max(TERMINAL.fontStepMin, r.terminalFontStep as number)) : 0,
     terminalScrollback: (TERMINAL.scrollbackChoices as readonly unknown[]).includes(r.terminalScrollback) ? (r.terminalScrollback as number) : TERMINAL.scrollbackLines,
-    linkMode: isLinkMode(r.linkMode) ? r.linkMode : OPEN_LINKS.default,
+    linkMode: migrateLinkMode(r.linkMode, r.linkModeChosen === true),
+    linkModeChosen: r.linkModeChosen === true || r.linkMode === 'ask',
     fileOpen: (FILE_OPEN.modes as readonly unknown[]).includes(r.fileOpen) ? (r.fileOpen as FileOpenMode) : FILE_OPEN.default,
     openPins: openPins(r.openPins),
     linkSites: linkSites(r.linkSites),
@@ -596,7 +609,9 @@ function blobFor(next: Prefs): Record<string, unknown> {
 
 export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set, get) => ({
   ...load(),
-  update(p) {
+  update(asked) {
+    // ticket 1331: setting where links open is a choice, whoever sets it; only a reset (which passes the flag itself) takes the choice back.
+    const p = asked.linkMode !== undefined && asked.linkModeChosen === undefined ? { ...asked, linkModeChosen: true } : asked;
     const cur = get();
     const base = sanitizePrefs(cur);
     const safety: SafetyPrefs = { ...pickSafety(cur), ...pickDefined(p) };

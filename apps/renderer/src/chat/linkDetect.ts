@@ -28,7 +28,8 @@ const SEG = String.raw`\.?[\w@+,=%-][\w@+.,=~%-]*`;
 const LINE = String.raw`(?::\d{1,7}(?::\d{1,7})?)?`;
 const BEFORE = String.raw`(?<![\w/.~@%:\\-])`;
 // Absolute or ~ paths: folder names may hold single spaces ("Application Support"); the last name may not (prose would run on).
-const ABS_RE = new RegExp(`${BEFORE}(~?/(?:${SEG}(?: ${SEG})*/)*${SEG}/?|~/?)(${LINE})(?![\\w/])`, 'g');
+// ticket 1331: a name that ends a clause ("shot.png, src/sync.ts") is not joined to the next word as one folder name with a space in it.
+const ABS_RE = new RegExp(`${BEFORE}(~?/(?:${SEG}(?:(?<![,;]) ${SEG})*/)*${SEG}/?|~/?)(${LINE})(?![\\w/])`, 'g');
 const REL_RE = new RegExp(`${BEFORE}((?:\\.{1,2}/)*${SEG}(?:/${SEG})*/?)(${LINE})(?![\\w/])`, 'g');
 
 const safeDecode = (s: string): string => { try { return decodeURIComponent(s); } catch { return s; } };

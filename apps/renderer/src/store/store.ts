@@ -99,7 +99,7 @@ export interface IdxState {
   /** ticket 7: every popped-out view, by id (host `view.list` + `view.changed`). A view here is NOT shown at home. */
   views: Record<string, PoppedView>;
   /** ticket 7: a file view docked back: Files selects it once (`nonce` makes a repeat count). */
-  fileTarget: { projectId: string; path: string; nonce: number; /** ticket 317: a terminal path:line link scrolls the preview to this line. */ line?: number | undefined } | null;
+  fileTarget: { projectId: string; path: string; nonce: number; /** ticket 317: a terminal path:line link scrolls the preview to this line. */ line?: number | undefined; /** ticket 1331: `path` is a folder: the tree opens down to it and shows it (no preview). */ dir?: boolean | undefined } | null;
   connection: ConnectionStatus;
   boot: Load;
   windowProjectIds: string[];

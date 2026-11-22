@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+// IDX-1331: web addresses and file paths in a chat are links that open INSIDE the app on a plain click; ⌘-click opens them outside.
+// Hidden scratch app, its own data folder and HOME, a page served on this machine (no outside site), made-up project files.
+//
+//   node scripts/live/links-inside-check.mjs [outDir]
+//
+// Exit 0 only when every check passes. Pictures are dark, 2560x1440.
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { hostRpc, launch, livePorts, log, openAllProjects, openProject, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
+
+const OUT = process.argv[2] ?? join(tmpdir(), 'idx-linksinside-shots');
+mkdirSync(OUT, { recursive: true });
+const DIR = mkdtempSync(join(tmpdir(), 'idx-linksinside-scratch-'));
+const PORTS = await livePorts(['cdp', 'inspector']);
+const WAIT = 20000;
+const { list, check } = results();
+
+const site = createServer((_req, res) => { res.setHeader('content-type', 'text/html'); res.end('<!doctype html><title>Sync notes</title><body style="margin:40px;font:16px sans-serif;background:#f4f1ea;color:#1c1917"><h1>Sync notes</h1><p>A page served on this machine.</p></body>'); });
+await new Promise((r) => site.listen(0, '127.0.0.1', r));
+const SITE = `http://127.0.0.1:${site.address().port}/notes`;
+
+let run;
+const stop = stallWatch(240000, async () => { if (run) await run.close(); });
+try {
+  step('seed');
+  run = await launch(DIR, PORTS);
+  const host = await hostRpc(DIR);
+  const proj = await host.call('project.createSandbox', { asProject: true, name: 'harbor-notes' });
+  host.close();
+  await run.close();
+  run = undefined;
+  await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, WAIT);
+
+  const P = proj.path;
+  mkdirSync(join(P, 'src/queue'), { recursive: true });
+  mkdirSync(join(P, 'reports'), { recursive: true });
+  writeFileSync(join(P, 'src/queue/retry.ts'), 'export const retries = 3;\n');
+  writeFileSync(join(P, 'src/sync.ts'), 'export const sync = () => true;\n');
+  writeFileSync(join(P, 'reports/sync-review.html'), '<!doctype html><title>Sync review</title><body style="margin:40px;font:16px sans-serif;background:#f4f1ea;color:#1c1917"><h1>Sync review</h1><p>Three findings, one to fix first.</p></body>');
+  // A report outside the project, under the scratch HOME (what `~` means to the app here).
+  const HOME = join(DIR, 'home');
+  mkdirSync(join(HOME, 'Reports'), { recursive: true });
+  writeFileSync(join(HOME, 'Reports/weekly.html'), '<!doctype html><title>Weekly report</title><body style="margin:40px;font:16px sans-serif;background:#f4f1ea;color:#1c1917"><h1>Weekly report</h1><p>Outside the project folder.</p></body>');
+
+  const answer = [
+    'I wrote the review and opened nothing by myself.',
+    '',
+    '`reports/sync-review.html`',
+    '',
+    '- The weekly report is at `~/Reports/weekly.html`.',
+    '- The retry rules live in `src/queue` and the entry point is src/sync.ts.',
+    `- The notes page is up at ${SITE}.`,
+    '- `reports/not-written-yet.html` is next (it does not exist yet, so it is not a link).',
+  ].join('\n');
+  const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
+  const now = Date.now();
+  db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, transcript_mark)
+    VALUES ('chat-links', ?, 'personal', 'claude', 'Review the sync queue', 'idle', NULL, ?, ?, ?, NULL)`).run(proj.id, now - 60_000, now - 60_000, now - 1000);
+  db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('u-1', 'chat-links', 'user', JSON.stringify([{ type: 'text', text: `Review src/sync.ts against ${SITE} and write it to reports/sync-review.html` }]), now - 50_000);
+  db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('a-1', 'chat-links', 'assistant', JSON.stringify([{ type: 'text', text: answer }]), now - 49_000);
+  db.close();
+
+  step('launch');
+  run = await launch(DIR, PORTS);
+  // Anything sent outside the app is recorded, never opened.
+  await run.main.eval(`(() => { const { shell } = process.mainModule.require('electron'); globalThis.__outside = []; shell.openExternal = async (u) => { globalThis.__outside.push('url ' + u); }; shell.openPath = async (p) => { globalThis.__outside.push('path ' + p); return ''; }; shell.showItemInFolder = (p) => { globalThis.__outside.push('reveal ' + p); }; return true; })()`);
+  const outside = () => run.main.eval('globalThis.__outside');
+  const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], WAIT);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:2560,height:1440})`);
+  const M0 = await rendererFor(PORTS, first.id);
+  await M0.eval(`localStorage.setItem('idx.theme','dark'); document.documentElement.dataset.theme='dark'`);
+  await M0.eval(`location.reload()`);
+  await sleep(800);
+  const M = await rendererFor(PORTS, first.id);
+  await until('reloaded', () => M.eval(`!!window.__idxTest && document.documentElement.dataset.theme === 'dark'`), WAIT);
+  // The app's own start page: a new tab in this run never asks an outside site for one.
+  await M.eval(`window.__idxTest.prefs.getState().update({ browserStart: '' })`);
+  await openAllProjects(M);
+  await openProject(M, proj.id);
+  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="chat-links"] button')`), WAIT);
+  await M.eval(`document.querySelector('[data-chat-row="chat-links"] button').click()`);
+  await until('chat open', () => M.eval(`!!document.querySelector('[data-testid=panel-toggles]')`), WAIT);
+  await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.innerText.trim() === 'Dismiss'); if (b) b.click(); return !!b; })()`);
+
+  const PID = JSON.stringify(proj.id);
+  const tabs = () => run.main.eval(`__idxWindows.browserState(${PID}).tabs`);
+  const links = () => M.eval(`[...document.querySelectorAll('[data-transcript-scroller] a[data-file-link], [data-transcript-scroller] a[data-web-link]')].map((a) => ({ text: a.innerText, file: a.dataset.fileLink ?? null, kind: a.dataset.linkKind ?? 'web', inUser: !!a.closest('[data-testid=user-message]'), code: !!a.querySelector('code'), colour: getComputedStyle(a.querySelector('code') ?? a).color }))`);
+  const click = (text, meta = false) => M.eval(`(() => { const a = [...document.querySelectorAll('[data-transcript-scroller] a')].find((x) => x.innerText === ${JSON.stringify(text)} && !x.closest('[data-testid=user-message]')); if (!a) return false; a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: ${meta} })); return true; })()`);
+
+  step('shown as links');
+  await until('links resolved', async () => (await links()).filter((l) => l.kind !== 'web').length >= 6, WAIT);
+  const L = await links();
+  const has = (text, inUser) => L.some((l) => l.text === text && l.inUser === inUser);
+  check('1 the default is the built-in browser on a new profile', await M.eval(`window.__idxTest.prefs.getState().linkMode`) === 'panel', await M.eval(`window.__idxTest.prefs.getState().linkMode`));
+  check('1 answer: the path in backticks, the ~ path, the folder, the prose path and the address are links', ['reports/sync-review.html', '~/Reports/weekly.html', 'src/queue', 'src/sync.ts'].every((t) => has(t, false)) && L.some((l) => l.kind === 'web' && !l.inUser), L.filter((l) => !l.inUser).map((l) => l.text));
+  check('1 your own message: the path, the report path and the address are links', has('src/sync.ts', true) && has('reports/sync-review.html', true) && L.some((l) => l.kind === 'web' && l.inUser), L.filter((l) => l.inUser).map((l) => l.text));
+  check('6 a path that is not there is not a link', !L.some((l) => /not-written-yet/.test(l.text)), null);
+  const plain = await M.eval(`getComputedStyle([...document.querySelectorAll('[data-transcript-scroller] code')].find((c) => /not-written-yet/.test(c.innerText))).color`);
+  const linked = L.find((l) => l.text === 'reports/sync-review.html' && !l.inUser);
+  check('1 a path in backticks that is a link takes the link colour (plain code does not)', !!linked && linked.code && linked.colour !== plain, { link: linked?.colour, plainCode: plain });
+  check('1 the full text is shown, nothing shortened', await M.eval(`document.querySelector('[data-transcript-scroller]').innerText.includes('~/Reports/weekly.html') && document.querySelector('[data-transcript-scroller]').innerText.includes(${JSON.stringify(SITE)})`), null);
+  check('6 nothing opened by itself', (await tabs()).length === 0 && (await outside()).length === 0, { tabs: (await tabs()).length, outside: await outside() });
+  await M.shot(join(OUT, '1-links-in-chat.png'));
+
+  step('hover');
+  const at = await M.eval(`(() => { const a = [...document.querySelectorAll('[data-transcript-scroller] a')].find((x) => x.innerText === '~/Reports/weekly.html'); const r = a.getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
+  await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+  await sleep(700);
+  const bar = await M.eval(`(() => { const a = [...document.querySelectorAll('[data-transcript-scroller] a')].find((x) => x.innerText === '~/Reports/weekly.html'); const b = a.closest('.group\\\\/link')?.querySelector('[data-link-actions]'); return b ? { shown: getComputedStyle(b).opacity === '1', buttons: [...b.querySelectorAll('button')].map((x) => x.getAttribute('aria-label')) } : null; })()`);
+  check('3 hovering a file link shows the open-outside button and Copy path', !!bar && bar.shown && bar.buttons.length === 2 && /^Open with default app: /.test(bar.buttons[0]) && /^Copy path: /.test(bar.buttons[1]), bar);
+  await M.shot(join(OUT, '2-hover-open-outside.png'));
+  await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 700 });
+
+  step('click opens inside');
+  await click('reports/sync-review.html');
+  await until('report tab', async () => (await tabs()).some((t) => /sync-review\.html$/.test(t.url)), WAIT);
+  check('2 a local .html in the project opens in the built-in browser', (await tabs()).some((t) => t.active && t.url.startsWith('file://') && /sync-review\.html$/.test(t.url)) && (await outside()).length === 0, (await tabs()).map((t) => t.url));
+  await sleep(1200);
+  await M.shot(join(OUT, '3-html-opens-in-built-in-browser.png'));
+  await click('~/Reports/weekly.html');
+  await until('weekly tab', async () => (await tabs()).some((t) => /weekly\.html$/.test(t.url)), WAIT);
+  check('2 a local .html outside the project opens in the built-in browser too', (await tabs()).some((t) => t.active && /Reports\/weekly\.html$/.test(t.url)) && (await outside()).length === 0, (await tabs()).map((t) => t.url));
+  await M.eval(`(() => { const a = [...document.querySelectorAll('[data-transcript-scroller] a[data-web-link]')].find((x) => !x.closest('[data-testid=user-message]')); a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); return true; })()`);
+  await until('site tab', async () => (await tabs()).some((t) => t.url.startsWith('http://127.0.0.1')), WAIT);
+  check('2 a web address opens in the built-in browser', (await tabs()).some((t) => t.active && t.url === SITE) && (await outside()).length === 0, (await tabs()).map((t) => t.url));
+  await click('src/sync.ts');
+  await sleep(900);
+  const afterFile = await M.eval(`({ panel: window.__idxTest.getState().rightPanel, opened: !!document.querySelector('[data-pane=details], [data-details-view], [data-testid=details-file]'), text: document.body.innerText.includes('export const sync') })`);
+  check('2 another file opens beside the chat, inside the app (its text is on screen)', afterFile.text === true && (await outside()).length === 0, afterFile);
+  await M.shot(join(OUT, '4-file-opens-inside.png'));
+  await click('src/queue');
+  await sleep(900);
+  const afterDir = await M.eval(`({ panel: window.__idxTest.getState().rightPanel, row: (() => { const r = document.querySelector('[role=treeitem][data-path="src/queue"][aria-expanded=true]'); if (!r) return false; const b = r.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.top >= 0 && b.bottom <= innerHeight && (typeof r.checkVisibility !== 'function' || r.checkVisibility()); })(), child: !!document.querySelector('[role=treeitem][data-path="src/queue/retry.ts"], [data-path="src/queue/retry.ts"]') })`);
+  check('2 a folder of the project shows in the Files pane: its row is on screen, opened', afterDir.panel.tab === 'files' && afterDir.row === true && (await outside()).length === 0, afterDir);
+  await M.shot(join(OUT, '5-folder-shows-in-files.png'));
+
+  step('cmd-click opens outside');
+  const tabsBefore = (await tabs()).length;
+  await M.eval(`(() => { const a = [...document.querySelectorAll('[data-transcript-scroller] a[data-web-link]')].find((x) => !x.closest('[data-testid=user-message]')); a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true })); return true; })()`);
+  await click('reports/sync-review.html', true);
+  await click('src/queue', true);
+  await sleep(900);
+  const out = await outside();
+  check('3 ⌘-click sends the address to the default browser, the file to the default app and the folder to Finder; no new tab', out.some((o) => o === `url ${SITE}`) && out.some((o) => /sync-review\.html/.test(o)) && out.some((o) => /src\/queue$/.test(o)) && (await tabs()).length === tabsBefore, out);
+
+  step('menu');
+  await M.eval(`(() => { const a = [...document.querySelectorAll('[data-transcript-scroller] a')].find((x) => x.innerText === 'src/sync.ts' && !x.closest('[data-testid=user-message]')); a.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return true; })()`);
+  await until('menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 5000);
+  const rows = await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((r) => r.innerText.split('\\n')[0])`);
+  check('4 right-click on a file: open here, open outside, Reveal in Finder, Copy path', /^Open in IDX/.test(rows[0] ?? '') && rows.some((r) => /^Open with default app|^Open in /.test(r) && !/^Open in IDX/.test(r)) && rows.includes('Reveal in Finder') && rows.includes('Copy path'), rows);
+  await M.shot(join(OUT, '6-file-menu.png'));
+  await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+} catch (e) {
+  check('harness ran to the end', false, String(e?.stack ?? e).slice(0, 600));
+  if (run) log('app output tail:', run.output().slice(-1200));
+} finally {
+  stop();
+  if (run) await run.close();
+  site.close();
+}
+const passed = list.filter((r) => r.ok).length;
+log(`${passed}/${list.length} passed; pictures in ${OUT}`);
+process.exit(passed === list.length && list.length > 0 ? 0 : 1);

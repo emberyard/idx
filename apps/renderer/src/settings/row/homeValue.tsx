@@ -31,6 +31,7 @@ export interface Encoding<T> { read(raw: unknown): T; write(v: T): unknown; defa
 /** Written together with another key, and put back with it. */
 const COMPANIONS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   chatSurface: { chatSurfaceChosen: true },
+  linkMode: { linkModeChosen: true },
 };
 
 interface HostState { status: 'loading' | 'ready' | 'error'; data: HostSettings | null; patch(p: Partial<HostSettings>): Promise<boolean>; reset(keys: Array<keyof HostSettings>): Promise<boolean> }

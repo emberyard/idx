@@ -1,3 +1,4 @@
+import { filesFoldScope } from './filesFoldScope';
 import { FILES_PANEL, PANES } from '#config';
 import { withTimeout } from '../lib/withTimeout';
 import { File, FileX, Folder } from 'lucide-react';
@@ -145,7 +146,7 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
 export interface FileTreeProps { root: string; projectId: string; version: number; nodes: FileList; selected: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu; /** Folder path → how many times that folder should re-list. */ dirTicks?: Readonly<Record<string, number>> }
 
 /** The scope a project's Files folds are remembered under (also read by Expand all / Collapse all). */
-export const filesFoldScope = (projectId: string): string => `files:${projectId}`;
+export { filesFoldScope } from './filesFoldScope';
 
 const items = (tree: HTMLElement): HTMLElement[] => [...tree.querySelectorAll<HTMLElement>('[role=treeitem]:not([aria-disabled=true])')];
 /** Tree rows plus a "Show more" control, in document order, so arrows can reach the control. */

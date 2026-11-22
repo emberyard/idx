@@ -40,15 +40,16 @@ const renderChat = (text: string) => renderWithIdx(
 );
 
 describe('ticket 294 Settings > General > Open links in', () => {
-  it('the Mac browser is the default; each choice is stored', async () => {
-    expect(usePrefs.getState().linkMode).toBe('browser');
+  it('IDX-1331: the built-in browser is the default; each choice is stored', async () => {
+    expect(usePrefs.getState().linkMode).toBe('panel');
     const { user } = renderWithIdx(<LinkRows />);
     const row = document.querySelector('[data-setting-key="linkMode"]') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: /Open links in/ }));
     expect((await screen.findAllByRole('menuitemcheckbox')).map((t) => t.textContent)).toEqual(['Built-in browser', 'Default browser', 'Ask each time']);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Default browser' }));
-    expect(usePrefs.getState().linkMode).toBe('browser');
-    await user.click(within(row).getByRole('button', { name: /Open links in/ }));
+    expect(usePrefs.getState()).toMatchObject({ linkMode: 'browser', linkModeChosen: true });
+    // Away from the default the row also offers its Reset; the first control is the choice itself.
+    await user.click(within(row).getAllByRole('button', { name: /Open links in/ }).find((b) => b.hasAttribute('aria-haspopup'))!);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Ask each time' }));
     expect(usePrefs.getState().linkMode).toBe('ask');
   });
@@ -64,7 +65,7 @@ describe('ticket 294 Settings > General > Open links in', () => {
     expect(screen.queryByTestId('link-sites')).toBeNull();
   });
   it('stored prefs are sanitised', () => {
-    expect(sanitizePrefs({ linkMode: 'evil', linkSites: { 'a.b': 'browser', 'c.d': 'rm -rf', 'e.f': 7 } })).toMatchObject({ linkMode: 'browser', linkSites: { 'a.b': 'browser' } });
+    expect(sanitizePrefs({ linkMode: 'evil', linkSites: { 'a.b': 'browser', 'c.d': 'rm -rf', 'e.f': 7 } })).toMatchObject({ linkMode: 'panel', linkSites: { 'a.b': 'browser' } });
   });
 });
 

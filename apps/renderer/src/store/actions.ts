@@ -323,6 +323,8 @@ export interface Actions {
   /** ticket 152: a project file (path relative to the project) in the Files panel's viewer, in front. */
   /** ticket 317: `line` (1-based) scrolls the preview to that line. */
   openFileInPanel(projectId: string, path: string, line?: number): void;
+  /** ticket 1331: the Files tab in front, with the tree opened down to this folder of the project (`path` is relative to it; '' = its top). */
+  showFolderInPanel(projectId: string, path: string): void;
   togglePanel(): void;
   closePanel(): void;
   /** Maximize / restore the right panel; a closed panel opens maximized. */
@@ -2426,6 +2428,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     openFileInPanel: (projectId, path, line) => set((st) => ({
       rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId, path, nonce: (st.fileTarget?.nonce ?? 0) + 1, ...(line !== undefined ? { line } : {}) },
+    })),
+    showFolderInPanel: (projectId, path) => set((st) => ({
+      rightPanel: { open: true, tab: 'files' }, panelAsked: selectActiveSessionId(st), fileTarget: { projectId, path, dir: true, nonce: (st.fileTarget?.nonce ?? 0) + 1 },
     })),
     // ticket 1178: opening the panel lands on what has something to show: Diff when this chat's turn changed files, else the tab used last
     // (Diff with nothing to diff would only fold into the rail, so that falls back to Files).

@@ -1,7 +1,7 @@
-import { OPEN_LINKS, CHAT_LINKS, keysFor } from '#config';
+import { OPEN_LINKS, CHAT_LINKS, FILE_OPEN, keysFor } from '#config';
 import { layout, size } from '@idx/tokens';
 import { Copy, ExternalLink, PanelRight } from 'lucide-react';
-import type { KeyboardEvent, MouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { matchShortcut } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
@@ -106,12 +106,8 @@ function contentEdges(el: Element): { left: number; right: number } {
   };
 }
 
-/** Open and copy sit above the link, still in the tab order after it. They used to hang off its right edge and paint on the words that follow. */
-export function LinkHoverButtons({ url, openInPanel }: { url: string; openInPanel: OpenInPanel }) {
-  const other = useOtherWay(url);
-  const hasPanel = openInPanel !== undefined || canOpenInPanel();
-  const label = other === 'browser' ? OPEN_LINKS.copy.otherWayBrowser : OPEN_LINKS.copy.otherWayPanel;
-  const Icon = other === 'browser' ? ExternalLink : PanelRight;
+/** The small bar above a link: its buttons hug whichever edge keeps them inside the reading column. */
+function LinkActionsBar({ children }: { children: ReactNode }) {
   const bar = useRef<HTMLSpanElement>(null);
   const [align, setAlign] = useState<'start' | 'end'>('start');
   useLayoutEffect(() => {
@@ -134,6 +130,19 @@ export function LinkHoverButtons({ url, openInPanel }: { url: string; openInPane
   }, []);
   return (
     <span ref={bar} data-link-actions data-align={align} className="pointer-events-none flex w-max items-center gap-0.5 rounded-md border border-popover-border bg-popover p-0.5 opacity-0 shadow-menu transition-quick group-hover/link:pointer-events-auto group-hover/link:opacity-100 group-focus-within/link:pointer-events-auto group-focus-within/link:opacity-100">
+      {children}
+    </span>
+  );
+}
+
+/** Open and copy sit above the link, still in the tab order after it. They used to hang off its right edge and paint on the words that follow. */
+export function LinkHoverButtons({ url, openInPanel }: { url: string; openInPanel: OpenInPanel }) {
+  const other = useOtherWay(url);
+  const hasPanel = openInPanel !== undefined || canOpenInPanel();
+  const label = other === 'browser' ? OPEN_LINKS.copy.otherWayBrowser : OPEN_LINKS.copy.otherWayPanel;
+  const Icon = other === 'browser' ? ExternalLink : PanelRight;
+  return (
+    <LinkActionsBar>
       {other === 'panel' && !hasPanel ? null : (
         <Tooltip label={label} keys={keysFor('link.otherWay')}>
           <IconButton label={`${label}: ${redactUrl(url)}`} size="xs" variant="quiet" data-other-way={other}
@@ -148,6 +157,30 @@ export function LinkHoverButtons({ url, openInPanel }: { url: string; openInPane
           <Copy aria-hidden />
         </IconButton>
       </Tooltip>
-    </span>
+    </LinkActionsBar>
+  );
+}
+
+/**
+ * ticket 1331: the same bar on a file or folder a message names: open it the other way than a click does (outside the app when a click
+ * opens it here), and copy its path. `otherLabel` says where that is ("Open with default app", "Open in Finder").
+ */
+export function FileHoverButtons({ path, otherLabel, outside, onOther }: { path: string; otherLabel: string; /** The other way leaves the app (its icon is the arrow out). */ outside: boolean; onOther: () => void }) {
+  const Icon = outside ? ExternalLink : PanelRight;
+  return (
+    <LinkActionsBar>
+      <Tooltip label={otherLabel} keys={keysFor('link.otherWay')}>
+        <IconButton label={`${otherLabel}: ${path}`} size="xs" variant="quiet" data-other-way={outside ? 'outside' : 'here'}
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOther(); }}>
+          <Icon aria-hidden />
+        </IconButton>
+      </Tooltip>
+      <Tooltip label={FILE_OPEN.copy.copyPath}>
+        <IconButton label={`${FILE_OPEN.copy.copyPath}: ${path}`} size="xs" variant="quiet" data-copy-link
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); void copyText(path, 'Path'); }}>
+          <Copy aria-hidden />
+        </IconButton>
+      </Tooltip>
+    </LinkActionsBar>
   );
 }

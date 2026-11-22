@@ -28,19 +28,19 @@ const renderChat = (text: string) => renderWithIdx(
 beforeEach(() => clearExistsCache());
 
 describe('IDX-151 web links in the chat', () => {
-  it('a click follows Open links in (the default is your browser)', async () => {
+  it('a click follows Open links in (IDX-1331: the default is the built-in browser)', async () => {
     const { user, store } = renderChat('See [the doc](https://docs.google.com/document/d/1/edit).');
     await user.click(screen.getByRole('link', { name: 'the doc' }));
-    expect(pm().openExternal).toHaveBeenCalledWith('https://docs.google.com/document/d/1/edit');
-    expect(pm().browser.newTab).not.toHaveBeenCalled();
-    expect(store.getState().rightPanel.tab).not.toBe('browser');
+    expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'https://docs.google.com/document/d/1/edit');
+    expect(pm().openExternal).not.toHaveBeenCalled();
+    expect(store.getState().rightPanel.tab).toBe('browser');
   });
 
-  it('⌘-click opens the other way (the built-in browser, when the setting is your browser)', async () => {
+  it('⌘-click opens the other way (your browser, when the setting is the built-in browser)', async () => {
     renderChat('Artifact: https://claude.ai/artifact/abc');
     fireEvent.click(screen.getByRole('link', { name: 'claude.ai › Abc' }) /* a bare address reads short */, { metaKey: true });
-    expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'https://claude.ai/artifact/abc');
-    expect(pm().openExternal).not.toHaveBeenCalled();
+    expect(pm().openExternal).toHaveBeenCalledWith('https://claude.ai/artifact/abc');
+    expect(pm().browser.newTab).not.toHaveBeenCalled();
   });
 
   it('right-click offers Open in panel, Open in browser and Copy link', async () => {

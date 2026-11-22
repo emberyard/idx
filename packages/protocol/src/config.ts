@@ -5931,6 +5931,8 @@ export const FILES_PANEL = {
   rowChunk: 300,
   /** A folder still loading after this long shows what it is doing. */
   slowLoadAfterMs: 1500,
+  /** IDX-1331: a folder asked for from a chat is scrolled into view this long after the tree has opened down to it (its rows are drawn by then). */
+  revealFolderMs: 120,
   /** Re-list at most this often when the window gains focus while the project is in fallback. */
   focusRefreshMinMs: 2000,
   /** Debounce before the open folders are sent to the host after a fold changes. */
@@ -6059,6 +6061,8 @@ export const FILE_OPEN = {
     openWithDefault: 'Open with default app',
     /** IDX-634: a folder a chat mentions opens in Finder (click and menu). */
     openFolder: 'Open in Finder',
+    /** IDX-1331: a folder of the project a chat mentions opens in the Files tab, at that folder; Finder is the other way. */
+    showInFiles: 'Show in Files',
     copyPath: 'Copy path',
     copyPathLine: 'Copy path:line',
     /** ticket 639: on every file menu (it was the Files tree's only). */
@@ -6138,7 +6142,8 @@ export const SENT_FILES = {
  */
 export const OPEN_LINKS = {
   modes: ['panel', 'browser', 'ask'] as const,
-  default: 'browser',
+  /** IDX-1331: a link opens inside the app (the built-in browser); ⌘-click, the hover button and the menu open it in the default browser. Sign-in pages still go to the default browser. */
+  default: 'panel',
   labels: { panel: 'Built-in browser', browser: 'Default browser', ask: 'Ask each time' } as const,
   copy: {
     setting: 'Open links in',
@@ -8081,6 +8086,13 @@ export const BROWSER = {
   snapshotPrefetchGapMs: 250,
   /** IDX-556: after the overlay closes the still stays under the live page this long (its first frame may lag a tick). */
   snapshotLingerMs: 300,
+  /**
+   * IDX-1331: after anything that can move the pane (a resize of it or of anything it sits in, a slide or fade ending, the window or its
+   * zoom changing) the pane box is read again on each frame until it has held still this many frames, so the page follows a move that
+   * did not change the pane's size. It stops by itself; `placeSettleMaxFrames` is the cap for a layout that never rests.
+   */
+  placeSettleFrames: 12,
+  placeSettleMaxFrames: 180,
   /** Input limits: a page title, a console message, a find query, a device preset id; device pixel ratio range. */
   titleMaxChars: 1_000,
   consoleMessageMaxChars: 4_000,
@@ -14791,7 +14803,7 @@ export const SETTINGS_RESET = {
       { keys: ['terminalCopyOnSelect'], label: TERMINAL_COPY_ON_SELECT.label, show: resetOnOff('terminalCopyOnSelect') },
       { keys: ['latestModelsFirst'], label: MODEL_MENU.setting.label, show: resetOnOff('latestModelsFirst') },
       { keys: ['editor'], label: 'Open files in', show: (v) => (v.editor === null || v.editor === undefined ? 'Automatic' : String(v.editor)) },
-      { keys: ['linkMode'], label: OPEN_LINKS.copy.setting, show: resetLabel('linkMode', OPEN_LINKS.labels) },
+      { keys: ['linkMode'], alsoRestore: ['linkModeChosen'], label: OPEN_LINKS.copy.setting, show: resetLabel('linkMode', OPEN_LINKS.labels) },
       { keys: ['fileOpen'], label: FILE_OPEN.copy.setting, show: resetLabel('fileOpen', FILE_OPEN.labels) },
       { keys: ['browserSearch'], label: BROWSER_PREFS.copy.searchLabel, show: resetText('browserSearch') },
       { keys: ['browserStart'], label: BROWSER_PREFS.copy.startLabel, show: (v) => (v.browserStart === null ? 'Default' : v.browserStart === '' ? 'Built-in start page' : String(v.browserStart)) },

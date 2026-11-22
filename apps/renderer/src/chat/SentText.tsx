@@ -7,6 +7,7 @@ import { basename } from '../lib/fileUrl';
 import { preload } from '../host/preload';
 import { Button, Tooltip } from '../ui';
 import { useClamped } from '../ui/Truncate';
+import { LinkedText } from './LinkedText';
 
 /** Copies text; the label says Copied for a moment and goes back when focus or the pointer leaves. */
 function CopyButton({ text }: { text: string }) {
@@ -56,7 +57,7 @@ function Words({ text }: { text: string }) {
   const fold = !open ? { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: COMPOSER.userFoldLines, overflow: 'hidden' } as const : undefined;
   return (
     <div data-sent-words className="flex min-w-0 flex-col gap-1">
-      <p ref={ref} style={fold} className="whitespace-pre-wrap wrap-anywhere">{text}</p>
+      <p ref={ref} style={fold} className="whitespace-pre-wrap wrap-anywhere"><LinkedText text={text} /></p>
       {clamped || open ? <div><Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? PASTE_CHIP.showLess : PASTE_CHIP.showMore}</Button></div> : null}
     </div>
   );
@@ -67,7 +68,7 @@ function LongText({ text, shown, lines }: { text: string; shown: string; lines: 
   const [open, setOpen] = useState(false);
   return (
     <div data-long-text className="flex min-w-0 flex-col gap-1">
-      <p className="whitespace-pre-wrap wrap-anywhere">{open ? text : shown}</p>
+      <p className="whitespace-pre-wrap wrap-anywhere"><LinkedText text={open ? text : shown} /></p>
       <div className="flex items-center gap-1">
         <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? PASTE_CHIP.showLess : PASTE_CHIP.showAll(lines)}</Button>
         <CopyButton text={text} />

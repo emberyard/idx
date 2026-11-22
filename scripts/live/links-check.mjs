@@ -83,11 +83,12 @@ try {
   const body = () => M.eval('document.body.innerText');
   const address = () => M.eval(`document.querySelector('[aria-label=Address]')?.value ?? null`);
 
-  // 1. a click follows the setting. The default is the Mac browser (the built-in panel is a choice, not the default).
+  // 1. a click follows the setting. IDX-1331: the default is now the built-in browser, so this run picks Default browser first (the choice this step is about).
+  await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'browser' })`);
   await click(PAGE);
   await until('default browser got the page', async () => (await ext()).some((u) => u.startsWith(`${FIX}/page`)), 8000).catch(() => null);
-  check('1 default: a click opens the default browser with that page', (await ext()).some((u) => u.startsWith(`${FIX}/page`)), await ext());
-  check('1 default: the built-in panel did not load it', !(await address())?.startsWith(FIX), await address());
+  check('1 Default browser chosen: a click opens the default browser with that page', (await ext()).some((u) => u.startsWith(`${FIX}/page`)), await ext());
+  check('1 Default browser chosen: the built-in panel did not load it', !(await address())?.startsWith(FIX), await address());
   // The rest of this suite is about the panel. Switch the setting, then the same click must open it and really fetch the page.
   await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
   await click(PAGE);

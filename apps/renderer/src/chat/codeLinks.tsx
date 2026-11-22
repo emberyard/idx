@@ -106,7 +106,7 @@ export function useCodeLinks(body: RefObject<HTMLDivElement | null>, html: strin
       e.preventDefault();
       const url = a.dataset['url'];
       if (url !== undefined) { onLinkClick(url, links.openInPanel)(e as unknown as MouseEvent<HTMLAnchorElement>); return; }
-      if (a.dataset['linkKind'] === 'dir') { void preload().openInEditor(a.dataset['fileLink'] ?? '', 'default'); return; }
+      if (a.dataset['linkKind'] === 'dir') { links.openFolder(a.dataset['fileLink'] ?? '', { outside: e.metaKey }); return; }
       links.openFile(a.dataset['target'] ?? '', { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' });
     },
     onContextMenu: (e: MouseEvent<HTMLDivElement>) => {
@@ -124,7 +124,7 @@ export function useCodeLinks(body: RefObject<HTMLDivElement | null>, html: strin
 function CodeLinkMenu({ menu, onClose }: { menu: Menu; onClose: () => void }) {
   const links = useChatLinks();
   const web = useLinkMenuEntries(menu.kind === 'web' ? menu.value : '', links?.openInPanel);
-  const entries = menu.kind === 'web' ? web : menu.kind === 'dir' ? folderEntries(menu.value) : links?.fileMenu(menu.value) ?? [];
+  const entries = menu.kind === 'web' ? web : menu.kind === 'dir' ? links?.folderMenu(menu.value) ?? folderEntries(menu.value) : links?.fileMenu(menu.value) ?? [];
   const anchorRef = { current: menu.anchor };
   return <DropdownMenu label={menu.anchor.title || menu.value} entries={entries} anchorRef={anchorRef} open onOpenChange={(o) => { if (!o) onClose(); }} />;
 }
