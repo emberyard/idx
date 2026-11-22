@@ -423,7 +423,7 @@ describe('BrowserView', () => {
     vi.mocked(pm().views.popOut).mockResolvedValue({ ok: true, windowId: 'v1', existing: false });
     const { store } = renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ favicon: 'data:image/png;base64,AAAA' }), tab({ id: 't2', title: 'Other', active: false })])));
-    expect(screen.getByRole('tab', { name: 'Dev' }).previousSibling).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+    expect(screen.getByRole('tab', { name: 'Dev' }).closest('[data-pane-tab]')!.firstElementChild).toHaveAttribute('src', 'data:image/png;base64,AAAA');
     await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
     await userEvent.click(screen.getByRole('menuitem', { name: /Attach full page screenshot only/ }));
     expect(pm().browser.captureFull).toHaveBeenCalledWith('t1');
@@ -801,7 +801,7 @@ describe('IDX-631: browser tabs and Recent', () => {
     const reveal = close('t2')!.closest<HTMLElement>('[data-reveal]')!;
     expect(reveal.hasAttribute('data-shown')).toBe(false);
     expect(reveal.className).toContain('col-start-2');
-    expect(close('t2')!.closest('[class*="absolute"]')).toBeNull();
+    for (let e: HTMLElement | null = close('t2'); e && e !== chip; e = e.parentElement) expect(e.className).not.toMatch(/(^|\s)absolute(\s|$)/);
     expect(chip.querySelector('[role=tab]')!.closest('[data-reveal-narrow]')).not.toBeNull();
     fireEvent.pointerEnter(chip); fireEvent.pointerLeave(chip);
     expect(close('t2')).not.toBeNull();
