@@ -1,10 +1,10 @@
 import { Component, StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GitPullRequest } from 'lucide-react';
 import { LINK_CHIP_AFTER, OVERFLOW_REPLY, OWNER_TABLE, WIDE_IMAGE } from '@idx/protocol/config-overflow';
 import { Markdown } from '../chat/Markdown';
 import { CodeWell } from '../chat/CommandSteps';
-import { LinkHoverButtons } from '../links/LinkParts';
+import { MESSAGE_LINK } from '../chat/ChatLinks';
+import { WebLinkOutside } from '../links/LinkParts';
 import { Row as SettingsRow } from '../settings/parts';
 import { Row } from '../ui/Row';
 import { Table, Td, Th, Tr } from '../ui/Table';
@@ -12,7 +12,6 @@ import { Tabs } from '../ui/Tabs';
 import { ToastViewport, toast } from '../ui/Toast';
 import '../styles.css';
 
-const CHIP = 'type-ui inline-flex items-center rounded-sm bg-overlay-hover px-2 py-px align-baseline text-foreground no-underline';
 const LONG = 'https://example.com/docs/overflow/this-address-has-no-spaces-and-must-stay-inside-its-own-cell-or-its-own-scroller/index.html';
 const PATH = '/Users/you/Library/Application Support/Example/chats/overflow/this-file-name-has-no-break-and-must-not-cover-the-next-column.ts';
 
@@ -51,12 +50,9 @@ function ScreenBits() {
       <Section name="link-chip" owned="linkicons">
         <p className="prose-idx text-foreground">
           See the notes in{' '}
-          <span className="group/link relative">
-            <a href="https://example.com/pr/1286" className={CHIP} data-smart-link="pr">
-              <GitPullRequest aria-hidden data-smart-mark className="mr-1.5 size-icon-sm shrink-0 text-subtle-foreground" />
-              PR 1286
-            </a>
-            <LinkHoverButtons url="https://example.com/pr/1286" openInPanel={() => {}} />
+          <span className="group/link" data-show-link-actions>
+            <a href="https://example.com/pr/1286" className={MESSAGE_LINK} data-web-link>https://example.com/pr/1286</a>
+            <WebLinkOutside url="https://example.com/pr/1286" openInPanel={() => {}} />
           </span>
           {' '}{LINK_CHIP_AFTER}
         </p>

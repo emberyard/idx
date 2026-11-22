@@ -1,10 +1,10 @@
 import { CHAT_LINKS } from '#config';
 import { type MouseEvent, type RefObject, useContext, useEffect, useState } from 'react';
 import { preload } from '../host/preload';
-import { pathWithLine } from '../files/openFile';
+import { pathWithLine, splitTarget } from '../files/openFile';
 import { onLinkClick, useLinkMenuEntries } from '../links/LinkParts';
 import { DropdownMenu } from '../ui';
-import { folderMenu as folderEntries, KnownPathsContext, type ResolvedPath, useChatLinks } from './ChatLinks';
+import { KnownPathsContext, pathLinkMenu, type ResolvedPath, useChatLinks } from './ChatLinks';
 import { findLinksInText, wholeSpanPath } from './linkDetect';
 import { fileHref } from './links';
 
@@ -14,7 +14,8 @@ import { fileHref } from './links';
  * path with spaces is one link). Clicks are handled once on the block: the same gestures as every other chat link.
  */
 
-const LINK_CLASS = 'code-link cursor-pointer underline decoration-well-muted/60 underline-offset-2 hover:decoration-well-foreground';
+/** ticket 1331: the one link look, in a code block too: the link colour, an underline only on hover. */
+const LINK_CLASS = 'code-link cursor-pointer text-accent-text no-underline underline-offset-2 hover:underline [&_*]:text-accent-text';
 /** The HTML each block was linked for: React keeps the inner HTML while it is unchanged, so linking runs once per paint. */
 const linkedFor = new WeakMap<Element, string>();
 
@@ -106,7 +107,7 @@ export function useCodeLinks(body: RefObject<HTMLDivElement | null>, html: strin
       e.preventDefault();
       const url = a.dataset['url'];
       if (url !== undefined) { onLinkClick(url, links.openInPanel)(e as unknown as MouseEvent<HTMLAnchorElement>); return; }
-      if (a.dataset['linkKind'] === 'dir') { void preload().openInEditor(a.dataset['fileLink'] ?? '', 'default'); return; }
+      if (a.dataset['linkKind'] === 'dir') { links.openFolder(a.dataset['fileLink'] ?? '', { outside: e.metaKey }); return; }
       links.openFile(a.dataset['target'] ?? '', { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' });
     },
     onContextMenu: (e: MouseEvent<HTMLDivElement>) => {
@@ -124,7 +125,9 @@ export function useCodeLinks(body: RefObject<HTMLDivElement | null>, html: strin
 function CodeLinkMenu({ menu, onClose }: { menu: Menu; onClose: () => void }) {
   const links = useChatLinks();
   const web = useLinkMenuEntries(menu.kind === 'web' ? menu.value : '', links?.openInPanel);
-  const entries = menu.kind === 'web' ? web : menu.kind === 'dir' ? folderEntries(menu.value) : links?.fileMenu(menu.value) ?? [];
+  const abs = splitTarget(menu.value).abs;
+  const entries = menu.kind === 'web' ? web : !links ? [] : menu.kind === 'dir' ? links.folderMenu(menu.value)
+    : pathLinkMenu(abs, () => { links.openFile(menu.value, { way: 'idx' }); }, () => { links.openFile(menu.value, { way: 'editor' }); });
   const anchorRef = { current: menu.anchor };
   return <DropdownMenu label={menu.anchor.title || menu.value} entries={entries} anchorRef={anchorRef} open onOpenChange={(o) => { if (!o) onClose(); }} />;
 }

@@ -25,10 +25,10 @@ const REST = [
   'Tracked on https://acme.atlassian.net/browse/ACME-12 before the file /tmp/link-actions/src/links/LinkParts.tsx was named.',
 ].join(' ');
 
-/** The chip under test starts the first line, so its bar sits in the padding and the words after it stay visible. */
-const WIDE = `Open ${CODE} once the reply continues past the chip. ${REST}`;
+/** The link under test starts the first line; its hover icon sits right after its last word. */
+const WIDE = `Open ${CODE} once the reply continues past the link. ${REST}`;
 const NARROW = `Read the notes then open ${PR} once the reply continues on the next line of this narrow measure.`;
-const WRAPPED = '[the quiet ring stays on the link while the open and copy actions stay above these lines and never sit on the words that follow the label](https://example.com/docs/link-actions) once the paragraph continues.';
+const WRAPPED = '[the quiet ring stays on the link while the one hover icon sits right after the last word of this long label](https://example.com/docs/link-actions) once the paragraph continues.';
 
 function Column({ title, text, width }: { title: string; text: string; width: string }) {
   return (
@@ -51,18 +51,20 @@ function Scene() {
     const look = () => {
       if (!live) return;
       const file = document.querySelector('[data-file-link]');
-      const code = document.querySelector('[data-link-case="Mid line"] [data-smart-link="code"]');
+      const code = document.querySelector('[data-link-case="Mid line"] a[data-web-link]');
       if (!(file && code instanceof HTMLElement)) {
         window.setTimeout(look, 50);
         return;
       }
+      // IDX-1331: the hover icon (open the other way) is held shown on the first link of each case and on the file path.
       const mark = (name: string, selector: string) => {
         document.querySelector(`[data-link-case="${name}"] ${selector}`)?.closest('[class~="group/link"]')?.setAttribute('data-demo-actions', '');
       };
-      mark('Mid line', '[data-smart-link="code"]');
-      mark('Line end', '[data-smart-link="pr"]');
+      mark('Mid line', 'a[data-web-link]');
+      mark('Line end', 'a[data-web-link]');
       mark('Wrapped', 'a');
-      mark('Run result', '[data-smart-link="code"]');
+      mark('Run result', 'a[data-web-link]');
+      file.closest('[class~="group/link"]')?.setAttribute('data-demo-actions', '');
       code.focus({ focusVisible: true });
       setReady(true);
     };
@@ -91,5 +93,5 @@ function Scene() {
   );
 }
 
-/** Inline link actions above a chip: mid-line, line end, wrapped, and the same body a run result renders. */
+/** The hover icon of a link: mid-line, line end, wrapped, and the same body a run result renders. */
 export const InlineActions: Story = { render: () => <Scene /> };

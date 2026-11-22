@@ -4,6 +4,7 @@ import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
 import { useSettingReveal } from '../settings/reveal';
+import { isReportUrl, notePageAsked } from '../panel/reportsModel';
 import { openPageForChat } from '../openNow/helpers';
 import { finishedChats } from '../openNow/model';
 import { askPutAwayFinished, useOpenNow } from '../openNow/state';
@@ -323,6 +324,8 @@ export interface Actions {
   /** ticket 152: a project file (path relative to the project) in the Files panel's viewer, in front. */
   /** ticket 317: `line` (1-based) scrolls the preview to that line. */
   openFileInPanel(projectId: string, path: string, line?: number): void;
+  /** ticket 1331: the Files tab in front, with the tree opened down to this folder of the project (`path` is relative to it; '' = its top). */
+  showFolderInPanel(projectId: string, path: string): void;
   togglePanel(): void;
   closePanel(): void;
   /** Maximize / restore the right panel; a closed panel opens maximized. */
@@ -2420,12 +2423,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openPanel: (tab) => { if (tab === 'browser') void preloadBrowserView(); set((s) => ({ rightPanel: { open: true, tab }, panelAsked: selectActiveSessionId(s) })); },
     openUrlInPanel(projectId, url, forChat) {
       void preloadBrowserView();
+      notePageAsked(projectId);
       if (forChat) void openPageForChat(projectId, forChat, url).catch(() => undefined);
       else preload().browser.newTab(projectId, url);
-      set({ rightPanel: { open: true, tab: 'browser' } });
+      // ticket 1331: a local HTML file is a report and shows in the Reports tab; asking for the Browser tab left the pane on an empty New tab beside it.
+      set({ rightPanel: { open: true, tab: isReportUrl(url) ? 'reports' : 'browser' } });
     },
     openFileInPanel: (projectId, path, line) => set((st) => ({
       rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId, path, nonce: (st.fileTarget?.nonce ?? 0) + 1, ...(line !== undefined ? { line } : {}) },
+    })),
+    showFolderInPanel: (projectId, path) => set((st) => ({
+      rightPanel: { open: true, tab: 'files' }, panelAsked: selectActiveSessionId(st), fileTarget: { projectId, path, dir: true, nonce: (st.fileTarget?.nonce ?? 0) + 1 },
     })),
     // ticket 1178: opening the panel lands on what has something to show: Diff when this chat's turn changed files, else the tab used last
     // (Diff with nothing to diff would only fold into the rail, so that falls back to Files).

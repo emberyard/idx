@@ -69,3 +69,11 @@ describe('IDX-634 link detector: every form from the Grok chat', () => {
     expect(wholeSpanPath('/a / b')).toBeNull();
   });
 });
+
+describe('IDX-1331: a path that ends a clause is not joined to the next word', () => {
+  it('"/a/b/shot.png, src/sync.ts" is two paths, and a folder name with a space still reads as one', () => {
+    expect(findLinksInText('See /Users/sam/reports/shot.png, src/sync.ts and more').map((h) => h.value)).toEqual(['/Users/sam/reports/shot.png', 'src/sync.ts']);
+    expect(findLinksInText('/Users/sam/reports/a.png; /Users/sam/reports/b.png').map((h) => h.value)).toEqual(['/Users/sam/reports/a.png', '/Users/sam/reports/b.png']);
+    expect(findLinksInText('Open /Users/sam/Library/Application Support/App/page.html now').map((h) => h.value)).toEqual(['/Users/sam/Library/Application Support/App/page.html']);
+  });
+});

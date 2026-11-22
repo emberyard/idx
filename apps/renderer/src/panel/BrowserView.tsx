@@ -30,7 +30,7 @@ import { addressTag, pathOfFileUrl } from './addressInfo';
 import { useDevServers } from './devServer';
 import { NativeViewHost } from './NativeViewHost';
 import { useBrowserReports } from './BrowserReports';
-import type { BrowserMode } from './reportsModel';
+import { type BrowserMode, keepSeenFront, pageJustAsked, type SeenFront, takeSeenFront } from './reportsModel';
 import { splitTabs, tabsThatFit, useStripRoom } from '../ui/TabOverflow';
 import { matchShortcut, SHORTCUTS } from '../keys/shortcuts';
 import { BrowserTabPicker, TabIcon } from './BrowserTabPicker';
@@ -117,7 +117,11 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   // ticket 1247: a browser is a browser. Opening the Browser or Reports tab brings a page of its kind to the front; a page of the other kind
   // coming to the front while the tab is open (a report opened from the chat, a link in a report to a website) moves to the other tab.
   // A tab that merely came to the front because the one before it closed does not move the panel; this tab shows its own empty state.
-  const seen = useRef<{ kind: BrowserMode; key: string; ids: ReadonlySet<string> } | null>(null);
+  // ticket 1331: put straight back by a re-tile, the tab carries on from what it had seen: that is not "opened".
+  const seen = useRef<SeenFront | null>(null);
+  const seenTaken = useRef(false);
+  if (!seenTaken.current) { seenTaken.current = true; seen.current = onlyTab ? null : takeSeenFront(projectId, kind); }
+  useEffect(() => () => { if (!onlyTab) keepSeenFront(projectId, seen.current); }, [projectId, onlyTab]);
   useEffect(() => {
     if (onlyTab || !known) return;
     const key = active ? `${active.id}|${active.error?.url ?? active.url}` : '';
@@ -127,7 +131,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     const fresh = !!active && !first && prev?.key !== key && !closed;
     seen.current = { kind, key, ids: new Set(state.tabs.map((t) => t.id)) };
     if (!active || rep.mode === kind) return;
-    if (first) rep.switchTo(kind);
+    // ticket 1331: a page that was just asked for is on its way: this tab does not bring another one forward (or open an empty New tab) meanwhile.
+    if (first) { if (!pageJustAsked(projectId)) rep.switchTo(kind); }
     else if (fresh) actions.openPanel(rep.mode === 'reports' ? 'reports' : 'browser');
   }, [kind, known, active, rep, onlyTab, actions, state.tabs]);
   const otherKind = !onlyTab && !!active && rep.mode !== kind;

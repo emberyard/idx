@@ -175,7 +175,15 @@ export function FilesView({ projectId }: { projectId: string }) {
   // ticket 639: the panel header's Pop out acts on the file shown (the one-row ⋯ "File actions" is gone).
   useRegisterPopOut('files', selected && filePopped === null ? () => void actions.popOut({ kind: 'file', projectId, ref: { path: selected } }) : null);
   const fileTarget = useIdx((s) => (s.fileTarget?.projectId === projectId ? s.fileTarget : null));
-  useEffect(() => { if (fileTarget) { setSelected(fileTarget.path); setShowPreview(true); } }, [fileTarget]);
+  useEffect(() => {
+    if (!fileTarget) return undefined;
+    if (!fileTarget.dir) { setSelected(fileTarget.path); setShowPreview(true); return undefined; }
+    // ticket 1331: a folder a chat names: the tree, opened down to it, with its row brought into view (a narrow pane leaves the preview for the tree).
+    if (fileTarget.path !== '') foldMemory.setMany(filesFoldScope(projectId), ancestorsOf(fileTarget.path), true);
+    setShowPreview(false);
+    const t = window.setTimeout(() => { treeBox.current?.querySelector<HTMLElement>(`[role=treeitem][data-path="${CSS.escape(fileTarget.path)}"]`)?.scrollIntoView({ block: 'nearest' }); }, FILES_PANEL.revealFolderMs);
+    return () => window.clearTimeout(t);
+  }, [fileTarget, projectId]);
   const frame = useRef<HTMLDivElement>(null);
   // Wide: tree left, preview right. Narrow: the tree fills the panel; a picked file replaces it, with a way back.
   const narrow = useNarrowerThan(frame, LAYOUT.filesSplitMinWidth);

@@ -97,3 +97,25 @@ it('maximizes the right panel over the chat column and restores it (audit Later)
   expect(store.getState().rightPanel.open).toBe(true);
   expect(panel()).toHaveAttribute('data-maximized', 'true');
 });
+
+it('IDX-1331: a window with room for the chat alone, but not for the chat, Details and a pane, puts the panel away once and stays up (it used to open and close it forever and blank the app); a wide window brings it back', async () => {
+  mockMatchMedia(() => true);
+  const { usePaneStore } = await import('../panes/paneStore');
+  usePaneStore.setState({ byChat: { 'project:p1': { columns: [
+    { id: 'a', size: 0.4, stacks: [{ id: 'sa', size: 1, tabs: ['info'], active: 'info' }] },
+    { id: 'b', size: 0.6, stacks: [{ id: 'sb', size: 1, tabs: ['browser'], active: 'browser' }] },
+  ] } } });
+  const shell = <AppShell topBar={<TopBar />} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<div>panel</div>} details={<div>details column</div>} />;
+  const { store } = renderWithIdx(shell, { state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, rightPanel: { open: true, tab: 'browser' } } });
+  expect(screen.getByRole('complementary', { name: 'Panel' })).toBeInTheDocument();
+  expect(screen.getByText('details column')).toBeInTheDocument();
+  // 1200 wide: the chat fits beside the sidebar, but not beside Details (300) and the smallest pane (320) as well.
+  const resize = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); rtlAct(() => { window.dispatchEvent(new Event('resize')); }); };
+  expect(() => resize(1200)).not.toThrow();
+  expect(store.getState().rightPanel.open).toBe(false);
+  expect(screen.getByRole('main')).toHaveTextContent('chat');
+  expect(screen.getByRole('main')).not.toHaveAttribute('hidden');
+  resize(1440);
+  expect(store.getState().rightPanel.open).toBe(true);
+  expect(screen.getByRole('complementary', { name: 'Panel' })).toBeInTheDocument();
+});

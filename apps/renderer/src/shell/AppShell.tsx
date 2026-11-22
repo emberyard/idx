@@ -82,7 +82,9 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
   const chatKey = paneLayout;
   const savedWidth = usePaneStore((st) => (chatKey ? st.sizes[chatKey]?.panel : undefined));
   const panelDefault = clamp((windowWidth - docked) * PANES.areaShare, pb);
-  useNarrowKeepsChat(placement, panelOpen);
+  // ticket 1331: the rule asks "would the panes fit beside the chat?", whether or not they are open now. Asked of the open state alone,
+  // putting the panel away made room (so it came back), which took the room away (so it left again): a loop that blanked the app.
+  useNarrowKeepsChat(panePlacement(windowWidth, docked, wantsDetails && !!details, wantsGroups), panelOpen);
   const panelWidth = clamp(savedWidth ?? sizes.panel ?? panelDefault, pb);
   // ticket 1181 (1b-5..7): the width snaps once; whatever moved because of it (the chat column and its box, the header's left group) slides from
   // where it was by transform, with the same duration and curve as the surface that came or went. Nothing animates a width.
@@ -150,7 +152,7 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
  * window got that narrow (or at launch) is put away, not left covering the chat, and comes back when the window is wide again. Asking for a
  * pane while narrow still opens it in the chat's place, with its way back.
  */
-function useNarrowKeepsChat(placement: 'dock' | 'replace', open: boolean) {
+function useNarrowKeepsChat(/** Where the panes would go if they were open: it must not depend on whether they are. */ placement: 'dock' | 'replace', open: boolean) {
   const actions = useActions();
   const seen = useRef<'dock' | 'replace' | null>(null);
   const putAway = useRef(false);

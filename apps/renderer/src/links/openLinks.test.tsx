@@ -40,15 +40,16 @@ const renderChat = (text: string) => renderWithIdx(
 );
 
 describe('ticket 294 Settings > General > Open links in', () => {
-  it('the Mac browser is the default; each choice is stored', async () => {
-    expect(usePrefs.getState().linkMode).toBe('browser');
+  it('IDX-1331: the built-in browser is the default; each choice is stored', async () => {
+    expect(usePrefs.getState().linkMode).toBe('panel');
     const { user } = renderWithIdx(<LinkRows />);
     const row = document.querySelector('[data-setting-key="linkMode"]') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: /Open links in/ }));
     expect((await screen.findAllByRole('menuitemcheckbox')).map((t) => t.textContent)).toEqual(['Built-in browser', 'Default browser', 'Ask each time']);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Default browser' }));
-    expect(usePrefs.getState().linkMode).toBe('browser');
-    await user.click(within(row).getByRole('button', { name: /Open links in/ }));
+    expect(usePrefs.getState()).toMatchObject({ linkMode: 'browser', linkModeChosen: true });
+    // Away from the default the row also offers its Reset; the first control is the choice itself.
+    await user.click(within(row).getAllByRole('button', { name: /Open links in/ }).find((b) => b.hasAttribute('aria-haspopup'))!);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Ask each time' }));
     expect(usePrefs.getState().linkMode).toBe('ask');
   });
@@ -64,7 +65,7 @@ describe('ticket 294 Settings > General > Open links in', () => {
     expect(screen.queryByTestId('link-sites')).toBeNull();
   });
   it('stored prefs are sanitised', () => {
-    expect(sanitizePrefs({ linkMode: 'evil', linkSites: { 'a.b': 'browser', 'c.d': 'rm -rf', 'e.f': 7 } })).toMatchObject({ linkMode: 'browser', linkSites: { 'a.b': 'browser' } });
+    expect(sanitizePrefs({ linkMode: 'evil', linkSites: { 'a.b': 'browser', 'c.d': 'rm -rf', 'e.f': 7 } })).toMatchObject({ linkMode: 'panel', linkSites: { 'a.b': 'browser' } });
   });
 });
 
@@ -107,47 +108,44 @@ describe('ticket 294 a click follows the setting, the other way is one step', ()
     expect(a.className).toMatch(/\bhover:underline\b/);
     expect(a.className).toContain('[overflow-wrap:anywhere]');
   });
-  it('smart links: a bare address shows short with its mark, opens the same way, and keeps the full address as href', async () => {
+  it('IDX-1331: an address is shown as written (never a short chip), opens the same way, and keeps the full address as href', async () => {
     setMode('browser');
     const pr = 'https://github.com/emberyard/idx/pull/1162';
     const { user } = renderChat(`Merged in ${pr} and tracked in emberyard/idx#38. Read https://developer.mozilla.org/en-US/docs/Web/CSS/aspect-ratio too.`);
-    const prLink = screen.getByRole('link', { name: 'idx#1162' });
+    const prLink = screen.getByRole('link', { name: pr });
     expect(prLink).toHaveAttribute('href', pr);
-    expect(prLink).toHaveAttribute('data-smart-link', 'pr');
-    expect(prLink.querySelector('[data-smart-mark]')).not.toBeNull();
-    expect(screen.getByRole('link', { name: 'idx#38' })).toHaveAttribute('href', 'https://github.com/emberyard/idx/issues/38');
-    expect(screen.getByRole('link', { name: 'developer.mozilla.org › Aspect ratio' })).toBeInTheDocument();
-    expect(document.body.textContent).not.toContain('https://');
+    expect(document.querySelector('[data-smart-link], [data-smart-mark]')).toBeNull();
+    expect(screen.getByRole('link', { name: 'emberyard/idx#38' })).toHaveAttribute('href', 'https://github.com/emberyard/idx/issues/38');
+    expect(screen.getByRole('link', { name: 'https://developer.mozilla.org/en-US/docs/Web/CSS/aspect-ratio' })).toBeInTheDocument();
     await user.click(prLink);
     expect(pm().openExternal).toHaveBeenCalledWith(pr);
   });
-  it('smart links: words the agent chose stay; a sign-in address still goes to the browser', async () => {
+  it('words the agent chose stay; a sign-in address still goes to the browser', async () => {
     setMode('panel');
     const { user } = renderChat(`[the review](https://github.com/emberyard/idx/pull/7) and ${SIGN_IN}`);
-    const named = screen.getByRole('link', { name: 'the review' });
-    expect(named.querySelector('[data-smart-mark]')).not.toBeNull(); // the mark says what it opens; the words stay
-    await user.click(screen.getByRole('link', { name: 'accounts.google.com › Auth' }));
+    expect(screen.getByRole('link', { name: 'the review' })).toHaveAttribute('href', 'https://github.com/emberyard/idx/pull/7');
+    await user.click(screen.getByRole('link', { name: SIGN_IN }));
     expect(pm().openExternal).toHaveBeenCalledWith(SIGN_IN);
     expect(pm().browser.newTab).not.toHaveBeenCalled();
   });
-  it('the hover button opens the other way, and says which way that is', async () => {
+  it('the hover icon opens the other way, and says which way that is', async () => {
     setMode('panel');
     const { user } = renderChat(`[doc](${PLAIN})`);
-    const btn = screen.getByRole('button', { name: /^Open in my browser/ });
-    expect(btn).toHaveAttribute('data-other-way', 'browser');
+    const btn = screen.getByRole('button', { name: /^Open outside: / });
+    expect(btn).toHaveAttribute('data-other-way', 'outside');
     await user.click(btn);
     expect(pm().openExternal).toHaveBeenCalledWith(PLAIN);
     expect(pm().browser.newTab).not.toHaveBeenCalled();
     setMode('browser');
-    expect(await screen.findByRole('button', { name: /^Open in built-in browser/ })).toHaveAttribute('data-other-way', 'panel');
+    expect(await screen.findByRole('button', { name: /^Open in IDX: / })).toHaveAttribute('data-other-way', 'here');
   });
   it('the right-click menu has both choices, the per-site choices and Copy link', async () => {
     const { user } = renderChat(`[doc](${PLAIN})`);
     fireEvent.contextMenu(screen.getByRole('link', { name: 'doc' }));
     await screen.findByRole('menu');
     const labels = screen.getAllByRole('menuitem').concat(screen.queryAllByRole('menuitemcheckbox')).map((e) => e.textContent);
-    expect(labels).toEqual(expect.arrayContaining(['Open in panel', 'Open in browser', 'Always open example.com in my browser', 'Always open example.com in the built-in browser', 'Copy link']));
-    await user.click(screen.getByRole('menuitem', { name: 'Open in browser' }));
+    expect(labels).toEqual(expect.arrayContaining(['Open in IDX', 'Open outside', 'Always open example.com in my browser', 'Always open example.com in the built-in browser', 'Copy link']));
+    await user.click(screen.getByRole('menuitem', { name: 'Open outside' }));
     expect(pm().openExternal).toHaveBeenCalledWith(PLAIN);
   });
   it('"Always open <site> in my browser" is remembered, shown checked, and can be forgotten from the same menu', async () => {
@@ -307,12 +305,12 @@ describe('ticket 294 terminals', () => {
     setPanelOpener(() => true);
     setHoveredTerminalLink(null);
     expect(fireEvent.contextMenu(screen.getByTestId('cell'))).toBe(false);
-    expect(screen.queryByText('Open in browser')).toBeNull();
+    expect(screen.queryByText('Open outside')).toBeNull();
     await user.keyboard('{Escape}');
     setHoveredTerminalLink('https://example.com/t?token=SECRET');
     expect(fireEvent.contextMenu(screen.getByTestId('cell'))).toBe(false);
     await screen.findByRole('menu');
-    await user.click(screen.getByText('Open in browser'));
+    await user.click(screen.getByText('Open outside'));
     expect(pm().openExternal).toHaveBeenCalledWith('https://example.com/t?token=SECRET');
     setHoveredTerminalLink(null);
   });

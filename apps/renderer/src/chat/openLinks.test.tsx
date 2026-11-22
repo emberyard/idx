@@ -46,11 +46,11 @@ beforeEach(() => { clearExistsCache(); clearPathLookupCache(); onDisk(); });
 const enc = (p: string) => `file://${p.replace(/ /g, '%20')}`;
 
 describe('IDX-634 files and links in chat open in one predictable place', () => {
-  it('(a) a Markdown link to a file:// URL with %20 opens the page in the Browser panel', async () => {
+  it('(a) a Markdown link to a file:// URL with %20 opens the page in the built-in browser, in its Reports tab (IDX-1331)', async () => {
     const { user, store } = renderChat(`[Grok](${enc(`${SB}/design-bench/skill-test-2/grok.html`)})`);
     await user.click(await screen.findByRole('link', { name: 'Grok' }));
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1', enc(`${SB}/design-bench/skill-test-2/grok.html`));
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'browser' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'reports' });
   });
 
   it('(b) file:// URLs on their own lines of a fenced block are links, one per line', async () => {
@@ -85,30 +85,34 @@ describe('IDX-634 files and links in chat open in one predictable place', () => 
     await waitFor(() => expect(document.querySelector('a[data-code-link]')?.getAttribute('data-file-link')).toBe(`${SB}/design-bench/skill-test-2/gemini.html`));
   });
 
-  it('~ paths and :line suffixes resolve; a folder opens in Finder', async () => {
-    const { user } = renderChat('Report: ~/Desktop/report.pdf and the folder `design-bench/skill-test-2`');
+  it('~ paths and :line suffixes resolve; a folder of the project shows in the Files tab, and ⌘-click opens it in Finder (IDX-1331)', async () => {
+    const { user, store } = renderChat('Report: ~/Desktop/report.pdf and the folder `design-bench/skill-test-2`');
     const pdf = await screen.findByRole('link', { name: '~/Desktop/report.pdf' });
     expect(pdf).toHaveAttribute('data-file-link', `${HOME}/Desktop/report.pdf`);
     const dir = await screen.findByRole('link', { name: 'design-bench/skill-test-2' });
     expect(dir).toHaveAttribute('data-link-kind', 'dir');
     await user.click(dir);
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
+    expect(pm().openInEditor).not.toHaveBeenCalled();
+    fireEvent.click(dir, { metaKey: true });
     expect(pm().openInEditor).toHaveBeenCalledWith(`${SB}/design-bench/skill-test-2`, 'default');
   });
 
-  it('⌘-click opens the file in the editor / default app; right-click has Open with default app, Reveal in Finder, Copy path', async () => {
+  it('⌘-click opens the file in the editor / default app; right-click has Open in IDX, Open outside, Copy path, Reveal in Finder (IDX-1331)', async () => {
     renderChat('Prompt: /tmp/prompt-material-grok.txt');
     const a = await screen.findByRole('link', { name: '/tmp/prompt-material-grok.txt' });
     fireEvent.click(a, { metaKey: true });
     expect(pm().openInEditor).toHaveBeenCalledWith('/tmp/prompt-material-grok.txt', expect.anything());
     fireEvent.contextMenu(a);
-    for (const n of ['Open with default app', 'Reveal in Finder', 'Copy path']) expect(await screen.findByRole('menuitem', { name: n })).toBeInTheDocument();
+    for (const n of ['Open in IDX', 'Open outside', 'Copy path', 'Reveal in Finder']) expect(await screen.findByRole('menuitem', { name: n })).toBeInTheDocument();
   });
 
   it('a URL inside a code block opens in the Browser panel; a path that is not on disk is never a link', async () => {
     const { user } = renderChat(['```sh', 'curl https://example.com/a.json', 'cat /tmp/nope/missing.txt', '```'].join('\n'));
     await waitFor(() => expect(document.querySelectorAll('a[data-code-link]')).toHaveLength(1));
     await user.click(document.querySelector<HTMLAnchorElement>('a[data-code-link]')!);
-    expect(pm().openExternal).toHaveBeenCalledWith('https://example.com/a.json');
+    expect(pm().browser.newTab).toHaveBeenCalledWith(expect.anything(), 'https://example.com/a.json');
+    expect(pm().openExternal).not.toHaveBeenCalled();
   });
 
   it('paths are checked in one batched call per render, and never block the text', async () => {

@@ -28,36 +28,36 @@ const renderChat = (text: string) => renderWithIdx(
 beforeEach(() => clearExistsCache());
 
 describe('IDX-151 web links in the chat', () => {
-  it('a click follows Open links in (the default is your browser)', async () => {
+  it('a click follows Open links in (IDX-1331: the default is the built-in browser)', async () => {
     const { user, store } = renderChat('See [the doc](https://docs.google.com/document/d/1/edit).');
     await user.click(screen.getByRole('link', { name: 'the doc' }));
-    expect(pm().openExternal).toHaveBeenCalledWith('https://docs.google.com/document/d/1/edit');
-    expect(pm().browser.newTab).not.toHaveBeenCalled();
-    expect(store.getState().rightPanel.tab).not.toBe('browser');
-  });
-
-  it('⌘-click opens the other way (the built-in browser, when the setting is your browser)', async () => {
-    renderChat('Artifact: https://claude.ai/artifact/abc');
-    fireEvent.click(screen.getByRole('link', { name: 'claude.ai › Abc' }) /* a bare address reads short */, { metaKey: true });
-    expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'https://claude.ai/artifact/abc');
+    expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'https://docs.google.com/document/d/1/edit');
     expect(pm().openExternal).not.toHaveBeenCalled();
+    expect(store.getState().rightPanel.tab).toBe('browser');
   });
 
-  it('right-click offers Open in panel, Open in browser and Copy link', async () => {
+  it('⌘-click opens the other way (your browser, when the setting is the built-in browser)', async () => {
+    renderChat('Artifact: https://claude.ai/artifact/abc');
+    fireEvent.click(screen.getByRole('link', { name: 'https://claude.ai/artifact/abc' }), { metaKey: true });
+    expect(pm().openExternal).toHaveBeenCalledWith('https://claude.ai/artifact/abc');
+    expect(pm().browser.newTab).not.toHaveBeenCalled();
+  });
+
+  it('right-click offers Open in IDX, Open outside and Copy link', async () => {
     const { user } = renderChat('[Figma](https://www.figma.com/design/x)');
     fireEvent.contextMenu(screen.getByRole('link', { name: 'Figma' }));
     const menu = await screen.findByRole('menu');
-    expect([...menu.querySelectorAll('[role=menuitem]')].map((e) => e.textContent)).toEqual(['Open in panel', 'Open in browser', 'Copy link']);
+    expect([...menu.querySelectorAll('[role=menuitem]')].map((e) => e.textContent)).toEqual(['Open in IDX', 'Open outside', 'Copy link']);
     await user.click(screen.getByRole('menuitem', { name: 'Copy link' }));
     await waitFor(async () => expect(await navigator.clipboard.readText()).toBe('https://www.figma.com/design/x'));
   });
 
-  it('the hover copy button copies without opening', async () => {
+  it('IDX-1331: hover shows one icon, open outside; Copy is in the menu, not on the link', async () => {
     const { user } = renderChat('[x](https://example.com/a)');
-    await user.click(screen.getByRole('button', { name: 'Copy link: https://example.com/a' }));
-    await waitFor(async () => expect(await navigator.clipboard.readText()).toBe('https://example.com/a'));
+    expect(screen.queryByRole('button', { name: /^Copy link/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Open outside: / }));
+    expect(pm().openExternal).toHaveBeenCalledWith('https://example.com/a');
     expect(pm().browser.newTab).not.toHaveBeenCalled();
-    expect(pm().openExternal).not.toHaveBeenCalled();
   });
 
   it('other schemes are shown, never followed', async () => {
