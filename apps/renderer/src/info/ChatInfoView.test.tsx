@@ -210,9 +210,9 @@ describe('Details column (v5)', () => {
     const a = section('Limits').querySelector('[data-limits-account="a"]')!;
     const b = section('Limits').querySelector('[data-limits-account="b"]')!;
     expect(within(a as HTMLElement).getByText('Claude \u00b7 Personal')).toBeInTheDocument();
-    expect(a.querySelector('[data-limit-value]')).toHaveTextContent('26% left');
+    expect(a.querySelector('[data-limit-value]')).toHaveTextContent(/^weekly · 26% left$/);
     expect(a.querySelector('[data-limit-value]')).toHaveAttribute('data-low');
-    expect(b.querySelector('[data-limit-value]')).toHaveTextContent('60% left');
+    expect(b.querySelector('[data-limit-value]')).toHaveTextContent(/^weekly · 60% left$/);
     expect(b.querySelector('[data-limit-value]')).not.toHaveAttribute('data-low');
     expect(a.querySelector('[data-limit-bar]')).not.toBeNull();
   });
