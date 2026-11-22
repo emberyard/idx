@@ -78,6 +78,18 @@
       ]
     },
     {
+      "test": "packages/phone-core/test/follows-you.test.ts",
+      "scans": [
+        "packages/protocol/fixtures/host/"
+      ]
+    },
+    {
+      "test": "apps/host/test/phone.test.ts",
+      "scans": [
+        "packages/protocol/fixtures/host/"
+      ]
+    },
+    {
       "test": "packages/protocol/test/personal-strings.test.ts",
       "scans": [
         "apps/",
