@@ -229,7 +229,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
       <Row
-        variant="list" size="md" selected={active || onScreen} onClick={onSelect} trailingOnHover={false}
+        variant="list" size="md" selected={active || onScreen} onClick={onSelect}
         rootRef={rowBtn}
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, title: yieldLevel >= 2 && chipText ? chipText : undefined, ...target } as never}
         leading={<RowAgentMark session={session} />}
@@ -245,17 +245,18 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
             {showMode && mode ? <ModeBadge info={mode} /> : null}
             {/* Owner (21 Nov): no words on a row at rest; the project of a row listed outside its group shows on hover (and is in the hover text). */}
             {place ? <span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground" title={place}>{place}</span> : null}
-            {workers.length > 0 ? <span className="inline-flex pl-2 group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden"><NestCount count={workers.length} label={LEAD.nest.countLabel(workers.length)} /></span> : null}
+            {workers.length > 0 ? <span data-reveal-out className="inline-flex pl-2"><NestCount count={workers.length} label={LEAD.nest.countLabel(workers.length)} /></span> : null}
             {/* ticket 1259: the state mark sits at the right edge at rest (title first, like a list of mail); on hover or focus it gives its place to the age and the menu. */}
             {/* Design v5: one state mark at the right at rest and nothing else (the terminal and own-window marks show on hover, in the trail). */}
             {rowMark ? (
-              <span data-row-mark data-nest-dot={workerDot ?? undefined} className="inline-flex pl-2 group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden">
+              <span data-row-mark data-reveal-out data-nest-dot={workerDot ?? undefined} className="inline-flex pl-2">
                 <RowMark kind={rowMark} label={markLabel} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
               </span>
             ) : null}
-          <span className="hidden group-hover:grid group-focus-within:grid group-data-[menu-open]:grid">
+          {/* ticket 1339: these join the row while it is active, left of the actions (the Row's title narrows to make room; nothing is drawn over it). */}
+          <span data-reveal-in className="grid">
             {/* Ticket 1183 (R3): at rest the title has the row. Age and secondary marks (CLI, pin, PR) appear on hover. One leading glyph only. */}
-            <span data-row-trail className="col-start-1 row-start-1 flex shrink-0 items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+            <span data-row-trail data-reveal-rest className="col-start-1 row-start-1 flex shrink-0 items-center justify-end gap-1.5">
               {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0" /> : null}
               {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
               {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0" /> : null}
@@ -265,7 +266,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
               {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
             </span>
             {slim ? null : (
-              <span data-row-age className="col-start-1 row-start-1 shrink-0 justify-self-end opacity-0 transition-quick group-hover:mr-14 group-hover:opacity-100 group-focus-within:mr-14 group-focus-within:opacity-100 group-data-[menu-open]:opacity-0">
+              <span data-row-age className="col-start-1 row-start-1 shrink-0 justify-self-end">
                 <Age at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} {...(attn.state === 'needs_you' && attn.since !== null ? { what: 'Waiting since' } : {})} />
               </span>
             )}

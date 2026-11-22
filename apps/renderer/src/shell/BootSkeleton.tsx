@@ -61,7 +61,7 @@ export function BootVeil() {
   }, []);
   if (gone) return null;
   return (
-    <div aria-hidden data-boot-veil className="pointer-events-none fixed inset-0 z-50 animate-toast-out" onAnimationEnd={() => setGone(true)}>
+    <div aria-hidden data-boot-veil className="pointer-events-none fixed inset-0 layer-veil animate-toast-out" onAnimationEnd={() => setGone(true)}>
       <BootSkeleton />
     </div>
   );

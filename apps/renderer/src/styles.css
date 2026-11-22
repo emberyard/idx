@@ -261,6 +261,59 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
     transition-duration: var(--idx-motion-quick);
   }
 }
+/* ticket 1339: the z-order scale (packages/tokens `layer`). The only way to set a z-index in the renderer; a literal fails ui/revealGuard.test.ts. */
+@utility layer-behind { z-index: var(--idx-layer-behind); }
+@utility layer-base { z-index: var(--idx-layer-base); }
+@utility layer-raised { z-index: var(--idx-layer-raised); }
+@utility layer-raised-top { z-index: var(--idx-layer-raised-top); }
+@utility layer-sticky { z-index: var(--idx-layer-sticky); }
+@utility layer-float { z-index: var(--idx-layer-float); }
+@utility layer-popup { z-index: var(--idx-layer-popup); }
+@utility layer-overlay { z-index: var(--idx-layer-overlay); }
+@utility layer-dialog { z-index: var(--idx-layer-dialog); }
+@utility layer-menu { z-index: var(--idx-layer-menu); }
+@utility layer-toast { z-index: var(--idx-layer-toast); }
+@utility layer-tooltip { z-index: var(--idx-layer-tooltip); }
+@utility layer-veil { z-index: var(--idx-layer-veil); }
+
+/*
+ * ticket 1339: the one hover reveal (ui/Reveal.tsx; design language, "Hover-revealed controls"). Never hand-written with group-hover / opacity-0.
+ * - [data-reveal-group]: what reveals (a row, a message, a link and its icon, a code block). Its controls are INSIDE it, so the pointer never
+ *   leaves it on the way to them.
+ * - [data-reveal]: a control it reveals. Shown while the group is hovered, has focus inside, or has a menu open ([data-menu-open], or any
+ *   aria-expanded="true" inside); also while the pointer or focus is on the control itself, or [data-shown]. Hidden = opacity 0 only: it keeps
+ *   its box (nothing moves) and stays focusable. It shows at once; after the pointer leaves it waits `reveal-leave`, then fades (`fast`).
+ * - [data-reveal-rest]: what the control takes the place of (an age, a state mark): the opposite fade, in the same cell (RevealSlot).
+ * - Only the NEAREST group counts: a message inside a hovered thread does not show its own controls.
+ * - No hover on the device (touch): controls are always shown.
+ */
+[data-reveal] { opacity: 0; }
+[data-reveal-in] { display: none; }
+/* Shown at once (--reveal-delay is cut while active); after the pointer leaves, the leave delay, then the fade. Reduced motion keeps the delay, cuts the fade. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal], [data-reveal-rest] { transition: opacity var(--idx-motion-fast) var(--ease-standard) var(--reveal-delay, var(--idx-motion-reveal-leave)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal], [data-reveal-rest] { transition: opacity var(--idx-motion-instant) linear var(--reveal-delay, var(--idx-motion-reveal-leave)); }
+}
+/* Words only (an age, a branch, a state mark), never a control: [data-reveal-in] joins the row while it is active, [data-reveal-out] leaves it.
+   Their width may differ, so the row's title truncates to make room; the swap waits the same leave delay. */
+@media (prefers-reduced-motion: no-preference), (prefers-reduced-motion: reduce) {
+  [data-reveal-in], [data-reveal-out] { transition: display var(--idx-motion-instant) linear var(--reveal-delay, var(--idx-motion-reveal-leave)); transition-behavior: allow-discrete; }
+}
+[data-reveal-group]:is(:hover, :focus-within, [data-menu-open], [data-reveal-on], :has([aria-haspopup][aria-expanded='true'])) :is([data-reveal], [data-reveal-rest], [data-reveal-in], [data-reveal-out]):not([data-reveal-group]:is(:hover, :focus-within, [data-menu-open], [data-reveal-on], :has([aria-haspopup][aria-expanded='true'])) [data-reveal-group]:not(:hover, :focus-within, [data-menu-open], [data-reveal-on], :has([aria-haspopup][aria-expanded='true'])) *),
+[data-reveal]:is(:hover, :focus-within, [data-shown], :has([aria-haspopup][aria-expanded='true'])) {
+  --reveal-delay: var(--idx-motion-instant);
+  &[data-reveal] { opacity: 1; }
+  &[data-reveal-rest] { opacity: 0; }
+  &[data-reveal-in] { display: revert-layer; }
+  &[data-reveal-out] { display: none; }
+}
+@media (hover: none) { [data-reveal] { opacity: 1; } [data-reveal-rest] { opacity: 0; } [data-reveal-in] { display: revert-layer; } [data-reveal-out] { display: none; } }
+/* RevealSlot: the resting content and the control share one grid cell, so the slot is as wide as the wider of them, always. */
+[data-reveal-slot] { display: inline-grid; align-items: center; justify-items: end; }
+[data-reveal-slot] > * { grid-area: 1 / 1; }
+
 @utility glass {
   /* Solid popover. A translucent blur on dark muddies the menu and the dialog. */
   background-color: var(--idx-popover);
@@ -328,7 +381,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
     content: "";
     position: absolute;
     inset: 0;
-    z-index: -1;
+    z-index: var(--idx-layer-behind);
     pointer-events: none;
     background-image: var(--idx-effect-grain);
     background-size: var(--idx-effect-grain-size);
@@ -717,12 +770,12 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & img { max-width: 100%; height: auto; }
   & tbody tr:last-child > td { border-bottom: 0; }
   & td.num, & th.num { text-align: end; font-variant-numeric: tabular-nums; }
-  & th:first-child, & td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--idx-background); }
+  & th:first-child, & td:first-child { position: sticky; inset-inline-start: 0; z-index: var(--idx-layer-raised); background: var(--idx-background); }
   /* Real-app sweep D42: a narrow chat squeezed a column to one word per line. Every column keeps a readable width and a long cell wraps at a
      readable measure; anything wider scrolls sideways inside the table's own box. */
   & th, & td { min-width: 7em; }
   & td { max-width: 32em; }
-  & th:first-child { z-index: 2; }
+  & th:first-child { z-index: var(--idx-layer-raised-top); }
   & th[align='center'], & td[align='center'] { text-align: center; }
   & th[align='right'], & td[align='right'] { text-align: end; }
   & hr { border-color: var(--idx-border); }
@@ -742,10 +795,10 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 /* ticket 415 live reorder (lib/liveReorder.ts). Glide (tabs, queue, browser tabs): the dragged item shows its landing slot as a quiet outlined
    placeholder; the rest slide aside. ticket 421 line (every sidebar list): nothing moves but the dragged row, lifted (opacity set by the engine
    from LIVE_REORDER.liftOpacity + the composer shadow), and one thin insertion line (--idx-ring, the focus-ring width) marks the drop place. */
-[data-live-reorder='glide'][data-live-dragged] { opacity: 0.5; border-radius: var(--idx-radius-md); outline: var(--idx-size-focus-ring) dashed var(--idx-ring); outline-offset: calc(var(--idx-size-focus-ring) * -1); position: relative; z-index: 1; }
+[data-live-reorder='glide'][data-live-dragged] { opacity: 0.5; border-radius: var(--idx-radius-md); outline: var(--idx-size-focus-ring) dashed var(--idx-ring); outline-offset: calc(var(--idx-size-focus-ring) * -1); position: relative; z-index: var(--idx-layer-raised); }
 [data-live-reorder='glide'] { will-change: transform; }
-[data-live-reorder='line'][data-live-dragged] { border-radius: var(--idx-radius-md); background-color: var(--idx-hover); box-shadow: none; position: relative; z-index: 1; }
-[data-live-line] { position: fixed; top: 0; left: 0; z-index: 40; pointer-events: none; border-radius: var(--idx-radius-sm); background-color: var(--idx-ring); }
+[data-live-reorder='line'][data-live-dragged] { border-radius: var(--idx-radius-md); background-color: var(--idx-hover); box-shadow: none; position: relative; z-index: var(--idx-layer-raised); }
+[data-live-line] { position: fixed; top: 0; left: 0; z-index: var(--idx-layer-overlay); pointer-events: none; border-radius: var(--idx-radius-sm); background-color: var(--idx-ring); }
 [data-live-line='y'] { height: var(--idx-size-focus-ring); margin-top: calc(var(--idx-size-focus-ring) / -2); }
 [data-live-line='x'] { width: var(--idx-size-focus-ring); margin-left: calc(var(--idx-size-focus-ring) / -2); }
 
@@ -1069,8 +1122,5 @@ button[data-picker] .lucide-chevron-down { display: none; }
  * ticket 1331: the one icon a link shows on hover sits right after its last word (LinkOutsideButton). A lab scene or a picture run can
  * hold it shown without a pointer.
  */
-[data-show-link-actions] [data-link-out] > span,
-[data-demo-actions] [data-link-out] > span {
-  opacity: 1;
-  pointer-events: auto;
-}
+[data-show-link-actions] [data-link-out],
+[data-demo-actions] [data-link-out] { opacity: 1; }

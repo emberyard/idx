@@ -694,6 +694,23 @@ export const motion = {
   // loader uses (sidebar rows, and every loader under reduced motion). Stepped timing (`steps()`) was dropped: a mark that jumps a sixth of a
   // turn and then holds for a third of a second reads as stuck (measured: 667 ms holds at the loop seam, live:loaders).
   'loader-period': '1100ms', 'loader-breathe': '1800ms',
+  // IDX-1339: a hover-revealed control waits this long after the pointer leaves before it fades (`fast`), so a pointer on its way to it, or a
+  // slip over a gap, does not hide it. It shows at once (no enter delay).
+  'reveal-leave': '120ms',
+} as const;
+
+/**
+ * IDX-1339: the one z-order scale. Every z-index in the renderer is a `layer-*` utility (styles.css) reading `--idx-layer-*`; a literal
+ * (`z-10`, `z-[5]`, `zIndex: 3`, `z-index: 2`) fails `apps/renderer/src/ui/revealGuard.test.ts`. Lowest to highest:
+ * - inside one positioned box: `behind` (a grain under its content), `base`, `raised` / `raised-top` (a sticky table column and its corner),
+ *   `sticky` (sticky headers, a bar laid over its own block: code header, answer actions);
+ * - over the page, still inside its pane: `float` (find bars, resize handles, the prompt rail), `popup` (a popup anchored in its box: the composer's
+ *   `/` and `@` menus, a link's open icon, drop hints, a closing panel), `overlay` (drop zones, the sidebar drawer, the drag line);
+ * - portalled to the window (ui/Portal): `dialog`, `menu` (menus and popovers, above a dialog that opened them), `toast` (toasts and status
+ *   notices), `tooltip` (above all of those), `veil` (the boot veil and the window drop target cover everything).
+ */
+export const layer = {
+  behind: -1, base: 0, raised: 1, 'raised-top': 2, sticky: 10, float: 20, popup: 30, overlay: 40, dialog: 50, menu: 60, toast: 70, tooltip: 80, veil: 90,
 } as const;
 
 /** Every curve's y control points sit in 0..1: no spring, no overshoot (tested). */

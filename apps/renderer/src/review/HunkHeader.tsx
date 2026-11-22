@@ -50,7 +50,9 @@ export function FileName({ fm }: { fm: FileModel }) {
 
 /** One slot of a header's action row. Fixed width, so labels change in place and nothing around them moves. */
 const slotFor = (compact: boolean): string => (compact ? '' : 'min-w-24 justify-start');
-const reveal = 'transition-quick opacity-0 group-hover/head:opacity-100 group-focus-within/head:opacity-100 data-[cursor]:opacity-100';
+// ticket 1339: the kit reveal (styles.css): shown on hover or focus in the header, and on the keyboard cursor's hunk (`data-shown`).
+const reveal = 'transition-quick';
+const shownAt = (cursor: boolean | undefined) => ({ 'data-reveal': '', 'data-shown': cursor ? '' : undefined });
 
 export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: FileModel; collapsed: boolean; cursor: boolean; pinned?: boolean }) {
   const b = useBody();
@@ -68,7 +70,7 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
   const deleteOnly = b.scope === 'commit' && fm.status === 'added';
   return (
     <div data-testid="file-header" data-path-id={fm.path} data-cursor={cursor || undefined} data-accepted={accepted || undefined} data-pinned={pinned || undefined} data-target={b.targetPath === fm.path || undefined}
-      className={cn('group/head flex h-full min-w-0 items-center gap-2 border-b border-border bg-card pl-3 pr-2', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || rev) && 'text-muted-foreground')}>
+      data-reveal-group="" className={cn('group/head flex h-full min-w-0 items-center gap-2 border-b border-border bg-card pl-3 pr-2', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || rev) && 'text-muted-foreground')}>
       <button type="button" data-diff-header aria-expanded={!collapsed} aria-label={`${collapsed ? 'Open' : 'Fold'} ${fm.path}`} onClick={() => b.act.toggleFile(fm.path)}
         className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-sm text-left focus-ring-inset">
         {collapsed ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
@@ -92,14 +94,14 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
           {rev ? (
             rev.undoToken ? <Button size="sm" variant="quiet" className={slot} data-testid="file-undo-revert" onClick={() => b.act.undoRevert(fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
           ) : (
-            <Button size="sm" variant="quiet" className={cn(slot, reveal)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${deleteOnly ? C.deleteFile : C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><Undo2 />{lbl(deleteOnly ? C.deleteFile : C.revertFile)}</Button>
+            <Button size="sm" variant="quiet" className={cn(slot, reveal)} {...shownAt(cursor)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${deleteOnly ? C.deleteFile : C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><Undo2 />{lbl(deleteOnly ? C.deleteFile : C.revertFile)}</Button>
           )}
-          <Button size="sm" variant="quiet" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
+          <Button size="sm" variant="quiet" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
             <Check />{lbl(accepted ? C.accepted : C.acceptFile)}
           </Button>
         </>
       ) : null}
-      <Button size="sm" variant="quiet" className={reveal} data-testid="ask-agent" aria-label={PANES_ASK.about} onClick={() => b.act.askAbout(fm)}>
+      <Button size="sm" variant="quiet" className={reveal} {...shownAt(cursor)} data-testid="ask-agent" aria-label={PANES_ASK.about} onClick={() => b.act.askAbout(fm)}>
         <MessageSquare />{lbl(PANES_ASK.label)}
       </Button>
       <Tooltip label={REVIEW.copy.openInEditor}>
@@ -136,7 +138,7 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
   const wholeFileOnly = b.scope === 'commit' && fm.status === 'added';
   return (
     <div data-testid="hunk-header" data-hunk={hunk.hash} data-accepted={accepted || undefined} data-reverted={reverted || undefined} data-cursor={cursor || undefined}
-      className={cn('group/head flex h-full min-w-0 items-center gap-2 bg-well-raised pl-3 pr-2 type-meta text-well-muted', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || reverted) && 'opacity-(--idx-effect-disabled-opacity)')}>
+      data-reveal-group="" className={cn('group/head flex h-full min-w-0 items-center gap-2 bg-well-raised pl-3 pr-2 type-meta text-well-muted', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || reverted) && 'opacity-(--idx-effect-disabled-opacity)')}>
       <div style={{ width: b.viewportW }} className="sticky left-0 flex min-w-0 items-center gap-2 pr-2">
         {refused ? <RefusedNote /> : (
           <>
@@ -153,18 +155,18 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
             ) : accepted || wholeFileOnly ? (
               <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
             ) : (
-              <Button size="sm" variant="quiet" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`} title={disabledHint}
+              <Button size="sm" variant="quiet" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} {...shownAt(cursor)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`} title={disabledHint}
                 onClick={() => b.act.revertHunk(fm, hunk)}><Undo2 />{lbl(C.revert)}</Button>
             )}
             {reverted ? <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden /> : (
-              <Button size="sm" variant="quiet" aria-pressed={accepted} disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, !accepted && reveal)} data-testid="hunk-accept"
+              <Button size="sm" variant="quiet" aria-pressed={accepted} disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="hunk-accept"
                 aria-label={`${accepted ? C.unaccept : C.accept} ${label} in ${fm.path}`} title={disabledHint} onClick={() => b.act.acceptHunk(fm, hunk)}>
                 <Check />{lbl(accepted ? C.accepted : C.accept)}
               </Button>
             )}
           </>
         )}
-        <Button size="sm" variant="quiet" className={reveal} data-testid="ask-agent" aria-label={PANES_ASK.about} onClick={() => b.act.askAbout(fm, hunk)}>
+        <Button size="sm" variant="quiet" className={reveal} {...shownAt(cursor)} data-testid="ask-agent" aria-label={PANES_ASK.about} onClick={() => b.act.askAbout(fm, hunk)}>
           <MessageSquare />{lbl(PANES_ASK.label)}
         </Button>
       </div>

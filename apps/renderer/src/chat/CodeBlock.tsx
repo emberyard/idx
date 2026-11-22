@@ -92,8 +92,8 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
     el.scrollIntoView({ block: 'center' });
   }, [html, targetLine, targetNonce]);
   return (
-    <div data-testid="code-block" data-block data-wide-block data-folded={folded || undefined} className="group/code relative overflow-hidden rounded-lg bg-well text-well-foreground">
-      <div data-code-header className="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5 rounded-md bg-well-raised px-1 type-code opacity-0 transition-quick group-hover/code:opacity-100 group-focus-within/code:opacity-100">
+    <div data-reveal-group="" data-testid="code-block" data-block data-wide-block data-folded={folded || undefined} className="group/code relative overflow-hidden rounded-lg bg-well text-well-foreground">
+      <div data-reveal="" data-code-header className="absolute right-1.5 top-1.5 layer-sticky flex items-center gap-0.5 rounded-md bg-well-raised px-1 type-code transition-quick">
         <span className="text-well-muted">{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
         {run ? <RunButtons run={run} /> : null}
         {wrapProp === undefined ? (

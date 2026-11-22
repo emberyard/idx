@@ -165,11 +165,11 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
     // Lane A's row form is the whole card (head, risk chip and consequence, command, answer slots, undo / confirm / review states).
     return (
       <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} aria-busy={disarmed || undefined} tabIndex={-1} style={heldHeight > 0 ? { minHeight: heldHeight } : undefined} onClickCapture={capture} onPointerDownCapture={(e) => { if (disarmed && (e.target as Element).closest('button')) { e.stopPropagation(); e.preventDefault(); } }}
-        className={cn('group/row relative flex flex-col gap-1 rounded-lg', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
+        data-reveal-group="" className={cn('group/row relative flex flex-col gap-1 rounded-lg', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
         <ApprovalCard permission={request} variant="row" active={active && listen && !disarmed} showProject={showProject} />
         {more > 0 ? <Button variant="quiet" size="sm" data-testid="row-more" onClick={open} className="ml-3 self-start">{C.moreInChat(more)}</Button> : null}
         <Tooltip label={C.menu} className="absolute top-4 right-4">
-          <IconButton size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
+          <IconButton data-reveal="" size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="transition-quick"
             onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
         </Tooltip>
         {arming}
@@ -180,7 +180,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
   return (
     <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} tabIndex={-1}
       onClickCapture={capture}
-      className={cn('group/row relative flex flex-col rounded-lg transition-quick', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
+      data-reveal-group="" className={cn('group/row relative flex flex-col rounded-lg transition-quick', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
       {/* ticket 1259: the same card family as an approval: raised, the amber stripe (red for a failure), who asks and what kind in a small line, a plain title. */}
       <CardFrame tier={kind === 'error' && !limitStop ? 'high' : 'medium'} variant="row" className="flex flex-col gap-1">
       {arming}
@@ -199,9 +199,9 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
         {kind !== 'question' && showProject ? <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span> : null}
         {kind !== 'question' ? <CliMark session={session} surface="panel" /> : null}
         {kind !== 'question' ? <TextLink tone="inherit" data-testid="row-title" onClick={open} className="block min-w-0 flex-1 text-left text-foreground no-underline hover:underline"><span className="card-title line-clamp-2 min-w-0 text-pretty">{cardTitle}</span></TextLink> : null}
-        <time data-testid="row-age" className="inline-flex h-6 shrink-0 items-center self-start text-sm tabular-nums transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0" dateTime={new Date(entry.since).toISOString()} title={new Date(entry.since).toLocaleString()}>{formatAge(Math.max(0, now - entry.since))}</time>
+        <time data-reveal-rest="" data-testid="row-age" className="inline-flex h-6 shrink-0 items-center self-start text-sm tabular-nums transition-quick" dateTime={new Date(entry.since).toISOString()} title={new Date(entry.since).toLocaleString()}>{formatAge(Math.max(0, now - entry.since))}</time>
         <Tooltip label={C.menu} className="absolute top-4 right-4">
-          <IconButton size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
+          <IconButton data-reveal="" size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="transition-quick"
             onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
         </Tooltip>
       </div>

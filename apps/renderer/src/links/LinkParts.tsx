@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { matchShortcut } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
 import { usePrefs } from '../theme/prefs';
-import { IconButton, type MenuEntry } from '../ui';
+import { IconButton, Reveal, type MenuEntry } from '../ui';
 import { otherWay, redactUrl, resolveRoute, siteOf } from './classify';
 import { canOpenInPanel, forgetSite, openLink, rememberSite } from './openLink';
 
@@ -66,22 +66,22 @@ export function useLinkMenuEntries(url: string, openInPanel: OpenInPanel, extra:
 
 /**
  * ticket 1331: the one extra a link shows on hover (or keyboard focus): a small "open the other way" icon right after its last word, in
- * the same line. It takes no room (a zero-width anchor) so nothing moves, and it is drawn over whatever follows for as long as the pointer
- * is on the link. Copy lives in the right-click menu; the full address or path is the link's tip, under the link (the kit's: a native
+ * the same line. Copy lives in the right-click menu; the full address or path is the link's tip, under the link (the kit's: a native
  * title on a control is not allowed here).
+ * ticket 1339: the icon used to float 2 px past the link over the next words, with no pointer events until hovered: the pointer crossed that
+ * gap on its way to the icon, left the link, and the icon hid before it could be clicked. Now it is the kit reveal (ui/Reveal) INSIDE the
+ * link's group, butting the last word: its own inline room (`control-xs` wide, zero line height, so lines keep their height) is part of
+ * the group, so moving from the link onto it never leaves the group, and it covers no text.
  */
 export function LinkOutsideButton({ label, outside, onOpen }: { /** What the press does and to what: "Open outside: ~/notes/a.html". */ label: string; /** The press leaves the app (the arrow-out icon); else it opens here. */ outside: boolean; onOpen: () => void }) {
   const Icon = outside ? ExternalLink : PanelRight;
   return (
-    <span data-link-out className="relative inline-block h-0 w-0 align-baseline">
-      {/* The backing is this wrapper's, so the kit button keeps its own box and the words under it do not show through. */}
-      <span className="pointer-events-none absolute bottom-0 left-0.5 z-30 flex translate-y-1 rounded-sm border border-popover-border bg-popover opacity-0 shadow-menu transition-quick group-hover/link:pointer-events-auto group-hover/link:opacity-100 group-focus-within/link:pointer-events-auto group-focus-within/link:opacity-100">
-        <IconButton label={label} size="xs" variant="quiet" data-other-way={outside ? 'outside' : 'here'}
-          onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpen(); }}>
-          <Icon aria-hidden />
-        </IconButton>
-      </span>
-    </span>
+    <Reveal data-link-out className="relative inline-block h-0 w-control-xs align-middle">
+      <IconButton label={label} size="xs" variant="quiet" data-other-way={outside ? 'outside' : 'here'} className="absolute top-1/2 left-0 -translate-y-1/2"
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpen(); }}>
+        <Icon aria-hidden />
+      </IconButton>
+    </Reveal>
   );
 }
 

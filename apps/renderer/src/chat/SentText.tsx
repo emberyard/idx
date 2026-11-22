@@ -29,7 +29,7 @@ function PastedBlock({ block, index, total, muted }: { block: SentBlock; index: 
   const panel = useId();
   const name = total > 1 ? `${PASTE_CHIP.name} ${index + 1}` : PASTE_CHIP.name;
   return (
-    <div data-pasted-block className={cn('group/paste flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-card/60 text-xs', muted && 'opacity-80')}>
+    <div data-reveal-group="" data-pasted-block className={cn('group/paste flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-card/60 text-xs', muted && 'opacity-80')}>
       <div className="flex min-w-0 items-center gap-1 pr-1">
         <button type="button" aria-expanded={open} aria-controls={open ? panel : undefined}
           aria-label={`${name}, ${PASTE_CHIP.label(block.lines)}: ${open ? PASTE_CHIP.hide : PASTE_CHIP.show}`}
@@ -39,7 +39,7 @@ function PastedBlock({ block, index, total, muted }: { block: SentBlock; index: 
           <span className="shrink-0 font-normal">{PASTE_CHIP.label(block.lines)}</span>
           {open ? null : <span className="min-w-0 truncate font-mono text-subtle-foreground">{block.preview}</span>}
         </button>
-        <span className="opacity-0 transition-quick group-hover/paste:opacity-100 group-focus-within/paste:opacity-100"><CopyButton text={block.text} /></span>
+        <span data-reveal="" className="transition-quick"><CopyButton text={block.text} /></span>
       </div>
       {open ? <pre id={panel} aria-label={`${name} text`} className="whitespace-pre-wrap wrap-anywhere border-t border-border p-2 type-code text-foreground">{block.text}</pre> : null}
     </div>

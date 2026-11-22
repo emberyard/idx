@@ -10,7 +10,7 @@ export const PROMPT_BUBBLE_CLASS = 'relative flex min-w-0 max-w-full flex-col ga
 /** A read-only bubble of what the person said. The chat's own row adds its menu, edit and delivery marks around the same classes. */
 export function PromptBubble({ id, text, className, children }: { id: string; text: string; className?: string; children?: ReactNode }) {
   return (
-    <div data-user-row data-prompt-id={id} className={cn(PROMPT_ROW_CLASS, className)}>
+    <div data-reveal-group="" data-user-row data-prompt-id={id} className={cn(PROMPT_ROW_CLASS, className)}>
       <div className={PROMPT_COLUMN_CLASS}>
         <div data-bubble data-testid="user-message" className={PROMPT_BUBBLE_CLASS}>
           <SentText text={text} />

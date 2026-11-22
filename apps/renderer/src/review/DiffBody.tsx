@@ -31,7 +31,7 @@ function AddSlot({ path, side, line, hunkHash, pins }: { path: string; side: Sid
           onPointerEnter={() => b.act.extendDrag({ path, side, line })}
           onClick={(e) => { e.stopPropagation(); if (e.detail === 0) b.act.comment({ path, side, line, hunkHash }); }}
           className="group/add grid size-icon place-items-center rounded-sm text-muted-foreground hover:bg-overlay-hover hover:text-foreground focus-ring">
-          <Plus aria-hidden className="size-icon-sm opacity-0 transition-quick group-hover/line:opacity-100 group-data-[cursor]/line:opacity-100 group-focus-visible/add:opacity-100" />
+          <Plus data-reveal="" aria-hidden className="size-icon-sm transition-quick" />
         </button>
       )}
     </span>
@@ -53,8 +53,8 @@ function LineRow({ row, cursor }: { row: Extract<Row, { t: 'line' }>; cursor: bo
   return (
     <div data-testid="diff-row" data-kind={l.kind} data-cursor={cursor || undefined} aria-selected={picked || undefined} style={{ height: row.h, width: b.contentW }}
       onClick={() => { b.act.setCursor(row.key); if (a) b.act.pickLine({ path: row.fm.file.path, side: a.side, line: a.line }); }}
-      className={cn('group/line relative flex cursor-pointer type-code text-well-foreground', diffTone[l.kind], dragging && 'bg-overlay-selected', (cursor || picked) && cursorRing)}>
-      <div className="sticky left-0 z-1 flex shrink-0 bg-card">
+      data-reveal-group="" data-reveal-on={cursor ? '' : undefined} className={cn('group/line relative flex cursor-pointer type-code text-well-foreground', diffTone[l.kind], dragging && 'bg-overlay-selected', (cursor || picked) && cursorRing)}>
+      <div className="sticky left-0 layer-raised flex shrink-0 bg-card">
         <div className={cn('flex shrink-0 items-start', l.kind === 'add' ? 'bg-diff-add-surface' : l.kind === 'del' ? 'bg-diff-del-surface' : '')}>
           <AddSlot path={row.fm.path} side={a?.side ?? 'new'} line={a?.line ?? null} hunkHash={row.hunk.hash} pins={row.pins} />
           <span className={diffNum}>{l.oldNo ?? ''}</span>
@@ -87,7 +87,7 @@ function SplitRow({ row, cursor }: { row: Extract<Row, { t: 'split' }>; cursor: 
   return (
     <div data-testid="split-row" data-cursor={cursor || undefined} style={{ height: row.h, width: b.contentW }}
       onClick={() => b.act.setCursor(row.key)}
-      className={cn('group/line relative flex type-code text-well-foreground', cursor && cursorRing)}>
+      data-reveal-group="" className={cn('group/line relative flex type-code text-well-foreground', cursor && cursorRing)}>
       <Half row={row} line={row.left} side="old" />
       <Half row={row} line={row.right} side="new" />
     </div>
@@ -260,14 +260,14 @@ export function DiffBody({ flat, ctx, setViewport, setCharWidth, onSend, canSend
   return (
     <BodyContext.Provider value={ctx}>
       <div className="relative flex min-h-0 flex-1 flex-col">
-      {moreLeft ? <div aria-hidden data-testid="diff-more-left" className="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-linear-to-r from-card to-transparent" /> : null}
-      {moreRight ? <div aria-hidden data-testid="diff-more-right" className="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-linear-to-l from-card to-transparent" /> : null}
+      {moreLeft ? <div aria-hidden data-testid="diff-more-left" className="pointer-events-none absolute inset-y-0 left-0 layer-sticky w-6 bg-linear-to-r from-card to-transparent" /> : null}
+      {moreRight ? <div aria-hidden data-testid="diff-more-right" className="pointer-events-none absolute inset-y-0 right-0 layer-sticky w-6 bg-linear-to-l from-card to-transparent" /> : null}
       <div ref={scroller} onScroll={onScroll} onKeyDown={onKeyDown} tabIndex={0} role="region" aria-label={label} data-testid="diff-body" data-rendered={end - start} data-total={rows.length}
         style={dim ? { opacity: VIEW.dimmedOpacity } : undefined}
         className="relative min-h-0 flex-1 overflow-auto overscroll-contain bg-card focus-ring-inset">
         <span ref={probe} aria-hidden className="pointer-events-none invisible absolute left-0 top-0 whitespace-pre type-code">{PROBE}</span>
         {pinned ? (
-          <div data-testid="pinned-file" className="sticky top-0 left-0 z-2 -mb-8 h-8" style={{ width: ctx.viewportW }}>
+          <div data-testid="pinned-file" className="sticky top-0 left-0 layer-raised-top -mb-8 h-8" style={{ width: ctx.viewportW }}>
             <FileHeader fm={pinned} collapsed={false} cursor={false} pinned />
           </div>
         ) : null}

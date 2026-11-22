@@ -51,7 +51,7 @@ function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
 /** One head for each group: the same height and the same left edge. */
 function ColumnHead({ label, count, tone = 'muted', children }: { label: string; count: number; tone?: 'muted' | 'danger'; children?: ReactNode }) {
   return (
-    <div className="sticky top-0 z-10 flex h-8 shrink-0 items-center gap-2 bg-background">
+    <div className="sticky top-0 layer-sticky flex h-8 shrink-0 items-center gap-2 bg-background">
       <h2 className="flex items-baseline gap-2 card-title text-foreground">
         {label}{count > 0 ? <span data-count-tone={tone} className={cn('tabular-nums type-caption font-normal', tone === 'danger' ? 'text-danger-text' : 'text-muted-foreground')}>{count}</span> : null}
       </h2>

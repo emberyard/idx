@@ -116,8 +116,7 @@ describe('chat identity row (ticket 599)', () => {
     expect(trail.querySelector('[data-cli-mark]')).toBeNull(); // IDX-1259: the agent mark leads the title now
     // IDX-1183: the age is its own element beside the trail, hidden until the row is hovered or focused (a waiting chat keeps its age in the Needs you group).
     const age = r.querySelector('[data-row-age]')!;
-    expect(age.className).toContain('opacity-0');
-    expect(age.className).toContain('group-hover:opacity-100');
+    expect(age.closest('[data-reveal-in]')).not.toBeNull(); // ticket 1339: joins the row on hover or focus (kit reveal)
     const stamp = age.querySelector('[data-age]')!;
     expect(stamp).not.toBeNull();
     expect(stamp.className).toContain('type-caption');

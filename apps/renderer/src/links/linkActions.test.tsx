@@ -41,18 +41,17 @@ beforeEach(() => {
  * the link's tip, shown under the link.
  */
 describe('the hover icon of a link', () => {
-  it('sits right after the link, in the line, and takes no room', () => {
+  it('sits right after the link, in the line, inside the link\'s hover group, on its own room (ticket 1339)', () => {
     renderReply('See https://github.com/emberyard/idx/pull/1129 once the reply continues.');
     const link = document.querySelector('a[data-web-link]') as HTMLElement;
-    const group = link.closest('[class~="group/link"]') as HTMLElement;
+    const group = link.closest('[data-reveal-group]') as HTMLElement;
     const out = group.querySelector('[data-link-out]') as HTMLElement;
     expect(link.compareDocumentPosition(out) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // A zero-size inline anchor: the words after the link stay exactly where they were.
-    expect(out.className.split(/\s+/)).toEqual(expect.arrayContaining(['inline-block', 'h-0', 'w-0']));
-    // The icon's backing floats over what follows and shows only on hover or keyboard focus.
-    const backing = out.firstElementChild as HTMLElement;
-    expect(backing.className.split(/\s+/)).toEqual(expect.arrayContaining(['absolute', 'opacity-0', 'group-hover/link:opacity-100', 'group-focus-within/link:opacity-100']));
-    expect(backing.querySelector('button')).not.toBeNull();
+    // ticket 1339: the icon is the kit reveal INSIDE the link's group, on its own inline room (control-xs wide, no line height), so the
+    // pointer never leaves the group on its way to it and it never covers the words after the link.
+    expect(out).toHaveAttribute('data-reveal');
+    expect(out.className.split(/\s+/)).toEqual(expect.arrayContaining(['inline-block', 'h-0', 'w-control-xs']));
+    expect(out.querySelector('button')).not.toBeNull();
     expect(group.querySelectorAll('button')).toHaveLength(1);
     expect(group.nextSibling?.textContent ?? '').toMatch(/once the reply continues/);
     // No bar above the line and no pop-up tip any more.
@@ -77,7 +76,7 @@ describe('the hover icon of a link', () => {
     const plain = screen.getByRole('link', { name: 'the notes' });
     plain.focus();
     await user.tab();
-    expect(plain.closest('[class~="group/link"]')?.querySelector('[data-other-way]')).toHaveFocus();
+    expect(plain.closest('[data-reveal-group]')?.querySelector('[data-other-way]')).toHaveFocus();
   });
 
   it('a file path has the same icon and the same look; hovering it shows the full path under the link', async () => {
@@ -87,7 +86,7 @@ describe('the hover icon of a link', () => {
     await user.hover(file);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(FILE);
     expect(file.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-accent-text', 'no-underline', 'hover:underline']));
-    const out = file.closest('[class~="group/link"]')?.querySelector('[data-link-out] button');
+    const out = file.closest('[data-reveal-group]')?.querySelector('[data-link-out] button');
     expect(out).toHaveAccessibleName(`Open outside: ${FILE}`);
     expect(document.body.textContent).toMatch(/once the notes are in/);
   });

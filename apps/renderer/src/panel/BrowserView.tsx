@@ -414,13 +414,13 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
                 if (from.projectId !== projectId || !from.id || from.id === t.id || !dragSlop.far()) return;
                 api.moveTab(projectId, from.id, (liveReorder.moved() ? liveReorder.result() : null) ?? (sideOf(e) === 'before' ? { before: t.id } : { after: t.id }));
               }}
-              className={cn('group flex h-7 min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-sm', TAB_DROP, t.active ? 'bg-overlay-selected text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+              data-reveal-group="" className={cn('group flex h-7 min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-sm', TAB_DROP, t.active ? 'bg-overlay-selected text-foreground' : 'text-muted-foreground hover:text-foreground')}>
               <TabIcon tab={t} />
               <button type="button" role="tab" id={`browser-tab-${t.id}`} data-tab-id={t.id} aria-selected={t.active} tabIndex={t.active ? 0 : -1} onClick={() => api.selectTab(projectId, t.id)}
                 className="idx-tab min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
               {/* ticket 631: × only on the tab in front and on hover / keyboard focus; elsewhere it is not there to be hit (it keeps its room). */}
               <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} tabIndex={-1} size="xs" variant="quiet" data-tab-close={t.id}
-                className={cn('shrink-0', !grouped && !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => closeOne(t)}><X /></IconButton></Tooltip>
+                data-reveal="" data-shown={grouped || t.active ? '' : undefined} className="shrink-0" onClick={() => closeOne(t)}><X /></IconButton></Tooltip>
             </div>
           ))}
         </div>

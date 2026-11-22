@@ -10,7 +10,7 @@ import { cn } from '../lib/cn';
 export function NextStepChips({ steps, onPick, onHide }: { steps: readonly string[]; onPick: (text: string) => void; onHide: () => void }) {
   if (steps.length === 0) return null;
   return (
-    <div role="group" aria-label={NEXT_STEPS.copy.group} data-testid="next-steps" className="group/next mb-2 flex min-w-0 items-center gap-2 px-1 text-xs">
+    <div data-reveal-group="" role="group" aria-label={NEXT_STEPS.copy.group} data-testid="next-steps" className="group/next mb-2 flex min-w-0 items-center gap-2 px-1 text-xs">
       <span className="shrink-0 text-muted-foreground">{NEXT_STEPS.copy.label}</span>
       <div className="flex min-w-0 flex-nowrap gap-2 overflow-x-auto scrollbar-none">
         {steps.map((text, i) => (
@@ -29,7 +29,7 @@ export function NextStepChips({ steps, onPick, onHide }: { steps: readonly strin
       </div>
       {/* ticket 1177 T14: the dismiss button sits right after the chips and shows on hover or focus only (opacity, so the line never reflows). */}
       <Tooltip label={NEXT_STEPS.copy.dismiss}>
-        <IconButton label={NEXT_STEPS.copy.dismiss} size="xs" variant="quiet" onClick={onHide} className="shrink-0 opacity-0 group-focus-within/next:opacity-100 group-hover/next:opacity-100"><X /></IconButton>
+        <IconButton data-reveal="" label={NEXT_STEPS.copy.dismiss} size="xs" variant="quiet" onClick={onHide} className="shrink-0"><X /></IconButton>
       </Tooltip>
     </div>
   );

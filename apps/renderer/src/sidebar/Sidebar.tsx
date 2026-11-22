@@ -51,8 +51,8 @@ function NavItem({ icon, label, keys, current, onClick, count, title, testId, ro
       {...(hasMeta ? { meta: (
         <span className="grid text-right text-xs tabular-nums">
           {count === undefined && shownKeys ? <span data-nav-key className="col-start-1 row-start-1 font-mono type-caption text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span> : null}
-          {count !== undefined ? <span className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick group-hover/row:opacity-0 group-focus-within/row:opacity-0">{countTone === 'danger' ? <CircleAlert aria-hidden data-glyph="error" className="my-auto size-icon-sm shrink-0 text-danger" /> : failedDot ? <span aria-hidden data-failed-dot className="my-auto size-1.5 shrink-0 rounded-full bg-error" /> : null}<span data-nav-count={count} data-tone={countTone} title={title} className={`font-normal ${countTone === 'danger' ? 'text-danger' : 'text-attn-text'}`}>{count}</span></span> : null}
-          {count !== undefined && shownKeys ? <span className="col-start-1 row-start-1 opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100"><span className="text-muted-foreground">{formatShortcut(shownKeys)}</span></span> : null}
+          {count !== undefined ? <span data-reveal-rest="" className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick">{countTone === 'danger' ? <CircleAlert aria-hidden data-glyph="error" className="my-auto size-icon-sm shrink-0 text-danger" /> : failedDot ? <span aria-hidden data-failed-dot className="my-auto size-1.5 shrink-0 rounded-full bg-error" /> : null}<span data-nav-count={count} data-tone={countTone} title={title} className={`font-normal ${countTone === 'danger' ? 'text-danger' : 'text-attn-text'}`}>{count}</span></span> : null}
+          {count !== undefined && shownKeys ? <span data-reveal="" className="col-start-1 row-start-1 transition-quick"><span className="text-muted-foreground">{formatShortcut(shownKeys)}</span></span> : null}
         </span>
       ) } : {})} />
   );

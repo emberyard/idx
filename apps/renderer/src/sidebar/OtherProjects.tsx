@@ -90,11 +90,11 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   );
   if (labelled) {
     return (
-      <section aria-label={GLOSSARY.projects} data-sidebar-section="other-projects" data-fold-region="sidebar" className="group/other flex flex-col gap-0">
+      <section data-reveal-group="" aria-label={GLOSSARY.projects} data-sidebar-section="other-projects" data-fold-region="sidebar" className="group/other flex flex-col gap-0">
         <SectionHead label={GLOSSARY.projects} testId="projects-head"
           onLabel={() => actions.openProjects()} labelHint={ALL_CHATS.copy.projectsLinkHint}
           actions={<>
-            <span className="absolute top-1/2 right-6 -translate-y-1/2 opacity-0 transition-quick group-hover/other:opacity-100 group-focus-within/other:opacity-100"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></span>
+            <span data-reveal="" className="absolute top-1/2 right-6 -translate-y-1/2 transition-quick"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></span>
             <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
               <IconButton label={ACTION_COPY.addFolderAsProject} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><Plus /></IconButton>
             </Tooltip>
@@ -106,8 +106,8 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   // Design v5: the list is the one list under the project headers; its name would only repeat them. Its menu (sort, Put away, collapse, new sandbox) is a quiet
   // ⋯ that shows on hover or focus, at the list's corner.
   return (
-    <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" data-no-header className="group/other relative flex flex-col gap-0">
-      <div data-header-actions-corner className="absolute -top-1 right-0 z-10 opacity-0 transition-quick group-hover/other:opacity-100 group-focus-within/other:opacity-100"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></div>
+    <section data-reveal-group="" aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" data-no-header className="group/other relative flex flex-col gap-0">
+      <div data-reveal="" data-header-actions-corner className="absolute -top-1 right-0 layer-sticky transition-quick"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></div>
       <div className="flex flex-col gap-0">{body}</div>
     </section>
   );

@@ -4,7 +4,7 @@ import { cn } from '../lib/cn';
 import { CHAT_DRAG_MIME } from '../store/columns';
 import { reorderDrag } from './reorder';
 import { dragSlop } from '../lib/clickSlop';
-import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
+import { DropdownMenu, IconButton, type MenuEntry, Reveal, Tooltip } from '../ui';
 
 export const OPEN_NEW_COLUMN = 'Open beside';
 
@@ -28,8 +28,9 @@ export function RowActions({ label, newChat, find, menuOpen, onMenuOpenChange, e
   inRow?: boolean;
 }) {
   return (
-    <div className={inRow ? cn('flex items-center gap-0.5 opacity-0 transition-quick group-hover/row:opacity-100 focus-within:opacity-100', menuOpen && 'opacity-100') : cn('absolute right-1 top-1 flex items-center gap-0.5 opacity-0 transition-quick group-hover:opacity-100 focus-within:opacity-100',
-      menuOpen && 'opacity-100', className)}>
+    // ticket 1339: in a kit Row the Row's trailing slot is the reveal; elsewhere these actions are a kit Reveal inside the header's reveal group.
+    <Reveal as="div" shown={menuOpen} className={inRow ? 'flex items-center gap-0.5' : cn('absolute right-1 top-1 flex items-center gap-0.5', className)}
+      {...(inRow ? { 'data-reveal': undefined } : {})}>
       {find ? (
         <Tooltip label={find.label}>
           <IconButton label={find.label} size="xs" variant="quiet" data-row-find onClick={find.run}><ListFilter /></IconButton>
@@ -51,7 +52,7 @@ export function RowActions({ label, newChat, find, menuOpen, onMenuOpenChange, e
             <Ellipsis />
           </IconButton>
         )} />
-    </div>
+    </Reveal>
   );
 }
 

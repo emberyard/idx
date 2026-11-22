@@ -789,9 +789,10 @@ describe('IDX-631: browser tabs and Recent', () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ id: 't1', title: 'One', active: true }), tab({ id: 't2', title: 'Two', active: false })])));
     const close = (id: string) => document.querySelector<HTMLElement>(`[data-tab-close="${id}"]`)!;
-    expect(close('t1').className).not.toContain('invisible');
-    expect(close('t2').className).toContain('invisible');
-    expect(close('t2').className).toContain('group-hover:visible');
+    // ticket 1339: the kit reveal: the front tab's × is always shown, the others on hover or focus of their tab (same box either way).
+    expect(close('t1')).toHaveAttribute('data-shown');
+    expect(close('t2')).toHaveAttribute('data-reveal');
+    expect(close('t2')).not.toHaveAttribute('data-shown');
     // Each tab keeps a readable least width (token), and the strip leaves a gap between a tab's × and the next tab.
     const chip = document.querySelector<HTMLElement>('[data-browser-tab="t2"]')!;
     expect(chip.className).toContain('min-w-browser-tab-min');

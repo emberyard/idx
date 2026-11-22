@@ -136,7 +136,7 @@ describe('IDX-1331 ⌘-click, the hover button and the menu open outside', () =>
     const link = await screen.findByRole('link', { name: '~/Library/Caches/reports/REVIEW.html' });
     await user.hover(link);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('/Users/sam/Library/Caches/reports/REVIEW.html');
-    const group = link.closest('[class~="group/link"]')!;
+    const group = link.closest('[data-reveal-group]')!;
     expect(group.querySelectorAll('button')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Open outside: /Users/sam/Library/Caches/reports/REVIEW.html' }));
     expect(pm().openInEditor).toHaveBeenCalledWith('/Users/sam/Library/Caches/reports/REVIEW.html', expect.anything());

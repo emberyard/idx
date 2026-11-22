@@ -88,9 +88,11 @@ describe('transcript rhythm (IDX-27)', () => {
     ];
     renderWithIdx(<Transcript sessionId="s1" />, chat(msgs));
     const [older, latest] = screen.getAllByRole('group', { name: 'Answer actions' });
-    expect(older).toHaveClass('opacity-0');
+    expect(older).toHaveAttribute('data-reveal'); // ticket 1339: the kit reveal, inside the answer's reveal group
+    expect(older).not.toHaveAttribute('data-shown');
+    expect(older!.closest('[data-reveal-group]')).toHaveAttribute('data-answer');
     expect(older).not.toHaveClass('absolute');
-    expect(latest).not.toHaveClass('opacity-0');
+    expect(latest).toHaveAttribute('data-shown');
     for (const b of within(latest!).getAllByRole('button')) expect(b).toHaveClass('size-control-sm');
     expect(log()).toHaveClass('gap-transcript');
   });

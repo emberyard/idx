@@ -155,7 +155,7 @@ describe('RM-25 / RM-28 / R2-23: quieter rows, Activity as a row', () => {
   it('a chat row shows no age at rest (it is revealed on hover) and no state word', () => {
     renderWithIdx(<Sidebar />, { state: world(base()) });
     const row = document.querySelector('[data-chat-row="b"]')!;
-    expect(row.querySelector('[data-row-age]')!.className).toContain('opacity-0');
+    expect(row.querySelector('[data-row-age]')!.closest('[data-reveal-in]')).not.toBeNull(); // ticket 1339: kit reveal
     expect(row.querySelector('[data-state-word]')).toBeNull();
   });
 

@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { useOptionalTerminalRegistry } from '../terminal/TerminalRegistryContext';
 import { sendToTerminal, type NotSent, type SentTo } from '../terminal/sendToTerminal';
-import { DropdownMenu, Tooltip, type MenuEntry } from '../ui';
+import { DropdownMenu, revealGroup, Tooltip, type MenuEntry } from '../ui';
 import { toast } from '../ui/Toast';
 import { LinkOutsideButton, onLinkClick, onLinkKeyDown, useLinkMenuEntries, WebLinkOutside } from '../links/LinkParts';
 import { fileMenu, openFile, pathWithLine, splitTarget, type OpenOptions } from '../files/openFile';
@@ -172,7 +172,7 @@ export function WebLink({ url, children }: { url: string; children: ReactNode; /
   const openInPanel = links?.openInPanel;
   const entries = useLinkMenuEntries(url, openInPanel);
   return (
-    <span className="group/link">
+    <span {...revealGroup()}>
       <Tooltip label={url} side="bottom">
         <a ref={ref} href={url} data-web-link className={LINK_CLASS} onClick={onLinkClick(url, openInPanel)} onKeyDown={onLinkKeyDown(url, openInPanel)}
           onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
@@ -262,7 +262,7 @@ export function FileLink({ path, children }: { path: string; verify?: boolean; a
     ? pathLinkMenu(r.abs, links.showsFolder(r.abs) ? () => { links.openFolder(r.abs); } : undefined, () => { links.openFolder(r.abs, { outside: true }); })
     : pathLinkMenu(r.abs, () => { links.openFile(target, { way: 'idx' }); }, () => { links.openFile(target, { way: 'editor' }); });
   return (
-    <span className="group/link">
+    <span {...revealGroup()}>
       <Tooltip label={r.abs} side="bottom">
       <a ref={ref} href={fileHref(r.abs)} data-file-link={r.abs} data-link-kind={r.kind} aria-description={r.abs} className={cn(LINK_CLASS, 'cursor-pointer')}
         onClick={(e) => { e.preventDefault(); open(e.metaKey, e.detail === 0 ? 'keyboard' : 'mouse'); }}

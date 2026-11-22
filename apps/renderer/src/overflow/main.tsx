@@ -50,7 +50,7 @@ function ScreenBits() {
       <Section name="link-chip" owned="linkicons">
         <p className="prose-idx text-foreground">
           See the notes in{' '}
-          <span className="group/link" data-show-link-actions>
+          <span data-reveal-group="" data-show-link-actions>
             <a href="https://example.com/pr/1286" className={MESSAGE_LINK} data-web-link>https://example.com/pr/1286</a>
             <WebLinkOutside url="https://example.com/pr/1286" openInPanel={() => {}} />
           </span>

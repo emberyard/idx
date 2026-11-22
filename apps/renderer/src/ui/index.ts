@@ -47,3 +47,4 @@ export * from './DateTime';
 export * from './Popover';
 export * from './kitImpl';
 export * from './TextLink';
+export * from './Reveal';
