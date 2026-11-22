@@ -112,6 +112,12 @@ describe('ticket 1327: search hits read as two lines and repeats are one row', (
     const top = [item({ id: 'session:a', group: 'Chats', label: 'Rate limiting', sessionId: 'a' }), item({ id: 'project:p', group: 'Projects', label: 'atlas-api' })];
     const { top: t, hits } = foldHitsIntoChats(top, [hit('1', 'session:a', 'x'), hit('2', 'session:a', 'y'), hit('3', 'session:b', 'z'), hit('4', 'session:b', 'z2'), hit('5', undefined, 'memory')]);
     expect(t.map((r) => [r.id, r.repeats ?? 0])).toEqual([['session:a', 2], ['project:p', 0]]);
+    // Enter on the chat's row opens the chat at its first match (the first hit's own action), not just the chat.
+    const opened: string[] = [];
+    const first = { ...hit('1', 'session:a', 'x'), run: () => { opened.push('first match'); } };
+    const again = foldHitsIntoChats([{ ...top[0]!, run: () => { opened.push('chat only'); } }], [first, { ...hit('2', 'session:a', 'y'), run: () => { opened.push('second match'); } }]);
+    again.top[0]!.run();
+    expect(opened).toEqual(['first match']);
     expect(hits.map((r) => [r.id, r.repeats ?? 1])).toEqual([['3', 2], ['5', 1]]);
     // every chat appears at most once in each group
     const keys = hits.map((r) => r.chatKey).filter(Boolean);

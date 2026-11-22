@@ -205,14 +205,15 @@ export function oncePerChat<T extends Pick<PaletteItem, 'chatKey' | 'repeats'>>(
 export function foldHitsIntoChats(top: readonly PaletteItem[], hits: readonly PaletteItem[]): { top: PaletteItem[]; hits: PaletteItem[] } {
   const merged = oncePerChat(hits);
   const listed = new Set(top.filter((r) => r.group === 'Chats' || r.group === 'Needs you').map((r) => r.sessionId ? `session:${r.sessionId}` : r.id));
-  const counts = new Map<string, number>();
+  const folded = new Map<string, PaletteItem>();
   const rest: PaletteItem[] = [];
   for (const h of merged) {
-    if (h.chatKey && listed.has(h.chatKey)) counts.set(h.chatKey, (counts.get(h.chatKey) ?? 0) + (h.repeats ?? 1));
+    if (h.chatKey && listed.has(h.chatKey)) folded.set(h.chatKey, h);
     else rest.push(h);
   }
   return {
-    top: top.map((r) => { const n = r.group === 'Chats' ? counts.get(r.sessionId ? `session:${r.sessionId}` : r.id) : undefined; return n ? { ...r, repeats: n } : r; }),
+    // The chat's row opens where its Messages row would have: the chat, at the first match.
+    top: top.map((r) => { const h = r.group === 'Chats' ? folded.get(r.sessionId ? `session:${r.sessionId}` : r.id) : undefined; return h ? { ...r, repeats: h.repeats ?? 1, run: h.run } : r; }),
     hits: rest,
   };
 }
