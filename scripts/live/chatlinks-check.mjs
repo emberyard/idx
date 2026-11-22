@@ -7,7 +7,7 @@
 // relative to the chat's folder (and a shortened one the same message names in full), absolute paths with spaces in prose and code,
 // a ~ path, a folder, a URL in a code block, and a path that is not there. Every click is a real pointer event; each must open the right
 // file in the right place:
-//   HTML / outside files -> the Browser panel as file:// (ticket 510)     project text file -> Details      folder -> Finder (recorded)
+//   HTML / outside files -> the Browser panel as file:// (ticket 510)     project text file -> Details      folder -> revealed in Finder (recorded)
 //   ⌘-click -> the default app (recorded)                                 missing path -> plain text, never a link
 // Exit 0 only when every check passes.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -34,6 +34,7 @@ async function click(sel, { i = 0, modifiers = 0, button = 'left' } = {}) {
 }
 const closeMenu = async () => { await M.eval(`(document.querySelector('[role=menu]') ?? document.activeElement)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await until('menu closed', () => M.eval(`!document.querySelector('[role=menu]')`), 4000).catch(() => null); };
 const editorCalls = () => run.main.eval('globalThis.__idxOpenedPaths.slice()');
+const revealCalls = () => run.main.eval('globalThis.__idxRevealedPaths.slice()');
 const enc = (p) => `file://${p.split('/').map(encodeURIComponent).join('/')}`;
 const sel = (abs, extra = '') => `[role=log] a[data-file-link=${JSON.stringify(abs)}]${extra}`;
 
@@ -152,20 +153,22 @@ try {
 
   step('the other ways');
   const before = (await editorCalls()).length;
+  const revealsBefore = (await revealCalls()).length;
   // IDX-1331: a plain click on a folder of the project shows it in the Files tab; ⌘-click is the way out to Finder.
+  // IDX-1333: the way out REVEALS the folder in Finder (showItemInFolder); it is never handed to openPath, which runs a bundle.
   await click(sel(FOLDER), { modifiers: MODS.meta });
-  // The open is recorded after the click returns. Under load the record arrives a moment later; the next click used to collect it.
-  const folderOpened = await until('folder opened in the default app', async () => {
-    const calls = await editorCalls();
-    return calls.length >= before + 1 && calls[before] === FOLDER ? calls : null;
-  }, 8000).then((calls) => calls, () => null);
-  check('⌘-click on a folder: it opens in Finder (the default app, recorded)', !!folderOpened, (folderOpened ?? await editorCalls()).slice(-2));
+  // The reveal is recorded after the click returns. Under load the record arrives a moment later; the next click used to collect it.
+  const folderShown = await until('folder revealed in Finder', async () => {
+    const shown = await revealCalls();
+    return shown.length >= revealsBefore + 1 && shown[revealsBefore] === FOLDER ? shown : null;
+  }, 8000).then((shown) => shown, () => null);
+  check('⌘-click on a folder: it is revealed in Finder (recorded), never opened with openPath', !!folderShown && (await editorCalls()).length === before, { revealed: (folderShown ?? await revealCalls()).slice(-2), opened: (await editorCalls()).slice(before) });
   await click(sel(TILDE), { modifiers: MODS.meta });
   const calls = await until('tilde path opened in the default app', async () => {
     const next = await editorCalls();
-    return next.length >= before + 2 && next.at(-1) === TILDE ? next : null;
+    return next.length >= before + 1 && next.at(-1) === TILDE ? next : null;
   }, 8000).then((next) => next, async () => editorCalls());
-  check('⌘-click on the ~ path: the default app (recorded), with ~ expanded', calls.length === before + 2 && calls.at(-1) === TILDE, calls.slice(-2));
+  check('⌘-click on the ~ path: the default app (recorded), with ~ expanded', calls.length === before + 1 && calls.at(-1) === TILDE, calls.slice(-2));
   await click(sel(GROK, '[data-code-link]'), { button: 'right' });
   const menu = await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((i) => i.innerText.replace(/\\s+/g, ' ').trim())`);
   check('right-click on a code-block path: Open in IDX, Open outside, Copy path, Reveal in Finder', ['Open in IDX', 'Open outside', 'Copy path', 'Reveal in Finder'].every((n) => menu.some((m) => m.startsWith(n))), menu);

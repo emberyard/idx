@@ -368,3 +368,50 @@ export const ENV_TEST_OBS_HOOK = 'IDX_TEST_OBS_HOOK';
 export const OBS_DUMP_SCAN_DELAY_MS = 3_000;
 /** IDX-67: each host call the Report bundle makes gives up after this long (a stuck host never blocks the bundle). */
 export const OBS_HOST_CALL_TIMEOUT_MS = 3_000;
+
+/**
+ * IDX-1333 (security review 22 Nov, finding 4): what main never hands to `shell.openPath`, which on macOS RUNS a bundle or a script
+ * instead of showing it. A path that is, or is inside, one of these (after symlinks are resolved) is revealed in Finder instead.
+ */
+export const OPEN_PATH_SAFETY = {
+  /** Lower-case extensions macOS launches, installs or runs on open: bundles, installers, disk images, scripts, automations. */
+  runnableExtensions: [
+    '.app', '.command', '.terminal', '.tool', '.pkg', '.mpkg', '.dmg', '.workflow', '.action', '.scpt', '.scptd', '.applescript', '.jar',
+    '.sh', '.zsh', '.bash',
+    // Also launched on open: Finder link files that open their target, panes and profiles that install themselves.
+    '.fileloc', '.inetloc', '.webloc', '.prefpane', '.mobileconfig',
+  ],
+  /** A regular file with the execute bit runs in Terminal unless its extension names a document; these do not run. */
+  documentExtensions: [
+    '.txt', '.md', '.markdown', '.rtf', '.pdf', '.html', '.htm', '.css', '.json', '.jsonl', '.yaml', '.yml', '.toml', '.xml', '.csv', '.tsv', '.log',
+    '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.heic', '.avif', '.bmp', '.ico', '.tif', '.tiff',
+    '.mp4', '.mov', '.m4v', '.webm', '.mp3', '.m4a', '.wav', '.aac', '.flac', '.ogg',
+    '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.c', '.h', '.cpp', '.hpp', '.go', '.rs', '.java', '.kt', '.swift', '.sql', '.ini', '.conf', '.env',
+    '.lock', '.diff', '.patch', '.docx', '.xlsx', '.pptx', '.key', '.numbers', '.pages', '.zip', '.tar', '.gz', '.tgz',
+  ],
+} as const;
+
+/**
+ * IDX-1333 (security review 22 Nov, finding 3): a local HTML page from chat loads in the Browser panel through this scheme, not file://,
+ * so it can read only files under its own folder (a file:// page could fetch any file on the Mac and post it to the web).
+ * `idx-page://<token>/<path under the folder>`: one random token per folder, so pages in different folders are different origins.
+ */
+export const LOCAL_PAGE = {
+  scheme: 'idx-page',
+  /** Files that load through the scheme. Other local files (images, PDF, text) stay plain file:// views and run no script. */
+  pageExtensions: ['.html', '.htm', '.xhtml', '.shtml', '.svg', '.xml'],
+  /** Served types; anything else goes out as application/octet-stream (with nosniff, so it never runs as script or a page). */
+  contentTypes: {
+    '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.shtml': 'text/html; charset=utf-8', '.xhtml': 'application/xhtml+xml',
+    '.xml': 'application/xml', '.svg': 'image/svg+xml', '.css': 'text/css; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.cjs': 'text/javascript; charset=utf-8',
+    '.json': 'application/json', '.map': 'application/json', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8',
+    '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif', '.ico': 'image/x-icon', '.bmp': 'image/bmp',
+    '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
+    '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4',
+    '.wasm': 'application/wasm', '.pdf': 'application/pdf',
+  } as Readonly<Record<string, string>>,
+  fallbackContentType: 'application/octet-stream',
+  /** Script stays on (reports need it); the page can still load web css, fonts and images, but cannot fetch, post or open sockets to another origin. */
+  csp: "connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'",
+} as const;
