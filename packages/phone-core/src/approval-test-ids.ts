@@ -17,6 +17,7 @@ export const APPROVAL_TEST_IDS = {
   questionSkip: 'question-skip',
   questionOther: 'question-other',
   allowAll: 'allow-all-low',
+  always: 'always',
 } as const;
 
 export type ApprovalTestId = (typeof APPROVAL_TEST_IDS)[keyof typeof APPROVAL_TEST_IDS];

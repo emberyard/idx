@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, LayoutAnimation, PanResponder, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { APPROVAL_TEST_IDS, attentionLoad, commandClippedOnCard, commandCutByLayout, denyNoteMessage, elapsedText, has, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, inboxV2Of, lowRiskBatch, needsSwipeLeft, needsSwipeRight, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, usageView, type Connection, type NeedsYouRow } from '@idx/phone-core';
+import { allowStep, APPROVAL_TEST_IDS, attentionLoad, commandClippedOnCard, commandCutByLayout, denyNoteMessage, elapsedText, has, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, inboxV2Of, lowRiskBatch, needsSwipeLeft, needsSwipeRight, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, usageView, type Connection, type NeedsYouRow } from '@idx/phone-core';
 import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -140,13 +140,28 @@ export function cardAction(error: boolean, p: Permission | undefined, commandLin
   return { kind: 'review' };
 }
 
+/** What Allow on a waiting row does (IDX-1343), from the card rule (`cardAction`) and the shared tiers (`allowStep`). */
+export type RowAllow = 'undo' | 'send' | 'confirm' | 'review' | null;
+export function rowAllow(p: Permission | undefined, measured: number | null | undefined): RowAllow {
+  if (!p || needsSwipeLeft(p) === null) return null;
+  const tier = p.held ? 'high' : tierOf(p);
+  if (tier === 'high') return 'review';
+  const action = cardAction(false, p, INBOX_COMMAND_LINES, measured);
+  if (action.kind === 'checking') return null;
+  // A command the row cuts off (or has not measured yet) is read whole first, whatever its tier.
+  return action.kind === 'allow' ? allowStep(tier, true) : 'confirm';
+}
+
 /**
  * IDX-1113 look pass (phone drawing): a request that needs you is a plain row: the agent's mark, the chat title, ONE amber line saying what it wants
- * (red when the chat failed) and the amber dot at the right. No card, no buttons: a tap opens the chat, where the request card carries Allow and Deny
- * with the whole command (every safety rule lives there). A swipe left denies behind its own Undo; a swipe right opens the chat. Long press: Open,
- * Later, Deny with a note. "Allow all safe" in the section header still carries the batch of Low requests.
+ * (red when the chat failed) and the amber dot at the right. A tap opens the chat. IDX-1343: a tool request also shows its command (up to three
+ * lines) and Deny and Allow, by the chat card's tiers: Low allows after the 5 s Undo, Medium at once when the whole command fits on the row,
+ * otherwise Allow says Review and opens the whole command first (High: the Review sheet). Deny is one tap. A swipe left still denies behind its
+ * own Undo; a swipe right opens the chat. Long press: Open, Later, Deny with a note. "Allow all safe" in the section header still carries the batch.
  */
-function NeedsRow({ r, p, online, first, onSwipeDeny, onDenyNote, onLater }: { r: NeedsYouRow; p: Permission | undefined; online: boolean; first: boolean; onSwipeDeny: () => void; onDenyNote: () => void; onLater: () => void }) {
+function NeedsRow({ r, p, online, first, onSwipeDeny, onDenyNote, onLater, onAllow, onDeny }: { r: NeedsYouRow; p: Permission | undefined; online: boolean; first: boolean; onSwipeDeny: () => void; onDenyNote: () => void; onLater: () => void; onAllow: (step: Exclude<RowAllow, null>) => void; onDeny: () => void }) {
+  const { c } = useTheme();
+  const [measured, setMeasured] = useState<number | null>(null);
   const id = r.session.id;
   const error = r.item.kind === 'error';
   const risk = error ? null : riskKind(p);
@@ -162,9 +177,28 @@ function NeedsRow({ r, p, online, first, onSwipeDeny, onDenyNote, onLater }: { r
     { id: 'later', title: V.later, icon: 'later', onPress: onLater },
     ...(online && left === 'deny' && !error ? [{ id: 'deny-note', title: APPROVAL_FLOW.copy.denyNote, icon: 'close' as const, onPress: onDenyNote }] : []),
   ];
+  const command = !error && p ? requestDetail(p.input) ?? p.description ?? null : null;
+  const step = error ? null : rowAllow(p, command ? measured : undefined);
+  const footer = step && p ? (
+    <View style={st.rowAnswer} testID={`row-answer-${id}`}>
+      {command ? (
+        <View>
+          <T style={[TYPE.code, { color: c.foreground }]} numberOfLines={INBOX_COMMAND_LINES} cutOk testID={`row-command-${id}`}>{command}</T>
+          {/* The same text with no line limit, only to read how many lines it needs at this width and text size. */}
+          <T style={[TYPE.code, st.rowMeasure]} cutOk accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={`row-measure-${id}`}
+            onTextLayout={(e) => setMeasured(e.nativeEvent.lines.length)}>{command}</T>
+        </View>
+      ) : null}
+      <View style={st.rowButtons}>
+        <Button label={PHONE_WORDS.buttons.deny} disabled={!online} onPress={() => { denyHaptic(); onDeny(); }} testID={`row-deny-${id}`} style={st.rowButton} />
+        <Button variant="primary" label={step === 'review' || step === 'confirm' ? PHONE_WORDS.buttons.review : PHONE_WORDS.buttons.allow} disabled={!online} onPress={() => onAllow(step)} testID={`row-allow-${id}`} style={st.rowButton}
+          accessibilityLabel={`${step === 'review' || step === 'confirm' ? PHONE_WORDS.buttons.review : PHONE_WORDS.buttons.allow}: ${what}`} />
+      </View>
+    </View>
+  ) : undefined;
   return (
     <Swipe right={swipeRight} left={swipeLeft}>
-      <Row testID={`needs-${id}`} first={first} kind={r.session.kind} title={title} detail={what} detailTone={error ? 'error' : 'needs'} accessory={null} onPress={openChat} menu={menuItems} accessibilityLabel={`${title}, ${what}`} />
+      <Row testID={`needs-${id}`} first={first} kind={r.session.kind} title={title} detail={what} detailTone={error ? 'error' : 'needs'} accessory={null} onPress={openChat} menu={menuItems} accessibilityLabel={`${title}, ${what}`} footer={footer} />
     </Swipe>
   );
 }
@@ -350,7 +384,15 @@ export function InboxV2({ conn }: { conn?: Connection }) {
                   // A swipe left is Deny, but nothing is sent until the Undo time is up.
                   onSwipeDeny={() => { if (p) { const pid = p.id; armed.arm(V.undoDeny, () => void deny(sid, pid)); } }}
                   onLater={() => armed.arm(V.undoLater, () => void later(sid))}
-                  onDenyNote={() => { if (p) { setDenyText(''); setDenyNote({ id: sid, permissionId: p.id }); } }} />
+                  onDenyNote={() => { if (p) { setDenyText(''); setDenyNote({ id: sid, permissionId: p.id }); } }}
+                  onDeny={() => { if (p) { pendingAllows.undo(p.id); void deny(sid, p.id); } }}
+                  onAllow={(step) => {
+                    if (!p) return;
+                    if (step === 'undo') { pendingAllows.pressAllow(p.id, sid); return; }
+                    if (step === 'send') { allowSentHaptic(); void allow(sid, p.id); return; }
+                    if (step === 'review') { setReview({ id: sid, p }); return; }
+                    setConfirm({ id: sid, permissionId: p.id, command: requestDetail(p.input) ?? p.description ?? cardTitle(p), title: cardTitle(p), ...(p.risk?.reason ? { reason: p.risk.reason } : {}) });
+                  }} />
               );
             })}
           </Section>
@@ -445,12 +487,12 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           </>
         }>
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{V.confirmTitle}</T>
-        <RiskPill risk="medium" />
+        <RiskPill risk={confirm && waiting[confirm.id] ? tierOf(waiting[confirm.id]!) : 'medium'} />
         {confirm?.title ? <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{confirm.title}</T> : null}
         <CommandWell text={confirm?.command ?? ''} full testID="inbox-confirm-command" />
         {confirm?.reason ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID="inbox-confirm-reason">{confirm.reason}</T> : null}
       </Sheet>
-      {review && conn ? <Approval p={review.p} sessionId={review.id} conn={conn} openSheet="serious" sheet /> : null}
+      {review && conn ? <Approval key={review.p.id} p={review.p} sessionId={review.id} conn={conn} openSheet="serious" sheet onSheetClose={() => setReview(null)} /> : null}
       <Sheet visible={!!denyNote} hug onClose={() => setDenyNote(null)} testID={APPROVAL_TEST_IDS.denyNote}>
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{APPROVAL_FLOW.copy.denyNote}</T>
         <Textarea value={denyText} onChangeText={setDenyText} placeholder={APPROVAL_FLOW.copy.denyNote} accessibilityLabel={APPROVAL_FLOW.copy.denyNote} testID="deny-note-field" />
@@ -502,6 +544,11 @@ const st = StyleSheet.create({
   link: { paddingHorizontal: SPACE.lg },
   tail: { marginTop: SPACE.xl },
   toasts: { position: 'absolute', left: 0, right: 0 },
+  /** IDX-1343: the command and the answers under a waiting row. Deny and Allow are 44 pt tall and a full gap apart. */
+  rowAnswer: { gap: SPACE.sm, marginTop: SPACE.sm },
+  rowMeasure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
+  rowButtons: { flexDirection: 'row', gap: SPACE.lg },
+  rowButton: { flex: 1, minHeight: HIT },
 });
 
 /** A plain drawer row: a symbol and a label (New chat, All chats, Projects, Settings, Usage). */

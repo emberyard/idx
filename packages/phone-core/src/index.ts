@@ -19,6 +19,7 @@ export * from './actionRow.ts';
 export * from './diff.ts';
 export * from './pending-allow.ts';
 export * from './approval-rules.ts';
+export * from './bypass-once.ts';
 export * from './approval-test-ids.ts';
 export * from './outbox.ts';
 export * from './voice.ts';

@@ -5,11 +5,29 @@ import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import type { Risk } from './chatv2.ts';
 
 /**
- * IDX-1185 PH-16: medium stays two presses (Allow, then Allow on the confirm sheet).
- * The review asked for one tap plus undo. That changes friction, so it waits for the owner.
- * Do not set `oneTap` to true in this package.
+ * IDX-1343 (owner, 23 Nov): Medium is one tap when the card already shows the whole command; the confirm sheet stays only when the
+ * command is cut off on the card (it is the one place the whole command can be read). Was two presses always (IDX-1185 PH-16).
  */
-export const MEDIUM_APPROVAL = { presses: 2 as const, oneTap: false as const };
+export const MEDIUM_APPROVAL = { presses: 1 as const, oneTap: 'whenWhole' as const };
+
+/**
+ * What one press of Allow does, by tier (IDX-1343, the phone asks no more than the Mac):
+ *   low    -> 'undo'    sends after the 5 s Undo
+ *   medium -> 'send'    at once when the whole command is on the card; 'confirm' (the sheet with the whole command) when it is cut off
+ *   high   -> 'review'  opens the Review sheet; Allow there is one tap (no hold)
+ * Deny is always one tap and is not decided here.
+ */
+export type AllowStep = 'undo' | 'send' | 'confirm' | 'review';
+export function allowStep(tier: 'low' | 'medium' | 'high', commandWhole: boolean): AllowStep {
+  if (tier === 'high') return 'review';
+  if (tier === 'low') return 'undo';
+  return commandWhole ? 'send' : 'confirm';
+}
+
+/** IDX-1343: Always allow is one visible tap next to Allow when the Mac offers it, never for High (the Mac's rule). */
+export function alwaysAllowOffered(p: { allowAlways?: boolean | undefined }, tier: 'low' | 'medium' | 'high'): boolean {
+  return !!p.allowAlways && tier !== 'high';
+}
 
 export type ButtonEmphasis = 'secondary' | 'primary';
 export type ButtonSide = 'left' | 'right';
@@ -17,7 +35,7 @@ export type ButtonSide = 'left' | 'right';
 export interface ApprovalButton {
   side: ButtonSide;
   emphasis: ButtonEmphasis;
-  /** What the control does. High stays Review, then hold: that friction is not changed here. */
+  /** What the control does. High is Review, then one tap on Allow in the Review sheet (IDX-1343). */
   action: 'deny' | 'allow' | 'review' | 'keepPlanning' | 'approvePlan';
 }
 

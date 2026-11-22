@@ -100,16 +100,14 @@ describe('routes, steps and questions', () => {
 describe('approval card on the phone', () => {
   const conn = (call: ReturnType<typeof vi.fn>) => ({ call } as unknown as Connection);
 
-  it('Allow on an unrated request shows the whole command in a confirm sheet, then answers the request with the host', async () => {
+  it('Allow on an unrated request whose whole command is on the card answers it in one tap (IDX-1343)', async () => {
     const call = vi.fn().mockResolvedValue({});
     usePhone.setState({ conn: 'online' });
     render(<ConnContext.Provider value={conn(call)}><PermissionCard sessionId="s1" p={{ id: 'r1', sessionId: 's1', tool: 'Bash', input: { command: 'npm test' }, ts: 1, allowAlways: true } as Permission} /></ConnContext.Provider>);
     expect(screen.getByTestId('command').textContent).toBe('npm test');
     expect(screen.getByRole('button', { name: PHONE_WEB.copy.approval.alwaysChat })).toBeInTheDocument();
     await userEvent.click(screen.getByTestId('allow'));
-    expect(call).not.toHaveBeenCalled();
-    expect(screen.getByTestId('allow-confirm-command').textContent).toBe('npm test');
-    await userEvent.click(screen.getByTestId('allow-confirm-send'));
+    expect(screen.queryByTestId('allow-confirm')).toBeNull();
     expect(call).toHaveBeenCalledWith('session.answerPermission', { id: 's1', permissionId: 'r1', decision: 'allow' });
   });
 

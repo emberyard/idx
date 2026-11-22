@@ -1025,3 +1025,6 @@ b, strong, .rich strong { font-weight: 600; }
 .card-risk::before { top: calc(var(--s) * 3); bottom: calc(var(--s) * 3); }
 .needs-card[data-risk='low']::before { content: ''; position: absolute; left: 0; width: calc(var(--s) * 0.75); background: var(--idx-subtle-foreground); }
 .needs-card[data-risk]::before { top: var(--idx-radius-xl); bottom: var(--idx-radius-xl); }
+
+/* IDX-1343: Always allow is one tap, so it sits a clear gap below Deny and Allow (a thumb on either cannot reach it). */
+.always-allow { margin-top: calc(var(--s) * 2); }

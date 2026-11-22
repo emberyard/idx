@@ -104,6 +104,8 @@ const run = (cmd, argv) => {
   return r.stdout.trim();
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** IDX-1343: smallest allowed values (points) for what the app measures: the decision card clear of the message box with the thread at its end, and Always allow a full touch target set apart from Deny / Allow. */
+const MEASURE_RULES = { cardToComposer: 12, alwaysHeight: 44, alwaysGapBelowAnswers: 16 };
 const freePort = () => new Promise((ok, no) => {
   const s = createServer();
   s.once('error', no);
@@ -191,6 +193,9 @@ try {
           log(`FAIL: ${label}: ${refused ?? 'no draw ack'}; no picture taken`);
           continue;
         }
+        // IDX-1343: optional extra wait after the draw ack, so a thread that scrolls after drawing is pictured where it settles.
+        const afterAck = Number(process.env.IDX_SHOTS_AFTER_ACK_MS ?? 0);
+        if (afterAck > 0) await sleep(afterAck);
         const file = join(outDir, `${scene}-${appearance}${contentSize ? `-${contentSize}` : ''}-${phone.name.replaceAll(' ', '-')}.png`);
         let stats = null;
         for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -215,6 +220,14 @@ try {
         const cut = await status(port).then((st) => (Array.isArray(st.truncated) ? st.truncated : []), () => null);
         if (cut === null) { failed.push(`${label}: scene server did not answer the cut-text check`); continue; }
         if (cut.length > 0) { failed.push(`${label}: text cut on screen: ${cut.join(' | ')}`); log(`FAIL: ${label}: text cut: ${cut.join(' | ')}`); continue; }
+        // IDX-1343: layout numbers the app measured (points). Kept beside the picture; a broken rule fails it.
+        const measures = await status(port).then((st) => st.measures ?? {}, () => ({}));
+        if (Object.keys(measures).length > 0) {
+          writeFileSync(file.replace(/\.png$/, '.measures.json'), JSON.stringify(measures, null, 2));
+          log(`${label}: measured ${JSON.stringify(measures)}`);
+          const broken = Object.entries(MEASURE_RULES).filter(([name, min]) => typeof measures[name] === 'number' && measures[name] < min).map(([name, min]) => `${name} ${measures[name]} pt < ${min} pt`);
+          if (broken.length > 0) { failed.push(`${label}: ${broken.join(', ')}`); log(`FAIL: ${label}: ${broken.join(', ')}`); continue; }
+        }
         log(`${file} (body luma ${stats.min} to ${stats.max})`);
       }
     }

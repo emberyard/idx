@@ -135,6 +135,8 @@ const perm = {
     ? { level: 'serious', reason: 'This throws away commits that are not on the remote' }
     : { level: 'caution', reason: 'Runs a script in this project' },
   held: false, isQuestion: false, resolvedAs: null,
+  // IDX-1343: the Mac offers Always allow on this one (shown for medium, never for high).
+  allowAlways: true,
 };
 if (SHIP === 'held') { perm.title = 'Push the fix'; perm.input = { command: 'git push -u origin feat/IDX-12-sort-helper' }; perm.risk = { level: 'serious', reason: 'You asked to review fixes before they are pushed' }; sessions = [sess('s2', { title: 'Fix the failing build', lastEventAt: now - 20_000, status: 'needs_you' })]; attention = [{ sessionId: 's2', projectId: 'p', kind: 'permission', since: now - 20_000 }]; }
 if (S === 'serious') {

@@ -22,8 +22,8 @@ describe('a rejected answer stays on the card', () => {
   it('keeps the card, names the answer, and clears it once the retry is accepted', async () => {
     const call = vi.fn(async (): Promise<unknown> => { throw new Error('connection reset'); });
     render(<ConnContext.Provider value={{ call } as never}><PermissionCard p={perm} sessionId="s1" /></ConnContext.Provider>);
+    // IDX-1343: medium with the whole command on the card is one tap.
     fireEvent.click(screen.getByTestId('allow'));
-    fireEvent.click(screen.getByTestId('allow-confirm-send'));
     expect(await screen.findByTestId('answer-retry')).toBeTruthy();
     expect(screen.getByTestId('permission')).toBeTruthy();
     expect(screen.getByTestId('answer-unsent').textContent).toContain(PHONE_WEB.copy.approval.unsentFor(PHONE_WORDS.buttons.allow));
@@ -43,7 +43,7 @@ const open = (call: ReturnType<typeof vi.fn>) => {
   usePhone.setState({ chats: { s1: { messages: [], pending: [perm], streaming: {}, loaded: true } } as never, waiting: { s1: perm } });
   return render(<ConnContext.Provider value={{ call } as never}><PermissionCard p={perm} sessionId="s1" /></ConnContext.Provider>);
 };
-const allow = () => { fireEvent.click(screen.getByTestId('allow')); fireEvent.click(screen.getByTestId('allow-confirm-send')); };
+const allow = () => { fireEvent.click(screen.getByTestId('allow')); };
 
 describe('what the Mac said decides what the card says', () => {
   it('already answered on the Mac: says so, never "didn\'t reach", keeps nothing, and Dismiss drops the card', async () => {

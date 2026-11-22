@@ -5,6 +5,12 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import {
   APPROVAL_TEST_IDS,
   MEDIUM_APPROVAL,
+  allowStep,
+  alwaysAllowOffered,
+  bypassAskNeeded,
+  bypassFlag,
+  forgetBypassConfirms,
+  rememberBypass,
   allowingRow,
   answerQuestion,
   approvalButtons,
@@ -40,10 +46,46 @@ describe('approval buttons (IDX-1185 PH-03, PH-18)', () => {
   });
 });
 
-describe('medium friction flag (IDX-1185 PH-16)', () => {
-  it('stays two presses until the owner says otherwise, so medium still confirms', () => {
-    expect(MEDIUM_APPROVAL).toEqual({ presses: 2, oneTap: false });
+describe('one-tap tiers (IDX-1343, owner 23 Nov)', () => {
+  it('medium is one tap when the whole command is on the card, the sheet only when it is cut off', () => {
+    expect(MEDIUM_APPROVAL).toEqual({ presses: 1, oneTap: 'whenWhole' });
+    expect(allowStep('medium', true)).toBe('send');
+    expect(allowStep('medium', false)).toBe('confirm');
     expect(allowPath({ risk: { level: 'caution', reason: 'r' } })).toBe('confirm');
+  });
+  it('low keeps the Undo; high always opens Review first', () => {
+    expect(allowStep('low', true)).toBe('undo');
+    expect(allowStep('low', false)).toBe('undo');
+    expect(allowStep('high', true)).toBe('review');
+    expect(allowStep('high', false)).toBe('review');
+  });
+  it('Always allow only where the Mac offers it, never for high', () => {
+    expect(alwaysAllowOffered({ allowAlways: true }, 'medium')).toBe(true);
+    expect(alwaysAllowOffered({ allowAlways: true }, 'low')).toBe(true);
+    expect(alwaysAllowOffered({ allowAlways: true }, 'high')).toBe(false);
+    expect(alwaysAllowOffered({}, 'low')).toBe(false);
+  });
+});
+
+describe('Run without asking once per project (IDX-1343)', () => {
+  const facts = { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
+  it('asks until confirmed here or on the Mac, then never for that project', () => {
+    forgetBypassConfirms();
+    expect(bypassAskNeeded(facts, 'p1')).toBe(true);
+    rememberBypass('p1');
+    expect(bypassAskNeeded(facts, 'p1')).toBe(false);
+    expect(bypassAskNeeded(facts, 'p2')).toBe(true);
+    expect(bypassAskNeeded({ ...facts, bypassConfirmed: { p2: true } }, 'p2')).toBe(false);
+    expect(bypassAskNeeded({ ...facts, trustByProject: { p3: 'full' } }, 'p3')).toBe(false);
+    expect(bypassAskNeeded({ ...facts, alwaysBypass: true }, null)).toBe(false);
+    expect(bypassAskNeeded(facts, null)).toBe(true);
+    forgetBypassConfirms();
+    expect(bypassAskNeeded(facts, 'p1')).toBe(true);
+  });
+  it('every Bypass call carries the flag; other modes carry nothing', () => {
+    expect(bypassFlag('bypass')).toEqual({ confirmBypass: true });
+    expect(bypassFlag('ask')).toEqual({});
+    expect(bypassFlag(null)).toEqual({});
   });
 });
 

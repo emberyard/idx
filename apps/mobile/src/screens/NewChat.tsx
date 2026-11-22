@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { accountFor, has, type Connection } from '@idx/phone-core';
+import { accountFor, bypassAskNeeded, bypassFlag, has, rememberBypass, type Connection } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId, type PhoneKind } from '@idx/protocol/config';
 import { back, go, upsertSession, useApp } from '../store';
@@ -66,8 +66,9 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home
   const modes = modeChoices(agent, safety.bypassHeld);
   const startable = modes.filter((m) => m.available).map((m) => m.id);
   const picked = mode !== null && startable.includes(mode as PermissionModeId) ? (mode as PermissionModeId) : null;
-  // Run without asking only when it was confirmed on this phone for THIS new chat (the Mac asks for that proof with every start in that mode).
-  const [bypassOk, setBypassOk] = useState(false);
+  // IDX-1343: Run without asking once it is confirmed for this project (on the Mac, or once on this phone), as on the Mac. A confirm re-reads it.
+  const [, setConfirmedTick] = useState(0);
+  const bypassOk = !bypassAskNeeded(safety, pid);
   const [confirmBypass, setConfirmBypass] = useState(false);
   const wanted = (picked ?? (pid ? phoneStartMode(safety, pid, startable) : PHONE_REMOTE.defaultMode)) as PermissionModeId;
   const startMode = (wanted === 'bypass' && !bypassOk ? PHONE_REMOTE.defaultMode : wanted) as PermissionModeId;
@@ -87,7 +88,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home
     setError(null);
     try {
       const account = accountFor(profiles, agent);
-      const opts = { kind: agent, permissionMode: startMode, ...(startMode === 'bypass' ? { confirmBypass: true } : {}), ...(account ? { profileId: account.id } : {}), ...(model ? { model } : {}) };
+      const opts = { kind: agent, permissionMode: startMode, ...bypassFlag(startMode), ...(account ? { profileId: account.id } : {}), ...(model ? { model } : {}) };
       let session;
       if (pid) session = await conn.call('session.create', { projectId: pid, ...opts });
       else if (quickChat) session = (await conn.call('session.quickStart', { ...opts, firstPrompt: text.trim() })).session;
@@ -102,7 +103,6 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home
       // Home stays mounted under the chat: when you come back it is a fresh box.
       setText('');
       setBusy(false);
-      setBypassOk(false);
       setMode(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -131,7 +131,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home
   const menuItems: MenuItem[] = open === 'project' ? projectOptions.map((p) => ({ id: p.id ?? 'none', title: p.label, selected: pid === p.id, testID: p.id ? `project-${p.id}` : 'project-none', onPress: () => setProjectId(p.id) }))
     : open === 'agent' ? agents.map((k) => ({ id: k, title: AGENT_CHOICE_LABEL[k], selected: agent === k, testID: `agent-${k}`, onPress: () => setKind(k) }))
     : open === 'model' ? [{ id: '', label: V.modelDefault }, ...models].map((m) => ({ id: m.id || 'default', title: m.label || m.id, selected: model === m.id, testID: m.id ? `model-${m.id}` : 'model-default', onPress: () => setModel(m.id) }))
-    : open === 'mode' ? modes.map((m) => ({ id: m.id, title: m.label, detail: m.reason ?? m.description, selected: startMode === m.id, disabled: !m.available, testID: `mode-${m.id}`, onPress: () => { if (m.id === 'bypass') setConfirmBypass(true); else { setBypassOk(false); setMode(m.id); } } }))
+    : open === 'mode' ? modes.map((m) => ({ id: m.id, title: m.label, detail: m.reason ?? m.description, selected: startMode === m.id, disabled: !m.available, testID: `mode-${m.id}`, onPress: () => { if (m.id === 'bypass' && bypassAskNeeded(safety, pid)) setConfirmBypass(true); else setMode(m.id); } }))
     : [];
   return (
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
@@ -159,7 +159,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home
       </KeyboardAvoidingView>
       <Sheet visible={confirmBypass} hug onClose={() => setConfirmBypass(false)} testID="new-bypass-sheet">
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)}</T>
-        <BypassConfirmBody onCancel={() => setConfirmBypass(false)} onConfirmed={() => { setConfirmBypass(false); setBypassOk(true); setMode('bypass'); }} />
+        <BypassConfirmBody onCancel={() => setConfirmBypass(false)} onConfirmed={() => { setConfirmBypass(false); rememberBypass(pid); setConfirmedTick((t) => t + 1); setMode('bypass'); }} />
       </Sheet>
       <MenuSheet visible={open !== null} onClose={() => setOpen(null)} testID="new-chat-sheet" title={NC.choose(open === 'project' ? N.project : open === 'agent' ? A.agent : open === 'model' ? V.model : A.mode)} items={menuItems} />
     </Screen>

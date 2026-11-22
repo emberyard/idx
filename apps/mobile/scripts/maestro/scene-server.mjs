@@ -13,13 +13,15 @@ let acked = null;
 let failed = null;
 // Text the app measured as cut on the current scene (shots build only; see src/truncation.ts).
 let truncated = [];
+// IDX-1343: layout numbers the app measured on the current scene (points), by name.
+let measures = {};
 let perf = [];
 const port = Number(process.env.EXPO_PUBLIC_SHOT_PORT ?? 8765);
 const server = createServer((req, res) => {
   const u = new URL(req.url ?? '/', 'http://x');
   const json = (body) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)); };
   if (u.pathname === '/scene') return json({ id, n });
-  if (u.pathname === '/set') { id = u.searchParams.get('id') ?? id; n += 1; acked = null; failed = null; truncated = []; return json({ id, n }); }
+  if (u.pathname === '/set') { id = u.searchParams.get('id') ?? id; n += 1; acked = null; failed = null; truncated = []; measures = {}; return json({ id, n }); }
   // Frame samples from the pictures build's probe (one per second); /perf-read returns them and starts a new list.
   if (u.pathname === '/perf') { perf.push({ frames: Number(u.searchParams.get('frames')), ms: Number(u.searchParams.get('ms')), long: Number(u.searchParams.get('long')), max: Number(u.searchParams.get('max')), screen: Number(u.searchParams.get('screen') ?? 0), rows: Number(u.searchParams.get('rows') ?? 0), prose: Number(u.searchParams.get('prose') ?? 0) }); res.end('ok'); return undefined; }
   if (u.pathname === '/perf-read') { const out = perf; perf = []; return json(out); }
@@ -33,7 +35,8 @@ const server = createServer((req, res) => {
     res.end('ok');
     return undefined;
   }
-  if (u.pathname === '/status') return json({ id, n, acked, failed, truncated });
+  if (u.pathname === '/measure') { const name = u.searchParams.get('name'); const pt = Number(u.searchParams.get('pt')); if (name && Number.isFinite(pt)) measures[name] = pt; res.end('ok'); return undefined; }
+  if (u.pathname === '/status') return json({ id, n, acked, failed, truncated, measures });
   res.statusCode = 404; res.end();
   return undefined;
 });

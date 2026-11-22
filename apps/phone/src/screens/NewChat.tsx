@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeDescription, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeDescription, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
+import { bypassAskNeeded, bypassFlag, rememberBypass } from '@idx/phone-core';
 import { BrandIcon } from '../parts/ui';
 import type { Profile } from '@idx/protocol/schemas';
 import { go, loadSafety, useConn } from '../app';
@@ -53,7 +54,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
   useEffect(() => { if (!touched.current) setMode(phoneStartMode(safety, projectId, PHONE_REMOTE.modes) as PhoneMode); }, [safety, projectId]);
   const pick = (m: PhoneMode) => {
     touched.current = true;
-    if (m === 'bypass' && !bypassConfirmedFor(safety, projectId) && !confirmed) { setConfirming(true); return; }
+    if (m === 'bypass' && bypassAskNeeded(safety, projectId) && !confirmed) { setConfirming(true); return; }
     setMode(m);
   };
   const [text, setText] = useState(takeShareDraft);
@@ -68,7 +69,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
     setBusy(true);
     setError(null);
     try {
-      const session = await conn.call('session.create', { projectId, kind: agent, permissionMode: mode, ...(mode === 'bypass' && confirmed ? { confirmBypass: true } : {}), ...(account ? { profileId: account.id } : {}) });
+      const session = await conn.call('session.create', { projectId, kind: agent, permissionMode: mode, ...bypassFlag(mode), ...(account ? { profileId: account.id } : {}) });
       upsertSession(session);
       await conn.call('session.send', { id: session.id, input: { text: text.trim() } });
       go({ name: 'chat', id: session.id }, true);
@@ -107,7 +108,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
       <div className="dock">
         <Button variant="primary" size="big" wide data-testid="start-chat" disabled={busy || !agent || !text.trim()} onClick={() => void start()}>{busy ? A.starting : A.start}</Button>
       </div>
-      {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setConfirmed(true); setMode('bypass'); }} /> : null}
+      {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); rememberBypass(projectId); setConfirmed(true); setMode('bypass'); }} /> : null}
     </main>
   );
 }

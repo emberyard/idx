@@ -97,19 +97,16 @@ describe('native approvals (IDX-1185)', () => {
     }]);
   });
 
-  it('VoiceOver activate on hold does not send; the alert is the only way through', async () => {
+  it('high risk: Allow in the Review sheet is one tap, no alert, for touch and VoiceOver alike (IDX-1343)', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     const calls: Array<[string, unknown]> = [];
     const conn = { call: jest.fn(async (m: string, p: unknown) => { calls.push([m, p]); return {}; }) } as unknown as Connection;
     useApp.setState({ conn: 'online' });
     await render(<SafeAreaProvider initialMetrics={frame}><Approval p={perm({ risk: { level: 'serious', reason: 'Deletes.' } })} sessionId="s" conn={conn} /></SafeAreaProvider>);
     await fireEvent.press(screen.getByTestId('allow'));
-    const hold = screen.getByTestId(APPROVAL_TEST_IDS.hold);
-    await fireEvent(hold, 'accessibilityAction', { nativeEvent: { actionName: 'activate' } });
     expect(calls).toEqual([]);
-    expect(alert).toHaveBeenCalled();
-    const buttons = alert.mock.calls[0]?.[2] as Array<{ text: string; onPress?: () => void }>;
-    buttons.find((b) => b.text === PHONE_WORDS.buttons.allow)?.onPress?.();
+    await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.hold)); });
+    expect(alert).not.toHaveBeenCalled();
     expect(calls.map((c) => (c[1] as { decision: string }).decision)).toEqual(['allow']);
     alert.mockRestore();
   });
@@ -122,15 +119,12 @@ describe('native approvals (IDX-1185)', () => {
     expect(Haptics.impactAsync).toHaveBeenCalled();
   });
 
-  it('calls haptics when a high-risk hold starts and when it is released early', async () => {
+  it('a success haptic when the Review sheet\'s Allow is sent (no hold haptics any more)', async () => {
     const conn = { call: jest.fn(async () => ({})) } as unknown as Connection;
     useApp.setState({ conn: 'online' });
     await render(<SafeAreaProvider initialMetrics={frame}><Approval p={perm({ risk: { level: 'serious', reason: 'Deletes.' } })} sessionId="s" conn={conn} /></SafeAreaProvider>);
     await fireEvent.press(screen.getByTestId('allow'));
-    const hold = screen.getByTestId(APPROVAL_TEST_IDS.hold);
-    await fireEvent(hold, 'pressIn');
-    expect(Haptics.selectionAsync).toHaveBeenCalled();
-    await fireEvent(hold, 'pressOut');
-    expect(Haptics.notificationAsync).toHaveBeenCalledWith(Haptics.NotificationFeedbackType.Warning);
+    await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.hold)); });
+    expect(Haptics.notificationAsync).toHaveBeenCalled();
   });
 });

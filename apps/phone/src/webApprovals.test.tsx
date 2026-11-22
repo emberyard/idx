@@ -77,11 +77,11 @@ describe('one approval card and deny with a note', () => {
     expect(deny.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('medium still opens a confirm sheet (one tap waits for the owner)', () => {
+  it('medium is one tap when the whole command is on the card (IDX-1343, owner 23 Nov)', async () => {
     render(<ConnContext.Provider value={conn}><PermissionCard sessionId="s1" p={perm('r1', 'caution')} /></ConnContext.Provider>);
-    fireEvent.click(screen.getByTestId(APPROVAL_TEST_IDS.allow));
-    expect(screen.getByTestId(APPROVAL_TEST_IDS.confirm)).toBeTruthy();
-    expect(answers()).toEqual([]);
+    await act(async () => { fireEvent.click(screen.getByTestId(APPROVAL_TEST_IDS.allow)); });
+    expect(screen.queryByTestId(APPROVAL_TEST_IDS.confirm)).toBeNull();
+    expect(answers().map((a) => a[1].decision)).toEqual(['allow']);
   });
 
   it('a note on Deny is the shared deny message', async () => {

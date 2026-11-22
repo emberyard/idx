@@ -26,7 +26,6 @@ import { putPr, usePrs } from './ship';
 import { setChat, useApp, type AppState } from './store';
 import { DrawerHost } from './Drawer';
 import { pickers } from './chat/attach';
-import { deviceAuth } from './chat/deviceAuth';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
@@ -96,7 +95,7 @@ const LONG = [
 const SERIOUS_CMD = 'git reset --hard origin/main && rm -rf ./build ./dist ./node_modules/.cache && git clean -fdx -e .env.local';
 const perm = (id: string, sessionId: string, over: Partial<Permission>) => ({ id, sessionId, ts: now - 2 * min, tool: 'Bash', input: {}, isQuestion: false, ...over }) as unknown as Permission;
 const P_LOW = perm('pl', 'n1', { title: 'Run the tests', input: { command: 'pnpm --dir apps/mobile test' }, risk: { level: 'safe', reason: 'Reads files and runs the test suite.' } as never });
-const P_MED = perm('pm', 'n2', { title: 'Run the resize script on every image', input: { command: 'node scripts/resize.mjs --all --out public/img --quality 82' }, risk: { level: 'caution', reason: 'Writes new files into public/img.' } as never });
+const P_MED = perm('pm', 'n2', { title: 'Run the resize script on every image', input: { command: 'node scripts/resize.mjs --all --out public/img --quality 82' }, risk: { level: 'caution', reason: 'Writes new files into public/img.' } as never, allowAlways: true });
 const P_SER = perm('ps', 'n3', { title: 'Reset the branch and delete build folders', input: { command: SERIOUS_CMD }, risk: { level: 'serious', reason: 'Deletes ./build, ./dist and untracked files, and throws away local changes.' } as never });
 const P_Q = perm('pq', 'n4', { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which crop should the OG image use?', multiSelect: false, options: [{ label: 'The new face box', description: 'Same as the phone' }, { label: 'Keep the old centre crop' }] }] } });
 const P_PLAN = perm('pp', 'n5', { tool: 'ExitPlanMode', title: 'Plan', input: { plan: '1. Move the crop into one helper.\n2. Use it for the hero and the OG image.\n3. Add a picture test at 375, 402 and 440 points.\n4. Update the changelog.' } });
@@ -279,8 +278,6 @@ const DIFF = [
 let pendingFor: Record<string, Permission[]> = {};
 let attachSeq = 0;
 // The fixture build attaches a bundled picture instead of opening the system picker.
-// The fixture build confirms Run without asking without a face.
-deviceAuth.current = { level: async () => 'device', confirm: async () => true };
 pickers.current = { library: async () => [{ uri: SHOT_PICTURE_URI, width: SHOT_PICTURE.width, height: SHOT_PICTURE.height }], camera: async () => ({ uri: SHOT_PICTURE_URI, width: SHOT_PICTURE.width, height: SHOT_PICTURE.height }) };
 let waitingSeed: Record<string, Permission> = {};
 const conn = {
@@ -401,6 +398,8 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-running': { data: base, screen: chat('r1') },
   /** The keyboard up over a chat: the message box must sit right above it (IDX-1256). */
   'chat-keyboard': { data: base, focus: true, screen: chat('d1') },
+  /** IDX-1343: the medium decision card (with Always allow) and the keyboard up: the card must stay clear of the message box. */
+  'chat-medium-keyboard': { data: base, pending: { n2: [P_MED] }, focus: true, screen: chat('n2') },
   'new-keyboard': { data: base, focus: true, screen: () => <NewChatScreen conn={conn} autoFocus /> },
   'chat-running-many': { data: base, screen: chat('r2') },
   'chat-error': { data: base, screen: chat('d3') },
