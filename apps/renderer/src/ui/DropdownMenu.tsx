@@ -11,7 +11,7 @@ import { InlineCode } from './InlineCode';
 import { optionDomId } from './Listbox';
 import { hintShortcut } from '../keys/hints';
 import { Kbd } from './Kbd';
-import { focusAfter } from './focus';
+import { focusAfter, returnFocusIfLost } from './focus';
 import { useOverlayRegistration } from './overlay';
 import { Portal } from './Portal';
 import { usePresence } from './presence';
@@ -191,7 +191,6 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
     if (!open) return;
     priorFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setActive(initial);
-    (searchRef.current ?? menu.current)?.focus();
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node;
       if (!menu.current?.contains(t) && !anchor.current?.contains(t) && !triggerEl.current?.contains(t)) setOpen(false);
@@ -206,6 +205,26 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
     document.addEventListener('keydown', onEsc, true);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onEsc, true); };
   }, [open, anchor, setOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ticket 1353: the menu takes focus once it is placed. Until then it is `visibility: hidden`, and a hidden element cannot take focus, so the
+  // keyboard stayed on the trigger: arrows, Home, End and type-to-find did nothing in any menu.
+  const placed = pos !== null && pos !== undefined;
+  const tookFocus = useRef(false);
+  useEffect(() => {
+    if (!open) { tookFocus.current = false; return; }
+    if (!placed || tookFocus.current) return;
+    tookFocus.current = true;
+    (searchRef.current ?? menu.current)?.focus({ preventScroll: true });
+  }, [open, placed]);
+  // ticket 1353: however the menu closed (Esc, a click away, choosing, its trigger scrolling away), focus that was left on nothing goes back to
+  // the control that opened it (or the message box when that control is gone), never to the page body.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) { wasOpen.current = true; return; }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    returnFocusIfLost(anchor.current ?? triggerEl.current, priorFocus.current);
+  }, [open, anchor]);
 
   // Keep the active row visible when the list scrolls inside its cap (keyboard or type-ahead).
   useEffect(() => {

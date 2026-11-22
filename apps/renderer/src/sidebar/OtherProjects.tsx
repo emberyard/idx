@@ -92,7 +92,7 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
     return (
       <section data-reveal-group="" aria-label={GLOSSARY.projects} data-sidebar-section="other-projects" data-fold-region="sidebar" className="group/other flex flex-col gap-0">
         <SectionHead label={GLOSSARY.projects} testId="projects-head"
-          onLabel={() => actions.openProjects()} labelHint={ALL_CHATS.copy.projectsLinkHint}
+          onLabel={() => actions.openProjects()} labelHint={ALL_CHATS.copy.projectsLinkHint} labelKeys={keysFor('projects.go')}
           actions={<>
             <span data-reveal="" className="absolute top-1/2 right-6 -translate-y-1/2 transition-quick"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></span>
             <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>

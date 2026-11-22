@@ -13,6 +13,8 @@ export interface TabItem<V extends string> { value: V; label: string; icon?: Luc
   testId?: string;
   /** Hover text on the tab (a preview hint), shown with the kit Tooltip. Stays off the close button. */
   title?: string;
+  /** ticket 1353: the shortcut that opens this tab, shown in its tooltip (with `title`, or the label). */
+  keys?: string;
   /** A mark after the label (Details: Preview). */
   adornment?: ReactNode;
   onDoubleClick?: () => void;
@@ -129,7 +131,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
         );
         return (
           <div key={t.value} className={cn('flex min-w-0 shrink-0', variant === 'underline' ? 'items-stretch' : 'items-center', t.className)}>
-            {t.title && !iconsOnly ? <Tooltip label={t.title} className="min-w-0">{button}</Tooltip> : button}
+            {(t.title || t.keys) && !iconsOnly ? <Tooltip label={t.title ?? t.label} {...(t.keys ? { keys: t.keys } : {})} className="min-w-0">{button}</Tooltip> : button}
             {onClose ? (
               <button type="button" tabIndex={-1} aria-label={closeLabel?.(t) ?? `Close ${t.label}`} onClick={() => closeTab(t.value)}
                 className="grid size-control-xs shrink-0 place-items-center self-center rounded-md text-muted-foreground transition-quick focus-ring-inset hover:bg-overlay-hover hover:text-foreground">

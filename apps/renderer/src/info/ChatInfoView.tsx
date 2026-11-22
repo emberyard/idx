@@ -481,13 +481,14 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
           const left = win ? Math.max(0, 100 - win.pct) : null;
           const low = left !== null && left < LOW_LEFT;
           const when = win ? resetText(win.resetsAt, now) : null;
-          const value = win ? (win.reached ? (win.short ? CHAT_INFO.limits.reachedIn(win.short) : CHAT_INFO.limits.reached) : CHAT_INFO.limits.left(left!, win.short)) : perUse ? CHAT_INFO.limits.payPerUseShort : CHAT_INFO.limits.unknownShort;
+          const value = win ? (win.reached ? (win.short ? CHAT_INFO.limits.reachedIn(win.short) : CHAT_INFO.limits.reached) : CHAT_INFO.limits.left(left!, win.short)) : perUse ? CHAT_INFO.limits.payPerUseShort : null;
+          // ticket 1353: no reading, no words (the same rule the account menu got in ticket 1350). The name keeps the row's height.
           return (
             <li key={p.id} data-limits-account={p.id} data-active={own || undefined} className="flex flex-col gap-1.5">
               <div className="flex min-w-0 items-center gap-2.5 type-meta">
                 <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center [&_svg]:size-icon-sm">{agent === 'acp' ? <span className="type-caption">{(p.config?.acpMark || 'Aa').slice(0, 2)}</span> : <BrandIcon id={agent} size="icon" />}</span>
                 <Truncate text={name} className="min-w-0 flex-1 text-foreground" />
-                <span data-limit-value data-low={low || undefined} className={cn('shrink-0 font-mono text-caption font-normal tabular-nums', low ? 'text-attn-text' : 'text-muted-foreground')}>{value}</span>
+                {value ? <span data-limit-value data-low={low || undefined} className={cn('shrink-0 font-mono text-caption font-normal tabular-nums', low ? 'text-attn-text' : 'text-muted-foreground')}>{value}</span> : null}
               </div>
               {win ? (
                 <div aria-hidden data-limit-bar data-low={low || undefined}

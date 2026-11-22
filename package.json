@@ -116,6 +116,7 @@
     "live:clip": "node --no-warnings scripts/live/clip-check.mjs",
     "live:speed": "node --no-warnings scripts/live/speed-sweep-check.mjs",
     "live:states": "node --no-warnings scripts/live/state-check.mjs",
+    "live:focus": "node --no-warnings scripts/live/focus-check.mjs",
     "live:limits": "node --no-warnings scripts/live/limits-check.mjs",
     "live:limitcard": "node --no-warnings scripts/live/limitcard-check.mjs",
     "live:geminiterm": "node --no-warnings scripts/live/geminiterm-check.mjs",
