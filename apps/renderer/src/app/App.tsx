@@ -319,7 +319,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       />
       </PaneViewsContext.Provider>
       {reconnecting ? (
-        <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-foreground">
+        <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 layer-toast -translate-x-1/2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-foreground">
           Reconnecting to the host…
         </div>
       ) : null}

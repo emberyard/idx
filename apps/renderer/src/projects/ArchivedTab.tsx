@@ -91,7 +91,7 @@ export function ArchivedTabView({ data }: { data: ReturnType<typeof useArchive> 
             {shown.length === 0 ? <p role="status" className="px-2 py-4 text-sm text-muted-foreground">{ACTION_COPY.noMatch('archived items', query)}</p> : (
               <Card padded={false}>
                 <div role="table" aria-label="Archived items" className={cn('grid', TABLE_RESPONSIVE)} style={{ '--archive-cols': TABLE_COLUMNS } as CSSProperties}>
-                  <div role="row" className={cn(rowClass, 'sticky top-0 z-10 rounded-t-lg bg-card text-xs text-muted-foreground')}>
+                  <div role="row" className={cn(rowClass, 'sticky top-0 layer-sticky rounded-t-lg bg-card text-xs text-muted-foreground')}>
                     <span aria-hidden className="size-icon" />
                     {COLUMNS.map((k) => (
                       <span key={k} role="columnheader" aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={cn('min-w-0', HIDE_BELOW[k])}>

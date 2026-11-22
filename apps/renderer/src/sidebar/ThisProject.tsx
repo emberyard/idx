@@ -90,7 +90,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
               }} />
             </div>
           ) : (
-            <div className="group relative mt-1" data-menu-open={menuOpen || undefined} data-this-project-row>
+            <div className="group relative mt-1" data-reveal-group="" data-menu-open={menuOpen || undefined} data-this-project-row>
               <h2 data-section-head className={cn('group-label flex h-control-sm items-center gap-2 rounded-md pr-2 transition-quick group-hover:pr-24 group-focus-within:pr-24 group-data-[menu-open]:pr-24')}>
                 <Tooltip label={SIDEBAR_LAYOUT.copy.foldHint} className="flex min-w-0 flex-1">
                   <Button variant="quiet" size="xs" aria-expanded={fold.open} onClick={() => fold.set(!fold.open)}

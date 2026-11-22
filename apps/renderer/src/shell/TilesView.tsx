@@ -216,7 +216,7 @@ function ResizeEdges({ name, cellWidth, cellHeight, onStep }: { name: string; ce
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', stop);
   };
-  const edge = 'absolute z-10 bg-transparent hover:bg-ring/30';
+  const edge = 'absolute layer-sticky bg-transparent hover:bg-ring/30';
   return (
     <>
       <div role="separator" aria-orientation="vertical" aria-label={TILES.copy.resizeEdge(name, 'right')} data-tile-resize="e" onPointerDown={drag('x')} className={cn(edge, 'right-0 top-8 bottom-0 w-1.5 cursor-ew-resize')} />

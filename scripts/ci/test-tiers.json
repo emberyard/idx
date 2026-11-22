@@ -367,6 +367,10 @@
         "why": "runs the motion lint over the renderer tree and its allow list"
       },
       {
+        "path": "apps/renderer/src/ui/revealGuard.test.ts",
+        "why": "scans every renderer source for hover reveals written outside the kit reveal and for z-index literals outside the layer scale (IDX-1339)"
+      },
+      {
         "path": "apps/renderer/src/lib/tokenGuard.test.ts",
         "why": "scans the renderer source for raw values where a token exists"
       },

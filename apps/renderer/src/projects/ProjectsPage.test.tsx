@@ -250,9 +250,9 @@ describe('old routes land on the right place (ticket 1165)', () => {
     for (const row of rowsOf()) {
       const menu = within(row).getByRole('button', { name: /^Project actions/ });
       // ticket 1259 round 2 (owner sweep): the menu shows on hover / focus like the other row actions, never at rest.
-      expect(menu.closest('[class*="opacity-0"]')).not.toBeNull();
+      expect(menu.closest('[data-reveal]')).not.toBeNull(); // ticket 1339: the kit reveal
       const open = within(row).getByTestId('projects-new-chat');
-      expect(open.closest('[class*="opacity-0"]')).not.toBeNull();
+      expect(open.closest('[data-reveal]')).not.toBeNull();
     }
   });
 });

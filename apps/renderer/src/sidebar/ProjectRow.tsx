@@ -155,14 +155,14 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
     <li className="flex flex-col" data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className="group/proj relative">
         <Row
-          variant="list" size="md" selected={active && !activeSession} onClick={open} trailingOnHover={false}
+          variant="list" size="md" selected={active && !activeSession} onClick={open}
           className={cn('group', DROP_LINE)}
           rootProps={{ 'data-menu-open': menuOpen || undefined, ...target } as never}
           title={projectLabel(project)}
           // Design v5: the fold chevron (down = open, right = folded) and the name; at the right, a folded project's roll-up mark or its chat count.
           leading={expanded ? <ChevronDown aria-hidden data-fold-chevron="open" className="size-icon-sm text-sidebar-muted-foreground" /> : <ChevronRight aria-hidden data-fold-chevron="folded" className="size-icon-sm text-sidebar-muted-foreground" />}
           meta={
-            <span data-row-trail className="inline-flex items-center justify-end group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden">
+            <span data-row-trail data-reveal-out className="inline-flex items-center justify-end">
               {mark ? <RowMark kind={mark} label={markWords} /> : !expanded && summary.chats > 0 ? <span data-project-count={summary.chats} className="text-xs tabular-nums text-sidebar-subtle-foreground">{summary.chats}</span> : null}
             </span>
           }

@@ -3,8 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { LINK_CHIP_AFTER, OVERFLOW_REPLY, OWNER_TABLE, WIDE_IMAGE } from '@idx/protocol/config-overflow';
 import { Markdown } from '../chat/Markdown';
 import { CodeWell } from '../chat/CommandSteps';
-import { MESSAGE_LINK } from '../chat/ChatLinks';
-import { WebLinkOutside } from '../links/LinkParts';
+import { WebLink } from '../chat/ChatLinks';
 import { Row as SettingsRow } from '../settings/parts';
 import { Row } from '../ui/Row';
 import { Table, Td, Th, Tr } from '../ui/Table';
@@ -50,10 +49,7 @@ function ScreenBits() {
       <Section name="link-chip" owned="linkicons">
         <p className="prose-idx text-foreground">
           See the notes in{' '}
-          <span className="group/link" data-show-link-actions>
-            <a href="https://example.com/pr/1286" className={MESSAGE_LINK} data-web-link>https://example.com/pr/1286</a>
-            <WebLinkOutside url="https://example.com/pr/1286" openInPanel={() => {}} />
-          </span>
+          <WebLink url="https://example.com/pr/1286">https://example.com/pr/1286</WebLink>
           {' '}{LINK_CHIP_AFTER}
         </p>
       </Section>

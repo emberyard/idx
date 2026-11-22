@@ -60,7 +60,7 @@ function DrawerBody({ rootRef: root, projectId, terminalId, cwd, name, height, w
       className={cn('relative flex shrink-0 flex-col border-t border-border bg-background', enter)}>
       <ResizeHandle orientation="horizontal" label="Resize terminal drawer" direction={-1} value={h} min={b.min} max={b.max}
         defaultValue={LAYOUT.drawer.default} onChange={actions.setDrawerHeight} onDragChange={actions.setResizing}
-        className="absolute inset-x-0 top-0 z-10 -translate-y-1/2" />
+        className="absolute inset-x-0 top-0 layer-sticky -translate-y-1/2" />
       <div className="flex h-control-sm shrink-0 items-center gap-1 px-2">
         <SquareTerminal aria-hidden className="size-icon-sm text-muted-foreground" />
         <span className="min-w-0 truncate text-xs font-medium text-foreground">{name}</span>

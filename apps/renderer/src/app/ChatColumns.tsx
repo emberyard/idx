@@ -90,7 +90,7 @@ export function ChatColumns() {
                   onChange={(v) => onDividerDrag(slot, v)}
                   onReset={() => actions.setColumnWeights(undefined)}
                   onDragChange={(d) => { if (d) frozen.current = row!.groups.map((x) => x.width); }}
-                  className="app-no-drag absolute inset-y-0 right-0 z-20 translate-x-1/2" />
+                  className="app-no-drag absolute inset-y-0 right-0 layer-float translate-x-1/2" />
               ) : null} />
           </ErrorBoundary>
         );
@@ -189,7 +189,7 @@ function ColumnsDropZone({ enabled, boxRef, overflow, children }: { enabled: boo
         {children}
       </div>
       <div ref={hint} aria-hidden data-on="false" data-testid="column-drop-hint"
-        className="pointer-events-none absolute inset-y-2 right-2 z-30 hidden w-1/4 min-w-40 items-center justify-center rounded-lg border-2 border-dashed border-ring/60 bg-background/80 text-sm font-medium text-foreground data-[on=true]:flex">
+        className="pointer-events-none absolute inset-y-2 right-2 layer-popup hidden w-1/4 min-w-40 items-center justify-center rounded-lg border-2 border-dashed border-ring/60 bg-background/80 text-sm font-medium text-foreground data-[on=true]:flex">
         {GROUPS.copy.dropBeside.right}
       </div>
     </div>
@@ -200,7 +200,7 @@ function ColumnsDropZone({ enabled, boxRef, overflow, children }: { enabled: boo
 function RowEdge({ side, onStep }: { side: 'left' | 'right'; onStep: () => void }) {
   const label = side === 'left' ? GROUPS.copy.scrollLeft : GROUPS.copy.scrollRight;
   return (
-    <div data-row-edge={side} className={cn('pointer-events-none absolute inset-y-0 z-30 flex w-12 items-center', side === 'left' ? 'left-0 justify-start bg-linear-to-r' : 'right-0 justify-end bg-linear-to-l', 'from-background to-transparent')}>
+    <div data-row-edge={side} className={cn('pointer-events-none absolute inset-y-0 layer-popup flex w-12 items-center', side === 'left' ? 'left-0 justify-start bg-linear-to-r' : 'right-0 justify-end bg-linear-to-l', 'from-background to-transparent')}>
       <IconButton label={label} tooltip size="sm" variant="subtle" className="pointer-events-auto mx-1" onClick={onStep}>
         {side === 'left' ? <ChevronLeft /> : <ChevronRight />}
       </IconButton>

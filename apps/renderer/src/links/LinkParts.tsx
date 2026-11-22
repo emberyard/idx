@@ -1,11 +1,12 @@
 import { OPEN_LINKS, CHAT_LINKS, keysFor } from '#config';
 import { Copy, ExternalLink, PanelRight } from 'lucide-react';
-import type { KeyboardEvent, MouseEvent } from 'react';
-import { useMemo } from 'react';
+import { cloneElement, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactElement, type Ref, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { motion } from '@idx/tokens';
+import { HoverLayer } from '../ui/HoverLayer';
 import { matchShortcut } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
 import { usePrefs } from '../theme/prefs';
-import { IconButton, type MenuEntry } from '../ui';
+import { Button, TruncatePath, type MenuEntry } from '../ui';
 import { otherWay, redactUrl, resolveRoute, siteOf } from './classify';
 import { canOpenInPanel, forgetSite, openLink, rememberSite } from './openLink';
 
@@ -65,31 +66,116 @@ export function useLinkMenuEntries(url: string, openInPanel: OpenInPanel, extra:
 }
 
 /**
- * ticket 1331: the one extra a link shows on hover (or keyboard focus): a small "open the other way" icon right after its last word, in
- * the same line. It takes no room (a zero-width anchor) so nothing moves, and it is drawn over whatever follows for as long as the pointer
- * is on the link. Copy lives in the right-click menu; the full address or path is the link's tip, under the link (the kit's: a native
- * title on a control is not allowed here).
+ * ticket 1339: a link in running text shows its actions in a small bar, never inline. On hover (after `CHAT_LINKS.barShowMs`) or keyboard
+ * focus a bar floats just below the link's end in the shared layer (ui/Portal, `layer-menu`): its first line is the full address or path
+ * (secondary ink, cut in the middle), then "Open outside" (or open it in the app: the other way than a click) and Copy. A transparent bridge
+ * (the bar's own padding on the link's side) joins link and bar, so the pointer can travel into it. It stays while the pointer is on the
+ * link or the bar or focus is inside, hides `reveal-leave` after leaving, flips above near the window's bottom, and never moves the text
+ * (the earlier inline icon kept 28 px of room after every link). ⌘-click still opens the other way; the right-click menu is unchanged.
+ * Keyboard: Tab from the link enters the bar, Tab past its last button goes on to what follows the link, Esc closes it.
  */
-export function LinkOutsideButton({ label, outside, onOpen }: { /** What the press does and to what: "Open outside: ~/notes/a.html". */ label: string; /** The press leaves the app (the arrow-out icon); else it opens here. */ outside: boolean; onOpen: () => void }) {
-  const Icon = outside ? ExternalLink : PanelRight;
+export interface LinkBarOther { label: string; outside: boolean; onOpen: () => void }
+const LEAVE_MS = Number.parseFloat(motion['reveal-leave']);
+const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea, select, [tabindex]:not([tabindex="-1"])';
+let keyboardLast = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', () => { keyboardLast = true; }, true);
+  window.addEventListener('pointerdown', () => { keyboardLast = false; }, true);
+}
+
+export function LinkWithBar({ tip, other, copy, children }: {
+  /** The bar's first line: the full address or path. */
+  tip: string;
+  /** The other way than a click (absent when there is none, e.g. no panel). */
+  other: LinkBarOther | null;
+  copy: { label: string; text: string; what: string };
+  /** The link element (`<a>`); it gets the hover and focus handlers. */
+  children: ReactElement<Record<string, unknown>>;
+}) {
+  const [open, setOpen] = useState(false);
+  const show = useRef<number | undefined>(undefined);
+  const hide = useRef<number | undefined>(undefined);
+  const end = useRef<HTMLSpanElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const link = useRef<HTMLElement | null>(null);
+  const tipId = useId();
+  /** Esc hands focus back to the link: that focus must not open the bar again. */
+  const quiet = useRef(false);
+  useEffect(() => () => { window.clearTimeout(show.current); window.clearTimeout(hide.current); }, []);
+  const stay = () => { window.clearTimeout(hide.current); };
+  const enter = (delay: number) => {
+    stay();
+    window.clearTimeout(show.current);
+    if (delay <= 0) setOpen(true);
+    else show.current = window.setTimeout(() => setOpen(true), delay);
+  };
+  const leave = () => {
+    window.clearTimeout(show.current);
+    window.clearTimeout(hide.current);
+    hide.current = window.setTimeout(() => setOpen(false), LEAVE_MS);
+  };
+  const inside = (n: EventTarget | null) => n instanceof Node && (bar.current?.contains(n) === true || link.current?.contains(n) === true);
+  const buttons = () => [...(bar.current?.querySelectorAll<HTMLElement>('button') ?? [])];
+  const after = () => {
+    const all = [...document.querySelectorAll<HTMLElement>(TABBABLE)].filter((e) => !bar.current?.contains(e));
+    const i = link.current ? all.indexOf(link.current) : -1;
+    return i >= 0 ? all[i + 1] : undefined;
+  };
+  const onLinkKey = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key === 'Escape' && open) { e.preventDefault(); setOpen(false); return; }
+    if (e.key === 'Tab' && !e.shiftKey && open) { const first = buttons()[0]; if (first) { e.preventDefault(); first.focus(); } }
+  };
+  const onBarKey = (e: KeyboardEvent<HTMLElement>) => {
+    const bs = buttons();
+    if (e.key === 'Escape') { e.preventDefault(); setOpen(false); quiet.current = true; link.current?.focus(); return; }
+    if (e.key !== 'Tab') return;
+    if (e.shiftKey && document.activeElement === bs[0]) { e.preventDefault(); link.current?.focus(); return; }
+    if (!e.shiftKey && document.activeElement === bs.at(-1)) { e.preventDefault(); setOpen(false); (after() ?? link.current)?.focus(); }
+  };
+  const own = children.props as { ref?: Ref<HTMLElement>; onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void; onClick?: (e: MouseEvent<HTMLElement>) => void };
+  const Icon = other?.outside ? ExternalLink : PanelRight;
   return (
-    <span data-link-out className="relative inline-block h-0 w-0 align-baseline">
-      {/* The backing is this wrapper's, so the kit button keeps its own box and the words under it do not show through. */}
-      <span className="pointer-events-none absolute bottom-0 left-0.5 z-30 flex translate-y-1 rounded-sm border border-popover-border bg-popover opacity-0 shadow-menu transition-quick group-hover/link:pointer-events-auto group-hover/link:opacity-100 group-focus-within/link:pointer-events-auto group-focus-within/link:opacity-100">
-        <IconButton label={label} size="xs" variant="quiet" data-other-way={outside ? 'outside' : 'here'}
-          onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpen(); }}>
-          <Icon aria-hidden />
-        </IconButton>
-      </span>
-    </span>
+    <>
+      {cloneElement(children, {
+        ref: (el: HTMLElement | null) => {
+          link.current = el;
+          if (typeof own.ref === 'function') own.ref(el);
+          else if (own.ref) (own.ref as { current: HTMLElement | null }).current = el;
+        },
+        'aria-describedby': open ? tipId : undefined,
+        onPointerEnter: () => enter(CHAT_LINKS.barShowMs),
+        onPointerLeave: leave,
+        onFocus: () => { if (quiet.current) { quiet.current = false; return; } if (keyboardLast) enter(0); },
+        onBlur: (e: FocusEvent) => { if (!inside(e.relatedTarget)) leave(); },
+        onKeyDown: (e: KeyboardEvent<HTMLElement>) => { onLinkKey(e); own.onKeyDown?.(e); },
+        onClick: (e: MouseEvent<HTMLElement>) => { setOpen(false); own.onClick?.(e); },
+      })}
+      <span ref={end} aria-hidden data-link-end className="inline-block h-4 w-0 align-text-bottom" />
+      <HoverLayer anchor={end} open={open} layerRef={bar} onLost={() => setOpen(false)} data-link-bar=""
+        onPointerEnter={stay} onPointerLeave={leave} onFocus={stay} onBlur={(e) => { if (!inside(e.relatedTarget)) leave(); }} onKeyDown={onBarKey}>
+        <div role="group" aria-label={CHAT_LINKS.barLabel} className="flex min-w-0 flex-col gap-0.5 rounded-md border border-popover-border bg-popover p-1 shadow-menu">
+          <span id={tipId} data-link-tip className="min-w-0 px-1.5 pt-0.5 type-caption text-muted-foreground"><TruncatePath path={tip} /></span>
+          <div className="flex items-center gap-0.5">
+            {other ? (
+              <Button size="sm" variant="quiet" data-other-way={other.outside ? 'outside' : 'here'} aria-label={`${other.label}: ${tip}`}
+                onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(false); other.onOpen(); }}>
+                <Icon aria-hidden />{other.label}
+              </Button>
+            ) : null}
+            <Button size="sm" variant="quiet" data-link-copy onClick={(e) => { e.preventDefault(); e.stopPropagation(); void copyText(copy.text, copy.what); }}>
+              <Copy aria-hidden />{copy.label}
+            </Button>
+          </div>
+        </div>
+      </HoverLayer>
+    </>
   );
 }
 
-/** The other-way button of a web link: out to the default browser when a click opens it here, and the reverse. */
-export function WebLinkOutside({ url, openInPanel }: { url: string; openInPanel: OpenInPanel }) {
+/** The other way of a web link than a click: out to the default browser when a click opens it here, and the reverse. Null when there is none. */
+export function useWebLinkOther(url: string, openInPanel: OpenInPanel): LinkBarOther | null {
   const other = useOtherWay(url);
   const hasPanel = openInPanel !== undefined || canOpenInPanel();
   if (other === 'panel' && !hasPanel) return null;
-  const label = other === 'browser' ? CHAT_LINKS.openInBrowser : CHAT_LINKS.openInPanel;
-  return <LinkOutsideButton label={`${label}: ${redactUrl(url)}`} outside={other === 'browser'} onOpen={() => openLink(url, { how: other, openInPanel })} />;
+  return { label: other === 'browser' ? CHAT_LINKS.openInBrowser : CHAT_LINKS.openInPanel, outside: other === 'browser', onOpen: () => openLink(url, { how: other, openInPanel }) };
 }

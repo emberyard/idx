@@ -517,7 +517,9 @@ describe('polish: card and Inbox (IDX-1179)', () => {
     const el = (id: string) => within(rows.find((r) => r.getAttribute('data-session') === id)!).getByTestId('row-elapsed');
     expect(el('a')).toHaveTextContent(/^4m \d{2}s$/);
     expect(el('b')).toHaveTextContent(/^16m$/);
-    expect(within(rows[0]!).getByTestId('row-stop').closest('[data-row-trailing]')!.className).toMatch(/\babsolute\b/); // the kit Row's trailing slot overlays the meta
+    // ticket 1339: the kit Row's trailing slot is the meta's column; while it shows, the title narrows (it never sits on the words).
+    expect(within(rows[0]!).getByTestId('row-stop').closest('[data-row-trailing]')).toHaveAttribute('data-reveal');
+    expect(el('a')).toHaveAttribute('data-reveal-rest');
   });
 
   it('Done: Review is a quiet action (hover or an unread row), a failed row has the X in the glyph column and Failed on line two', async () => {
@@ -525,8 +527,8 @@ describe('polish: card and Inbox (IDX-1179)', () => {
     seed({ sessions, results: [result('d0', { finishedAt: NOW - MIN }), result('d1', { finishedAt: NOW - 2 * MIN }), result('d2', { finishedAt: NOW - 3 * MIN, outcome: 'failed' })], attention: [item('d1', 2, 'done')] });
     await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(2));
     const row = (id: string) => screen.getAllByTestId('inbox-done-row').find((r) => r.getAttribute('data-session') === id)!;
-    expect(within(row('d0')).getByTestId('row-review').className).toMatch(/opacity-0/);
-    expect(within(row('d1')).getByTestId('row-review').className).not.toMatch(/opacity-0/);
+    expect(within(row('d0')).getByTestId('row-review')).not.toHaveAttribute('data-shown'); // ticket 1339: revealed on hover or focus
+    expect(within(row('d1')).getByTestId('row-review')).toHaveAttribute('data-shown');
     expect(screen.queryAllByTestId('inbox-done-row').some((r) => r.getAttribute('data-session') === 'd2')).toBe(false);
   });
 
@@ -608,8 +610,8 @@ describe('the Inbox is the one landing place', () => {
     const { user } = seed({ sessions: [waiting('a', 5)], permissions: [ask('a', 5)], attention: [item('a', 5)] });
     await arm();
     const note = screen.getByTestId('approval-deny-note');
-    expect(note.parentElement?.className).toMatch(/opacity-0/);
-    expect(note.parentElement?.className).toMatch(/group-hover\/perm:opacity-100/);
+    expect(note.closest('[data-reveal]')).not.toBeNull(); // ticket 1339: the kit reveal, shown on hover or focus in the card
+    expect(note.closest('[data-reveal]')?.closest('[data-reveal-group]')).not.toBeNull();
     await user.click(screen.getByTestId('approval-deny-note'));
     expect(document.querySelector('[data-reason-box]')).not.toBeNull();
   });

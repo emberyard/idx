@@ -31,13 +31,19 @@ it('marks selected (aria-current, or aria-pressed for a selectable row) and keep
   rerender(<Row title="One" disabled onClick={() => {}} />);
   expect(screen.getByRole('button')).toBeDisabled();
 });
-it('puts trailing actions beside the control (never inside it) and shows them on hover or focus without reserving width', () => {
-  const { container } = render(<Row title="Chat" onClick={() => {}} trailing={<button type="button">More</button>} />);
+it('puts trailing actions beside the control (never inside it), reveals them with the kit reveal, and narrows the title while they show (ticket 1339)', () => {
+  const { container, rerender } = render(<Row title="Chat" onClick={() => {}} trailing={<button type="button">More</button>} />);
   const trailing = container.querySelector('[data-row-trailing]')!;
   expect(container.querySelector('button')!.contains(trailing)).toBe(false);
-  expect(trailing.className).toMatch(/group-hover\/row:opacity-100/);
-  expect(trailing.className).toMatch(/group-focus-within\/row:opacity-100/);
-  expect(trailing.className).toMatch(/\babsolute\b/);
+  expect(trailing).toHaveAttribute('data-reveal');
+  expect(container.querySelector('[data-kit=row]')).toHaveAttribute('data-reveal-group');
+  // The title takes the whole row at rest and the first column while the row is active, so the actions never sit on its words.
+  const body = container.querySelector('[data-row-body]')!;
+  expect(body).toHaveAttribute('data-reveal-narrow'); // full width at rest, first column while active (styles.css, with the leave delay)
+  expect(trailing.className).toMatch(/\bcol-start-2\b/);
+  rerender(<Row title="Chat" onClick={() => {}} trailingOnHover={false} trailing={<button type="button">More</button>} />);
+  expect(container.querySelector('[data-row-trailing]')).not.toHaveAttribute('data-reveal');
+  expect(container.querySelector('[data-row-body]')!.className).toMatch(/\bcol-span-1\b/);
 });
 it('swaps the leading glyph for a loader and says it is busy', () => {
   const { container } = render(<Row title="Fetching" leading={<svg data-testid="g" />} loading onClick={() => {}} />);

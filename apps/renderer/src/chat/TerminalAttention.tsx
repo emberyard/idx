@@ -43,7 +43,7 @@ export function WaitingChip({ terminalId, kind }: { terminalId: string; kind: Ex
   const C = ATTENTION.copy
   const text = kind === 'waiting' ? C.chip : C.chipDone
   return (
-    <Tooltip label={C.chipJump} className="absolute right-5 top-2 z-10">
+    <Tooltip label={C.chipJump} className="absolute right-5 top-2 layer-sticky">
       <Button variant="quiet" size="sm" data-testid="terminal-waiting-chip" data-kind={kind} aria-description={C.chipJump}
         onClick={() => { registry.scrollToBottom(terminalId); registry.focus(terminalId) }} className="inline-flex items-center gap-1.5 text-foreground">
         <StatusGlyph kind={kind === 'waiting' ? 'approval' : 'done'} label={kind === 'waiting' ? 'Needs you' : 'Finished'} />

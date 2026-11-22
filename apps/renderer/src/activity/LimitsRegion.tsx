@@ -163,13 +163,13 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
   const shownPaused = pausedOpen ? paused : paused.slice(0, P.pausedNames);
   const actions = useActions();
   return (
-    <div data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind} className="group relative flex min-w-0 flex-col gap-3 overflow-hidden border-t border-border pt-4">
+    <div data-reveal-group="" data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind} className="group relative flex min-w-0 flex-col gap-3 overflow-hidden border-t border-border pt-4">
       <header className="flex min-w-0 items-center gap-2">
         {icon ? <BrandIcon id={icon} size="icon" /> : null}
         <h3 className="min-w-0 truncate header-title" title={a.label}>{a.label}</h3>
         {a.label.trim().toLowerCase() === a.cli.trim().toLowerCase() ? null : <span className="shrink-0 type-meta text-muted-foreground" data-testid="activity-limit-cli">{a.cli}</span>}
         <span className="flex-1" />
-        {entries.length > 0 ? <span className="opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100">
+        {entries.length > 0 ? <span data-reveal="" className="transition-quick">
           <DropdownMenu label={`${a.label} actions`} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={`${a.label} actions`} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
         </span> : null}
       </header>

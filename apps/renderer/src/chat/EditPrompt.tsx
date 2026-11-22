@@ -14,7 +14,7 @@ export function EditPromptButton({ onEdit }: { onEdit: () => void }) {
   return (
     <Tooltip label={EDIT_PROMPT.edit} className="absolute right-full top-1/2 mr-9 -translate-y-1/2">
       <IconButton label={EDIT_PROMPT.edit} size="sm" variant="quiet" data-testid="edit-prompt"
-        className="opacity-0 transition-quick group-hover/user:opacity-100 focus-visible:opacity-100" onClick={onEdit}>
+        data-reveal="" className="transition-quick" onClick={onEdit}>
         <Pencil aria-hidden className="size-icon-sm" />
       </IconButton>
     </Tooltip>
