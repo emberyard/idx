@@ -447,7 +447,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   };
   const problem = !checking && status?.problem ? (
     <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="account-problem">
-      <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{problemReason(status)}</span>
+      {problemReason(status) ? <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{problemReason(status)}</span> : null}
       <Button size="sm" variant="secondary" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
       {info.signIn ? null : <Button size="sm" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>}
     </span>
@@ -644,7 +644,7 @@ export function AccountsController({ children }: { children: ReactNode }) {
     client.call('account.status', { id, ...(patient ? { patient: true } : {}) }).then(
       // Ticket 308: the host records the check time on the account; the folder facts line reads it from the account list.
       (st) => { rememberStatus(st); setStatuses((cur) => ({ ...cur, [id]: st })); void actions.refreshProfiles(); },
-      (e: unknown) => setStatuses((cur) => ({ ...cur, [id]: { id, state: 'unknown', problem: 'error', detail: errText(e), checkedAt: Date.now() } })),
+      (e: unknown) => setStatuses((cur) => ({ ...cur, [id]: { id, state: 'unknown', problem: 'error', detail: plainError(e, ''), checkedAt: Date.now() } })), // ticket 1350: the label and Retry say it; no repeated fallback line
     ).finally(() => setChecking((c) => ({ ...c, [id]: false })));
   }, [client, actions]);
   const ids = accounts.map((a) => a.id).join(',');
