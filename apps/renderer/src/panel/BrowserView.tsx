@@ -35,6 +35,7 @@ import { splitTabs, tabsThatFit, useStripRoom } from '../ui/TabOverflow';
 import { matchShortcut, SHORTCUTS } from '../keys/shortcuts';
 import { BrowserTabPicker, TabIcon } from './BrowserTabPicker';
 import { BrowserSideTabs } from './BrowserSideTabs';
+import { PaneTab, PaneTabList } from '../ui/PaneTab';
 import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 import { useBrowserLayout } from './browserLayout';
 import { type CloseMany, fileNameOf, folderOf, tabLabel, tabsToClose } from './browserTabs';
@@ -381,16 +382,9 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     <>
         {/* ticket 659: the strip stays mounted (hidden in Reports) so its measured room is right the moment Sites shows. */}
         <div ref={stripRef} hidden={kind === 'reports' || undefined} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
-        <div role="tablist" aria-label={bar.tabs} className="flex min-w-0 flex-1 items-center gap-2"
-          onKeyDown={(e) => {
-            const tab = rovingTab(e.nativeEvent);
-            if (!tab) return;
-            const id = tab.dataset.tabId;
-            if (id) api.selectTab(projectId, id);
-            tab.focus();
-          }}>
+        <PaneTabList label={bar.tabs} onActivate={(id) => api.selectTab(projectId, id)}>
           {tabStrip.visible.map((t) => (
-            <div key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
+            <PaneTab key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
               title={readable(t.error?.url ?? t.url) || undefined}
               onContextMenu={(e) => { e.preventDefault(); tabMenuAnchor.current = e.currentTarget; setTabMenu(t.id); }}
               // ticket 657: a middle click closes the tab, as in every browser (⌘⇧T brings it back).
@@ -414,16 +408,12 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
                 if (from.projectId !== projectId || !from.id || from.id === t.id || !dragSlop.far()) return;
                 api.moveTab(projectId, from.id, (liveReorder.moved() ? liveReorder.result() : null) ?? (sideOf(e) === 'before' ? { before: t.id } : { after: t.id }));
               }}
-              className={cn('group flex h-7 min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-sm', TAB_DROP, t.active ? 'bg-overlay-selected text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-              <TabIcon tab={t} />
-              <button type="button" role="tab" id={`browser-tab-${t.id}`} data-tab-id={t.id} aria-selected={t.active} tabIndex={t.active ? 0 : -1} onClick={() => api.selectTab(projectId, t.id)}
-                className="idx-tab min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
-              {/* ticket 631: × only on the tab in front and on hover / keyboard focus; elsewhere it is not there to be hit (it keeps its room). */}
-              <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} tabIndex={-1} size="xs" variant="quiet" data-tab-close={t.id}
-                className={cn('shrink-0', !grouped && !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => closeOne(t)}><X /></IconButton></Tooltip>
-            </div>
+              className={TAB_DROP}
+              domId={`browser-tab-${t.id}`} tabId={t.id} selected={t.active} icon={<TabIcon tab={t} />} label={browserTabLabel(t)} onSelect={() => api.selectTab(projectId, t.id)}
+              // ticket 631: × only on the tab in front and on hover / keyboard focus; in a group header on every tab.
+              closeLabel={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} closeKeys={keysFor('close.focused')} closeAlways={grouped} onClose={() => closeOne(t)} />
           ))}
-        </div>
+        </PaneTabList>
           {kind === 'sites' ? allTabs(!sideTabs && tabStrip.overflow.length > 0) : null}
           {tabMenu ? <DropdownMenu label={bar.tabs} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="quiet" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>

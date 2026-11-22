@@ -18,7 +18,9 @@ it('composer Send tooltip takes its key from composer.send', () => {
 });
 it('browser tab close tooltip carries close.focused for the active tab', () => {
   expect(shortcutInfo('close.focused').keys[0]).toBeTruthy();
-  expect(read('panel/BrowserView.tsx')).toContain("{...(t.active ? { keys: keysFor('close.focused') } : {})}");
+  // ticket 1338: the tab is the shared PaneTab; it shows the keys on the tab in front only, and the Browser pane hands it close.focused.
+  expect(read('ui/PaneTab.tsx')).toContain('{...(selected && closeKeys ? { keys: closeKeys } : {})}');
+  expect(read('panel/BrowserView.tsx')).toContain("closeKeys={keysFor('close.focused')}");
 });
 it('Redirect and Browser row Rename / Archive: no per-control shortcut (keys act on the focused chat, not a row)', () => {
   expect(keysFor('composer.redirect')).toBe('mod+enter');

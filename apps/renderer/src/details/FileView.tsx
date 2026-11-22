@@ -22,6 +22,7 @@ import { CsvPreview, HtmlPreview, ImagePreview, JsonPreview, MediaPreview, NoPre
 import { editsOf } from './itemKinds';
 import { extOf, FILE_KIND_LABEL, fileKindOf, hasSourceTab, isTextKind, langFor, type FileKind } from './fileKinds';
 import { LinesViewer } from './LinesViewer';
+import { middleCut } from './openedTabs';
 
 const C = DETAILS.file.copy;
 /** ticket 1247 r2: long lines wrap by default in a code preview, remembered for every file (a per-viewer convenience). */
@@ -40,7 +41,7 @@ type Mode = 'preview' | 'source' | 'changes';
  * ticket 526: THE file viewer. Details shows it for a chat's file (with that chat's edits); the Files panel and a popped-out file window show
  * the same component with no timeline (so no Changes tab). `path` is absolute.
  */
-export function FileView({ path, root, timeline = NO_EDITS, showPath = true }: { path: string; root: string; timeline?: readonly TimelineItem[]; /** ticket 1247 r2: the Files tab shows the path as its breadcrumb, so the view does not repeat it. */ showPath?: boolean }) {
+export function FileView({ path, root, timeline = NO_EDITS, showPath = true, title }: { path: string; root: string; timeline?: readonly TimelineItem[]; /** ticket 1247 r2: the Files tab shows the path as its breadcrumb, so the view does not repeat it. */ showPath?: boolean; /** ticket 1338: the name its Opened tab uses ("Picture 2"); the file's own name otherwise. */ title?: string }) {
   const client = useClient();
   useEditor(); // loads the installed editors, so Open in… names them
   const installed = useInstalledEditors((s) => s.list);
@@ -86,23 +87,39 @@ export function FileView({ path, root, timeline = NO_EDITS, showPath = true }: {
   ];
   // The code view is the one whose lines can run past the edge: it gets the same Wrap switch as Changes.
   const codeShown = body !== null && shownMode !== 'changes' && (shownMode === 'source' || kind === 'code');
+  // ticket 1338: the name once (a code-named picture says "Picture N" here as on its tab), then ONE line: the path in secondary ink, cut in the
+  // middle (its folder shortens, its file name stays), a copy control and the facts. "Open in…" sits at the right of the name.
+  const shownPath = projectRelative(root, abs);
+  const slash = shownPath.lastIndexOf('/');
   const head = (
     <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex min-w-0 items-start gap-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 data-testid="item-title" className="min-w-0 truncate card-title" title={abs}>{name}</h2>
-          {showPath && projectRelative(root, abs) !== name ? <p className="truncate type-meta text-muted-foreground" title={abs}>{projectRelative(root, abs)}</p> : null}
-          <p className="type-meta text-subtle-foreground tabular-nums">{facts.join(' · ')}</p>
+      <div className="flex min-w-0 items-center gap-2">
+        <h2 data-testid="item-title" className="min-w-0 flex-1 truncate card-title">{title ?? name}</h2>
+        <div data-testid="file-toolbar" className="flex shrink-0 items-center gap-1.5">
+          {codeShown ? (
+            <Tooltip label={C.wrap}>
+              <IconButton label={C.wrap} size="sm" variant="quiet" aria-pressed={wrap} data-testid="file-wrap" onClick={() => setWrap(!wrap)}><WrapText /></IconButton>
+            </Tooltip>
+          ) : null}
+          <DropdownMenu label={C.openIn} align="end" entries={openIn}
+            trigger={(p) => <Button {...p} size="sm" variant="secondary" data-testid="file-open-in">{C.openIn}<ChevronDown aria-hidden /></Button>} />
         </div>
-      <div data-testid="file-toolbar" className="flex shrink-0 items-center gap-1.5">
-        {codeShown ? (
-          <Tooltip label={C.wrap}>
-            <IconButton label={C.wrap} size="sm" variant="quiet" aria-pressed={wrap} data-testid="file-wrap" onClick={() => setWrap(!wrap)}><WrapText /></IconButton>
-          </Tooltip>
-        ) : null}
-        <DropdownMenu label={C.openIn} align="end" entries={openIn}
-          trigger={(p) => <Button {...p} size="sm" variant="secondary" data-testid="file-open-in">{C.openIn}<ChevronDown aria-hidden /></Button>} />
       </div>
+      <div data-testid="file-path-line" className="flex min-w-0 items-center gap-1 type-meta text-muted-foreground">
+        {showPath ? (
+          <>
+            <Tooltip label={abs} className="min-w-0">
+              <span data-testid="file-path" className="flex min-w-0 tabular-nums">
+                {slash > 0 ? <span className="min-w-0 truncate">{shownPath.slice(0, slash + 1)}</span> : null}
+                <span className="shrink-0">{middleCut(shownPath.slice(slash + 1), DETAILS.pathNameMaxChars)}</span>
+              </span>
+            </Tooltip>
+            <Tooltip label={DETAILS.copy.copyPath}>
+              <IconButton label={DETAILS.copy.copyPath} size="xs" variant="quiet" data-testid="file-copy-path" onClick={() => void copyText(abs, 'the path')}><Copy /></IconButton>
+            </Tooltip>
+          </>
+        ) : null}
+        <span className="shrink-0 text-subtle-foreground tabular-nums">{showPath ? `\u00b7 ${facts.join(' \u00b7 ')}` : facts.join(' \u00b7 ')}</span>
       </div>
       {tabs.length > 1 ? <Tabs label="File view" value={shownMode} onValueChange={setMode} items={tabs} className="self-start" /> : null}
     </div>
