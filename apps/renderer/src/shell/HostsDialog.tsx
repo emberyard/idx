@@ -12,14 +12,15 @@ type Mode = 'list' | 'address' | 'ssh';
 
 const copy = REMOTE_HOST.copy;
 
-export function HostChip() {
+/** ticket 1353: in a compact header (a panel open beside the chat) the chip is its icon only, named by the host, so the header's ⋯ never runs under the panel. */
+export function HostChip({ compact = false }: { compact?: boolean } = {}) {
   const label = useHostUi((s) => s.label);
   const setOpen = useHostUi((s) => s.setOpen);
   return (
-    <Tooltip label={copy.signIn}>
-      <Button type="button" variant="quiet" size="sm" data-testid="host-chip" className="app-no-drag max-w-40" onClick={() => setOpen(true)}>
+    <Tooltip label={compact ? `${label} \u00b7 ${copy.signIn}` : copy.signIn}>
+      <Button type="button" variant="quiet" size="sm" data-testid="host-chip" data-compact={compact || undefined} aria-label={compact ? label : undefined} className="app-no-drag max-w-40" onClick={() => setOpen(true)}>
         <Server aria-hidden />
-        <span className="truncate">{label}</span>
+        {compact ? null : <span className="truncate">{label}</span>}
       </Button>
     </Tooltip>
   );

@@ -102,7 +102,7 @@ const PROBE = String.raw`(() => {
   const layers = () => [...document.querySelectorAll(layerSel)].filter((l) => !l.hasAttribute('data-closing') && !hiddenEl(l) && onScreen(R(l)) && !l.closest('[data-closing]') && l.getAttribute('aria-hidden') !== 'true' && !(l.matches('[role=listbox]') && !l.closest('[data-kit=popover], [role=dialog]') && !l.matches('[data-kit=dropdown-menu]') && l.closest('main, nav, aside') && !l.closest('body > *:not(#root)')));
   // floating layers live in portals (direct children of body other than the app root); a listbox inside a page is a list, not a layer
   const floatingLayers = () => layers().filter((l) => { let top = l; while (top.parentElement && top.parentElement !== document.body) top = top.parentElement; return top.id !== 'root' || l.matches('[role=dialog]'); });
-  const T = new Map(); let n = 0;
+  const T = new Map(); let n = 0; const SC = new WeakMap(); let scn = 0;
   const keep = (e) => { const id = ++n; T.set(id, e); return id; };
   window.__fx = {
     desc, nameOf, keep, get: (id) => T.get(id),
@@ -157,9 +157,13 @@ const PROBE = String.raw`(() => {
       const modalLayer = [...document.querySelectorAll('[role=dialog][aria-modal=true]')].filter((d) => !hiddenEl(d) && !d.closest('[inert]')).at(-1) ?? null;
       const reg = region(e);
       // where it sits in its scrolled content (a Tab that scrolls the page must not read as a jump back up)
-      let sy = 0; let sx = 0; for (let p = e.parentElement; p && p !== document.documentElement; p = p.parentElement) { sy += p.scrollTop; sx += p.scrollLeft; }
-      const flow = [r.left + sx, r.top + sy, r.right + sx, r.bottom + sy].map(Math.round);
-      return { id, ...desc(e), flow, hidden: hid, covered: cov, styles: styleSet(e), region: reg === document.body ? 'body' : where(reg) + '|' + (reg.getAttribute('aria-label') ?? reg.tagName), regionId: keep(reg), inModal: modalLayer ? modalLayer.contains(e) : null, modalOpen: !!modalLayer, inLayer: !!e.closest(layerSel), textField: e.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, [contenteditable=true], [role=textbox], [role=combobox]'), keyshortcuts: e.getAttribute('aria-keyshortcuts') };
+      // order is only compared inside one scroller, in that scroller's content coordinates
+      let sc = e.parentElement; while (sc && sc !== document.documentElement && !(/(auto|scroll)/.test(cs(sc).overflowY + cs(sc).overflowX) && (sc.scrollHeight > sc.clientHeight + 1 || sc.scrollWidth > sc.clientWidth + 1))) sc = sc.parentElement;
+      if (!sc || sc === document.documentElement) sc = null;
+      if (sc && !SC.has(sc)) SC.set(sc, ++scn);
+      const sy = sc ? sc.scrollTop : 0; const sx = sc ? sc.scrollLeft : 0;
+      const flow = [r.left + sx, r.top + sy, r.right + sx, r.bottom + sy].map(Math.round); const scroller = sc ? SC.get(sc) : 0;
+      return { id, ...desc(e), flow, scroller, hidden: hid, covered: cov, styles: styleSet(e), region: reg === document.body ? 'body' : where(reg) + '|' + (reg.getAttribute('aria-label') ?? reg.tagName), regionId: keep(reg), inModal: modalLayer ? modalLayer.contains(e) : null, modalOpen: !!modalLayer, inLayer: !!e.closest(layerSel), textField: e.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, [contenteditable=true], [role=textbox], [role=combobox]'), keyshortcuts: e.getAttribute('aria-keyshortcuts') };
     },
     restStyles(id) { const e = T.get(id); return e && e.isConnected ? styleSet(e) : null; },
     ring(id, focused, rest) { const e = T.get(id); return e ? ringFrom(focused, rest, e) : null; },
@@ -256,8 +260,8 @@ const activeOk = (a, want) => !a.body;
 const shot = async (name) => { if (!SHOTS) return; mkdirSync(join(OUT, 'shots'), { recursive: true }); await M.shot(join(OUT, 'shots', `${PHASE}-${SIZE}-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 80)}.png`)); };
 const SHOT_DONE = new Set();
 /** A picture with where focus is marked: a box round document.activeElement and a caption ("focus: page body" when nothing has it). */
-const focusShot = async (name) => {
-  if (!SHOTS || !SIZE.startsWith('2560') || SHOT_DONE.has(name)) return; SHOT_DONE.add(name);
+const focusShot = async (name, { anySize = false } = {}) => {
+  if (!SHOTS || (!anySize && !SIZE.startsWith('2560')) || SHOT_DONE.has(name)) return; SHOT_DONE.add(name);
   await M.eval(`(() => { const a = document.activeElement; const lost = !a || a === document.body || a === document.documentElement; const m = document.createElement('div'); m.id = '__fxmark'; m.setAttribute('aria-hidden', 'true'); m.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;'; const cap = document.createElement('div'); cap.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;font:600 18px system-ui;padding:4px 10px;border-radius:6px;background:#ff2bd6;color:#000;'; if (lost) { cap.textContent = 'focus: page body (the next key goes nowhere)'; cap.style.left = '50%'; cap.style.top = '12px'; } else { const r = a.getBoundingClientRect(); m.style.cssText += 'left:' + (r.left - 5) + 'px;top:' + (r.top - 5) + 'px;width:' + (r.width + 10) + 'px;height:' + (r.height + 10) + 'px;border:3px dashed #ff2bd6;border-radius:8px;'; cap.textContent = 'focus here'; cap.style.left = Math.max(4, r.left) + 'px'; cap.style.top = (r.top > 44 ? r.top - 40 : r.bottom + 10) + 'px'; } cap.id = '__fxcap'; document.body.append(m, cap); return true; })()`);
   await shot(name);
   await M.eval(`document.getElementById('__fxmark')?.remove(); document.getElementById('__fxcap')?.remove(); 0`);
@@ -399,12 +403,12 @@ async function tabWalk(maxSteps = 140) {
     seen.push({ sig, ...s });
     if (s.modalOpen && s.inModal === false && !escaped) { escaped = true; add('trap', SCREEN, `a modal dialog is open but Tab left it and reached "${s.name}" (${s.where}) behind it`); }
     if (s.hidden) add('hidden', s.where, `Tab stop "${s.name}" (${s.role ?? s.tag}) is ${s.hidden}`, { box: s.box });
-    else if (s.covered) add('hidden', s.where, `Tab stop "${s.name}" (${s.role ?? s.tag}) is under ${s.covered.tag} "${s.covered.name}" (${s.covered.where})`);
+    else if (s.covered) { add('hidden', s.where, `Tab stop "${s.name}" (${s.role ?? s.tag}) is under ${s.covered.tag} "${s.covered.name}" (${s.covered.where})`, { box: s.box }); await focusShot(`hidden-${SIZE}-${s.name}`, { anySize: true }); }
     if (!s.name && !s.textField) add('name', s.where, `Tab stop with no accessible name (${s.role ?? s.tag})`);
-    if (prev && !s.hidden && !prev.hidden && prev.region === s.region) {
+    if (prev && !s.hidden && !prev.hidden && prev.region === s.region && prev.scroller === s.scroller) {
       const [l, t, r, b] = s.flow; const [pl, pt, pr, pb] = prev.flow;
       const sameColumn = l < pr - 4 && r > pl + 4;
-      if (sameColumn && b < pt - 6) add('order', s.where, `Tab goes up from "${prev.name}" to "${s.name}" in the same column`, { from: prev.box, to: s.box });
+      if (sameColumn && b < pt - 6) add('order', s.where, `Tab goes up from "${prev.name}" to "${s.name}" in the same column`, { from: prev.box, to: s.box, flowFrom: prev.flow, flowTo: s.flow });
     }
     // the ring: compare with how the element looks once focus has moved on
     if (prev && !prev.hidden) await ringOf(prev);
