@@ -1298,6 +1298,8 @@ export const OUTSIDE_CHATS = {
     turnOnBody: 'Gemini, Grok, Cursor and Antigravity chats for this folder are read from each agent\'s own files, read-only. It is a Labs switch.',
     turnOn: 'Show for this project',
     paletteTag: 'Started elsewhere',
+    /** IDX-1327: the name of the Settings switch (the `chats.started-elsewhere` lab); ⌘K heads its group with the same words. */
+    settingName: 'Chats started elsewhere',
     paletteHit: (cli: string) => `${cli} · started elsewhere`,
     untitled: 'Untitled chat',
     roles: { user: 'You', assistant: 'Agent' },
@@ -3133,7 +3135,8 @@ export const LAYOUT = {
   settingsColumnWidth: 760,
   /** IDX-1259 (large display): from this window width (CSS px, the `huge` breakpoint) the Settings dialog grows to 1280 × 1000 and its page column to this. */
   settingsLargeFrom: 2000,
-  settingsColumnWidthLarge: 920,
+  /** IDX-1327: 1120 since the dialog grows to 1760 on a large window (920 left a third of it blank). */
+  settingsColumnWidthLarge: 1120,
   /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen); IDX-1183 r2: Activity is one 960 column of full-width cards. */
   activityColumnWidth: 960,
   projectsColumnWidth: 1280,
@@ -6502,6 +6505,9 @@ export const WHATS_NEW = {
   none: 'No notes were published for this version.',
   /** The update button shows this above its headlines. */
   updateLead: 'In this update',
+  /** IDX-1327: About shows this many versions; the rest sit behind `allNotes`, closed until asked for. */
+  shownFirst: 3,
+  allNotes: (older: number) => `All release notes · ${older} older`,
 } as const;
 
 export const ABOUT = {
@@ -9577,6 +9583,8 @@ export const CONNECTIONS = {
     noAccounts: 'No accounts yet.',
     noProjects: 'No projects yet.',
     noServers: 'No connections saved in this project.',
+    /** IDX-1327: the projects with nothing saved are one row, not a row each (thirty projects made thirty identical rows). */
+    noServersIn: (n: number) => (n === 1 ? '1 project has no saved connections' : `${n} projects have no saved connections`),
     notReported: 'Not reported',
     notChecked: 'Not checked yet',
     oldCheck: 'Last check is old',
@@ -9675,6 +9683,8 @@ export const SEARCH = {
     searching: 'Searching messages\u2026',
     /** ⌘K footer: how many rows are on screen. */
     resultCount: (n: number) => (n === 1 ? '1 result' : `${n.toLocaleString('en-US')} results`),
+    /** IDX-1327: a row that stands for several identical hits in one chat. */
+    sameLine: (n: number) => `${n} matches`,
     filterHint: 'Tip: in:project and cli:grok narrow the search.',
     noTerm: 'Add a word to search for.',
   },

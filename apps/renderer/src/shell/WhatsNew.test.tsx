@@ -54,9 +54,15 @@ describe('IDX-331: the card and the list', () => {
     expect(head).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 
-  it('the list shows each version up to the running one, newest first, with New / Improved / Fixed', () => {
+  it('the list shows each version up to the running one, newest first, with New / Improved / Fixed', async () => {
     const newest = CHANGELOG[1]!;
-    renderWithIdx(<WhatsNewList version={newest.version} />);
+    const { user } = renderWithIdx(<WhatsNewList version={newest.version} />);
+    // ticket 1327: three versions at rest; the rest open in place from "All release notes".
+    expect(document.querySelectorAll('section[data-version]')).toHaveLength(WHATS_NEW.shownFirst);
+    const all = screen.getByTestId('whats-new-all');
+    expect(all).toHaveAttribute('aria-expanded', 'false');
+    await user.click(all);
+    expect(all).toHaveAttribute('aria-expanded', 'true');
     const versions = [...document.querySelectorAll('section[data-version]')].map((e) => e.getAttribute('data-version'));
     expect(versions[0]).toBe(newest.version);
     expect(versions.at(-1)).toBe('0.1.0');

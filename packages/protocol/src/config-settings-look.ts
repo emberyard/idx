@@ -20,6 +20,11 @@ export interface SettingsLookItem {
   except?: readonly string[];
   /** More stored pages drawn under the same title. */
   also?: readonly SettingsEntryId[];
+  /**
+   * IDX-1327: the `also` pages sit behind one row each, named after the page, closed until asked for (a click, a search result or a link that
+   * names the page opens it in place). For a long page few people need: Diagnostics made About and updates nine screens tall.
+   */
+  alsoClosed?: boolean;
   /** Hidden unless the app is the dev flavour. */
   devOnly?: boolean;
   words: string;
@@ -56,6 +61,6 @@ export const SETTINGS_LOOK = {
     { id: 'appearance', label: 'Appearance', section: 'appearance', also: ['shortcuts'], words: 'look theme colours colors dark light display size zoom font keyboard shortcuts', icon: 'Palette' },
     { id: 'privacy', label: 'Data and privacy', section: 'data', also: ['permissions'], words: 'storage backups disk delete privacy archive trust approvals allow', icon: 'ShieldCheck' },
     { id: 'labs', label: 'Labs', section: 'labs', words: 'experiments beta features', icon: 'FlaskConical' },
-    { id: 'updates', label: 'About and updates', section: 'about', also: ['diagnostics'], words: 'version updates licence notices diagnostics health logs', icon: 'Info' },
+    { id: 'updates', label: 'About and updates', section: 'about', also: ['diagnostics'], alsoClosed: true, words: 'version updates licence notices diagnostics health logs', icon: 'Info' },
   ] satisfies readonly SettingsLookItem[],
 } as const;

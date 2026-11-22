@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { TOOLBOX } from '@idx/protocol/config-toolbox';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { ToolboxCard } from './Toolbox';
+import { toolboxCompatRows, worksWith } from '@idx/protocol/config-toolbox-compat';
+import { ToolboxCard, toolboxItemRisk, toolboxItemState } from './Toolbox';
 
 const empty = { intro: TOOLBOX.copy.intro, nextChat: TOOLBOX.copy.nextChat, servers: [], skills: [], commands: [], plugins: [], found: [], problems: [], agents: [] };
 const row = {
@@ -17,17 +18,82 @@ describe('Toolbox on Connections', () => {
     const client = createFakeHost({
       'toolbox.status': () => ({ intro: TOOLBOX.copy.intro, nextChat: TOOLBOX.copy.nextChat, servers: [row], skills: [], commands: [], plugins: [], found: [], problems: [], agents: [] }),
     });
-    renderWithIdx(<ToolboxCard />, { client, state: { activeProjectId: 'p1' } });
+    const { user } = renderWithIdx(<ToolboxCard />, { client, state: { activeProjectId: 'p1' } });
     expect(await screen.findByRole('heading', { name: TOOLBOX.copy.servers })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: TOOLBOX.copy.skills })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: TOOLBOX.copy.commands })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: TOOLBOX.copy.plugins })).toBeInTheDocument();
     expect(screen.getByText('Ping')).toBeInTheDocument();
+    // ticket 1327: at rest the row is its name, what it is for, its state and its switch; the rest opens.
+    expect(screen.getByText('Says pong')).toBeInTheDocument();
     expect(screen.getByText('Connected · 1 tool')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Ping' })).toBeChecked();
+    expect(screen.queryByText(/Added here/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Ping for Claude' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Ping/ }));
     expect(screen.getByText(/Added here/)).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Ping for Claude' })).toBeChecked();
     expect(screen.getByRole('switch', { name: 'Ping for Grok' })).toBeChecked();
     expect(screen.queryByText(TOOLBOX.copy.empty)).not.toBeInTheDocument();
+  });
+
+  it('ticket 1327: the warning mark and colour are only on an item that carries a risk; waiting for a first OK is not one', async () => {
+    const plain = { ...row, id: 'a', name: 'Tickets', trusted: false, confirm: 'Confirm this tool server once before an agent can use it.', powers: ['Runs a local command'] };
+    const risky = { ...row, id: 'b', name: 'Scraper', trusted: false, confirm: 'Confirm this tool server once before an agent can use it.', unpinned: 'This package has no version, so a later change cannot be seen.' };
+    expect(toolboxItemRisk(plain)).toBe(false);
+    expect(toolboxItemRisk(risky)).toBe(true);
+    expect(toolboxItemRisk({ ...row, keysNote: 'A key is missing.' })).toBe(true);
+    expect(toolboxItemState(plain)).toEqual({ label: 'Needs your OK', tone: 'muted' });
+    expect(toolboxItemState(risky)).toEqual({ label: 'Needs your OK', tone: 'attn' });
+    expect(toolboxItemState({ ...row, enabled: false })).toEqual({ label: 'Off', tone: 'muted' });
+    expect(toolboxItemState({ ...row, healthState: 'failed' as const, health: 'Did not start' })).toEqual({ label: 'Did not start', tone: 'danger' });
+    const client = createFakeHost({ 'toolbox.status': () => ({ ...empty, servers: [plain, risky] }) });
+    const { user } = renderWithIdx(<ToolboxCard />, { client });
+    await screen.findByText('Tickets');
+    expect(document.querySelector('[data-toolbox-item="a"]')).not.toHaveAttribute('data-toolbox-risk');
+    expect(document.querySelector('[data-toolbox-item="a"] [data-toolbox-state]')!.className).not.toContain('text-attn-text');
+    expect(document.querySelector('[data-toolbox-item="a"] [data-toolbox-state] svg')).toBeNull();
+    expect(document.querySelector('[data-toolbox-item="b"]')).toHaveAttribute('data-toolbox-risk');
+    expect(document.querySelector('[data-toolbox-item="b"] [data-toolbox-state]')!.className).toContain('text-attn-text');
+    expect(document.querySelector('[data-toolbox-item="b"] [data-toolbox-state] svg')).not.toBeNull();
+    // Opened, the plain item's "confirm once" line is ordinary ink.
+    await user.click(screen.getByRole('button', { name: /^Tickets/ }));
+    expect(screen.getAllByText(/Confirm this tool server once/)[0]!.className).not.toContain('text-attn-text');
+  });
+
+  it('ticket 1327: an agent that is held (Codex) has no Point button and no line under What each agent can use', async () => {
+    const compat = toolboxCompatRows().map((r) => ({ id: r.id, label: r.label, cells: r.cells.map((c) => ({ agent: c.agent, name: c.name, how: c.how, why: c.why, here: false })) }));
+    expect(compat.flatMap((r) => r.cells.map((c) => c.agent))).not.toContain('codex');
+    expect(worksWith('toolServers')).not.toContain('Codex');
+    const client = createFakeHost({ 'toolbox.status': () => ({ ...empty, compat }) });
+    const { user } = renderWithIdx(<ToolboxCard />, { client });
+    expect(await screen.findByRole('button', { name: TOOLBOX.copy.previewTitle('Claude') })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: TOOLBOX.copy.previewTitle('Codex') })).not.toBeInTheDocument();
+    // The table is one closed row; opened, one row per kind, closed; a kind opened, one line per agent.
+    expect(document.querySelector('[data-toolbox-compat]')).toBeNull();
+    await user.click(document.querySelector('[data-toolbox-compat-all] button')!);
+    expect(document.querySelectorAll('[data-toolbox-compat]')).toHaveLength(compat.length);
+    const first = document.querySelector('[data-toolbox-compat]')!;
+    expect(first.querySelectorAll('[data-compat-agent]')).toHaveLength(0);
+    await user.click(first.querySelector('button')!);
+    expect(first.querySelectorAll('[data-compat-agent]')).toHaveLength(compat[0]!.cells.length);
+    expect(first.querySelector('[data-compat-agent="codex"]')).toBeNull();
+  });
+
+  it('ticket 1327: a long list shows six rows and opens the rest in place; Plugins with nothing is not drawn; Look sits beside Add when it has nothing to list', async () => {
+    const skills = Array.from({ length: 9 }, (_, i) => ({ ...row, id: `s${i}`, kind: 'skill' as const, name: `skill-${i}` }));
+    const client = createFakeHost({ 'toolbox.status': () => ({ ...empty, skills }) });
+    const { user } = renderWithIdx(<ToolboxCard />, { client });
+    await screen.findByText('skill-0');
+    expect(document.querySelectorAll('[data-toolbox-item]')).toHaveLength(6);
+    const more = document.querySelector('[data-toolbox-show-all]') as HTMLElement;
+    expect(more).toHaveTextContent('Show all 9');
+    await user.click(more);
+    expect(document.querySelectorAll('[data-toolbox-item]')).toHaveLength(9);
+    expect(screen.queryByRole('heading', { name: TOOLBOX.copy.plugins })).not.toBeInTheDocument();
+    const look = screen.getByRole('button', { name: TOOLBOX.copy.look });
+    expect(look.parentElement).toContainElement(screen.getByRole('button', { name: TOOLBOX.copy.addServer }));
+    await user.click(look);
+    expect(client.calls.some((c) => c.method === 'toolbox.scan')).toBe(true);
   });
 
   it('ticks everything that can be copied and leaves an account connector unticked', async () => {

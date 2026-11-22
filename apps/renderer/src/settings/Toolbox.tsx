@@ -1,12 +1,14 @@
 import { TOOLBOX } from '@idx/protocol/config-toolbox';
 import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
 import type { ToolboxItemView, ToolboxStatus } from '@idx/protocol/schemas';
-import { useEffect, useState } from 'react';
+import { TriangleAlert } from 'lucide-react';
+import { agentHeld } from '@idx/protocol/config-default-on';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
-import { Button, Check, Input, Switch, Textarea } from '../ui';
+import { Button, Check, Fold, FoldToggle, Input, Switch, Textarea } from '../ui';
 import { Section } from './row';
 
 const KINDS = ['server', 'skill', 'command', 'plugin'] as const;
@@ -40,24 +42,56 @@ export function ToolboxCard() {
   return (
     <>
       {fault ? <p role="alert" className="text-sm text-danger-text">{fault}</p> : null}
-      {KINDS.map((kind) => (
+      {/* ticket 1327: Plugins with nothing to list is not drawn (a heading over an empty card). */}
+      {KINDS.filter((kind) => kind !== 'plugin' || !status || status.plugins.length > 0).map((kind) => (
         <Section key={kind} name={TITLES[kind]} title={TITLES[kind]} more={kind === 'server' ? TOOLBOX.copy.intro : MORE[kind]}>
           {loaded.status === 'error' && !status ? <p className="px-3 py-3 text-sm text-danger-text">{loaded.error}</p> : null}
-          {kind === 'server' && status ? <Look status={status} busy={loaded.status === 'loading'} onScan={() => void run(client.call('toolbox.scan', {}))} onBring={(keys) => void run(client.call('toolbox.import', { keys }))} onTrustImported={() => void run(client.call('toolbox.trustImported', {}))} /> : null}
-          {status ? status[kind === 'server' ? 'servers' : kind === 'skill' ? 'skills' : kind === 'command' ? 'commands' : 'plugins'].map((item) => (
-            <Item key={item.id} item={item} sessionId={sessionId} onSet={(patch) => void run(client.call('toolbox.set', patch))} onRemove={() => void run(client.call('toolbox.remove', { id: item.id }))} onCheck={() => void run(client.call('toolbox.probe', { id: item.id }))} onTrust={() => void run(client.call('toolbox.trust', { id: item.id }))} />
-          )) : null}
+          {kind === 'server' && status && lookHasRows(status) ? <Look status={status} busy={loaded.status === 'loading'} onScan={() => void run(client.call('toolbox.scan', {}))} onBring={(keys) => void run(client.call('toolbox.import', { keys }))} onTrustImported={() => void run(client.call('toolbox.trustImported', {}))} /> : null}
+          {status ? (
+            <Capped rows={status[kind === 'server' ? 'servers' : kind === 'skill' ? 'skills' : kind === 'command' ? 'commands' : 'plugins'].map((item) => (
+              <Item key={item.id} item={item} sessionId={sessionId} onSet={(patch) => void run(client.call('toolbox.set', patch))} onRemove={() => void run(client.call('toolbox.remove', { id: item.id }))} onCheck={() => void run(client.call('toolbox.probe', { id: item.id }))} onTrust={() => void run(client.call('toolbox.trust', { id: item.id }))} />
+            ))} />
+          ) : null}
           {kind === 'server' && status ? <Asks status={status} onDecide={(id, decision) => void run(client.call('toolbox.secretDecide', { id, decision }))} /> : null}
           {kind === 'server' && status ? <Activity status={status} /> : null}
-          {kind !== 'plugin' ? <Add kind={kind} projectId={projectId} onAdd={(input) => void run(client.call('toolbox.add', input))} /> : null}
+          {kind !== 'plugin' ? <Add kind={kind} projectId={projectId} onAdd={(input) => void run(client.call('toolbox.add', input))}
+            {...(kind === 'server' && status && !lookHasRows(status) ? { lead: <Button size="sm" variant="secondary" disabled={loaded.status === 'loading'} onClick={() => void run(client.call('toolbox.scan', {}))}>{TOOLBOX.copy.look}</Button> } : {})} /> : null}
           {kind === 'server' ? <Apply agentNote={status?.nextChat ?? ''} projectId={projectId} onPreview={(p) => client.call('toolbox.preview', p)} onApply={(p) => run(client.call('toolbox.apply', p))} /> : null}
         </Section>
       ))}
       {status?.compat && status.compat.length > 0 ? (
         <Section name={TOOLBOX_COMPAT.copy.compatTitle} title={TOOLBOX_COMPAT.copy.compatTitle} more="One line for each kind of thing, and which agents can use it.">
-          {status.compat.map((row) => <Compat key={row.id} row={row} />)}
+          {/* ticket 1327: a reference table, so it is one closed row; opened, one row per kind, each opening to one line per agent. */}
+          <div data-toolbox-compat-all className="px-3 py-1">
+            <Fold headerClassName="min-h-10 gap-2" label={<span className="min-w-0 truncate text-foreground">{TOOLBOX_COMPAT.copy.compatAll(status.compat.length)}</span>}>
+              {status.compat.map((row) => <Compat key={row.id} row={row} />)}
+            </Fold>
+          </div>
         </Section>
       ) : null}
+    </>
+  );
+}
+
+/** ticket 1327: does the "what agents already have" block have anything to list? With nothing, its button sits beside Add and the block is not drawn. */
+const lookHasRows = (status: ToolboxStatus): boolean => status.found.length > 0 || status.problems.length > 0 || Boolean(status.canTrustImported);
+
+/**
+ * ticket 1327: a list shows its first `TOOLBOX_COMPAT.listFirst` rows; the rest open in place from "Show all". A person who brought in a hundred skills
+ * had a hundred rows before anything else on the page.
+ */
+function Capped({ rows }: { rows: ReactNode[] }) {
+  const [all, setAll] = useState(false);
+  const id = useId();
+  const first = TOOLBOX_COMPAT.listFirst;
+  if (rows.length <= first) return <>{rows}</>;
+  return (
+    <>
+      {rows.slice(0, first)}
+      {all ? <div id={id}>{rows.slice(first)}</div> : null}
+      <div className="border-b border-border px-3 py-1">
+        <FoldToggle open={all} controls={id} data-toolbox-show-all onToggle={() => setAll(!all)}>{all ? TOOLBOX_COMPAT.copy.showFewer : TOOLBOX_COMPAT.copy.showAll(rows.length)}</FoldToggle>
+      </div>
     </>
   );
 }
@@ -110,53 +144,79 @@ function Look({ status, busy, onScan, onBring, onTrustImported }: {
   );
 }
 
+/**
+ * ticket 1327: does this item carry a risk the person should see before using it? A package from an unknown place, one with no pinned version, keys
+ * that are missing, or a server that is not on this Mac. "Not confirmed yet" is not a risk: it is the ordinary state of a new item, so it is not orange.
+ */
+export const toolboxItemRisk = (item: ToolboxItemView): boolean => Boolean(item.registryWarning || item.unpinned || item.keysNote || item.healthState === 'remote');
+
+/** ticket 1327: the one short state on a closed row. */
+export function toolboxItemState(item: ToolboxItemView): { label: string; tone: 'muted' | 'attn' | 'danger' } {
+  if (item.kind === 'server' && item.trusted === false) return { label: TOOLBOX_COMPAT.copy.needsOk, tone: toolboxItemRisk(item) ? 'attn' : 'muted' };
+  if (!item.enabled) return { label: TOOLBOX_COMPAT.copy.stateOff, tone: 'muted' };
+  return { label: item.health, tone: item.healthState === 'failed' ? 'danger' : toolboxItemRisk(item) ? 'attn' : 'muted' };
+}
+const TONE = { muted: 'text-muted-foreground', attn: 'text-attn-text', danger: 'text-danger-text' } as const;
+
+/**
+ * ticket 1327: one row for each item: its name, one line saying what it is for, its state and its switch. The row opens for the rest (where it came
+ * from, what it can do, which agents get it, Check and Remove). Every item printed all of that at rest, so two servers filled a screen.
+ */
 function Item({ item, sessionId, onSet, onRemove, onCheck, onTrust }: {
   item: ToolboxItemView; sessionId: string | null;
   onSet(patch: { id: string; enabled?: boolean; agent?: string; on?: boolean; all?: boolean; chatId?: string; chatOff?: boolean }): void;
   onRemove(): void; onCheck(): void; onTrust(): void;
 }) {
   const needsTrust = item.kind === 'server' && item.trusted === false;
-  const tone = item.healthState === 'failed' ? 'text-danger-text' : item.healthState === 'remote' || item.keysNote || needsTrust ? 'text-attn-text' : 'text-muted-foreground';
+  const state = toolboxItemState(item);
+  const risk = toolboxItemRisk(item);
   return (
-    <div className="flex flex-col gap-2 border-b border-border px-3 py-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm text-foreground">{item.name}</p>
-          {item.about ? <p className="text-sm text-muted-foreground">{item.about}</p> : null}
+    <div data-toolbox-item={item.id} data-toolbox-risk={risk || undefined} className="border-b border-border px-3 py-1 last:border-b-0">
+      <Fold headerClassName="min-h-10 gap-2" panelClassName="flex flex-col gap-2 pb-2 pl-6"
+        label={<><span className="shrink-0 text-foreground">{item.name}</span>{item.about ? <span className="min-w-0 truncate" title={item.about}>{item.about}</span> : null}</>}
+        actions={(
+          <>
+            <span data-toolbox-state className={cn('flex max-w-2/5 shrink-0 items-center gap-1 type-meta', TONE[state.tone])}>
+              {risk ? <TriangleAlert aria-hidden className="size-icon-sm shrink-0" /> : null}
+              <span className="min-w-0 truncate">{state.label}</span>
+            </span>
+            {needsTrust ? <Button size="sm" variant="primary" onClick={onTrust}>{TOOLBOX_COMPAT.copy.trust}</Button> : <Switch checked={item.enabled} aria-label={item.name} onChange={(e) => onSet({ id: item.id, enabled: e.target.checked })} />}
+          </>
+        )}>
+        <div data-toolbox-detail className="flex min-w-0 flex-col gap-0.5">
           <p className="type-meta text-muted-foreground">{item.sourceLabel} · {item.scopeLabel}{item.allAgents ? ` · ${TOOLBOX.copy.allLater}` : ''}</p>
-          <p className={cn('text-sm', tone)}>{needsTrust && item.confirm ? item.confirm : item.health}</p>
+          {needsTrust && item.confirm ? <p className="text-sm text-muted-foreground">{item.confirm}</p> : null}
           {item.powers && item.powers.length > 0 ? <p className="type-meta text-muted-foreground">{item.powers.join(' · ')}</p> : null}
           {item.worksWith ? <p className="type-meta text-muted-foreground">{item.worksWith}</p> : null}
           {item.registryWarning ? <p className="text-sm text-attn-text">{item.registryWarning}</p> : null}
           {item.unpinned ? <p className="text-sm text-attn-text">{item.unpinned}</p> : null}
           {item.keysNote ? <p className="text-sm text-attn-text">{item.keysNote}</p> : null}
-          {item.notPortable.map((n) => <p key={n.kind} className="text-sm text-attn-text">{TOOLBOX.copy.notShared}. {n.reason}</p>)}
+          {item.notPortable.map((n) => <p key={n.kind} className="type-meta text-muted-foreground">{TOOLBOX.copy.notShared}. {n.reason}</p>)}
         </div>
-        {needsTrust ? <Button size="sm" variant="primary" onClick={onTrust}>{TOOLBOX_COMPAT.copy.trust}</Button> : <Switch checked={item.enabled} aria-label={item.name} onChange={(e) => onSet({ id: item.id, enabled: e.target.checked })} />}
-      </div>
-      {needsTrust ? null : <div className="flex flex-wrap gap-x-3 gap-y-2">
-        {item.agents.map((a) => (
-          <span key={a.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Switch checked={a.on} aria-label={`${item.name} for ${a.name}`} onChange={(e) => onSet({ id: item.id, agent: a.id, on: e.target.checked })} />
-            {a.name}
-          </span>
-        ))}
-      </div>}
-      <div className="flex flex-wrap items-center gap-2">
-        {item.kind === 'server' && !needsTrust ? <Button size="sm" variant="secondary" onClick={onCheck}>{TOOLBOX.copy.check}</Button> : null}
-        <Button size="sm" variant="secondary" onClick={onRemove}>{TOOLBOX.copy.remove}</Button>
-        {sessionId ? (
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Switch checked={item.chatOff} aria-label={`${item.name} ${TOOLBOX.copy.offThisChat}`} onChange={(e) => onSet({ id: item.id, chatId: sessionId, chatOff: e.target.checked })} />
-            {TOOLBOX.copy.offThisChat}
-          </span>
-        ) : null}
-      </div>
+        {needsTrust ? null : <div className="flex flex-wrap gap-x-3 gap-y-2">
+          {item.agents.map((a) => (
+            <span key={a.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Switch checked={a.on} aria-label={`${item.name} for ${a.name}`} onChange={(e) => onSet({ id: item.id, agent: a.id, on: e.target.checked })} />
+              {a.name}
+            </span>
+          ))}
+        </div>}
+        <div className="flex flex-wrap items-center gap-2">
+          {item.kind === 'server' && !needsTrust ? <Button size="sm" variant="secondary" onClick={onCheck}>{TOOLBOX.copy.check}</Button> : null}
+          <Button size="sm" variant="secondary" onClick={onRemove}>{TOOLBOX.copy.remove}</Button>
+          {sessionId ? (
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Switch checked={item.chatOff} aria-label={`${item.name} ${TOOLBOX.copy.offThisChat}`} onChange={(e) => onSet({ id: item.id, chatId: sessionId, chatOff: e.target.checked })} />
+              {TOOLBOX.copy.offThisChat}
+            </span>
+          ) : null}
+        </div>
+      </Fold>
     </div>
   );
 }
 
-function Add({ kind, projectId, onAdd }: { kind: 'server' | 'skill' | 'command'; projectId: string | null; onAdd(input: { kind: 'server' | 'skill' | 'command'; name: string; about?: string; scope: 'user' | 'project'; projectId?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; body?: string; text?: string; store?: boolean }): void }) {
+function Add({ kind, projectId, onAdd, lead }: { kind: 'server' | 'skill' | 'command'; projectId: string | null; /** A button drawn first in the row (ticket 1327: Look, when it has nothing to list). */ lead?: ReactNode; onAdd(input: { kind: 'server' | 'skill' | 'command'; name: string; about?: string; scope: 'user' | 'project'; projectId?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; body?: string; text?: string; store?: boolean }): void }) {
   const [open, setOpen] = useState(false);
   const [store, setStore] = useState(false);
   const [name, setName] = useState('');
@@ -170,6 +230,7 @@ function Add({ kind, projectId, onAdd }: { kind: 'server' | 'skill' | 'command';
   const label = kind === 'server' ? TOOLBOX.copy.addServer : kind === 'skill' ? TOOLBOX.copy.addSkill : TOOLBOX.copy.addCommand;
   if (!open) return (
     <div className="flex flex-wrap gap-2 px-3 py-3">
+      {lead}
       <Button size="sm" variant="secondary" onClick={() => { setStore(false); setOpen(true); }}>{label}</Button>
       {kind === 'server' ? <Button size="sm" variant="secondary" onClick={() => { setStore(true); setOpen(true); }}>{TOOLBOX_COMPAT.copy.addStore}</Button> : null}
     </div>
@@ -236,9 +297,9 @@ function Apply({ projectId, agentNote, onPreview, onApply }: {
   };
   return (
     <div className="flex flex-col gap-2 px-3 py-3">
-      <p className="type-meta text-muted-foreground">{agentNote}</p>
-      <div className="flex flex-wrap gap-2">
-        {['claude', 'gemini', 'codex'].map((agent) => <Button key={agent} size="sm" variant="secondary" onClick={() => ask(agent)}>{TOOLBOX.copy.previewTitle(agent === 'claude' ? 'Claude' : agent === 'gemini' ? 'Gemini' : 'Codex')}</Button>)}
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 basis-64 type-meta text-muted-foreground">{agentNote}</p>
+        {['claude', 'gemini', 'codex'].filter((agent) => !agentHeld(agent)).map((agent) => <Button key={agent} size="sm" variant="secondary" onClick={() => ask(agent)}>{TOOLBOX.copy.previewTitle(agent === 'claude' ? 'Claude' : agent === 'gemini' ? 'Gemini' : 'Codex')}</Button>)}
         {pending ? <Button size="sm" variant="primary" onClick={() => { void onApply(pending).then((ok) => { if (!ok) return; setNote(TOOLBOX.copy.applyDone); setPending(null); }); }}>{TOOLBOX.copy.apply}</Button> : null}
       </div>
       {note ? <p className="whitespace-pre-wrap text-sm text-muted-foreground">{note}</p> : null}
@@ -275,13 +336,26 @@ function Activity({ status }: { status: ToolboxStatus }) {
   );
 }
 
+/**
+ * ticket 1327: one row for each kind of thing, saying how many agents can use it; it opens to one line per agent (how, then why, cut to the line with the
+ * whole sentence on hover). Nine two-line paragraphs for each of five kinds stood open before.
+ */
 function Compat({ row }: { row: NonNullable<ToolboxStatus['compat']>[number] }) {
+  const ok = row.cells.filter((cell) => cell.how !== 'Not possible').length;
   return (
-    <div className="flex flex-col gap-1 border-b border-border px-3 py-3">
-      <p className="text-sm text-foreground">{row.label}</p>
-      {row.cells.map((cell) => (
-        <p key={cell.agent} className="type-meta text-muted-foreground">{cell.here ? `${cell.name} (${TOOLBOX_COMPAT.copy.here})` : cell.name}: {cell.how}. {cell.why}</p>
-      ))}
+    <div data-toolbox-compat={row.id} className="border-t border-border py-1 pl-6">
+      <Fold headerClassName="min-h-10 gap-2" panelClassName="pb-2 pl-6" label={<span className="min-w-0 truncate text-foreground">{row.label}</span>}
+        actions={<span className="shrink-0 type-meta tabular-nums text-muted-foreground">{TOOLBOX_COMPAT.copy.compatSummary(ok, row.cells.length)}</span>}>
+        <ul className="flex flex-col gap-1">
+          {row.cells.map((cell) => (
+            <li key={cell.agent} data-compat-agent={cell.agent} title={cell.why} className="flex min-w-0 items-baseline gap-2 type-meta text-muted-foreground">
+              <span className="w-24 shrink-0 truncate text-foreground">{cell.name}</span>
+              <span className="shrink-0">{cell.how}{cell.here ? ` · ${TOOLBOX_COMPAT.copy.here}` : ''}</span>
+              <span className="min-w-0 flex-1 truncate">{cell.why}</span>
+            </li>
+          ))}
+        </ul>
+      </Fold>
     </div>
   );
 }

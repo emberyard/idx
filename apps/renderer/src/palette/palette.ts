@@ -1,4 +1,4 @@
-import { DAY_MS, PALETTE_MATCH, RENDERER } from '#config';
+import { DAY_MS, OUTSIDE_CHATS, PALETTE_MATCH, RENDERER } from '#config';
 import { FRECENCY } from '@idx/protocol/config-frecency';
 import type { ComponentType, ReactNode } from 'react';
 import type { GlyphKind } from '../ui';
@@ -48,6 +48,12 @@ export interface PaletteItem {
   settingIcon?: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
   /** ticket 935: a score already worked out by the row's own matcher (Settings); ranked beside the rest on the same scale. */
   score?: number;
+  /** ticket 1327: a search hit is drawn on two lines: this title (the chat it is in), then `label` (the matching text, with `marks`). */
+  title?: string;
+  /** ticket 1327: which chat a hit is in; consecutive hits with the same chat and the same text are one row (`mergeRepeats`). */
+  chatKey?: string;
+  /** ticket 1327: how many identical hits this row stands for (absent = one). */
+  repeats?: number;
 }
 const GROUP_ORDER = { 'Needs you': 0, Projects: 1, Chats: 2, Settings: 3, 'From terminal': 4, Commands: 5, Messages: 6, 'Past chats': 7, Archive: 8 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);
@@ -169,8 +175,28 @@ export function distinctHint(label: string, hint: string): string {
   return rest ? `\u2026${rest}` : '';
 }
 
-/** ticket 935: the heading a row is drawn under (its own `heading`, else its group). */
-export const headingOf = (i: Pick<PaletteItem, 'group' | 'heading'>): string => i.heading ?? i.group;
+/**
+ * ticket 1327: a group whose name on screen is not its id. Chats an agent saved outside the app are "Chats started elsewhere", the words Settings
+ * uses for the same thing ("From terminal" named one of five sources and matched no setting).
+ */
+export const GROUP_HEADINGS: Partial<Record<PaletteItem['group'], string>> = { 'From terminal': OUTSIDE_CHATS.copy.settingName };
+/** ticket 935: the heading a row is drawn under (its own `heading`, else its group's name on screen). */
+export const headingOf = (i: Pick<PaletteItem, 'group' | 'heading'>): string => i.heading ?? GROUP_HEADINGS[i.group] ?? i.group;
+
+/**
+ * ticket 1327: identical hits that follow each other in one chat (an agent that repeated a line eight times) are one row that says how many.
+ * The first hit is kept, so Enter opens the first place the line appears. Rows without a `chatKey` are never merged.
+ */
+export function mergeRepeats<T extends Pick<PaletteItem, 'label' | 'chatKey' | 'repeats'>>(rows: readonly T[]): T[] {
+  const out: T[] = [];
+  for (const r of rows) {
+    const last = out[out.length - 1];
+    if (last && r.chatKey !== undefined && last.chatKey === r.chatKey && last.label.trim() === r.label.trim()) {
+      out[out.length - 1] = { ...last, repeats: (last.repeats ?? 1) + (r.repeats ?? 1) };
+    } else out.push(r);
+  }
+  return out;
+}
 
 /**
  * ticket 935: a project heading over a single chat is noise (a list of twelve headings for twelve chats): such a row goes back under its

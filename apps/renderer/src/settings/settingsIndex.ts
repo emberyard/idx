@@ -1,5 +1,5 @@
 import { CHAT_LIST, CHAT_WIDTH, DETAIL_LEVEL, DISPLAY, FILE_OPEN, KEEP_AWAKE, LABS, OPEN_LINKS, OPEN_MODE, SETTING_HOMES, SETTINGS_NAV, SETTINGS_SEARCH, SIDEBAR_ITEMS, SMART_TITLES, type DisplaySizeId } from '#config';
-import { CAPABILITIES_PAGE, labAlreadyDrawn, labHome, labStaysInLabs } from '@idx/protocol/config-default-on';
+import { CAPABILITIES_PAGE, labAlreadyDrawn, labHeld, labHome, labStaysInLabs } from '@idx/protocol/config-default-on';
 import { CONTROL_SETTINGS } from '@idx/protocol/config-control';
 import { SETTINGS_LOOK, type LookId } from '@idx/protocol/config-settings-look';
 import { DICTATION, VOICE_NOTES } from '@idx/protocol/config-voice';
@@ -174,7 +174,7 @@ function homeEntries(): SettingEntry[] {
 
 /** The Labs features (their rows are listed live, so each is found by its own name). */
 export function labEntries(features: ReadonlyArray<{ id: string; name: string; state: string; retired?: boolean | undefined }>): SettingEntry[] {
-  return features.filter((f) => !f.retired && !labAlreadyDrawn(f.id)).map((f) => ({
+  return features.filter((f) => !f.retired && !labAlreadyDrawn(f.id) && !labHeld(f.id)).map((f) => ({
     id: `lab:${f.id}`, page: labHome(f.id), title: f.name, lab: f.id, words: labStaysInLabs(f.id) ? 'labs experiment' : 'feature',
     value: () => LABS.copy.stateLabels[f.state as keyof typeof LABS.copy.stateLabels] ?? null,
   }));

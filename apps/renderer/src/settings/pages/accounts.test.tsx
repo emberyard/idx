@@ -11,6 +11,7 @@ import { renderWithIdx } from '../../test/render';
 import { preferredModel, rememberModel } from '../../composer/modelPrefs';
 import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { SettingsView } from '../SettingsView';
+import { useLabsStore } from '../../store/labs';
 
 /** ticket 1165 (lane L2): Accounts & CLIs as one card per CLI. Everything runs against a fake host: no real sign-in, no real CLI, no network. */
 const claude = makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' });
@@ -81,7 +82,16 @@ describe('IDX-1165 Accounts & agents: every key once', () => {
 });
 
 describe('added agents on the accounts page', () => {
+  it('ticket 1327: Codex has no card while it is held (its switch on What IDX can do is off)', async () => {
+    useLabsStore.setState({ snapshot: { features: [{ id: 'agents.codex', name: 'Codex as an agent', state: 'off' }] } as never });
+    setup({});
+    expect(await screen.findByRole('region', { name: 'Claude' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Codex' })).toBeNull();
+    useLabsStore.setState({ snapshot: null });
+  });
   it('Codex takes another account by name, Add agent opens, and DeepSeek says why it stays one account', async () => {
+    // ticket 1327: the Codex card is there only once its switch is on.
+    useLabsStore.setState({ snapshot: { features: [{ id: 'agents.codex', name: 'Codex as an agent', state: 'on' }] } as never });
     const { user, client } = setup({
       'account.create': ((p: { kind: string; label: string }) => makeProfile({ id: 'new', label: p.label, provider: 'codex', kind: 'codex-home' })) as never,
     });

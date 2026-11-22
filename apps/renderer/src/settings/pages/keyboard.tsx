@@ -1,6 +1,6 @@
 import { SHORTCUT_LEARNING, SHORTCUT_SCOPE_LABELS, SHORTCUTS, type ShortcutScope, shortcutInfo, type ShortcutId, INTERRUPT } from '#config';
 import { Search } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { muteShortcut, resetShortcutHints } from '../../keys/hints';
 import { useLearn } from '../../keys/learnStore';
 import { loadVimSettings, saveVimSettings, useVimSettings } from '../../composer/vimSettings';
@@ -13,6 +13,8 @@ import { useEffect } from 'react';
 import { ownModel } from './models';
 
 const C = SHORTCUT_LEARNING.copy;
+/** ticket 1327: the one row that stands for the shortcut list until it is opened. */
+const SHORTCUT_LIST_ROW = { label: 'Keyboard shortcuts', help: (n: number) => `${n} shortcuts, grouped by where each one works.`, show: 'Show all', hide: 'Hide' } as const;
 const MODES: readonly Choice<'normal' | 'relentless'>[] = SHORTCUT_LEARNING.hints.modeIds.map((id) => ({ value: id as 'normal' | 'relentless', label: C.modeLabels[id] }));
 
 /** ticket 359: vim keys in the message box. Off until turned on, because it changes what typing does. Kept by the composer's own store so the box changes at once. */
@@ -73,6 +75,25 @@ function ShortcutList() {
 }
 
 /**
+ * ticket 1327: the shortcut list is one row, "Keyboard shortcuts", that opens the whole list in place. Closed at rest: inlined, it made
+ * Appearance 8,600 px tall. The count says what is behind the row.
+ */
+function ShortcutsFold() {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <Section name="Shortcuts" heading={false}>
+        <SettingRow label={SHORTCUT_LIST_ROW.label} help={SHORTCUT_LIST_ROW.help(SHORTCUTS.length)}>
+          <Button size="sm" variant="secondary" data-testid="shortcut-list-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? SHORTCUT_LIST_ROW.hide : SHORTCUT_LIST_ROW.show}</Button>
+        </SettingRow>
+      </Section>
+      {open ? <div id={id} data-testid="shortcut-list" className="flex flex-col gap-7"><ShortcutList /></div> : null}
+    </>
+  );
+}
+
+/**
  * Keyboard (ticket 1165, L1): Message box · Hints · Shortcuts. "Open the shortcuts guide" is gone: the guide opens with its key and from ⌘K.
  * The Shortcuts section is the read-only list, grouped by where each key works, with a filter box.
  */
@@ -90,7 +111,7 @@ export function Keyboard() {
         <ActionRow k="action:resetShortcutHints" action={C.resetHints} onClick={resetShortcutHints} more={C.resetHintsDescription} />
         <MutedRow />
       </Section>
-      <Section name="Shortcuts" bare><ShortcutList /></Section>
+      <ShortcutsFold />
     </Sections>
   );
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { distinctHint, dropLoneHeadings, inDrawnOrder, matchScore, type PaletteItem, rankPalette } from './palette';
+import { LABS } from '#config';
+import { distinctHint, dropLoneHeadings, headingOf, inDrawnOrder, matchScore, mergeRepeats, type PaletteItem, rankPalette } from './palette';
 
 const item = (o: Partial<PaletteItem>): PaletteItem => ({ id: o.label ?? 'x', group: 'Projects', label: 'x', recency: 0, running: false, run: () => {}, ...o });
 const now = 10 * 86_400_000;
@@ -90,5 +91,31 @@ describe('ticket 1183 palette search', () => {
     expect(out[0]!.marks).toEqual([[11, 5]]);
     // with no visible match the hidden hit stays
     expect(rankPalette([rows[1]!], 'check', 0, 10).map((r) => r.id)).toEqual(['b']);
+  });
+});
+
+describe('ticket 1327: search hits read as two lines and repeats are one row', () => {
+  const hit = (id: string, chatKey: string | undefined, label: string): PaletteItem => item({ id, group: 'Messages', label, ...(chatKey ? { chatKey } : {}) });
+  it('identical hits that follow each other in one chat become one row with a count; the first hit is the one kept', () => {
+    const out = mergeRepeats([
+      hit('1', 'session:a', 'echo: add rate limiting'),
+      hit('2', 'session:a', 'echo: add rate limiting '),
+      hit('3', 'session:a', 'echo: add rate limiting'),
+      hit('4', 'session:a', 'a different line'),
+      hit('5', 'session:b', 'a different line'),
+      hit('6', 'session:a', 'echo: add rate limiting'),
+    ]);
+    expect(out.map((r) => [r.id, r.repeats ?? 1])).toEqual([['1', 3], ['4', 1], ['5', 1], ['6', 1]]);
+  });
+  it('a row without a chat is never merged, and an empty list stays empty', () => {
+    expect(mergeRepeats([hit('1', undefined, 'same'), hit('2', undefined, 'same')]).map((r) => r.id)).toEqual(['1', '2']);
+    expect(mergeRepeats([])).toEqual([]);
+  });
+  it('chats saved outside the app are headed with the words Settings uses for them', () => {
+    const lab = LABS.features.find((f) => f.id === 'chats.started-elsewhere')!;
+    expect(headingOf({ group: 'From terminal' })).toBe(lab.name);
+    expect(headingOf({ group: 'From terminal' })).toBe('Chats started elsewhere');
+    expect(headingOf({ group: 'Messages' })).toBe('Messages');
+    expect(headingOf({ group: 'Chats', heading: 'Chats in billing-api' })).toBe('Chats in billing-api');
   });
 });

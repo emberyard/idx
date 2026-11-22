@@ -16,12 +16,12 @@ const chats: TerminalChat[] = [
   { providerSessionId: 'prov-b', title: 'Open already', lastModified: Date.now() - 60_000, projectId: 'p1', sessionId: 's1' },
 ];
 
-describe('ticket 63: ⌘K "From terminal"', () => {
+describe('ticket 63: ⌘K chats started elsewhere (ticket 1327: headed with the Settings words, not "From terminal")', () => {
   it('lists recent terminal chats (title, project, age) and filters them by the query', async () => {
     const client = createFakeHost({ 'session.terminalChats': () => chats });
     const { user } = renderWithIdx(<CommandPalette />, { client, state });
     expect(client.calls).toContainEqual({ method: 'session.terminalChats', params: { recentOnly: true, limit: 8 } });
-    const group = await screen.findByRole('group', { name: 'From terminal' });
+    const group = await screen.findByRole('group', { name: 'Chats started elsewhere' });
     // ticket 935: the age in the sidebar's form, in its own column.
     const row = within(group).getByRole('option', { name: /Refactor auth/ });
     expect(row).toHaveTextContent('site');
@@ -35,7 +35,7 @@ describe('ticket 63: ⌘K "From terminal"', () => {
       'session.importTerminal': (p) => makeSession({ id: 'imp', projectId: p.projectId, providerSessionId: p.providerSessionId }),
     });
     const { user, store } = renderWithIdx(<CommandPalette />, { client, state });
-    await screen.findByRole('group', { name: 'From terminal' });
+    await screen.findByRole('group', { name: 'Chats started elsewhere' });
     await user.type(screen.getByRole('textbox'), 'Refactor');
     await user.keyboard('{Enter}');
     expect(client.calls).toContainEqual({ method: 'session.importTerminal', params: { projectId: 'p1', providerSessionId: 'prov-a', permissionMode: expect.any(String) } });
@@ -44,7 +44,7 @@ describe('ticket 63: ⌘K "From terminal"', () => {
   it('one already open in IDX opens that chat (no second import)', async () => {
     const client = createFakeHost({ 'session.terminalChats': () => chats });
     const { user, store } = renderWithIdx(<CommandPalette />, { client, state });
-    const group = await screen.findByRole('group', { name: 'From terminal' });
+    const group = await screen.findByRole('group', { name: 'Chats started elsewhere' });
     await user.click(within(group).getByRole('option', { name: /Open already/ }));
     expect(client.calls.some((c) => c.method === 'session.importTerminal')).toBe(false);
     expect(store.getState().activeSessionByProject.p1).toBe('s1');
