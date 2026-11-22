@@ -37,12 +37,15 @@ const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
  * other workers running, with headroom for that load: a budget catches a regression of the kind fixed there, not a noisy minute.
  */
 export const BUDGET = {
-  'cold.usable': 6000, 'cold.chatList': 6500,
-  'switch.short': 250, 'switch.longFirst': 1500, 'switch.long': 600,
-  'settings.open': 400, 'settings.close': 300, 'menu.model': 250, 'search.open': 250, 'search.type': 300,
-  'allchats.open': 500, 'panel.close': 350, 'panel.open': 600, 'panel.changes': 400, 'panel.terminal': 600, 'project.switch': 300,
-  'type.long': 50, 'type.streaming': 50, 'frames.streamLong.p95': 50, 'frames.scrollLong.p95': 50,
+  'cold.usable': 3500, 'cold.chatList': 3500,
+  'switch.short': 160, 'switch.longFirst': 400, 'switch.long': 350,
+  'settings.open': 120, 'settings.close': 120, 'menu.model': 120, 'search.open': 120, 'search.type': 150,
+  'allchats.open': 150, 'panel.close': 150, 'panel.open': 200, 'panel.changes': 220, 'panel.terminal': 200, 'project.switch': 150,
+  // Typing and frames: IDX-1349 measured 34 ms a key and 34-50 ms frames (p95) before the :has() fix, 3-18 ms after.
+  'type.long': 28, 'type.streaming': 28, 'frames.streamLong.p95': 28, 'frames.scrollLong.p95': 28,
 };
+/** The slowest single sample must stay under these too: a first open that suspends (React's 300 ms reveal throttle) shows only in the max. */
+export const BUDGET_MAX = { 'settings.open': 200, 'allchats.open': 200 };
 
 const TABLE = [];
 const RESULTS = { at: new Date().toISOString(), runs: RUNS, timings: {}, frames: {}, typing: {}, memory: null, renders: {}, notes: [] };
@@ -374,6 +377,7 @@ try {
 const over = [];
 const fmt = (r) => `| ${r.label} | ${r.median ?? '–'} | ${r.min ?? '–'}–${r.max ?? '–'} | ${r.n}${r.misses ? ` (+${r.misses} missed)` : ''} | ${BUDGET[r.id] ?? '–'} | ${r.extra ?? ''} |`;
 for (const r of TABLE) { const b = BUDGET[r.id]; if (b !== undefined && (r.median === null || r.median > b || r.misses > 0)) over.push(`${r.id}: ${r.median} > ${b}${r.misses ? ` (${r.misses} missed)` : ''}`); }
+for (const r of TABLE) { const b = BUDGET_MAX[r.id]; if (b !== undefined && r.max !== null && r.max > b) over.push(`${r.id}: slowest ${r.max} > ${b}`); }
 const md = ['| What | Median ms | Spread (min–max) | n | Budget | Notes |', '|---|---:|---:|---:|---:|---|', ...TABLE.map(fmt)];
 if (RESULTS.memory) md.push('', `Memory after opening ${RESULTS.memory.opened} chats: JS heap ${RESULTS.memory.before.heapMB} -> ${RESULTS.memory.after.heapMB} MB, renderer process ${RESULTS.memory.before.privateMB} -> ${RESULTS.memory.after.privateMB} MB, DOM nodes ${RESULTS.memory.before.nodes} -> ${RESULTS.memory.after.nodes}.`);
 for (const [k, v] of Object.entries(RESULTS.renders)) md.push('', `Renders, ${k}: ${v.commits} commits, ${v.rendered} component renders (${v.unchangedProps} with unchanged props), ${v.mounted} mounts. Widest: ${v.widest.join(', ')}. Unchanged props: ${v.wasted.join(', ')}.`);
