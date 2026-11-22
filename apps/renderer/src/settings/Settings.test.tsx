@@ -28,9 +28,27 @@ describe('Settings', () => {
     expect(screen.getByRole('heading', { name: 'Chats' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
     expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument();
+    // ticket 1327: the shortcut list is one row, closed at rest; it opens in place.
+    expect(screen.queryByText('⌘K')).not.toBeInTheDocument();
+    expect(screen.getByTestId('shortcut-list-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await user.click(screen.getByTestId('shortcut-list-toggle'));
     expect(screen.getByText('⌘K')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back to chats' }));
     expect(store.getState().view).toBe('chat');
+  });
+  it('ticket 1327: Diagnostics is one closed row under About and updates; a click or a link to it opens it in place', async () => {
+    const { user, unmount } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'about' } });
+    const toggle = () => document.querySelector('[data-also-toggle="diagnostics"]') as HTMLElement;
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle()).toHaveTextContent('Diagnostics');
+    expect(document.querySelector('[data-settings-section="Health"]')).toBeNull();
+    expect(document.querySelector('[data-settings-section="Version and updates"]')).not.toBeNull();
+    await user.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(document.querySelector('[data-settings-section="Health"]')).not.toBeNull();
+    unmount();
+    renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'diagnostics' } });
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
   });
   it('IDX-498: Shortcuts lists the muted hints and "Remind me again" undoes one', async () => {
     const { useLearn } = await import('../keys/learnStore');
@@ -49,6 +67,7 @@ describe('Settings', () => {
     const { SHORTCUTS } = await import('#config');
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
+    await user.click(screen.getByTestId('shortcut-list-toggle'));
     for (const g of ['Everywhere', 'Composer', 'Permission cards', 'In the ⌘K palette']) expect(screen.getByRole('heading', { name: g })).toBeInTheDocument();
     for (const s of SHORTCUTS) expect(screen.getByRole('group', { name: s.label })).toBeInTheDocument();
     for (const l of ['Redirect: stop the reply, even a running tool, and send', 'New line', 'Previous / next prompt', 'Allow once', 'Stop the running reply']) expect(screen.getByText(l)).toBeInTheDocument();

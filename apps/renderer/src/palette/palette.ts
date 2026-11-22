@@ -1,4 +1,4 @@
-import { DAY_MS, PALETTE_MATCH, RENDERER } from '#config';
+import { DAY_MS, OUTSIDE_CHATS, PALETTE_MATCH, RENDERER } from '#config';
 import { FRECENCY } from '@idx/protocol/config-frecency';
 import type { ComponentType, ReactNode } from 'react';
 import type { GlyphKind } from '../ui';
@@ -48,6 +48,12 @@ export interface PaletteItem {
   settingIcon?: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
   /** ticket 935: a score already worked out by the row's own matcher (Settings); ranked beside the rest on the same scale. */
   score?: number;
+  /** ticket 1327: a search hit is drawn on two lines: this title (the chat it is in), then `label` (the matching text, with `marks`). */
+  title?: string;
+  /** ticket 1327: which chat a hit is in; consecutive hits with the same chat and the same text are one row (`mergeRepeats`). */
+  chatKey?: string;
+  /** ticket 1327: how many identical hits this row stands for (absent = one). */
+  repeats?: number;
 }
 const GROUP_ORDER = { 'Needs you': 0, Projects: 1, Chats: 2, Settings: 3, 'From terminal': 4, Commands: 5, Messages: 6, 'Past chats': 7, Archive: 8 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);
@@ -169,8 +175,60 @@ export function distinctHint(label: string, hint: string): string {
   return rest ? `\u2026${rest}` : '';
 }
 
-/** ticket 935: the heading a row is drawn under (its own `heading`, else its group). */
-export const headingOf = (i: Pick<PaletteItem, 'group' | 'heading'>): string => i.heading ?? i.group;
+/**
+ * ticket 1327: a group whose name on screen is not its id. Chats an agent saved outside the app are "Chats started elsewhere", the words Settings
+ * uses for the same thing ("From terminal" named one of five sources and matched no setting).
+ */
+export const GROUP_HEADINGS: Partial<Record<PaletteItem['group'], string>> = { 'From terminal': OUTSIDE_CHATS.copy.settingName };
+/** ticket 935: the heading a row is drawn under (its own `heading`, else its group's name on screen). */
+export const headingOf = (i: Pick<PaletteItem, 'group' | 'heading'>): string => i.heading ?? GROUP_HEADINGS[i.group] ?? i.group;
+
+/**
+ * ticket 1327: a chat is one row in a group. Every hit in the same chat becomes the first hit's row, which says how many there are ("3 matches");
+ * Enter opens the first place it matched. Rows without a `chatKey` (a memory, an output) are left as they are.
+ */
+export function oncePerChat<T extends Pick<PaletteItem, 'chatKey' | 'repeats'>>(rows: readonly T[]): T[] {
+  const at = new Map<string, number>();
+  const out: T[] = [];
+  for (const r of rows) {
+    const i = r.chatKey === undefined ? undefined : at.get(r.chatKey);
+    if (i === undefined) { if (r.chatKey !== undefined) at.set(r.chatKey, out.length); out.push(r); }
+    else out[i] = { ...out[i]!, repeats: (out[i]!.repeats ?? 1) + (r.repeats ?? 1) };
+  }
+  return out;
+}
+
+/**
+ * ticket 1327: a chat already listed under Chats is not listed again under Messages. Its hits are counted on the chat's own row ("3 matches") and
+ * the Messages rows for it are dropped; hits in chats that are not listed stay under Messages, one row per chat.
+ */
+export function foldHitsIntoChats(top: readonly PaletteItem[], hits: readonly PaletteItem[]): { top: PaletteItem[]; hits: PaletteItem[] } {
+  const merged = oncePerChat(hits);
+  const listed = new Set(top.filter((r) => r.group === 'Chats' || r.group === 'Needs you').map((r) => r.sessionId ? `session:${r.sessionId}` : r.id));
+  const folded = new Map<string, PaletteItem>();
+  const rest: PaletteItem[] = [];
+  for (const h of merged) {
+    if (h.chatKey && listed.has(h.chatKey)) folded.set(h.chatKey, h);
+    else rest.push(h);
+  }
+  return {
+    // The chat's row opens where its Messages row would have: the chat, at the first match.
+    top: top.map((r) => { const h = r.group === 'Chats' ? folded.get(r.sessionId ? `session:${r.sessionId}` : r.id) : undefined; return h ? { ...r, repeats: h.repeats ?? 1, run: h.run } : r; }),
+    hits: rest,
+  };
+}
+
+/**
+ * ticket 1327: a chat's title as wide as the row allows. A stored title is its first message cut short ("Write the sync conflict tests for two…");
+ * when the first message is known and the title is its start, the row shows the message (first line, at most `max` characters) and the row cuts it
+ * only where it runs out of room.
+ */
+export function fullTitle(label: string, first: string | undefined, max = 160): string {
+  const l = core(label);
+  const f = (first ?? '').split('\n')[0]!.trim();
+  if (!f || !l || l === label.trim() || !f.toLowerCase().startsWith(l.toLowerCase()) || f.length <= l.length) return label;
+  return f.length > max ? `${f.slice(0, max - 1).trimEnd()}\u2026` : f;
+}
 
 /**
  * ticket 935: a project heading over a single chat is noise (a list of twelve headings for twelve chats): such a row goes back under its

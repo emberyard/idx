@@ -1,10 +1,10 @@
 import { type ChangelogEntry, RENDERER, WHATS_NEW, changelogEntry, changelogUpTo, userNoteFor } from '#config';
 import { whatsNewGroups } from './updateText';
-import { useEffect } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { preload } from '../host/preload';
 import { productName } from '../lib/productName';
 import { useActions } from '../store/context';
-import { Card, toast } from '../ui';
+import { Card, FoldToggle, toast } from '../ui';
 
 const KEY = RENDERER.storage.whatsNewSeen;
 const readSeen = (): string | null => {
@@ -82,16 +82,31 @@ export function WhatsNewEntry({ entry }: { entry: ChangelogEntry }) {
   );
 }
 
-/** Settings > About: every version up to the running one, newest first, in one list (the Settings page scrolls; no scroller inside a scroller, ticket 334). */
+/**
+ * Settings > About: the newest `WHATS_NEW.shownFirst` versions, then "All release notes" (ticket 1327: closed until asked for, opens in place;
+ * the whole history inlined made the page 44,000 px tall). The Settings page scrolls; no scroller inside a scroller (ticket 334).
+ */
 export function WhatsNewList({ version }: { version: string }) {
   const entries = changelogUpTo(version);
+  const first = entries.slice(0, WHATS_NEW.shownFirst);
+  const older = entries.slice(WHATS_NEW.shownFirst);
+  const [open, setOpen] = useState(false);
+  const id = useId();
   return (
     <div data-testid="whats-new" tabIndex={-1} role="region" aria-label={WHATS_NEW.section} className="flex flex-col gap-2">
       <h2 className="group-label text-muted-foreground">{WHATS_NEW.section}</h2>
       <p className="text-xs text-muted-foreground">{WHATS_NEW.hint}</p>
       <Card padded={false}>
-        {entries.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">{WHATS_NEW.none}</p> : entries.map((e) => <WhatsNewEntry key={e.version} entry={e} />)}
+        {entries.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">{WHATS_NEW.none}</p> : first.map((e) => <WhatsNewEntry key={e.version} entry={e} />)}
       </Card>
+      {older.length > 0 ? (
+        <>
+          <FoldToggle open={open} controls={id} data-testid="whats-new-all" onToggle={() => setOpen(!open)} className="w-full text-left">
+            <span>{WHATS_NEW.allNotes(older.length)}</span>
+          </FoldToggle>
+          {open ? <Card id={id} padded={false} data-testid="whats-new-older">{older.map((e) => <WhatsNewEntry key={e.version} entry={e} />)}</Card> : null}
+        </>
+      ) : null}
     </div>
   );
 }

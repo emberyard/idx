@@ -1,4 +1,4 @@
-import { CAPABILITIES, CAPABILITIES_PAGE, CAPABILITIES_REVISION, CAPABILITIES_SEEN_KEY, unsetMeans, type Capability, type CapGroup } from '@idx/protocol/config-default-on';
+import { CAPABILITIES, CAPABILITIES_PAGE, CAPABILITIES_REVISION, CAPABILITIES_SEEN_KEY, labHeld, unsetMeans, type Capability, type CapGroup } from '@idx/protocol/config-default-on';
 import { useEffect, useState } from 'react';
 import { openCompare } from '../../compare/CompareDialog';
 import { useActions, useClient, useIdx } from '../../store/context';
@@ -72,7 +72,8 @@ function Rows({ read, onToggle }: { read: Read; onToggle(cap: Capability, next: 
       {GROUPS.map((group) => (
         <Section key={group} name={CAPABILITIES_PAGE.groups[group]}>
           <ul aria-label={CAPABILITIES_PAGE.groups[group]}>
-            {CAPABILITIES.filter((c) => c.group === group).map((cap) => {
+            {/* ticket 1327: the switch of an agent that is held (HELD_AGENTS) is not offered. */}
+            {CAPABILITIES.filter((c) => c.group === group && !(c.control.kind === 'lab' && labHeld(c.control.labId))).map((cap) => {
               const state = capState(cap, read);
               const locked = cap.control.kind === 'always' || cap.control.kind === 'note';
               const checked = state === 'on' || state === 'always';

@@ -36,6 +36,19 @@ describe('Settings > Connections overview (ticket 203)', () => {
     expect(client.calls.some((c) => c.method === 'account.status' || c.method === 'phone.startPairing' || c.method === 'mcp.toggle')).toBe(false);
   });
 
+  it('ticket 1327: projects with nothing saved are one row that names them, not a row each', async () => {
+    const bare = ['atlas-api', 'lumen-site', 'harbor-notes'].map((name, i) => ({ id: `2222222${i}-2222-4222-8222-222222222222`, name, servers: [] }));
+    const client = createFakeHost({
+      'connections.overview': () => ({ ...overview, projects: [...overview.projects, ...bare] }),
+      'mcp.status': () => ({ sessionId: null, servers: [] }),
+    });
+    renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'connections' } });
+    expect(await screen.findByText(CONNECTIONS.copy.noServersIn(3))).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-connection-project]')).toHaveLength(1);
+    expect(document.querySelector('[data-connection-none]')).toHaveTextContent('atlas-api, lumen-site, harbor-notes');
+    expect(screen.queryByText(CONNECTIONS.copy.noServers)).toBeNull();
+  });
+
   it('says when the read failed and still does not offer a sign-in', async () => {
     const client = createFakeHost({
       'connections.overview': () => { throw new Error('down'); },

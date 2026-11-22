@@ -123,6 +123,7 @@ describe('IDX-1165 L1: General, Notifications, Keyboard, Appearance', () => {
 
   it('Keyboard: the shortcut list has a filter', async () => {
     const { user } = await page('shortcuts');
+    await user.click(screen.getByTestId('shortcut-list-toggle')); // ticket 1327: the list is closed at rest
     const all = document.querySelectorAll('[role="group"][aria-label]').length;
     await user.type(screen.getByRole('searchbox', { name: 'Filter shortcuts' }), 'palette');
     const some = document.querySelectorAll('[role="group"][aria-label]').length;

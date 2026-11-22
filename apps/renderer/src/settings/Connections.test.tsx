@@ -84,13 +84,18 @@ describe('Settings ▸ Connections (audit Later)', () => {
       'mcp.state': () => ({ on: true, projectMemory: true, command: 'x', tools: [], later: [], changes: [], groups: ['mcpReadTools', 'mcpReadChats', 'mcpWriteSettings', 'mcpControlChats', 'mcpDangerous'].map((k) => ({ id: k, setting: k, label: k, help: '', on: false, isDefault: true })) } as never),
     } as never);
     renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'connections' } });
+    // ticket 1327: the per-kind switches are one closed row
+    await waitFor(() => expect(document.querySelector('[data-cli-access-toggle]')).not.toBeNull());
+    await act(async () => { (document.querySelector('[data-cli-access-toggle]') as HTMLElement).click(); });
     await screen.findByRole('switch', { name: 'Act for me' });
     for (const k of ['mcpReadTools', 'mcpReadChats', 'mcpWriteSettings', 'mcpControlChats', 'mcpDangerous', 'projectMemory', 'recallTools', 'workersAtOnce']) {
       expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
     }
     expect(document.querySelector('[data-settings-section="Workers"]')).toHaveTextContent(LEAD.capLabel);
     const titles = [...document.querySelectorAll('[data-settings-section]')].map((e) => (e as HTMLElement).dataset.settingsSection);
-    expect(titles.slice(0, 4)).toEqual([MCP.copy.title, 'Jira', CLI_BRIDGE.copy.section, CLI_BRIDGE.copy.changesTitle]);
+    // ticket 1327: the changes log has nothing in it here, so it is not drawn.
+    expect(titles.slice(0, 3)).toEqual([MCP.copy.title, 'Jira', CLI_BRIDGE.copy.section]);
+    expect(titles).not.toContain(CLI_BRIDGE.copy.changesTitle);
     expect(titles.at(-1)).toBe('Past chats tools');
     afterLabs();
   });
