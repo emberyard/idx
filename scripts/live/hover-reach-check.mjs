@@ -153,7 +153,8 @@ const TARGETS = [
   { name: 'your message: actions menu', ctrl: '[role=log] [data-testid=prompt-menu]', reveal: '[data-reveal-group], .group\\/user', menu: true },
   { name: 'sidebar chat row: actions', ctrl: '[data-chat-row="chat-h2"] [data-row-trailing]', reveal: '[data-chat-row]', menu: true, shot: 'sidebar-row' },
   { name: 'sidebar project row: new chat and actions', ctrl: '[data-project-row] > div [data-row-trailing]', reveal: '[data-kit=row]', menu: true },
-  { name: 'browser tab (not in front): close', ctrl: '[role=tab][aria-selected=false] ~ span:has([data-tab-close]), [role=tab][aria-selected=false] ~ [data-reveal]:has([data-tab-close])', reveal: 'div:has(> button[role=tab])', pre: 'browserTabs', shot: 'tab-close', owner: 'IDX-1338 (Opened pane tabs: PaneTab mounts its × from hover state, no leave delay)' },
+  // IDX-1341: PaneTab's × is the kit reveal (mounted, opacity only), so the check now walks to it instead of skipping it.
+  { name: 'browser tab (not in front): close', ctrl: '[data-pane-tab][data-reveal-group] [data-reveal]:has([data-tab-close])', reveal: '[data-pane-tab]', pre: 'browserTabs', shot: 'tab-close' },
 ];
 
 async function probe(t, tag) {

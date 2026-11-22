@@ -423,7 +423,7 @@ describe('BrowserView', () => {
     vi.mocked(pm().views.popOut).mockResolvedValue({ ok: true, windowId: 'v1', existing: false });
     const { store } = renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ favicon: 'data:image/png;base64,AAAA' }), tab({ id: 't2', title: 'Other', active: false })])));
-    expect(screen.getByRole('tab', { name: 'Dev' }).previousSibling).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+    expect(screen.getByRole('tab', { name: 'Dev' }).closest('[data-pane-tab]')!.firstElementChild).toHaveAttribute('src', 'data:image/png;base64,AAAA');
     await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
     await userEvent.click(screen.getByRole('menuitem', { name: /Attach full page screenshot only/ }));
     expect(pm().browser.captureFull).toHaveBeenCalledWith('t1');
@@ -785,19 +785,26 @@ describe('IDX-603: a press that wobbles on a browser tab still selects it', () =
 });
 
 describe('IDX-631: browser tabs and Recent', () => {
-  // ticket 1338: the × sits in the tab in front; another tab shows it only while hovered or focused, laid over the tab's end (its room goes to the name).
-  it('only the tab in front shows its ×; another tab shows it on hover, over its end', () => {
+  // ticket 1338, 1341: the × sits in the tab in front; on another tab it is the kit hover reveal (always mounted, opacity only, leave delay in CSS),
+  // in the grid's second column; at rest the name takes both columns (no gap), while it shows the name narrows (data-reveal-narrow), so no letter is under it.
+  it('only the tab in front shows its ×; another tab reveals it with the kit reveal, beside its name', () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ id: 't1', title: 'One', active: true }), tab({ id: 't2', title: 'Two', active: false })])));
     const close = (id: string) => document.querySelector<HTMLElement>(`[data-tab-close="${id}"]`);
-    expect(close('t1')).not.toBeNull();
-    expect(close('t2')).toBeNull();
     const chip = document.querySelector<HTMLElement>('[data-browser-tab="t2"]')!;
-    fireEvent.pointerEnter(chip);
+    const front = document.querySelector<HTMLElement>('[data-browser-tab="t1"]')!;
+    // The tab in front: its × is always shown, and the tab is no reveal group.
+    expect(close('t1')!.closest('[data-reveal]')!.hasAttribute('data-shown')).toBe(true);
+    expect(front.hasAttribute('data-reveal-group')).toBe(false);
+    // Another tab: the × is mounted but left to the kit reveal (no hover state, no absolute overlay on the name).
+    expect(chip.hasAttribute('data-reveal-group')).toBe(true);
+    const reveal = close('t2')!.closest<HTMLElement>('[data-reveal]')!;
+    expect(reveal.hasAttribute('data-shown')).toBe(false);
+    expect(reveal.className).toContain('col-start-2');
+    for (let e: HTMLElement | null = close('t2'); e && e !== chip; e = e.parentElement) expect(e.className).not.toMatch(/(^|\s)absolute(\s|$)/);
+    expect(chip.querySelector('[role=tab]')!.closest('[data-reveal-narrow]')).not.toBeNull();
+    fireEvent.pointerEnter(chip); fireEvent.pointerLeave(chip);
     expect(close('t2')).not.toBeNull();
-    expect(close('t2')!.closest('[class*="absolute"]')).not.toBeNull();
-    fireEvent.pointerLeave(chip);
-    expect(close('t2')).toBeNull();
     // Each tab keeps a readable least width and a most width (tokens); the row uses the kit's tab gap.
     expect(chip.className).toContain('min-w-browser-tab-min');
     expect(chip.className).toContain('max-w-browser-tab-max');

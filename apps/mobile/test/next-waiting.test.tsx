@@ -32,17 +32,18 @@ describe('next waiting after an answer', () => {
     await view();
     expect(screen.queryByTestId('next-waiting')).toBeNull();
   });
-  it('after the last request here is answered the oldest other chat is offered, with how many more wait', async () => {
+  // IDX-1259 (21 Nov) made the offer follow the inbox order, newest by project (phone-core `nextWaiting`, the Mac inbox's order), not oldest first.
+  it('after the last request here is answered the newest other chat is offered, with how many more wait', async () => {
     setup([perm('p1')], [attn('a', 1), attn('b', 2), attn('c', 3)]);
     await view();
     expect(screen.queryByTestId('next-waiting')).toBeNull();
     served = []; act(() => { useApp.setState((x) => ({ chats: { ...x.chats, a: { ...x.chats.a!, pending: [] } }, attention: [attn('b', 2), attn('c', 3)] })); });
     expect(await screen.findByTestId('next-waiting')).toBeTruthy();
-    expect(screen.getByText('Fix the invoice rounding')).toBeTruthy();
+    expect(screen.getByText('Rename the project')).toBeTruthy();
     expect(screen.getByText(PHONE_NATIVE.next.more(1))).toBeTruthy();
     // Open replaces this screen with that chat, so Back still returns to where this one was opened from.
     await fireEvent.press(screen.getByTestId('next-waiting-open'));
-    expect(useApp.getState().route).toEqual({ name: 'chat', id: 'b' });
+    expect(useApp.getState().route).toEqual({ name: 'chat', id: 'c' });
     expect(useApp.getState().history).toHaveLength(1);
   });
   it('nothing else waiting: no row', async () => {

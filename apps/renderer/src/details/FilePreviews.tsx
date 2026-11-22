@@ -7,7 +7,7 @@ import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { basename, fileUrl } from '../lib/fileUrl';
-import { Button, EmptyState, IconButton, Input, Tooltip } from '../ui';
+import { Button, EmptyState, IconButton, Input, Reveal, revealGroup, Tooltip } from '../ui';
 import { csvKey, parseCsv, sortRows } from './csv';
 import { type Json, childPath, entriesOf, isContainer, matchPaths, summary } from './jsonTree';
 import { LinesViewer } from './LinesViewer';
@@ -121,11 +121,11 @@ export function CsvPreview({ text, name }: { text: string; name: string }) {
         <table data-testid="csv-table" className="w-max min-w-full border-separate border-spacing-0 text-left text-xs">
           <thead>
             <tr>
-              <th aria-hidden className="sticky top-0 z-10 border-b border-well-border bg-muted px-2 py-1 text-right font-normal text-muted-foreground tabular-nums">#</th>
+              <th aria-hidden className="sticky top-0 layer-sticky border-b border-well-border bg-muted px-2 py-1 text-right font-normal text-muted-foreground tabular-nums">#</th>
               {Array.from({ length: cols }, (_, c) => {
                 const state = sort?.col === c ? sort.dir : null;
                 return (
-                  <th key={c} aria-sort={state === 'asc' ? 'ascending' : state === 'desc' ? 'descending' : 'none'} className="sticky top-0 z-10 border-b border-well-border bg-muted p-0 font-medium">
+                  <th key={c} aria-sort={state === 'asc' ? 'ascending' : state === 'desc' ? 'descending' : 'none'} className="sticky top-0 layer-sticky border-b border-well-border bg-muted p-0 font-medium">
                     <button type="button" aria-label={C.sortBy(head[c] || `Column ${c + 1}`)} onClick={() => toggle(c)}
                       className="flex w-full items-center gap-1 px-2 py-1 text-left state-fill focus-ring">
                       <span className="truncate">{head[c] || `Column ${c + 1}`}</span>
@@ -182,7 +182,7 @@ function JsonNode({ k, v, path, depth, openDepth, query, hits }: { k: string | n
   const kids = container && isOpen ? entriesOf(v).filter(([ck]) => hits === null || hits.has(childPath(path, ck))) : [];
   return (
     <li data-json-path={path} className="min-w-0">
-      <div className="group/row flex min-w-0 items-start gap-1 py-0.5">
+      <div {...revealGroup()} className="flex min-w-0 items-start gap-1 py-0.5">
         {container ? (
           <button type="button" aria-expanded={isOpen} aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${path}`} onClick={() => setOpen(!open)}
             className="mt-0.5 grid size-icon shrink-0 place-items-center rounded-sm text-muted-foreground hover:text-foreground focus-ring">
@@ -193,7 +193,8 @@ function JsonNode({ k, v, path, depth, openDepth, query, hits }: { k: string | n
           {k !== null ? <span className="text-foreground"><Hit text={String(k)} query={query} /><span className="text-muted-foreground">: </span></span> : null}
           {container ? <span className="text-muted-foreground tabular-nums">{summary(v)}</span> : <Primitive v={v} query={query} />}
         </span>
-        <IconButton label={C.jsonCopyPath(path)} size="xs" variant="ghost-muted" className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100" onClick={() => void copyText(path, 'the path')}><Copy /></IconButton>
+        {/* ticket 1341: the kit hover reveal (shown on hover or focus inside the row, leave delay); it keeps its box, so nothing moves. */}
+        <Reveal className="flex shrink-0"><IconButton label={C.jsonCopyPath(path)} size="xs" variant="ghost-muted" onClick={() => void copyText(path, 'the path')}><Copy /></IconButton></Reveal>
       </div>
       {isOpen ? (
         <ul className="ml-2 border-l border-well-border pl-2">

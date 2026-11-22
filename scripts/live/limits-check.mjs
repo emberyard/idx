@@ -103,22 +103,25 @@ try {
     const hint = await placeholder();
     check('364: a genuine weekly rejection shows the strip, the hint and the red chip together', /^Weekly limit reached · resets .+/.test(s1 ?? '') && /This chat waits until .+|Waits until /.test(`${s1 ?? ''}\n${hint}`) && !/You can still send/.test(`${s1 ?? ''} ${hint}`) && (await chip())?.tone === 'reached', [s1, hint, await chip()]);
     const beforePrompts = clog().length;
-    // IDX-897: the host arms the continue by itself at a genuine rejection (Settings ▸ General, on by default); Cancel removes it, the tick sets it again.
-    const autoLine = await until('auto armed', () => q('[data-testid=limit-resume-armed]'), 8000).catch(() => null);
+    // IDX-897: the host arms the continue by itself at a genuine rejection (Settings ▸ General, on by default).
+    // IDX-1341: since IDX-1328 the banner's tick / armed line / Undo are one "At the reset" choice (`limit-when`, kit Segmented): the
+    // "Continue by itself" option is picked while a continue is armed (its hint names when), pressing it again cancels, pressing it arms again.
+    const when = () => M.eval(`(() => { const w = document.querySelector('[data-testid=limit-when]'); if (!w) return null; const o = w.querySelector('[role=radio]'); return { value: w.dataset.value ?? '', checked: o?.getAttribute('aria-checked') === 'true', disabled: o?.getAttribute('aria-disabled') === 'true', hint: o?.title ?? '' }; })()`);
+    const pressContinue = () => M.eval(`document.querySelector('[data-testid=limit-when] [role=radio]')?.click()`);
+    const autoLine = await until('auto armed', async () => { const w = await when(); return w?.value === 'continue' ? w : null; }, 8000).catch(() => null);
     const auto = await host.call('limitResume.list', {});
-    check('897: the rejection arms one continue by itself, kept by the host, nothing sent yet', /^Waiting for Claude limit · resumes /.test(autoLine ?? '') && auto.length === 1 && auto[0].sessionId === a.id && auto[0].source === 'auto' && auto[0].state === 'waiting' && clog().length === beforePrompts, { autoLine, auto, prompts: clog().length });
-    await M.eval(`document.querySelector('[data-testid=limit-resume-undo]')?.click()`);
-    await until('tick back', () => M.eval(`!!document.querySelector('[data-testid=limit-resume-tick]')`), 8000).catch(() => null);
-    const tick0 = await M.eval(`(() => { const e = document.querySelector('[data-testid=limit-resume-tick]'); return e ? { checked: e.checked, disabled: e.disabled } : null })()`);
-    check('800: after Cancel the box is unticked and nothing is scheduled', tick0?.checked === false && tick0?.disabled === false && (await host.call('limitResume.list', {})).length === 0, tick0);
-    await M.eval(`document.querySelector('[data-testid=limit-resume-tick]')?.click()`);
-    const armedLine = await until('armed', () => q('[data-testid=limit-resume-armed]'), 8000).catch(() => null);
+    check('897: the rejection arms one continue by itself, kept by the host, nothing sent yet', autoLine?.checked === true && /^Waiting for Claude limit · resumes /.test(autoLine.hint) && auto.length === 1 && auto[0].sessionId === a.id && auto[0].source === 'auto' && auto[0].state === 'waiting' && clog().length === beforePrompts, { autoLine, auto, prompts: clog().length });
+    await pressContinue();
+    const tick0 = await until('choice cleared', async () => { const w = await when(); return w && w.value === '' ? w : null; }, 8000).catch(() => null);
+    check('800: after Cancel the choice is cleared and nothing is scheduled', tick0?.checked === false && tick0?.disabled === false && (await host.call('limitResume.list', {})).length === 0, tick0);
+    await pressContinue();
+    const armedLine = await until('armed', async () => { const w = await when(); return w?.value === 'continue' ? w : null; }, 8000).catch(() => null);
     const armed = await host.call('limitResume.list', {});
-    check('800: a tick schedules one continue at the reset and sends nothing yet', /^Waiting for Claude limit · resumes /.test(armedLine ?? '') && armed.length === 1 && armed[0].sessionId === a.id && armed[0].at > Date.now() && armed[0].source === 'you' && clog().length === beforePrompts, { armedLine, armed, prompts: clog().length });
-    await M.eval(`document.querySelector('[data-testid=limit-resume-undo]')?.click()`);
+    check('800: picking Continue by itself schedules one continue at the reset and sends nothing yet', /^Waiting for Claude limit · resumes /.test(armedLine?.hint ?? '') && armed.length === 1 && armed[0].sessionId === a.id && armed[0].at > Date.now() && armed[0].source === 'you' && clog().length === beforePrompts, { armedLine, armed, prompts: clog().length });
+    await pressContinue();
     await sleep(400);
     const after = await host.call('limitResume.list', {});
-    check('800: Undo leaves nothing scheduled and the box unticked', after.length === 0 && (await M.eval(`document.querySelector('[data-testid=limit-resume-tick]')?.checked === false`)) === true, after);
+    check('800: pressing it again leaves nothing scheduled and the choice cleared', after.length === 0 && (await when())?.value === '', after);
     const last = (await diag())[0]?.last;
     check('364: Diagnostics has the raw last event for the account', last?.status === 'rejected' && last?.type === 'seven_day' && last?.percent === 100 && last?.resetsAt > Date.now(), last);
     // sending stays possible and a newer allowed event clears the strip at once
