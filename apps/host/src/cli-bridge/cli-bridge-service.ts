@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { AGENT_CHOICE_LABEL, CLI_BRIDGE, PRODUCT_NAME, PROTOCOL_VERSION, UNITS, type AgentChoice } from '@idx/protocol/config';
 import {
-  CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PROJECT_MEMORY, controlChatState, stricterMode,
+  CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode,
   type ControlGroup, type SettingRow,
 } from '@idx/protocol/config-control';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
@@ -82,7 +82,7 @@ export interface CliBridgeDeps {
 }
 
 /** The caller of one call: `chat` is the app-verified chat (permissions); `claimed` any id it gave (only ever used to refuse more). */
-interface Caller { chat: string | undefined; claimed: string | undefined; verified: boolean }
+interface Caller { chat: string | undefined; claimed: string | undefined; verified: boolean; scoped: boolean }
 
 const fail = (error: string, code: NonNullable<Extract<CliBridgeCallResult, { ok: false }>['code']> = 'failed', retryAfterMs?: number): CliBridgeCallResult =>
   ({ ok: false, error, code, ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) });
@@ -163,9 +163,9 @@ export class CliBridge {
   }
 
   /** One tool call. Never throws: every outcome is `{ ok: true, data }` or a refusal with a code. */
-  async call(tool: string, args: Record<string, unknown>, caller?: string, callerToken?: string): Promise<CliBridgeCallResult> {
+  async call(tool: string, args: Record<string, unknown>, caller?: string, callerToken?: string, how: { scoped?: boolean } = {}): Promise<CliBridgeCallResult> {
     const t0 = this.d.now();
-    const who = this.caller(caller, callerToken);
+    const who = { ...this.caller(caller, callerToken), scoped: how.scoped === true };
     const out = isToolboxTool(tool) && this.d.toolbox ? await this.toolboxCall(tool, args, who) : await this.callInner(tool, args, who);
     try {
       const def = controlTool(tool);
@@ -189,7 +189,7 @@ export class CliBridge {
   }
 
   /** IDX-1271: with identity wired, only a chat id with its token counts; a bare claim is kept for refusals and the log. */
-  private caller(claimed: string | undefined, token: string | undefined): Caller {
+  private caller(claimed: string | undefined, token: string | undefined): Omit<Caller, 'scoped'> {
     if (!this.d.identity) return { chat: claimed, claimed, verified: false };
     const chat = this.d.identity.verify(claimed, token);
     return { chat, claimed, verified: chat !== undefined };
@@ -206,7 +206,10 @@ export class CliBridge {
     // Lead tools follow the per-chat switch (checked in lead()), not the connection switches.
     const leadGate = def ? isLeadGate(def.name) : false;
     if (!leadGate && !this.d.allowed()) return fail(CLI_BRIDGE.copy.off, 'off');
-    const sw = this.switches();
+    // IDX-1334: an agent's own tool server never approves, changes settings or changes a chat's mode, and "Act for me" is off for it.
+    if (who.scoped && def && SCOPED_REFUSED_TOOLS.includes(def.name)) return fail(SCOPED_COPY.refused, 'not_allowed');
+    if (who.scoped && def?.name === 'idx_chat_set' && args.mode !== undefined) return fail(SCOPED_COPY.mode, 'not_allowed');
+    const sw = who.scoped ? { ...this.switches(), dangerous: false } : this.switches();
     if (!leadGate && !sw.read) return fail(CLI_BRIDGE.copy.readOff, 'switch_off');
     if (!def) return this.finish(() => this.legacy(tool, args));
     const parsed = def.input.safeParse(args);

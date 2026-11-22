@@ -56,6 +56,33 @@ describe('HostSupervisor', () => {
     expect(sup.currentEndpoint).toEqual({ port: 4200, token: 'tk' });
   });
 
+  it('IDX-1334: a spawned host is reached with the token this desktop gave it, not one from the lockfile', async () => {
+    const { sup } = setup({ hostToken: () => 'mine', waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }) });
+    await expect(sup.start()).resolves.toEqual({ port: 4100, token: 'mine' });
+  });
+
+  it('IDX-1334: a live host from an earlier run whose token is not on disk is stopped (TERM, then KILL after the grace) and a new one spawned', async () => {
+    let alive = true;
+    const killPid = vi.fn((_pid: number, signal: string) => { if (signal === 'SIGKILL') alive = false; });
+    const ping = vi.fn(async () => false);
+    const { sup, children } = setup({
+      hostToken: () => 'mine', readLock: async () => ({ pid: 42, port: 4200 }), isPidAlive: (pid) => (pid === 42 ? alive : false), killPid, ping,
+      waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }),
+    });
+    const started = sup.start();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await expect(started).resolves.toEqual({ port: 4100, token: 'mine' });
+    expect(ping).toHaveBeenCalledWith({ port: 4200, token: 'mine' });
+    expect(killPid.mock.calls.map((c) => c[1])).toEqual(['SIGTERM', 'SIGKILL']);
+    expect(children).toHaveLength(1);
+  });
+
+  it('IDX-1334: an older host whose lockfile still has its token is adopted (upgrade with the old host running)', async () => {
+    const { sup, children } = setup({ hostToken: () => 'mine', readLock: async () => ({ pid: 42, port: 4200, token: 'legacy' }), isPidAlive: () => true });
+    await expect(sup.start()).resolves.toEqual({ port: 4200, token: 'legacy' });
+    expect(children).toHaveLength(0);
+  });
+
   it('spawns when the lockfile host is dead and resolves with the new lockfile endpoint', async () => {
     const { sup, children } = setup({ readLock: async () => ({ pid: 42, port: 4200, token: 'old' }) });
     await expect(sup.start()).resolves.toEqual({ port: 4100, token: 't100' });

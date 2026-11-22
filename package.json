@@ -122,6 +122,7 @@
     "live:stale": "node scripts/live/stale-check.mjs",
     "live:subagents": "node --no-warnings scripts/live/subagents-check.mjs",
     "live:orchestration": "node --no-warnings scripts/live/orchestration-check.mjs",
+    "live:token-scope": "node --no-warnings scripts/live/agent-token-scope-check.mjs",
     "live:bgjobs": "node --no-warnings scripts/live/bgjobs-check.mjs",
     "live:bgsurvive": "node --no-warnings scripts/live/bgsurvive.mjs",
     "live:devservers": "node --no-warnings scripts/live/dev-servers-check.mjs",

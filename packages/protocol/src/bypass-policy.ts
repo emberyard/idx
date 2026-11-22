@@ -1,6 +1,6 @@
 import { APPROVALS, type ApprovalLevel } from './config.js';
 import { BYPASS_HELD, type HeldCategory } from './config-bypass.js';
-import { judgeSegment, judgeTool, normalize, secretSend, splitCommand, UNKNOWN_DIR, zoneOf, type JudgeContext, type Judgement, type Segment } from './approvals.js';
+import { APP_DATA_REASON, judgeSegment, judgeTool, namesAppData, normalize, secretSend, splitCommand, UNKNOWN_DIR, zoneOf, type JudgeContext, type Judgement, type Segment } from './approvals.js';
 import { isHelpOnly, splitSteps, wordsOf } from './command-steps.js';
 
 /**
@@ -98,6 +98,8 @@ function verdictOf(rawTool: string, rawInput: unknown, ctx: WalkContext): Bypass
   }
   if (tool === 'Bash' && typeof input.command === 'string') return bashVerdict(input.command, ctx, 0);
   const j = judgeTool(rawTool, rawInput, ctx);
+  // IDX-1334: IDX's own data (its connection file, secrets key, database) is always held, whatever kinds are set to hold.
+  if (j.ruleId === 'app.data') return held('always-ask', `${tool} app data`, j.reason, j);
   if ((ctx.alwaysAsk ?? []).includes(j.ruleId)) return held('always-ask', j.ruleId, 'You asked to always be asked for this kind', j);
   const path = typeof input.file_path === 'string' ? input.file_path : typeof input.path === 'string' ? input.path : typeof input.notebook_path === 'string' ? input.notebook_path : '';
   if (j.ruleId === 'write.safeguard' || j.ruleId === 'write.dotfile') return held('guardrail', `${tool} ${shortPath(path, ctx)}`, j.reason, j);
@@ -127,6 +129,8 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
   // IDX-916: `rm${IFS}-rf${IFS}~/x` is `rm -rf ~/x` to the shell.
   const command = raw.replace(/\$\{IFS\}|\$IFS(?![A-Za-z0-9_])/g, ' ');
   let ctx: WalkContext = { ...outer, line: command };
+  // IDX-1334: a line that names IDX's own data anywhere (a substitution or quote included) is always held.
+  if (namesAppData(command)) return held('always-ask', 'app data', APP_DATA_REASON(command.length > 120 ? `${command.slice(0, 119)}…` : command), { ruleId: 'app.data', level: 'serious' });
   // IDX-916: a here-doc body fed to a program (`python3 - <<'PY'`, `cat > f <<EOF`) is text for it, not shell steps; a shell's body is kept.
   const { segments, pipeToShell } = splitCommand(withoutTextHeredocs(command));
   if (pipeToShell) {

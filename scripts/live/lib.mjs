@@ -2,6 +2,7 @@
 // CDP (renderers) and the main-process inspector (the IDX_TEST_WINDOWS_HOOK `__idxWindows` hook). It never touches the
 // user's IDX data, Keychain or screen: windows stay hidden (IDX_HIDE_WINDOWS + stealth.cjs), captures are CDP only.
 import { spawn, execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -382,8 +383,11 @@ export function assertScratchDir(dir) {
   }
 }
 
+/** IDX-1334: the debug ports each scratch folder's app was launched with (hostRpc reads the host token from that app's window). */
+const launchedPorts = new Map();
 export async function launch(dir, ports, extraEnv = {}) {
   assertScratchDir(dir);
+  launchedPorts.set(dir, ports);
   if (!existsSync(join(DIST, 'index.html')) || !existsSync(join(DESKTOP, 'out/main/index.js'))) throw new Error('build first: pnpm build');
   const exec = execFileSync(process.execPath, ['scripts/dev-app.ts'], { cwd: DESKTOP, encoding: 'utf8' }).trim().split('\n').at(-1);
   const server = await serveRenderer(ports.renderer ?? 0, extraEnv.IDX_LIVE_FIRST_RUN === '1', extraEnv.IDX_LIVE_WHATS_NEW === '1'); // a fixed port keeps the page origin (so localStorage) across a relaunch
@@ -534,18 +538,56 @@ export async function rendererFor(ports, windowId, ms = 15000) {
   }, ms);
 }
 
-/** Host JSON-RPC over its WebSocket (port + token from the scratch lockfile). */
+/**
+ * IDX-1334: the host's full token is no longer in host.json (an agent could read it there). A check drives the host the way the app's own
+ * window does: it asks the scratch app's renderer (the endpoint desktop main hands it over IPC: `window.idx.onHost`) over the debug port. A host a check
+ * started itself is given its token on stdin (`spawnHostToken`). An older lockfile that still has a token is used as is.
+ */
+export async function hostTokenOf(dir, lock, ms = 30_000) {
+  if (typeof lock?.token === 'string' && lock.token !== '' && lock.token !== lock.bridgeToken) return lock.token; // an older host's full token
+  const ports = launchedPorts.get(dir) ?? [...launchedPorts.values()].at(-1);
+  if (!ports?.cdp) throw new Error('hostTokenOf: no app launched for this folder (and the lockfile has no token)');
+  return until('host token from the app window', async () => {
+    const targets = (await json(`http://127.0.0.1:${ports.cdp}/json/list`)).filter((t) => t.type === 'page' && !t.url.startsWith('devtools'));
+    for (const t of targets) {
+      const c = await Cdp.open(t.webSocketDebuggerUrl).catch(() => null);
+      if (!c) continue;
+      // The latest endpoint main sent this window (a window opened before the host was up has an empty boot token).
+      const tok = await c.eval(`new Promise((r) => { const w = window.idx; if (!w) return r(null); let un = () => {}; const t = setTimeout(() => { un(); r(w.hostToken || null); }, 1500); un = w.onHost((h) => { clearTimeout(t); r(h?.remote ? null : h?.token || w.hostToken || null); }) || un; })`).catch(() => null);
+      c.close();
+      if (typeof tok === 'string' && tok !== '') return tok;
+    }
+    return null;
+  }, ms);
+}
+
+/** IDX-1334: a token and the env/stdin that hand it to a host a check spawns itself (`node apps/host/dist/main.js`). */
+export function spawnHostToken() {
+  const token = randomBytes(32).toString('hex');
+  return { token, env: { IDX_HOST_TOKEN_STDIN: '1' }, stdin: `${token}\n` };
+}
+
+/** Host JSON-RPC over its WebSocket (port from the scratch lockfile, token from the app: see hostTokenOf). */
 export async function hostRpc(dir) {
-  const lock = await until('host lockfile', () => {
+  const liveLock = () => {
     try {
       const l = JSON.parse(readFileSync(join(dir, 'data', 'host.json'), 'utf8'));
       // IDX-569: after the app is SIGKILLed on purpose the old host.json stays on disk until the new host rewrites it; a lockfile whose host is dead is not an answer yet.
       try { process.kill(l.pid, 0); } catch (e) { if (e?.code === 'ESRCH') return null; }
       return l;
     } catch { return null; }
-  });
-  const ws = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(lock.token)}`);
-  await waitForOpen(ws, 60_000, 'host socket');
+  };
+  await until('host lockfile', liveLock);
+  // IDX-1334: the lockfile and the app's token are read together and the socket must open with them. Right after a relaunch the lockfile can
+  // still name a host that is being stopped (its token is not this app's), so a refused socket is retried with a fresh read, not trusted.
+  const ws = await until('host socket', async () => {
+    const lock = liveLock();
+    if (!lock) return null;
+    const token = await hostTokenOf(dir, lock, 10_000).catch(() => null);
+    if (!token) return null;
+    const sock = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(token)}`);
+    try { await waitForOpen(sock, 10_000, 'host socket'); return sock; } catch { try { sock.close(); } catch { /* gone */ } return null; }
+  }, 60_000, 500);
   let n = 0;
   const wait = new Map();
   ws.addEventListener('message', (m) => {

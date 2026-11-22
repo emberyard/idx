@@ -159,6 +159,12 @@ export class PhoneService {
     this.push = new PhonePush({ ...deps.push, store: this.store, now: deps.now, log: deps.log });
   }
 
+  /** IDX-1334: open phone sockets right now (direct and through the relay, which hands its phones to the gateway). */
+  liveConnections(): number {
+    const g = this.gateway;
+    return g ? this.store.devices().reduce((n, d) => n + g.connections(d.id), 0) : 0;
+  }
+
   /** Start listening if the user left it on. Never throws (a busy port is shown in Settings). */
   async start(): Promise<void> {
     await this.apply();
