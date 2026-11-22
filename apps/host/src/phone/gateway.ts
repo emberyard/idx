@@ -20,7 +20,6 @@ import { handleNightlyUpdate, type NightlyUpdateDeps } from './nightly-updates.j
 import { phoneNeedsWireShape, shapeWireForPhone } from './old-phone-wire.js';
 import { linkFromNodeSocket, type PhoneLink } from './phone-link.js';
 import { validStepUpKey } from './step-up.js';
-import { PHONE_UPDATES } from '@idx/protocol/config-phone-updates';
 
 export type Via = 'tailscale' | 'lan' | 'away' | 'relay';
 
@@ -198,17 +197,17 @@ export function serveLoginOk(req: IncomingMessage, macLogin: string | undefined)
   return typeof macLogin === 'string' && macLogin.length > 0 && login === macLogin;
 }
 
-/** IDX-1185: the web cookie is idle after `cookieIdleMs`. A missing last-seen uses the pairing time. IDX-1335: and it ends `credentialMaxAgeMs` after pairing. */
+/** IDX-1185: the web cookie is idle after `cookieIdleMs`. A missing last-seen uses the pairing time. */
 export function cookieFresh(device: { lastSeenAt?: number | undefined; pairedAt: number }, now: number): boolean {
-  return now - (device.lastSeenAt ?? device.pairedAt) <= PHONE_REMOTE.cookieIdleMs && now - device.pairedAt <= PHONE_REMOTE.credentialMaxAgeMs;
+  return now - (device.lastSeenAt ?? device.pairedAt) <= PHONE_REMOTE.cookieIdleMs;
 }
 
 /**
- * IDX-1335 (security review finding 2): a phone's token, bearer or cookie, works for 30 days after its last use and never more than 180 days
- * after pairing. After that the phone pairs again. Removing the phone in Settings ends it at once (the device row is gone).
+ * IDX-1335: a phone's token, bearer or cookie, works until 90 days pass without use (`cookieIdleMs`). There is no lifetime cap. Removing the
+ * phone in Settings ends it at once (the device row is gone).
  */
 export function credentialFresh(device: { lastSeenAt?: number | undefined; pairedAt: number }, now: number): boolean {
-  return now - (device.lastSeenAt ?? device.pairedAt) <= PHONE_REMOTE.credentialIdleMs && now - device.pairedAt <= PHONE_REMOTE.credentialMaxAgeMs;
+  return cookieFresh(device, now);
 }
 
 export function readCookie(req: IncomingMessage, name: string): string | null {
@@ -388,12 +387,6 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (blocked(req)) return send(res, S.forbidden, '');
     if (misdirected(req)) return send(res, PHONE_REMOTE.misdirected, '');
     const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
-    // IDX-1335 (finding 2): nothing a phone signs in with or works with is served over plain home Wi-Fi: no pairing, no cookie, no bearer,
-    // no app. Only the Nightly iPhone app's signed update routes answer there (their manifests carry the Mac's signature). What they expose
-    // to someone on the same Wi-Fi: the update key (the stored hash of the phone's token, accepted on these routes only, never as a sign-in),
-    // and with it the Nightly app's own JavaScript bundle (app code, no chats or account data). A changed bundle fails the app's signature
-    // check. Only a Nightly host whose old home Wi-Fi switch is still on listens there at all.
-    if (viaOf(req, awayHost()) === 'lan' && !(deps.nightly && pathname.startsWith(PHONE_UPDATES.routePrefix))) return send(res, S.forbidden, '');
     if (req.method === 'POST' && pathname === '/api/pair') {
       void handlePair(req, res).catch((err: unknown) => { deps.log('phone pairing failed', err); if (!res.headersSent) send(res, S.error, ''); });
       return;
@@ -443,8 +436,6 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       const pathname = url.pathname;
       const desktopSocket = pathname === DESKTOP_BROWSER.wsPath;
       if (isFunnelRequest(req) || !serveLoginOk(req, deps.macLogin?.())) return reject(socket, '403 Forbidden');
-      // IDX-1335 (finding 2): no phone socket over plain home Wi-Fi.
-      if (viaOf(req, awayHost()) === 'lan') return reject(socket, '403 Forbidden');
       if (misdirected(req)) return reject(socket, '421 Misdirected Request');
       if (pathname !== '/ws' && !desktopSocket) return reject(socket, '404 Not Found');
       // Browser chat is a separate socket. It stays closed until its Labs switch is on.

@@ -19,7 +19,7 @@ const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number
   away: z.string().nullable().optional(),
   /** Relay server base. Null or absent means the relay is off. */
   relay: z.string().nullable().optional(),
-  /** IDX-1335 (finding 5): the person turned on Run without asking from the phone in Settings on the Mac. Absent = off (every profile before it). */
+  /** IDX-1335 (finding 5): Run without asking from the phone, Settings ▸ Phone on the Mac. Absent = on (what every phone could do before). */
   bypassFromPhone: z.boolean().optional(),
 });
 export type PhoneConfig = z.infer<typeof Config>;

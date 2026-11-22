@@ -229,7 +229,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
   const agyChat = useIsAntigravityChat(sessionId);
-  // ticket 1335: any Antigravity account (terminal-only or its chat view): agy keeps asking in Run without asking.
+  // IDX-1335 (finding 7): any Antigravity account (terminal-only or its chat view).
   const agyAgent = useIdx((s) => { const sess = sessionId ? s.sessions[sessionId] : undefined; return sess !== undefined && isAntigravityAgent(s.profiles.find((p) => p.id === sess.profileId)); });
   const toggle = session ? chatTerminalToggle(session, { inViewWindow }) : ({ state: 'hidden' } as const);
   // A waiting chat keeps the terminal control in this slot, dimmed. Removing it made the icons jump.
@@ -382,9 +382,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       ],
     });
     // ticket 1183 (R2A2, R2-67): the header's one ⋯ menu holds CHAT actions only. Search, open a project, tiles, the window menu and keep-awake left it (the palette, ⌘K, and their own keys have them).
-    // ticket 1335 (finding 7): Run without asking in a view where the CLI keeps asking itself (Gemini or Antigravity in a terminal, Antigravity's chat view): one plain line first.
-    const ownAsk = session.permissionMode === 'bypass' && session.kind === 'gemini' && (agyChat || agyAgent || Boolean(chatTerm)) ? GEMINI_CLI.bypassOwnAsk[agyChat || agyAgent ? 'agy' : 'gemini'] : null;
-    if (ownAsk) return [{ kind: 'item', id: 'bypass-own-ask', label: ownAsk.line, tooltip: ownAsk.detail, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry, { kind: 'separator', id: 'sep-own-ask' }, ...chatMenu];
+    // IDX-1335 (finding 7): Run without asking where the CLI's own skip-all flag is used (Gemini or Antigravity in a terminal, Antigravity's
+    // chat view): one plain line first, so nobody assumes the hold list applies. It asks nothing.
+    if (session.permissionMode === 'bypass' && session.kind === 'gemini' && (agyChat || agyAgent || Boolean(chatTerm))) {
+      return [{ kind: 'item', id: 'bypass-runs-all', label: GEMINI_CLI.bypassRunsAll, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry, { kind: 'separator', id: 'sep-runs-all' }, ...chatMenu];
+    }
     return chatMenu;
   };
   const switchSurface = (v: ChatSurface) => {

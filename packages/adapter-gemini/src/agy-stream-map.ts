@@ -1,5 +1,4 @@
 import { resolvedChangePath } from '@idx/protocol'
-import { GEMINI_CLI } from '@idx/protocol/config'
 import type { IdxPermissionMode } from '@idx/protocol/driver'
 
 /**
@@ -79,9 +78,7 @@ export const AGY_STREAM_MODE: Record<IdxPermissionMode, { args: string[]; detail
   // and this chat-view driver runs only for business accounts, so it keeps the safer accept-edits.
   auto: { args: ['--mode', 'accept-edits'], detail: "Antigravity's Auto mode is not offered to business accounts; using accept-edits." },
   'dont-ask': { args: [], detail: 'Antigravity has no deny-unless-allowed mode; it skips commands and IDX asks before re-running them.' },
-  // IDX-1335 (finding 7): Bypass runs agy in its own default here (edits in the project, commands skipped) and the re-run card always waits for
-  // the person: IDX cannot see which skipped command would publish, spend or delete outside the project, so it never answers that card itself.
-  bypass: { args: [], detail: GEMINI_CLI.bypassOwnAsk.agy.detail },
+  bypass: { args: ['--dangerously-skip-permissions'] },
 }
 
 /**

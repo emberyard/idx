@@ -500,7 +500,7 @@ export class AgyStreamDriver implements SessionDriver {
     this.#pendingRetry = { id, text: turn.text }
     this.events.emit('permission', {
       id, sessionId: this.sessionId, tool: 'Antigravity', displayName: 'Antigravity', title: AGY_CHAT.deniedTitle,
-      input: { skipped: denied, note: AGY_CHAT.deniedBody }, suggestions: [], toolUseId: `${AGY_CHAT.deniedToolUsePrefix}${id}`,
+      input: { skipped: denied, note: AGY_CHAT.deniedBody }, suggestions: [], toolUseId: `agy-denied:${id}`,
       allowAlways: true, defaultToNo: true, isQuestion: false,
     })
     this.#setStatus('needs_you')

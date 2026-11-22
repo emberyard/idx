@@ -112,8 +112,7 @@ try {
   const auto = await modeChat('auto');
   check('Auto starts agy with --mode auto', JSON.stringify(auto.args) === JSON.stringify(['--mode', 'auto']), auto.args);
   const byp = await modeChat('bypass');
-  // IDX-1335 (security review finding 7): a terminal gives IDX no way to hold publish, spend or delete outside the project, so agy keeps asking.
-  check('Bypass starts agy in its own ask mode, never with --dangerously-skip-permissions', JSON.stringify(byp.args) === JSON.stringify([]), byp.args);
+  check('Bypass starts agy with --dangerously-skip-permissions', JSON.stringify(byp.args) === JSON.stringify(['--dangerously-skip-permissions']), byp.args);
   const d = await host.call('account.create', { kind: 'antigravity-google', label: 'Plan', config: { googleAccountType: 'personal' } });
   const plan = await modeChat('ask', d);
   // The fake records its conversation when the "user" types (as for the first chat); IDX reads that id to resume.

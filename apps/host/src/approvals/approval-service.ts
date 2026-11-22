@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { AGY_CHAT, APPROVALS, DATA_PERMISSIONS, type ApprovalLevel } from '@idx/protocol/config';
+import { APPROVALS, DATA_PERMISSIONS, type ApprovalLevel } from '@idx/protocol/config';
 import { type Judgement, approvalForCommand, judgeTool, summarizeTool, worseLevel } from '@idx/protocol/approvals';
 import { bypassVerdict, type BypassNotice, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import { BYPASS_HELD, heldKeyLabel } from '@idx/protocol/config-bypass';
@@ -228,12 +228,9 @@ export class ApprovalService {
    * kind he told Bypass to stop asking for in this project runs. Questions, plans and forms are for the person and are never answered.
    * A CLI's own deny rule never reaches IDX (Grok rejects before asking), so nothing it denies is allowed here.
    */
-  bypassAllows(sessionId: string, permission: { id: string; tool: string; input: unknown; isQuestion?: boolean | undefined; toolUseId?: string | undefined }): BypassAnswer {
+  bypassAllows(sessionId: string, permission: { id: string; tool: string; input: unknown; isQuestion?: boolean | undefined }): BypassAnswer {
     const info = this.d.session(sessionId);
     if (!info || info.mode !== 'bypass' || permission.isQuestion === true) return false;
-    // IDX-1335 (security review finding 7): Antigravity's chat view skipped commands it could not ask about; re-running them turns its approvals
-    // off for that reply, and IDX cannot see which of them publish, spend or delete outside the project. So that card always waits for the person.
-    if (permission.toolUseId?.startsWith(AGY_CHAT.deniedToolUsePrefix) === true) return false;
     // IDX-916: a plan to approve (Claude ExitPlanMode, Cursor's plan) in a Bypass chat is approved at once and the chat stays in Bypass.
     if (permission.tool === APPROVALS.planTool) {
       this.#record({ id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input), level: 'safe', ruleId: 'plan.bypass', reason: APPROVALS.copy.planApproved, outcome: 'allowed-bypass', ...(info.projectId === undefined ? {} : { projectId: info.projectId }) });

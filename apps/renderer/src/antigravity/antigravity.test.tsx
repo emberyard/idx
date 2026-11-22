@@ -55,7 +55,7 @@ describe('ticket 275: the Antigravity note and start surface', () => {
     const store = createIdxStore('w1', { activeProjectId: PROJECT, projects: { [PROJECT]: project }, profiles: [personal, agyPro], draft: { model: 'some-model', mode: 'bypass', profileId: 'pro1' } });
     const actions = createActions(client, store);
     await actions.startAntigravity();
-    // IDX-734: the draft's mode is kept (here Bypass; IDX-1335: agy then still asks in its own window); the model is still never sent.
+    // IDX-734: the draft's mode is kept (here Bypass, which agy has as --dangerously-skip-permissions); the model is still never sent.
     expect(client.calls.find((c) => c.method === 'session.create')?.params).toEqual({ projectId: PROJECT, profileId: 'pro1', kind: 'gemini', permissionMode: 'bypass', asPicked: true });
     const { user } = renderWithIdx(<AntigravityStart />, { store, client });
     expect(screen.getByText(AGY_CHAT.copy.terminalLine, { exact: false })).toBeInTheDocument();

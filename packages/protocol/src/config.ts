@@ -1445,21 +1445,20 @@ export const PHONE_REMOTE = {
   /** 400 days (the longest a browser keeps a cookie); revoking in Settings ends it at once. */
   cookieMaxAgeSec: 400 * 24 * 60 * 60,
   /**
-   * IDX-1185: the web cookie is idle for 30 days. The browser may still send it; the gateway refuses it and changes nothing.
-   * IDX-1335: the native bearer token has the same idle limit, and both end for good `credentialMaxAgeMs` after pairing: the phone pairs again.
+   * IDX-1185 / IDX-1335: a phone's token, the web cookie or the native bearer (gateway and relay), is refused after 90 days without use. There
+   * is no lifetime cap. The browser may still send an idle cookie; the gateway refuses it and changes nothing. Removing a phone in Settings
+   * ends it at once.
    */
-  cookieIdleMs: 30 * 24 * 60 * 60 * 1000,
-  /** IDX-1335: a phone's token (bearer or cookie) is refused after 30 days without use. */
-  credentialIdleMs: 30 * 24 * 60 * 60 * 1000,
-  /** IDX-1335: and 180 days after pairing whatever its use. Removing a phone in Settings ends it at once. */
-  credentialMaxAgeMs: 180 * 24 * 60 * 60 * 1000,
+  cookieIdleMs: 90 * 24 * 60 * 60 * 1000,
   /**
-   * IDX-1335 (security review finding 5): the default. `'mac-only'`: a phone cannot move a chat into Bypass. The person can turn on
-   * "Run without asking from the phone" in Settings ▸ Phone on the Mac (stored as `phone:config.bypassFromPhone`, absent = off). With it on,
-   * every move into Bypass from a phone needs a fresh step-up: a single-use challenge the Mac issued for that chat and that action, signed by
-   * the key the phone registered when it paired (`@idx/link` `issueStepUp` / `verifyStepUp`). A bare `confirmBypass: true` is refused either way.
+   * IDX-1113: a phone may start a chat in Bypass or move one into it with `confirmBypass: true`, which the phone sends after the person
+   * confirmed on the device (Face ID, passcode or typing RUN). `'mac-only'` is the stricter setting: a phone cannot turn Bypass on at all.
+   * IDX-1335 (security review finding 5): Settings ▸ Phone on the Mac has the switch "Run without asking from the phone" (stored as
+   * `phone:config.bypassFromPhone`, absent = on). A phone that registered a step-up key when it paired must also send a fresh step-up proof:
+   * a single-use challenge the Mac issued for that phone, that action and that target, signed by that key within 60 s (`@idx/link`
+   * `issueStepUp` / `verifyStepUp`). A phone without a key keeps the `confirmBypass: true` rule, so no released phone loses Bypass.
    */
-  bypassFromPhone: 'mac-only' as 'mac-only' | 'step-up',
+  bypassFromPhone: 'face-id' as 'mac-only' | 'face-id',
   /** IDX-1335: the phone's step-up key: a P-256 public key (SEC1, 33 or 65 bytes), base64, sent once in the native pairing body. */
   stepUp: { keyPattern: /^[A-Za-z0-9+/]{43,90}={0,2}$/, maxOpen: 64 },
   pairing: {
@@ -1805,12 +1804,11 @@ export const PHONE_REMOTE = {
     enableHelp: 'Off by default. While it is off, nothing listens for a phone.',
     lan: 'Also allow home Wi-Fi',
     lanHelp: 'For trying it at home before Tailscale is set up. Anyone on your Wi-Fi can reach the pairing page (they still need a code), and the connection is not encrypted. Turn it off when Tailscale works.',
-    /** IDX-1335: plain home Wi-Fi is gone from Settings; this line says why where it used to be. */
-    lanGone: 'Plain home Wi-Fi is no longer offered: anyone on the same Wi-Fi could read and reuse what the phone sends. Use Tailscale or the relay.',
-    /** IDX-1335 (finding 5): the Mac switch for Run without asking from a phone. Off by default. */
+    /** IDX-1335 (finding 5): the Mac switch for Run without asking from a phone. On by default. */
     bypassFromPhone: 'Run without asking from the phone',
-    bypassFromPhoneHelp: 'Off: only this Mac can turn it on. On: a paired phone can, after Face ID on that phone for that chat. Commands that publish, spend or delete outside the project still ask.',
-    bypassNeedsPair: 'This phone has no confirmation key from pairing, so it cannot turn on Run without asking. Change it on the Mac.',
+    bypassFromPhoneHelp: 'On: a paired phone can turn it on after you confirm on the phone. Off: only this Mac can.',
+    /** IDX-1335: only a step-up caller sees this (a phone without a key confirms on the phone and needs no challenge). */
+    bypassNoKey: 'This phone did not register a confirmation key when it paired, so it needs no challenge.',
     bypassStepUpFailed: 'The confirmation on the phone did not check out. Try again.',
     listeningLoopback: (port: number): string => `Listening on this Mac only (127.0.0.1:${port}).`,
     listeningLan: (port: number): string => `Listening on every network (port ${port}).`,
@@ -1847,7 +1845,7 @@ export const PHONE_REMOTE = {
     awayClear: 'Remove',
     awayPlaceholder: 'https://mac.example.com',
     pairViaAway: 'Show QR code (away address)',
-    pairNeedsAddress: 'Set up Tailscale, an away address or the relay, so your phone has a safe address to open.',
+    pairNeedsAddress: 'Turn on home Wi-Fi above, or set up Tailscale, so your phone has an address to open.',
     pairScan: 'Scan with the iPhone camera, or open the address and type the code.',
     /** IDX-674: the two pair buttons say what they show and which way the phone reaches this Mac. */
     pairViaTailscale: 'Show QR code (Tailscale)',
@@ -6984,8 +6982,6 @@ export const AGY_CHAT = {
   quietHintMs: 20_000,
   quietHint: 'Antigravity has not reported a step for a while; it may still be thinking.',
   /** Shown on a tool agy refused because headless runs cannot ask (shell commands without an allow rule). */
-  /** IDX-1335: the re-run card's toolUseId prefix (Bypass never answers that card itself). */
-  deniedToolUsePrefix: 'agy-denied:',
   deniedTitle: 'Antigravity skipped an action it needs approval for',
   deniedBody: 'agy runs without prompts here, so it skipped this. Allow it to re-run the reply with approvals on, or open the chat in the terminal to approve each step.',
   copy: {
@@ -7110,15 +7106,11 @@ export const GEMINI_CLI = {
     bypass: { modeId: 'default' },
   } as Readonly<Record<PermissionModeId, { readonly modeId: string; readonly detail?: string }>>,
   /**
-   * IDX-1335 (security review finding 7): the terminal views (Gemini, Antigravity) and Antigravity's chat view give IDX no way to answer each
-   * step, so Run without asking never passes the CLI's skip-all flag there (`--approval-mode yolo`, `--dangerously-skip-permissions`): the CLI
-   * keeps asking in its own window (Antigravity's chat view skips commands and IDX asks before re-running them). The chat header menu says so
-   * in one line; `detail` is the chat's status line.
+   * IDX-1335 (security review finding 7): in the Gemini and Antigravity terminal views and Antigravity's chat view, Run without asking passes
+   * the CLI's own skip-all flag (`--approval-mode yolo`, `--dangerously-skip-permissions`), so the Bypass hold list cannot apply there. The chat
+   * header menu says so in one line, first; it asks nothing.
    */
-  bypassOwnAsk: {
-    gemini: { line: 'Gemini asks in its own window here', detail: 'Run without asking: Gemini still asks in its own window in this view, so nothing that publishes, spends or deletes outside the project runs unasked.' },
-    agy: { line: 'Antigravity asks before commands here', detail: 'Run without asking: Antigravity still asks before commands in this view, so nothing that publishes, spends or deletes outside the project runs unasked.' },
-  },
+  bypassRunsAll: 'Runs everything here, including publish and delete',
   /** IDX-98: the empty folder the no-turn model probe runs in (`initialize` + `session/new`, then closed), under the data root. */
   probeDirName: 'gemini-probe',
   /** ACP protocol version IDX speaks (ACP v1; gemini 0.63.0 answers 1). */

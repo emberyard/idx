@@ -17,9 +17,8 @@ export const GUARD_COPY = {
   kind: 'This kind of chat cannot be started from a phone.',
   mode: 'From a phone a chat can ask first, accept edits, plan only or run without asking.',
   bypassConfirm: 'Run without asking needs your confirmation on this phone.',
-  /** IDX-1335: the Mac's "Run without asking from the phone" switch is off (the default). */
+  /** IDX-1185 / IDX-1335: the Mac's "Run without asking from the phone" switch is off (or the constant is 'mac-only'). */
   bypassOnMac: PHONE_REMOTE.copy.bypassOnMac,
-  bypassNeedsPair: PHONE_REMOTE.copy.bypassNeedsPair,
   bypassStepUpFailed: PHONE_REMOTE.copy.bypassStepUpFailed,
   deferStart: 'Terminal chats cannot be started from a phone.',
   metered: 'This account is billed per token. Start it on the Mac the first time.',
@@ -43,9 +42,9 @@ export interface GuardContext {
    */
   bypass?: { facts: () => BypassFacts; confirm: (projectId: string) => void; projectOf: (sessionId: string) => string | null } | undefined;
   /**
-   * IDX-1335 (finding 5): Run without asking from a phone. `allowed` = the person turned it on in Settings on the Mac (off by default);
+   * IDX-1335 (finding 5): Run without asking from a phone. `allowed` = the Mac's switch in Settings ▸ Phone (on by default);
    * `hasKey` = this phone registered a step-up key when it paired; `verify` checks the signed single-use challenge for this action and target.
-   * Absent = Bypass from a phone is refused.
+   * Absent = the switch is on and no phone has a key (the `confirmBypass: true` rule).
    */
   stepUp?: { allowed: () => boolean; hasKey: (deviceId: string) => boolean; verify: (deviceId: string, target: StepUpTarget, proof: unknown) => boolean } | undefined;
   caller?: { deviceId: string; origin: string | undefined } | undefined;
@@ -54,19 +53,27 @@ export interface GuardContext {
 }
 
 /**
- * IDX-1335 (security review finding 5): Bypass from a phone. Off unless the person turned on "Run without asking from the phone" on the Mac.
- * With it on, the move needs a step-up proof (`stepUp: { id, signature }`) for this phone, this action and this target, which the Mac verifies
- * against the challenge it issued. A bare `confirmBypass: true` proves nothing and is refused. The proof fields are stripped before forwarding.
- * Where the project is not yet confirmed for Bypass, the phone's verified step-up records it as the desktop's confirmation does (IDX-679).
+ * IDX-679 / IDX-1335 (security review finding 5): Bypass from a phone. The Mac's "Run without asking from the phone" switch (on unless the
+ * person turned it off) decides whether a phone may at all. A phone that registered a step-up key when it paired must send a step-up proof
+ * (`stepUp: { id, signature }`) for this phone, this action and this target, which the Mac verifies against the challenge it issued; its
+ * `confirmBypass: true` alone is refused. A phone without a key keeps the rule every released phone uses: `confirmBypass: true`, sent after the
+ * person confirmed on the phone. The proof fields are stripped before forwarding. Where the project is not yet confirmed for Bypass, the
+ * phone's confirmation records it as the desktop's does. `needsProject`: the call must name a known project (not so for a quick chat).
  */
-function bypassGate(mode: unknown, target: StepUpTarget | null, projectId: string | null, p: Record<string, unknown>, ctx: GuardContext): { ok: true; rest: Record<string, unknown> } | { ok: false; message: string } {
-  const { confirmBypass: _confirm, stepUp: proof, phoneName: _phoneName, phonePath: _phonePath, ...rest } = p;
+function bypassGate(mode: unknown, target: StepUpTarget | null, projectId: string | null, p: Record<string, unknown>, ctx: GuardContext, needsProject = true): { ok: true; rest: Record<string, unknown> } | { ok: false; message: string } {
+  const { confirmBypass, stepUp: proof, phoneName: _phoneName, phonePath: _phonePath, ...rest } = p;
   if (mode !== 'bypass') return { ok: true, rest };
-  if (!ctx.stepUp || !ctx.stepUp.allowed()) return { ok: false, message: GUARD_COPY.bypassOnMac };
-  if (!ctx.caller || target === null) return { ok: false, message: GUARD_COPY.bypassConfirm };
-  if (!ctx.stepUp.hasKey(ctx.caller.deviceId)) return { ok: false, message: GUARD_COPY.bypassNeedsPair };
-  if (proof === undefined) return { ok: false, message: GUARD_COPY.bypassConfirm };
-  if (!ctx.stepUp.verify(ctx.caller.deviceId, target, proof)) return { ok: false, message: GUARD_COPY.bypassStepUpFailed };
+  // IDX-1185: the constant 'mac-only' refuses moving into Bypass from any phone; so does the Mac's switch when turned off.
+  if (PHONE_REMOTE.bypassFromPhone === 'mac-only' || (ctx.stepUp && !ctx.stepUp.allowed())) return { ok: false, message: GUARD_COPY.bypassOnMac };
+  if (needsProject && projectId === null) return { ok: false, message: GUARD_COPY.bypassConfirm };
+  const keyed = ctx.stepUp !== undefined && ctx.caller !== undefined && ctx.stepUp.hasKey(ctx.caller.deviceId);
+  if (keyed) {
+    if (target === null || proof === undefined) return { ok: false, message: GUARD_COPY.bypassConfirm };
+    if (!ctx.stepUp!.verify(ctx.caller!.deviceId, target, proof)) return { ok: false, message: GUARD_COPY.bypassStepUpFailed };
+  } else if (confirmBypass !== true) {
+    // The phone's own confirmation is needed every time, even where the Mac already confirmed the project: nobody is at the Mac to see it.
+    return { ok: false, message: GUARD_COPY.bypassConfirm };
+  }
   if (projectId !== null && !(ctx.bypass ? bypassConfirmedFor(ctx.bypass.facts(), projectId) : false)) ctx.bypass?.confirm(projectId);
   return { ok: true, rest };
 }
@@ -153,11 +160,11 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       return { ok: true, params: rest };
     }
     case 'session.quickStart': {
-      // A chat with no project. Same limits as session.create. IDX-1335: Run without asking needs the Mac's switch and a verified step-up; there is
+      // A chat with no project. Same limits as session.create. IDX-1335: Run without asking follows the same gate (switch, then the key's proof or `confirmBypass: true`); there is
       // no project to record it on yet (the new folder is empty and made for this chat), so it is checked and dropped, nothing is stored.
       const kind = typeof p.kind === 'string' ? p.kind : 'claude';
       if (!KINDS.has(kind)) return refuse(GUARD_COPY.kind);
-      const gate = bypassGate(p.permissionMode, { action: 'quickStart', target: 'new' }, null, p, ctx);
+      const gate = bypassGate(p.permissionMode, { action: 'quickStart', target: 'new' }, null, p, ctx, false);
       if (!gate.ok) return refuse(gate.message);
       if (p.permissionMode !== undefined && (typeof p.permissionMode !== 'string' || !MODES.has(p.permissionMode))) return refuse(GUARD_COPY.mode);
       if (p.meteredConsent !== undefined) return refuse(GUARD_COPY.metered);

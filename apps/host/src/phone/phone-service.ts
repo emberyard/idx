@@ -132,8 +132,7 @@ export function pairingBase(
     if (loopback) return `http://${PHONE_REMOTE.loopbackHost}:${s.port}`;
     return undefined;
   }
-  // IDX-1335 (finding 2): no pairing over plain home Wi-Fi. A passive listener could read the code and every request after it.
-  return undefined;
+  return s.lanUrls[0];
 }
 
 /**
@@ -193,9 +192,7 @@ export class PhoneService {
       this.error = undefined;
       const cfg = this.store.config();
       if (!cfg.enabled) return;
-      // IDX-1335 (finding 2): plain home Wi-Fi is gone. Only the Nightly host still listens there, and only for its signed iPhone app updates
-      // (the gateway refuses everything else that arrives over the local network).
-      const host = this.lanUpdates(cfg) ? PHONE_REMOTE.lanHost : PHONE_REMOTE.loopbackHost;
+      const host = cfg.lan ? PHONE_REMOTE.lanHost : PHONE_REMOTE.loopbackHost;
       try {
         this.gateway = await startGateway(host, cfg.port, {
           store: this.store,
@@ -207,7 +204,7 @@ export class PhoneService {
           allowedHosts: (port) => this.allowedHosts(port),
           macLogin: () => this.tailscaleCache?.value.selfLogin,
           awayHost: () => this.awayHost(),
-          addresses: () => (this.awayOrigin() ? [this.awayOrigin()!] : []),
+          addresses: () => [...(cfg.lan ? this.lan().map((ip) => `http://${ip}:${this.gateway?.port ?? cfg.port}`) : []), ...(this.awayOrigin() ? [this.awayOrigin()!] : [])],
           onUnknownHost: (h) => { if (h.split(':')[0]!.endsWith('.ts.net')) void this.tailscale(cfg.port, false, true).catch(() => undefined); },
           onAnswer: this.deps.onAnswer,
           onSessionCall: this.deps.onSessionCall,
@@ -240,7 +237,7 @@ export class PhoneService {
     if (dns) { out.add(dns); out.add(`${dns}:443`); }
     const away = this.awayHost();
     if (away) { out.add(away); out.add(`${away}:443`); }
-    if (this.lanUpdates(this.store.config())) {
+    if (this.store.config().lan) {
       for (const ip of this.lan()) out.add(`${ip}:${port}`);
       // IDX-1113: the Nightly iPhone app has its update address built in, so it names this Mac by its Bonjour name.
       const bonjour = (this.deps.localHostName ?? localHostName)();
@@ -291,16 +288,12 @@ export class PhoneService {
     return (this.deps.lanAddresses ?? lanAddresses)();
   }
 
-  /** IDX-1335: the Nightly host with its old home Wi-Fi switch still on keeps serving its signed iPhone app updates there, nothing else. */
-  private lanUpdates(cfg: { lan: boolean }): boolean {
-    return cfg.lan && this.nightlyDir !== null;
-  }
-
   /** IDX-1335 (finding 5): what the guard needs for Run without asking from a phone. */
   private stepUpGate(): NonNullable<GuardContext['stepUp']> {
     const keyOf = (id: string): string | undefined => this.store.devices().find((d) => d.id === id)?.stepUpKey;
     return {
-      allowed: () => this.store.config().bypassFromPhone === true,
+      // absent = on: every profile keeps what phones could do before this switch existed.
+      allowed: () => this.store.config().bypassFromPhone !== false,
       hasKey: (id) => keyOf(id) !== undefined,
       verify: (id, target, proof) => this.stepUp.verify(id, keyOf(id), target, proof),
     };
@@ -308,10 +301,10 @@ export class PhoneService {
 
   /** IDX-1335: a step-up challenge for one phone, one action and one target. Refused while the Mac's switch is off or the phone has no key. */
   startStepUp(deviceId: string, action: StepUpAction, target: string): IssuedStepUp {
-    if (this.store.config().bypassFromPhone !== true) throw new RpcError(RpcErrorCode.Forbidden, PHONE_REMOTE.copy.bypassOnMac);
+    if (this.store.config().bypassFromPhone === false) throw new RpcError(RpcErrorCode.Forbidden, PHONE_REMOTE.copy.bypassOnMac);
     const device = this.store.devices().find((d) => d.id === deviceId);
-    if (!device) throw new RpcError(RpcErrorCode.NotFound, PHONE_REMOTE.copy.bypassNeedsPair);
-    if (!device.stepUpKey) throw new RpcError(RpcErrorCode.Conflict, PHONE_REMOTE.copy.bypassNeedsPair);
+    if (!device) throw new RpcError(RpcErrorCode.NotFound, PHONE_REMOTE.copy.bypassNoKey);
+    if (!device.stepUpKey) throw new RpcError(RpcErrorCode.Conflict, PHONE_REMOTE.copy.bypassNoKey);
     const issued = this.stepUp.issue(deviceId, { action, target });
     if (!issued) throw new RpcError(RpcErrorCode.InvalidParams, PHONE_REMOTE.copy.bypassStepUpFailed);
     return issued;
@@ -331,9 +324,8 @@ export class PhoneService {
       ...(this.awayOrigin() ? { awayAddress: this.awayOrigin()! } : {}),
       ...(cfg.relay ? { relayAddress: cfg.relay } : {}),
       ...(cfg.enabled ? { relayState: !cfg.relay ? 'off' as const : !this.gateway ? 'unreachable' as const : (this.bridge?.state ?? 'connecting') } : {}),
-      // IDX-1335: never offered to a phone any more (pairing and chats need Tailscale, the away address or the relay).
-      lanUrls: [],
-      bypassFromPhone: cfg.bypassFromPhone === true,
+      lanUrls: listening === 'lan' ? this.lan().map((ip) => `http://${ip}:${port}`) : [],
+      bypassFromPhone: cfg.bypassFromPhone !== false,
       tailscale: await this.tailscale(port, fresh),
       ...(this.gateway && this.pairing.locked() ? { pairingLocked: true } : {}),
       devices: this.store.devices().map((d) => ({
@@ -388,7 +380,6 @@ export class PhoneService {
 
   async startPairing(via: 'tailscale' | 'lan' | 'away' | 'relay'): Promise<PhonePairing> {
     if (via === 'relay') return this.startRelayPairing();
-    if (via === 'lan') throw new RpcError(RpcErrorCode.Conflict, PHONE_REMOTE.copy.lanGone);
     const s = await this.status(true);
     if (s.listening === 'off') throw new RpcError(RpcErrorCode.Conflict, s.error ?? PHONE_REMOTE.copy.notListening);
     const base = pairingBase(s, via, this.deps.loopbackPairing === true, s.awayAddress);
@@ -486,7 +477,9 @@ export class PhoneService {
   }
 
   private relayAddresses(): string[] {
-    return this.awayOrigin() ? [this.awayOrigin()!] : [];
+    const cfg = this.store.config();
+    const port = this.gateway?.port ?? cfg.port;
+    return [...(cfg.lan ? this.lan().map((ip) => `http://${ip}:${port}`) : []), ...(this.awayOrigin() ? [this.awayOrigin()!] : [])];
   }
 
   /** A phone paired, connected or left: Settings refreshes (debounced; Tailscale facts from the cache). */

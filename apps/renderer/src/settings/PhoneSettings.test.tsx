@@ -19,9 +19,6 @@ const base = (over: Partial<PhoneRemoteStatus> = {}): PhoneRemoteStatus => ({
   devices: [], ...over,
 });
 const on = (over: Partial<PhoneRemoteStatus> = {}) => base({ enabled: true, listening: 'loopback', ...over });
-/** IDX-1335: pairing needs Tailscale (plain home Wi-Fi is gone). */
-const tsReady = (over: Partial<PhoneRemoteStatus> = {}) => on({ tailscale: { installed: true, running: true, serving: true, dnsName: 'mac.tail1.ts.net', serveCommand: PHONE_REMOTE.tailscale.serveCommand(PHONE_REMOTE.defaultPort) }, ...over });
-const tsPairing = (qr: boolean[][]) => ({ code: 'ABCD2345', url: 'https://mac.tail1.ts.net/pair', expiresAt: Date.now() + 600_000, qr });
 const openAdvanced = async (user: ReturnType<typeof renderWithIdx>['user']) => { await screen.findByTestId('phone-turn-off'); await user.click(document.querySelector('[data-advanced-toggle]') as HTMLElement); };
 /** A phone's row ⋯ holds Revoke (danger); it still asks first in a dialog. */
 const revokeVia = async (user: ReturnType<typeof renderWithIdx>['user'], name: string) => {
@@ -51,37 +48,43 @@ describe('Settings > Phone (ticket 624)', () => {
     const { user } = renderWithIdx(ui, { ...phone, client });
     await user.click(await screen.findByTestId('phone-pair-off'));
     expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: true });
-    expect(await screen.findByRole('switch', { name: C.bypassFromPhone })).not.toBeChecked();
-    expect(screen.queryByRole('switch', { name: C.lan })).toBeNull();
+    expect(await screen.findByRole('switch', { name: C.lan })).not.toBeChecked();
     expect(screen.queryByTestId('phone-pair-off')).toBeNull();
     expect(screen.getByTestId('phone-turn-off')).toBeInTheDocument();
   });
 
-  it('IDX-1335: turning it on asks the host; Run without asking from the phone is a separate switch, off by default, and there is no home Wi-Fi switch', async () => {
+  it('turning it on asks the host; home Wi-Fi is a separate, explicit switch', async () => {
     let status = base();
     const client = createFakeHost({
       'phone.status': () => status,
-      'phone.configure': (p) => { status = { ...status, ...(p as object), listening: 'loopback' } as PhoneRemoteStatus; return status; },
+      'phone.configure': (p) => { status = { ...status, ...(p as object), listening: (p as { lan?: boolean }).lan ? 'lan' : 'loopback' } as PhoneRemoteStatus; return status; },
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
     await user.click(await screen.findByTestId('phone-pair-off'));
     expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: true });
-    const bypass = await screen.findByRole('switch', { name: C.bypassFromPhone });
-    expect(bypass).not.toBeChecked();
-    expect(screen.getByText(C.bypassFromPhoneHelp)).toBeInTheDocument();
-    expect(screen.queryByRole('switch', { name: C.lan })).toBeNull();
+    const lan = await screen.findByRole('switch', { name: C.lan });
+    expect(lan).not.toBeChecked();
     expect(screen.getByText(new RegExp(C.listeningLoopback(PHONE_REMOTE.defaultPort).replace(/[.()]/g, '\\$&')))).toBeInTheDocument();
-    await user.click(bypass);
-    expect(client.calls.filter((c) => c.method === 'phone.configure').at(-1)?.params).toEqual({ bypassFromPhone: true });
-    expect(await screen.findByRole('switch', { name: C.bypassFromPhone })).toBeChecked();
+    await user.click(lan);
+    expect(client.calls.filter((c) => c.method === 'phone.configure').at(-1)?.params).toEqual({ lan: true });
   });
 
-  it('IDX-1335: a Mac that had home Wi-Fi on is told in one line why it is gone, and is never offered a home Wi-Fi pairing', async () => {
-    const client = createFakeHost({ 'phone.status': () => on({ lan: true }) });
-    renderWithIdx(ui, { ...phone, client });
-    expect(await screen.findByTestId('phone-lan-gone')).toHaveTextContent(C.lanGone);
-    expect(screen.queryByTestId('phone-pair-lan')).toBeNull();
-    expect(screen.getByTestId('phone-pair-tailscale')).toBeDisabled();
+  it('IDX-1335: Run without asking from the phone is on by default (absent = on) and can be turned off and on again', async () => {
+    let status = on();
+    const client = createFakeHost({
+      'phone.status': () => status,
+      'phone.configure': (p) => { status = { ...status, ...(p as object) } as PhoneRemoteStatus; return status; },
+    });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    const sw = await screen.findByRole('switch', { name: C.bypassFromPhone });
+    expect(sw).toBeChecked();
+    expect(screen.getByText(C.bypassFromPhoneHelp)).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: C.lan })).toBeInTheDocument();
+    await user.click(sw);
+    expect(client.calls.filter((c) => c.method === 'phone.configure').at(-1)?.params).toEqual({ bypassFromPhone: false });
+    expect(await screen.findByRole('switch', { name: C.bypassFromPhone })).not.toBeChecked();
+    await user.click(screen.getByRole('switch', { name: C.bypassFromPhone }));
+    expect(client.calls.filter((c) => c.method === 'phone.configure').at(-1)?.params).toEqual({ bypassFromPhone: true });
   });
 
   it('shows the Tailscale steps and the exact serve command while Tailscale is not set up', async () => {
@@ -92,19 +95,20 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(screen.getByRole('button', { name: 'Get Tailscale' })).toBeInTheDocument();
     expect(screen.getByTestId('phone-serve-command')).toHaveTextContent(`tailscale serve --bg --https=443 http://127.0.0.1:${PHONE_REMOTE.defaultPort}`);
     for (const step of C.tailscaleSteps) expect(screen.getByText(step)).toBeInTheDocument();
-    expect(screen.getByTestId('phone-pair-tailscale')).toBeDisabled();
+    expect(screen.queryByTestId('phone-pair-tailscale')).toBeNull();
+    expect(screen.getByTestId('phone-pair-lan')).toBeDisabled();
     expect(screen.getByText(C.pairNeedsAddress)).toBeInTheDocument();
   });
 
-  it('pairs through Tailscale: QR and code, and they go away once the phone has paired', async () => {
-    const lanOn = tsReady();
+  it('pairs through home Wi-Fi: QR and code, and they go away once the phone has paired', async () => {
+    const lanOn = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'] });
     const client = createFakeHost({
       'phone.status': () => lanOn,
-      'phone.startPairing': () => tsPairing([[true, false], [false, true]]),
+      'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47624/pair', expiresAt: Date.now() + 600_000, qr: [[true, false], [false, true]] }),
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
-    await user.click(await screen.findByTestId('phone-pair-tailscale'));
-    expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'tailscale' });
+    await user.click(await screen.findByTestId('phone-pair-lan'));
+    expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'lan' });
     expect(await screen.findByTestId('phone-pair-code')).toHaveTextContent('ABCD 2345');
     expect(screen.getByTestId('phone-qr')).toBeInTheDocument();
     act(() => { client.emit('phone.changed', { ...lanOn, devices: [{ id: 'd1', name: 'iPhone', pairedAt: Date.now(), connected: 1 }] }); });
@@ -128,18 +132,19 @@ describe('Settings > Phone (ticket 624)', () => {
     await revokeVia(user, 'Audit phone');
     await user.click(within(screen.getByRole('dialog')).getByTestId('phone-revoke-confirm'));
     expect(await screen.findByText(C.pairTitle)).toBeInTheDocument();
-    expect(screen.getByTestId('phone-pair-tailscale')).toBeInTheDocument();
+    expect(screen.getByTestId('phone-pair-lan')).toBeInTheDocument();
+    expect(screen.queryByTestId('phone-pair-tailscale')).toBeNull();
   });
 
   it('says when pairing is locked by wrong codes, until a new code is shown', async () => {
-    const locked = tsReady({ pairingLocked: true });
+    const locked = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], pairingLocked: true });
     const client = createFakeHost({
       'phone.status': () => locked,
-      'phone.startPairing': () => tsPairing([[true]]),
+      'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47624/pair', expiresAt: Date.now() + 600_000, qr: [[true]] }),
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
     expect(await screen.findByTestId('phone-pair-locked')).toHaveTextContent(C.pairLocked);
-    await user.click(screen.getByTestId('phone-pair-tailscale'));
+    await user.click(screen.getByTestId('phone-pair-lan'));
     await waitFor(() => expect(screen.queryByTestId('phone-pair-locked')).toBeNull());
   });
 
@@ -208,16 +213,16 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(screen.queryByTestId('phone-alerts-test')).toBeNull();
   });
 
-  it('Turn off phone access calls phone.configure {enabled:false}; Pair via Tailscale calls phone.startPairing', async () => {
-    const lanOn = tsReady();
+  it('Turn off phone access calls phone.configure {enabled:false}; Pair via home Wi-Fi calls phone.startPairing', async () => {
+    const lanOn = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'] });
     const client = createFakeHost({
       'phone.status': () => lanOn,
       'phone.configure': () => base(),
-      'phone.startPairing': () => tsPairing([[true]]),
+      'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47624/pair', expiresAt: Date.now() + 600_000, qr: [[true]] }),
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
-    await user.click(await screen.findByTestId('phone-pair-tailscale'));
-    expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'tailscale' });
+    await user.click(await screen.findByTestId('phone-pair-lan'));
+    expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'lan' });
     await user.click(screen.getByTestId('phone-turn-off'));
     expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: false });
     expect(await screen.findByTestId('phone-pair-off')).toBeInTheDocument();

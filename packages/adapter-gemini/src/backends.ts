@@ -1,4 +1,4 @@
-import { GEMINI_CLI, GEMINI_STATUS_MARKERS } from '@idx/protocol/config'
+import { GEMINI_STATUS_MARKERS } from '@idx/protocol/config'
 import type { IdxPermissionMode } from '@idx/protocol/driver'
 
 export type GeminiBackendId = 'agy' | 'gemini'
@@ -51,8 +51,7 @@ export const GEMINI_MODE: Record<IdxPermissionMode, ModeLaunch> = {
   plan: { args: ['--approval-mode', 'plan'] },
   auto: { args: ['--approval-mode', 'auto_edit'], detail: 'Gemini has no classifier mode; using auto_edit (edits auto-approved, other tools ask).' },
   'dont-ask': { args: [], detail: "Gemini has no deny-unless-allowed mode; using default (asks before tools)." },
-  // IDX-1335 (finding 7): never yolo. A terminal gives IDX no way to hold publish, spend or delete outside the project, so Gemini keeps asking.
-  bypass: { args: [], detail: GEMINI_CLI.bypassOwnAsk.gemini.detail },
+  bypass: { args: ['--approval-mode', 'yolo'] },
 }
 /**
  * agy 1.3.3 --help: `--mode accept-edits|plan` (1.4.12 adds `auto`); `--dangerously-skip-permissions` "Auto-approve all tool
@@ -65,8 +64,7 @@ export const AGY_MODE: Record<IdxPermissionMode, ModeLaunch> = {
   // IDX-711: `agy --help` 1.4.12 lists `--mode accept-edits|auto|plan` (antigravity.google/docs/cli/modes: auto is Preview, agy 1.3.5+).
   auto: { args: ['--mode', 'auto'] },
   'dont-ask': { args: [], detail: "agy has no deny-unless-allowed mode; using its default (asks before tools)." },
-  // IDX-1335 (finding 7): never --dangerously-skip-permissions: agy keeps asking in its own window, so the Bypass hold list still holds.
-  bypass: { args: [], detail: GEMINI_CLI.bypassOwnAsk.agy.detail },
+  bypass: { args: ['--dangerously-skip-permissions'] },
 }
 
 /** The fallback note for `mode` on `backend`, or undefined when the CLI supports the mode as-is. */

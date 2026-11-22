@@ -74,9 +74,8 @@ describe('GeminiDriver (shared SessionDriver contract)', () => {
     const d2 = new GeminiDriver('s2', { terminals: t2, which: which('gemini'), newId: () => U, tickMs: 5 })
     const r2 = record(d2)
     await d2.start({ ...start, mode: 'bypass' })
-    // IDX-1335 (finding 7): Bypass in the terminal view runs Gemini in its own ask mode and says so.
-    expect(t2.reqs[0]?.req.launch.args).toEqual(['--session-id', U])
-    expect(r2.statuses.some((s) => /still asks in its own window/.test(s.detail ?? ''))).toBe(true)
+    expect(t2.reqs[0]?.req.launch.args).toEqual(['--session-id', U, '--approval-mode', 'yolo'])
+    expect(r2.statuses.some((s) => s.detail !== undefined)).toBe(false)
     await d2.stop()
   })
 

@@ -583,7 +583,7 @@ export const PhoneRemoteStatus = z.object({
   port: z.number().int().positive(),
   listening: z.enum(['off', 'loopback', 'lan']),
   error: z.string().optional(),
-  /** IDX-1335: always empty now (plain home Wi-Fi is no longer offered); kept so an older desktop still parses the status. */
+  /** Addresses a phone on the same Wi-Fi can open (only while `lan`). */
   lanUrls: z.array(z.string()),
   /** IDX-1113: the away address the person entered (https), if any. */
   awayAddress: z.string().optional(),
@@ -594,7 +594,7 @@ export const PhoneRemoteStatus = z.object({
   tailscale: PhoneTailscale,
   /** Too many wrong pairing codes: pairing is refused until a new code is shown (a new code starts a fresh budget). */
   pairingLocked: z.boolean().optional(),
-  /** IDX-1335 (finding 5): the person turned on Run without asking from the phone (off by default). */
+  /** IDX-1335 (finding 5): Run without asking from the phone is allowed (Settings ▸ Phone; on by default). */
   bypassFromPhone: z.boolean().optional(),
   devices: z.array(PhoneDevice),
 });
