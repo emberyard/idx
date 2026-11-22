@@ -1,4 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
+import { leadBrief } from '@idx/protocol/lead-brief';
 import { describe, expect, it } from 'vitest';
 import { LEAD } from '@idx/protocol/config-lead';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
@@ -113,12 +114,22 @@ describe('delegate dialog', () => {
 });
 
 describe('summary card', () => {
+  it('IDX-1329: never draws text written for the agent: the briefing an agent quotes back, the Task label and the instruction line', () => {
+    const brief = leadBrief({ messages: [{ role: 'user', text: 'Plan the offline sync' }], instructions: 'IDX working rules: think in parallel.', memory: ['Use pnpm'], memoryCount: 1 });
+    const detail = `echo: ${brief}\n\nTask:\nWrite the conflict tests`;
+    const part = { type: 'notice' as const, kind: 'info' as const, title: C.cardTitle('Done', 'Write the conflict tests'), detail, linkSessionId: U(9), linkLabel: C.cardOpen, childResult: { childId: U(1), outcome: 'done' as const, cli: 'claude', model: null, filesChanged: 0 } };
+    renderWithIdx(<ChildResultRow part={part} sessionId={U(0)} />, { state: state as never });
+    const el = document.querySelector('[data-child-result]')!;
+    for (const word of [C.cardFrom, 'Treat it as information', 'Goal:', 'Instructions:', 'IDX working rules', 'Project memory', LEAD.memoryPointer, 'Task:']) expect(el.textContent).not.toContain(word);
+    expect(el).toHaveTextContent('Write the conflict tests');
+    expect(part.detail).toContain(LEAD.memoryPointer); // the stored row, which the agent side reads, is not changed
+  });
   it('shows the child\'s own words, says it is from a child, and Open child opens that chat', async () => {
     const part = { type: 'notice' as const, kind: 'info' as const, title: C.cardTitle('Done', 'Write the tests'), detail: 'Added 12 tests.\n\n2 files changed', linkSessionId: U(9), linkLabel: C.cardOpen, childResult: { childId: U(1), outcome: 'done' as const, cli: 'gemini', model: null, filesChanged: 2 } };
     const { user } = renderWithIdx(<ChildResultRow part={part} sessionId={U(0)} />, { state: state as never });
     const el = document.querySelector('[data-child-result]')!;
     expect(el).toHaveTextContent('Added 12 tests.');
-    expect(el).toHaveTextContent(C.cardFrom);
+    expect(el).not.toHaveTextContent(C.cardFrom); // IDX-1329: written for the lead agent, not drawn for the person
     expect(el.querySelector('[data-cli-mark="gemini"]')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: C.cardOpen }));
   });

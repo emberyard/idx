@@ -25,7 +25,7 @@ import { InlineEdit } from '../ui/InlineEdit';
 import { agentOfSession, cliMarkLabel } from '../ui/CliMark';
 import { rowDot } from './rowDot';
 import { LEAD } from '@idx/protocol/config-lead';
-import { type ChildStatus, childStatus, nestDot, useNestFold, useNestRev, workersUnder } from './nest';
+import { type ChildStatus, childStatus, nestDot, useNestFold, useNestRev, workersUnder, workerTaskOf } from './nest';
 import { NestCount, NestList, NestToggle } from './NestRows';
 import { useSectionIndex } from './sections';
 import { usePreferredModel } from '../composer/modelPrefs';
@@ -237,7 +237,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
                     extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
         }
         className={cn('group w-full', DROP_LINE)}
-        title={withoutInnerCutMark(title)} titleFull={session.titleFull}
+        title={withoutInnerCutMark(title)} titleFull={(leaf ? workerTaskOf(session.id) : undefined) ?? session.titleFull}
         meta={
           <span className="inline-flex items-center gap-1.5">
             {showMode && mode ? <ModeBadge info={mode} /> : null}

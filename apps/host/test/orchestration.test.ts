@@ -143,7 +143,7 @@ describe('OrchestrationService', () => {
     const h = setup({ cap: 1 });
     await h.svc.delegate(task());
     await h.svc.delegate(task());
-    expect(h.svc.links().rows).toEqual([{ childId: h.svc.board('main').rows.find((r) => r.sessionId === 'child1')!.childId, mainId: 'main', sessionId: 'child1' }]);
+    expect(h.svc.links().rows).toEqual([{ childId: h.svc.board('main').rows.find((r) => r.sessionId === 'child1')!.childId, mainId: 'main', sessionId: 'child1', task: task().task.replace(/\s+/g, ' ').trim() }]);
     expect(h.svc.board('main').rows.map((r) => r.state)).toContain('queued');
   });
 

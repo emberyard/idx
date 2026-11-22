@@ -32,7 +32,7 @@ const nestOf = (id: string) => document.querySelector<HTMLElement>(`[data-nest-l
 const toggle = (id: string) => document.querySelector<HTMLElement>(`[data-nest-toggle="${id}"]`)!;
 
 describe('IDX-1329 the nesting rules (pure)', () => {
-  it('a worker is listed under its lead; pinned, sectioned, a pinned lead, a missing lead or another project keep it a row of its own', () => {
+  it('a worker is listed under its lead; pinned, sectioned, a missing lead or another project keep it a row of its own', () => {
     setWorkerLinks(links);
     const f = { sessions: base, pendingArchive: {} };
     expect(nestedUnder(base.w1, f, none)).toBe('lead');
@@ -40,7 +40,7 @@ describe('IDX-1329 the nesting rules (pure)', () => {
     expect(workersUnder('lead', f, none).map((x) => x.id)).toEqual(['w1', 'w2']); // oldest first
     expect(nestedUnder({ ...base.w1, pinned: true }, f, none)).toBeNull();
     expect(nestedUnder(base.w1, f, { has: (id) => id === 'w1' })).toBeNull();
-    expect(nestedUnder(base.w1, { sessions: { ...base, lead: { ...base.lead, pinned: true } }, pendingArchive: {} }, none)).toBeNull();
+    expect(nestedUnder(base.w1, { sessions: { ...base, lead: { ...base.lead, pinned: true } }, pendingArchive: {} }, none)).toBe('lead'); // a pinned lead keeps its workers
     expect(nestedUnder(base.w1, { sessions: { ...base, lead: { ...base.lead, archived: true } }, pendingArchive: {} }, none)).toBeNull();
     expect(nestedUnder(base.w1, { sessions: { ...base, lead: { ...base.lead, projectId: 'p2' } }, pendingArchive: {} }, none)).toBeNull();
     expect(nestedUnder(base.w1, { sessions: base, pendingArchive: { lead: true } }, none)).toBeNull();
@@ -135,6 +135,36 @@ describe('IDX-1329 workers under their lead in the sidebar', () => {
     await waitFor(() => expect(chatRow('w1')).not.toBeNull());
     expect(document.querySelector('[data-nest-list]')).toBeNull();
     expect(document.querySelector('[data-nest-toggle]')).toBeNull();
+  });
+});
+
+describe('IDX-1329 nesting in the Pinned group, in a window of one project, and the hover text', () => {
+  const taskLinks = [{ childId: 'c2', mainId: 'lead', sessionId: 'w2', task: 'Update the API docs with the new limit headers and examples, and link them from the README' }, { childId: 'c1', mainId: 'lead', sessionId: 'w1' }];
+  it('a pinned lead keeps its workers under it in Pinned, and they are not listed under the project as well', async () => {
+    const sessions = { ...base, lead: { ...base.lead, pinned: true }, w1: { ...base.w1, status: 'working' as const } };
+    renderWithIdx(<Sidebar />, { client: host(), state: state(sessions) });
+    await waitFor(() => expect(nestOf('lead')).not.toBeNull());
+    const pinned = document.querySelector('[data-sidebar-section="pinned"]')!;
+    expect(pinned.contains(chatRow('lead'))).toBe(true);
+    expect(pinned.contains(nestOf('lead'))).toBe(true);
+    expect(document.querySelectorAll('[data-chat-row="w1"]')).toHaveLength(1);
+    expect(pinned.querySelector('[data-nest-toggle="lead"]')).toHaveAttribute('aria-expanded', 'true');
+  });
+  it('a window of one project nests the same way', async () => {
+    const sessions = { ...base, w1: { ...base.w1, status: 'working' as const } };
+    renderWithIdx(<Sidebar />, { client: host(), state: { ...state(sessions), dedicatedProjectId: 'p1', windowProjectIds: ['p1'] } });
+    await waitFor(() => expect(nestOf('lead')).not.toBeNull());
+    expect(document.querySelector('nav[aria-label="Sidebar"]')).toHaveAttribute('data-window-role', 'project'); // its own window: no project line above the chats
+    expect(document.querySelector('[data-this-project-row]')).toBeNull();
+    expect([...nestOf('lead')!.querySelectorAll('[data-chat-row]')].map((r) => r.getAttribute('data-chat-row'))).toEqual(['w1', 'w2']);
+    expect(document.querySelectorAll('[data-chat-row="w2"]')).toHaveLength(1);
+    expect(toggle('lead')).toHaveAccessibleName(LEAD.nest.hide(2));
+  });
+  it('a worker row\'s hover text is the whole task, not the title the host cut', async () => {
+    const sessions = { ...base, w1: { ...base.w1, status: 'working' as const }, w2: { ...base.w2, title: 'Update the API docs with the new limit headers and exampl…' } };
+    renderWithIdx(<Sidebar />, { client: host(taskLinks), state: state(sessions) });
+    await waitFor(() => expect(nestOf('lead')).not.toBeNull());
+    expect(chatRow('w2')!.querySelector('[data-row-title]')).toHaveAttribute('title', taskLinks[0]!.task);
   });
 });
 

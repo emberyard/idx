@@ -443,8 +443,8 @@ export class OrchestrationService {
 
   /** Every started worker and the chat that leads it, newest first. One read of the table; no chat rows are scanned. */
   links(): OrchLinks {
-    const rows = this.d.db.prepare('SELECT child_id, main_id, session_id FROM orch_children WHERE session_id IS NOT NULL ORDER BY created_at DESC, child_id DESC LIMIT ?').all(ORCHESTRATION.linksMax) as Array<{ child_id: string; main_id: string; session_id: string }>;
-    return { rows: rows.map((r) => ({ childId: r.child_id, mainId: r.main_id, sessionId: r.session_id })) };
+    const rows = this.d.db.prepare('SELECT child_id, main_id, session_id, task FROM orch_children WHERE session_id IS NOT NULL ORDER BY created_at DESC, child_id DESC LIMIT ?').all(ORCHESTRATION.linksMax) as Array<{ child_id: string; main_id: string; session_id: string; task: string }>;
+    return { rows: rows.map((r) => ({ childId: r.child_id, mainId: r.main_id, sessionId: r.session_id, task: clip(oneLine(r.task), ORCHESTRATION.linkTaskChars) })) };
   }
 
   /** The stored result of one child (or its live row while it works). Read-only. */

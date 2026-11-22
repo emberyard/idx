@@ -30,6 +30,8 @@ export const ORCHESTRATION = {
   boardMax: 100,
   /** At most this many worker links are sent to a window (the sidebar nests from them). */
   linksMax: 2000,
+  /** The task text a link carries for a worker row's hover text. */
+  linkTaskChars: 400,
   /** How many recent rows of a child chat are read for its result, last line and tokens. */
   scan: { result: 60, lastLine: 12, tokens: 400 },
   minuteMs: MIN,

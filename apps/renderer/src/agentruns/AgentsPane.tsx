@@ -23,12 +23,10 @@ import { RunView } from './RunView';
 import { type AgentRun, filterRuns, RUN_FILTERS, type RunFilter } from './runs';
 import { useChatRuns } from './useRuns';
 import { LeadChoice, WorkerRows } from '../orchestration/LeadStrip';
-import { useOrchBoard, useOrchestrationOn } from '../orchestration/useBoard';
+import { listedCount, useWorkerCount } from './listed';
+export { listedCount };
 
 type Sub = 'run' | 'loaded' | 'memory' | 'timeline';
-
-/** The pane's count: every row its list shows (the reply's agents, then this chat's workers). */
-export const listedCount = (runs: number, workers: number): number => runs + workers;
 
 /** The list: filter chips (with Stop all while something works), then one row per run in thread order. */
 function AllList({ runs, counts, filter, sessionId }: { runs: AgentRun[]; counts: Record<RunFilter, number>; filter: RunFilter; sessionId: string }) {
@@ -78,8 +76,7 @@ export function AgentsPane({ projectId }: { projectId: string }) {
   const [menu, setMenu] = useState(false);
   const menuAnchor = useRef<HTMLSpanElement>(null);
   // ticket 1329: the header counts every row the list shows: the reply's own agents and this chat's workers.
-  const board = useOrchBoard(chat, useOrchestrationOn()).board;
-  const workerCount = board && !board.child ? board.rows.length : 0;
+  const workerCount = useWorkerCount(chat);
   const listed = listedCount(counts.total, workerCount);
   const tabs = view.tabs.filter((id) => runs.some((r) => r.id === id));
   const front = view.active !== 'all' && tabs.includes(view.active) ? view.active : 'all';

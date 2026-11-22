@@ -8,10 +8,11 @@ import { usePrefs } from '../theme/prefs';
  * A worker is listed under its lead and nowhere else in the project lists. A try's runs fold the same way (compare/TryRows).
  * This module does not import the store, so the lists can ask it without a cycle (the same shape as compare/tryHide).
  */
-export interface WorkerLink { childId: string; mainId: string; sessionId: string }
+export interface WorkerLink { childId: string; mainId: string; sessionId: string; task?: string | undefined }
 
 let byLead = new Map<string, string[]>();
 let leadOf = new Map<string, string>();
+let taskOf = new Map<string, string>();
 let rev = 0;
 const subs = new Set<() => void>();
 
@@ -19,16 +20,19 @@ const subs = new Set<() => void>();
 export function setWorkerLinks(rows: readonly WorkerLink[]): void {
   const leads = new Map<string, string[]>();
   const of = new Map<string, string>();
+  const tasks = new Map<string, string>();
   for (const r of [...rows].reverse()) {
     if (!r.sessionId || !r.mainId || r.sessionId === r.mainId || of.has(r.sessionId)) continue;
     of.set(r.sessionId, r.mainId);
+    if (r.task) tasks.set(r.sessionId, r.task);
     const list = leads.get(r.mainId);
     if (list) list.push(r.sessionId); else leads.set(r.mainId, [r.sessionId]);
   }
-  const same = of.size === leadOf.size && [...of].every(([k, v]) => leadOf.get(k) === v);
+  const same = of.size === leadOf.size && [...of].every(([k, v]) => leadOf.get(k) === v) && tasks.size === taskOf.size && [...tasks].every(([k, v]) => taskOf.get(k) === v);
   if (same) return;
   byLead = leads;
   leadOf = of;
+  taskOf = tasks;
   rev += 1;
   for (const fn of subs) fn();
 }
@@ -39,19 +43,21 @@ export function useNestRev(): number {
   return useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb); }; }, () => rev);
 }
 export function leadIdOf(sessionId: string): string | undefined { return leadOf.get(sessionId); }
+/** The whole task a worker was given (the chat's own title is cut at 60 characters by the host): the row's hover text. */
+export function workerTaskOf(sessionId: string): string | undefined { return taskOf.get(sessionId); }
 
 type Facts = { sessions: Readonly<Record<string, Session | undefined>>; pendingArchive: Readonly<Record<string, unknown>> };
 const listed = (x: Session | undefined, f: Facts): x is Session => !!x && !x.archived && !f.pendingArchive[x.id] && x.kind !== 'shell';
 
 /**
  * The lead this chat is listed under, or null when it is listed as a chat of its own. A worker stays a row of its own when the person
- * pinned it or put it in a section, when its lead is gone, pinned (the Pinned group is flat) or in another project.
+ * pinned it or put it in a section, or when its lead is gone or in another project.
  */
 export function nestedUnder(x: Session, f: Facts, sectioned: { has(id: string): boolean }): string | null {
   const leadId = leadOf.get(x.id);
   if (!leadId || x.pinned || sectioned.has(x.id) || !listed(x, f)) return null;
   const lead = f.sessions[leadId];
-  if (!listed(lead, f) || lead.pinned || lead.projectId !== x.projectId) return null;
+  if (!listed(lead, f) || lead.projectId !== x.projectId) return null;
   return leadId;
 }
 

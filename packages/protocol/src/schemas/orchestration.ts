@@ -118,7 +118,7 @@ export const OrchWaitingRow = z.object({
 export type OrchWaitingRow = z.infer<typeof OrchWaitingRow>;
 
 /** Which chat is a worker of which lead. Started workers only (a queued one has no chat yet). The sidebar nests rows from this. */
-export const OrchLink = z.object({ childId: Id, mainId: Id, sessionId: Id }).strict();
+export const OrchLink = z.object({ childId: Id, mainId: Id, sessionId: Id, /** The task as the person wrote it, on one line (the chat's title is cut shorter). */ task: z.string().max(600).optional() }).strict();
 export type OrchLink = z.infer<typeof OrchLink>;
 export const OrchLinks = z.object({ rows: z.array(OrchLink).max(2000) }).strict();
 export type OrchLinks = z.infer<typeof OrchLinks>;
