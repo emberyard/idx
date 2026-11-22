@@ -133,7 +133,10 @@ describe('IDX-1347 sealed home Wi-Fi path', { timeout: 60_000 }, () => {
   let host: RunningHost | null = null;
   const clients: RpcClient[] = [];
 
+  /** Moves the host's clock forward (time-based rules), without waiting. */
+  const clock = { skew: 0 };
   afterEach(async () => {
+    clock.skew = 0;
     for (const c of clients.splice(0)) c.close();
     await host?.close();
     host = null;
@@ -150,6 +153,9 @@ describe('IDX-1347 sealed home Wi-Fi path', { timeout: 60_000 }, () => {
       phoneTailscale: async (port) => ({ installed: false, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port) }),
       phoneLan: { addresses: () => [ADDR], localHostName: () => null },
       drivers: { claude: (id) => new FakeDriver(id, { autoReply: true }) },
+      // The secrets key that seals each phone's sealed-path secret (a key file here, the Keychain in the app).
+      insecureSecrets: true,
+      now: () => Date.now() + clock.skew,
     });
     const desk = createRpcClient(new WebSocket(host.url));
     clients.push(desk);
@@ -173,7 +179,7 @@ describe('IDX-1347 sealed home Wi-Fi path', { timeout: 60_000 }, () => {
     const paired = await pairThroughRelay({
       socket: captured(new WebSocket(linkSocketOf(origin)!), tape), psk: pskFromB64(secret!)!, roomId: room, code: pairing.code,
       name: 'New iPhone', appVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: PHONE_COMPAT.features.map((f) => f.id), timeoutMs: 8000,
-      extra: { stepUpKey: key.pub },
+      extra: { stepUpKey: key.pub }, awaitReady: true,
     });
     return { paired, pairing, secret: secret! };
   }
@@ -350,11 +356,14 @@ describe('IDX-1347 sealed home Wi-Fi path', { timeout: 60_000 }, () => {
     expect(st.plainHome).toBe(true);
     expect(st.devices[0]).not.toHaveProperty('sealed');
 
-    // A web phone opening the QR in a browser sends the query: the sealed secret is dropped at once.
-    const page = await fetch(`${origin}/pair?${PHONE_LINK.qrParam}=${linkSecretOf(pairing.scan!)}`);
+    // A web phone opening a fresh QR in a browser sends the query: that sealed secret is dropped at once, so the seal refuses it
+    // even with the QR's own, unused code (which still pairs plain).
+    const fresh = await desk.call('phone.startPairing', { via: 'lan' });
+    const page = await fetch(`${origin}/pair?${PHONE_LINK.qrParam}=${linkSecretOf(fresh.scan!)}`);
     expect(page.status).toBe(200);
-    const late = await pairThroughRelay({ socket: captured(new WebSocket(linkSocketOf(origin)!), []), psk: pskFromB64(linkSecretOf(pairing.scan!)!)!, roomId: info.link!.room, code: pairing.code, name: 'x', appVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: [], timeoutMs: 3000 });
-    expect(late.ok).toBe(false);
+    const late = await pairThroughRelay({ socket: captured(new WebSocket(linkSocketOf(origin)!), []), psk: pskFromB64(linkSecretOf(fresh.scan!)!)!, roomId: info.link!.room, code: fresh.code, name: 'x', appVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: [], timeoutMs: 3000 });
+    expect(late).toMatchObject({ ok: false, sealRefused: true });
+    expect((await fetch(`${origin}/api/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: fresh.code, name: 'Released app', client: 'native' }) })).status).toBe(200);
 
     if (!ON_LAN) return; // turning plain off acts only on real home Wi-Fi addresses
     const key = phoneKey();
@@ -376,7 +385,7 @@ describe('IDX-1347 sealed home Wi-Fi path', { timeout: 60_000 }, () => {
     await desk.call('phone.configure', { plainHome: true });
   });
 
-  it('(e) a phone paired before has no way to a key or a secret except pairing again from a QR, which ends its old pairing at once', async () => {
+  it('(e) a phone paired before gets a key and a secret only by pairing again from a QR; its old pairing ends at the first sealed session of the new one, and the new row is dated', async () => {
     const { desk, port, origin, chat, info } = await boot();
     const pairing = await desk.call('phone.startPairing', { via: 'lan' });
     const r = await fetch(`${origin}/api/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: pairing.code, name: 'Paired before', client: 'native', appVersion: '0.1.80' }) });
@@ -398,15 +407,20 @@ describe('IDX-1347 sealed home Wi-Fi path', { timeout: 60_000 }, () => {
     if (!paired.ok) throw new Error('pair again');
     expect(Buffer.concat(tape).includes(Buffer.from(old.token))).toBe(false);
     st = await desk.call('phone.status', {});
-    expect(st.devices.map((d) => d.id)).toEqual([paired.deviceId]);
-    expect(st.devices[0]).toMatchObject({ stepUp: true });
-    expect(st.devices[0]).not.toHaveProperty('pairAgain');
-    // The old token is gone everywhere at once.
-    expect(await upgradeStatus(`ws://127.0.0.1:${port}/ws`, { authorization: `Bearer ${old.token}` })).toBe(401);
-    if (ON_LAN) expect(await upgradeStatus(`ws://${ADDR}:${port}/ws`, { authorization: `Bearer ${old.token}` })).toBe(401);
-    // "Sealed" once the phone opened a sealed session with that pairing's secret and token; the key is required from now on.
+    // Until the new pairing is used, the old one keeps working (a lost last message never leaves the phone with neither).
+    expect(st.devices.map((d) => d.id).sort()).toEqual([old.deviceId, paired.deviceId].sort());
+    expect(await upgradeStatus(`ws://127.0.0.1:${port}/ws`, { authorization: `Bearer ${old.token}` })).toBe(101);
+    // "Sealed" once the phone opened a sealed session with that pairing's secret and token; that session ends the old pairing.
     const sealed = createRpcClient(sealPhoneSocket(captured(new WebSocket(linkSocketOf(origin)!), []), { psk: pskFromB64(paired.psk)!, roomId: info.link!.room, token: paired.token, timeoutMs: 8000 }));
     clients.push(sealed);
+    await sealed.ready;
+    st = await desk.call('phone.status', {});
+    expect(st.devices.map((d) => d.id)).toEqual([paired.deviceId]);
+    expect(st.devices[0]).toMatchObject({ stepUp: true, sealed: true });
+    expect(typeof st.devices[0]!.replacedAt).toBe('number');
+    expect(st.devices[0]).not.toHaveProperty('pairAgain');
+    expect(await upgradeStatus(`ws://127.0.0.1:${port}/ws`, { authorization: `Bearer ${old.token}` })).toBe(401);
+    if (ON_LAN) expect(await upgradeStatus(`ws://${ADDR}:${port}/ws`, { authorization: `Bearer ${old.token}` })).toBe(401);
     expect(await codeOf(sealed.call('session.setMode', { id: chat.id, mode: 'bypass', confirmBypass: true } as never))).not.toBe('ok');
     const ch = await sealed.call('phone.stepUp.start', { deviceId: 'x', action: 'setMode', target: chat.id });
     expect((await sealed.call('session.setMode', { id: chat.id, mode: 'bypass', stepUp: { id: ch.id, signature: key.sign(ch.message) } } as never)).permissionMode).toBe('bypass');
@@ -452,9 +466,16 @@ describe('IDX-1347 sealed home Wi-Fi path', { timeout: 60_000 }, () => {
     void port;
   });
 
-  it('(6) a sealed phone never gets the address list on a plain socket; an unsealed one does, as on dev', async () => {
+  it('(6) addresses: an unsealed phone gets the list on a plain socket, as on dev; a sealed phone has no plain socket (403) and gets it inside its seal', async () => {
     if (!ON_LAN) return;
-    const { desk, port, origin } = await boot();
+    const { desk, port, origin, info } = await boot();
+    const { paired } = await sealedPair(desk, origin, info.link!.room, phoneKey(), []);
+    if (!paired.ok) throw new Error('pair');
+    expect(await upgradeStatus(`ws://${ADDR}:${port}/ws`, { authorization: `Bearer ${paired.token}` })).toBe(403);
+    const inSeal = createRpcClient(sealPhoneSocket(captured(new WebSocket(linkSocketOf(origin)!), []), { psk: pskFromB64(paired.psk)!, roomId: info.link!.room, token: paired.token, timeoutMs: 8000 }));
+    clients.push(inSeal);
+    const sealedHello = await inSeal.call('host.hello', { client: 'native', appVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: [] }) as { addresses?: string[] };
+    expect(Array.isArray(sealedHello.addresses)).toBe(true);
     const pairing = await desk.call('phone.startPairing', { via: 'lan' });
     const r = await fetch(`${origin}/api/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: pairing.code, name: 'Plain', client: 'native' }) });
     const tok = (await r.json() as { token: string }).token;

@@ -87,7 +87,7 @@ function sendData(socket: RawSocket, conn: bigint, payload: Uint8Array): void {
   if (socket.readyState === 1) socket.send(encodeRelay(KIND_DATA, conn, payload));
 }
 
-async function handshake(socket: RawSocket, frames: Frames, psk: Uint8Array, roomId: string, random?: (n: number) => Uint8Array): Promise<{ session: RelaySession; conn: bigint }> {
+async function handshake(socket: RawSocket, frames: Frames, psk: Uint8Array, roomId: string, random?: (n: number) => Uint8Array, progress?: { announced: boolean }): Promise<{ session: RelaySession; conn: bigint }> {
   let conn: bigint | null = null;
   let session: RelaySession | null = null;
   let hello: Uint8Array | null = null;
@@ -102,6 +102,7 @@ async function handshake(socket: RawSocket, frames: Frames, psk: Uint8Array, roo
       session = started.session;
       hello = started.hello;
       sendData(socket, conn, hello);
+      if (progress) progress.announced = true;
       continue;
     }
     if (frame.kind !== KIND_DATA || !session) continue;
@@ -141,21 +142,22 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
  */
 export async function pairThroughRelay(opts: PairRelayOptions): Promise<PairRelayResult> {
   const frames = attach(opts.socket);
-  const progress = { opened: false, sealed: false };
+  const progress = { opened: false, announced: false, sealed: false };
   try {
     return await withTimeout(runPair(opts, frames, progress), opts.timeoutMs);
   } catch {
-    return { ok: false, error: 'failed', ...(progress.opened && !progress.sealed ? { sealRefused: true as const } : {}) };
+    // Refused = the other side took our hello and never sealed: it does not hold this secret. A reset before that is just a failure.
+    return { ok: false, error: 'failed', ...(progress.announced && !progress.sealed ? { sealRefused: true as const } : {}) };
   } finally {
     try { opts.socket.close(); } catch { /* already closed */ }
     wipe(opts.psk);
   }
 }
 
-async function runPair(opts: PairRelayOptions, frames: Frames, progress: { opened: boolean; sealed: boolean }): Promise<PairRelayResult> {
+async function runPair(opts: PairRelayOptions, frames: Frames, progress: { opened: boolean; announced: boolean; sealed: boolean }): Promise<PairRelayResult> {
   await waitOpen(opts.socket);
   progress.opened = true;
-  const { session, conn } = await handshake(opts.socket, frames, opts.psk, opts.roomId, opts.random);
+  const { session, conn } = await handshake(opts.socket, frames, opts.psk, opts.roomId, opts.random, progress);
   progress.sealed = true;
   sendData(opts.socket, conn, session.send(utf8(JSON.stringify({
     ...(opts.extra ?? {}), t: 'pair', code: opts.code, name: opts.name, client: 'native', appVersion: opts.appVersion, protocol: opts.protocol, features: opts.features,
@@ -187,6 +189,8 @@ export interface SealOptions {
   token: string;
   timeoutMs: number;
   onUnpaired?: () => void;
+  /** IDX-1347: the other side took this phone's hello and never sealed: it does not hold this phone's secret (any more). */
+  onRefused?: () => void;
   /** IDX-1347: the secure random source (see PairRelayOptions.random). */
   random?: (n: number) => Uint8Array;
 }
@@ -224,12 +228,14 @@ export function sealPhoneSocket(raw: RawSocket, opts: SealOptions): WebSocketLik
     },
   };
   const frames = attach(raw);
+  const progress = { announced: false, sealed: false };
   void (async () => {
     let authed = false;
     try {
       await withTimeout((async () => {
         await waitOpen(raw);
-        const opened = await handshake(raw, frames, opts.psk, opts.roomId, opts.random);
+        const opened = await handshake(raw, frames, opts.psk, opts.roomId, opts.random, progress);
+        progress.sealed = true;
         session = opened.session;
         conn = opened.conn;
         sendPlainWait(raw, conn, session, utf8(JSON.stringify({ t: 'auth', token: opts.token })));
@@ -243,6 +249,7 @@ export function sealPhoneSocket(raw: RawSocket, opts: SealOptions): WebSocketLik
         authed = true;
       })(), opts.timeoutMs);
     } catch {
+      if (progress.announced && !progress.sealed) opts.onRefused?.();
       fail(false);
       return;
     }

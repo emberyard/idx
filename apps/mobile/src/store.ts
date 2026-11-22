@@ -41,6 +41,8 @@ export interface AppState extends CoreState {
   sealedStranded?: boolean;
   /** IDX-1347: home Wi-Fi refused this phone's plain connection (plain home Wi-Fi is off on the Mac). */
   plainOffAtHome?: boolean;
+  /** IDX-1347: home refused this phone's sealed secret several times in a row (the Mac no longer knows this phone). */
+  sealNotKnown?: boolean;
   /** IDX-743: the Mac's lists arrived at least once (the Inbox shows Loading until then, not an empty list). */
   homeLoaded: boolean;
   /**

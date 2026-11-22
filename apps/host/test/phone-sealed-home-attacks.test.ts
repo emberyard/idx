@@ -1,5 +1,6 @@
 import { createSign, generateKeyPairSync } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import Database from 'better-sqlite3';
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -92,7 +93,10 @@ describe('IDX-1347 review attacks (rounds 1 and 2) now fail', { timeout: 120_000
   let dataDir: string;
   let host: RunningHost | null = null;
   const clients: RpcClient[] = [];
+  /** Moves the host's clock forward (time-based rules), without waiting. */
+  const clock = { skew: 0 };
   afterEach(async () => {
+    clock.skew = 0;
     for (const c of clients.splice(0)) c.close();
     await host?.close();
     host = null;
@@ -100,14 +104,20 @@ describe('IDX-1347 review attacks (rounds 1 and 2) now fail', { timeout: 120_000
   });
   async function boot() {
     dataDir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-adv-1347-')));
-    const phoneDir = join(dataDir, 'phone-dist');
+    return bootIn(dataDir);
+  }
+  async function bootIn(dir: string) {
+    const phoneDir = join(dir, 'phone-dist');
     mkdirSync(join(phoneDir, 'assets'), { recursive: true });
     writeFileSync(join(phoneDir, 'index.html'), '<!doctype html><title>phone</title>');
     host = await startHost({
-      dataDir, eagerResume: 0, log: () => undefined, phoneDir,
+      dataDir: dir, eagerResume: 0, log: () => undefined, phoneDir,
       phoneTailscale: async (port) => ({ installed: false, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port) }),
       phoneLan: { addresses: () => [ADDR], localHostName: () => null },
       drivers: { claude: (id) => new FakeDriver(id, { autoReply: true }) },
+      // The secrets key that seals each phone's sealed-path secret (a key file here, the Keychain in the app).
+      insecureSecrets: true,
+      now: () => Date.now() + clock.skew,
     });
     const desk = createRpcClient(new WebSocket(host.url));
     clients.push(desk);
@@ -151,7 +161,7 @@ describe('IDX-1347 review attacks (rounds 1 and 2) now fail', { timeout: 120_000
     return r;
   }
 
-  it('no call other than QR pairing sets or changes a key or a secret, on any transport (plain, bare loopback, the away address, inside the seal, the desktop)', async () => {
+  it('only pairing with the current QR secret sets a key or a secret: the old calls are gone on every transport, and a paired or a removed phone\'s secret cannot pair even with a live code', async () => {
     const { desk, port, origin, info } = await boot();
     const owner = await plainPair(desk, origin);
     const sealedKey = phoneKey();
@@ -179,14 +189,21 @@ describe('IDX-1347 review attacks (rounds 1 and 2) now fail', { timeout: 120_000
     // A plain pairing POST cannot name and end another pairing.
     const pairing = await desk.call('phone.startPairing', { via: 'lan' });
     await fetch(`${origin}/api/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: pairing.code, name: 'x', client: 'native', replaces: { deviceId: sealed.deviceId, token: sealed.token } }) });
-    // A pairing message sent inside a paired phone's own seal (not the QR's) is refused.
+    // A pairing message sent inside a paired phone's own seal (not the QR's) is refused, even with a live code.
+    const live = await desk.call('phone.startPairing', { via: 'lan' });
     const re = await pairThroughRelay({
-      socket: captured(new WebSocket(linkSocketOf(origin)!), []), psk: pskFromB64(sealed.psk)!, roomId: info.link!.room, code: 'ABCD2345',
+      socket: captured(new WebSocket(linkSocketOf(origin)!), []), psk: pskFromB64(sealed.psk)!, roomId: info.link!.room, code: live.code,
       name: 'x', appVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: [], timeoutMs: 3000, extra: { stepUpKey: k.pub },
     });
     expect(re.ok).toBe(false);
+    // The same live code still pairs plain: it was not spent by the refused try, so the refusal was the secret's.
+    expect((await fetch(`${origin}/api/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: live.code, name: 'y', client: 'native' }) })).status).toBe(200);
+    // The sealed phone's own secret and token still open its seal (nothing replaced them).
+    const still = createRpcClient(sealPhoneSocket(captured(new WebSocket(linkSocketOf(origin)!), []), { psk: pskFromB64(sealed.psk)!, roomId: info.link!.room, token: sealed.token, timeoutMs: 5000 }));
+    clients.push(still);
+    expect((await still.call('host.ping', {})).pong).toBe(true);
     const after = (await desk.call('phone.status', {})).devices;
-    // The two phones are exactly as they were (the plain POST only added a third, unkeyed phone).
+    // The two phones are exactly as they were (the plain POSTs only added unkeyed phones).
     expect(JSON.stringify(after.filter((d) => d.id === owner.deviceId || d.id === sealed.deviceId).map((d) => ({ id: d.id, stepUp: d.stepUp ?? false })))).toBe(before);
     expect(after.some((d) => d.id === sealed.deviceId)).toBe(true);
     expect(after.find((d) => d.id === owner.deviceId)).not.toHaveProperty('stepUp');
@@ -256,6 +273,134 @@ describe('IDX-1347 review attacks (rounds 1 and 2) now fail', { timeout: 120_000
       });
     });
   }
+
+  const pairWith = (origin: string, room: string, psk: string, code: string, name: string, extra: Record<string, unknown> = {}, socket?: RawSocket) =>
+    pairThroughRelay({
+      socket: socket ?? captured(new WebSocket(linkSocketOf(origin)!), []), psk: pskFromB64(psk)!, roomId: room, code,
+      name, appVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: [], timeoutMs: 4000, awaitReady: true, extra,
+    });
+
+  it('was R3-A: a removed phone\'s secret cannot pair, even with a live code; it only opens far enough to hear "removed"', async () => {
+    const { desk, origin, info } = await boot();
+    const first = await sealedPairWith(desk, origin, info.link!.room, phoneKey());
+    await desk.call('phone.revoke', { deviceId: first.deviceId });
+    const fresh = await desk.call('phone.startPairing', { via: 'lan' });
+    const r = await pairWith(origin, info.link!.room, first.psk, fresh.code, 'Thief', { stepUpKey: phoneKey().pub });
+    expect(r.ok).toBe(false);
+    expect((await desk.call('phone.status', {})).devices).toHaveLength(0);
+    // The code was not spent by that refusal: the QR's own secret still pairs with it.
+    const owner = await pairWith(origin, info.link!.room, linkSecretOf(fresh.scan!)!, fresh.code, 'Owner');
+    expect(owner.ok).toBe(true);
+    // And the removed phone's secret still opens its seal, only to be told it was removed.
+    let told = false;
+    const c = createRpcClient(sealPhoneSocket(captured(new WebSocket(linkSocketOf(origin)!), []), { psk: pskFromB64(first.psk)!, roomId: info.link!.room, token: first.token, timeoutMs: 4000, onUnpaired: () => { told = true; } }));
+    clients.push(c);
+    await c.ready.catch(() => undefined);
+    await until('told removed', async () => told);
+  });
+
+  it('was R3-B: a re-pair that replaces a row (even one made with a photographed QR) is shown, dated, on the new row', async () => {
+    const { desk, port, origin, info } = await boot();
+    const owner = await plainPair(desk, origin);
+    const qr = await desk.call('phone.startPairing', { via: 'lan' });
+    const thief = await pairWith(origin, info.link!.room, linkSecretOf(qr.scan!)!, qr.code, 'Owner iPhone', { replaces: { deviceId: owner.deviceId, token: owner.token } });
+    if (!thief.ok) throw new Error('pair');
+    // Nothing ends until the new pairing is used.
+    expect(await upgradeStatus(`ws://127.0.0.1:${port}/ws`, { authorization: `Bearer ${owner.token}` })).toBe(101);
+    const used = createRpcClient(sealPhoneSocket(captured(new WebSocket(linkSocketOf(origin)!), []), { psk: pskFromB64(thief.psk)!, roomId: info.link!.room, token: thief.token, timeoutMs: 5000 }));
+    clients.push(used);
+    await used.ready;
+    const st = await desk.call('phone.status', {});
+    expect(st.devices).toHaveLength(1);
+    expect(st.devices[0]!.id).toBe(thief.deviceId);
+    expect(typeof st.devices[0]!.replacedAt).toBe('number');
+  });
+
+  it('was R3-C: a lost `ready` keeps the old pairing working; the unused new row is removed later', async () => {
+    const { desk, port, origin, info } = await boot();
+    const owner = await plainPair(desk, origin);
+    const qr = await desk.call('phone.startPairing', { via: 'lan' });
+    const ws = new WebSocket(linkSocketOf(origin)!);
+    const raw = captured(ws, []);
+    let sent = 0;
+    // Nothing reaches the phone after it sent `rotated` (its 4th frame): the Mac's `ready` is lost.
+    const lossy: RawSocket = {
+      get readyState() { return raw.readyState; },
+      send(d) { sent += 1; raw.send(d); },
+      close: (c, r) => raw.close(c, r),
+      addEventListener(type, l) { raw.addEventListener(type, type === 'message' ? (e) => { if (sent < 4) l(e); } : l); },
+    };
+    const r = await pairWith(origin, info.link!.room, linkSecretOf(qr.scan!)!, qr.code, 'Owner iPhone', { replaces: { deviceId: owner.deviceId, token: owner.token } }, lossy);
+    expect(r.ok).toBe(false);
+    await new Promise((ok) => setTimeout(ok, 300));
+    // The phone kept nothing, and its old pairing still works.
+    expect(await upgradeStatus(`ws://127.0.0.1:${port}/ws`, { authorization: `Bearer ${owner.token}` })).toBe(101);
+    expect((await desk.call('phone.status', {})).devices).toHaveLength(2);
+    // Once the new row has gone unused for `firstAuthMs`, the next sealed connect clears it.
+    clock.skew = PHONE_LINK.firstAuthMs + 1000;
+    await upgradeStatus(linkSocketOf(origin)!, {});
+    await until('orphan removed', async () => (await desk.call('phone.status', {})).devices.length === 1);
+    expect((await desk.call('phone.status', {})).devices[0]!.id).toBe(owner.deviceId);
+  });
+
+  it('R3-D (documented, not changed): a sealed token is accepted from a local process that names the away host; X-Forwarded-Proto alone is refused', async () => {
+    const { desk, port, origin, info } = await boot();
+    const sealed = await sealedPairWith(desk, origin, info.link!.room, phoneKey());
+    expect(await upgradeStatus(`ws://127.0.0.1:${port}/ws`, { authorization: `Bearer ${sealed.token}` })).toBe(403);
+    expect(await upgradeStatus(`ws://127.0.0.1:${port}/ws`, { authorization: `Bearer ${sealed.token}`, 'x-forwarded-proto': 'https' })).toBe(403);
+    await desk.call('phone.configure', { away: 'https://mac.example.test' });
+    expect(await upgradeStatus(`ws://127.0.0.1:${port}/ws`, { authorization: `Bearer ${sealed.token}`, host: 'mac.example.test' })).toBe(101);
+  });
+
+  it('was R3-E: a QR secret pairs only with its own code: a newer code (any kind) ends the older secret', async () => {
+    const { desk, origin, info } = await boot();
+    await desk.call('phone.configure', { away: 'https://mac.example.test' });
+    const lanQr = await desk.call('phone.startPairing', { via: 'lan' });
+    const awayQr = await desk.call('phone.startPairing', { via: 'away' });
+    const r = await pairWith(origin, info.link!.room, linkSecretOf(lanQr.scan!)!, awayQr.code, 'Mixed');
+    expect(r).toMatchObject({ ok: false, sealRefused: true });
+  });
+
+  it('R3-F (documented): the QR secret is single use after success and survives a wrong-code try until it expires', async () => {
+    const { desk, origin, info } = await boot();
+    const qr = await desk.call('phone.startPairing', { via: 'lan' });
+    const s = linkSecretOf(qr.scan!)!;
+    expect(await pairWith(origin, info.link!.room, s, 'ABCD2345', 'x')).toMatchObject({ ok: false, error: 'wrong' });
+    expect((await pairWith(origin, info.link!.room, s, qr.code, 'Owner')).ok).toBe(true);
+    expect(await pairWith(origin, info.link!.room, s, qr.code, 'Again')).toMatchObject({ ok: false, sealRefused: true });
+  });
+
+  it('a copy of the Mac\'s database alone holds no usable phone secret: the link row has no secret in it, and a Mac without the secrets key refuses the seal', async () => {
+    const { desk, origin, info } = await boot();
+    const sealed = await sealedPairWith(desk, origin, info.link!.room, phoneKey());
+    const db = new Database(join(dataDir, 'idx.db'), { readonly: true });
+    const rows = db.prepare("SELECT key, value FROM settings WHERE key LIKE 'phone:%'").all() as Array<{ key: string; value: string }>;
+    db.close();
+    const raw = Buffer.from(pskFromB64(sealed.psk)!).toString('base64');
+    for (const r of rows) {
+      expect(r.value.includes(sealed.psk), r.key).toBe(false);
+      expect(r.value.includes(raw), r.key).toBe(false);
+      expect(r.value.includes(sealed.token), r.key).toBe(false);
+    }
+    expect(rows.some((r) => r.key === 'phone:link')).toBe(true);
+    // The same database copied to a Mac with another secrets key (its own key check, not this one's): the phone's seal is refused.
+    await host!.close();
+    host = null;
+    const copy = realpathSync(mkdtempSync(join(tmpdir(), 'idx-adv-1347-copy-')));
+    for (const f of readdirSync(dataDir)) if (f.startsWith('idx.db')) copyFileSync(join(dataDir, f), join(copy, f));
+    const w = new Database(join(copy, 'idx.db'));
+    w.prepare('DELETE FROM secret_meta').run();
+    w.close();
+    const first = dataDir;
+    dataDir = copy;
+    rmSync(first, { recursive: true, force: true });
+    const again = await bootIn(copy);
+    let refused = false;
+    const c = createRpcClient(sealPhoneSocket(captured(new WebSocket(linkSocketOf(again.origin)!), []), { psk: pskFromB64(sealed.psk)!, roomId: info.link!.room, token: sealed.token, timeoutMs: 4000, onRefused: () => { refused = true; } }));
+    clients.push(c);
+    await expect(c.ready).rejects.toThrow();
+    expect(refused).toBe(true);
+  });
 
   it('fuzz: every malformed frame closes the socket and the Mac stays up', async () => {
     const { desk, origin } = await boot();

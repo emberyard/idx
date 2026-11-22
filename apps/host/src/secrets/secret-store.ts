@@ -217,6 +217,21 @@ export class SecretStore {
     return open(key, row, row.id);
   }
 
+  /**
+   * IDX-1347: seals a small value kept by its owner rather than in the `secrets` table (the phone's sealed-path secrets), with the same
+   * key and AEAD. Null while locked or unavailable (never plaintext).
+   */
+  sealValue(plaintext: string, aad: string): string | null {
+    if (this.#key === null) return null;
+    return packCheck(seal(this.#key, plaintext, aad)).toString('base64');
+  }
+
+  /** IDX-1347: opens a `sealValue` box. Null while locked, or for a box this key or this `aad` did not make. */
+  openValue(box: string, aad: string): string | null {
+    if (this.#key === null) return null;
+    try { return open(this.#key, unpackCheck(Buffer.from(box, 'base64')), aad); } catch { return null; }
+  }
+
   /** The masked copy recorded at `put` time (safe for the wire); undefined for an unknown ref. */
   hint(ref: string): string | undefined {
     return (this.deps.db.prepare('SELECT hint FROM secrets WHERE id = ?').get(ref) as { hint: string } | undefined)?.hint;

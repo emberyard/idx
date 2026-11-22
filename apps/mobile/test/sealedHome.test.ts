@@ -69,6 +69,25 @@ class FakeWs {
   close() { this.readyState = 3; }
   addEventListener() { /* no events */ }
 }
+/** A socket that opens, receives the Mac's leg announcement, then closes without a handshake (the Mac no longer holds that secret). */
+class RefusingWs {
+  readyState = 0;
+  binaryType = 'arraybuffer';
+  private l = new Map<string, Array<(e: unknown) => void>>();
+  constructor(public url: string) {
+    opened.push({ url, opts: undefined, args: 1 });
+    setTimeout(() => {
+      this.readyState = 1;
+      this.fire('open', {});
+      // The Mac announces leg 1 (relay frame: version 1, kind HELLO = 2, u64 leg id, no payload).
+      this.fire('message', { data: Uint8Array.of(1, 2, 0, 0, 0, 0, 0, 0, 0, 1).buffer });
+    }, 0);
+  }
+  fire(t: string, e: unknown) { for (const f of this.l.get(t) ?? []) f(e); }
+  send() { setTimeout(() => { this.readyState = 3; this.fire('close', {}); }, 0); }
+  close() { this.readyState = 3; }
+  addEventListener(t: string, f: (e: unknown) => void) { this.l.set(t, [...(this.l.get(t) ?? []), f]); }
+}
 const origWs = globalThis.WebSocket;
 const origFetch = globalThis.fetch;
 beforeEach(() => { opened.length = 0; mockStore.clear(); (globalThis as { WebSocket: unknown }).WebSocket = FakeWs; });
@@ -226,7 +245,7 @@ describe('a binary with the native parts', () => {
 });
 
 describe('nothing after pairing sets a key or a secret', () => {
-  it('the app has no post-pairing setup call, and a connect sends no new methods', async () => {
+  it('the app exports no post-pairing setup call, and the protocol has no method that sets a key or a secret', async () => {
     expect(netModule).not.toHaveProperty('secureAfterHello');
     const methods = Object.keys(schemaMethods);
     expect(methods).not.toContain('phone.link.enroll');
@@ -303,28 +322,45 @@ describe('IDX-1347 review: pairing cannot be downgraded (was evidence/advDowngra
       const json = { app: 'idx', hostVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: [PHONE_LINK.feature], pairing: { native: true }, link: { path: PHONE_LINK.path, room: LINK.room } };
       return { status: 200, json: async () => json, clone() { return this; } } as unknown as Response;
     }) as typeof fetch;
-    // A socket that opens, receives the Mac's leg announcement, then closes without a handshake (the Mac no longer holds that secret).
-    class RefusingWs {
-      readyState = 0;
-      binaryType = 'arraybuffer';
-      private l = new Map<string, Array<(e: unknown) => void>>();
-      constructor(public url: string) {
-        opened.push({ url, opts: undefined, args: 1 });
-        setTimeout(() => {
-          this.readyState = 1;
-          this.fire('open', {});
-          // The Mac announces leg 1 (relay frame: version 1, kind HELLO = 2, u64 leg id, no payload).
-          this.fire('message', { data: Uint8Array.of(1, 2, 0, 0, 0, 0, 0, 0, 0, 1).buffer });
-        }, 0);
-      }
-      fire(t: string, e: unknown) { for (const f of this.l.get(t) ?? []) f(e); }
-      send() { setTimeout(() => { this.readyState = 3; this.fire('close', {}); }, 0); }
-      close() { this.readyState = 3; }
-      addEventListener(t: string, f: (e: unknown) => void) { this.l.set(t, [...(this.l.get(t) ?? []), f]); }
-    }
     (globalThis as { WebSocket: unknown }).WebSocket = RefusingWs;
     const r = await pair(parsePairingUrl(`${home}/pair?${PHONE_LINK.qrParam}=${'B'.repeat(43)}#ABCD2345`)!, 'iPhone');
     expect(r).toEqual({ ok: false, error: 'sealUsed' });
     expect(calls).toEqual([`${home}/api/info`]);
+  });
+});
+
+describe('IDX-1347 round 3', () => {
+  it('a sealed pairing is kept under its own Keychain key; a binary without the native parts never reads it', async () => {
+    deviceSecurityOverride.current = softwareKey();
+    await addHost(host({ link: LINK }));
+    expect(mockStore.has(PHONE_REMOTE.native.secureKeys.hostsSealed)).toBe(true);
+    expect(mockStore.get(PHONE_REMOTE.native.secureKeys.hosts) ?? '').not.toContain(TOKEN);
+    expect((await loadHosts()).map((h) => h.link)).toEqual([LINK]);
+    // What an older build (no native parts) sees: no pairing, so nothing to send in the clear.
+    deviceSecurityOverride.current = null;
+    expect(await loadHosts()).toEqual([]);
+  });
+
+  it('a sealed re-pair drops the pairing it replaced, even when that one was paired on another address', async () => {
+    deviceSecurityOverride.current = softwareKey();
+    await addHost(host({ origin: ts, addresses: [] }));
+    const next = await addHost(host({ deviceId: 'dev2', link: LINK }), 'dev1');
+    expect(next.map((h) => h.deviceId)).toEqual(['dev2']);
+    expect((await loadHosts()).map((h) => h.deviceId)).toEqual(['dev2']);
+  });
+
+  it('home refuses this phone\'s sealed secret again and again: one line says to pair again', async () => {
+    deviceSecurityOverride.current = softwareKey();
+    useApp.setState({ sealNotKnown: false });
+    (globalThis as { WebSocket: unknown }).WebSocket = RefusingWs;
+    const h = host({ link: LINK, addresses: [], deviceId: 'refused-dev' });
+    for (let i = 0; i < PHONE_LINK.refusedBeforeLine; i += 1) {
+      expect(useApp.getState().sealNotKnown).toBe(false);
+      const c = connect(h);
+      c.start();
+      await new Promise<void>((ok) => { setTimeout(ok, 30); });
+      c.stop();
+    }
+    expect(useApp.getState().sealNotKnown).toBe(true);
   });
 });

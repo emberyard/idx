@@ -25,7 +25,7 @@ export interface LinkLegDeps {
   fresh: (device: StoredDevice) => boolean;
   /** Hands the proven phone to the gateway's normal phone API. False = gone or too many sockets. */
   adopt: (link: PhoneLink, device: StoredDevice) => boolean;
-  /** A new sealed pairing of the same phone replaced this device: it ends now (its sockets, token, key and secret). */
+  /** A new sealed pairing of the same phone replaced this device (at its first sealed session): it ends now (sockets, token, key, secret). */
   replaced: (deviceId: string) => void;
   log: (message: string) => void;
   onChange: () => void;
@@ -40,12 +40,13 @@ const CONN = BigInt(PHONE_LINK.conn);
  * secret, a replayed or changed frame, or a slow handshake closes the socket; nothing is answered in the clear.
  */
 export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
+  // Sealed pairings whose phone never kept them (the last pairing message was lost) are cleared before anything else.
+  if (deps.store.dropUnproven(deps.now(), PHONE_LINK.firstAuthMs).length > 0) deps.onChange();
   const session: RelaySession = startHostSession({ roomId: deps.store.linkRoom(), lookup: (keyId) => deps.store.linkPskForKey(keyId, deps.now()) });
   let phase: 'seal' | 'rotate' | 'live' | 'ended' = 'seal';
   let deviceId: string | null = null;
   let committed = false;
   let rotated: string | null = null;
-  let replaces: string | null = null;
   let rpcCb: ((text: string) => void) | null = null;
   let closeCb: (() => void) | null = null;
   let pongCb: (() => void) | null = null;
@@ -89,11 +90,8 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
   };
   ws.on('pong', () => pongCb?.());
 
-  /** The secret this session was opened with is the QR's one-time secret (not a paired phone's). */
-  const usedPending = (): boolean => {
-    const keyId = session.acceptedKeyId();
-    return keyId !== null && deps.store.linkDeviceForKey(keyId) === null;
-  };
+  /** Only the current, unexpired QR secret pairs: never a paired phone's, never a removed phone's (that one only learns it was removed). */
+  const usedPending = (): boolean => deps.store.isPendingKey(session.acceptedKeyId(), deps.now());
 
   const goLive = (device: StoredDevice): void => {
     phase = 'live';
@@ -113,14 +111,16 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
       return end();
     }
     const stepUpKey = deps.validKey(body.stepUpKey) ? body.stepUpKey : undefined;
-    // Pairing the same phone again: it names its old pairing and proves it with the old token. That pairing ends once this one commits.
+    // Pairing the same phone again: it names its old pairing and proves it with the old token. That pairing ends when this one first
+    // opens a sealed session (so a lost last message never leaves the phone with neither).
     const old = body.replaces as { deviceId?: unknown; token?: unknown } | undefined;
     const oldDevice = old && typeof old.token === 'string' ? deps.store.find(old.token) : null;
-    replaces = oldDevice && oldDevice.id === old?.deviceId ? oldDevice.id : null;
+    const replaces = oldDevice && oldDevice.id === old?.deviceId ? oldDevice.id : null;
     // The token is born inside the seal, so it is only ever accepted inside it, over https or the relay.
     const added = deps.store.add(name, deps.now(), stepUpKey, { sealed: true });
     if (!added) { reply({ t: 'error', error: 'full' }); return end(); }
     deviceId = added.device.id;
+    if (replaces) deps.store.setReplaces(deviceId, replaces);
     const version = isVersionString(body.appVersion) ? body.appVersion : undefined;
     const protocol = protocolOf(body.protocol);
     if (version || protocol) deps.store.setApp(added.device.id, { ...(version ? { version } : {}), ...(protocol ? { protocol } : {}) });
@@ -135,17 +135,16 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
 
   const onRotated = (): void => {
     if (phase !== 'rotate' || !deviceId || !rotated) return end();
+    // Kept sealed with the Mac's secrets key; when that cannot be done now, nothing is kept and the pairing is undone.
+    if (!deps.store.bindLink(deviceId, rotated, session.acceptedKeyId())) { rotated = null; reply({ t: 'error', error: 'failed' }); return end(); }
     committed = true;
-    deps.store.bindLink(deviceId, rotated, session.acceptedKeyId());
     rotated = null;
-    if (replaces && replaces !== deviceId) { deps.replaced(replaces); replaces = null; }
     deps.log('phone paired (sealed home Wi-Fi)');
     deps.onChange();
-    // The phone saves its pairing only after this: a lost `rotated` never leaves it holding a pairing the Mac undid.
+    // The phone saves its pairing only after this: a lost `rotated` never leaves it holding a pairing the Mac undid. It then opens a
+    // sealed session with the new secret and token; that first session is what ends any pairing this one replaces.
     reply({ t: 'ready' });
-    const device = deps.store.devices().find((d) => d.id === deviceId);
-    if (!device) return end();
-    goLive(device);
+    end();
   };
 
   const onAuth = (body: Record<string, unknown>): void => {
@@ -161,6 +160,8 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
     deviceId = device.id;
     committed = true;
     deps.store.markLinkProven(device.id, deps.now());
+    const old = deps.store.takeReplaces(device.id, deps.now());
+    if (old && old !== device.id) deps.replaced(old);
     deps.onChange();
     reply({ t: 'authed' });
     goLive(device);

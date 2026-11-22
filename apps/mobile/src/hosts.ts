@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { cleanAddress, orderedOrigins } from '@idx/protocol/phone-ways';
+import { deviceSecurity } from './secure/device';
 
 /** A Mac this phone is paired with. The token is the device token the Mac made at pairing (it keeps only its SHA-256). */
 export interface PairedHost {
@@ -43,6 +44,7 @@ export const keptAddresses = (origin: string, told: readonly unknown[], keepOrig
     .slice(0, PHONE_REMOTE.native.maxAddresses);
 
 const KEY = PHONE_REMOTE.native.secureKeys.hosts;
+const SEALED_KEY = PHONE_REMOTE.native.secureKeys.hostsSealed;
 /** Keychain, this device only, readable only while unlocked: never in iCloud Keychain, never in a backup to another phone. */
 export const KEYCHAIN_OPTIONS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 
@@ -62,31 +64,49 @@ const linkOk = (v: unknown): boolean => {
   return typeof l === 'object' && l !== null && typeof l.psk === 'string' && /^[A-Za-z0-9_-]{43}$/.test(l.psk) && typeof l.room === 'string' && /^[0-9a-f]{32}$/.test(l.room);
 };
 
-/** The paired Macs (one today; a remote host later is a second entry). A damaged entry reads as none (pair again). */
-export async function loadHosts(): Promise<PairedHost[]> {
+async function readList(key: string): Promise<PairedHost[]> {
   let raw: string | null = null;
   try {
-    raw = await SecureStore.getItemAsync(KEY, KEYCHAIN_OPTIONS);
+    raw = await SecureStore.getItemAsync(key, KEYCHAIN_OPTIONS);
   } catch {
     return [];
   }
   if (!raw) return [];
   try {
     const v = JSON.parse(raw) as unknown;
-    return Array.isArray(v) ? v.filter(valid).slice(0, PHONE_REMOTE.native.maxHosts) : [];
+    return Array.isArray(v) ? v.filter(valid) : [];
   } catch {
     return [];
   }
 }
 
-async function save(hosts: readonly PairedHost[]): Promise<void> {
-  if (hosts.length === 0) await SecureStore.deleteItemAsync(KEY, KEYCHAIN_OPTIONS);
-  else await SecureStore.setItemAsync(KEY, JSON.stringify(hosts), KEYCHAIN_OPTIONS);
+async function writeList(key: string, hosts: readonly PairedHost[]): Promise<void> {
+  if (hosts.length === 0) await SecureStore.deleteItemAsync(key, KEYCHAIN_OPTIONS);
+  else await SecureStore.setItemAsync(key, JSON.stringify(hosts), KEYCHAIN_OPTIONS);
 }
 
-/** Adds a Mac (or replaces the one with the same origin) and puts it first. */
-export async function addHost(h: PairedHost): Promise<PairedHost[]> {
-  const next = [h, ...(await loadHosts()).filter((x) => x.origin !== h.origin)].slice(0, PHONE_REMOTE.native.maxHosts);
+/**
+ * The paired Macs (one today; a remote host later is a second entry). A damaged entry reads as none (pair again). IDX-1347: sealed
+ * pairings are kept under their own Keychain key, read only by a binary with the native parts (an older build never sees them).
+ */
+export async function loadHosts(): Promise<PairedHost[]> {
+  const sealed = deviceSecurity() ? (await readList(SEALED_KEY)).filter((h) => h.link !== undefined) : [];
+  const plain = (await readList(KEY)).filter((h) => h.link === undefined && !sealed.some((s) => s.origin === h.origin));
+  return [...sealed, ...plain].slice(0, PHONE_REMOTE.native.maxHosts);
+}
+
+async function save(hosts: readonly PairedHost[]): Promise<void> {
+  // Without the native parts this build cannot read the sealed list, so it leaves it as it is.
+  if (deviceSecurity()) await writeList(SEALED_KEY, hosts.filter((h) => h.link !== undefined));
+  await writeList(KEY, hosts.filter((h) => h.link === undefined));
+}
+
+/**
+ * Adds a Mac (or replaces the one with the same origin) and puts it first. IDX-1347: `replaced` is the pairing a sealed re-pair named
+ * (the Mac ends it at the new one's first sealed session); it is dropped here too, whatever address it was paired on.
+ */
+export async function addHost(h: PairedHost, replaced?: string): Promise<PairedHost[]> {
+  const next = [h, ...(await loadHosts()).filter((x) => x.origin !== h.origin && (replaced === undefined || x.deviceId !== replaced))].slice(0, PHONE_REMOTE.native.maxHosts);
   await save(next);
   return next;
 }

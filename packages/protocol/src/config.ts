@@ -1531,7 +1531,11 @@ export const PHONE_REMOTE = {
     /** The only accepted Authorization shape: `Bearer` + the token's hex (tokenBytes × 2 characters). */
     bearerPattern: /^Bearer ([0-9a-fA-F]{64})$/,
     /** Keychain entry names (expo-secure-store keys: letters, digits, `.`, `-`, `_`). */
-    secureKeys: { hosts: 'idx.hosts.v1' },
+    /**
+     * IDX-1347: `hostsSealed` holds the Macs paired with the seal, under a key no build without the native parts reads: an older build
+     * can never find a sealed pairing's token, so it can never send it in the clear.
+     */
+    secureKeys: { hosts: 'idx.hosts.v1', hostsSealed: 'idx.hosts.sealed.v1' },
     /** Paired Macs the app remembers (one today; a remote host later is a second entry). */
     maxHosts: 4,
     /** IDX-1113: other addresses kept for one Mac (home Wi-Fi, away). IDX-1344: 6 (home, `.local`, Tailscale, away and spare home ones). */

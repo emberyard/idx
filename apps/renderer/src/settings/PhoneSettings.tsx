@@ -28,6 +28,11 @@ export function showPlainHome(s: Pick<PhoneRemoteStatus, 'lan' | 'plainHome' | '
   return s.devices.length > 0 && s.devices.every((d) => d.sealed === true);
 }
 
+/** Ticket 1347: the paired phones that cannot use (or would lose) home Wi-Fi while plain home Wi-Fi is off: every one not sealed. */
+export function plainOffStops(s: Pick<PhoneRemoteStatus, 'devices'>): string[] {
+  return s.devices.filter((d) => d.sealed !== true).map((d) => d.name);
+}
+
 function viaWord(via: 'tailscale' | 'lan' | 'away' | 'relay'): string {
   if (via === 'relay') return R.via;
   if (via === 'tailscale') return C.viaTailscale;
@@ -253,6 +258,9 @@ export function PhoneSettings() {
                 <Switch aria-label={L.plainOff} data-testid="phone-plain-home" checked={s.plainHome !== false} disabled={busy} onChange={(e) => void configure({ plainHome: e.target.checked })} />
               </SettingRow>
             ) : null}
+            {showPlainHome(s) && plainOffStops(s).length > 0 ? (
+              <p className="-mt-2 text-xs text-muted-foreground" data-testid="phone-plain-stops">{L.plainOffStops(plainOffStops(s).join(', '))}</p>
+            ) : null}
             {/* ticket 1335 (finding 5): on by default (absent = on); off means only this Mac can turn on Run without asking. */}
             <SettingRow label={C.bypassFromPhone} help={C.bypassFromPhoneHelp}>
               <Switch aria-label={C.bypassFromPhone} data-testid="phone-bypass-from-phone" checked={s.bypassFromPhone !== false} disabled={busy} onChange={(e) => void configure({ bypassFromPhone: e.target.checked })} />
@@ -345,6 +353,11 @@ export function PhoneSettings() {
                     <p className="flex items-center gap-2 pb-2 text-xs text-muted-foreground" data-testid="phone-pair-again">
                       {PHONE_LINK.copy.pairAgain}
                       <Button size="xs" variant="secondary" onClick={() => void pair('lan')}>{C.pairViaLan}</Button>
+                    </p>
+                  ) : null}
+                  {d.replacedAt !== undefined ? (
+                    <p className="pb-2 text-xs text-muted-foreground" data-testid="phone-replaced">
+                      {PHONE_LINK.copy.replaced(new Date(d.replacedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))}
                     </p>
                   ) : null}
                   <PhoneAlertsRows device={d} onChange={(a) => setStatus((prev) => (prev ? { ...prev, devices: prev.devices.map((x) => (x.id === d.id ? { ...x, alerts: { subscribed: a.subscribed, channels: a.channels, enabled: a.enabled, kinds: a.kinds, custom: a.custom, ...(a.problem !== undefined ? { problem: a.problem } : {}), ...(a.lastSentAt !== undefined ? { lastSentAt: a.lastSentAt } : {}) } } : x)) } : prev))} />

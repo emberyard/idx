@@ -83,10 +83,17 @@ const sealedPhone = (ref: SecureRef): boolean => deviceSecurity() !== null && re
 /** A plain-http address of a sealed phone: home is reached only through the seal; any other plain address (http://100.x) not at all. */
 const sealedPlain = (ref: SecureRef, origin: string): boolean => sealedPhone(ref) && origin.startsWith('http://');
 
+/**
+ * IDX-1347: how many times in a row home took this phone's hello and refused its secret (a removal the Mac no longer remembers, or the
+ * Mac lost its sealed-path settings), per pairing. Past `refusedBeforeLine`, one line says to pair again; an open seal clears it.
+ */
+const sealRefusals = new Map<string, number>();
+
 /** One socket to one paired Mac (the same Connection the web phone app uses; only how a socket opens differs). */
 export function connect(h: PairedHost): PhoneConnection {
   const Ws = globalThis.WebSocket as unknown as RNWebSocket;
   const ref: SecureRef = { host: h, unpaired: false };
+  const notKnown = (v: boolean): void => { if (v !== (useApp.getState().sealNotKnown === true)) useApp.setState({ sealNotKnown: v }); };
   // A removed phone: the Mac answers 401 to its token (any other answer, or none, means "try again").
   // IDX-1113: every address is asked in order; the first that answers decides. Unreachable ones are skipped; none answering throws (= try again).
   // IDX-1344: the list can change while the app runs (the Mac sends its current addresses): the probe reads the live one.
@@ -120,7 +127,14 @@ export function connect(h: PairedHost): PhoneConnection {
       // IDX-1347: never the plain socket once this phone has its sealed secret (no fallback to plain): home goes through the seal,
       // another plain address is not used at all.
       if (wayOf(origin) !== 'home') return closedSocket();
-      return sealedSocket(origin, ref.host.link!, ref.host.token, sec, () => { ref.unpaired = true; }) ?? closedSocket();
+      const sock = sealedSocket(origin, ref.host.link!, ref.host.token, sec, () => { ref.unpaired = true; }, undefined, () => {
+        const n = (sealRefusals.get(h.deviceId) ?? 0) + 1;
+        sealRefusals.set(h.deviceId, n);
+        if (n >= PHONE_LINK.refusedBeforeLine) notKnown(true);
+      });
+      if (!sock) return closedSocket();
+      sock.addEventListener('open', () => { sealRefusals.delete(h.deviceId); notKnown(false); });
+      return sock;
     }
     return new Ws(url, undefined, { headers: auth(ref.host) });
   }, APP_IDENTITY, CONNECTION_OPTIONS);
@@ -167,7 +181,7 @@ export const CONNECTION_OPTIONS = {
 };
 
 /** Pairs with the code from the QR (or typed). The reply's body carries the token; nothing is stored until it is in the Keychain. */
-export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost } | { ok: false; error: PairError | 'plain' | 'noSeal' | 'sealUsed' }> {
+export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost; replaced?: string } | { ok: false; error: PairError | 'plain' | 'noSeal' | 'sealUsed' }> {
   // A relay QR needs a secure random source this app does not have. Nothing is sent.
   if (t.relay) return { ok: false, error: 'failed' };
   // IDX-1113: plain http is for the home network and Tailscale only. Nothing is sent (no code, no probe) to any other http address.
@@ -201,7 +215,7 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
     return { ok: true, host: {
       origin: t.origin, deviceId: r.deviceId, token: r.token, label: new URL(t.origin).host, pairedAt: Date.now(),
       ...(addresses.length ? { addresses } : {}), link: { psk: r.psk, room: linkInfo.room }, ...(r.stepUpMacId ? { stepUp: { macId: r.stepUpMacId } } : {}),
-    } };
+    }, ...(before ? { replaced: before.deviceId } : {}) };
   }
   // IDX-1347: a device key goes only with a pairing that is encrypted end to end (https here; the seal above). Over plain http the
   // phone pairs as on dev, without a key.

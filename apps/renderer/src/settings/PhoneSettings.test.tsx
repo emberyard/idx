@@ -114,6 +114,32 @@ describe('Settings > Phone (ticket 624)', () => {
     void user;
   });
 
+  it('IDX-1347: a pairing that replaced an earlier one shows one dated line on its row', async () => {
+    const at = Date.UTC(2026, 10, 23, 4, 5);
+    const client = createFakeHost({
+      'phone.status': () => on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], devices: [
+        { id: 'a', name: 'Phone a', pairedAt: 1, connected: 0, sealed: true, replacedAt: at },
+        { id: 'b', name: 'Phone b', pairedAt: 1, connected: 0, sealed: true },
+      ] }),
+    });
+    renderWithIdx(ui, { ...phone, client });
+    const lines = await screen.findAllByTestId('phone-replaced');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.textContent).toBe(PHONE_LINK.copy.replaced(new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })));
+  });
+
+  it('IDX-1347: with plain home Wi-Fi off, the line beside the switch names the phones that cannot connect at home', async () => {
+    const client = createFakeHost({
+      'phone.status': () => on({ lan: true, listening: 'lan', plainHome: false, lanUrls: ['http://192.168.1.5:47624'], devices: [
+        { id: 'a', name: 'Sealed one', pairedAt: 1, connected: 0, sealed: true },
+        { id: 'b', name: 'Web phone', pairedAt: 1, connected: 0 },
+        { id: 'c', name: 'Old iPhone', pairedAt: 1, connected: 0, pairAgain: true },
+      ] }),
+    });
+    renderWithIdx(ui, { ...phone, client });
+    expect((await screen.findByTestId('phone-plain-stops')).textContent).toBe(PHONE_LINK.copy.plainOffStops('Web phone, Old iPhone'));
+  });
+
   it('IDX-1347: an iPhone app not paired with the seal gets one quiet line, Pair again, with the home Wi-Fi QR button', async () => {
     let calls = 0;
     const client = createFakeHost({

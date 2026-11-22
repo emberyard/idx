@@ -28,6 +28,15 @@ export const PHONE_LINK = {
   removedKeep: 20,
   /** The handshake and the first auth or pair message must finish within this. */
   handshakeMs: 10_000,
+  /** A home Wi-Fi QR waits this long for the Mac's secrets key (it seals the phone's secret); without it the QR is plain, as before. */
+  sealerWaitMs: 3000,
+  /**
+   * A sealed pairing that has not opened a sealed session within this is removed: its last pairing message was lost, so the phone kept
+   * nothing. The pairing it was to replace ends only at that first session, so the phone keeps working on its old one meanwhile.
+   */
+  firstAuthMs: 10 * 60_000,
+  /** The phone shows `copy.notKnown` after this many refused seals at home in a row. */
+  refusedBeforeLine: 3,
   /** Wire feature id (PHONE_COMPAT) and the info field the probe reads. */
   feature: 'link.v1',
   /**
@@ -36,8 +45,10 @@ export const PHONE_LINK = {
    */
   copy: {
     plainOff: 'Plain home Wi-Fi',
-    plainOffHelp: 'Every paired phone now talks to this Mac sealed on home Wi-Fi. Turn this off to refuse unsealed home Wi-Fi connections. Older phone apps and the web phone then need Tailscale or the away address.',
-    plainOffOnHelp: 'Unsealed home Wi-Fi connections are refused. Older phone apps and the web phone need Tailscale or the away address.',
+    plainOffHelp: 'Every paired phone now talks to this Mac sealed on home Wi-Fi. Turn this off to refuse unsealed home Wi-Fi connections. Older phone apps and the web phone then need Tailscale or the away address; older apps only say they cannot reach the Mac.',
+    plainOffOnHelp: 'Unsealed home Wi-Fi connections are refused. Older phone apps and the web phone need Tailscale or the away address; older apps only say they cannot reach the Mac.',
+    /** Settings ▸ Phone, beside the switch: the paired phones that do not (or would not) connect at home while it is off. */
+    plainOffStops: (names: string): string => `Not at home while this is off: ${names}. Pair each again from a home Wi-Fi QR.`,
     /** Pairing: the QR carried the sealed secret, but the Mac's answer on the Wi-Fi did not offer the sealed path. Nothing was sent. */
     noSeal: 'Your Mac did not offer its encrypted connection, so the code was not sent. Show a new QR code on the Mac and try again.',
     /** Pairing: the QR's one-time secret was refused (another app, such as the Camera, opened the link first, or it expired). */
@@ -48,6 +59,10 @@ export const PHONE_LINK = {
     plainOffPhone: 'Plain home Wi-Fi is off on your Mac. Pair again to connect at home.',
     /** Settings ▸ Phone, the row of an iPhone app not paired with the seal. */
     pairAgain: 'Pair again to encrypt home Wi-Fi',
+    /** Settings ▸ Phone, the row of a pairing that replaced an earlier one (a re-pair, or someone else's with a photographed QR). */
+    replaced: (when: string): string => `Replaced the earlier pairing, ${when}`,
+    /** A sealed phone whose secret home refuses again and again (removed long ago, or the Mac lost its sealed-path settings). */
+    notKnown: 'Your Mac no longer knows this phone at home. If it was removed or the Mac was reset, pair again.',
   },
 } as const;
 

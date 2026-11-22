@@ -18,7 +18,7 @@ import type { NightlyUpdateDeps } from './nightly-updates.js';
 import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
-import { PhoneStore, type StoredDevice } from './phone-store.js';
+import { PhoneStore, type LinkSealer, type StoredDevice } from './phone-store.js';
 import { PhoneStepUp, validStepUpKey, type IssuedStepUp, type StepUpAction } from './step-up.js';
 import { PHONE_LINK, linkPairingUrl } from '@idx/protocol/config-phone-link';
 import { probeTailscale } from './tailscale.js';
@@ -63,6 +63,8 @@ export interface PhoneServiceDeps {
    * the IDX Nightly iPhone app's updates and its phone port defaults to `PHONE_UPDATES.nightlyPort`. Default: the env value.
    */
   nightlyDir?: string | null | undefined;
+  /** IDX-1347: seals phones' sealed-path secrets with the Mac's secrets key. Absent = no sealed pairing (home Wi-Fi QRs are plain). */
+  linkSealer?: (LinkSealer & { wait: (ms: number) => Promise<boolean> }) | undefined;
   /** IDX-1113: the folder with the Nightly signing key (tests). Default ~/`PHONE_UPDATES.keysDir`. */
   nightlyKeysDir?: string | undefined;
   /** IDX-1113: this Mac's Bonjour name (`scutil --get LocalHostName`), allowed as `<name>.local:<port>` in home Wi-Fi mode. */
@@ -158,7 +160,7 @@ export class PhoneService {
 
   constructor(private readonly deps: PhoneServiceDeps) {
     this.nightlyDir = deps.nightlyDir !== undefined ? deps.nightlyDir : process.env[PHONE_UPDATES.env] || null;
-    this.store = new PhoneStore(deps.db, this.nightlyDir ? PHONE_UPDATES.nightlyPort : PHONE_REMOTE.defaultPort);
+    this.store = new PhoneStore(deps.db, this.nightlyDir ? PHONE_UPDATES.nightlyPort : PHONE_REMOTE.defaultPort, deps.linkSealer ?? null);
     this.pairing = new PairingCodes(deps.now);
     this.stepUp = new PhoneStepUp({ macId: () => this.store.stepUpMacId(), now: deps.now });
     this.push = new PhonePush({ ...deps.push, store: this.store, now: deps.now, log: deps.log });
@@ -343,6 +345,8 @@ export class PhoneService {
         ...(d.tokenSealed && this.store.hasLink(d.id) && d.linkProvenAt !== undefined ? { sealed: true } : {}),
         // An iPhone app not paired with the seal: pairing it again from a QR encrypts home Wi-Fi. The web phone cannot, so it gets no line.
         ...(d.native && !d.tokenSealed ? { pairAgain: true } : {}),
+        // A pairing that replaced an earlier one says so, dated (a hijacked re-pair with a photographed QR would otherwise look normal).
+        ...(d.replacedAt !== undefined ? { replacedAt: d.replacedAt } : {}),
         // IDX-746: only when the phone has told us something, and only when it is not fine.
         ...(d.app && phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) !== 'ok' ? { compat: phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) as 'phone-old' | 'mac-old' } : {}),
       })),
@@ -397,8 +401,12 @@ export class PhoneService {
     this.changed(); // a new code clears a pairing lockout: Settings drops the warning
     const url = `${base}/pair`;
     // IDX-1347: a home Wi-Fi QR also carries a one-time secret for the sealed path (in the query, which no released phone app sends).
+    // Only one QR secret at a time: any new code ends the previous one (a secret is never paired with another QR's code).
+    this.store.clearLinkPending();
     let secret: string | null = null;
-    if (via === 'lan') {
+    // The phone's secret is kept sealed with the Mac's secrets key; without it there is no sealed pairing, and the QR is plain as before.
+    const sealing = via === 'lan' && (this.store.linkSealingReady() || await (this.deps.linkSealer?.wait(PHONE_LINK.sealerWaitMs) ?? Promise.resolve(false)));
+    if (sealing) {
       const raw = randomBytes(PHONE_RELAY.pskBytes);
       secret = b64urlEncode(raw);
       raw.fill(0);

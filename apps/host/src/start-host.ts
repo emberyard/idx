@@ -11,6 +11,7 @@ import {
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
 import { ENV_CONTROL_CALLER, ENV_CONTROL_TOKEN, PROJECT_MEMORY } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
+import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { ProjectMemory } from './search/project-memory.js';
 import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
@@ -1115,6 +1116,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const imageStore = join(paths.root, COMPOSER.imageStoreDir);
   const phonePictures = new PhoneAttachments({ storeDir: imageStore, now, log, hasSession: (id) => { try { return sessions.get(id) !== undefined; } catch { return false; } } });
   const phone = new PhoneService({
+    // IDX-1347: phones' sealed-path secrets are kept sealed with the same key as profile secrets (Keychain, or the headless key store).
+    linkSealer: {
+      seal: (plaintext, aad) => secrets.sealValue(plaintext, aad),
+      open: (box, aad) => secrets.openValue(box, aad),
+      ready: () => secrets.unlocked,
+      request: () => { void secrets.whenUnlocked(PHONE_LINK.sealerWaitMs * 10).catch(() => undefined); },
+      wait: (ms) => secrets.whenUnlocked(ms).then(() => true, () => false),
+    },
     attachments: { take: (deviceId, sessionId, ids) => phonePictures.take(deviceId, sessionId, ids) },
     db, now, log, broadcast: deps.broadcast, home: homedir(),
     projects: () => projects.list({ includeArchived: true }),
@@ -1220,7 +1229,6 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.attachment.put', (p) => phonePictures.put(p));
   server.handle('session.image', (p) => imagePreview({ storeDir: imageStore, message: (sid, mid) => sessions.messageOf(sid, mid), log }, p));
   server.handle('phone.stepUp.start', (p) => phone.startStepUp(p.deviceId, p.action, p.target));
-  // IDX-1347: device key after pairing (trust on first use) and the sealed home Wi-Fi secret (the guard refuses it on plain home Wi-Fi).
   server.handle('phone.alerts.get', (p) => phone.push.get(p.deviceId));
   server.handle('phone.alerts.set', (p) => phone.alertsChanged(phone.push.set(p.deviceId, p)));
   server.handle('phone.alerts.subscribe', (p) => phone.alertsChanged(phone.push.subscribe(p.deviceId, p.channel, p.subscription, p.origin)));

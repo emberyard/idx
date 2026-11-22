@@ -55,7 +55,7 @@ export function PairScreen() {
     }
     let hosts: PairedHost[];
     try {
-      hosts = await addHost(r.host);
+      hosts = await addHost(r.host, r.replaced);
     } catch (e) {
       // The Keychain refused the token: say so (never a spinner that never ends). The Mac already counts this phone; pairing again replaces it.
       setError(problem('keychain', `${N.keychainFailed} (${e instanceof Error ? e.message : String(e)})`));

@@ -562,6 +562,8 @@ export const PhoneDevice = z.object({
   sealed: z.boolean().optional(),
   /** IDX-1347: an iPhone app not paired with the seal: pairing it again from a QR encrypts home Wi-Fi (Settings shows one line). */
   pairAgain: z.boolean().optional(),
+  /** IDX-1347: when this pairing replaced an earlier pairing of the same phone (Settings shows one dated line). */
+  replacedAt: z.number().optional(),
 });
 export type PhoneDevice = z.infer<typeof PhoneDevice>;
 

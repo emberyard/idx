@@ -64,6 +64,10 @@ const StoredDevice = z.object({
   linkProvenAt: z.number().optional(),
   /** IDX-1347: the iPhone app (paired with `client: 'native'`, inside the seal, or said so in its handshake); not the web phone. */
   native: z.boolean().optional(),
+  /** IDX-1347: the earlier pairing this one replaces; it ends when this one first opens a sealed session (then cleared). */
+  replaces: z.string().optional(),
+  /** IDX-1347: when this pairing replaced an earlier one (Settings shows it, dated). */
+  replacedAt: z.number().optional(),
 });
 export type StoredDevice = z.infer<typeof StoredDevice>;
 
@@ -74,17 +78,33 @@ const RelaySecrets = z.object({
 });
 type RelaySecrets = z.infer<typeof RelaySecrets>;
 
+/** IDX-1347: a phone's sealed-path secret at rest: its key id (sent in the clear by every handshake anyway) and the secret sealed by the Mac's secrets key. */
+const LinkBox = z.object({ kid: z.string().regex(new RegExp(`^[0-9a-f]{${PHONE_RELAY.keyIdBytes * 2}}$`)), box: z.string().min(1) });
 const LinkSecrets = z.object({
   roomId: z.string().regex(PHONE_RELAY.roomRe),
-  pending: z.object({ psk: z.string().regex(PHONE_RELAY.pskRe), expiresAt: z.number() }).optional(),
-  devices: z.record(z.string(), z.string().regex(PHONE_RELAY.pskRe)),
+  devices: z.record(z.string(), LinkBox),
   /**
    * Secrets of phones removed on the Mac, kept a while so such a phone can still open its seal and be told, inside it, that it was
-   * removed (then it offers to pair again). They never authenticate a token.
+   * removed (then it offers to pair again). They never authenticate a token and never pair.
    */
-  removed: z.array(z.object({ psk: z.string().regex(PHONE_RELAY.pskRe), at: z.number() })).optional(),
+  removed: z.array(LinkBox.extend({ at: z.number() })).optional(),
 });
 type LinkSecrets = z.infer<typeof LinkSecrets>;
+
+/**
+ * IDX-1347: how a phone's sealed-path secret is kept at rest: sealed with the Mac's secrets key (the Keychain, or the headless host's
+ * own key store), so a copy of the database alone holds no usable phone secret. `request` asks for the key when it is locked.
+ */
+export interface LinkSealer {
+  seal(plaintext: string, aad: string): string | null;
+  open(box: string, aad: string): string | null;
+  ready(): boolean;
+  request(): void;
+}
+
+const kidHex = (keyId: Uint8Array): string => Buffer.from(keyId).toString('hex');
+const sameKid = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const linkAad = (kid: string): string => `phone-link:${kid}`;
 
 const hash = (token: string): string => createHash('sha256').update(token, 'utf8').digest('hex');
 
@@ -101,8 +121,14 @@ const keyMatches = (pskB64: string, keyId: Uint8Array): boolean => {
  * token is shown once (in the pairing reply's cookie) and only its SHA-256 is kept here.
  */
 export class PhoneStore {
-  /** IDX-1113: the Nightly host passes its own default port, so it can listen beside the stable app. A saved port wins. */
-  constructor(private readonly db: Db, private readonly defaultPort: number = PHONE_REMOTE.defaultPort) {}
+  /** IDX-1347: the one-time QR secret. Memory only: it lives minutes, and a restart simply makes the QR stale. */
+  private linkPending: { psk: string; expiresAt: number } | null = null;
+
+  /**
+   * IDX-1113: the Nightly host passes its own default port, so it can listen beside the stable app. A saved port wins.
+   * IDX-1347: `sealer` seals phones' sealed-path secrets with the Mac's secrets key; without it none are kept (no sealed pairing).
+   */
+  constructor(private readonly db: Db, private readonly defaultPort: number = PHONE_REMOTE.defaultPort, private readonly sealer: LinkSealer | null = null) {}
 
   private read<T>(key: string, schema: z.ZodType<T>, fallback: T): T {
     const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
@@ -179,6 +205,37 @@ export class PhoneStore {
     if (i < 0 || devices[i]!.native) return;
     devices[i] = { ...devices[i]!, native: true };
     this.write(DEVICES_KEY, devices);
+  }
+
+  /** IDX-1347: this new sealed pairing names an earlier pairing of the same phone (ended at its first sealed session). */
+  setReplaces(id: string, oldId: string): void {
+    const devices = this.devices();
+    const i = devices.findIndex((d) => d.id === id);
+    if (i < 0) return;
+    devices[i] = { ...devices[i]!, replaces: oldId };
+    this.write(DEVICES_KEY, devices);
+  }
+
+  /** IDX-1347: at the first sealed session: the earlier pairing to end now (if any), recorded as replaced at `now`. */
+  takeReplaces(id: string, now: number): string | null {
+    const devices = this.devices();
+    const i = devices.findIndex((d) => d.id === id);
+    const old = i < 0 ? undefined : devices[i]!.replaces;
+    if (!old) return null;
+    const { replaces: _done, ...rest } = devices[i]!;
+    devices[i] = { ...rest, replacedAt: now };
+    this.write(DEVICES_KEY, devices);
+    return devices.some((d) => d.id === old) ? old : null;
+  }
+
+  /**
+   * IDX-1347: sealed pairings the phone never used (its last pairing message was lost, so it kept nothing) are removed after `ms`.
+   * Returns the ids removed.
+   */
+  dropUnproven(now: number, ms: number): string[] {
+    const gone = this.devices().filter((d) => d.tokenSealed && d.linkProvenAt === undefined && now - d.pairedAt > ms).map((d) => d.id);
+    for (const id of gone) this.remove(id, now);
+    return gone;
   }
 
   /** IDX-1347: the phone opened a sealed session with its secret and its pairing token. */
@@ -343,41 +400,58 @@ export class PhoneStore {
   /** Changes the link row, keeping whatever the change does not name. */
   private patchLink(change: (cur: LinkSecrets) => LinkSecrets): void {
     this.linkRoom();
-    const cur = this.linkSecrets()!;
-    const next = change(cur);
-    const { pending, removed, ...rest } = next;
-    this.write(LINK_KEY, { ...rest, ...(pending ? { pending } : {}), ...(removed && removed.length ? { removed } : {}) });
+    const next = change(this.linkSecrets()!);
+    const { removed, ...rest } = next;
+    this.write(LINK_KEY, { ...rest, ...(removed && removed.length ? { removed } : {}) });
+  }
+
+  /** IDX-1347: whether a sealed pairing can be kept now (the secrets key is there). Asks for it when it is not. */
+  linkSealingReady(): boolean {
+    if (!this.sealer) return false;
+    if (this.sealer.ready()) return true;
+    this.sealer.request();
+    return false;
   }
 
   /** The one-time sealed-path secret in a pairing QR. A new QR replaces it. */
   setLinkPending(psk: string, expiresAt: number): void {
-    this.patchLink((cur) => ({ ...cur, pending: { psk, expiresAt } }));
+    this.linkPending = { psk, expiresAt };
   }
 
   /** Drops the QR secret: it was used, or it was seen in a plain request line. With `keyId`, only when it is that one. */
   clearLinkPending(keyId?: Uint8Array | null): void {
-    const cur = this.linkSecrets();
-    if (!cur?.pending) return;
-    if (keyId && !keyMatches(cur.pending.psk, keyId)) return;
-    this.patchLink(({ pending: _drop, ...rest }) => rest);
+    if (!this.linkPending) return;
+    if (keyId && !keyMatches(this.linkPending.psk, keyId)) return;
+    this.linkPending = null;
   }
 
   /** True when this text is the current QR secret (compared in constant time). */
   isLinkPending(psk: string): boolean {
-    const cur = this.linkSecrets();
-    if (!cur?.pending || psk.length !== cur.pending.psk.length) return false;
-    return timingSafeEqual(Buffer.from(psk), Buffer.from(cur.pending.psk));
+    const cur = this.linkPending;
+    if (!cur || psk.length !== cur.psk.length) return false;
+    return timingSafeEqual(Buffer.from(psk), Buffer.from(cur.psk));
+  }
+
+  /** IDX-1347: this key id is the current, unexpired QR secret's: the only secret that may pair. */
+  isPendingKey(keyId: Uint8Array | null, now: number): boolean {
+    const cur = this.linkPending;
+    return keyId !== null && cur !== null && cur.expiresAt > now && keyMatches(cur.psk, keyId);
   }
 
   /**
-   * A phone's sealed-path secret, set once, at QR pairing inside the seal (nothing else calls this). The QR secret is dropped when it is
-   * the one this handshake used.
+   * A phone's sealed-path secret, set once, at QR pairing inside the seal (nothing else calls this), kept sealed. The QR secret is
+   * dropped when it is the one this handshake used. False when it cannot be sealed now (nothing is kept).
    */
-  bindLink(deviceId: string, psk: string, keyId: Uint8Array | null): void {
-    this.patchLink((cur) => {
-      const pending = cur.pending && keyId && keyMatches(cur.pending.psk, keyId) ? undefined : cur.pending;
-      return { ...cur, devices: { ...cur.devices, [deviceId]: psk }, ...(pending ? { pending } : { pending: undefined }) };
-    });
+  bindLink(deviceId: string, psk: string, keyId: Uint8Array | null): boolean {
+    const raw = pskFromB64(psk);
+    if (!raw || !this.sealer) return false;
+    const kid = kidHex(keyIdOf(raw));
+    raw.fill(0);
+    const box = this.sealer.seal(psk, linkAad(kid));
+    if (!box) { this.sealer.request(); return false; }
+    this.patchLink((cur) => ({ ...cur, devices: { ...cur.devices, [deviceId]: { kid, box } } }));
+    if (keyId) this.clearLinkPending(keyId);
+    return true;
   }
 
   hasLink(deviceId: string): boolean {
@@ -388,48 +462,50 @@ export class PhoneStore {
   linkDeviceForKey(keyId: Uint8Array): string | null {
     const cur = this.linkSecrets();
     if (!cur) return null;
+    const kid = kidHex(keyId);
     let found: string | null = null;
-    for (const [id, psk] of Object.entries(cur.devices)) if (keyMatches(psk, keyId) && found === null) found = id;
+    for (const [id, e] of Object.entries(cur.devices)) if (sameKid(e.kid, kid) && found === null) found = id;
     return found;
   }
 
-  /** A removed phone's secret moves to the removed list (see `LinkSecrets.removed`); it never authenticates a token again. */
+  /** A removed phone's secret moves to the removed list (see `LinkSecrets.removed`); it never authenticates a token or pairs again. */
   dropLink(deviceId: string, now = Date.now()): void {
     const cur = this.linkSecrets();
     if (!cur || !(deviceId in cur.devices)) return;
-    const psk = cur.devices[deviceId]!;
+    const entry = cur.devices[deviceId]!;
     this.patchLink((c) => {
       const devices = { ...c.devices };
       delete devices[deviceId];
       const kept = (c.removed ?? []).filter((r) => now - r.at < PHONE_LINK.removedKeepMs);
-      return { ...c, devices, removed: [...kept, { psk, at: now }].slice(-PHONE_LINK.removedKeep) };
+      return { ...c, devices, removed: [...kept, { ...entry, at: now }].slice(-PHONE_LINK.removedKeep) };
     });
   }
 
   wipeLink(): void {
     this.db.prepare('DELETE FROM settings WHERE key = ?').run(LINK_KEY);
+    this.linkPending = null;
   }
 
   /**
    * IDX-1347: the sealed-path secret for this key id (a paired phone's, a recently removed phone's so it can be told, or the QR one
-   * before it expires). The caller wipes the copy.
+   * before it expires). Kept secrets are opened with the Mac's secrets key; while it is locked, it is asked for and nothing opens. The
+   * caller wipes the copy.
    */
   linkPskForKey(keyId: Uint8Array, now: number): Uint8Array | null {
     if (keyId.length !== PHONE_RELAY.keyIdBytes) return null;
+    if (this.isPendingKey(keyId, now)) return pskFromB64(this.linkPending!.psk);
     const cur = this.linkSecrets();
-    if (!cur) return null;
-    let found: Uint8Array | null = null;
-    const consider = (pskB64: string, ok: boolean): void => {
-      const psk = pskFromB64(pskB64);
-      if (!psk) return;
-      const id = keyIdOf(psk);
-      const match = id.length === keyId.length && timingSafeEqual(id, keyId);
-      if (match && ok && !found) found = psk;
-      else psk.fill(0);
-    };
-    for (const pskB64 of Object.values(cur.devices)) consider(pskB64, true);
-    for (const r of cur.removed ?? []) consider(r.psk, now - r.at < PHONE_LINK.removedKeepMs);
-    if (cur.pending) consider(cur.pending.psk, cur.pending.expiresAt > now);
-    return found;
+    if (!cur || !this.sealer) return null;
+    const kid = kidHex(keyId);
+    const entry = Object.values(cur.devices).find((e) => sameKid(e.kid, kid))
+      ?? (cur.removed ?? []).find((r) => now - r.at < PHONE_LINK.removedKeepMs && sameKid(r.kid, kid));
+    if (!entry) return null;
+    const psk = this.sealer.open(entry.box, linkAad(kid));
+    if (psk === null) { if (!this.sealer.ready()) this.sealer.request(); return null; }
+    const raw = pskFromB64(psk);
+    if (!raw) return null;
+    const ok = keyIdOf(raw);
+    if (ok.length !== keyId.length || !timingSafeEqual(ok, keyId)) { raw.fill(0); return null; }
+    return raw;
   }
 }

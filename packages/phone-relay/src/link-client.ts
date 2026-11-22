@@ -29,11 +29,11 @@ export function rawLinkSocket(origin: string, Ws: RawCtor = globalThis.WebSocket
 }
 
 /** The phone API over the seal on one home address. `onUnpaired`: the Mac said this token is no longer paired. */
-export function sealedSocket(origin: string, link: { psk: string; room: string }, token: string, sec: DeviceSecurity, onUnpaired: () => void, Ws?: RawCtor): WebSocketLike | null {
+export function sealedSocket(origin: string, link: { psk: string; room: string }, token: string, sec: DeviceSecurity, onUnpaired: () => void, Ws?: RawCtor, onRefused?: () => void): WebSocketLike | null {
   const psk = pskFromB64(link.psk);
   const raw = rawLinkSocket(origin, Ws);
   if (!psk || !raw) return null;
-  return sealPhoneSocket(raw, { psk, roomId: link.room, token, timeoutMs: PHONE_LINK.handshakeMs, onUnpaired, random: (n) => sec.random(n) });
+  return sealPhoneSocket(raw, { psk, roomId: link.room, token, timeoutMs: PHONE_LINK.handshakeMs, onUnpaired, random: (n) => sec.random(n), ...(onRefused ? { onRefused } : {}) });
 }
 
 /** What `/api/info` says about the sealed path (a Mac before it says nothing). */
