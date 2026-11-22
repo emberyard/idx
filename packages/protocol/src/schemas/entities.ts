@@ -153,6 +153,15 @@ export const FolderValidation = z.object({
 });
 export type FolderValidation = z.infer<typeof FolderValidation>;
 
+/** IDX-1340: a Claude sign-in folder in the home folder (`~/.claude-<name>`), found by names only. `usedBy` = the account that already uses it. */
+export const ClaudeSignInCandidate = z.object({
+  path: z.string(),
+  name: z.string(),
+  kind: z.enum(['slot', 'config']),
+  usedBy: z.string().optional(),
+});
+export type ClaudeSignInCandidate = z.infer<typeof ClaudeSignInCandidate>;
+
 /** Ticket 279: "What this account inherits". `target` is the path inside the account's folder (absent for a settings layer). */
 export const AccountSharing = z.object({
   applicable: z.boolean(),

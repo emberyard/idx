@@ -104,6 +104,8 @@ export function claudeConfigDirFor(i: Pick<AccountEnvInput, 'id' | 'config' | 'd
 /** What is missing before the account can run, in words; undefined when complete. */
 export function missingConfig(kind: AccountKindId, c: AccountConfig): string | undefined {
   switch (kind) {
+    case 'claude-keychain':
+      return has(c.secureStorageDir) ? undefined : 'Needs its Keychain slot folder';
     case 'claude-api-key':
     case 'gemini-api-key':
       return has(c.apiKey) ? undefined : 'Needs an API key';
@@ -164,6 +166,12 @@ export function buildAccountEnv(i: AccountEnvInput): LaunchEnv {
       env[E.claudeConfigDir] = claudeConfigDirFor(i);
       if (has(c.secureStorageDir)) env[E.claudeSecureStorage] = c.secureStorageDir;
       unsetFrom = [...ACCOUNTS.claudeCredentialEnv, ...ACCOUNTS.claudeLoginDirEnv, ...ACCOUNTS.awsCredentialEnv, ...ACCOUNTS.claudeVertexEnv];
+      break;
+    case 'claude-keychain':
+      // IDX-1340: the default Claude folder (shared on purpose), its own Keychain slot. CLAUDE_CONFIG_DIR is left as the default
+      // setup has it; only the credentials that would outrank this login are removed.
+      if (has(c.secureStorageDir)) env[E.claudeSecureStorage] = c.secureStorageDir;
+      unsetFrom = [...ACCOUNTS.claudeCredentialEnv, ...ACCOUNTS.awsCredentialEnv, ...ACCOUNTS.claudeVertexEnv];
       break;
     case 'claude-api-key':
       if (has(c.apiKey)) env[E.anthropicApiKey] = c.apiKey;

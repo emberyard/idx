@@ -35,7 +35,7 @@ describe('ticket 517: first-run setup card', () => {
     // one ready CLI = nothing to choose
     expect(within(dlg).queryByRole('radiogroup')).toBeNull();
     await waitFor(() => expect(client.calls.some((c) => c.method === 'toolbox.scan')).toBe(true));
-    expect(client.calls.map((c) => c.method).filter((m) => !m.endsWith('.check') && m !== 'toolbox.scan')).toEqual([]);
+    expect(client.calls.map((c) => c.method).filter((m) => !m.endsWith('.check') && m !== 'toolbox.scan' && m !== 'account.claudeSignIns')).toEqual([]); // IDX-1340: names-only, read-only
     await user.click(within(dlg).getByRole('button', { name: /^Add another agent/ }));
     expect(dlg.querySelector('[data-cli="grok"]')?.getAttribute('data-state')).toBe('missing');
     expect(dlg.querySelector('[data-cli="grok"]')).toHaveTextContent(FIRST_RUN.copy.state['missing']!);

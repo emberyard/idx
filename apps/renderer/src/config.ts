@@ -113,6 +113,8 @@ export { LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, detectLimitMessage } from '@idx/pr
 export { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, recallWords, isRecallTool, type RecallCliId } from '@idx/protocol/config-recall';
 export { LIBRARY, OUTPUTS, libraryDateSince, parseLibraryQuery, outputContinueText, type LibraryDatePreset } from '@idx/protocol/config-search';
 export { DATA_PAGE } from '@idx/protocol/config';
+// IDX-1340: Claude sign-ins already on this Mac (a Keychain slot or a folder of their own).
+export { CLAUDE_SIGNINS, claudeSignInName, classifyClaudeFolder, type ClaudeSignInKind } from '@idx/protocol/config-claude-signins';
 export { EDIT_PROMPT } from '@idx/protocol/config';
 export { REPLY_CARD } from '@idx/protocol/config';
 

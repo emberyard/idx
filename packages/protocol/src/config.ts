@@ -10849,6 +10849,9 @@ export const ANTIGRAVITY = {
  */
 export const ACCOUNT_KINDS = [
   'claude-default', 'claude-subscription', 'claude-api-key', 'claude-bedrock', 'claude-vertex', 'claude-custom',
+  // IDX-1340: a second Claude sign-in that shares the default config folder and differs only by its Keychain slot
+  // (CLAUDE_SECURESTORAGE_CONFIG_DIR), as a shell alias such as `CLAUDE_SECURESTORAGE_CONFIG_DIR=~/.claude-work claude` keeps it.
+  'claude-keychain',
   'gemini-default', 'gemini-api-key', 'gemini-google', 'gemini-vertex',
   // IDX-459: Cursor CLI (`cursor-agent acp`), included Grok / Composer usage on the user's Cursor plan.
   'cursor-default',
@@ -11116,6 +11119,7 @@ export const AGENT_RUNS = {
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'claude-default': { provider: 'claude', agent: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },
   'claude-subscription': { provider: 'claude', agent: 'claude', label: 'Claude subscription', description: 'Another Pro / Max / Team login, kept in its own Claude Code config folder.', metered: false, signIn: true, addable: true },
+  'claude-keychain': { provider: 'claude', agent: 'claude', label: 'Claude sign-in on this Mac', description: 'A Claude login already on this Mac in its own Keychain slot. It shares your Claude folder: chats, memory files and settings are the same as your own setup.', metered: false, signIn: true, addable: true },
   'claude-api-key': { provider: 'claude', agent: 'claude', label: 'Claude API key', description: 'A Claude Console API key. Billed per token.', metered: true, signIn: false, addable: true },
   'claude-bedrock': { provider: 'claude', agent: 'claude', label: 'Claude via Amazon Bedrock', description: 'Your AWS account. Billed per token by AWS.', metered: true, signIn: false, addable: true },
   'claude-vertex': { provider: 'claude', agent: 'claude', label: "Claude via Google Cloud (Vertex)", description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
@@ -11207,6 +11211,13 @@ export const ACCOUNT_CAPABILITIES = {
     usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'cli',
   },
   'claude-subscription': {
+    capabilities: {
+      phoneAccess: cell('yes', 'S2'), connectors: cell('yes', 'S9'), fastMode: cell('yes', 'S3', { note: 'through usage credits only', billing: CHAT_OPTIONS.fastHelpSubscription }),
+      routines: cell('yes', 'S10'), webSearch: cell('yes', 'S6'),
+    },
+    usageStyle: 'plan-windows', billing: 'flat', modelsSource: 'cli',
+  },
+  'claude-keychain': {
     capabilities: {
       phoneAccess: cell('yes', 'S2'), connectors: cell('yes', 'S9'), fastMode: cell('yes', 'S3', { note: 'through usage credits only', billing: CHAT_OPTIONS.fastHelpSubscription }),
       routines: cell('yes', 'S10'), webSearch: cell('yes', 'S6'),
@@ -11311,7 +11322,7 @@ export const CAPABILITY_COPY = {
 export const ACCOUNT_WIZARD = {
   choices: [
     {
-      id: 'claude-subscription', kinds: ['claude-subscription'], title: 'Claude subscription', pitch: 'Your Pro, Max or Team login, in its own folder.',
+      id: 'claude-subscription', kinds: ['claude-subscription'], title: 'Claude subscription', pitch: 'Your Pro, Max or Team login: a new one, or one already on this Mac.',
       signIn: 'browser', signInText: 'Sign in opens your browser for the Claude page.',
     },
     {
@@ -11760,7 +11771,7 @@ export const ACCOUNTS = {
     } as Record<'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp', string>,
     agentLabel: { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', acp: 'Agent' } as Record<'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp', string>,
     signInMethod: {
-      'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
+      'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-keychain': 'Keychain slot, shared folder', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
       'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'cursor-default': 'Your own setup', 'gemini-api-key': 'API key',
       'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account', 'grok-default': 'Your own setup', 'dsh-default': 'Your own DeepSeek key',
       'codex-home': 'Own folder', 'kimi-home': 'Own folder', 'grok-home': 'Own folder', 'cursor-home': 'Own folder', 'opencode-config': 'Extra settings folder',
@@ -15992,7 +16003,7 @@ export const ACCOUNT_DIAGNOSE = {
   statusTimeoutMs: 10_000,
   /** How an account is signed in, for the report: subscription (the CLI's login), API key, cloud provider, or no sign-in IDX can read. */
   classOf: {
-    'claude-default': 'subscription', 'claude-subscription': 'subscription', 'claude-api-key': 'api-key', 'claude-bedrock': 'cloud',
+    'claude-default': 'subscription', 'claude-subscription': 'subscription', 'claude-keychain': 'subscription', 'claude-api-key': 'api-key', 'claude-bedrock': 'cloud',
     'claude-vertex': 'cloud', 'claude-custom': 'api-key', 'gemini-default': 'subscription', 'gemini-api-key': 'api-key',
     'gemini-google': 'subscription', 'gemini-vertex': 'cloud', 'cursor-default': 'none', 'dsh-default': 'none', 'antigravity-default': 'none',
     'antigravity-google': 'none', 'grok-default': 'none', 'kimi-default': 'none', 'codex-default': 'none', 'opencode-default': 'none',
