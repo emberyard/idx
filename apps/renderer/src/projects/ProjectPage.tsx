@@ -1,5 +1,5 @@
 import { APP_MEMORY, keysFor, PROJECTS_PAGE, RENDERER } from '#config';
-import { ArrowLeft, ArrowUp, BookOpen, Clock, GitBranch, NotebookPen, Paperclip } from 'lucide-react';
+import { ArrowLeft, ArrowUp, BookOpen, CheckCheck, Clock, GitBranch, NotebookPen, Paperclip } from 'lucide-react';
 import { useMemo } from 'react';
 import { worstRisk, glyphOfRisk } from '../chat/risk';
 import { DoneRow } from '../inbox/DoneRow';
@@ -16,7 +16,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { useWaitingChats } from '../store/useWaiting';
 import { useTryHideRev } from '../compare/tryHide';
 import { projectChats, projectLabel, sessionLabel } from '../store/selectors';
-import { Button, Kbd, MiddleText, Row, Tooltip, Truncate, TruncatePath } from '../ui';
+import { Button, EmptyState, Kbd, MiddleText, Row, Tooltip, Truncate, TruncatePath } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { shortPath } from '../browse/Browser';
 import { CopyInclude } from './CopyInclude';
@@ -117,7 +117,7 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
           ))}
           <div className="flex flex-col gap-1 border-t border-border pt-3">
             <h3 className="card-title text-foreground">{P.results}</h3>
-            {results.length === 0 ? <p className="type-meta text-muted-foreground">{P.noResults}</p> : (
+            {results.length === 0 ? <EmptyState compact icon={CheckCheck} title={P.noResults} /> : (
               <ul className="-mx-2 flex flex-col">{results.slice(0, 4).map((r) => <DoneRow key={r.session.id} row={r} now={now} active={false} />)}</ul>
             )}
           </div>

@@ -1,7 +1,8 @@
 import { SETTINGS_SEARCH } from '#config';
 import { type KeyboardEvent, useRef } from 'react';
 import { cn } from '../lib/cn';
-import { moveActive, optionDomId, SearchField } from '../ui';
+import { EmptyState, moveActive, optionDomId, SearchField } from '../ui';
+import { SearchX } from 'lucide-react';
 import { iconNameOf } from './settingsIndex';
 import { navIcon } from './navIcons';
 import { useSettingsSearch } from './searchStore';
@@ -61,10 +62,7 @@ export function SettingsSearchResults() {
   const openSetting = useOpenSetting();
   if (results.length === 0) {
     return (
-      <div role="status" data-testid="settings-search-empty" className="flex flex-col gap-1 py-3 text-sm">
-        <p className="break-words">{C.boxEmpty(query.trim())}</p>
-        <p className="type-meta text-muted-foreground">{C.boxEmptyHint}</p>
-      </div>
+      <EmptyState compact testId="settings-search-empty" icon={SearchX} title={C.boxEmpty(query.trim())} description={C.boxEmptyHint} />
     );
   }
   return (

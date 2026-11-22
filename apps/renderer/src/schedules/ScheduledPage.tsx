@@ -5,10 +5,11 @@ import {
 } from '@idx/protocol/config-schedules';
 import type { PermissionMode, ScheduleDraft, ScheduleItem, ScheduleRunState, SchedulesSnapshot, SessionKind } from '@idx/protocol/schemas';
 import { useCallback, useEffect, useId, useState } from 'react';
+import { CalendarClock } from 'lucide-react';
 import { errorMessage } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Card, Check, Dialog, DialogFooter, Field, Input, Notice, Row, Segmented, Select, Textarea } from '../ui';
+import { Button, Card, Check, Dialog, DialogFooter, EmptyState, Field, Input, Notice, Row, Segmented, Select, SkeletonList, Textarea } from '../ui';
 
 const C = SCHEDULES.copy;
 
@@ -294,11 +295,16 @@ export function ScheduledPage() {
         </div>
         <Button className="ml-auto shrink-0" onClick={startNew}>{C.new}</Button>
       </header>
-      {problem ? <Notice variant="error">{problem}</Notice> : null}
+      {problem ? <Notice variant="error" title={C.loadFailed} action={<Button size="sm" variant="secondary" onClick={() => void reload()}>{C.tryAgain}</Button>}>{problem}</Notice> : null}
+      {/* ticket 1350: nothing yet is one kit empty state across the card (not a line in each pane), with the one action that fills it. */}
+      {snap && snap.items.length === 0 && !showEditor ? (
+        <Card variant="plain" padded={false} className="flex min-h-0 flex-1 overflow-hidden">
+          <EmptyState variant="page" icon={CalendarClock} title={C.empty} description={C.emptyHint} action={<Button size="sm" onClick={startNew}>{C.new}</Button>} />
+        </Card>
+      ) : (
       <Card variant="plain" padded={false} className="flex min-h-0 flex-1 overflow-hidden">
         <div className="flex w-80 shrink-0 flex-col overflow-y-auto border-r border-border">
-          {!snap && !problem ? <p className="p-3 type-meta text-muted-foreground">{C.loading}</p> : null}
-          {snap && snap.items.length === 0 ? <p className="p-3 type-ui text-foreground">{C.empty}</p> : null}
+          {!snap && !problem ? <div className="p-2"><SkeletonList rows={4} rowClassName="h-10" label={C.loading} /></div> : null}
           {snap?.items.map((item) => (
             <Row
               key={item.id}
@@ -315,7 +321,7 @@ export function ScheduledPage() {
         </div>
         <div className="min-w-0 flex-1 overflow-y-auto p-4">
           {!showEditor ? (
-            <p className="type-ui text-muted-foreground">{snap && snap.items.length === 0 ? C.emptyHint : snap ? C.pick : C.loading}</p>
+            snap ? <p className="type-ui text-muted-foreground">{C.pick}</p> : null
           ) : (
             <div className="flex max-w-3xl flex-col gap-4">
               <Field label={C.prompt}>
@@ -474,6 +480,7 @@ export function ScheduledPage() {
           )}
         </div>
       </Card>
+      )}
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete} title={C.deleteTitle} description={C.deleteBody} severity="danger">
         <DialogFooter>
           <Button variant="secondary" data-dialog-cancel onClick={() => setConfirmDelete(false)}>{C.cancel}</Button>

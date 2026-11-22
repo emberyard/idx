@@ -1,11 +1,13 @@
 import { ACCOUNTS, type AccountKindId } from '#config';
+import { plainError } from '../lib/plainError';
 import { useState } from 'react';
 import type { AccountConfig } from '../host/rpc';
 import { useClient } from '../store/context';
 import { Button, Dialog, Field, Input, toast } from '../ui';
 import { useAccountsRefresh } from './Accounts';
 
-const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** ticket 1350: never raw error text on screen (a stack, a code, JSON). */
+const errText = (e: unknown): string => plainError(e);
 
 /**
  * A second account whose folder is its own. The name is the only field: the host makes the folder and the sign-in stays the agent's command.

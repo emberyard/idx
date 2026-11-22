@@ -109,6 +109,7 @@ export const TIME_LEDGER = {
     },
     recordingSince: (day: string) => `Recording since ${day}`,
     neverRecorded: 'Nothing recorded yet. Spans start as soon as you use a chat.',
+    neverRecordedHint: 'Spans start as soon as you use a chat.',
     off: 'Recording is off (Settings ▸ Diagnostics ▸ Usage ledger). Nothing new is added.',
     lanes: { you: 'You', agents: 'Agents', waits: 'Waiting on you', gaps: 'Away or closed' },
     gapCause: { idle: 'You were away', locked: 'Screen locked', asleep: 'Mac asleep', closed: 'App closed', off: 'Recording off', before: 'Before recording began' },

@@ -1,4 +1,5 @@
 import { AGY_CHAT, ANTIGRAVITY, CLI_SWITCH, COMPOSER, GEMINI, RENDERER, SEND_LATENCY } from '#config';
+import { plainStop } from '../lib/plainError';
 import { Orbit } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { preload } from '../host/preload';
@@ -83,7 +84,7 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
           <Orbit aria-hidden className="size-6 text-muted-foreground" />
           <p className="text-sm font-medium text-foreground">Antigravity is not running</p>
           <p className="text-xs text-muted-foreground">{resumable ? ANTIGRAVITY.copy.resumeHint : 'No conversation was recorded for this chat, so this starts a new one.'}</p>
-          {lastError ? <p className="text-xs text-danger-text">{lastError}</p> : null}
+          {lastError ? <p className="text-xs text-danger-text">{plainStop(lastError)}</p> : null}
           <Button size="sm" variant="secondary" disabled={busy} onClick={resume}>{resumable ? ANTIGRAVITY.copy.resume : 'Open Antigravity in the terminal'}</Button>
         </div>
       )}

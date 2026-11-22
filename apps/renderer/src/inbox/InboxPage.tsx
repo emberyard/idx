@@ -9,7 +9,6 @@ import { cn } from '../lib/cn';
 import { isEditableTarget } from '../lib/dom';
 import { useElementWidth } from '../lib/useElementWidth';
 import { usePageColumn } from '../shell/pageFrame';
-import { EmptyShowcase } from '../shell/EmptyShowcase';
 import { useNow } from '../lib/useNow';
 import { useProjectCardsSync } from '../projects/cards';
 import { SidebarHold, useSidebarHold, useStableOrder } from '../sidebar/stableOrder';
@@ -60,7 +59,9 @@ function ColumnHead({ label, count, tone = 'muted', children }: { label: string;
   );
 }
 
-const Empty = ({ id, text }: { id: string; text: string }) => <p data-testid={`inbox-empty-${id}`} className="pt-2 type-meta text-muted-foreground">{text}</p>;
+/** ticket 1350: a column with nothing in it is the kit's compact empty state (one mark, one line), the same look as every other list. */
+const EMPTY_ICON = { needs: CircleCheck, working: Loader2, done: CheckCheck } as const;
+const Empty = ({ id, text }: { id: keyof typeof EMPTY_ICON; text: string }) => <EmptyState compact testId={`inbox-empty-${id}`} icon={EMPTY_ICON[id]} title={text} />;
 
 /** Working and Done today: plain lists on the window (ticket 1183: no card, no divider; the row fill on hover is the only edge). */
 const GROUP = 'flex flex-col';
@@ -342,7 +343,7 @@ function CalmEmpty() {
   // ticket 1259 (large display): what the page holds, one next step, and beside them a small Inbox in use (invented rows), not a lone line in a field.
   return (
     <div data-testid="home-next" data-home-next={kind} className="flex min-h-0 flex-1 flex-col">
-      <EmptyShowcase icon={kind === 'first' ? MessageSquarePlus : CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} meaning={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
+      <EmptyState variant="page" icon={kind === 'first' ? MessageSquarePlus : CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
         benefits={C.calm.explain.map((x) => ({ icon: EXPLAIN_ICON[x.id], text: `${x.word}: ${x.line}` }))}
         action={kind === 'first'
           ? <Button data-testid="home-start-chat" onClick={() => void actions.newChat()}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>

@@ -94,16 +94,17 @@ describe('D: Switch agent offers another account of the same agent first', () =>
     expect(roomyAccount([a[0]!, switchAccount(aws, undefined, now, when)], a[0])).toBeNull();
   });
 
-  it('an account with no usage reading says "usage not reported", never room, and comes after one known to have room', () => {
+  it('an account with no usage reading says nothing (ticket 1350: no filler line), is never room, and comes after one known to have room', () => {
     const now = Date.now();
     const cur = switchAccount(personal, undefined, now, when, { windowId: null, name: 'Usage', resetsAt: undefined });
     const unread = switchAccount(makeProfile({ id: 'side', label: 'Side', kind: 'claude-keychain' } as never), undefined, now, when);
-    expect(limitShort(unread.limit)).toEqual({ text: C.short.unread, hot: false });
-    expect(suggestedLabel(unread)).toBe('Claude · Side · usage not reported');
+    expect(limitShort(unread.limit)).toEqual({ text: '', hot: false });
+    expect(unread.limit.unread).toBe(true);
+    expect(suggestedLabel(unread)).toBe('Claude · Side');
     expect(roomyAccount([cur, unread], cur)?.id).toBe('side');
     const known = switchAccount(work, usage('work', [{ id: 'five_hour', percent: 90 }]), now, when);
     expect(roomyAccount([cur, unread, known], cur)?.id).toBe('work');
-    // A pay-per-use account with no reading is not "usage not reported".
+    // A pay-per-use account with no reading still says how it is paid.
     expect(limitShort(switchAccount(makeProfile({ id: 'k', label: 'Key', kind: 'claude-api-key', metered: true }), undefined, now, when).limit).text).toBe(C.short.pay);
   });
 

@@ -1,4 +1,5 @@
 import { NEEDS_YOU, PROJECTS_PAGE, RENDERER } from '#config';
+import { plainStop } from '../lib/plainError';
 import { skipLead } from '@idx/protocol/config-chatstd';
 import { useMemo } from 'react';
 import { askText, byUrgency, firstSentence, needsKind, singleQuestion } from '../inbox/inboxModel';
@@ -30,7 +31,7 @@ function askOf(e: NeedsYouEntry, fetched: ReadonlySet<string>): string {
   const request = e.waiting.requests[0];
   if (request && (kind === 'tool' || kind === 'edit')) return askText(request);
   const q = request && kind === 'question' ? singleQuestion(request) : null;
-  return q?.question ?? e.waiting.attention?.summary ?? e.session.lastError ?? NEEDS_YOU.cause[e.waiting.cause];
+  return q?.question ?? e.waiting.attention?.summary ?? (plainStop(e.session.lastError) || NEEDS_YOU.cause[e.waiting.cause]);
 }
 
 const RANK: Record<State, number> = { needs: 0, working: 1, failed: 2, done: 3 };
@@ -64,7 +65,7 @@ export function RecentChats() {
       const at = x.lastActivityAt ?? x.lastEventAt;
       const r = results.get(x.id);
       const state: State = x.status === 'working' ? 'working' : x.status === 'error' || r?.outcome === 'failed' ? 'failed' : 'done';
-      const spoken = x.status === 'error' ? x.lastError : r?.spokenSummary;
+      const spoken = x.status === 'error' ? plainStop(x.lastError) : r?.spokenSummary;
       const line = state === 'working' ? '' : firstSentence(spoken ? skipLead(spoken) : null) ?? firstSentence(x.smart?.summary ? skipLead(x.smart.summary) : null) ?? firstSentence(x.preview ? skipLead(x.preview) : null) ?? '';
       return { id: x.id, session: x, projectId: x.projectId, state, title: sessionLabel(x), place: placeOf(projects[x.projectId]), line, at: state === 'working' ? x.turnStartedAt ?? at : at };
     });

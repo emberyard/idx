@@ -132,6 +132,8 @@ export const TOOLBOX = {
   kind: 'toolbox',
   fileMode: 0o644,
   copy: {
+    loadFailed: "Tools didn't load",
+    tryAgain: 'Try again',
     servers: 'Tool servers',
     skills: 'Skills',
     commands: 'Commands',

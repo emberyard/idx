@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
+import { looksRaw, PLAIN_ERROR_FALLBACK } from '../lib/plainError';
 import { uid } from '../lib/uid';
 import { Button, IconButton } from './Button';
 import { DropdownMenu } from './DropdownMenu';
@@ -51,7 +52,9 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
     held.delete(id);
     if (expired.delete(id)) window.setTimeout(() => get().dismiss(id), RENDERER.toastResumeMs);
   },
-  push(t) {
+  push(input) {
+    // ticket 1350: a toast never shows raw error text (a stack, an error code, JSON, a path inside the app): its title says what failed, the body the next step.
+    const t = input.description !== undefined && looksRaw(input.description) ? { ...input, description: PLAIN_ERROR_FALLBACK } : input;
     const id = uid('toast');
     const place = t.placement ?? 'top';
     // A repeat of what is already showing replaces it (and restarts its time) instead of stacking another card.

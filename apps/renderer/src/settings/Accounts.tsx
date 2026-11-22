@@ -1,4 +1,5 @@
 import { CLAUDE_SIGNINS, CLI_READINESS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
+import { plainError, plainText } from '../lib/plainError';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { Check, Circle, Ellipsis, Plus, TriangleAlert, CircleAlert } from 'lucide-react';
@@ -101,7 +102,8 @@ const FIELDS: Record<AccountKindId, Field[]> = {
   'acp-home': [],
 };
 
-const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** ticket 1350: never raw error text on screen (a stack, a code, JSON). */
+const errText = (e: unknown): string => plainError(e);
 
 /** Gemini accounts that sign in with Google (not a key or Vertex): agy can use the same login (ticket 70). */
 const AGY_KINDS: readonly AccountKindId[] = ['gemini-default', 'gemini-google', 'antigravity-default', 'antigravity-google'];
@@ -578,8 +580,8 @@ const accountText = (a: Profile): string => `${a.label} ${a.kind}`;
 function problemReason(status: AccountStatus): string {
   const detail = status.detail ?? '';
   const label = stateLabel(status);
-  if (detail.toLowerCase().startsWith(label.toLowerCase())) return detail.slice(label.length).replace(/^[\s:·—-]+/, '');
-  return detail;
+  if (detail.toLowerCase().startsWith(label.toLowerCase())) return plainText(detail.slice(label.length).replace(/^[\s:·—-]+/, ''));
+  return plainText(detail);
 }
 
 /** The usual new account for each CLI's card foot: the wizard opens on it. */

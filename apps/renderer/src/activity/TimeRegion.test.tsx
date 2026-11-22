@@ -134,9 +134,10 @@ describe('Where did my time go (ticket 732)', () => {
   it('nothing recorded: the range is "before recording began", not zero time', async () => {
     const h = createFakeHost({ 'time.summary': (p) => summarizeSpans([], { from: p.from, to: p.to, now: Date.now(), since: null, enabled: true }) });
     renderWithIdx(<ActivityPage />, { ...timeState, client: h });
-    expect(await screen.findByText(TIME_LEDGER.copy.neverRecorded)).toBeInTheDocument();
-    // One sentence. The short "Nothing recorded yet" used to sit under the longer one.
-    expect(screen.queryByText(USAGE_ACTIVITY.page.copy.time.nothingYet)).toBeNull();
+    // ticket 1350: the kit empty state: a short title and the one sentence under it, each once.
+    expect(await screen.findByTestId('activity-time-empty')).toHaveTextContent(TIME_LEDGER.copy.neverRecordedHint);
+    expect(screen.getAllByText(USAGE_ACTIVITY.page.copy.time.nothingYet)).toHaveLength(1);
+    expect(screen.getAllByText(TIME_LEDGER.copy.neverRecordedHint)).toHaveLength(1);
     expect(document.querySelector('[data-time-tile]')).toBeNull();
   });
 

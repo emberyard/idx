@@ -1,12 +1,11 @@
 import { ACTIVITY_TEACH, DAY_MS, keysFor, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { CalendarClock, Clock, DollarSign, Ellipsis, Gauge, MessageSquarePlus } from 'lucide-react';
-import { EmptyShowcase } from '../shell/EmptyShowcase';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPACT_TIME } from '#config';
 import { useAsync } from '../lib/useAsync';
 import { usePageColumn } from '../shell/pageFrame';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, DateRange, Dialog, DropdownMenu, IconButton, Kbd, Segmented, toast, type MenuEntry } from '../ui';
+import { Button, DateRange, Dialog, DropdownMenu, EmptyState, IconButton, Kbd, Segmented, toast, type MenuEntry } from '../ui';
 import { activityDay, activityDayRange } from './dates';
 import { buildQuery, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, periodOf, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
 import { useRecheck } from '../usage/UsageBar';
@@ -157,7 +156,7 @@ function ActivityTeach() {
   const T = ACTIVITY_TEACH;
   return (
     <div data-testid="activity-teach">
-      <EmptyShowcase icon={Gauge} title={T.title} meaning={T.meaning} benefits={T.benefits.map((text, i) => ({ icon: TEACH_ICONS[i] ?? Gauge, text }))}
+      <EmptyState variant="page" icon={Gauge} title={T.title} description={T.meaning} benefits={T.benefits.map((text, i) => ({ icon: TEACH_ICONS[i] ?? Gauge, text }))}
         action={<Button data-testid="activity-start-chat" onClick={() => void actions.newChat()}><MessageSquarePlus aria-hidden />{T.action}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>} />
     </div>
   );
