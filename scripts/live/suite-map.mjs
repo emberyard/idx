@@ -127,11 +127,11 @@ export const ROWS = [
   { id: 'time-ledger', suites: ['time', 'layout'], note: 'IDX-732 time ledger: spans, presence from main, the Where did my time go view', globs: ['apps/host/src/time/**', 'apps/desktop/src/main/power/presence*', 'apps/renderer/src/settings/TimeView*', 'apps/renderer/src/settings/HowIUse*', 'apps/renderer/src/usage/featureEvents*', 'apps/renderer/src/usage/UsageTimelineRecorder*', 'apps/host/src/usage/usage-timeline*', 'packages/protocol/src/usage-timeline.ts', 'packages/protocol/src/config-usage-timeline.ts', 'packages/protocol/src/time-ledger.ts', 'packages/protocol/src/config-time-ledger.ts', 'scripts/live/time-check.mjs'] },
   { id: 'keep-awake', suites: ['keepawake'], note: 'IDX-699 keep the Mac awake while work runs: host count, main blocker, top-bar note', globs: ['apps/desktop/src/main/power/keep-awake*', 'apps/host/src/power/**', 'apps/renderer/src/shell/KeepAwakeNote*', 'scripts/live/keep-awake-check.mjs'] },
   { id: 'desktop-windows', suites: ['switch', 'dock', 'openprojects', 'restart', 'windows', 'newbyfocus'], globs: ['apps/desktop/src/main/windows/**'] },
-  { id: 'desktop-browser', suites: ['devservers', 'annotate', 'browsererrors', 'browseroverlay', 'browsertabs', 'reports', 'links', 'fileopen', 'newbyfocus', 'openmode'], globs: ['apps/desktop/src/main/browser/**'] },
+  { id: 'desktop-browser', suites: ['devservers', 'annotate', 'browsererrors', 'browseroverlay', 'browsertabs', 'reports', 'links', 'fileopen', 'newbyfocus', 'openmode', 'pagescope'], globs: ['apps/desktop/src/main/browser/**'] },
   { id: 'desktop-permissions', suites: ['permissions'], globs: ['apps/desktop/src/main/permissions/**'] },
   { id: 'desktop-updater', suites: ['whatsnew', 'labsrollback'], globs: ['apps/desktop/src/main/updater/**'] },
   { id: 'labs-rollback', suites: ['labsrollback'], note: 'IDX-708 Settings ▸ Labs (two windows) and Install previous version up to its confirm, fake feed', globs: ['apps/host/src/labs/**', 'apps/renderer/src/store/labs*', 'apps/renderer/src/settings/LabsSettings*', 'apps/renderer/src/settings/PreviousVersion*', 'scripts/live/labs-rollback-check.mjs'] },
-  { id: 'desktop-attachments', suites: ['attach', 'sentfiles', 'folderdrop'], globs: ['apps/desktop/src/main/shell/**'] },
+  { id: 'desktop-attachments', suites: ['attach', 'sentfiles', 'folderdrop', 'chatlinks'], globs: ['apps/desktop/src/main/shell/**'] },
   { id: 'desktop-files', suites: ['fileopen', 'hugefiles'], globs: ['apps/desktop/src/main/files/**'] },
   { id: 'desktop-main-rest', suites: 'full', note: 'startup, ipc, host supervision, secrets, obs, power, uninstall: shared', globs: ['apps/desktop/**'] },
 
