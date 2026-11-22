@@ -68,6 +68,12 @@ export const socketUrlOf = (origin: string): string =>
     ? `${origin.slice(PHONE_RELAY.originPrefix.length)}/phone`
     : `${origin.replace(/^http/, 'ws')}/ws`;
 
+/** IDX-1344: the address a socket URL from `socketUrlOf` was made from. */
+export const originOfSocketUrl = (url: string): string =>
+  url.startsWith('ws') && url.endsWith('/ws')
+    ? `${url.replace(/^ws/, 'http').slice(0, -'/ws'.length)}`
+    : url.endsWith('/phone') ? `${PHONE_RELAY.originPrefix}${url.slice(0, -'/phone'.length)}` : url;
+
 /**
  * `outdated`: the Mac is too old (it refused the request itself with a 403 the Mac did not explain: an IDX from before the native app checks a
  * browser Origin first; or its protocol is below ours). `appOutdated` (IDX-746): the Mac is newer than this app can talk to.

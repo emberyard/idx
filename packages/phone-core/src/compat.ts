@@ -24,6 +24,8 @@ export interface Negotiated {
   phoneMin: string | null;
   phoneLatest: string | null;
   verdict: Verdict;
+  /** IDX-1344: the Mac's current addresses from `host.hello` (absent from an older Mac). Not checked here: the app cleans them. */
+  addresses?: readonly string[];
 }
 
 export type CallFn = (method: 'host.hello' | 'host.version', params: unknown) => Promise<unknown>;
@@ -57,6 +59,7 @@ export async function negotiate(call: CallFn, app: AppIdentity): Promise<Negotia
       return {
         source: 'hello', hostVersion: isVersionString(r.hostVersion) ? r.hostVersion : null, protocol, features: new Set(strings(r.features)),
         phoneMin, phoneLatest: orNull(r.phoneLatest), verdict: verdictOf(protocol, phoneMin, app.appVersion),
+        ...(Array.isArray(r.addresses) ? { addresses: strings(r.addresses) } : {}),
       };
     }
   } catch (err) {

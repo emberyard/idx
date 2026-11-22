@@ -204,7 +204,7 @@ export class PhoneService {
           allowedHosts: (port) => this.allowedHosts(port),
           macLogin: () => this.tailscaleCache?.value.selfLogin,
           awayHost: () => this.awayHost(),
-          addresses: () => [...(cfg.lan ? this.lan().map((ip) => `http://${ip}:${this.gateway?.port ?? cfg.port}`) : []), ...(this.awayOrigin() ? [this.awayOrigin()!] : [])],
+          addresses: () => this.phoneAddresses(),
           onUnknownHost: (h) => { if (h.split(':')[0]!.endsWith('.ts.net')) void this.tailscale(cfg.port, false, true).catch(() => undefined); },
           onAnswer: this.deps.onAnswer,
           onSessionCall: this.deps.onSessionCall,
@@ -477,9 +477,27 @@ export class PhoneService {
   }
 
   private relayAddresses(): string[] {
+    return this.phoneAddresses();
+  }
+
+  /**
+   * IDX-1344: every address a paired native phone may use for this Mac right now, sent at pairing and on every connect (`host.hello`).
+   * The first home address, the `.local` name, Tailscale (only while Serve forwards), the away address, then any other home address:
+   * an older phone keeps only the first four, so the ones that matter most come first. Only names the gateway answers to are listed.
+   */
+  phoneAddresses(): string[] {
     const cfg = this.store.config();
     const port = this.gateway?.port ?? cfg.port;
-    return [...(cfg.lan ? this.lan().map((ip) => `http://${ip}:${port}`) : []), ...(this.awayOrigin() ? [this.awayOrigin()!] : [])];
+    const lan = cfg.lan ? this.lan().map((ip) => `http://${ip}:${port}`) : [];
+    const bonjour = cfg.lan ? (this.deps.localHostName ?? localHostName)() : null;
+    const c = this.tailscaleCache;
+    // An old reading is refreshed in the background for the next connect (never awaited here).
+    if (!c || this.deps.now() - c.at >= PHONE_REMOTE.tailscale.cacheMs) void this.tailscale(port).catch(() => undefined);
+    const ts = c?.value;
+    const tailscale = ts && ts.running && ts.serving === true && ts.dnsName ? `https://${ts.dnsName.toLowerCase()}` : null;
+    const away = this.awayOrigin();
+    const out = [...lan.slice(0, 1), ...(bonjour ? [`http://${bonjour}.local:${port}`] : []), ...(tailscale ? [tailscale] : []), ...(away ? [away] : []), ...lan.slice(1)];
+    return [...new Set(out)].slice(0, PHONE_REMOTE.native.maxAddresses + 2);
   }
 
   /** A phone paired, connected or left: Settings refreshes (debounced; Tailscale facts from the cache). */

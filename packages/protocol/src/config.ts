@@ -1534,8 +1534,8 @@ export const PHONE_REMOTE = {
     secureKeys: { hosts: 'idx.hosts.v1' },
     /** Paired Macs the app remembers (one today; a remote host later is a second entry). */
     maxHosts: 4,
-    /** IDX-1113: other addresses kept for one Mac (home Wi-Fi, away). */
-    maxAddresses: 4,
+    /** IDX-1113: other addresses kept for one Mac (home Wi-Fi, away). IDX-1344: 6 (home, `.local`, Tailscale, away and spare home ones). */
+    maxAddresses: 6,
     /** The app's own words (shared ideas use PHONE_REMOTE.app, GLOSSARY and PERMISSION_MODES). */
     copy: {
       pairTitle: 'Pair with your Mac',
@@ -1835,6 +1835,8 @@ export const PHONE_REMOTE = {
     ],
     copyCommand: 'Copy command',
     pairTitle: 'Pair a phone',
+    /** IDX-1344: the same row while a phone is already paired. */
+    pairAnother: 'Pair another phone',
     pairButton: 'Show pairing code',
     pairWhenOff: 'Switches phone access on. A code shows when this Mac has an address the phone can open.',
     /** IDX-1113: the address the phone uses away from home. */
@@ -1959,6 +1961,12 @@ export const PHONE_REMOTE = {
     resumePingMs: 2500,
     /** IDX-1113: with several addresses for one Mac, how long one gets to connect before the next is tried. */
     addressTryMs: 5000,
+    /** IDX-1344: a home address answers fast or not at all; a dead one must not hold the phone longer than this. */
+    homeTryMs: 2000,
+    /** IDX-1344: while connected away, how often the home path is tried in the background (it takes over when it answers). */
+    betterEveryMs: 30_000,
+    /** IDX-1344: while connected, how often the Mac is pinged so a network that silently went away is noticed. */
+    keepaliveMs: 20_000,
     /** IDX-674 P0: the result card, the changes view and the catch-up list. */
     result: 'Result',
     noSummary: 'Finished without a written answer.',

@@ -1,11 +1,11 @@
-import { Connection, pairOutcome, probeHost, socketUrlOf, type PairError, type PairTarget } from '@idx/phone-core';
+import { Connection, originOfSocketUrl, pairOutcome, probeHost, socketUrlOf, type PairError, type PairTarget } from '@idx/phone-core';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { APP_IDENTITY, APP_VERSION } from './appInfo';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import type { WebSocketLike } from '@idx/protocol/rpc';
-import { originsOf, type PairedHost } from './hosts';
-import { addressProblem, cleanAddress } from '@idx/protocol/phone-ways';
+import { keptAddresses, originsOf, updateAddresses, type PairedHost } from './hosts';
+import { addressProblem, wayOf, type Way } from '@idx/protocol/phone-ways';
 import { firstPending, swipeApprovable } from '@idx/phone-core';
 import type { SessionSearchHit } from '@idx/protocol/schemas';
 import { phoneLabFromSnapshot, PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -47,10 +47,11 @@ export function connect(h: PairedHost): Connection {
   const Ws = globalThis.WebSocket as unknown as RNWebSocket;
   // A removed phone: the Mac answers 401 to its token (any other answer, or none, means "try again").
   // IDX-1113: every address is asked in order; the first that answers decides. Unreachable ones are skipped; none answering throws (= try again).
-  const origins = originsOf(h);
+  // IDX-1344: the list can change while the app runs (the Mac sends its current addresses): the probe reads the live one.
+  let conn: Connection | null = null;
   const probe = async (): Promise<boolean> => {
     let sawHttp = false;
-    for (const o of origins) {
+    for (const o of (conn ? conn.addresses.map(originOfSocketUrl) : originsOf(h))) {
       if (o.startsWith(PHONE_RELAY.originPrefix)) continue;
       sawHttp = true;
       try {
@@ -61,11 +62,34 @@ export function connect(h: PairedHost): Connection {
     if (!sawHttp) return false;
     throw new Error('unreachable');
   };
-  return new Connection(origins.map(socketUrlOf), probe, (url) => {
+  conn = new Connection(originsOf(h).map(socketUrlOf), probe, (url) => {
     if (isRelaySocket(url)) return closedSocket();
     return new Ws(url, undefined, { headers: auth(h) });
-  }, APP_IDENTITY);
+  }, APP_IDENTITY, CONNECTION_OPTIONS);
+  return conn;
 }
+
+/**
+ * IDX-1344: the Mac sent its current addresses on this connect (a Mac before this change sends none: nothing changes). They are kept
+ * in the Keychain and the live connection tries them from now on, without a reconnect.
+ */
+export async function learnAddresses(c: Connection, origin: string, told: readonly unknown[] | undefined): Promise<void> {
+  if (!told) return;
+  const updated = await updateAddresses(origin, told).catch(() => null);
+  if (updated) c.setUrls(originsOf(updated).map(socketUrlOf));
+}
+
+const WAY_RANK: Record<Way, number> = { home: 0, tailscale: 1, relay: 2, away: 3 };
+/**
+ * IDX-1344: a dead home address gives up fast; home is tried again in the background while away; a ping notices a network that
+ * silently went away. Shared with the tests (`apps/mobile/test`).
+ */
+export const CONNECTION_OPTIONS = {
+  tryMs: (url: string) => (wayOf(originOfSocketUrl(url)) === 'home' ? PHONE_REMOTE.app.homeTryMs : PHONE_REMOTE.app.addressTryMs),
+  rank: (url: string) => WAY_RANK[wayOf(originOfSocketUrl(url))],
+  betterEveryMs: PHONE_REMOTE.app.betterEveryMs,
+  keepaliveMs: PHONE_REMOTE.app.keepaliveMs,
+};
 
 /** Pairs with the code from the QR (or typed). The reply's body carries the token; nothing is stored until it is in the Keychain. */
 export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost } | { ok: false; error: PairError | 'plain' }> {
@@ -102,7 +126,7 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
   if (!out.ok) return out;
   // The Mac also tells a native phone its other addresses (home Wi-Fi, away). Only well-formed, allowed ones are kept.
   const told = typeof body === 'object' && body !== null && Array.isArray((body as { addresses?: unknown }).addresses) ? (body as { addresses: unknown[] }).addresses : [];
-  const addresses = told.filter((a): a is string => typeof a === 'string').map(cleanAddress).filter((a): a is string => a !== null && a !== t.origin).slice(0, PHONE_REMOTE.native.maxAddresses);
+  const addresses = keptAddresses(t.origin, told);
   return { ok: true, host: { origin: t.origin, deviceId: out.deviceId, token: out.token, label: new URL(t.origin).host, pairedAt: Date.now(), ...(addresses.length ? { addresses } : {}) } };
 }
 

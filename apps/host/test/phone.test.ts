@@ -1,5 +1,5 @@
 import { createSign, generateKeyPairSync } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { IncomingMessage } from 'node:http';
 import { connect, createServer } from 'node:net';
@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 import { ENV_PHONE_LOOPBACK_PAIRING, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
+import { validate } from '@idx/protocol/compat-snapshot';
 import { RpcErrorCode, createRpcClient, type RpcClient } from '@idx/protocol/rpc';
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { openDatabase } from '../src/db/database.js';
@@ -561,6 +562,8 @@ describe('phone gateway end to end', () => {
   let tsName: string | null = null;
   let tsServing = false;
   let tsLogin: string | null = null;
+  /** IDX-1344: this Mac's home addresses and Bonjour name for the test (lan mode lists them). */
+  let lanIps: string[] = ['192.168.1.4'];
   const tailscale = async (port: number): Promise<PhoneTailscale> => (tsName
     ? { installed: true, running: true, dnsName: tsName, serving: tsServing, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port), ...(tsLogin ? { selfLogin: tsLogin } : {}) }
     : { installed: false, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port) });
@@ -573,7 +576,7 @@ describe('phone gateway end to end', () => {
     writeFileSync(join(phoneDir, 'assets', 'app.js'), 'console.log("app")');
     process.env[ENV_PHONE_LOOPBACK_PAIRING] = '1';
     host = await startHost({
-      dataDir, eagerResume: 0, log: () => undefined, phoneDir, phoneTailscale: tailscale,
+      dataDir, eagerResume: 0, log: () => undefined, phoneDir, phoneTailscale: tailscale, phoneLan: { addresses: () => lanIps, localHostName: () => 'studio' },
       drivers: { claude: (sessionId) => new FakeDriver(sessionId, { autoReply: true, permissionPrefix: '!permission' }) },
     });
     desk = createRpcClient(new WebSocket(host.url));
@@ -583,6 +586,7 @@ describe('phone gateway end to end', () => {
     tsName = null;
     tsServing = false;
     tsLogin = null;
+    lanIps = ['192.168.1.4'];
     delete process.env[ENV_PHONE_LOOPBACK_PAIRING];
     for (const w of phones.splice(0)) { try { w.terminate(); } catch { /* never opened */ } }
     desk?.close();
@@ -1024,6 +1028,68 @@ describe('phone gateway end to end', () => {
     await expect((c as unknown as { call: (m: string, p: unknown) => Promise<unknown> }).call('phone.alerts.fcm.subscribe', { deviceId: 'x', subscription: { token: tokenFcm, platform: 'android' } })).rejects.toMatchObject({ code: PHONE_COMPAT.notSupportedCode });
     // A malformed hello is a plain InvalidParams, not a crash.
     await expect((c as unknown as { call: (m: string, p: unknown) => Promise<unknown> }).call('host.hello', { client: 'toaster' })).rejects.toMatchObject({ code: RpcErrorCode.InvalidParams });
+  });
+
+  // ---------- IDX-1344: the phone follows its owner (the Mac's addresses on every connect) ----------
+
+  const helloParams = (client: 'native' | 'web') => ({ client, appVersion: '0.1.90', protocol: PHONE_COMPAT.protocol, features: [] as string[] });
+  type HelloWithAddresses = { addresses?: string[] };
+
+  it('IDX-1344: the pairing reply and every native hello carry the full address list: home, .local, Tailscale (only while serving), away', async () => {
+    tsName = 'studio.tail1.ts.net';
+    tsServing = true;
+    const port = await freePort();
+    await desk!.call('phone.configure', { enabled: true, lan: true, port, away: 'https://mac.example.com' });
+    const want = [`http://192.168.1.4:${port}`, `http://studio.local:${port}`, 'https://studio.tail1.ts.net', 'https://mac.example.com'];
+    const paired = JSON.parse((await pairNative(port)).body) as { token: string; addresses: string[] };
+    expect(paired.addresses).toEqual(want);
+    const c = createRpcClient(nativeSocket(port, paired.token));
+    await c.ready;
+    expect(((await c.call('host.hello', helloParams('native'))) as HelloWithAddresses).addresses).toEqual(want);
+    // The home IP changes and Serve stops: the next hello says so (the phone keeps up without pairing again).
+    lanIps = ['192.168.1.9', '10.0.0.7'];
+    tsServing = false;
+    await desk!.call('phone.status', {}); // reads Tailscale again (the Mac's own Settings page does this)
+    await desk!.call('phone.configure', { away: null });
+    const c2 = createRpcClient(nativeSocket(port, paired.token));
+    await c2.ready;
+    expect(((await c2.call('host.hello', helloParams('native'))) as HelloWithAddresses).addresses).toEqual([`http://192.168.1.9:${port}`, `http://studio.local:${port}`, `http://10.0.0.7:${port}`]);
+  });
+
+  it('IDX-1344: with home Wi-Fi off, only the Tailscale and away addresses are sent; a web phone\'s hello gets none', async () => {
+    tsName = 'studio.tail1.ts.net';
+    tsServing = true;
+    const port = await enable();
+    const { token } = JSON.parse((await pairNative(port)).body) as { token: string; addresses: string[] };
+    const c = createRpcClient(nativeSocket(port, token));
+    await c.ready;
+    expect(((await c.call('host.hello', helloParams('native'))) as HelloWithAddresses).addresses).toEqual(['https://studio.tail1.ts.net']);
+    expect(((await c.call('host.hello', helloParams('web'))) as HelloWithAddresses).addresses).toBeUndefined();
+  });
+
+  it('IDX-1344: an old phone (0.1.77 decoder) reads the new hello; a second phone pairs while one is paired', async () => {
+    const port = await enable();
+    const first = JSON.parse((await pairNative(port)).body) as { token: string };
+    const second = await pairNative(port);
+    expect(second.status).toBe(200);
+    const two = JSON.parse(second.body) as { token: string; deviceId: string };
+    expect(two.token).not.toBe(first.token);
+    expect((await desk!.call('phone.status', {})).devices).toHaveLength(2);
+    // Both phones connect at once.
+    const a = createRpcClient(nativeSocket(port, first.token));
+    const b = createRpcClient(nativeSocket(port, two.token));
+    await Promise.all([a.ready, b.ready]);
+    const raw = await new Promise<string>((ok) => {
+      const ws = nativeSocket(port, first.token);
+      ws.on('open', () => ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'host.hello', params: { ...helloParams('native'), appVersion: '0.1.77' } })));
+      ws.on('message', (d) => ok(String(d)));
+    });
+    const result = (JSON.parse(raw) as { result: Record<string, unknown> }).result;
+    expect(result.hostVersion).toBe(HOST_VERSION);
+    expect(Array.isArray(result.addresses)).toBe(true);
+    // An old phone's decoder is a plain object schema: the extra field is dropped, the rest reads as before.
+    const fixture = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'packages', 'protocol', 'fixtures', 'host', '0.1.84.json'), 'utf8')) as { methods: Record<string, { result: Record<string, unknown> }> };
+    expect(validate(fixture.methods['host.hello']!.result, result)).toEqual([]);
   });
 
   it('IDX-1134: an fcm subscription is visible only to a phone that advertised alerts-fcm, and phone.alerts.get stays webpush', async () => {
