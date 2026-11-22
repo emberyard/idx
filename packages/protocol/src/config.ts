@@ -6721,7 +6721,7 @@ export const USAGE_READERS = {
   },
   gemini: {
     command: 'gemini',
-    reason: 'Gemini reports the tokens of each turn (`_meta.quota.token_count`), not a plan window. `/stats` only runs inside a Gemini session, and IDX does not call Google with a saved login.',
+    reason: 'Gemini reports the tokens of each reply (`_meta.quota.token_count`), not a plan window. `/stats` only runs inside Gemini itself, and IDX does not call Google with a saved login.',
     /** Login shell has GEMINI_API_KEY and this account does not. The value is never shown. */
     shellKey: 'GEMINI_API_KEY is set in your login shell and was not given to this account.',
     useIt: 'Use it',
@@ -11107,7 +11107,7 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'kimi-home': { provider: 'kimi', agent: 'kimi', label: 'Kimi account', description: 'Another Kimi sign-in, kept in its own folder (KIMI_CODE_HOME). Sign in with kimi login in a terminal.', metered: false, signIn: false, addable: false },
   'grok-home': { provider: 'grok', agent: 'grok', label: 'Grok account', description: 'Another Grok sign-in, kept in its own folder (GROK_HOME). Run grok once in a terminal to sign in.', metered: false, signIn: false, addable: false },
   'cursor-home': { provider: 'cursor', agent: 'cursor', label: 'Cursor account', description: 'Another Cursor config folder (CURSOR_CONFIG_DIR). Sign in with cursor-agent login in a terminal.', metered: false, signIn: false, addable: false },
-  'opencode-config': { provider: 'opencode', agent: 'opencode', label: 'OpenCode account', description: 'An extra OpenCode config directory (OPENCODE_CONFIG_DIR). It does not replace the sign-in OpenCode already uses.', metered: false, signIn: false, addable: false },
+  'opencode-config': { provider: 'opencode', agent: 'opencode', label: 'OpenCode account', description: 'An extra OpenCode settings folder (OPENCODE_CONFIG_DIR). It does not replace the sign-in OpenCode already uses.', metered: false, signIn: false, addable: false },
   'acp': { provider: 'acp', agent: 'acp', label: 'Added agent', description: 'An agent added by command. This account uses the environment as it is.', metered: false, signIn: false, addable: false },
   'acp-home': { provider: 'acp', agent: 'acp', label: 'Added agent account', description: 'Another account of an added agent, in its own home folder.', metered: false, signIn: false, addable: false },
 };
@@ -11732,7 +11732,7 @@ export const ACCOUNTS = {
       'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
       'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'cursor-default': 'Your own setup', 'gemini-api-key': 'API key',
       'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account', 'grok-default': 'Your own setup', 'dsh-default': 'Your own DeepSeek key',
-      'codex-home': 'Own folder', 'kimi-home': 'Own folder', 'grok-home': 'Own folder', 'cursor-home': 'Own folder', 'opencode-config': 'Extra config directory',
+      'codex-home': 'Own folder', 'kimi-home': 'Own folder', 'grok-home': 'Own folder', 'cursor-home': 'Own folder', 'opencode-config': 'Extra settings folder',
       'acp': 'The environment as it is', 'acp-home': 'Own home folder',
     } as Record<AccountKindId, string>,
     rows: {

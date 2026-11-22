@@ -14,7 +14,7 @@ import '../styles.css';
 
 const CHIP = 'type-ui inline-flex items-center rounded-sm bg-overlay-hover px-2 py-px align-baseline text-foreground no-underline';
 const LONG = 'https://example.com/docs/overflow/this-address-has-no-spaces-and-must-stay-inside-its-own-cell-or-its-own-scroller/index.html';
-const PATH = '/Users/you/Library/Application Support/Example/sessions/overflow/this-file-name-has-no-break-and-must-not-cover-the-next-column.ts';
+const PATH = '/Users/you/Library/Application Support/Example/chats/overflow/this-file-name-has-no-break-and-must-not-cover-the-next-column.ts';
 
 class Fence extends Component<{ name: string; children: ReactNode }, { err: string | null }> {
   state = { err: null as string | null };
@@ -129,7 +129,7 @@ function Page() {
         </Section>
         <Section name="details">
           <div style={{ width: 'min(100%, 22rem)' }}>
-            <h2 className="type-ui mb-2 font-medium">Details</h2>
+            <h2 className="header-title mb-2">Details</h2>
             <Markdown text={OWNER_TABLE} />
           </div>
         </Section>

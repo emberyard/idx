@@ -41,7 +41,7 @@ const C = MODEL_SWITCHER.copy;
 function AgentMark({ agent, mark }: { agent: AgentChoice; mark?: string | undefined }) {
   if (agent === 'acp') {
     const letters = mark && mark.length <= 3 ? mark : 'Aa';
-    return <span aria-hidden data-agent-mark={letters} className="inline-flex size-4 shrink-0 items-center justify-center text-[10px] font-medium leading-none text-muted-foreground">{letters}</span>;
+    return <span aria-hidden data-agent-mark={letters} className="inline-flex size-4 shrink-0 items-center justify-center type-caption text-muted-foreground">{letters}</span>;
   }
   return <BrandIcon id={agent} size="icon" />;
 }
