@@ -115,7 +115,7 @@ const PROBE = String.raw`(() => {
       { const lc = p.closest('[data-kit=truncate]'); if (lc && lc.scrollHeight > lc.clientHeight + 1 && lc.clientWidth < 64 && txt.length >= 4) add('squeezed', lc, txt, { boxW: lc.clientWidth, lines: lineCount(rects.map((x) => x.q)) }); }
       // wrap: a control's label (one text node) on two lines
       const ctl = p.closest('button, [role=tab], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [data-kit=chip], [data-kit=badge], kbd');
-      if (ctl && !ctl.closest('[data-multiline]') && lineCount(live.map((x) => x.d)) > 1 && R(ctl).height < 64) add('wrap', ctl, txt, { lines: lineCount(live.map((x) => x.d)), w: Math.round(R(ctl).width), h: Math.round(R(ctl).height) });
+      if (ctl && lineCount(live.map((x) => x.d)) > 1 && R(ctl).height < 64) add('wrap', ctl, txt, { lines: lineCount(live.map((x) => x.d)), w: Math.round(R(ctl).width), h: Math.round(R(ctl).height) });
       // under: the text runs under a control that is not its own (edge overlap, not a full-row overlay that contains it)
       for (const { d: q } of live) {
         for (const k of ctrls) {
