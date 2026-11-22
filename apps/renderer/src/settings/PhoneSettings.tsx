@@ -201,7 +201,7 @@ export function PhoneSettings() {
   }
   const listeningLine = s.error ?? (s.listening === 'lan' ? C.listeningLan(s.port) : s.listening === 'loopback' ? C.listeningLoopback(s.port) : C.notListening);
   const tailscaleReady = s.tailscale.running && s.tailscale.serving === true && Boolean(s.tailscale.dnsName);
-  // IDX-1344: a pairing code can be shown whenever phone access is on, so a second phone (or the other iPhone app) can be added.
+  // ticket 1344: a pairing code can be shown whenever phone access is on, so a second phone (or the other iPhone app) can be added.
   const offerPair = s.enabled;
   const pairLabel = s.devices.length > 0 ? C.pairAnother : C.pairTitle;
   const canPair = s.listening !== 'off' && (tailscaleReady || s.lanUrls.length > 0);
