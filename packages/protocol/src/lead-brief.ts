@@ -25,6 +25,31 @@ function clip(s: string, n: number): string {
   return `${t.slice(0, Math.max(0, n - 1)).trimEnd()}…`;
 }
 
+const BRIEF_HEADS = ['Goal: ', 'Decisions:', 'Files:', 'Instructions:'] as const;
+
+/**
+ * A worker's answer as the person reads it. The briefing (goal, working rules, project memory) and the "Task:" label are written for the
+ * agent; an agent that quotes its first message back must not put them on screen. The stored text is not changed: only what is drawn.
+ * Text with no briefing in it comes back as it is.
+ */
+export function withoutBrief(text: string): string {
+  let out = text;
+  for (let pass = 0; pass < 8; pass += 1) {
+    const at = out.indexOf(LEAD.memoryPointer);
+    const heads = BRIEF_HEADS.map((h) => out.indexOf(h)).filter((i) => i >= 0 && (at < 0 || i < at));
+    const start = heads.length > 0 ? Math.min(...heads) : at;
+    if (at < 0) {
+      // A quoted briefing that was cut before its last line (the answer is clipped for the card): everything from its first heading goes.
+      if (start >= 0 && out.includes('Instructions:') && out.trimEnd().endsWith('…')) out = out.slice(0, start);
+      break;
+    }
+    const before = out.slice(0, start).trimEnd();
+    const after = out.slice(at + LEAD.memoryPointer.length).replace(/^\s*Task:\s*/, '').trimStart();
+    out = before && after ? `${before}\n\n${after}` : before || after;
+  }
+  return out.trim();
+}
+
 export function leadBrief(input: BriefInput): string {
   const users = input.messages.filter((m) => m.role === 'user' && one(m.text) !== '');
   const goal = users[0] ? clip(users[0].text, LEAD.goalChars) : '';

@@ -18,15 +18,15 @@ export const HANDOVER = {
   /** These agents have no provider session to resume. */
   noResume: ['dsh', 'shell'] as const,
   copy: {
-    resumed: 'Continuing the earlier session of this agent. Only the turns since then are quoted below.',
-    fresh: 'The earlier session could not be resumed, so this is a new session. The conversation so far is quoted below.',
-    startFailed: 'The earlier session could not be resumed, and a new session could not be started.',
+    resumed: 'Continuing the earlier conversation with this agent. Only what was said since then is quoted below.',
+    fresh: 'The earlier conversation could not be resumed, so this starts a new one. The conversation so far is quoted below.',
+    startFailed: 'The earlier conversation could not be resumed, and a new one could not be started.',
     pictureSent: (name: string) => `Picture attached with this message: ${name}.`,
     pictureGone: (name: string) => `A picture named ${name} is no longer on this Mac, so it was not sent.`,
     fileSent: (name: string) => `File attached with this message: ${name}.`,
     given: {
-      resumed: 'Continued the earlier session. Only the turns since then were sent.',
-      fresh: 'The earlier session could not be resumed, so this is a new session. The conversation so far was sent.',
+      resumed: 'Continued the earlier conversation. Only what was said since then was sent.',
+      fresh: 'The earlier conversation could not be resumed, so this starts a new one. The conversation so far was sent.',
       exchanges: (n: number) => `${n} ${n === 1 ? 'exchange was' : 'exchanges were'} sent word for word.`,
       listed: (n: number) => `${n} earlier ${n === 1 ? 'exchange was' : 'exchanges were'} listed by their first words, not quoted.`,
       asked: (text: string) => `You asked: ${text}`,

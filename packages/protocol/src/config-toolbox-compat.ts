@@ -108,7 +108,7 @@ const MATRIX: Record<ToolboxCapability, Record<string, ToolboxCompatCell>> = {
     claude: through('A command is inserted from the message box. Import reads .claude/commands. Claude still runs those files itself.', D.claudeSkills),
     gemini: through('A command is inserted from the message box. A Gemini extension can bundle commands. No separate command folder was named, so none is scanned.', D.geminiExt),
     cursor: through('A command is inserted from the message box. No Cursor page named a command folder to copy, so none is scanned.', D.cursorSkills),
-    grok: through('A command is inserted from the message box. Grok lists commands in its own session. No command file to copy was named.', D.grokCommands),
+    grok: through('A command is inserted from the message box. Grok lists its own commands itself. No command file to copy was named.', D.grokCommands),
     kimi: through('A command is inserted from the message box. No Kimi page named a command file, so none is scanned.', D.kimiMcp),
     opencode: through('A command is inserted from the message box. No OpenCode page named a command file, so none is scanned.', D.opencodeMcp),
     dsh: through('A command is inserted from the message box. No vendor page named a DeepSeek command file.', null),
@@ -156,7 +156,7 @@ const MATRIX: Record<ToolboxCapability, Record<string, ToolboxCompatCell>> = {
     kimi: through('The app can give a note it stored. No Kimi page named a memory file, so none is written.', D.kimiSkills),
     opencode: through('The app can give a note it stored. No OpenCode page named a memory file, so none is written.', D.opencodeMcp),
     dsh: through('The app can give a note it stored. No vendor page named a DeepSeek memory file.', null),
-    codex: native('Codex has a memories switch, off unless the person turns it on. This app does not write that file. A note the app already stored can still be given.', D.codexConfig),
+    codex: native('Codex has a memories switch, off until the person switches it on. This app does not write that file. A note the app already stored can still be given.', D.codexConfig),
     antigravity: no('No vendor page named an Antigravity memory file, and this chat is not handed the app tools.'),
   },
   secrets: {

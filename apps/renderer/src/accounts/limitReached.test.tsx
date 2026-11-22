@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LIMIT_REACHED } from '#config';
+import { LIMIT_CARD, LIMIT_REACHED } from '#config';
 import { NoticeRow } from '../chat/AgentActivity';
 import { AgentsBlock } from '../agentruns/AgentsBlock';
 import { RunView } from '../agentruns/RunView';
@@ -76,7 +76,7 @@ describe('ticket 314: the strip above the composer', () => {
     expect(screen.queryByTestId('limit-banner')).toBeNull(); // nothing reached
     setUsage(weekly(at));
     const banner = screen.getByTestId('limit-banner');
-    expect(screen.getByTestId('limit-title')).toHaveTextContent(`Claude Personal hit its limit, resets at ${whenText(at)}.`);
+    expect(screen.getByTestId('limit-title')).toHaveTextContent(`Claude Personal hit its limit · resets ${whenText(at)}`);
     // R2-15 / RM-65: a plain banner (no tinted fill, no left bar); the title is the limit and its reset time, never red.
     expect(screen.getByTestId('limit-next')).toHaveTextContent(C.next(whenText(at)));
     expect(banner.innerHTML).not.toMatch(/border-l-2|bg-attn-surface|border-attn-border/);
@@ -104,12 +104,13 @@ describe('ticket 314: the strip above the composer', () => {
     setUsage(weekly(at));
     const { user } = renderWithIdx(<LimitReached sessionId="s1" />, { state: base() });
     expect(pm().setReminder).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: C.wait }));
+    await user.click(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell }));
     expect(pm().setReminder).toHaveBeenCalledWith({ key: reminderKey('personal'), at, title: C.notifyTitle('Personal'), body: C.notifyBody('Weekly'), projectId: 'p1', sessionId: 's1' });
-    expect(await screen.findByTestId('limit-waiting')).toHaveTextContent(C.waiting(whenText(at)));
-    await user.click(screen.getByRole('button', { name: C.cancelWait }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })).toHaveAttribute('aria-checked', 'true'));
+    expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell }).getAttribute('title')).toContain(C.waiting(whenText(at)));
+    await user.click(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })); // pressing the picked option again cancels the reminder
     expect(pm().cancelReminder).toHaveBeenCalledWith(reminderKey('personal'));
-    expect(screen.getByRole('button', { name: C.wait })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })).toHaveAttribute('aria-checked', 'false');
   });
   it('Open usage settings opens Claude\'s usage page through the link rules (default browser when no panel)', async () => {
     setUsage(weekly(at));
@@ -134,8 +135,8 @@ describe('ticket 314: work that stopped on a limit is reported once, with a manu
     const soon = Date.now() + HOUR;
     const part = { type: 'notice', kind: 'limit', title: 'Usage limit reached · weekly limit', limitStatus: 'rejected', tone: 'error', resetsAt: soon } as never;
     renderWithIdx(<NoticeRow id="l1" part={part} sessionId="s1" />, { state: base([personal], [rejected('Usage limit reached · weekly limit', soon)]) });
-    expect(screen.getByText('Stopped at the weekly limit')).toBeInTheDocument();
-    expect(screen.queryByText(/resets/)).toBeNull();
+    // IDX-1328: the one line the limit leaves in the chat says the reset time too.
+    expect(screen.getByText(`Stopped at the weekly limit · resets ${whenText(soon)}`)).toBeInTheDocument();
     expect(screen.queryByTestId('limit-resume-after')).toBeNull();
     expect(screen.queryByRole('button', { name: C.resume })).toBeNull();
   });

@@ -3,6 +3,8 @@ import { BYPASS_HELD, type SettableHeld } from '@idx/protocol/config-bypass';
 import { skipLead } from '@idx/protocol/config-chatstd';
 import type { Message, ModelInfo, Permission, Session } from '../host/rpc';
 import { isUnresolvedModelId, modelLabel } from '../composer/models';
+import { isLimitText, limitTextReset } from '../accounts/limitText';
+import { whenText } from '../accounts/meta';
 
 export interface RowDetailContext {
   /** The host's cached model list (runtime, never hardcoded). */
@@ -91,6 +93,16 @@ export function plainLine(markdown: string, max: number): string {
 }
 
 /**
+ * ticket 1328: what a chat stopped at a usage limit says about itself in the sidebar (second line and hover): "Limit reached · resets Mon 15:30".
+ * The time is the one the agent's sentence named, in the person's own zone; never the raw sentence, never a zone name. '' when the chat is not at a limit.
+ */
+export function limitLine(session: Pick<Session, 'status' | 'lastError'>, now = Date.now()): string {
+  if (session.status !== 'error' || !isLimitText(session.lastError)) return '';
+  const at = limitTextReset(session.lastError, now);
+  return at !== undefined ? `${CHAT_PILL.label.limit} \u00b7 resets ${whenText(at, now)}` : CHAT_PILL.label.limit;
+}
+
+/**
  * ticket 217: the second line of a chat row on a wide window: what is happening (a request waiting, working, stopped), else
  * the end of the last answer when the chat is loaded, else its first prompt (what the host knows of an unopened chat).
  */
@@ -98,6 +110,8 @@ export function previewLine(session: Session, messages: readonly Message[] | und
   const ask = permissions?.[0];
   if (ask) return `Needs you: ${ask.title ?? `Allow ${ask.displayName ?? ask.tool}?`}`;
   if (session.status === 'working') return 'Working…';
+  const limit = limitLine(session);
+  if (limit) return limit;
   if (session.status === 'error') return session.lastError ? plainLine(skipLead(session.lastError), max) : CHAT_PILL.label.error;
   if (messages) {
     for (let i = messages.length - 1; i >= 0; i--) {

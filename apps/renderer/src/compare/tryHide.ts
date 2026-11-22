@@ -125,6 +125,12 @@ export function useOpenTryFor(projectId: string | null): string | null {
   return openId;
 }
 
+/** One run's state for its try's row in the sidebar (a run is not a listed chat, so it reads its own status). */
+export function laneState(x: { status?: string }): 'needs' | 'working' | 'failed' | 'quiet' {
+  if (x.status === 'needs_you') return 'needs';
+  return x.status === 'working' ? 'working' : x.status === 'error' ? 'failed' : 'quiet';
+}
+
 export function laneNeeds(row: TryRow, sessions: Readonly<Record<string, { status?: string } | undefined>>): boolean {
   const known = row.laneSessionIds.filter((id) => sessions[id]);
   if (known.length === 0) return row.needsYou;

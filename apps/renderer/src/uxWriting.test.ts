@@ -18,6 +18,7 @@ const KEEP = new Map<string, string>([
   ['Allow sandbox bypass', "the agy screen's own words, matched in its output"],
   ['- Never wait idle: while something runs, start another thread.', 'a rule handed to the agent, not shown in the app'],
   ['board home cockpit', 'hidden search keywords for the old names'],
+  ["You've hit your session limit", "the Claude screen's own words, replayed by the limit simulator and matched in its output"],
 ]);
 
 const BANNED: readonly { name: string; re: RegExp }[] = [
@@ -27,7 +28,7 @@ const BANNED: readonly { name: string; re: RegExp }[] = [
   { name: 'Park (say "Archive")', re: /\bpark(?:s|ed|ing)?\b/i },
   { name: 'Put away (say "Archive")', re: /\bput away\b/i },
   { name: 'turn as a noun (say "reply")', re: /\b(?:this|that|the|a|each|every|last|latest|current|per|next|previous|running|fix|whole|its|first|any) turn\b|\bmid-turn\b|\bturns\b(?! (?:on|off))/i },
-  { name: 'CLI (say "agent", or the product name: Claude, Gemini CLI)', re: /(?<!\b(?:Gemini|Cursor|Codex|Antigravity|Kimi|Grok|OpenCode|Qwen|Copilot|Amp|Droid|Goose|Crush) )\bCLIs?\b/ },
+  { name: 'CLI (say "agent", or the product name: Claude, Gemini CLI)', re: /(?<!\b(?:Gemini|Cursor|Codex|Antigravity|Kimi|Grok|OpenCode|Qwen|Copilot|Amp|Droid|Goose|Crush|Auggie|Kiro|Qoder) )\bCLIs?\b/ },
   { name: 'Board / Cockpit (say "Inbox")', re: /\bBoard\b|\bcockpit\b/i },
 ];
 

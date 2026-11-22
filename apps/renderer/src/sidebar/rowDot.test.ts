@@ -49,4 +49,11 @@ describe('ticket 887: the dot of a chat row', () => {
     const cases: Partial<RowDotFacts>[] = [{ status: 'error', attn: { state: 'needs_you', reason: 'error' } }, { startFailed: true }, { attn: { state: 'needs_you', reason: 'stuck' } }];
     for (const c of cases) expect(rowDot(facts(c)).kind).not.toBe('idle');
   });
+  it('IDX-1328: a chat stopped at a usage limit wears the amber limit mark and says Limit reached, never the red Failed cross', () => {
+    const lastError = "You've hit your weekly limit · resets 3:30pm (Asia/Calcutta).";
+    expect(rowDot(facts({ status: 'error', lastError, attn: { state: 'needs_you', reason: 'error' } as RowDotFacts['attn'] }))).toEqual({ kind: 'limit', label: 'Limit reached', blocker: true });
+    expect(rowDot(facts({ status: 'error', lastError }))).toEqual({ kind: 'limit', label: 'Limit reached', blocker: false });
+    // any other error keeps its failed shape
+    expect(rowDot(facts({ status: 'error', lastError: 'The agent stopped before it answered.' })).kind).not.toBe('limit');
+  });
 });

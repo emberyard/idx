@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, COMPACT_ROW, INTERRUPT, TRANSCRIPT_REPAIR } from '#config';
+import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, COMPACT_ROW, INTERRUPT, LIMIT_CONTINUE_COPY, TRANSCRIPT_REPAIR } from '#config';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
@@ -81,7 +81,9 @@ const isAgentCall = (p: Part, side: Side) => p.type === 'tool_use'
  */
 const shownNotice = (p: NoticePart) => !(p.kind === 'limit' && (p.limitStatus === 'allowed' || p.limitStatus === 'allowed_warning'))
   // Bypass never asks: an older "Allowed by Bypass" line for a routine command (no risky kind in it) is not shown.
-  && !(p.approval !== undefined && p.bypassRan === undefined && p.title === APPROVALS.copy.bypassAllowed);
+  && !(p.approval !== undefined && p.bypassRan === undefined && p.title === APPROVALS.copy.bypassAllowed)
+  // ticket 1328: after a limit the host adds "Waiting for you." under the Stopped line. The header pill and the banner already say it, so it is not a row.
+  && !(p.kind === 'info' && p.title === LIMIT_CONTINUE_COPY.waitingForYou);
 
 /**
  * Tool / thinking / note entries from a run of parts (a turn's work, or a subagent's steps). ticket 64: each call's

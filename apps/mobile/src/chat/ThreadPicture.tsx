@@ -30,7 +30,7 @@ export function ThreadPicture({ messageId, index, name, align = 'flex-start' }: 
   if (failed || !ctx) return <T style={[TYPE.secondary, { color: c['ink-2'], alignSelf: align }]} testID={`picture-note-${messageId}-${index}`}>{PHONE_NATIVE.chat.pictureOnMac(name)}</T>;
   return (
     <View style={{ alignSelf: align }}>
-      <Press onPress={() => uri && setOpen(true)} testID={`thread-picture-${messageId}-${index}`} label={`Picture: ${name}`} hitSlop={0} style={[st.frame, { backgroundColor: c.fill }]}>
+      <Press onPress={() => uri && setOpen(true)} testID={`chat-picture-${messageId}-${index}`} label={`Picture: ${name}`} hitSlop={0} style={[st.frame, { backgroundColor: c.fill }]}>
         {uri ? <Image source={{ uri }} style={st.img} resizeMode="cover" /> : <Loader size="small" />}
       </Press>
       <PictureViewer uri={open ? uri : null} onClose={() => setOpen(false)} />

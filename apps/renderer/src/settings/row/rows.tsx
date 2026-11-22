@@ -32,7 +32,7 @@ export function ResetSlot({ changed, label, onReset }: { changed: boolean; label
   if (!changed) return <span data-reset-slot />;
   return (
     <span data-reset-slot className="shrink-0">
-      <Button size="xs" variant="quiet" data-testid="setting-reset" aria-label={`${C.reset}: ${label}`} onClick={(e) => { e.stopPropagation(); onReset(); }}>
+      <Button size="sm" variant="quiet" data-testid="setting-reset" aria-label={`${C.reset}: ${label}`} onClick={(e) => { e.stopPropagation(); onReset(); }}>
         {C.reset}
       </Button>
     </span>
