@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { PHONE_REMOTE, UNITS } from '#config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
+import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import type { PhoneAlertKind, PhoneAlerts, PhoneDevice, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
@@ -18,6 +19,14 @@ import { AdvancedFold, Section, SettingRow } from './row';
 const C = PHONE_REMOTE.copy;
 const R = PHONE_RELAY.copy;
 const AL = PHONE_REMOTE.push.copy;
+const L = PHONE_LINK.copy;
+
+/** IDX-1347: the plain home Wi-Fi line shows only in home Wi-Fi mode when every paired phone is sealed, or while plain is off. */
+export function showPlainHome(s: Pick<PhoneRemoteStatus, 'lan' | 'plainHome' | 'devices'>): boolean {
+  if (!s.lan) return false;
+  if (s.plainHome === false) return true;
+  return s.devices.length > 0 && s.devices.every((d) => d.sealed === true);
+}
 
 function viaWord(via: 'tailscale' | 'lan' | 'away' | 'relay'): string {
   if (via === 'relay') return R.via;
@@ -135,7 +144,7 @@ export function PhoneSettings() {
   }, [pairing]);
   useEffect(() => { if (pairing && now > pairing.expiresAt) setPairing(null); }, [pairing, now]);
 
-  const configure = async (patch: { enabled?: boolean; lan?: boolean; bypassFromPhone?: boolean }) => {
+  const configure = async (patch: { enabled?: boolean; lan?: boolean; bypassFromPhone?: boolean; plainHome?: boolean }) => {
     setBusy(true);
     try {
       setStatus(await client.call('phone.configure', patch));
@@ -238,6 +247,12 @@ export function PhoneSettings() {
             <SettingRow label={C.lan} help={C.lanHelp}>
               <Switch aria-label={C.lan} checked={s.lan} disabled={busy} onChange={(e) => void configure({ lan: e.target.checked })} />
             </SettingRow>
+            {/* IDX-1347: one line, only when every paired phone talks sealed on home Wi-Fi (or plain is already off, so it can be turned back on). */}
+            {showPlainHome(s) ? (
+              <SettingRow label={L.plainOff} help={s.plainHome === false ? L.plainOffOnHelp : L.plainOffHelp}>
+                <Switch aria-label={L.plainOff} data-testid="phone-plain-home" checked={s.plainHome !== false} disabled={busy} onChange={(e) => void configure({ plainHome: e.target.checked })} />
+              </SettingRow>
+            ) : null}
             {/* ticket 1335 (finding 5): on by default (absent = on); off means only this Mac can turn on Run without asking. */}
             <SettingRow label={C.bypassFromPhone} help={C.bypassFromPhoneHelp}>
               <Switch aria-label={C.bypassFromPhone} data-testid="phone-bypass-from-phone" checked={s.bypassFromPhone !== false} disabled={busy} onChange={(e) => void configure({ bypassFromPhone: e.target.checked })} />

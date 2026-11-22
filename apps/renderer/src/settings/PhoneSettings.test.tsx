@@ -9,6 +9,8 @@ import { renderWithIdx } from '../test/render';
 import { ToastViewport } from '../ui';
 import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
+import { showPlainHome } from './PhoneSettings';
+import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 
 const C = PHONE_REMOTE.copy;
 const ui = <><SettingsNav /><SettingsView /><ToastViewport /></>;
@@ -85,6 +87,31 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(await screen.findByRole('switch', { name: C.bypassFromPhone })).not.toBeChecked();
     await user.click(screen.getByRole('switch', { name: C.bypassFromPhone }));
     expect(client.calls.filter((c) => c.method === 'phone.configure').at(-1)?.params).toEqual({ bypassFromPhone: true });
+  });
+
+  it('IDX-1347: the plain home Wi-Fi line shows only when every paired phone is sealed (or plain is off), and turns plain off', async () => {
+    const dev = (id: string, sealed: boolean) => ({ id, name: `Phone ${id}`, pairedAt: 1, connected: 0, ...(sealed ? { sealed: true } : {}) });
+    expect(showPlainHome({ lan: true, devices: [] })).toBe(false);
+    expect(showPlainHome({ lan: true, devices: [dev('a', true), dev('b', false)] })).toBe(false);
+    expect(showPlainHome({ lan: false, devices: [dev('a', true)] })).toBe(false);
+    expect(showPlainHome({ lan: true, plainHome: false, devices: [dev('a', false)] })).toBe(true);
+    let status = on({ lan: true, listening: 'lan', plainHome: true, devices: [dev('a', true), dev('b', false)] });
+    const client = createFakeHost({
+      'phone.status': () => status,
+      'phone.configure': (p) => { status = { ...status, ...(p as object) } as PhoneRemoteStatus; return status; },
+    });
+    const { user, unmount } = renderWithIdx(ui, { ...phone, client });
+    await screen.findByRole('switch', { name: C.lan });
+    expect(screen.queryByTestId('phone-plain-home')).toBeNull();
+    unmount();
+    status = { ...status, devices: [dev('a', true), dev('b', true)] };
+    const second = renderWithIdx(ui, { ...phone, client });
+    const sw = await screen.findByTestId('phone-plain-home');
+    expect(sw).toBeChecked();
+    expect(screen.getByText(PHONE_LINK.copy.plainOffHelp)).toBeInTheDocument();
+    await second.user.click(sw);
+    expect(client.calls.filter((c) => c.method === 'phone.configure').at(-1)?.params).toEqual({ plainHome: false });
+    void user;
   });
 
   it('shows the Tailscale steps and the exact serve command while Tailscale is not set up', async () => {

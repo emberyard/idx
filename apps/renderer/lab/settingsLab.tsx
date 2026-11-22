@@ -364,7 +364,9 @@ function build(page: SettingsLabPage, mode: SettingsLabMode): { host: HostClient
         installed: true, running: true, serving: true, dnsName: long ? LONG_HOST : 'mac.tail1234.ts.net', selfLogin: 'ada@example.com',
         serveCommand: PHONE_REMOTE.tailscale.serveCommand(PHONE_REMOTE.defaultPort),
       },
-      devices: [{ id: 'd1', name: long ? LONG_NAME : 'iPhone', pairedAt: now - CAPTURE_FIXTURE.dayMs, lastSeenAt: now - CAPTURE_FIXTURE.minuteMs, lastVia: 'lan' as const, connected: 1 }],
+      // IDX-1347: the phone talks sealed on home Wi-Fi, so the plain home Wi-Fi line shows.
+      plainHome: true,
+      devices: [{ id: 'd1', name: long ? LONG_NAME : 'iPhone', pairedAt: now - CAPTURE_FIXTURE.dayMs, lastSeenAt: now - CAPTURE_FIXTURE.minuteMs, lastVia: 'lan' as const, connected: 1, sealed: true, stepUp: true }],
     };
   };
   const db = () => {

@@ -860,6 +860,20 @@ Plan: `docs/design/phone-v2/compat-plan.md` (on branch `docs/IDX-746-747-design`
   - **Not covered.** The Mac app and its host ship together, so the desktop's own methods are not compared across versions. The check compares against the newest recorded release; a change made in the release cycle after the newest tag but not yet recorded is compared at the next bump.
 - **Releasing.** `apps/mobile/src/appInfo.ts` `APP_VERSION` must equal `apps/mobile/app.json` (a test checks it); bump both with the phone build.
 
+## Sealed home Wi-Fi and the device key (IDX-1347)
+
+Security review findings 2 and 5. Words and limits: `PHONE_LINK` in `packages/protocol/src/config-phone-link.ts`. Nothing new is shown on the phone; Settings ▸ Phone gets one line.
+
+| Part | Where | Rule |
+|---|---|---|
+| Sealed endpoint | `apps/host/src/phone/link-leg.ts`, gateway upgrade `PHONE_LINK.path` (`/v1/link`) | Binary frames in the relay's shape, one leg per socket; the Mac announces the leg, then runs `startHostSession` with the phone secrets in `phone:link` (`PhoneStore.link*`). Pair (QR one-time secret + code) or auth (token, which must belong to the phone whose secret opened the seal) happen inside; then `onPhone(..., sealed=true)`. Refused: any Origin, any bearer or query on the upgrade, more than `connectsPerMinute` per address. |
+| QR | `phone.startPairing { via: 'lan' }` | `/pair?s=<one-time secret>#<code>`: released phones read only origin, path and fragment. A browser that opens it sends the query; the Mac drops that secret on sight. `PhonePairing.scan` is the exact QR text. |
+| Secret for a phone paired before | `phone.link.enroll` | Guard refuses it on plain home Wi-Fi (`caller.via === 'lan'` and not sealed); only Tailscale, the away address, the relay or the seal. |
+| Device key | `phone.stepUp.register`, pairing body `stepUpKey` | Trust on first use, once per phone (`stepUpKeyLaterAt` records a late one); a different key is refused. With a key, Run without asking needs the signed challenge (IDX-1335). |
+| Plain home Wi-Fi off | `phone:config.plainHome` (absent = on) | Off: a home-network request gets 403 except `/api/info`, the Nightly update routes and the sealed endpoint; open plain home sockets end. Settings shows the switch only when every paired phone is `sealed` (or it is already off). |
+| iPhone app | `apps/mobile/src/secure/device.ts`, `modules/idx-device-key` (local Expo module), `expo-crypto`; logic in `@idx/phone-relay/link` | Detected at run time (`requireOptionalNativeModule('IdxDeviceKey')` and `'ExpoCrypto'`); a binary without them behaves as before. With them: home addresses use only the seal once the phone has its secret (no plain fallback, no bearer in the removal probe), pairing from a new Mac's home QR runs inside the seal, the key is registered after the handshake, the secret is fetched only on Tailscale or away, and `PhoneConnection.call` adds the signed proof to a Run without asking call. Needs a new native binary (the expo fingerprint changes). |
+| Tests | `apps/host/test/phone-sealed-home.test.ts`, `apps/mobile/test/sealedHome.test.ts` | Real host on this Mac's home address: captured socket bytes hold no token and no method name; replay, tamper, stolen token, old phone, plain off, late key and secret. |
+
 ## Phone results and quiet alerts (IDX-674 P0)
 
 | Part | Where | Rule |

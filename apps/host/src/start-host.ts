@@ -1220,6 +1220,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.attachment.put', (p) => phonePictures.put(p));
   server.handle('session.image', (p) => imagePreview({ storeDir: imageStore, message: (sid, mid) => sessions.messageOf(sid, mid), log }, p));
   server.handle('phone.stepUp.start', (p) => phone.startStepUp(p.deviceId, p.action, p.target));
+  // IDX-1347: device key after pairing (trust on first use) and the sealed home Wi-Fi secret (the guard refuses it on plain home Wi-Fi).
+  server.handle('phone.stepUp.register', (p) => phone.registerStepUpKey(p.deviceId, p.key));
+  server.handle('phone.link.enroll', (p) => phone.enrollLink(p.deviceId));
   server.handle('phone.alerts.get', (p) => phone.push.get(p.deviceId));
   server.handle('phone.alerts.set', (p) => phone.alertsChanged(phone.push.set(p.deviceId, p)));
   server.handle('phone.alerts.subscribe', (p) => phone.alertsChanged(phone.push.subscribe(p.deviceId, p.channel, p.subscription, p.origin)));

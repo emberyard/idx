@@ -25,10 +25,14 @@ export interface PairRelayOptions {
   protocol: { current: number; min: number };
   features: readonly string[];
   timeoutMs: number;
+  /** IDX-1347: more fields for the pairing message (the native app's step-up key). Inside the seal, never in the clear. */
+  extra?: Record<string, unknown>;
+  /** IDX-1347: the secure random source (the iPhone app passes its native one). Default: `crypto.getRandomValues`. */
+  random?: (n: number) => Uint8Array;
 }
 
 export type PairRelayResult =
-  | { ok: true; token: string; deviceId: string; addresses: string[]; psk: string }
+  | { ok: true; token: string; deviceId: string; addresses: string[]; psk: string; stepUpMacId?: string; features?: string[] }
   | { ok: false; error: string };
 
 class Frames {
@@ -81,7 +85,7 @@ function sendData(socket: RawSocket, conn: bigint, payload: Uint8Array): void {
   if (socket.readyState === 1) socket.send(encodeRelay(KIND_DATA, conn, payload));
 }
 
-async function handshake(socket: RawSocket, frames: Frames, psk: Uint8Array, roomId: string): Promise<{ session: RelaySession; conn: bigint }> {
+async function handshake(socket: RawSocket, frames: Frames, psk: Uint8Array, roomId: string, random?: (n: number) => Uint8Array): Promise<{ session: RelaySession; conn: bigint }> {
   let conn: bigint | null = null;
   let session: RelaySession | null = null;
   let hello: Uint8Array | null = null;
@@ -92,7 +96,7 @@ async function handshake(socket: RawSocket, frames: Frames, psk: Uint8Array, roo
     if (conn === null) {
       if (frame.kind !== KIND_HELLO) continue;
       conn = frame.conn;
-      const started = startPhoneSession({ psk, roomId });
+      const started = startPhoneSession({ psk, roomId, ...(random ? { random } : {}) });
       session = started.session;
       hello = started.hello;
       sendData(socket, conn, hello);
@@ -147,13 +151,13 @@ export async function pairThroughRelay(opts: PairRelayOptions): Promise<PairRela
 
 async function runPair(opts: PairRelayOptions, frames: Frames): Promise<PairRelayResult> {
   await waitOpen(opts.socket);
-  const { session, conn } = await handshake(opts.socket, frames, opts.psk, opts.roomId);
+  const { session, conn } = await handshake(opts.socket, frames, opts.psk, opts.roomId, opts.random);
   sendData(opts.socket, conn, session.send(utf8(JSON.stringify({
-    t: 'pair', code: opts.code, name: opts.name, client: 'native', appVersion: opts.appVersion, protocol: opts.protocol, features: opts.features,
+    ...(opts.extra ?? {}), t: 'pair', code: opts.code, name: opts.name, client: 'native', appVersion: opts.appVersion, protocol: opts.protocol, features: opts.features,
   }))));
   const paired = await nextPlain(opts.socket, frames, session, conn);
   if (!paired || typeof paired !== 'object') return { ok: false, error: 'failed' };
-  const row = paired as { t?: unknown; error?: unknown; token?: unknown; deviceId?: unknown; addresses?: unknown };
+  const row = paired as { t?: unknown; error?: unknown; token?: unknown; deviceId?: unknown; addresses?: unknown; stepUp?: unknown; features?: unknown };
   if (row.t === 'error') return { ok: false, error: typeof row.error === 'string' ? row.error : 'failed' };
   if (row.t !== 'paired' || typeof row.token !== 'string' || typeof row.deviceId !== 'string') return { ok: false, error: 'failed' };
   const rotate = await nextPlain(opts.socket, frames, session, conn);
@@ -162,7 +166,9 @@ async function runPair(opts: PairRelayOptions, frames: Frames): Promise<PairRela
   sendData(opts.socket, conn, session.send(utf8(JSON.stringify({ t: 'rotated' }))));
   const addresses = Array.isArray(row.addresses) ? row.addresses.filter((a): a is string => typeof a === 'string') : [];
   session.wipe();
-  return { ok: true, token: row.token, deviceId: row.deviceId, addresses, psk: next.psk };
+  const macId = row.stepUp && typeof row.stepUp === 'object' ? (row.stepUp as { macId?: unknown }).macId : undefined;
+  const features = Array.isArray(row.features) ? row.features.filter((f): f is string => typeof f === 'string') : undefined;
+  return { ok: true, token: row.token, deviceId: row.deviceId, addresses, psk: next.psk, ...(typeof macId === 'string' ? { stepUpMacId: macId } : {}), ...(features ? { features } : {}) };
 }
 
 export interface SealOptions {
@@ -171,6 +177,8 @@ export interface SealOptions {
   token: string;
   timeoutMs: number;
   onUnpaired?: () => void;
+  /** IDX-1347: the secure random source (see PairRelayOptions.random). */
+  random?: (n: number) => Uint8Array;
 }
 
 /**
@@ -211,7 +219,7 @@ export function sealPhoneSocket(raw: RawSocket, opts: SealOptions): WebSocketLik
     try {
       await withTimeout((async () => {
         await waitOpen(raw);
-        const opened = await handshake(raw, frames, opts.psk, opts.roomId);
+        const opened = await handshake(raw, frames, opts.psk, opts.roomId, opts.random);
         session = opened.session;
         conn = opened.conn;
         sendPlainWait(raw, conn, session, utf8(JSON.stringify({ t: 'auth', token: opts.token })));

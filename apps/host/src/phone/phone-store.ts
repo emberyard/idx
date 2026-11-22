@@ -13,6 +13,8 @@ const VAPID_KEY = 'phone:vapid';
 const RELAY_KEY = 'phone:relay';
 /** IDX-1335: the seed of this Mac's step-up id. */
 const STEPUP_KEY = 'phone:stepup';
+/** IDX-1347: the sealed home Wi-Fi path: this Mac's link id, the one-time QR secret and each phone's secret. Kept off the config row. */
+const LINK_KEY = 'phone:link';
 
 const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number().int().min(PHONE_REMOTE.portRange.min).max(PHONE_REMOTE.portRange.max),
   /** IDX-1113: the address a phone uses away from home (https, set by the person); absent = none. */
@@ -21,6 +23,8 @@ const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number
   relay: z.string().nullable().optional(),
   /** IDX-1335 (finding 5): Run without asking from the phone, Settings ▸ Phone on the Mac. Absent = on (what every phone could do before). */
   bypassFromPhone: z.boolean().optional(),
+  /** IDX-1347: false = unsealed home Wi-Fi connections are refused. Absent = allowed (as before). */
+  plainHome: z.boolean().optional(),
 });
 export type PhoneConfig = z.infer<typeof Config>;
 const DEFAULT_CONFIG: PhoneConfig = { enabled: false, lan: false, port: PHONE_REMOTE.defaultPort };
@@ -50,6 +54,8 @@ const StoredDevice = z.object({
   app: z.object({ version: z.string().optional(), protocol: z.object({ current: z.number().int(), min: z.number().int() }).optional() }).optional(),
   /** IDX-1335: the phone's step-up public key (P-256, base64), given once in its pairing request; never changed after. Absent = it cannot confirm Bypass. */
   stepUpKey: z.string().regex(PHONE_REMOTE.stepUp.keyPattern).optional(),
+  /** IDX-1347: when the key was registered after pairing (trust on first use, over the phone's own connection). Absent = it came with the pairing. */
+  stepUpKeyLaterAt: z.number().optional(),
 });
 export type StoredDevice = z.infer<typeof StoredDevice>;
 
@@ -59,6 +65,13 @@ const RelaySecrets = z.object({
   devices: z.record(z.string(), z.string().regex(PHONE_RELAY.pskRe)),
 });
 type RelaySecrets = z.infer<typeof RelaySecrets>;
+
+const LinkSecrets = z.object({
+  roomId: z.string().regex(PHONE_RELAY.roomRe),
+  pending: z.object({ psk: z.string().regex(PHONE_RELAY.pskRe), expiresAt: z.number() }).optional(),
+  devices: z.record(z.string(), z.string().regex(PHONE_RELAY.pskRe)),
+});
+type LinkSecrets = z.infer<typeof LinkSecrets>;
 
 const hash = (token: string): string => createHash('sha256').update(token, 'utf8').digest('hex');
 
@@ -197,6 +210,7 @@ export class PhoneStore {
     if (next.length === devices.length) return false;
     this.write(DEVICES_KEY, next);
     this.dropRelay(id);
+    this.dropLink(id);
     return true;
   }
 
@@ -259,6 +273,108 @@ export class PhoneStore {
   pskForKey(keyId: Uint8Array, now: number): Uint8Array | null {
     if (keyId.length !== PHONE_RELAY.keyIdBytes) return null;
     const cur = this.relaySecrets();
+    if (!cur) return null;
+    let found: Uint8Array | null = null;
+    const consider = (pskB64: string, ok: boolean): void => {
+      const psk = pskFromB64(pskB64);
+      if (!psk) return;
+      const id = keyIdOf(psk);
+      const match = id.length === keyId.length && timingSafeEqual(id, keyId);
+      if (match && ok && !found) found = psk;
+      else psk.fill(0);
+    };
+    for (const pskB64 of Object.values(cur.devices)) consider(pskB64, true);
+    if (cur.pending) consider(cur.pending.psk, cur.pending.expiresAt > now);
+    return found;
+  }
+
+  /**
+   * IDX-1347: a phone that paired before it had a device key registers it once (trust on first use). The same key again is a no-op; a
+   * phone that already has a different key keeps it. Returns what happened.
+   */
+  registerStepUpKey(id: string, key: string, now: number): 'added' | 'same' | 'taken' | 'gone' {
+    const devices = this.devices();
+    const i = devices.findIndex((d) => d.id === id);
+    if (i < 0) return 'gone';
+    const d = devices[i]!;
+    if (d.stepUpKey) return d.stepUpKey === key ? 'same' : 'taken';
+    devices[i] = { ...d, stepUpKey: key, stepUpKeyLaterAt: now };
+    this.write(DEVICES_KEY, devices);
+    return 'added';
+  }
+
+  private linkSecrets(): LinkSecrets | null {
+    return this.read(LINK_KEY, LinkSecrets.nullable(), null);
+  }
+
+  /** IDX-1347: this Mac's link id (bound into the seal's transcript), made once. Not a secret. */
+  linkRoom(): string {
+    const cur = this.linkSecrets();
+    if (cur) return cur.roomId;
+    const roomId = randomBytes(PHONE_RELAY.roomBytes).toString('hex');
+    this.write(LINK_KEY, { roomId, devices: {} });
+    return roomId;
+  }
+
+  /** The one-time sealed-path secret in a pairing QR. A new QR replaces it. */
+  setLinkPending(psk: string, expiresAt: number): void {
+    const roomId = this.linkRoom();
+    const cur = this.linkSecrets()!;
+    this.write(LINK_KEY, { roomId, devices: cur.devices, pending: { psk, expiresAt } });
+  }
+
+  /** Drops the QR secret: it was used, or it was seen in a plain request line. With `keyId`, only when it is that one. */
+  clearLinkPending(keyId?: Uint8Array | null): void {
+    const cur = this.linkSecrets();
+    if (!cur?.pending) return;
+    if (keyId && !keyMatches(cur.pending.psk, keyId)) return;
+    this.write(LINK_KEY, { roomId: cur.roomId, devices: cur.devices });
+  }
+
+  /** True when this text is the current QR secret (compared in constant time). */
+  isLinkPending(psk: string): boolean {
+    const cur = this.linkSecrets();
+    if (!cur?.pending || psk.length !== cur.pending.psk.length) return false;
+    return timingSafeEqual(Buffer.from(psk), Buffer.from(cur.pending.psk));
+  }
+
+  /** A phone's sealed-path secret (replaces any earlier one). The QR secret is dropped when it is the one this handshake used. */
+  bindLink(deviceId: string, psk: string, keyId: Uint8Array | null): void {
+    const roomId = this.linkRoom();
+    const cur = this.linkSecrets()!;
+    const pending = cur.pending && keyId && keyMatches(cur.pending.psk, keyId) ? undefined : cur.pending;
+    this.write(LINK_KEY, { roomId, devices: { ...cur.devices, [deviceId]: psk }, ...(pending ? { pending } : {}) });
+  }
+
+  hasLink(deviceId: string): boolean {
+    return Object.hasOwn(this.linkSecrets()?.devices ?? {}, deviceId);
+  }
+
+  /** The device whose sealed-path secret has this key id (null for the QR secret or none). */
+  linkDeviceForKey(keyId: Uint8Array): string | null {
+    const cur = this.linkSecrets();
+    if (!cur) return null;
+    let found: string | null = null;
+    for (const [id, psk] of Object.entries(cur.devices)) if (keyMatches(psk, keyId) && found === null) found = id;
+    return found;
+  }
+
+  dropLink(deviceId: string): void {
+    const cur = this.linkSecrets();
+    if (!cur || !(deviceId in cur.devices)) return;
+    const devices = { ...cur.devices };
+    delete devices[deviceId];
+    this.write(LINK_KEY, { roomId: cur.roomId, devices, ...(cur.pending ? { pending: cur.pending } : {}) });
+  }
+
+  wipeLink(): void {
+    this.db.prepare('DELETE FROM settings WHERE key = ?').run(LINK_KEY);
+  }
+
+  /** IDX-1347: the sealed-path secret for this key id (a phone's, or the QR one before it expires). The caller wipes the copy. */
+  linkPskForKey(keyId: Uint8Array, now: number): Uint8Array | null {
+    if (keyId.length !== PHONE_RELAY.keyIdBytes) return null;
+    const cur = this.linkSecrets();
     if (!cur) return null;
     let found: Uint8Array | null = null;
     const consider = (pskB64: string, ok: boolean): void => {

@@ -14,6 +14,11 @@
       "@idx/source": "./src/client.ts",
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
+    },
+    "./link": {
+      "@idx/source": "./src/link-client.ts",
+      "types": "./dist/link-client.d.ts",
+      "default": "./dist/link-client.js"
     }
   },
   "scripts": {
@@ -22,6 +27,7 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
+    "@idx/link": "workspace:*",
     "@idx/protocol": "workspace:*",
     "@noble/ciphers": "2.4.0",
     "@noble/curves": "2.4.0",

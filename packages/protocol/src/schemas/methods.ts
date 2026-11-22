@@ -699,7 +699,7 @@ export const methods = {
   'session.phoneState': { params: ById, result: PhoneState },
   /** IDX-624: the phone remote (Settings ▸ Phone). Desktop windows only: none of these is on PHONE_REMOTE.methods except `phone.folders`. */
   'phone.status': { params: Empty, result: PhoneRemoteStatus },
-  'phone.configure': { params: z.object({ enabled: z.boolean().optional(), lan: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional(), away: z.string().max(300).nullable().optional(), relay: z.string().max(300).nullable().optional(), bypassFromPhone: z.boolean().optional() }), result: PhoneRemoteStatus },
+  'phone.configure': { params: z.object({ enabled: z.boolean().optional(), lan: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional(), away: z.string().max(300).nullable().optional(), relay: z.string().max(300).nullable().optional(), bypassFromPhone: z.boolean().optional(), plainHome: z.boolean().optional() }), result: PhoneRemoteStatus },
   /** A fresh one-time code (any earlier unused one stops working). `via` picks the address in the QR. */
   'phone.startPairing': { params: z.object({ via: z.enum(['tailscale', 'lan', 'away', 'relay']) }), result: PhonePairing },
   'phone.revoke': { params: z.object({ deviceId: Id }), result: PhoneRemoteStatus },
@@ -721,6 +721,22 @@ export const methods = {
   'phone.stepUp.start': {
     params: z.object({ deviceId: Id, action: z.enum(['setMode', 'create', 'quickStart', 'answer']), target: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/) }),
     result: z.object({ id: z.string(), message: z.string(), actionText: z.string(), expiresAtSec: z.number().int(), macId: z.string() }),
+  },
+  /**
+   * IDX-1347: a phone that paired before it had a device key registers its P-256 public key (SEC1, base64) once, over its own connection
+   * (trust on first use). The same key again is fine; a different one is refused. `macId` is this Mac's id in step-up challenges.
+   */
+  'phone.stepUp.register': {
+    params: z.object({ deviceId: Id, key: z.string().max(120) }),
+    result: z.object({ ok: z.literal(true), macId: z.string() }),
+  },
+  /**
+   * IDX-1347: the sealed home Wi-Fi secret for this phone (base64url, 32 bytes) and the Mac's link id. Refused on a plain home Wi-Fi
+   * connection: only over Tailscale, the away address or the seal itself. A new call replaces the phone's previous secret.
+   */
+  'phone.link.enroll': {
+    params: z.object({ deviceId: Id }),
+    result: z.object({ psk: z.string(), room: z.string() }),
   },
   'phone.alerts.get': { params: z.object({ deviceId: Id }), result: PhoneAlerts },
   'phone.alerts.set': {

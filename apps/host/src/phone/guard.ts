@@ -1,3 +1,4 @@
+import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import type { TakeResult } from './attachments.js';
 import type { StepUpTarget } from './step-up.js';
 import { PHONE_REMOTE, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
@@ -47,7 +48,8 @@ export interface GuardContext {
    * Absent = the switch is on and no phone has a key (the `confirmBypass: true` rule).
    */
   stepUp?: { allowed: () => boolean; hasKey: (deviceId: string) => boolean; verify: (deviceId: string, target: StepUpTarget, proof: unknown) => boolean } | undefined;
-  caller?: { deviceId: string; origin: string | undefined } | undefined;
+  /** `via` = how the socket reached the Mac; `sealed` = it runs inside the seal (the sealed home Wi-Fi path or the relay). */
+  caller?: { deviceId: string; origin: string | undefined; via?: 'tailscale' | 'lan' | 'away' | 'relay' | undefined; sealed?: boolean | undefined } | undefined;
   /** IDX-1113: the pictures this Mac holds for phones. Without it a phone cannot send any. */
   attachments?: { take: (deviceId: string, sessionId: string, ids: readonly unknown[]) => TakeResult } | undefined;
 }
@@ -89,6 +91,8 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
   // A phone's own alerts: always the calling phone (a `deviceId` in the params is replaced), never another one.
   if (DEVICE_SCOPED.has(method)) {
     if (!ctx.caller) return refuse(GUARD_COPY.method);
+    // IDX-1347: the sealed home Wi-Fi secret is handed out only over a connection that is already encrypted, never over plain home Wi-Fi.
+    if (method === 'phone.link.enroll' && (ctx.caller.via === undefined || (ctx.caller.via === 'lan' && ctx.caller.sealed !== true))) return refuse(PHONE_LINK.copy.enrollPlain);
     const { deviceId: _ignored, origin: _origin, ...rest } = p;
     return { ok: true, params: { ...rest, deviceId: ctx.caller.deviceId, ...(method === 'phone.alerts.subscribe' && ctx.caller.origin ? { origin: ctx.caller.origin } : {}) } };
   }

@@ -9,7 +9,7 @@ import { originOfSocketUrl, type Connection } from '@idx/phone-core';
 import { loadHosts, type PairedHost } from './hosts';
 import { wayOf } from '@idx/protocol/phone-ways';
 import { restoreLists, saveLists } from './cache';
-import { connect, learnAddresses, loadHome, loadLabs } from './net';
+import { connect, learnAddresses, loadHome, loadLabs, secureAfterHello, type PhoneConnection } from './net';
 import { onProject, onProjectRemoved, onSessionEvent, useApp } from './store';
 import { useTheme } from './theme';
 import { PairScreen } from './screens/Pair';
@@ -95,14 +95,14 @@ function useSavedLists(origin: string): void {
 /** Waits for the Labs read after the lists, so the saved copy knows which screens to show. */
 const SAVE_DELAY_MS = 1500;
 
-function useLive(conn: Connection, host: PairedHost): void {
+function useLive(conn: PhoneConnection, host: PairedHost): void {
   useEffect(() => {
     const setWay = (): void => useApp.setState({ way: wayOf(originOfSocketUrl(conn.activeUrl)) });
     setWay();
     const offs = [
       conn.onAddress(setWay),
       conn.onState((st) => useApp.setState((x) => ({ conn: st, offlineSince: st === 'online' ? null : x.offlineSince ?? Date.now() }))),
-      conn.onCompat((n) => { useApp.setState({ compat: n }); void learnAddresses(conn, host.origin, n.addresses); }),
+      conn.onCompat((n) => { useApp.setState({ compat: n }); void learnAddresses(conn, host.origin, n.addresses); void secureAfterHello(conn, n).catch(() => undefined); }),
       conn.onOnline(() => { void loadHome(conn).catch(() => undefined); void loadLabs(conn); }),
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
       conn.on('attention.changed', (p) => useApp.setState({ attention: p.items })),

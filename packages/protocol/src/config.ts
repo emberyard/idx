@@ -1638,9 +1638,11 @@ export const PHONE_REMOTE = {
     'phone.attachment.put', 'session.image',
     // IDX-1335: a step-up challenge for Run without asking (device scoped; refused unless the Mac's switch is on).
     'phone.stepUp.start',
+    // IDX-1347: register this phone's device key once after pairing (trust on first use), and get the sealed home Wi-Fi secret (refused on plain home Wi-Fi).
+    'phone.stepUp.register', 'phone.link.enroll',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
-  deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe', 'phone.attachment.put', 'phone.stepUp.start'] as const,
+  deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe', 'phone.attachment.put', 'phone.stepUp.start', 'phone.stepUp.register', 'phone.link.enroll'] as const,
   /** Host events a phone receives. */
   events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'limitResume.changed', 'pr'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */

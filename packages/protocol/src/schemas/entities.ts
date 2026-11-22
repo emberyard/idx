@@ -558,6 +558,8 @@ export const PhoneDevice = z.object({
   compat: z.enum(['phone-old', 'mac-old']).optional(),
   /** IDX-1335: this phone registered a step-up key when it paired (it can confirm Run without asking once the Mac allows it). */
   stepUp: z.boolean().optional(),
+  /** IDX-1347: this phone has the sealed home Wi-Fi secret (it never sends its key unsealed on home Wi-Fi). */
+  sealed: z.boolean().optional(),
 });
 export type PhoneDevice = z.infer<typeof PhoneDevice>;
 
@@ -596,6 +598,8 @@ export const PhoneRemoteStatus = z.object({
   pairingLocked: z.boolean().optional(),
   /** IDX-1335 (finding 5): Run without asking from the phone is allowed (Settings ▸ Phone; on by default). */
   bypassFromPhone: z.boolean().optional(),
+  /** IDX-1347: false = unsealed home Wi-Fi connections are refused (Settings ▸ Phone). Absent = allowed, as before. */
+  plainHome: z.boolean().optional(),
   devices: z.array(PhoneDevice),
 });
 export type PhoneRemoteStatus = z.infer<typeof PhoneRemoteStatus>;
@@ -605,6 +609,8 @@ export const PhonePairing = z.object({
   url: z.string().min(1),
   expiresAt: Timestamp,
   qr: z.array(z.array(z.boolean())),
+  /** IDX-1347: the exact text inside the QR (it may carry the sealed path's one-time secret, so the desktop never prints it). */
+  scan: z.string().optional(),
 });
 export type PhonePairing = z.infer<typeof PhonePairing>;
 /** IDX-624: a folder a phone may turn into a project (a subfolder of a folder that already holds projects). */

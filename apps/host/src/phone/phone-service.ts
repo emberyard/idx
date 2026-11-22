@@ -19,7 +19,8 @@ import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
 import { PhoneStore } from './phone-store.js';
-import { PhoneStepUp, type IssuedStepUp, type StepUpAction } from './step-up.js';
+import { PhoneStepUp, validStepUpKey, type IssuedStepUp, type StepUpAction } from './step-up.js';
+import { PHONE_LINK, linkPairingUrl } from '@idx/protocol/config-phone-link';
 import { probeTailscale } from './tailscale.js';
 import { cleanAddress, wayOf } from '@idx/protocol/phone-ways';
 import { existsSync, readFileSync } from 'node:fs';
@@ -211,6 +212,7 @@ export class PhoneService {
           ...(this.deps.desktopEnabled ? { desktopEnabled: this.deps.desktopEnabled } : {}),
           ...(this.nightlyDir ? { nightly: this.nightlyUpdates(this.nightlyDir) } : {}),
           stepUpMacId: () => this.store.stepUpMacId(),
+          plainHome: () => this.store.config().plainHome !== false,
           now: this.deps.now,
           log: this.deps.log,
           onChange: () => this.changed(),
@@ -310,6 +312,33 @@ export class PhoneService {
     return issued;
   }
 
+  /**
+   * IDX-1347: a phone that paired before it had a device key registers it once over its own connection (trust on first use). The same key
+   * again is fine; a different one is refused, so a stolen token cannot swap in its own key later.
+   */
+  registerStepUpKey(deviceId: string, key: string): { ok: true; macId: string } {
+    if (!validStepUpKey(key)) throw new RpcError(RpcErrorCode.InvalidParams, PHONE_LINK.copy.keyBad);
+    const r = this.store.registerStepUpKey(deviceId, key, this.deps.now());
+    if (r === 'gone') throw new RpcError(RpcErrorCode.NotFound, PHONE_LINK.copy.keyBad);
+    if (r === 'taken') throw new RpcError(RpcErrorCode.Conflict, PHONE_LINK.copy.keyTaken);
+    if (r === 'added') { this.deps.log(`phone registered a device key after pairing (${deviceId})`); this.changed(); }
+    return { ok: true, macId: this.store.stepUpMacId() };
+  }
+
+  /**
+   * IDX-1347: this phone's sealed home Wi-Fi secret (a new one replaces the old). The guard lets this through only on a connection that is
+   * already encrypted (Tailscale, the away address, the relay or the seal itself). The secret is the phone's to keep; it is never logged.
+   */
+  enrollLink(deviceId: string): { psk: string; room: string } {
+    if (!this.store.devices().some((d) => d.id === deviceId)) throw new RpcError(RpcErrorCode.NotFound, PHONE_LINK.copy.enrollPlain);
+    const secret = randomBytes(PHONE_RELAY.pskBytes);
+    const psk = b64urlEncode(secret);
+    secret.fill(0);
+    this.store.bindLink(deviceId, psk, null);
+    this.changed();
+    return { psk, room: this.store.linkRoom() };
+  }
+
   async status(fresh = false): Promise<PhoneRemoteStatus> {
     await this.applying;
     const cfg = this.store.config();
@@ -326,6 +355,7 @@ export class PhoneService {
       ...(cfg.enabled ? { relayState: !cfg.relay ? 'off' as const : !this.gateway ? 'unreachable' as const : (this.bridge?.state ?? 'connecting') } : {}),
       lanUrls: listening === 'lan' ? this.lan().map((ip) => `http://${ip}:${port}`) : [],
       bypassFromPhone: cfg.bypassFromPhone !== false,
+      plainHome: cfg.plainHome !== false,
       tailscale: await this.tailscale(port, fresh),
       ...(this.gateway && this.pairing.locked() ? { pairingLocked: true } : {}),
       devices: this.store.devices().map((d) => ({
@@ -336,13 +366,14 @@ export class PhoneService {
         alerts: alertState(d.alerts),
         ...(d.app?.version ? { appVersion: d.app.version } : {}),
         ...(d.stepUpKey ? { stepUp: true } : {}),
+        ...(this.store.hasLink(d.id) ? { sealed: true } : {}),
         // IDX-746: only when the phone has told us something, and only when it is not fine.
         ...(d.app && phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) !== 'ok' ? { compat: phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) as 'phone-old' | 'mac-old' } : {}),
       })),
     };
   }
 
-  async configure(patch: { enabled?: boolean | undefined; lan?: boolean | undefined; port?: number | undefined; away?: string | null | undefined; relay?: string | null | undefined; bypassFromPhone?: boolean | undefined }): Promise<PhoneRemoteStatus> {
+  async configure(patch: { enabled?: boolean | undefined; lan?: boolean | undefined; port?: number | undefined; away?: string | null | undefined; relay?: string | null | undefined; bypassFromPhone?: boolean | undefined; plainHome?: boolean | undefined }): Promise<PhoneRemoteStatus> {
     const before = this.store.config();
     let away: string | null | undefined;
     if (patch.away !== undefined) {
@@ -373,6 +404,8 @@ export class PhoneService {
     const restart = before.enabled !== next.enabled || before.lan !== next.lan || before.port !== next.port;
     if (restart) await this.apply();
     else if (relayChanged) this.syncRelay();
+    // IDX-1347: plain home Wi-Fi turned off: unsealed home Wi-Fi sockets that are open now end at once.
+    if (before.plainHome !== false && next.plainHome === false) this.gateway?.dropPlainHome();
     const s = await this.status(true);
     this.deps.broadcast('phone.changed', s);
     return s;
@@ -387,7 +420,16 @@ export class PhoneService {
     const { code, expiresAt } = this.pairing.issue();
     this.changed(); // a new code clears a pairing lockout: Settings drops the warning
     const url = `${base}/pair`;
-    return { code, url, expiresAt, qr: encode(`${url}#${code}`, { ecc: 'M', border: 0 }).data };
+    // IDX-1347: a home Wi-Fi QR also carries a one-time secret for the sealed path (in the query, which no released phone app sends).
+    let secret: string | null = null;
+    if (via === 'lan') {
+      const raw = randomBytes(PHONE_RELAY.pskBytes);
+      secret = b64urlEncode(raw);
+      raw.fill(0);
+      this.store.setLinkPending(secret, expiresAt);
+    }
+    const scanned = linkPairingUrl(url, code, secret);
+    return { code, url, expiresAt, qr: encode(scanned, { ecc: 'M', border: 0 }).data, scan: scanned };
   }
 
   /**
