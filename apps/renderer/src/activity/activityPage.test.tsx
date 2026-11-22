@@ -13,6 +13,7 @@ import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { ActivityPage } from './ActivityPage';
 import { InboxLimitsLine } from './InboxLimitsLine';
 import { sumColumn } from './costModel';
+import { resetCostShape } from './CostRegion';
 
 const C = USAGE_ACTIVITY.page.copy;
 const HOUR = 3_600_000;
@@ -70,7 +71,7 @@ const host = (extra: Handlers = {}, queries: ActivityQuery[] = []) => createFake
 });
 const state = { view: 'activity' as const, profiles, sessions: { s1: makeSession({ id: 's1', title: 'Fix the checkout', profileId: 'max' }), s2: makeSession({ id: 's2', title: 'Write the release note', profileId: 'work', status: 'working' }) }, projects: { p1: makeProject({ id: 'p1', name: 'idx' }) } };
 
-beforeEach(() => { window.localStorage.clear(); usePrefs.setState(sanitizePrefs({})); seedAccounts(); });
+beforeEach(() => { window.localStorage.clear(); usePrefs.setState(sanitizePrefs({})); seedAccounts(); resetCostShape(); });
 afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); });
 
 const cards = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-testid=activity-limit-card]')];
@@ -122,6 +123,32 @@ describe('Activity page: limits (ticket 1165)', () => {
     useAccountMeta.setState({ loaded: true, usage: {}, details: {} });
     renderWithIdx(<ActivityPage />, { client: host(), state: { ...state, profiles: [] } });
     expect(await screen.findByTestId('activity-limits-none')).toHaveTextContent(C.limits.none);
+  });
+});
+
+describe('ticket 1352: Limits keeps one height while it loads, when it lands and when it fails', () => {
+  it('loading and "none" sit in the same reserved one-card-row box, so Time below never moves', async () => {
+    useAccountMeta.setState({ loaded: false, usage: {}, details: {} });
+    renderWithIdx(<ActivityPage />, { client: host(), state: { ...state, profiles: [] } });
+    const body = screen.getByTestId('activity-limits-body');
+    expect(body).toHaveClass('min-h-36');
+    expect(body.querySelector('[aria-busy]')).toHaveClass('h-36', 'overflow-hidden');
+    act(() => { useAccountMeta.setState({ loaded: true }); });
+    const none = await screen.findByTestId('activity-limits-none');
+    expect(none.closest('[data-testid=activity-limits-body]')).toBe(screen.getByTestId('activity-limits-body'));
+    expect(screen.getByTestId('activity-limits-body')).toHaveClass('min-h-36');
+  });
+});
+
+describe('ticket 1352: Time does not move when an empty Cost answer lands', () => {
+  it('after an answer with nothing to cost, the next visit draws no "Loading…" cost card that would vanish', async () => {
+    const empty = () => result({ rows: [], totals: totals({ turns: 0, chats: 0, costCliUsd: null }), coverage: { rows: 0 } } as never);
+    const first = renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': empty }), state });
+    await waitFor(() => expect(screen.getByTestId('activity-time')).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByTestId('activity-cost')).toBeNull());
+    first.unmount();
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': () => new Promise<ActivityResult>(() => undefined) }), state });
+    expect(screen.queryByTestId('activity-cost')).toBeNull();
   });
 });
 

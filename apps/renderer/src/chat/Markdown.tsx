@@ -1,4 +1,4 @@
-import { createElement, isValidElement, memo, useContext, useMemo, useRef, type ReactNode } from 'react';
+import { createElement, isValidElement, memo, useContext, useMemo, useRef, type ReactElement, type ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { preload } from '../host/preload';
@@ -9,7 +9,7 @@ import { findLinksInText, wholeSpanPath, type LinkHit } from './linkDetect';
 import { linkTarget } from './links';
 import { remarkFilePaths } from './remarkFilePaths';
 import { localImageUrl, MarkdownBaseContext } from './markdownBase';
-import { ANSWER_MARKUP } from '#config';
+import { ANSWER_MARKUP, PERF } from '#config';
 import { MermaidBlock } from './MermaidBlock';
 import { isShellBlock } from './shellRun';
 import { INLINE_CODE } from '../ui/InlineCode';
@@ -156,18 +156,34 @@ function plainProse(text: string): boolean {
   return text.length > 0 && !/[#*_`[\]|>~\-]/.test(text) && !/(^|\n)\s*\d+\. /.test(text);
 }
 
+/**
+ * ticket 1352: a message's parsed markdown (the element tree react-markdown builds, and the full paths it names), kept by its text, newest last.
+ * React elements are plain descriptions, so the same tree mounts again as it did the first time: a chat opened again skips the parser.
+ */
+const parsed = new Map<string, { tree: ReactElement; known: string[] }>();
+export function parseMarkdown(text: string, links: boolean): { tree: ReactElement; known: string[] } {
+  const key = `${links ? 1 : 0}\n${text}`;
+  const hit = parsed.get(key);
+  if (hit) { parsed.delete(key); parsed.set(key, hit); return hit; }
+  const tree = ReactMarkdown({ children: fixImagePaths(text), remarkPlugins: links ? WITH_PATHS : PLAIN, rehypePlugins: REHYPE, components, urlTransform });
+  const entry = { tree, known: links ? knownPaths(text) : [] };
+  parsed.set(key, entry);
+  while (parsed.size > PERF.markdownCache) parsed.delete(parsed.keys().next().value!);
+  return entry;
+}
+
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const links = useChatLinks();
   // Hooks stay above the plain-prose return: a token can flip a sentence into a path or a list.
-  const known = useMemo(() => (links && !(plainProse(text) && !text.includes('/')) ? knownPaths(text) : []), [links, text]);
-  if (plainProse(text) && !text.includes('/')) {
+  const plain = plainProse(text) && !text.includes('/');
+  const withLinks = !!links;
+  const md = useMemo(() => (plain ? null : parseMarkdown(text, withLinks)), [plain, withLinks, text]);
+  if (!md) {
     return <div className="prose-idx text-foreground"><p dir="auto" className="whitespace-pre-wrap">{text}</p></div>;
   }
   return (
     <div className="prose-idx text-foreground">
-      <KnownPathsContext.Provider value={known}>
-        <ReactMarkdown remarkPlugins={links ? WITH_PATHS : PLAIN} rehypePlugins={REHYPE} components={components} urlTransform={urlTransform}>{fixImagePaths(text)}</ReactMarkdown>
-      </KnownPathsContext.Provider>
+      <KnownPathsContext.Provider value={md.known}>{md.tree}</KnownPathsContext.Provider>
     </div>
   );
 });

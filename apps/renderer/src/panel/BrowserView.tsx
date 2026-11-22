@@ -36,7 +36,7 @@ import { matchShortcut, SHORTCUTS } from '../keys/shortcuts';
 import { BrowserTabPicker, TabIcon } from './BrowserTabPicker';
 import { BrowserSideTabs } from './BrowserSideTabs';
 import { PaneTab, PaneTabList } from '../ui/PaneTab';
-import { TAB, useTabFont, useTabWidths } from '../ui/tabFit';
+import { measureText, TAB, tabTextWidth, useTabFont, useTabWidths } from '../ui/tabFit';
 import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 import { useBrowserLayout } from './browserLayout';
 import { type CloseMany, fileNameOf, folderOf, tabLabel, tabsToClose } from './browserTabs';
@@ -369,17 +369,28 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const sideTabs = sideTabsOn && kind === 'sites' && !onlyTab;
   const stripTabs = sideTabs ? [] : rep.siteTabs;
   const chipShown = useRef(false);
-  const tabStrip = splitTabs(stripTabs, active?.id, tabsToShow(stripTabs.length, strip.room, TAB.min, TAB.gap, LIST_CAPS.tabStrip, chipShown.current));
+  const tabFont = useTabFont(stripRef.current, stripTabs.length);
+  // ticket 1352: the room is measured with the chip as it is drawn. While it is compact, the count of tabs that fit is still worked out with the
+  // full "All tabs N" chip's room, so shrinking it never makes room for a second tab (which would bring the full chip back: a loop).
+  const compactChip = useRef(false);
+  const chipExtra = compactChip.current ? Math.max(0, Math.ceil(measureText(BROWSER_LOAD.tabs.allTabs(state.tabs.length), tabFont) - measureText(String(state.tabs.length), tabFont))) : 0;
+  const fullChipRoom = strip.room > 0 ? Math.max(1, strip.room - chipExtra) : strip.room;
+  const tabStrip = splitTabs(stripTabs, active?.id, tabsToShow(stripTabs.length, fullChipRoom, TAB.min, TAB.gap, LIST_CAPS.tabStrip, chipShown.current));
   chipShown.current = tabStrip.overflow.length > 0 && !sideTabs;
+  // ticket 1352: one tab in front and the rest behind "All tabs N": when that tab would keep fewer than `loneTabMinChars` of its name ("Qua…" at
+  // 1728 with four panes), the chip shrinks to its count and the tab takes its room.
+  const loneName = chipShown.current && tabStrip.visible.length === 1 ? browserTabLabel(tabStrip.visible[0]!) : '';
+  const compact = loneName !== '' && fullChipRoom > 0
+    && tabTextWidth(Math.min(fullChipRoom, TAB.max), true) < measureText(loneName.slice(0, BROWSER_LOAD.tabs.loneTabMinChars), tabFont);
+  compactChip.current = compact;
   // ticket 1338: each shown tab gets its width (its whole title when there is room, up to the max); the tab in front keeps its width longest.
-  const tabFont = useTabFont(stripRef.current, tabStrip.visible.length);
   const tabWidths = useTabWidths(tabStrip.visible.map(browserTabLabel), tabStrip.visible.findIndex((t) => t.id === active?.id), strip.room, tabFont);
   // ticket 341: drag a tab to put it before or after another (main keeps the order per project, saved with the project's tabs).
   const [dropAt, setDropAt] = useState<{ id: string; side: 'before' | 'after' } | null>(null);
   const sideOf = (e: React.DragEvent): 'before' | 'after' => { const r = e.currentTarget.getBoundingClientRect(); return e.clientX < r.left + r.width / 2 ? 'before' : 'after'; };
   // ticket 657: All tabs (button when the strip overflows, and ⌘⇧A in either mode) lists every tab of the project.
-  const allTabs = (showButton: boolean) => (
-    <BrowserTabPicker tabs={state.tabs} open={pickerOpen} onOpenChange={setPickerOpen} showButton={showButton} projectPath={projectPath}
+  const allTabs = (showButton: boolean, small = false) => (
+    <BrowserTabPicker tabs={state.tabs} open={pickerOpen} onOpenChange={setPickerOpen} showButton={showButton} compact={small} projectPath={projectPath}
       onSelect={(id) => api.selectTab(projectId, id)} onClose={(id) => { const t = state.tabs.find((x) => x.id === id); if (t) closeOne(t); }} onCloseMany={(which, pivot) => closeMany(which, pivot)} />
   );
   const stripNode = (
@@ -418,7 +429,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
               closeLabel={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} closeKeys={keysFor('close.focused')} onClose={() => closeOne(t)} width={tabWidths?.[i]} />
           ))}
         </PaneTabList>
-          {kind === 'sites' ? allTabs(!sideTabs && tabStrip.overflow.length > 0) : null}
+          {kind === 'sites' ? allTabs(!sideTabs && tabStrip.overflow.length > 0, compact) : null}
           {tabMenu ? <DropdownMenu label={bar.tabs} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="quiet" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
         </div>

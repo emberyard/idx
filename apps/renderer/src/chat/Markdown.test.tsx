@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('shiki', () => ({
   createCssVariablesTheme: () => ({ name: 'idx' }),
@@ -82,4 +82,15 @@ it('a table is as wide as its content, not the whole column, and scrolls when wi
   expect(css).toMatch(/& th, & td \{[^}]*white-space: normal;/);
   expect(css).not.toMatch(/td:first-child \{[^}]*white-space:\s*nowrap/);
   expect(css).not.toMatch(/& th \{[^}]*white-space:\s*nowrap/);
+});
+
+describe('ticket 1352: a message parsed once is not parsed again', () => {
+  it('the same text gives the same kept tree; another text or another link mode is parsed on its own', async () => {
+    const { parseMarkdown } = await import('./Markdown');
+    const a = parseMarkdown('**bold** and /tmp/x.ts', true);
+    expect(parseMarkdown('**bold** and /tmp/x.ts', true)).toBe(a);
+    expect(parseMarkdown('**bold** and /tmp/x.ts', false)).not.toBe(a);
+    expect(parseMarkdown('**bold** and /tmp/y.ts', true)).not.toBe(a);
+    expect(a.known).toEqual(['/tmp/x.ts']);
+  });
 });

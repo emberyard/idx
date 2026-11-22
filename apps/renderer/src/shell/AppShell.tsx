@@ -84,7 +84,7 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
   const panelDefault = clamp((windowWidth - docked) * PANES.areaShare, pb);
   // ticket 1331: the rule asks "would the panes fit beside the chat?", whether or not they are open now. Asked of the open state alone,
   // putting the panel away made room (so it came back), which took the room away (so it left again): a loop that blanked the app.
-  useNarrowKeepsChat(panePlacement(windowWidth, docked, wantsDetails && !!details, wantsGroups), panelOpen);
+  useNarrowKeepsChat(panePlacement(windowWidth, docked, wantsDetails && !!details, wantsGroups), panelOpen, `${windowWidth}|${docked}`);
   const panelWidth = clamp(savedWidth ?? sizes.panel ?? panelDefault, pb);
   // ticket 1181 (1b-5..7): the width snaps once; whatever moved because of it (the chat column and its box, the header's left group) slides from
   // where it was by transform, with the same duration and curve as the surface that came or went. Nothing animates a width.
@@ -152,17 +152,20 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
  * window got that narrow (or at launch) is put away, not left covering the chat, and comes back when the window is wide again. Asking for a
  * pane while narrow still opens it in the chat's place, with its way back.
  */
-function useNarrowKeepsChat(/** Where the panes would go if they were open: it must not depend on whether they are. */ placement: 'dock' | 'replace', open: boolean) {
+function useNarrowKeepsChat(/** Where the panes would go if they were open: it must not depend on whether they are. */ placement: 'dock' | 'replace', open: boolean, /** The room beside the chat: window width and docked sidebar. */ room: string) {
   const actions = useActions();
-  const seen = useRef<'dock' | 'replace' | null>(null);
+  const seen = useRef<{ placement: 'dock' | 'replace'; room: string } | null>(null);
   const putAway = useRef(false);
   useEffect(() => {
     const was = seen.current;
-    seen.current = placement;
-    if (was === placement) return;
+    seen.current = { placement, room };
+    if (was?.placement === placement) return;
+    // ticket 1352: only a change of room (the window or the sidebar) puts the panel away. Asking for one more pane (Details beside three panes at 1280)
+    // also flips the placement; that is an ask, so it opens in the chat's place with its way back, never closing every pane while its button lights.
+    if (was && was.room === room) return;
     if (placement === 'replace' && open) { putAway.current = true; actions.closePanel(); }
     else if (placement === 'dock' && putAway.current) { putAway.current = false; if (!open) actions.togglePanel(); }
-  }, [placement, open, actions]);
+  }, [placement, open, room, actions]);
 }
 
 /**

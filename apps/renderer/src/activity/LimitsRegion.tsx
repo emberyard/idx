@@ -229,8 +229,10 @@ export function LimitsRegion({ nonce }: { nonce: number }) {
   return (
     <Region id="activity-limits" card={cards.length === 0} title={L.title} note={allFailed ? undefined : cards.length > 0 || checked !== undefined ? checkedHuman(checked, now) : undefined}
       actions={!allFailed && canCheck ? <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void run()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === 'all' ? L.rechecking : L.recheckAll}</Button> : undefined}>
+      {/* ticket 1352: loading, loaded, none and failed share one reserved height (one card row), so what follows (Time) never moves when the answer lands. */}
+      <div data-testid="activity-limits-body" className="flex min-h-36 flex-col justify-center">
       {!loaded && cards.length === 0 ? (
-        <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))` }} aria-busy>
+        <div className="grid h-36 gap-3 overflow-hidden" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))` }} aria-busy>
           {Array.from({ length: P.limitsSkeletonCards }, (_, i) => <Skeleton key={i} className="h-36 rounded-lg" />)}
         </div>
       ) : cards.length === 0 ? (
@@ -245,6 +247,7 @@ export function LimitsRegion({ nonce }: { nonce: number }) {
           {cards.map((c) => <Card key={c.account.id} c={c} now={now} busy={busy === c.account.id || busy === 'all'} onRecheck={() => void run(c.account.id)} daily={daily.data ?? []} />)}
         </div>
       )}
+      </div>
       {noPlan.length > 0 ? (
         // ticket 1350: one sentence naming them, not "· No plan limit from this agent" repeated under each name.
         <p className="type-meta text-muted-foreground" data-testid="activity-no-plan">

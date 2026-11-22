@@ -94,7 +94,7 @@ try {
     const c1 = await chip();
     check('364: a warning is the calm usage dot, not a limit (no banner, no limit pill, no limit hint)', c1?.tone === 'approaching' && (await stripGone()) && (await pill())?.state !== 'limit' && !/Limit reached/.test(await placeholder()), c1);
     // IDX-1348: since #1226 the warning's words are the usage icon's tooltip: the account and what is left (85% used = 15% left).
-    check('364: ...its tooltip names the account and what is left ("Personal · 15% left")', /Personal · 15% left/.test(c1?.name ?? ''), c1?.name);
+    check('364: ...its tooltip names the account, the window and what is left ("Personal · weekly · 15% left")', /Personal · weekly · 15% left/.test(c1?.name ?? ''), c1?.name);
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.996, resetsAt: 2 * 86400 });
     check('364: 99.6% (shown 100%) with status allowed is NOT reached (no banner, no limit pill)', (await stripGone()) && (await pill())?.state !== 'limit', [await pill(), await chip()]);
     await ev(a, { status: 'rejected', rateLimitType: 'seven_day_opus', resetsAt: 2 * 86400 });
@@ -118,7 +118,7 @@ try {
     const u1 = await chip();
     check('364: a genuine weekly rejection shows the banner, the wait hint, the limit pill naming the weekly window and the usage dot together',
       /^Claude Personal hit its limit · resets .+/.test(s1 ?? '') && /This chat waits until .+|Waits until /.test(`${s1 ?? ''}\n${hint}`) && !/You can still send/.test(`${s1 ?? ''} ${hint}`)
-      && p1?.state === 'limit' && /^Weekly limit reached/.test(p1?.name ?? '') && !/danger|error/.test(p1?.cls ?? '') && u1?.tone === 'empty' && /Personal · 0% left/.test(u1?.name ?? ''), [p1?.name, u1?.name, hint, s1?.slice(0, 60)]);
+      && p1?.state === 'limit' && /^Weekly limit reached/.test(p1?.name ?? '') && !/danger|error/.test(p1?.cls ?? '') && u1?.tone === 'empty' && /Personal · weekly · 0% left/.test(u1?.name ?? ''), [p1?.name, u1?.name, hint, s1?.slice(0, 60)]);
     const beforePrompts = clog().length;
     // IDX-897 / IDX-1286 (#1262): what the host does at a rejection is Settings ▸ Usage limits. "Ask me first" is the default, so the host
     // schedules nothing by itself; "Automatic" with no other account waits for the reset and continues once (source 'auto').
@@ -170,7 +170,7 @@ try {
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
     check('632: every window healthy -> no toolbar chip and no dot on the usage icon', await M.eval(`!document.querySelector('[data-testid=plan-usage]')`) && (await chip())?.dot === false, await chip());
     await ev(a, { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.9, resetsAt: 2 * 86400 });
-    check('632: ...an approaching window brings the dot back (amber attention, never red), tooltip "10% left"', (await chip())?.tone === 'approaching' && /10% left/.test((await chip())?.name ?? '') && (await M.eval(`(() => { const d = document.querySelector('[data-testid=activity-button] [data-limit-dot]'); return !!d && /attn/.test(d.className) && !/danger|error/.test(d.className); })()`)), await chip());
+    check('632: ...an approaching window brings the dot back (amber attention, never red), tooltip "weekly · 10% left"', (await chip())?.tone === 'approaching' && /· weekly · 10% left/.test((await chip())?.name ?? '') && (await M.eval(`(() => { const d = document.querySelector('[data-testid=activity-button] [data-limit-dot]'); return !!d && /attn/.test(d.className) && !/danger|error/.test(d.className); })()`)), await chip());
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1, resetsAt: 3600 });
     // Diagnostics row
@@ -270,7 +270,7 @@ try {
       await shot('control-home-genuine');
       // IDX-1348: since #1226 Home's mark is the footer usage icon: the dot, and its tooltip names the account with nothing left.
       check('370: control: a rejection NEWER than the last reply still shows on Home (the usage dot)', c?.tone === 'empty', c);
-      check('370: ...and its tooltip says the account has nothing left ("Personal · 0% left")', /Personal · 0% left/.test(c?.name ?? ''), c?.name);
+      check('370: ...and its tooltip says the account and window have nothing left ("Personal · weekly · 0% left")', /Personal · weekly · 0% left/.test(c?.name ?? ''), c?.name);
     });
   }
 

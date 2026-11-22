@@ -2718,8 +2718,9 @@ export const CHAT_INFO = {
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     /** IDX-1259: a key-billed account has no plan limits; the section says how it is billed instead of "not reported". */
     payPerUse: 'Pay per use',
-    /** v5: the short readings on a Limits row. */
-    left: (pct: number): string => `${pct}% left`,
+    /** v5: the short readings on a Limits row. They name the window ("weekly · 12% left"): a weekly and a 5-hour limit read alike otherwise. */
+    left: (pct: number, window?: string): string => (window ? `${window.charAt(0).toLowerCase()}${window.slice(1)} \u00b7 ${pct}% left` : `${pct}% left`),
+    reachedIn: (window: string): string => `${window} limit reached`,
     payPerUseShort: 'pay per use',
     switchAccount: 'switch account',
     unknownShort: 'not reported',
@@ -8618,6 +8619,11 @@ export const BROWSER_LOAD = {
   tabs: {
     allTabs: (n: number) => `All tabs ${n}`,
     allTabsLabel: 'All browser tabs',
+    /**
+     * IDX-1352: when only the tab in front fits and its name would keep fewer than this many characters beside "All tabs N", the chip shrinks
+     * to its count (the words move to its tooltip) and the tab takes that room, so which page is in front stays readable.
+     */
+    loneTabMinChars: 12,
     search: 'Search tabs',
     noMatch: 'No tab matches',
     reports: 'Reports',
@@ -9105,6 +9111,11 @@ export const PERF = {
   windowEchoTrailMax: 30,
   /** Renderer (IDX-1349): highlighted code blocks kept, so a chat opened again paints its colours in the first frame (80 ms a switch on a 400-turn chat). */
   codePaintCache: 300,
+  /**
+   * Renderer (IDX-1352): parsed message markdown kept (the elements a message's text renders to, and the paths it names), so opening a long chat
+   * again does not parse its visible messages again (~35 ms of a 400-turn chat switch). Keyed by the text: an edited or streamed text is a new entry.
+   */
+  markdownCache: 600,
   /**
    * Polish A (IDX-60) budgets, measured on a hidden scratch instance (CDP + main-process timers). Numbers and method:
    * docs/perf/perf-report.md ("Pass 2"). `perf-budgets.test.ts` guards the ones a unit test can see.
@@ -14769,8 +14780,8 @@ export const SIDEBAR_FOOTER = {
   settings: 'Settings', insights: 'Usage and activity',
   /** The settings tooltip names the build: "Settings · Nightly · 11:52". */
   settingsWithBuild: (build: string): string => `Settings \u00b7 ${build}`,
-  /** The usage tooltip while an account is nearly out: "Claude · 20% left". */
-  lowest: (account: string, left: number): string => `${account} \u00b7 ${left}% left`,
+  /** The usage tooltip while an account is nearly out, naming its window: "Personal · weekly · 0% left" (a weekly and a 5-hour limit both read "0% left" otherwise). */
+  lowest: (account: string, window: string, left: number): string => `${account} \u00b7 ${window ? `${window.charAt(0).toLowerCase()}${window.slice(1)} \u00b7 ` : ''}${left}% left`,
 } as const;
 
 /** Design v5 (owner, 21 Nov): the bell in the sidebar footer lists every chat that waits on you; a request is answered from there with the same steps as its card. */

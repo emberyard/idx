@@ -187,6 +187,14 @@ function Breakdown({ res, group, filters, now, onRow, onOpen }: { res: ActivityR
  * "Not reported" is shown where no turn reported it. It calls `usage.activity` twice in parallel (by CLI, and by the chosen group); the first call
  * also feeds the headline, the bars and the filter lists. A failing call shows its Retry inside this region only.
  */
+/**
+ * ticket 1352: whether the last answer had a Cost card to show. While the next answer loads, a page whose last answer was "nothing" draws no
+ * "Loading…" card: that card vanished when the answer came, and Time below moved up 100 px at 1440 (live:states "jump").
+ */
+let lastShown: boolean | null = null;
+/** For tests: forget the last answer. */
+export function resetCostShape(): void { lastShown = null; }
+
 export function CostRegion({ filters, set, query, nonce, now, enabled }: { filters: ActivityFilters; set: (p: Partial<ActivityFilters>) => void; query: ActivityQuery; nonce: number; now: number; enabled: boolean | null }) {
   const client = useClient();
   const actions = useActions();
@@ -218,7 +226,10 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
   };
   const change = t && cliRes?.previous != null ? changePercent(t.costCliUsd, cliRes.previous.costCliUsd) : null;
   // ticket 1183 r2: no data means no card (an empty "Cost" card with a Filter button over nothing says nothing).
-  if (enabled !== false && byCli.status !== 'error' && cliRes && (nothingEver || (t!.turns === 0 && !hasFilters(filters)))) return null;
+  const noCard = enabled !== false && byCli.status !== 'error' && !!cliRes && (nothingEver || (t!.turns === 0 && !hasFilters(filters)));
+  if (cliRes && byCli.status !== 'error') lastShown = !noCard;
+  if (noCard) return null;
+  if (enabled !== false && byCli.status !== 'error' && !cliRes && lastShown === false && !hasFilters(filters)) return null;
   return (
     <Region id="activity-cost" title={C.title}
       actions={<FilterButton filters={filters} set={set} options={cliRes?.options} profiles={profiles} onClear={clear} />}>

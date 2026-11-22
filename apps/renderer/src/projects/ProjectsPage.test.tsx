@@ -256,3 +256,13 @@ describe('old routes land on the right place (ticket 1165)', () => {
     }
   });
 });
+
+describe('ticket 1352: the All chats tab names each of its filters once', () => {
+  it('the chat source filter and the status filter have different names (a probe or a screen reader never takes one for the other)', () => {
+    renderWithIdx(<ProjectsPage />, { state: { ...state, projectsTab: 'idx' as const } });
+    const names = screen.getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label'));
+    expect(names).toContain(PROJECTS_PAGE.chatFilters.label);
+    expect(names).toContain('Status');
+    expect(new Set(names).size).toBe(names.length);
+  });
+});

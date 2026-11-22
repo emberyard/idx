@@ -9,19 +9,19 @@ import { headlineWindow } from './barModel';
 import { stripAccounts } from './stripModel';
 
 /** The account with the least left on its plan window, and how much, when it is under the warning line (`USAGE_STRIP.dotBelowLeft`). Pay-per-use accounts have no plan limit. */
-export function useLowestAccount(): { label: string; left: number } | null {
+export function useLowestAccount(): { label: string; window: string; left: number } | null {
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
   const details = useAccountMeta((s) => s.details);
   const now = useNow(USAGE_STRIP.tickMs);
   return useMemo(() => {
-    let low: { label: string; left: number } | null = null;
+    let low: { label: string; window: string; left: number } | null = null;
     for (const a of stripAccounts(profiles, usage, details, now)) {
       if (!a.planWindows || !a.reported) continue;
       const w = headlineWindow(a);
       if (!w || w.percent === undefined) continue;
       const left = w.reached ? 0 : Math.max(0, USAGE_STRIP.fullPercent - w.percent);
-      if (left < USAGE_STRIP.dotBelowLeft && (!low || left < low.left)) low = { label: a.label, left };
+      if (left < USAGE_STRIP.dotBelowLeft && (!low || left < low.left)) low = { label: a.label, window: w.short, left };
     }
     return low;
   }, [profiles, usage, details, now]);
