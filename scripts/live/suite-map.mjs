@@ -87,6 +87,8 @@ export const ROWS = [
   { id: 'protocol-working-rules', suites: ['rules', 'grok', 'draft'], note: 'IDX-547 Working rules pack: resolution + shipped default', globs: ['packages/protocol/src/working-rules.ts', 'packages/protocol/src/layered-defaults.ts', 'packages/protocol/src/config-layered-defaults.ts', 'packages/protocol/rules/**'] },
   { id: 'protocol-config', suites: 'full', consumers: true, globs: ['packages/protocol/src/config.ts', 'packages/protocol/src/config-desktop.ts'],
     note: 'constants files: the suites of the files that read the CHANGED constants (compared old vs new); full if that cannot be told' },
+  { id: 'agent-token-scope', suites: ['token-scope'], note: 'IDX-1334 agents hold only a scoped chat token; the full host token never on disk',
+    globs: ['packages/protocol/src/rpc/server.ts', 'packages/mcp/src/**', 'apps/host/src/lockfile.ts', 'apps/desktop/src/main/host/host-token.ts', 'scripts/live/agent-token-scope-check.mjs'] },
   { id: 'orchestration', suites: ['orchestration', 'subagents', 'layout'], note: 'IDX-729 child chats under a main chat: queue, quota gate, board, summary card',
     globs: ['apps/renderer/src/orchestration/**', 'apps/renderer/src/chat/ChildResultRow.tsx', 'apps/host/src/orchestration/**', 'packages/protocol/src/config-orchestration.ts', 'packages/protocol/src/schemas/orchestration.ts', 'scripts/live/orchestration-check.mjs'] },
   { id: 'subagents', suites: ['subagents', 'details', 'bgjobs'], note: 'IDX-704 sub-agent tree under a chat and the Sub-agents board in Details',

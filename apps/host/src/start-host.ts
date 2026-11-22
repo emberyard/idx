@@ -197,8 +197,13 @@ export interface StartHostOptions {
   port?: number | undefined;
   /** IDX-701: the address to listen on (default 127.0.0.1). main.ts allows only loopback or a Tailscale address. */
   bind?: string | undefined;
-  /** Connection token. Absent: a new random token, written only to host.json. */
+  /**
+   * The FULL connection token. IDX-1334: the desktop passes it over stdin and it is never written to disk. Absent: a new random token,
+   * returned as `RunningHost.token`; only a headless host also writes it to host.json (`lockToken`), because the ssh flow reads it there.
+   */
   token?: string | undefined;
+  /** IDX-1334: write the full token to host.json. Only a headless host that made its own token sets this. */
+  lockToken?: boolean | undefined;
   /** IDX-701: started with `--headless` (no desktop); reported by `host.info`. */
   headless?: boolean | undefined;
   /** IDX-701: a headless host's own secrets key (Secret Service or key file), instead of waiting for the desktop. */
@@ -375,6 +380,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let server: RpcServer;
   const errors = options.errors ?? new ErrorStore(join(paths.root, OBSERVABILITY.errors.dir, OBSERVABILITY.errors.file), { version: HOST_VERSION, home: homedir(), now });
   const token = options.token ?? randomBytes(HOST_TOKEN_BYTES).toString('hex');
+  // IDX-1334: the bridge-only credential (a tool server with no chat, e.g. the `claude mcp add` line). It reaches mcp.call and toolbox.bridge only.
+  const bridgeToken = randomBytes(HOST_TOKEN_BYTES).toString('hex');
+  // IDX-1334: set once the chat identity exists (a little later in startup); until then no chat token is accepted.
+  let verifyChat: ((chatId: string, chatToken: string) => boolean) | null = null;
   let reportedHostId = 'unknown';
   // IDX-550: a stored row that cannot be read is skipped and logged here, and shows quietly in Diagnostics (an error record of kind `row`).
   onRowProblem((p) => {
@@ -411,6 +420,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   try {
     server = await startRpcServer({
       host: bind, port: options.port ?? HOST_PORT, token,
+      scoped: { chat: (chatId, chatToken) => verifyChat?.(chatId, chatToken) === true, bridgeToken: () => bridgeToken },
       health: () => ({ ok: true, hostId: reportedHostId, version: HOST_VERSION }),
       onError: (err) => {
         log('rpc handler failed', err);
@@ -676,6 +686,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let copies: WorktreeService | undefined;
   // IDX-1271: every agent program the app starts learns which chat it is (id + token); the agents in ORCH_MCP.serverAgents also get the app's own server.
   const callerIdentity = new CallerIdentity(db);
+  verifyChat = (chatId, chatToken) => callerIdentity.verify(chatId, chatToken) !== undefined;
   const readToolNames = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
   const toolboxRef: { current: ToolboxService | null } = { current: null };
   // Reassigned once orchestration exists. A call happens at launch, so the later function is the one that runs.
@@ -1241,7 +1252,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     drive: (p) => browserDrive.ask(p),
     toolbox: (tool, args, chatId) => toolbox.handle(tool, args, chatId),
   });
-  server.handle('mcp.call', (p) => cliBridge.call(p.tool, p.args, p.caller, p.callerToken));
+  // IDX-1334: a scoped connection (an agent's tool server) is told to the bridge, which refuses the tools that approve, change settings or modes.
+  server.handle('mcp.call', (p, client) => cliBridge.call(p.tool, p.args, p.caller, p.callerToken, { scoped: client.role !== undefined && client.role !== 'full' }));
   server.handle('mcp.memory.decide', (p) => {
     try { return cliBridge.memoryDecide(p.id, p.decision); } catch (err) { throw new RpcError(RpcErrorCode.NotFound, err instanceof Error ? err.message : String(err)); }
   });
@@ -1311,7 +1323,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, time, errors, phone };
   try {
     await options.register?.(context);
-    writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
+    writeLock(paths.lockfile, { pid: process.pid, port: server.port, ...(options.lockToken === true ? { token } : {}), bridgeToken, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
     // IDX-700: past chat text is indexed once, in the background, in short chunks (a no-op when it is already done or switched off).
     sessions.searchIndex().startBackfill();
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)

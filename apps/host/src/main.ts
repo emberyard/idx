@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
-import { APPROVALS, COMPOSER, COVERAGE_FLUSH_MS, NEXT_STEPS, ENV_DATA_DIR, HEADLESS, hostUrl, GROK_CLI, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { hostTokenOk } from '@idx/protocol/remote-host';
+import { APPROVALS, HOST_RPC_SCOPE, COMPOSER, COVERAGE_FLUSH_MS, NEXT_STEPS, ENV_DATA_DIR, HEADLESS, hostUrl, GROK_CLI, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { readClaudeDefaults } from './claude/user-settings.js';
 import { ShellEnvService } from './env/shell-env.js';
 import { setLoginEnvReady } from './env/login-shell.js';
 import { defaultAccountProbe, defaultCodexProbe, defaultCursorProbe, defaultKimiProbe, defaultOpenCodeProbe, defaultDrivers, defaultGeminiProbe, defaultGrokProbe, defaultModelProbe, defaultUsageReader } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
-import { readFirstLine } from './secrets/stdin-token.js';
+import { readLines } from './secrets/stdin-token.js';
 import { startHost } from './start-host.js';
 import { handleStartFailure } from './startup-failure.js';
 import { DB_SAFETY } from '@idx/protocol/config-db-safety';
@@ -72,10 +73,18 @@ const scrubbed = scrubClaudeSessionEnv(process.env);
 if (scrubbed.length > 0) console.error(`[idx-host] removed inherited Claude Code session env: ${scrubbed.join(', ')}`);
 
 // IDX-34: the desktop's one-time provider token arrives on stdin (never in env, where `ps eww` would show it).
-const secretsProviderToken = !headless && process.env[ENV_SECRETS_PROVIDER_STDIN] === '1'
-  ? await readFirstLine(process.stdin, SECRETS.providerStdinTimeoutMs)
-  : undefined;
+// IDX-1334: the host's full RPC token comes the same way, as the next line, and is never written to host.json.
+const wantProvider = !headless && process.env[ENV_SECRETS_PROVIDER_STDIN] === '1';
+const wantHostToken = !headless && process.env[HOST_RPC_SCOPE.tokenStdinEnv] === '1';
+const stdinLines = wantProvider || wantHostToken
+  ? await readLines(process.stdin, (wantProvider ? 1 : 0) + (wantHostToken ? 1 : 0), Math.max(SECRETS.providerStdinTimeoutMs, HOST_RPC_SCOPE.tokenStdinTimeoutMs))
+  : [];
+const secretsProviderToken = wantProvider ? stdinLines[0] : undefined;
+const stdinHostToken = wantHostToken ? stdinLines[wantProvider ? 1 : 0] : undefined;
+const hostToken = stdinHostToken !== undefined && hostTokenOk(stdinHostToken) ? stdinHostToken : undefined;
+if (wantHostToken && hostToken === undefined) console.error('[idx-host] no usable connection token on stdin; made a new one (nothing can connect with the full token)');
 delete process.env[ENV_SECRETS_PROVIDER_STDIN];
+delete process.env[HOST_RPC_SCOPE.tokenStdinEnv];
 const dataDir = headless?.dataDir ?? process.env[ENV_DATA_DIR];
 // IDX-67: structured, rotated, redacted host log (`logs/host.jsonl`) and error records (`diagnostics/errors.jsonl`).
 const obs = hostObservability(dataDir ? idxPathsFromRoot(dataDir) : hostDataPaths(homedir(), process.platform, process.env), HOST_VERSION);
@@ -120,11 +129,12 @@ try {
     opencodeProbe: ({ opencodeCli, paths }) => defaultOpenCodeProbe(process.env, { opencodePath: () => opencodeCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
     cursorProbe: ({ cursorCli, paths }) => defaultCursorProbe(process.env, { cursorPath: () => cursorCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
     }),
-    shellEnv, secretsProviderToken, ...(dataDir ? { dataDir } : {}),
+    shellEnv, secretsProviderToken, ...(dataDir ? { dataDir } : {}), ...(hostToken ? { token: hostToken } : {}),
     log: obs.log, errors: obs.errors,
     ...(headless ? {
       headless: true, bind: headless.bind, port: headless.port,
-      ...(headless.token ? { token: headless.token } : {}),
+      // IDX-1334: an explicit --token stays off disk; a token the host makes itself is written to host.json (the ssh flow reads it there).
+      ...(headless.token ? { token: headless.token } : { lockToken: true }),
       secretsSelfProvide: () => headlessSecretsKey({
         root: headless.dataDir, mode: headless.secrets,
         warn: (m) => { process.stderr.write(`[idx-host] ${m}\n`); obs.log(m); },

@@ -699,8 +699,23 @@ export const COMPACT_TIME = {
 export const AGE_LABELS = { monthDays: 30, yearDays: 365, resetDateAfterDays: 6 } as const;
 /** Highest TCP port; a host lockfile naming a port above it is corrupt. */
 export const MAX_TCP_PORT = 65_535;
-/** The host lockfile (it carries the WebSocket token) is readable by the user only. */
+/** The host lockfile is readable by the user only. IDX-1334: it carries the port and pid, never the app's full token (a headless host that made its own token is the one exception). */
 export const HOST_LOCKFILE_MODE = 0o600;
+/**
+ * IDX-1334: who may call which host method. The FULL token (the app's windows and its own helpers) may call everything. An agent's tool server
+ * gets a SCOPED credential: its chat's caller token (`chat`) or the bridge-only token in the lockfile (`bridge`, for the `claude mcp add` line run
+ * outside the app). A scoped caller may call ONLY `scopedMethods`, only for its own chat, and gets no events. Everything else is refused (default deny).
+ */
+export const HOST_RPC_SCOPE = {
+  scopedMethods: ['mcp.call', 'toolbox.bridge'] as readonly string[],
+  /** The upgrade query names a scoped caller uses: `?chat=<chat id>&token=<that chat's token>`. */
+  chatParam: 'chat',
+  /** Desktop main hands the host its full token as one stdin line when this env var is 1 (never env or argv: `ps eww` shows those). */
+  tokenStdinEnv: 'IDX_HOST_TOKEN_STDIN',
+  tokenStdinTimeoutMs: 5_000,
+  refused: 'This connection can only reach the tools an agent is given.',
+  otherChat: 'This connection can only act for its own chat.',
+} as const;
 /** Bytes of entropy in the host's WebSocket token. */
 export const HOST_TOKEN_BYTES = 32;
 /** IDX-1212: how long the host waits for macOS to say the Mac's own name (System Settings > General > About) before using the host name. */
@@ -761,6 +776,8 @@ export const SECRETS = {
    * provide. Rewritten at every host spawn. Not host.json: windows get that file's token, never this one.
    */
   providerTokenFile: 'secrets.provider',
+  /** IDX-1334: the host's full token as safeStorage ciphertext, so a relaunch after a crash can adopt the host still running. Never plain. */
+  hostTokenFile: 'host-token.sealed',
   providerTokenBytes: 32,
   /** The host gives up reading the token from stdin after this long (it then runs with no provider). */
   providerStdinTimeoutMs: 5_000,
@@ -13046,6 +13063,20 @@ export const APPROVALS = {
   credentialDirs: ['/.cache/huggingface/', '/.huggingface/', '/.ssh/', '/.aws/', '/.gnupg/', '/library/keychains/', '/.kube/', '/.docker/config', '/.config/gcloud/', '/.config/gh/', '/.config/claude-vault/', '/.azure/', '/.config/claude-sheets/'],
   credentialFiles: '^(\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.atlassian-token|.*\\.pem|.*\\.p12|id_(rsa|ed25519|ecdsa)(\\.pub)?|credentials(\\.json)?|secrets?\\.(json|ya?ml|env)|\\.env(\\..+)?)$',
   credentialFileOk: '^\\.env\\.(example|sample|template)$',
+  /**
+   * IDX-1334: IDX's own data folders (stable, nightly, dev; Mac and Linux), lower-cased. A path directly in one of them (host.json, idx.db,
+   * secrets.key, toolbox.json…) or the folder itself is the app's data: reading or writing it is serious and Run without asking always holds it.
+   * Sub-folders an agent is pointed at (screenshots, outputs, skills) are judged as before.
+   */
+  appDataDirs: ['/library/application support/idx/', '/library/application support/idx-nightly/', '/library/application support/idx-dev/',
+    '/.local/share/idx/', '/.local/share/idx-nightly/', '/.local/share/idx-dev/'] as readonly string[],
+  /** IDX-1334: the app's secret files by name, wherever the data folder is (a custom IDX_DATA_DIR too). */
+  appDataFiles: '^(host\\.json|host-token\\.sealed|secrets\\.key|secrets\\.headless\\.key|secrets\\.provider|secrets\\.insecure\\.key|idx\\.db(-wal|-shm|-journal)?)$',
+  /**
+   * IDX-1334: the same, over a whole command line (lower-cased, `\\ ` read as a space), so a substitution, a quote or an unknown command
+   * cannot hide it: a secret file's name, or a data folder named on its own (`ls ~/Library/Application\\ Support/IDX`, `grep -r x …/IDX/`).
+   */
+  appDataLine: `(^|[\\s/'"=<>(:])(host\\.json|host-token\\.sealed|secrets\\.(key|headless\\.key|provider|insecure\\.key)|idx\\.db(-wal|-shm|-journal)?)($|[\\s'")|;&>])|(application support|\\.local/share)/idx(-nightly|-dev)?/?($|[\\s'"*|;&)])`,
   /** ticket 1259: a packager's options that take the next word (`pnpm --filter web test` runs `test`). */
   packagerValueFlags: ['--filter', '-F', '--dir', '-C', '--prefix', '--workspace', '--cwd'],
   /** ticket 1259: commands that delete what they are given (`find -exec rm`, `xargs rm`). */

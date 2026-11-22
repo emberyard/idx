@@ -330,6 +330,17 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   intelFiles: { access: 'hidden', default: null, help: '' },
 };
 
+/**
+ * IDX-1334: tools an agent's tool server (a scoped connection) may never run, whatever the switches say: they approve something, change a
+ * setting or alert choice, or undo one. `idx_chat_set` is refused only when it asks for a mode (a model change is fine). A new chat or worker
+ * never gets more than the default mode from a scoped caller (`Act for me` counts as off for it). Only the person, in the app, does these.
+ */
+export const SCOPED_REFUSED_TOOLS: readonly string[] = ['idx_approval_answer', 'idx_settings_set', 'idx_settings_reset', 'idx_alerts_set', 'idx_undo'];
+export const SCOPED_COPY = {
+  refused: 'Only the person can do this, in the app. An agent cannot approve, change settings or change a chat\'s mode.',
+  mode: 'Only the person can change a chat\'s mode, in the app. The model can be changed without a mode.',
+} as const;
+
 export const CONTROL_COPY = {
   switchOff: (label: string) => `"${label}" is off in Settings > Connections > Let agents talk to ${PRODUCT_NAME}. Ask the person to turn it on.`,
   hiddenSetting: (key: string) => `"${key}" is not a setting an agent may use. Call idx_settings_list for the ones it may.`,

@@ -8,6 +8,9 @@ describe('parseHostLock', () => {
     expect(parseHostLock('{"pid":42,"port":4100,"token":"abc","version":"0.1.0","protocol":1,"startedAt":"2026-10-11T00:00:00Z"}'))
       .toEqual({ pid: 42, port: 4100, token: 'abc', version: '0.1.0', protocol: 1 });
   });
+  it('IDX-1334: accepts a lockfile with no token (the host this desktop started got its token on stdin)', () => {
+    expect(parseHostLock('{"pid":42,"port":4100,"bridgeToken":"bbbbbbbbbbbbbbbbbbbb","version":"0.1.0","protocol":1}')).toEqual({ pid: 42, port: 4100, version: '0.1.0', protocol: 1 });
+  });
   it('tolerates missing version/protocol', () => {
     expect(parseHostLock('{"pid":42,"port":4100,"token":"abc"}')).toEqual({ pid: 42, port: 4100, token: 'abc' });
   });
@@ -16,7 +19,6 @@ describe('parseHostLock', () => {
     '{"pid":0,"port":4100,"token":"a"}',
     '{"pid":42,"port":70000,"token":"a"}',
     '{"pid":"42","port":4100,"token":"a"}',
-    '{"pid":42,"port":4100}',
     '{"pid":42,"port":4100,"token":""}',
   ])('rejects %s', (raw) => { expect(parseHostLock(raw)).toBeNull(); });
 });

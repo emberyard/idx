@@ -2,14 +2,15 @@ import { MAX_TCP_PORT } from '@idx/protocol/config';
 import { readFile } from 'node:fs/promises';
 
 /**
- * Parsed `<dataRoot>/host.json` written by the host (mode 0600):
- * `{ pid, port, token, version, protocol, startedAt }`. The token authorises WebSocket clients
- * and must never be logged.
+ * Parsed `<dataRoot>/host.json` written by the host (mode 0600): `{ pid, port, version, protocol, startedAt }`.
+ * IDX-1334: a host this desktop starts gets its full token on stdin and never writes it here; `token` is read only from an
+ * older lockfile (or a headless host's). Never log it.
  */
 export interface HostLock {
   pid: number;
   port: number;
-  token: string;
+  /** IDX-1334: absent in a lockfile written by a host this desktop started (its token came over stdin). Present only in older lockfiles. */
+  token?: string;
   version?: string;
   protocol?: number;
 }
@@ -25,8 +26,9 @@ export function parseHostLock(raw: string): HostLock | null {
   const { pid, port, token, version, protocol } = data as Record<string, unknown>;
   if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return null;
   if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > MAX_TCP_PORT) return null;
-  if (typeof token !== 'string' || token === '') return null;
-  const lock: HostLock = { pid, port, token };
+  if (token !== undefined && (typeof token !== 'string' || token === '')) return null;
+  const lock: HostLock = { pid, port };
+  if (typeof token === 'string') lock.token = token;
   if (typeof version === 'string') lock.version = version;
   if (typeof protocol === 'number') lock.protocol = protocol;
   return lock;

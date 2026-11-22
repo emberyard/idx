@@ -106,21 +106,27 @@ describe('ticket 831 CLI server (real loopback to an app stand-in)', () => {
   const closers: Array<() => Promise<void>> = [];
   afterEach(async () => { for (const c of closers.splice(0)) await c(); for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-  it('reads the lockfile, connects with its token, calls mcp.call with the caller, and reports a missing app or a wrong token plainly', async () => {
+  it('reads the lockfile for the port, connects with a scoped credential (never a full token), and reports a missing app or a wrong token plainly', async () => {
     const root = mkdtempSync(join(tmpdir(), 'idx-mcp-'));
     dirs.push(root);
     expect(() => readHost(root)).toThrow(CLI_BRIDGE.copy.notRunning);
-    const token = 'tokentokentokentoken1234567890';
-    const seen: Array<{ tool: string; args: unknown; caller?: string | undefined }> = [];
-    const server = await startRpcServer({ host: '127.0.0.1', port: 0, token });
+    // IDX-1334: the full token is not in the lockfile; the server presents its chat's caller token, or the bridge-only token.
+    const full = 'fullfullfullfullfull1234567890';
+    const bridgeToken = 'bridgebridgebridge1234567890';
+    const seen: Array<{ tool: string; args: unknown; caller?: string | undefined; role?: string | undefined }> = [];
+    const server = await startRpcServer({ host: '127.0.0.1', port: 0, token: full, scoped: { chat: (id, t) => id === 'chat-9' && t === 'chat9token0123456789', bridgeToken: () => bridgeToken } });
     closers.push(() => server.close());
-    server.handle('mcp.call', (p) => { seen.push({ tool: p.tool, args: p.args, caller: p.caller }); return { ok: true, data: { hi: 1 } }; });
-    writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: process.pid, port: server.port, token, version: '7.7.7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
+    server.handle('mcp.call', (p, c) => { seen.push({ tool: p.tool, args: p.args, caller: p.caller, role: c.role }); return { ok: true, data: { hi: 1 } }; });
+    writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: process.pid, port: server.port, bridgeToken, version: '7.7.7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
     expect(readHost(root).version).toBe('7.7.7');
     expect(await hostCall(root)('idx_status', { a: 1 })).toEqual({ ok: true, data: { hi: 1 } });
-    expect(await hostCall(root, 'chat-9')('idx_about', {})).toEqual({ ok: true, data: { hi: 1 } });
-    expect(seen).toEqual([{ tool: 'idx_status', args: { a: 1 }, caller: undefined }, { tool: 'idx_about', args: {}, caller: 'chat-9' }]);
-    writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: 1, port: server.port, token: 'wrongwrongwrongwrong', version: '7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
+    expect(await hostCall(root, 'chat-9', 'chat9token0123456789')('idx_about', {})).toEqual({ ok: true, data: { hi: 1 } });
+    expect(seen).toEqual([{ tool: 'idx_status', args: { a: 1 }, caller: undefined, role: 'bridge' }, { tool: 'idx_about', args: {}, caller: 'chat-9', role: 'chat' }]);
+    await expect(hostCall(root, 'chat-9', 'wrongwrongwrongwrong')('idx_about', {})).rejects.toThrow(CLI_BRIDGE.copy.notRunning);
+    writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: 1, port: server.port, bridgeToken: 'wrongwrongwrongwrong', version: '7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
+    await expect(hostCall(root)('idx_about', {})).rejects.toThrow(CLI_BRIDGE.copy.notRunning);
+    // An older lockfile that still holds a full token: the server never uses it (it has no bridge token, so it is simply not let in).
+    writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: 1, port: server.port, token: full, version: '7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
     await expect(hostCall(root)('idx_about', {})).rejects.toThrow(CLI_BRIDGE.copy.notRunning);
   });
 

@@ -46,7 +46,21 @@ async function rig(callerChat?: string) {
     expect(r.ok, name).toBe(false);
     return (r as { code: string }).code;
   };
-  return { app, call, data, code };
+  // IDX-1334: the same tools through a FULL-token caller. Only the app's own helpers hold that token; agents go through `call` (scoped), which
+  // refuses the tools that approve, change settings or a chat's mode. These checks keep the bridge logic behind those tools covered.
+  const app2 = app;
+  const full = (name: string, args: Record<string, unknown> = {}): Promise<Out> => app2.call('mcp.call', { tool: name, args }) as Promise<Out>;
+  const fdata = async (name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> => {
+    const r = await full(name, args);
+    expect(r.ok, `${name}: ${JSON.stringify(r)}`).toBe(true);
+    return (r as { data: Record<string, unknown> }).data;
+  };
+  const fcode = async (name: string, args: Record<string, unknown> = {}): Promise<string> => {
+    const r = await full(name, args);
+    expect(r.ok, name).toBe(false);
+    return (r as { code: string }).code;
+  };
+  return { app, call, data, code, fdata, fcode };
 }
 const switches = (on: Array<keyof typeof CONTROL_GROUPS>) => Object.fromEntries(on.map((g) => [CONTROL_GROUPS[g].setting, true]));
 
@@ -54,7 +68,9 @@ describe('IDX-932 CLI control surface on a real host', { timeout: 30_000 }, () =
   it('on when unset; an explicit off refuses everything; run chats stays refused', async () => {
     const r = await rig();
     expect(await r.data('idx_status')).toMatchObject({ projects: 0, chats: 0 });
-    await r.data('idx_settings_set', { key: 'composerVim', value: true });
+    expect(await r.code('idx_settings_set', { key: 'composerVim', value: true })).toBe('not_allowed');
+    expect((await r.app.call('settings.get', {})).composerVim).toBeUndefined();
+    await r.fdata('idx_settings_set', { key: 'composerVim', value: true });
     expect((await r.app.call('settings.get', {})).composerVim).toBe(true);
     expect(await r.code('idx_chat_create', { projectId: '11111111-1111-4111-8111-111111111111', cli: 'claude' })).toBe('switch_off');
     await r.app.call('labs.set', { id: CLI_BRIDGE.labId, state: 'off' });
@@ -84,14 +100,19 @@ describe('IDX-932 CLI control surface on a real host', { timeout: 30_000 }, () =
     const list = await r.data('idx_approvals_list');
     const approvals = list.approvals as Array<{ approvalId: string; kind: string; questions?: Array<{ question: string; options: string[] }> }>;
     expect(approvals).toEqual([expect.objectContaining({ approvalId: 'q1', kind: 'question', questions: [{ question: 'Which colour?', options: ['Red', 'Blue'], multiSelect: false }] })]);
-    expect(await r.code('idx_approval_answer', { chatId, approvalId: 'q1', decision: 'allow', answers: { 'Which colour?': 'Blue' } })).toBe('switch_off');
+    const answer = { chatId, approvalId: 'q1', decision: 'allow', answers: { 'Which colour?': 'Blue' } };
+    expect(await r.fcode('idx_approval_answer', answer)).toBe('switch_off');
     await r.app.call('settings.set', switches(['dangerous']));
-    expect(await r.data('idx_approval_answer', { chatId, approvalId: 'q1', decision: 'allow', answers: { 'Which colour?': 'Blue' } })).toMatchObject({ answered: 'allow' });
+    // IDX-1334: an agent's tool server never answers an approval, even with "Act for me" on.
+    expect(await r.code('idx_approval_answer', answer)).toBe('not_allowed');
+    expect((await r.data('idx_approvals_list')).approvals).toHaveLength(1);
+    expect(await r.fdata('idx_approval_answer', answer)).toMatchObject({ answered: 'allow' });
     expect((await r.data('idx_approvals_list')).approvals).toEqual([]);
 
     const arch = await r.data('idx_chat_archive', { chatId });
     expect((await r.app.call('session.list', { projectId: project.id })).length).toBe(0);
-    await r.data('idx_undo', { changeId: arch.changeId });
+    expect(await r.code('idx_undo', { changeId: arch.changeId })).toBe('not_allowed');
+    await r.fdata('idx_undo', { changeId: arch.changeId });
     expect((await r.app.call('session.list', { projectId: project.id })).map((s) => s.id)).toEqual([chatId]);
 
     await r.data('idx_chat_open', { chatId });
@@ -120,14 +141,19 @@ describe('IDX-932 CLI control surface on a real host', { timeout: 30_000 }, () =
     const r = await rig();
     await r.app.call('labs.set', { id: CLI_BRIDGE.labId, state: 'on' });
     await r.app.call('settings.set', switches(['settings']));
-    const set = await r.data('idx_settings_set', { key: 'keepAwake', value: 'never' });
-    expect((await r.app.call('settings.get', {})).keepAwake).toBe('never');
-    await r.data('idx_undo', { changeId: set.changeId });
+    // IDX-1334: an agent's tool server changes no setting, alert or undo, with the switch on or off.
+    for (const [tool, args] of [['idx_settings_set', { key: 'keepAwake', value: 'never' }], ['idx_settings_reset', { key: 'keepAwake' }], ['idx_alerts_set', {}], ['idx_undo', { changeId: 'x' }]] as const) {
+      expect(await r.code(tool, args), tool).toBe('not_allowed');
+    }
     expect((await r.app.call('settings.get', {})).keepAwake).toBeUndefined();
-    await r.data('idx_settings_set', { key: 'notifySound', value: true });
-    await r.data('idx_settings_reset', { key: 'notifySound' });
+    const set = await r.fdata('idx_settings_set', { key: 'keepAwake', value: 'never' });
+    expect((await r.app.call('settings.get', {})).keepAwake).toBe('never');
+    await r.fdata('idx_undo', { changeId: set.changeId });
+    expect((await r.app.call('settings.get', {})).keepAwake).toBeUndefined();
+    await r.fdata('idx_settings_set', { key: 'notifySound', value: true });
+    await r.fdata('idx_settings_reset', { key: 'notifySound' });
     expect((await r.app.call('settings.get', {})).notifySound).toBeUndefined();
-    expect(await r.code('idx_settings_set', { key: 'mcpDangerous', value: true })).toBe('not_allowed');
+    expect(await r.fcode('idx_settings_set', { key: 'mcpDangerous', value: true })).toBe('not_allowed');
     expect((await r.app.call('settings.get', {})).mcpDangerous).toBeUndefined();
     const listed = (await r.data('idx_settings_list')).settings as Array<{ key: string }>;
     expect(listed.some((x) => x.key.startsWith('mcp'))).toBe(false);

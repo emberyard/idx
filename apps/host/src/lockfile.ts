@@ -15,10 +15,12 @@ export class HostAlreadyRunningError extends Error {
 }
 
 /**
- * Lockfiles this process currently holds: path → token we wrote (null = reserved, not yet written).
- * A same-pid lock is only "ours" if it is in here; otherwise it is stale.
+ * Lockfiles this process currently holds: path → the identity of the lock we wrote (null = reserved, not yet written).
+ * A same-pid lock is only "ours" if it is in here; otherwise it is stale. IDX-1334: the identity is pid + port + start time, not the
+ * token (the lockfile no longer carries the full token).
  */
 const held = new Map<string, string | null>();
+const identity = (lock: HostLock): string => `${lock.pid}:${lock.port}:${String(lock.startedAt)}:${lock.token ?? ''}:${lock.bridgeToken ?? ''}`;
 
 export function readLock(file: string): HostLock | null {
   try {
@@ -60,12 +62,13 @@ export function writeLock(file: string, lock: HostLock, alive: (pid: number) => 
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(lock), { mode: HOST_LOCKFILE_MODE });
   renameSync(tmp, file);
-  held.set(file, lock.token);
+  held.set(file, identity(lock));
 }
 
 /** Drops this process's claim and removes host.json only if it is still the exact lock we wrote. */
 export function releaseLock(file: string): void {
-  const token = held.get(file);
+  const mine = held.get(file);
   held.delete(file);
-  if (token && readLock(file)?.token === token) rmSync(file, { force: true });
+  const onDisk = readLock(file);
+  if (mine && onDisk && identity(onDisk) === mine) rmSync(file, { force: true });
 }

@@ -1128,11 +1128,16 @@ export function normalizeViewPath(path: string): string | null {
   return out.join('/');
 }
 
-/** Contents of <root>/host.json, read by the desktop app to find the host. */
+/**
+ * Contents of <root>/host.json: how to find the host (pid, port). IDX-1334: the full token is NOT here when the desktop started the host (it gets
+ * it over stdin). `token` is written only by a headless host that made its own (the ssh flow reads it), and read from older lockfiles.
+ * `bridgeToken` is the bridge-only credential for a tool server outside the app: it reaches `mcp.call` / `toolbox.bridge` and nothing else.
+ */
 export const HostLock = z.object({
   pid: z.number().int().positive(),
   port: z.number().int().positive(),
-  token: z.string().min(16),
+  token: z.string().min(16).optional(),
+  bridgeToken: z.string().min(16).optional(),
   version: z.string(),
   protocol: z.number().int(),
   startedAt: Timestamp,
