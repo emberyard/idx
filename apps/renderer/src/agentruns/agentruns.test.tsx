@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Message, Permission } from '../host/rpc';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { createFakeHost } from '../test/fakeHost';
 import { buildTimeline, type TaskPart, type ToolCall } from '../chat/timeline';
 import { agentItemsOf } from '../details/useChatItems';
 import { EMPTY_LAYOUT, openPane } from '../panes/paneLayout';
@@ -98,6 +99,15 @@ describe('IDX-1259 the Agents button in the chat header', () => {
     usePaneStore.setState({ byChat: {} });
     renderWithIdx(<PanelToggles />, { state: stateWith([makeMessage({ id: 'u1', role: 'user', ts: 1, parts: [textPart('hi')] })]) });
     expect(screen.queryByRole('button', { name: /Agents/ })).toBeNull();
+  });
+  it('IDX-1329: counts the same rows as the pane: the reply\'s agents and this chat\'s workers', async () => {
+    usePaneStore.setState({ byChat: {} });
+    const U = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
+    const row = (n: number) => ({ childId: U(n), mainId: 's1', task: `Task ${n}`, cli: 'claude' as const, profileId: 'acc1', model: null, state: 'done' as const, createdAt: n, startedAt: n, finishedAt: n, lastLine: '' });
+    const client = createFakeHost({ 'orchestration.board': () => ({ mainId: 's1', perMain: 4, rows: [row(1), row(2)], tokens: null, leadOn: true, via: 'tools' as const, cannot: null, child: false }) });
+    renderWithIdx(<><PanelToggles /><AgentsPane projectId="p1" /></>, { client, state: stateWith(reply()) });
+    expect(await screen.findByRole('button', { name: 'Agents, 7' })).toBeInTheDocument();
+    expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '7');
   });
   it('opens the group on its list with the count, and a second press puts it away', () => {
     const { store } = open();

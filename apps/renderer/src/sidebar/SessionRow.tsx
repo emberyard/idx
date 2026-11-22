@@ -2,7 +2,7 @@ import { ACTION_COPY, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, 
 import { useLimitTip } from '../accounts/limit';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
-import { activityAt, isUnread, poppedSession, sessionLabel } from '../store/selectors';
+import { activityAt, isUnread, poppedSession, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { dragOutProps, OPEN_NEW_COLUMN, RowActions } from './RowActions';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, type RowReorder, useReorderTarget } from './reorder';
@@ -24,6 +24,10 @@ import { Chip, type GlyphKind, type MenuEntry, Row, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { agentOfSession, cliMarkLabel } from '../ui/CliMark';
 import { rowDot } from './rowDot';
+import { LEAD } from '@idx/protocol/config-lead';
+import { type ChildStatus, childStatus, nestDot, useNestFold, useNestRev, workersUnder, workerTaskOf } from './nest';
+import { NestCount, NestList, NestToggle } from './NestRows';
+import { useSectionIndex } from './sections';
 import { usePreferredModel } from '../composer/modelPrefs';
 import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
@@ -86,7 +90,7 @@ export function sessionRowEntries(a: {
  * `reorder` (ticket 298): the group this row sits in and the group as shown; without it the row is not movable (Home, search results).
  * `nested`: under a project row (its glyph lines up under the project's icon).
  */
-export function SessionRow({ session, active: activeIn, slim = false, nested = false, now, onSelect, reorder, place }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder; /** ticket 1264: the chat's project, quiet at the right (a row out of its project group: Pinned). */ place?: string | undefined }) {
+export function SessionRow({ session, active: activeIn, slim = false, nested = false, leaf = false, now, onSelect, reorder, place }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; /** ticket 1329: a row already listed under its lead; it has no rows under it. */ leaf?: boolean; now: number; onSelect: () => void; reorder?: RowReorder; /** ticket 1264: the chat's project, quiet at the right (a row out of its project group: Pinned). */ place?: string | undefined }) {
   // The same open chat can also sit in Needs you. Both rows may look selected; only the Needs you row is current.
   // ticket 1259: on Inbox, Projects, Activity or Settings the nav row is the selection; no chat row stays selected under it.
   const onChat = useIdx((s) => s.view === 'chat');
@@ -164,7 +168,18 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // (the icon stays, the word moves to the hover text) while the title would otherwise be cut.
   const rowBtn = useRef<HTMLDivElement | null>(null);
   const markKind: GlyphKind = stopped || interrupted ? 'idle' : glyph.kind;
-  const rowMark = rowMarkKind(markKind);
+  const ownMark = rowMarkKind(markKind);
+  // ticket 1329: a lead chat's workers are listed under its row (tree rows only: a row nested under a project, a section or Settled).
+  const tree = nested && !slim && !leaf;
+  useNestRev();
+  const sectionIndex = useSectionIndex();
+  const workerKey = useIdx((s) => (tree ? workersUnder(session.id, s, sectionIndex).map((w) => `${w.id}:${childStatus(w, s)}`).join('|') : ''));
+  const workers = useMemo(() => (workerKey ? workerKey.split('|').map((p) => { const i = p.lastIndexOf(':'); return { id: p.slice(0, i), status: p.slice(i + 1) as ChildStatus }; }) : []), [workerKey]);
+  const nestFold = useNestFold(session.id, workers.map((w) => w.status));
+  // Folded, the lead carries the one mark of the workers under it: needs you beats its own mark, a failure shows when it has none.
+  const workerDot = workers.length > 0 && !nestFold.open ? nestDot(workers.map((w) => w.status)) : null;
+  const rowMark = workerDot === 'needs' ? 'needs' : ownMark ?? (workerDot === 'failed' ? 'failed' : null);
+  const markLabel = workerDot !== null && rowMark !== ownMark ? (workerDot === 'needs' ? LEAD.needsYouTitle : LEAD.failedTitle) : glyph.label;
   // ticket 1176: a waiting chat is also in the pinned Needs you group (the one list, store/attention.ts), which says it: here the row keeps its mark and age, not the word, so the title is cut once.
   const stateWord = STATE_WORD[markKind]?.word ?? '';
   const droppable = false; // ticket 1183: the state word is not drawn on a row (the glyph says it); nothing to drop
@@ -222,17 +237,18 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
                     extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
         }
         className={cn('group w-full', DROP_LINE)}
-        title={withoutInnerCutMark(title)} titleFull={session.titleFull}
+        title={withoutInnerCutMark(title)} titleFull={(leaf ? workerTaskOf(session.id) : undefined) ?? session.titleFull}
         meta={
           <span className="inline-flex items-center gap-1.5">
             {showMode && mode ? <ModeBadge info={mode} /> : null}
             {/* Owner (21 Nov): no words on a row at rest; the project of a row listed outside its group shows on hover (and is in the hover text). */}
             {place ? <span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground" title={place}>{place}</span> : null}
+            {workers.length > 0 ? <span className="inline-flex pl-2 group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden"><NestCount count={workers.length} label={LEAD.nest.countLabel(workers.length)} /></span> : null}
             {/* ticket 1259: the state mark sits at the right edge at rest (title first, like a list of mail); on hover or focus it gives its place to the age and the menu. */}
             {/* Design v5: one state mark at the right at rest and nothing else (the terminal and own-window marks show on hover, in the trail). */}
             {rowMark ? (
-              <span data-row-mark className="inline-flex pl-2 group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden">
-                <RowMark kind={rowMark} label={glyph.label} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
+              <span data-row-mark data-nest-dot={workerDot ?? undefined} className="inline-flex pl-2 group-hover:hidden group-focus-within:hidden group-data-[menu-open]:hidden">
+                <RowMark kind={rowMark} label={markLabel} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
               </span>
             ) : null}
           <span className="hidden group-hover:grid group-focus-within:grid group-data-[menu-open]:grid">
@@ -282,10 +298,27 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
       ) : null}
       {/* ticket 704: the chat's sub-agents and background jobs, a closed fold under the row (absent when the CLI reported none). */}
       {slim ? null : <div className="w-full"><SubagentTree session={session} nested={nested} /></div>}
+      {/* ticket 1329: the fold button, in the tree gap. */}
+      {workers.length > 0 ? <NestToggle parentId={session.id} open={nestFold.open} label={nestFold.open ? LEAD.nest.hide(workers.length) : LEAD.nest.show(workers.length)} onToggle={() => nestFold.set(!nestFold.open)} /> : null}
       </Row>
+      {/* ticket 1329: the workers one level in, hung from a guide line. After the row, not inside it: a hover on a worker is not a hover on its lead. */}
+      {workers.length > 0 && nestFold.open ? (
+        <NestList parentId={session.id} label={LEAD.nest.listLabel(fullName)}>
+          {workers.map((w) => <NestedWorker key={w.id} id={w.id} now={now} />)}
+        </NestList>
+      ) : null}
       {handoff.dialog}
     </>
   );
+}
+
+/** ticket 1329: one worker under its lead: the same chat row, one level in. */
+function NestedWorker({ id, now }: { id: string; now: number }) {
+  const x = useIdx((s) => s.sessions[id]);
+  const active = useIdx((s) => { const w = s.sessions[id]; return !!w && s.activeProjectId === w.projectId && selectActiveSessionId(s) === id; });
+  const actions = useActions();
+  if (!x) return null;
+  return <SessionRow session={x} now={now} nested leaf active={active} onSelect={() => void actions.openChat(x.projectId, x.id)} />;
 }
 
 /** The gap between a part that yields and the time (the trail's own gap), in layout units the title gets back when the part goes. */

@@ -23,7 +23,7 @@ import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
 import { SharedPreview, SharedScopeParams, SharedScopeView, SharedCliId } from './shared-instructions.js';
-import { OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchRow, OrchWaiting } from './orchestration.js';
+import { OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchLinks, OrchRow, OrchWaiting } from './orchestration.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { BgAgentsResult, BgPeekResult } from './bg-agents.js';
 import { CompareCleanupResult, CompareListResult, CompareRun, CompareStartParams } from './compare.js';
@@ -1027,6 +1027,8 @@ export const methods = {
   'orchestration.setLead': { params: z.object({ mainId: Id, on: z.boolean() }), result: z.object({ on: z.boolean() }).strict() },
   /** Workers that are queued or already need you, newest first. Read-only. */
   'orchestration.waiting': { params: Empty, result: OrchWaiting },
+  /** Every started worker with its lead chat, newest first. Read-only; the sidebar nests worker rows from it. */
+  'orchestration.links': { params: Empty, result: OrchLinks },
   /** IDX-698: snoozed chats (a time, or until the chat replies). Kept in the host database; `snooze.changed` follows every change. */
   /** IDX-522: the lessons ledger (Labs ▸ Lessons). On demand only; entries are never deleted. */
   'lesson.search': { params: LessonSearchParams, result: z.array(Lesson) },

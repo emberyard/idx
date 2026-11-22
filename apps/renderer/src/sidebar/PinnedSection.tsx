@@ -10,6 +10,7 @@ import { useActions, useIdx } from '../store/context';
 import { byActivity, focusedProjectId, isQuickChat, isUnread, projectLabel, selectActiveSessionId } from '../store/selectors';
 import { useMergedChats } from './autoPark';
 import { useMergedPrs, useSettledIds } from './settled';
+import { nestedUnder, useNestRev, workersUnder } from './nest';
 import { pinnedChatIds } from './pinned';
 import { Button, DropdownMenu, IconButton, Tooltip } from '../ui';
 import { cn } from '../lib/cn';
@@ -64,6 +65,9 @@ export function PinnedSection() {
   // Newest activity first, but never moved under the pointer (the new order lands once it leaves the sidebar). Pin / Unpin shows at once.
   const ids = useStableOrder(wanted, '', { newOnTop: true });
   const shown = ids.filter((id) => wanted.includes(id));
+  // ticket 1329: a pinned lead keeps its workers under it. The group takes the tree step once a row has rows under it, so the fold button has its gap.
+  useNestRev();
+  const tree = shown.some((id) => workersUnder(id, { sessions, pendingArchive }, sectioned).length > 0);
   if (shown.length === 0) return null;
   return (
     <section aria-label={ALL_CHATS.copy.pinnedGroup} data-sidebar-section="pinned" data-testid="pinned-group" data-count={shown.length} className="flex flex-col">
@@ -74,7 +78,7 @@ export function PinnedSection() {
             const x = sessions[id];
             if (!x) return null;
             const p = projects[x.projectId];
-            return <SessionRow key={id} session={x} now={now} active={openId === id} place={p ? (isQuickChat(p) ? ALL_CHATS.copy.noProject : projectLabel(p)) : undefined}
+            return <SessionRow key={id} session={x} now={now} nested={tree} active={openId === id} place={p ? (isQuickChat(p) ? ALL_CHATS.copy.noProject : projectLabel(p)) : undefined}
               onSelect={() => { if (openId !== id) hintSwitch('chat'); void actions.openChat(x.projectId, id); }} />;
           })}
       </div>
@@ -102,8 +106,11 @@ export function SettledSection() {
   const [extra, setExtra] = useState(0);
   const shownCount = cap + extra;
   const sectioned = useSectionIndex();
-  const ids = useMemo(() => [...settled].filter((id) => { const x = sessions[id]; if (sectioned.has(id)) return false; const p = x ? projects[x.projectId] : undefined; return !!x && !!p && !p.archived && !isQuickChat(p) && (only === null || x.projectId === only); })
-    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [settled, sessions, projects, only, sectioned]);
+  const nestRev = useNestRev();
+  const pendingArchive = useIdx((s) => s.pendingArchive);
+  // ticket 1329: a settled worker stays under its lead's row.
+  const ids = useMemo(() => [...settled].filter((id) => { const x = sessions[id]; if (sectioned.has(id)) return false; if (x && nestedUnder(x, { sessions, pendingArchive }, sectioned) !== null) return false; const p = x ? projects[x.projectId] : undefined; return !!x && !!p && !p.archived && !isQuickChat(p) && (only === null || x.projectId === only); })
+    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [settled, sessions, projects, only, sectioned, nestRev, pendingArchive]);
   if (ids.length === 0) return null;
   return (
     <section aria-label={ALL_CHATS.copy.settledGroup} data-sidebar-section="settled" data-testid="settled-group" data-count={ids.length} className="mt-2 flex flex-col">
