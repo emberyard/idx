@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { plainError } from '../lib/plainError';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type { AcpAgentRow, AcpCatalogRow, AgentInventoryRow } from '@idx/protocol/schemas';
 import { useClient } from '../store/context';
@@ -7,7 +8,8 @@ import { AccountList, useAccountsRefresh } from './Accounts';
 import { AnotherAccount } from './AnotherAccount';
 import { CliCard } from './CliCard';
 
-const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** ticket 1350: never raw error text on screen (a stack, a code, JSON). */
+const errText = (e: unknown): string => plainError(e);
 
 /** Installed against the newest, or the reason an update is not run. One reading for the whole page. */
 export function useAgentInventory(tick: number): { rows: AgentInventoryRow[]; reload(): void } {

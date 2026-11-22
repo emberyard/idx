@@ -1,5 +1,6 @@
 // Red (danger) is only for Failed and High risk rows, each with a word and a shape.
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
+import { plainStop } from '../lib/plainError';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { APPROVALS, LIMIT_REACHED, REPLY_CARD } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -146,7 +147,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
   // ticket 1328: the card title uses the card's width: the full first message when the short name was cut, two lines before it is cut here.
   const label = sessionLabel(session);
   const cardTitle = session.titleFull && /(…|\.\.\.)$/.test(label) ? session.titleFull : label;
-  const stated = waiting.attention?.summary ?? session.lastError ?? '';
+  const stated = waiting.attention?.summary ?? plainStop(session.lastError);
   // ticket 1328: a chat stopped at a usage limit is not a failure: amber, "Limit reached", the reset time, and Switch agent on the card.
   const limitStop = kind === 'error' && isLimitText(session.lastError);
   const canSwitchAgent = useCanSwitchAgent(sessionId) && limitStop;

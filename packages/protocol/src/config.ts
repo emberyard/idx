@@ -4279,7 +4279,7 @@ export const PROJECTS_PAGE = {
     scheduledNone: 'Nothing scheduled',
     scheduledCount: (n: number): string => `${n} scheduled`,
     results: 'Finished today',
-    noResults: 'Nothing finished here today.',
+    noResults: 'Nothing finished here today',
     open: 'Open',
     pick: 'Pick a project to see its chats',
     sandboxLine: 'Sandbox',
@@ -4531,9 +4531,10 @@ export const ALL_CHATS = {
     anyCli: 'Every agent',
     cliLabel: 'Agent',
     noProject: 'No project',
-    empty: 'No chats yet. Start one with New chat.',
-    emptyFilter: (what: string): string => `No ${what.toLowerCase()} chats.`,
-    noMatch: (q: string): string => `No chat matches \u201c${q}\u201d.`,
+    empty: 'No chats yet',
+    emptyHint: 'Start one with New chat.',
+    emptyFilter: (what: string): string => `No ${what.toLowerCase()} chats`,
+    noMatch: (q: string): string => `No chat matches \u201c${q}\u201d`,
     clearFilters: 'Clear search and filters',
     loadingArchived: 'Loading archived chats\u2026',
     messageHit: 'In a message',
@@ -4557,8 +4558,10 @@ export const ALL_CHATS = {
     previewTitle: 'Preview',
     previewNone: 'Pick a chat to see its last messages here.',
     previewEmpty: 'No messages yet.',
+    previewEmptyTitle: 'No messages yet',
     previewLoading: 'Loading the last messages\u2026',
-    previewFailed: 'Could not read this chat\u2019s messages.',
+    previewFailed: 'Couldn\u2019t read this chat\u2019s messages',
+    tryAgain: 'Try again',
     facts: { project: 'Project', cli: 'Agent', model: 'Model', created: 'Started', last: 'Last activity', status: 'Status' },
     you: 'You',
     agent: 'Agent',
@@ -6882,6 +6885,8 @@ export function usageAbsentCommand(cli: string): string | undefined {
 /** The path box is already on Accounts. The chat-wide "set its path in Settings" line is the wrong instruction there. */
 export const CLI_PATH = {
   missingHere: 'Not installed',
+  /** IDX-1350: the path check itself failed (the host did not answer); never its raw message. */
+  checkFailed: "Couldn't check this path.",
   onTheField: (message: string | undefined, generic: string): string => {
     const m = (message ?? '').replace(/\.$/, '');
     const g = generic.replace(/\.$/, '');
@@ -12425,8 +12430,8 @@ export const USAGE_ACTIVITY = {
       readsSettings: 'Which agents IDX reads is set per agent in Settings > Accounts & agents.',
       limits: {
         title: 'Limits', checked: (ago: string) => ago, recheckAll: 'Re-check all', rechecking: 'Checking…', recheck: 'Re-check',
-        couldnt: "Couldn't check", tryAgain: 'Try again',
-        none: 'No account reports plan limits yet.', failed: (why: string) => (/^could not/i.test(why) ? why : `Could not read: ${why}`), neverRead: 'Not read yet',
+        couldnt: "Couldn't check", couldntAll: "Couldn't check the limits", tryAgain: 'Try again',
+        none: 'No account reports plan limits yet', failed: (why: string) => (/^could not/i.test(why) ? why : `Could not read: ${why}`), neverRead: 'Not read yet',
         near: 'Near limit', reached: 'Limit reached', notReported: 'Not reported',
         resets: (clock: string, left: string) => `Resets ${clock} · in ${left}`, resetsUnknown: 'Reset time not reported',
         resetsIn: (left: string) => `resets in ${left}`, reachedLine: (left: string) => `Limit reached · resets in ${left}`, reachedNoReset: 'Limit reached · reset time not reported',
@@ -12468,11 +12473,11 @@ export const USAGE_ACTIVITY = {
         title: 'Scheduled', count: (n: number) => `${n}`, none: 'No scheduled tasks in running chats.', openChat: 'Open a running chat to see its tasks.',
         repeats: 'Repeats', once: 'Once', wakeup: 'Wake-up', next: (when: string) => `next ${when}`, nextUnknown: 'next time not known',
         cancel: 'Cancel', cancelAsk: 'Cancel this task?', cancelYes: 'Cancel task', cancelKeep: 'Keep', cancelHint: 'Asks the agent to cancel this task with its own command.',
-        failed: (why: string) => `Could not read scheduled tasks: ${why}`, noProject: 'No project',
+        failed: (why: string) => (why ? `Scheduled tasks didn't load. ${why}` : "Scheduled tasks didn't load."), noProject: 'No project',
       },
       time: {
-        title: 'Time', focus: 'Focus', agent: 'Agent', wait: 'Wait', review: 'Review', notMeasured: 'Away or closed',
-        empty: 'No time recorded in this range.', nothingYet: 'Nothing recorded yet', recordingOff: 'Recording is off.',
+        title: 'Time', loadFailed: "Time didn't load", focus: 'Focus', agent: 'Agent', wait: 'Wait', review: 'Review', notMeasured: 'Away or closed',
+        empty: 'No time recorded in this range', nothingYet: 'Nothing recorded yet', recordingOff: 'Recording is off.', recordingOffTitle: 'Recording is off',
         byProject: 'By project', byChat: 'By chat', byCli: 'By agent', byTicket: 'By ticket', worklog: 'Worklog suggestions', history: 'History',
         ticketAddress: 'Ticket address', daily: 'Per day', total: 'Total', name: 'Name', perDay: (day: string, parts: string) => `${day}: ${parts}`,
       },
@@ -12519,7 +12524,7 @@ export const USAGE_ACTIVITY = {
     colTurns: 'Replies', colChats: 'Chats', colOut: 'Output', colIn: 'Input', colCost: 'Cost', colTime: 'Working', colLast: 'Last reply', colCli: 'Agent', colProject: 'Project', colState: 'State',
     unknown: { day: 'Unknown day', cli: 'Unknown agent', project: 'Deleted or unknown project', model: 'Unknown model', chat: 'Deleted chat', account: 'Unknown account' },
     loading: 'Loading…',
-    failed: (why: string) => `Could not load activity: ${why}`,
+    failed: (why: string) => (why ? `Activity didn't load. ${why}` : "Activity didn't load."),
     retry: 'Try again',
     ledgerOffTitle: 'Usage recording is off',
     ledgerOff: 'Turn on usage recording in Settings > Diagnostics to see activity here.',
@@ -14531,7 +14536,7 @@ export const MODEL_SWITCHER = {
   copy: {
     label: 'Choose agent and model',
     /** v5: the short limit at the right of an agent's row, and the row that opens the whole list of that agent. */
-    short: { left: (pct: number): string => `${pct}% left`, pay: 'pay per use', limited: 'Limit reached', unread: 'usage not reported' },
+    short: { left: (pct: number): string => `${pct}% left`, pay: 'pay per use', limited: 'Limit reached' },
     /** IDX-1340: the account this chat runs on, at the right of its rail row. */
     inUse: 'In use',
     /** IDX-1340: after the model on the chip when the agent has several accounts ("Opus · Work"). */

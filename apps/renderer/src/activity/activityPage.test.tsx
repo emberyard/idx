@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LAYOUT, USAGE_ABSENT, USAGE_ACTIVITY } from '#config';
+import { LAYOUT, USAGE_ACTIVITY } from '#config';
 import type { ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import type { ScheduledJob } from '@idx/protocol/scheduled';
 import { summarizeSpans } from '@idx/protocol/time-ledger';
@@ -289,7 +289,7 @@ describe('an agent with no plan window', () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     const line = await screen.findByTestId('activity-no-plan');
     expect(line).toHaveTextContent('Gemini');
-    expect(line).toHaveTextContent(USAGE_ABSENT.notReported);
+    expect(line).toHaveTextContent(USAGE_ACTIVITY.page.copy.limits.noLimitOne('Gemini'));
     expect(line).not.toHaveTextContent(/check failed/i);
   });
 });

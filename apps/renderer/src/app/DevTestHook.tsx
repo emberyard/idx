@@ -9,6 +9,7 @@ import { useTerminalRegistry } from '../terminal';
 import { useAccountMeta } from '../accounts/meta';
 import { usePrefs } from '../theme/prefs';
 import { useLearn } from '../keys/learnStore';
+import { hostClient } from '../host/hostSession';
 
 /**
  * ticket 117 live checks (`pnpm live:terminals`): a Dev build exposes this window's store and actions to CDP, as
@@ -25,6 +26,8 @@ export function DevTestHook() {
       getState: store.getState, setState: store.setState, actions, prefs: usePrefs, accountMeta: useAccountMeta,
       bgAgents: { open: (id: string) => useBgAgentsView.getState().open(id) },
       learn: useLearn,
+      /** ticket 1350 live:states: the window's host client, so a check can hold or fail chosen calls (a list loading, a list that failed). */
+      host: hostClient,
       windowEcho: () => windowEchoTrail.slice(),
       setTileDisplay,
       tileActions,

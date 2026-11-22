@@ -39,7 +39,7 @@ import { openInAppGuide } from '../guide/guideStore';
 import { hintShortcut } from '../keys/hints';
 import { focusGroupNow } from '../app/useGlobalShortcuts';
 import { useAskStop } from '../composer/useRequestStop';
-import { Search } from 'lucide-react';
+import { Search, SearchX } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { copyTerminalOutput, saveTerminalOutput, useOptionalTerminalRegistry } from '../terminal';
@@ -50,7 +50,7 @@ import { PlaceIcon } from '../shell/PlaceIcon';
 import { useTheme } from '../theme/theme';
 import { REVIEW } from '@idx/protocol/config-review';
 import { openSheet as openShipSheet } from '../ship/shipStore';
-import { Dialog, Kbd, Listbox, moveActive, optionDomId, toast } from '../ui';
+import { Dialog, EmptyState, Kbd, Listbox, moveActive, optionDomId, toast } from '../ui';
 import { refreshFrecency, useFrecencyScores } from '../store/frecency';
 import { distinctHint, dropLoneHeadings, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, oncePerChat, type PaletteItem, rankPalette } from './palette';
 import { shortPath } from '../browse/Browser';
@@ -566,9 +566,8 @@ export function CommandPalette() {
       </div>
       <div data-testid="palette-list" ref={listBox} data-fade={fade} onScroll={() => measureFade(true)} className="scroll-reveal edge-fade-y min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
         {results.length === 0 && query.trim() ? (
-          <div key={nudge} role="status" data-testid="palette-empty" data-nudge={nudge > 0 || undefined} className="flex flex-col items-start gap-1 px-4 py-6 text-left motion-safe:data-nudge:animate-fade-in">
-            <p className="max-w-full text-sm break-words">{SETTINGS_SEARCH.copy.paletteEmpty(query.trim())}</p>
-            <p className="text-xs text-muted-foreground">{SETTINGS_SEARCH.copy.paletteEmptyHint}</p>
+          <div key={nudge} data-testid="palette-empty" data-nudge={nudge > 0 || undefined} className="px-4 py-2 motion-safe:data-nudge:animate-fade-in">
+            <EmptyState compact icon={SearchX} title={SETTINGS_SEARCH.copy.paletteEmpty(query.trim())} description={SETTINGS_SEARCH.copy.paletteEmptyHint} />
           </div>
         ) : (
         <Listbox id={LIST_ID} label="Results" titleFirst activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"

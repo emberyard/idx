@@ -7,7 +7,8 @@ import { productName } from '../lib/productName';
 import { useAsync } from '../lib/useAsync';
 import { useIdx, useClient } from '../store/context';
 import { useLab } from '../store/labs';
-import { AsyncBoundary, Fold, SkeletonList } from '../ui';
+import { AsyncBoundary, EmptyState, Fold, SkeletonList } from '../ui';
+import { Clock } from 'lucide-react';
 import { HowIUse } from './HowIUse';
 import { HistoryCards } from './DiagnosticsHistory';
 import { Card, DataTable, Region, sortBy, type Column, type TableSort } from './parts';
@@ -49,7 +50,7 @@ export function TimeRegion({ from, to, nonce, regionRef }: { from: number; to: n
     <Region id="activity-time" title={T.title} className="scroll-mt-16">
       <span ref={regionRef as React.Ref<HTMLSpanElement>} aria-hidden className="hidden" />
       <AsyncBoundary status={data.status === 'loading' && data.data ? 'ready' : data.status} error={data.error} onRetry={data.retry} isEmpty={false} empty={null}
-        skeleton={<SkeletonList rows={4} label={T.title} />} errorTitle={T.title}>
+        skeleton={<SkeletonList rows={4} label={T.title} />} errorTitle={T.loadFailed}>
         {data.data ? <Body s={data.data} days={days} from={from} to={to} timelineOn={timelineOn} /> : null}
       </AsyncBoundary>
     </Region>
@@ -83,7 +84,7 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
           ) : null}
         </>
       )}
-      {nothing ? <p className="text-sm text-muted-foreground" data-testid="activity-time-empty">{!s.enabled ? T.recordingOff : s.since === null ? C.neverRecorded : T.empty}</p> : days > TIME_LEDGER.view.laneDaysMax ? <PerDay days={s.days} since={s.since} gapTitle={gapLine || C.tileHint.notMeasured} showGaps={t.notMeasured - t.gaps.before >= UNITS.minuteMs} /> : <Lanes days={s.days} week={days > 1} since={s.since} gapTitle={gapLine || C.tileHint.notMeasured} showGaps={t.notMeasured - t.gaps.before >= UNITS.minuteMs} />}
+      {nothing ? <EmptyState compact testId="activity-time-empty" icon={Clock} title={!s.enabled ? T.recordingOffTitle : s.since === null ? T.nothingYet : T.empty} description={!s.enabled ? null : s.since === null ? C.neverRecordedHint : null} /> : days > TIME_LEDGER.view.laneDaysMax ? <PerDay days={s.days} since={s.since} gapTitle={gapLine || C.tileHint.notMeasured} showGaps={t.notMeasured - t.gaps.before >= UNITS.minuteMs} /> : <Lanes days={s.days} week={days > 1} since={s.since} gapTitle={gapLine || C.tileHint.notMeasured} showGaps={t.notMeasured - t.gaps.before >= UNITS.minuteMs} />}
       {/* One "Details" holds the breakdowns, the worklog, how the app is used and the history. */}
       <Fold id="activity-time-details" label="Details">
         <div className="flex flex-col pt-1">

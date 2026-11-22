@@ -1,11 +1,11 @@
 import { APP_MEMORY } from '#config';
-import { BookOpen, CircleAlert } from 'lucide-react';
+import { BookOpen, CircleAlert, FileText, SearchX } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { AppMemoryFileRow, AppMemoryImportRow, AppMemoryItem, Message } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { usePageColumn } from '../shell/pageFrame';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Check, Dialog, DialogFooter, EmptyState, Input, Row, Segmented, Switch } from '../ui';
+import { Button, Check, Dialog, DialogFooter, EmptyState, Input, Notice, Row, Segmented, Switch } from '../ui';
 import { Textarea } from '../ui/Textarea';
 
 /** Notes the app keeps, at two levels, plus the files and chats of the project in front. */
@@ -58,11 +58,11 @@ export function MemoryPage() {
           {blocked ? (
             blocked === APP_MEMORY.copy.noProject
               ? <EmptyState icon={BookOpen} title={APP_MEMORY.copy.noProject} />
-              : <p className="flex items-center gap-1 type-meta text-danger-text" role="alert"><CircleAlert aria-hidden className="size-icon-sm shrink-0" />{blocked}</p>
+              : <Notice variant="error" title={APP_MEMORY.copy.loadFailed} action={<Button size="sm" variant="secondary" onClick={page.retry}>{APP_MEMORY.copy.tryAgain}</Button>}>{blocked}</Notice>
           ) : (
             <div className="overflow-hidden rounded-lg border border-border">
               <Section title={APP_MEMORY.copy.pageTitle} help={null}>
-                {notes.length === 0 ? <p className="px-4 py-3 type-meta text-muted-foreground">{query.trim() ? APP_MEMORY.copy.emptySearch : APP_MEMORY.copy.empty}</p> : notes.map((item) => <NoteRow key={item.id} item={item} />)}
+                {notes.length === 0 ? <div className="px-4 py-1"><EmptyState compact icon={query.trim() ? SearchX : BookOpen} title={query.trim() ? APP_MEMORY.copy.emptySearch : APP_MEMORY.copy.emptyTitle} description={query.trim() ? null : APP_MEMORY.copy.emptyHint} /></div> : notes.map((item) => <NoteRow key={item.id} item={item} />)}
               </Section>
               {decisions.length > 0 || scope === 'project' ? (
                 <Section title={APP_MEMORY.copy.decisions} help={null}>
@@ -91,7 +91,7 @@ export function MemoryPage() {
                 </Section>
               ) : null}
               <Section title={APP_MEMORY.copy.imports} help={APP_MEMORY.copy.importsHelp}>
-                {(data?.imports.length ?? 0) === 0 ? <p className="px-4 py-3 type-meta text-muted-foreground">{APP_MEMORY.copy.importsEmpty}</p> : data!.imports.map((row) => <ImportRow key={row.id} row={row} scope={scope === 'project' ? 'project' : 'you'} projectId={projectId} />)}
+                {(data?.imports.length ?? 0) === 0 ? <div className="px-4 py-1"><EmptyState compact icon={FileText} title={APP_MEMORY.copy.importsEmpty} /></div> : data!.imports.map((row) => <ImportRow key={row.id} row={row} scope={scope === 'project' ? 'project' : 'you'} projectId={projectId} />)}
               </Section>
             </div>
           )}

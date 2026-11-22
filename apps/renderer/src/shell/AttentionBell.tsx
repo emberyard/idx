@@ -1,4 +1,5 @@
 import { orderByProjectNewest } from '@idx/protocol/attention-inbox';
+import { plainStop } from '../lib/plainError';
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { APPROVALS, ATTENTION_BELL, NEEDS_YOU } from '#config';
 import { commandTitle } from '@idx/protocol/command-title';
@@ -26,7 +27,7 @@ const NO_FETCHED: ReadonlySet<string> = new Set<string>();
 /** The one plain sentence of what is asked: the agent's own summary, else the request's title, else what the command does, else the cause in words. */
 function sentenceOf(entry: NeedsYouEntry): string {
   const request = entry.waiting.requests[0];
-  const own = entry.waiting.attention?.summary ?? request?.title ?? entry.session.lastError ?? '';
+  const own = entry.waiting.attention?.summary ?? request?.title ?? plainStop(entry.session.lastError);
   if (own.trim() !== '') return own.trim();
   const command = request?.tool === 'Bash' ? str(request.input, 'command') : null;
   if (request && command) return commandTitle(command, judgeContextOf(request));

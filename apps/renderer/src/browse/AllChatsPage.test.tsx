@@ -49,7 +49,7 @@ describe('ticket 1264 All chats page', () => {
     const { user } = renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p2' } });
     expect(shown().every((id) => Number(id!.slice(1)) % 2 === 1)).toBe(true);
     await user.type(screen.getByRole('searchbox'), 'zzz nothing');
-    expect(screen.getByText('No chat matches “zzz nothing”.')).toBeInTheDocument();
+    expect(screen.getByText('No chat matches “zzz nothing”')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear search and filters' }));
     expect(shown()).toHaveLength(12);
   });

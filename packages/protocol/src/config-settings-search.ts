@@ -39,13 +39,13 @@ export const SETTINGS_SEARCH = {
     paletteGroup: 'Settings',
     boxPlaceholder: 'Search settings',
     boxLabel: 'Search settings',
-    boxEmpty: (q: string) => `No setting matches “${q}”.`,
+    boxEmpty: (q: string) => `No setting matches “${q}”`,
     boxEmptyHint: 'Try a shorter word.',
     /** The trail of a result: the page it is on, and the fold when it is folded away. */
     where: (page: string, fold: string | null) => (fold ? `${page} › ${fold}` : page),
     clear: 'Clear search',
     /** The palette when nothing matches: what was searched, and where. */
-    paletteEmpty: (q: string) => `Nothing matches “${q}”.`,
+    paletteEmpty: (q: string) => `Nothing matches “${q}”`,
     paletteEmptyHint: 'Searched projects, chats, commands, settings and messages.',
     /** Values said in words (a switch reads On / Off, as in the switch's own place). */
     on: 'On',

@@ -1,4 +1,5 @@
 import { TOOLBOX } from '@idx/protocol/config-toolbox';
+import { plainError } from '../lib/plainError';
 import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
 import type { ToolboxItemView, ToolboxStatus } from '@idx/protocol/schemas';
 import { TriangleAlert } from 'lucide-react';
@@ -8,7 +9,7 @@ import { useAsync } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
-import { Button, Check, Fold, FoldToggle, Input, Switch, Textarea } from '../ui';
+import { Button, Check, Fold, FoldToggle, Input, Notice, Switch, Textarea } from '../ui';
 import { Section } from './row';
 
 const KINDS = ['server', 'skill', 'command', 'plugin'] as const;
@@ -36,16 +37,17 @@ export function ToolboxCard() {
   const status = override ?? loaded.data;
   const run = async (p: Promise<ToolboxStatus>): Promise<boolean> => {
     try { setOverride(await p); setFault(null); return true; }
-    catch (err) { setFault(err instanceof Error ? err.message : String(err)); return false; }
+    catch (err) { setFault(plainError(err)); return false; }
   };
 
   return (
     <>
       {fault ? <p role="alert" className="text-sm text-danger-text">{fault}</p> : null}
+      {/* ticket 1350: a list that did not load says so once, with Try again, not the same line inside every card. */}
+      {loaded.status === 'error' && !status ? <Notice variant="error" title={TOOLBOX.copy.loadFailed} action={<Button size="sm" variant="secondary" onClick={loaded.retry}>{TOOLBOX.copy.tryAgain}</Button>}>{loaded.error}</Notice> : null}
       {/* ticket 1327: Plugins with nothing to list is not drawn (a heading over an empty card). */}
       {KINDS.filter((kind) => kind !== 'plugin' || !status || status.plugins.length > 0).map((kind) => (
         <Section key={kind} name={TITLES[kind]} title={TITLES[kind]} more={kind === 'server' ? TOOLBOX.copy.intro : MORE[kind]}>
-          {loaded.status === 'error' && !status ? <p className="px-3 py-3 text-sm text-danger-text">{loaded.error}</p> : null}
           {kind === 'server' && status && lookHasRows(status) ? <Look status={status} busy={loaded.status === 'loading'} onScan={() => void run(client.call('toolbox.scan', {}))} onBring={(keys) => void run(client.call('toolbox.import', { keys }))} onTrustImported={() => void run(client.call('toolbox.trustImported', {}))} /> : null}
           {status ? (
             <Capped rows={status[kind === 'server' ? 'servers' : kind === 'skill' ? 'skills' : kind === 'command' ? 'commands' : 'plugins'].map((item) => (

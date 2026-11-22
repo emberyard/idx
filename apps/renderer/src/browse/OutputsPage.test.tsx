@@ -25,7 +25,7 @@ const here = {
 describe('Outputs page', () => {
   it('says when a project has no files from chats yet', async () => {
     renderWithIdx(<OutputsPage />, { state: here });
-    expect(await screen.findByText('No files from chats yet.')).toBeInTheDocument();
+    expect(await screen.findByText('No files from chats yet')).toBeInTheDocument();
   });
 
   it('groups by chat and by type, previews markdown, and continues in a new chat', async () => {
@@ -54,9 +54,9 @@ describe('Outputs page', () => {
       'output.list': () => { if (fail) throw new Error('down'); return []; },
     });
     const { user } = renderWithIdx(<OutputsPage />, { state: here, client });
-    expect(await screen.findByText('Outputs did not load.')).toBeInTheDocument();
+    expect(await screen.findByText("Outputs didn't load")).toBeInTheDocument();
     fail = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('No files from chats yet.')).toBeInTheDocument();
+    expect(await screen.findByText('No files from chats yet')).toBeInTheDocument();
   });
 });

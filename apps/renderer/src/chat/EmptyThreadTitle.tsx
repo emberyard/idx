@@ -27,7 +27,9 @@ export function NoMessagesYet() {
   // ticket 1266: a chat that just went on in another agent shows the carried exchanges above its box instead: nothing to say here.
   const chatId = useChatSessionId();
   const carried = useIdx((s) => (chatId ? s.carryBySession[chatId] !== undefined : false));
-  if (carried) return <div aria-hidden className="flex-1" />;
+  // ticket 1350: a chat that failed to start shows its failure card with the way out; "No messages yet" above it said nothing more.
+  const failed = useIdx((s) => (chatId ? s.sessions[chatId]?.status === 'error' : false));
+  if (carried || failed) return <div aria-hidden className="flex-1" />;
   return (
     <div role="status" data-no-messages className={cn('mx-auto flex w-full flex-1 flex-col items-center justify-center px-gutter py-6 text-center', width)}>
       <p className="text-sm text-muted-foreground">{START_OVER.copy.noMessagesYet}</p>

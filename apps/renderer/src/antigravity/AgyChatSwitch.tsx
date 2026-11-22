@@ -1,11 +1,13 @@
 import { AGY_CHAT } from '#config';
+import { plainError } from '../lib/plainError';
 import { useEffect, useState } from 'react';
 import type { Profile } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useClient } from '../store/context';
 import { Switch, toast } from '../ui';
 
-const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** ticket 1350: never raw error text on screen (a stack, a code, JSON). */
+const errText = (e: unknown): string => plainError(e);
 
 /**
  * Ticket 830: a personal Antigravity account's own opt-in to the chat view. Off by default; the help text quotes Google's FAQ and
