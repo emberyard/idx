@@ -1,5 +1,5 @@
 import { DETAILS, shortcutCollisions } from '#config';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
 import { Transcript } from '../chat/Transcript';
@@ -17,38 +17,39 @@ const A = ref('toolu_A');
 const B = ref('toolu_B');
 
 describe('ticket 257: the per-chat Details store (references only)', () => {
-  it('a single open takes the preview tab; opening another replaces it; a pinned tab stays', () => {
+  // ticket 1338 item 4: every open is a tab; opening one already open brings it to the front, never a second tab.
+  it('each open adds a tab at the end and brings it to the front; opening one already open only brings it to the front', () => {
     detailsMemory.open('c1', A);
-    expect(detailsMemory.get('c1')).toMatchObject({ preview: A, active: A, pinned: [] });
+    expect(detailsMemory.get('c1')).toMatchObject({ tabs: [A], active: A });
     detailsMemory.open('c1', B);
-    expect(detailsMemory.tabs('c1')).toEqual([B]);
-    detailsMemory.pin('c1', B);
-    detailsMemory.open('c1', A);
-    expect(detailsMemory.tabs('c1')).toEqual([B, A]);
-    detailsMemory.open('c1', B);
+    expect(detailsMemory.tabs('c1')).toEqual([A, B]);
     expect(detailsMemory.get('c1').active).toEqual(B);
-    expect(detailsMemory.tabs('c1')).toEqual([B, A]);
+    detailsMemory.open('c1', A);
+    expect(detailsMemory.tabs('c1')).toEqual([A, B]);
+    expect(detailsMemory.get('c1').active).toEqual(A);
   });
   it('closing the active tab activates its neighbour; closing the last leaves nothing open', () => {
-    detailsMemory.pin('c1', A); detailsMemory.pin('c1', B);
+    detailsMemory.open('c1', A); detailsMemory.open('c1', B);
     detailsMemory.close('c1', B);
     expect(detailsMemory.get('c1').active).toEqual(A);
     detailsMemory.close('c1', A);
     expect(detailsMemory.tabs('c1')).toEqual([]);
     expect(detailsMemory.get('c1').active).toBeNull();
   });
-  it('comes back after a restart (storage), per chat, and bad stored data is ignored', () => {
-    detailsMemory.pin('c1', A); detailsMemory.open('c1', B);
+  it('comes back after a restart (storage), per chat, and bad stored data is ignored; an entry from before tabs reads as tabs', () => {
+    detailsMemory.open('c1', A); detailsMemory.open('c1', B); detailsMemory.open('c1', A);
     detailsMemory.flush();
     resetDetailsMemoryForTests();
-    expect(detailsMemory.get('c1')).toMatchObject({ pinned: [A], preview: B, active: B });
+    expect(detailsMemory.get('c1')).toMatchObject({ tabs: [A, B], active: A });
     expect(detailsMemory.get('c2').active).toBeNull();
-    localStorage.setItem(`${DETAILS.keyPrefix}c3`, JSON.stringify({ v: { pinned: [{ kind: 'nope', id: 'x' }, 7], preview: { kind: 'agent' }, active: A }, at: Date.now() }));
-    expect(detailsMemory.get('c3')).toMatchObject({ pinned: [], preview: null, active: null });
+    localStorage.setItem(`${DETAILS.keyPrefix}c3`, JSON.stringify({ v: { tabs: [{ kind: 'nope', id: 'x' }, 7], active: A }, at: Date.now() }));
+    expect(detailsMemory.get('c3')).toMatchObject({ tabs: [], active: null });
+    localStorage.setItem(`${DETAILS.keyPrefix}c4`, JSON.stringify({ v: { pinned: [A], preview: B, active: B }, at: Date.now() }));
+    expect(detailsMemory.get('c4')).toMatchObject({ tabs: [A, B], active: B });
     expect(parseItemRef({ kind: 'agent', id: 'x'.repeat(DETAILS.itemIdMaxChars) })).toBeNull();
   });
   it('forget drops a chat\'s items', () => {
-    detailsMemory.pin('c1', A);
+    detailsMemory.open('c1', A);
     detailsMemory.forget('c1');
     detailsMemory.flush();
     expect(localStorage.getItem(`${DETAILS.keyPrefix}c1`)).toBeNull();
@@ -167,25 +168,30 @@ describe('IDX-1259: the reply\'s agents block and the Agents group', () => {
     act(() => { store.setState({ activeSessionByProject: { p1: 's1' } }); });
     expect(screen.getByTestId('agent-view')).toBeInTheDocument();
   });
-  it('IDX-631: nothing open says "Nothing open" once (the body), the header stays empty', () => {
+  it('IDX-631: nothing open says "Nothing open" once (the body); ticket 1338: no tab and no name repeated above it', () => {
     renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn()) });
     expect(screen.getAllByText(DETAILS.copy.empty)).toHaveLength(1);
-    expect(document.querySelector('[data-details-header]')!.textContent).toBe('');
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    expect(document.querySelector('[data-details-header]')).toBeNull();
   });
 });
 
 describe('ticket 259: keys and focus in Details', () => {
-  it('] and [ step through the chat\'s sub-agents; W closes the item', async () => {
-    detailsMemory.open('s1', A);
+  // ticket 1338: ] and [ move along the open tabs (wrapping); W closes the tab in front; the last one leaves the empty state, the pane stays.
+  it('] and [ step through the open tabs; W closes the item', async () => {
+    detailsMemory.open('s1', A); detailsMemory.open('s1', B); detailsMemory.open('s1', A);
     const { user, store } = renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn(), { rightPanel: { open: true, tab: 'details' } }) });
     (document.querySelector('[data-details-header]') as HTMLElement).focus();
     await user.keyboard(']');
     expect(detailsMemory.get('s1').active).toEqual(B);
-    await user.keyboard('[[');
+    await user.keyboard('[['); // one "[" (user-event escapes a bracket by doubling it)
     expect(detailsMemory.get('s1').active).toEqual(A);
     await user.keyboard('w');
+    expect(detailsMemory.tabs('s1')).toEqual([B]);
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-details-header')); // focus moved on to the tab now in front
+    await user.keyboard('w');
     expect(detailsMemory.tabs('s1')).toEqual([]);
-    expect(store.getState().rightPanel.open).toBe(false);
+    expect(store.getState().rightPanel.open).toBe(true);
   });
   it('Esc closes Details, keeps what was open, and a second Esc goes to the message box', async () => {
     detailsMemory.open('s1', A);

@@ -13328,11 +13328,17 @@ export const WORK_ROW = {
 } as const;
 
 export const DETAILS = {
-  /** Local-storage key prefix: `idx.details.<chat id>` holds `{ v: { pinned, preview, active }, at }`. */
+  /** Local-storage key prefix: `idx.details.<chat id>` holds `{ v: { tabs, active, history, cursor, pictures }, at }` (older entries: `pinned` + `preview`). */
   keyPrefix: 'idx.details.',
   saveDebounceMs: 400,
-  /** Most pinned items per chat (the oldest pin is dropped first). */
-  maxPinned: 12,
+  /** IDX-1338: most open tabs per chat in Opened (the oldest tab that is not in front is dropped first). */
+  maxTabs: 40,
+  /** IDX-1338: a tab name longer than this is cut in the middle, so its start and its extension both show ("4722216…fb.png"). */
+  tabNameMaxChars: 18,
+  /** IDX-1338: letters kept before the extension when a tab name is cut ("…fb.png"). */
+  tabNameTailChars: 2,
+  /** IDX-1338: the file name at the end of a file's path line is cut in the middle past this many characters (the folder part shortens first). */
+  pathNameMaxChars: 40,
   /** Items kept in a chat's back / forward history (the oldest is dropped first). */
   historyMax: 30,
   /** The Details panel never docks narrower than this (px, after Display size zoom). */
@@ -13357,16 +13363,14 @@ export const DETAILS = {
     gone: 'This item is no longer available',
     goneHint: 'It is not in the part of this chat that is loaded. Scroll up in the chat to load earlier messages.',
     open: 'Open',
-    pinTab: 'Keep open',
-    unpinTab: 'Stop keeping',
-    /** The hover text of a tab that is only a preview (the next item you open replaces it). */
-    previewHint: 'Preview: the next item you open replaces this tab. Double-click to keep it open.',
     closeItem: 'Close item',
+    /** IDX-1338: the tab row of Opened, its list of every tab when some do not fit, and the name of a picture whose file name is a random code. */
+    tabs: 'Opened items',
+    allTabs: (n: number): string => `All tabs ${n}`,
+    allTabsLabel: 'All opened items',
+    pictureName: (n: number): string => `Picture ${n}`,
+    copyPath: 'Copy path',
     closePanel: 'Close Opened',
-    /** The panel header over an item: its place among the chat's items of that kind (the item's own name is in the view below). */
-    itemTitle: (kind: string, index: number, total: number): string => { const k = ({ agent: 'Sub-agent', output: 'Output', diff: 'Change', plan: 'Plan', todos: 'To-do', file: 'File' } as Record<string, string>)[kind] ?? 'Item'; return total > 1 && index >= 0 ? `${k} ${index + 1} of ${total}` : k; },
-    previousOf: (kind: string): string => `Previous ${({ agent: 'sub-agent', output: 'output', diff: 'change', plan: 'plan', todos: 'item', file: 'file' } as Record<string, string>)[kind] ?? 'item'}`,
-    nextOf: (kind: string): string => `Next ${({ agent: 'sub-agent', output: 'output', diff: 'change', plan: 'plan', todos: 'item', file: 'file' } as Record<string, string>)[kind] ?? 'item'}`,
     prompt: 'Prompt',
     steps: 'Steps',
     result: 'Result',
