@@ -84,7 +84,7 @@ export const TRY_N_WAYS = {
     kept: 'Kept',
     ways: (n: number) => (n === 1 ? '1 way' : `${n} ways`),
     /** The sidebar: a try's runs fold under its row, each named by its agent. */
-    laneNumbered: (agent: string, n: number) => `${agent} ${n}`,
+    laneNumbered: (agent: string, n: number) => `${agent} · ${n}`,
     laneOpen: (name: string) => `Open the ${name} run`,
     laneNeeds: 'Needs you',
     laneFailed: 'Failed',

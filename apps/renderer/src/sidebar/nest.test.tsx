@@ -177,7 +177,7 @@ describe('IDX-1329 a try opens into its runs', () => {
   };
   const tries = () => setTryRuns([{ id: 'r1', projectId: 'p1', task: 'Explain the flag', lanes: 3, laneSessionIds: ['l1', 'l2', 'l3'], archived: false, keptLane: null, needsYou: false }]);
   it('names each run by its agent, numbered only when an agent runs twice', () => {
-    expect(laneNames([lanes.l1, lanes.l2, lanes.l3], profiles)).toEqual(['Claude 1', 'Gemini', 'Claude 2']);
+    expect(laneNames([lanes.l1, lanes.l2, lanes.l3], profiles)).toEqual(['Claude · 1', 'Gemini', 'Claude · 2']);
     expect(laneNames([lanes.l1, lanes.l2], profiles)).toEqual(['Claude', 'Gemini']);
   });
   it('lists the runs under the try; a run opens its chat, the try opens the compare page; folded, the try carries the mark', async () => {
@@ -187,7 +187,7 @@ describe('IDX-1329 a try opens into its runs', () => {
     const nest = nestOf('r1')!;
     expect(nest).not.toBeNull();
     expect([...nest.querySelectorAll('[data-try-lane]')].map((r) => r.getAttribute('data-try-lane'))).toEqual(['l1', 'l2', 'l3']);
-    expect(nest.textContent).toContain('Claude 1');
+    expect(nest.textContent).toContain('Claude · 1');
     expect(nest.textContent).toContain('Gemini');
     expect(nest.textContent).not.toMatch(/Try \d\/\d/);
     expect(document.querySelector('[data-try-ways]')?.textContent).toBe(TRY_N_WAYS.copy.ways(3));

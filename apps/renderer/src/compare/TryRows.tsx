@@ -10,6 +10,7 @@ import { LEADING, RowAgentMark, RowMark } from '../sidebar/marks';
 import { ROW_NESTED } from '../sidebar/geometry';
 import { type ChildStatus, nestDot, useNestFold } from '../sidebar/nest';
 import { NestList, NestToggle } from '../sidebar/NestRows';
+import { numberedNames } from './laneNames';
 import { laneNeeds, laneState, showTry, triesFor, currentTryId, useTryHideRev, type TryRow } from './tryHide';
 
 const C = TRY_N_WAYS.copy;
@@ -17,15 +18,7 @@ const C = TRY_N_WAYS.copy;
 /** A run's row name: its agent, numbered only when the same agent runs more than once in this try. */
 export function laneNames(lanes: readonly Pick<Session, 'kind' | 'profileId'>[], profiles: Parameters<typeof agentOfSession>[1]): string[] {
   const names = lanes.map((x) => (CLI_MARK.names as Record<string, string>)[agentOfSession(x, profiles) ?? x.kind] ?? x.kind);
-  const total = new Map<string, number>();
-  for (const n of names) total.set(n, (total.get(n) ?? 0) + 1);
-  const seen = new Map<string, number>();
-  return names.map((n) => {
-    if ((total.get(n) ?? 0) < 2) return n;
-    const k = (seen.get(n) ?? 0) + 1;
-    seen.set(n, k);
-    return C.laneNumbered(n, k);
-  });
+  return numberedNames(names);
 }
 
 /** One run of a try, under the try's row: named by its agent, opens that run's chat. */

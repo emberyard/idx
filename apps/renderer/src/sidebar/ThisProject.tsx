@@ -10,7 +10,7 @@ import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { projectChats, projectLabel, selectActiveSessionId } from '../store/selectors';
 import { TryRows } from '../compare/TryRows';
-import { tryNeedsCount, useTryHideRev } from '../compare/tryHide';
+import { triesFor, tryNeedsCount, useTryHideRev } from '../compare/tryHide';
 import { InlineEdit } from '../ui/InlineEdit';
 import { cn } from '../lib/cn';
 import { RowActions } from './RowActions';
@@ -21,7 +21,6 @@ import { ROW_NESTED } from './geometry';
 import { SessionRow } from './SessionRow';
 import { notPinned } from './waitingOnce';
 import { nestedUnder, useNestRev, workersUnder } from './nest';
-import { triesFor } from '../compare/tryHide';
 import { useSettledIds } from './settled';
 import { useSectionIndex } from './sections';
 import { rollupFor, useAttentionByProject } from '../store/attention';
@@ -118,7 +117,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         {/* ticket 716: chats for this folder started outside the app (Labs: Chats started elsewhere). */}
         <StartedElsewhereRow projectId={projectId} nested={tree} />
         {/* ticket 790: the text row only when the project has no chats. With chats, the header + is the same action. */}
-        {chats.length === 0 && activeSession === null ? (
+        {chats.length === 0 && activeSession === null && triesFor(projectId).length === 0 ? (
           <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<Plus aria-hidden />}
             onClick={() => void actions.newChatInProject(projectId)} controlProps={{ ...(tree ? { className: ROW_NESTED } : {}), 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
         ) : null}

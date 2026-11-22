@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import type { CompareLane, CompareRun } from '../host/rpc';
@@ -10,8 +10,11 @@ import { makeMessage, makePermission, makeProject, makeSession, textPart } from 
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { projectChats } from '../store/selectors';
+import { shownAsk } from './laneAsk';
 import { TryPage } from './TryPage';
 import { TryRows } from './TryRows';
+import { Sidebar } from '../sidebar/Sidebar';
+import { DEFAULT_NAV } from '../store/nav';
 import { resetTryHide, setTryRuns, triesFor } from './tryHide';
 
 const C = TRY_N_WAYS.copy;
@@ -81,12 +84,131 @@ describe('try page', () => {
     });
     expect(document.querySelectorAll('[data-glyph="working"]')).toHaveLength(2);
     expect(screen.getByText('The flag stays on.')).toBeInTheDocument();
-    expect(screen.queryByText('Explain the flag', { selector: '[data-try-lane] *' })).toBeNull();
     const asking = document.querySelector('[data-try-lane="2"]');
     expect(asking?.textContent).toContain('The flag stays on.');
-    expect(asking?.textContent).not.toContain('Explain the flag');
     expect(screen.getAllByRole('button', { name: C.stopLane })).toHaveLength(3);
     expect(screen.queryByText('No answer yet.')).toBeNull();
+  });
+
+  it('each lane reads like a chat: the task as the person\'s bubble, then the answer', async () => {
+    const loaded = lane({ n: 1, sessionId: 's1', status: 'done' });
+    const notLoaded = lane({ n: 2, sessionId: 's2', label: 'Gemini', status: 'working' });
+    await shown(runOf([loaded, notLoaded]), {
+      messages: {
+        s1: [
+          makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Explain the flag')] }),
+          makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('The flag stays on.')] }),
+        ],
+      },
+    });
+    for (const n of ['1', '2']) {
+      const bubbles = [...document.querySelectorAll(`[data-try-lane="${n}"] [data-user-row] [data-bubble]`)].map((el) => el.textContent);
+      expect(bubbles).toEqual(['Explain the flag']);
+    }
+    const first = document.querySelector('[data-try-lane="1"] [data-lane-scroll]')!;
+    const bubble = first.querySelector('[data-user-row]')!;
+    const answer = first.querySelector('[data-lane-answer]')!;
+    expect(bubble.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bubble.className).toContain('justify-end');
+  });
+
+  it('a follow-up said to all of them shows in every lane, in order, before that lane\'s reply', async () => {
+    const ask = (sessionId: string) => [
+      makeMessage({ id: `${sessionId}-u1`, sessionId, role: 'user', parts: [textPart('Explain the flag')] }),
+      makeMessage({ id: `${sessionId}-a1`, sessionId, role: 'assistant', parts: [textPart('First answer.')] }),
+      makeMessage({ id: `${sessionId}-u2`, sessionId, role: 'user', parts: [textPart('Keep it short.')] }),
+    ];
+    await shown(runOf([lane({ n: 1, sessionId: 's1', status: 'done' }), lane({ n: 2, sessionId: 's2', label: 'Gemini', status: 'working' })]), {
+      messages: {
+        s1: [...ask('s1'), makeMessage({ id: 's1-a2', sessionId: 's1', role: 'assistant', parts: [textPart('Short answer.')] })],
+        s2: [...ask('s2').slice(0, 2), makeMessage({ id: 's2-u2', sessionId: 's2', role: 'user', queued: true, parts: [textPart('Keep it short.')] })],
+      },
+    });
+    const order = (n: string) => [...document.querySelectorAll(`[data-try-lane="${n}"] [data-user-row] [data-bubble], [data-try-lane="${n}"] [data-lane-answer]`)].map((el) => el.textContent);
+    expect(order('1')).toEqual(['Explain the flag', 'First answer.', 'Keep it short.', 'Short answer.']);
+    expect(order('2')).toEqual(['Explain the flag', 'First answer.', 'Keep it short.']);
+  });
+
+  it('lines the app adds for the agent never show', async () => {
+    const code = lane({ n: 1, sessionId: 's1', status: 'done', port: 4100 });
+    const research = lane({ n: 2, sessionId: 's2', label: 'Gemini', status: 'done' });
+    await shown(runOf([code, research]), {
+      messages: {
+        s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(`Explain the flag\n\n${C.portAsk(4100)}\n\nKeep it short.`)] })],
+        s2: [makeMessage({ id: 'u2', sessionId: 's2', role: 'user', parts: [textPart(`${C.answersOnly}\n\nExplain the flag`)] })],
+      },
+    });
+    const text = document.querySelector('[data-try-page]')?.textContent ?? '';
+    expect(text).not.toContain('dev server');
+    expect(text).not.toContain(C.answersOnly);
+    expect(shownAsk(`Explain the flag\n\n${C.portAsk(4100)}\n\nKeep it short.`)).toBe('Explain the flag\n\nKeep it short.');
+    expect(shownAsk(`${C.answersOnly}\n\nExplain the flag`)).toBe('Explain the flag');
+    expect(shownAsk('Use port 4100 if you like.')).toBe('Use port 4100 if you like.');
+  });
+
+  it('an added line never reaches the person\'s bubble or a title, even when the task itself carries one', async () => {
+    const dirty = `${C.answersOnly}\n\nExplain the flag\n\n${C.portAsk(4100)}`;
+    await shown(runOf([lane({ n: 1, sessionId: 's1', status: 'working', port: 4100 }), lane({ n: 2, sessionId: 's2', status: 'done', port: 4101 })], { task: dirty }), {
+      messages: { s2: [makeMessage({ id: 'u2', sessionId: 's2', role: 'user', parts: [textPart(`Explain the flag\n\n${C.portAsk(4101)}`)] })] },
+    });
+    const bubbles = [...document.querySelectorAll('[data-try-lane] [data-user-row] [data-bubble]')].map((el) => el.textContent);
+    expect(bubbles).toEqual(['Explain the flag', 'Explain the flag']);
+    const titles = [document.querySelector('[data-try-page] > header')?.textContent ?? '', ...[...document.querySelectorAll('[data-lane-header]')].map((el) => el.textContent ?? '')];
+    for (const title of titles) {
+      expect(title).not.toContain('dev server');
+      expect(title).not.toContain(C.answersOnly);
+    }
+    expect(titles[0]).toContain('Explain the flag');
+  });
+
+  it('lanes on the same agent are numbered; different agents keep the plain name', async () => {
+    await shown(runOf([
+      lane({ n: 1, sessionId: 's1', label: 'Claude' }), lane({ n: 2, sessionId: 's2', label: 'Gemini' }), lane({ n: 3, sessionId: 's3', label: 'Claude' }),
+    ]));
+    expect([...document.querySelectorAll('[data-lane-name]')].map((el) => el.textContent)).toEqual(['Claude · 1', 'Gemini', 'Claude · 2']);
+    expect(document.querySelector('[data-lane-number]')?.className).toContain('text-muted-foreground');
+  });
+
+  it('a lane opens at its newest line and follows new output, until the person scrolls up in it', async () => {
+    const first = [
+      makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Explain the flag')] }),
+      makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('First answer.')] }),
+    ];
+    const proto = HTMLElement.prototype;
+    const tops = new WeakMap<Element, number>();
+    let height = 2000;
+    const lane1 = (el: Element): boolean => el.hasAttribute('data-lane-scroll');
+    Object.defineProperty(proto, 'scrollHeight', { configurable: true, get(this: Element) { return lane1(this) ? height : 0; } });
+    Object.defineProperty(proto, 'clientHeight', { configurable: true, get(this: Element) { return lane1(this) ? 400 : 0; } });
+    Object.defineProperty(proto, 'scrollTop', {
+      configurable: true,
+      get(this: Element) { return tops.get(this) ?? 0; },
+      set(this: Element, value: number) { if ((tops.get(this) ?? 0) === value) return; tops.set(this, value); this.dispatchEvent(new Event('scroll')); },
+    });
+    try {
+      const { store } = await shown(runOf([lane({ n: 1, sessionId: 's1', status: 'done' })]), { messages: { s1: first } });
+      const el = document.querySelector<HTMLElement>('[data-try-lane="1"] [data-lane-scroll]')!;
+      expect(el.scrollTop).toBe(2000);
+      height = 2600;
+      act(() => { store.setState({ messages: { s1: [...first, makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('More.')] })] } }); });
+      expect(el.scrollTop).toBe(2600);
+      act(() => { el.scrollTop = 900; });
+      height = 3200;
+      act(() => { store.setState({ messages: { s1: [...first, makeMessage({ id: 'a3', sessionId: 's1', role: 'assistant', parts: [textPart('Even more.')] })] } }); });
+      expect(el.scrollTop).toBe(900);
+    } finally {
+      for (const key of ['scrollTop', 'scrollHeight', 'clientHeight']) delete (proto as unknown as Record<string, unknown>)[key];
+    }
+  });
+
+  it('Keep this one and Open chat sit in the lane header', async () => {
+    await shown(runOf([lane({ n: 1, sessionId: 's1', status: 'done', answer: 'Use the flag.' })]), {
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'done' }) },
+    });
+    const header = document.querySelector('[data-try-lane="1"] [data-lane-header]')!;
+    const names = [...header.querySelectorAll('button')].map((button) => button.textContent);
+    expect(names).toEqual([C.open_chat, C.keep]);
+    expect(document.querySelector('[data-try-lane="1"] footer')).toBeNull();
   });
 
   it('a run that needs the person shows the request in the column', async () => {
@@ -210,5 +332,14 @@ describe('try row', () => {
     expect(document.querySelector('[data-row-mark-kind="needs"]')).not.toBeNull();
     expect(document.body.textContent ?? '').not.toMatch(/Try \d\/\d/);
     expect(screen.getByText('Explain the flag')).toBeInTheDocument();
+  });
+  it('a project whose only items are tries does not say it has no chats', () => {
+    const projects = { p1: makeProject({ id: 'p1', name: 'Site', kind: 'repo', path: '/code/site', lastOpenedAt: 30 }), p2: makeProject({ id: 'p2', name: 'Docs', kind: 'repo', path: '/code/docs', lastOpenedAt: 20 }) };
+    const lanes = { l1: makeSession({ id: 'l1', projectId: 'p1', title: 'Try 1/2' }), l2: makeSession({ id: 'l2', projectId: 'p1', title: 'Try 2/2' }) };
+    setTryRuns([{ id: 'r1', projectId: 'p1', task: 'Explain the flag', lanes: 2, laneSessionIds: ['l1', 'l2'], archived: false, keptLane: null, needsYou: false }]);
+    renderWithIdx(<Sidebar />, { state: { recentLoad: ready, projects, sessions: lanes, activeProjectId: 'p2', windowProjectIds: ['p1', 'p2'], nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } });
+    expect(document.querySelector('[data-try-row]')).not.toBeNull();
+    expect(document.querySelector('[data-new-chat-in="p1"]')).toBeNull();
+    expect(document.querySelector('[data-new-chat-in="p2"]')).not.toBeNull();
   });
 });

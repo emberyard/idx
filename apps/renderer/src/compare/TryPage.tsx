@@ -5,7 +5,9 @@ import { STATUS_RULE } from '@idx/tokens';
 import { ArrowUp, Ellipsis } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CompareLane, CompareRun, Message, Permission, Session } from '../host/rpc';
+import { useFollowLatest } from '../chat/JumpToLatest';
 import { ReplyBody } from '../chat/LongReplyFoldView';
+import { PromptBubble } from '../chat/PromptBubble';
 import { PermissionCard } from '../chat/PermissionCard';
 import { formatDuration, formatUsd } from '../lib/format';
 import { cn } from '../lib/cn';
@@ -13,6 +15,8 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages } from '../store/hydrate';
 import { BrandIcon } from '../ui/BrandIcon';
 import { Button, DropdownMenu, IconButton, StatusGlyph, Tabs, Truncate } from '../ui';
+import { laneItems, shownAsk } from './laneAsk';
+import { laneNumbers } from './laneNames';
 import { forgetTry, noteLaneIds, tryById } from './tryHide';
 
 const C = TRY_N_WAYS.copy;
@@ -27,6 +31,14 @@ function laneName(lane: CompareLane): string {
   return table[lane.kind] ?? lane.kind;
 }
 
+/** Lane number by lane, from the rule the sidebar uses for the same runs (compare/laneNames). */
+function laneNumbersOf(lanes: readonly CompareLane[]): Map<number, number> {
+  const numbers = laneNumbers(lanes.map(laneName));
+  const out = new Map<number, number>();
+  lanes.forEach((lane, i) => { const n = numbers[i]; if (n) out.set(lane.n, n); });
+  return out;
+}
+
 function isBrand(id: string): id is BrandIconId {
   return BRANDS.has(id);
 }
@@ -37,16 +49,6 @@ function metaLine(ms: number | null | undefined, costUsd: number | null | undefi
   if (ms != null && ms > 0) parts.push(formatDuration(ms));
   if (costUsd != null && costUsd > 0) parts.push(formatUsd(costUsd));
   return parts.length > 0 ? parts.join(' · ') : null;
-}
-
-function assistantTexts(messages: readonly Message[]): { id: string; text: string }[] {
-  const out: { id: string; text: string }[] = [];
-  for (const message of messages) {
-    if (message.role !== 'assistant') continue;
-    const text = message.parts.flatMap((part) => part.type === 'text' ? [part.text] : []).join('');
-    if (text.trim() !== '') out.push({ id: message.id, text });
-  }
-  return out;
 }
 
 function columnState(lane: CompareLane, session: Session | undefined, pending: readonly Permission[], kept: boolean): { word: string; ink: string; working: boolean } {
@@ -72,37 +74,42 @@ function LaneIcon({ kind }: { kind: string }) {
   return <BrandIcon id={kind} size="icon-sm" />;
 }
 
-function LaneColumn({ run, lane, session, messages, pending, busy, onKeep, onStop, onOpen }: {
-  run: CompareRun; lane: CompareLane; session: Session | undefined; messages: readonly Message[]; pending: readonly Permission[];
+function LaneColumn({ run, lane, number, session, messages, pending, busy, onKeep, onStop, onOpen }: {
+  run: CompareRun; lane: CompareLane; number: number | undefined; session: Session | undefined; messages: readonly Message[]; pending: readonly Permission[];
   busy: boolean; onKeep(): void; onStop(): void; onOpen(): void;
 }) {
   const kept = run.keptLane === lane.n;
   const state = columnState(lane, session, pending, kept);
-  const answers = assistantTexts(messages);
-  const fallback = answers.length === 0 && lane.answer ? lane.answer : null;
+  const items = laneItems(messages, run.task, lane.sessionId, lane.answer);
+  const answered = items.some((item) => item.kind === 'answer');
   const meta = metaLine(lane.ms, lane.costUsd);
   const name = laneName(lane);
+  const done = state.word === STATUS_RULE.done.label;
+  // Each lane scrolls on its own. It opens at its newest line and follows new output until the person scrolls up (the chat's own rule).
+  const scroller = useRef<HTMLDivElement>(null);
+  useFollowLatest(scroller, [messages, pending], lane.sessionId, state.working);
   return (
-    <section data-try-lane={lane.n} aria-label={name} className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-border first:border-l-0">
-      <header className="flex shrink-0 items-center gap-2 px-3 pt-3">
+    <section data-try-lane={lane.n} aria-label={number ? `${name} ${number}` : name} className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-border first:border-l-0">
+      <header data-lane-header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3 py-2">
         <LaneIcon kind={lane.kind} />
-        <span data-lane-name className="min-w-0 truncate text-sm font-medium text-foreground">{name}</span>
-        <span data-lane-status className={cn('ml-auto shrink-0 text-xs', state.ink)}>{state.word}</span>
+        <span data-lane-name className="max-w-full flex-[1_0_auto] truncate text-sm font-medium text-foreground">{name}{number ? <span data-lane-number className="font-normal text-muted-foreground"> · {number}</span> : null}</span>
+        <span data-lane-status className={cn('shrink-0 text-xs', state.ink)}>{state.word}</span>
+        <div data-lane-actions className="ml-auto flex shrink-0 items-center gap-1">
+          {state.working ? <Button size="sm" variant="quiet" disabled={busy} onClick={onStop}>{C.stopLane}</Button> : null}
+          <Button size="sm" variant="quiet" onClick={onOpen}>{C.open_chat}</Button>
+          {run.keptLane === null && lane.state === 'active' ? <Button size="sm" variant={done ? 'primary' : 'quiet'} disabled={busy} onClick={onKeep}>{C.keep}</Button> : null}
+        </div>
       </header>
-      {meta ? <p data-lane-meta className="shrink-0 px-3 pt-0.5 text-xs text-muted-foreground">{meta}</p> : null}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3">
-        <div className="mx-auto flex w-full max-w-chat-fluid flex-col gap-3">
-          {answers.map((answer) => <ReplyBody key={answer.id} id={answer.id} text={answer.text} />)}
-          {fallback ? <ReplyBody id={`${lane.sessionId}-answer`} text={fallback} /> : null}
+      {meta ? <p data-lane-meta className="shrink-0 px-3 pt-2 text-xs text-muted-foreground">{meta}</p> : null}
+      <div ref={scroller} data-lane-scroll className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-3 pb-4 pt-3">
+        <div className="mx-auto flex w-full min-w-0 max-w-chat-fluid flex-col gap-transcript break-words">
+          {items.map((item) => item.kind === 'ask'
+            ? <PromptBubble key={item.id} id={item.id} text={item.text} />
+            : <div key={item.id} data-lane-answer className="min-w-0"><ReplyBody id={item.id} text={item.text} /></div>)}
           {pending.map((permission) => <PermissionCard key={permission.id} permission={permission} active />)}
-          {state.working && answers.length === 0 && !fallback && pending.length === 0 ? <StatusGlyph kind="working" label={STATUS_RULE.running.label} /> : null}
+          {state.working && !answered && pending.length === 0 ? <StatusGlyph kind="working" label={STATUS_RULE.running.label} /> : null}
         </div>
       </div>
-      <footer className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-3">
-        {run.keptLane === null && lane.state === 'active' ? <Button size="sm" variant={state.word === STATUS_RULE.done.label ? 'primary' : 'quiet'} disabled={busy} onClick={onKeep}>{C.keep}</Button> : null}
-        <Button size="sm" variant="quiet" onClick={onOpen}>{C.open_chat}</Button>
-        {state.working ? <Button size="sm" variant="quiet" disabled={busy} onClick={onStop}>{C.stopLane}</Button> : null}
-      </footer>
     </section>
   );
 }
@@ -156,7 +163,9 @@ export function TryPage({ runId }: { runId: string }) {
     return () => observer.disconnect();
   }, []);
 
-  const task = run?.task || seed?.task || '';
+  const task = shownAsk(run?.task || seed?.task || '');
+  const numbers = laneNumbersOf(run?.lanes ?? []);
+  const tabName = (lane: CompareLane): string => { const n = numbers.get(lane.n); return n ? C.laneNumbered(laneName(lane), n) : laneName(lane); };
   const lanes = (run?.lanes ?? []).filter((lane) => (run?.keptLane != null ? lane.n === run.keptLane : lane.state === 'active' || lane.state === 'kept'));
   const tabValue = lanes.some((lane) => String(lane.n) === tab) ? tab : String(lanes[0]?.n ?? '1');
   const act = async (work: () => Promise<void>): Promise<void> => {
@@ -169,6 +178,7 @@ export function TryPage({ runId }: { runId: string }) {
       key={lane.n}
       run={run!}
       lane={lane}
+      number={numbers.get(lane.n)}
       session={sessions[lane.sessionId]}
       messages={messages[lane.sessionId] ?? []}
       pending={(permissions[lane.sessionId] ?? []).filter((permission) => permission.resolvedAs === undefined)}
@@ -200,7 +210,7 @@ export function TryPage({ runId }: { runId: string }) {
             onValueChange={setTab}
             items={lanes.map((lane) => ({
               value: String(lane.n),
-              label: laneName(lane),
+              label: tabName(lane),
               adornment: (sessions[lane.sessionId]?.status === 'needs_you' || lane.status === 'needs_you') ? <span aria-hidden className="size-1.5 rounded-full bg-attn" /> : undefined,
             }))}
           />
