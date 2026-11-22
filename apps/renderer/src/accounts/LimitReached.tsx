@@ -1,5 +1,5 @@
 import { CLI_MARK, LIMIT_CARD, LIMIT_CONTINUE_COPY, LIMIT_REACHED } from '#config';
-import { ArrowRightLeft, BellRing, ExternalLink } from 'lucide-react';
+import { ArrowRightLeft, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { preload } from '../host/preload';
 import { useClient, useIdxStore } from '../store/context';
@@ -10,7 +10,7 @@ import { forkTargets } from '../chat/ForkToCli';
 import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, Check, Notice, toast, Tooltip } from '../ui';
+import { Button, Notice, Segmented, toast, Tooltip } from '../ui';
 import { ContinueWithAccount } from './ContinueWithAccount';
 import { useAccountCapabilities } from './capabilities';
 import { reminderKey, switchTargets, useChatLimit, useLimitReminders, whenText } from './limit';
@@ -72,6 +72,14 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
     store.setState((s) => { const { [sessionId]: _gone, ...resumeAt } = s.resumeAt; return { resumeAt }; });
     void client.call('limitResume.clear', { sessionId }).catch(() => undefined);
   };
+  // ticket 1328: what happens at the reset is one choice. Continue = the host sends Continue once (armed by the person or by the host itself);
+  // tell = a local reminder only. They exclude each other; pressing the picked one again clears it.
+  const noTime = reach.resetsAt === undefined;
+  const choice: 'continue' | 'tell' | null = armed ? 'continue' : waiting ? 'tell' : null;
+  const pick = (v: 'continue' | 'tell'): void => {
+    if (v === choice) { if (v === 'continue') undoResume(); else cancel(); return; }
+    if (v === 'continue') { if (waiting) cancel(); armResume(); } else { if (armed) undoResume(); wait(); }
+  };
   // ticket 1328: the single place to act on a limit, two rows at most. Row 1: who hit the limit and when it resets, with the one filled action
   // (Switch agent; Switch account when no other agent can take the chat). Row 2: the quiet ways to wait. The amber glyph is the only colour.
   const primary = canHandOff ? (
@@ -87,35 +95,21 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
           </span>
           {/* What happens next, for a screen reader (the title and the tick's own words say it on screen). */}
           <span data-testid="limit-next" className="sr-only">{card && session.kind !== 'claude' ? L.next(cli, resets) : C.next(resets)}</span>
-          {/* Row 2, all quiet: wait for the reset (the host continues the chat once, or only reminds), another sign-in, the agent's usage page. */}
-          <span data-testid="limit-fallback" className="-ml-2 flex flex-wrap items-center gap-x-1 gap-y-1 text-muted-foreground">
-            {armed ? (
-              <span data-testid="limit-resume-armed" className="ml-2 flex items-center gap-1" title={L.waitingHint}>
-                {L.waiting(cli, whenText(armed.at, now))}
-                <Button size="sm" variant="quiet" data-testid="limit-resume-undo" onClick={undoResume}>{L.resumeCancel}</Button>
-              </span>
-            ) : (
-              <label className="ml-0.5 mr-2 flex items-center gap-1" title={reach.resetsAt === undefined ? L.resumeNoTime : L.resumeClosed}>
-                <Check data-testid="limit-resume-tick" aria-label={L.resumeTick} checked={false} disabled={reach.resetsAt === undefined} onChange={armResume} />
-                {L.resumeTick}
-              </label>
-            )}
-            {/* The reminder is for a chat that will not continue by itself; a scheduled continue already acts at the reset. */}
-            {reach.resetsAt !== undefined && !armed ? (
-              waiting ? (
-                <span data-testid="limit-waiting" className="ml-2 flex items-center gap-1" title={C.waitingNote}>
-                  <BellRing aria-hidden className="size-icon-sm" />{C.waiting(whenText(reach.resetsAt, now))}
-                  <Button size="sm" variant="quiet" onClick={cancel}>{C.cancelWait}</Button>
-                </span>
-              ) : (
-                <Tooltip label={C.waitingNote}><Button size="sm" variant="quiet" data-testid="limit-wait" onClick={wait}>{C.wait}</Button></Tooltip>
-              )
-            ) : null}
+          {/* Row 2, all quiet. ticket 1328: ONE choice for the reset, nothing picked until the person picks: the host continues the chat once by itself, or
+              only a reminder is shown. Pressing the picked option again clears it. Then another sign-in and the agent's usage page. */}
+          <span data-testid="limit-fallback" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+            <span className="type-meta">{L.whenLabel}</span>
+            <span data-testid="limit-when" data-value={choice ?? ''} className="inline-flex">
+              <Segmented size="xs" label={L.whenLabel} value={choice} onValueChange={pick} options={[
+                { value: 'continue', label: L.whenContinue, disabled: noTime && !armed, hint: noTime && !armed ? L.resumeNoTime : armed ? `${L.waiting(cli, whenText(armed.at, now))}. ${L.waitingHint}` : `${L.waitingHint} ${L.resumeClosed}` },
+                { value: 'tell', label: L.whenTell, disabled: noTime, hint: noTime ? L.resumeNoTime : waiting && reach.resetsAt !== undefined ? `${C.waiting(whenText(reach.resetsAt, now))}. ${C.waitingNote}` : C.waitingNote },
+              ]} />
+            </span>
             {canHandOff && canSwitch ? <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="ghost" /> : null}
             {caps.usageStyle === 'plan-windows' ? (
               <Button size="sm" variant="quiet" data-testid="limit-usage" onClick={() => openLink(LIMIT_REACHED.usageUrl)}><ExternalLink />{C.openUsage}</Button>
             ) : null}
-            {stoppedReason ? <span data-testid="limit-resume-stopped" className="ml-2 type-meta">{L.stoppedLine(stoppedReason)}</span> : null}
+            {stoppedReason ? <span data-testid="limit-resume-stopped" className="type-meta">{L.stoppedLine(stoppedReason)}</span> : null}
             <span data-testid="limit-resume-closed" className="sr-only">{L.resumeClosed}</span>
           </span>
         </span>

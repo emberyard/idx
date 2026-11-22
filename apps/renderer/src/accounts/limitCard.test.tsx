@@ -38,12 +38,15 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     expect(screen.getByTestId('limit-title')).toHaveTextContent('Gemini Gem hit its limit');
     expect(screen.getByTestId('limit-next')).toHaveTextContent(L.next('Gemini', null));
     expect(screen.getByTestId('limit-next')).not.toHaveTextContent('Claude');
-    expect(screen.queryByTestId('limit-wait')).toBeNull();
     expect(screen.queryByTestId('limit-usage')).toBeNull();
-    const tick = screen.getByTestId('limit-resume-tick');
-    expect(tick).not.toBeChecked();
-    expect(tick).toBeDisabled();
-    expect(screen.getByText(L.resumeTick)).toBeInTheDocument();
+    // IDX-1328: one choice for the reset; with no reset time neither option can be picked, and each says why.
+    expect(screen.getByTestId('limit-fallback')).toHaveTextContent(L.whenLabel);
+    for (const name of [L.whenContinue, L.whenTell]) {
+      const o = screen.getByRole('radio', { name });
+      expect(o).toHaveAttribute('aria-checked', 'false');
+      expect(o).toHaveAttribute('aria-disabled', 'true');
+      expect(o).toHaveAttribute('title', L.resumeNoTime);
+    }
     expect(screen.getByTestId('limit-resume-closed')).toHaveTextContent(L.resumeClosed);
   });
 
@@ -57,16 +60,18 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
       client,
       state: state('gemini', [gem, claude], [makeMessage({ id: 'l1', sessionId: 's1', role: 'system', ts: Date.now() - 1000, parts: [{ type: 'notice', kind: 'limit', title: 'Weekly limit reached', limitStatus: 'rejected', tone: 'warning', resetsAt: at }] })]),
     });
-    const tick = screen.getByTestId('limit-resume-tick');
-    expect(tick).toBeEnabled();
-    expect(tick).not.toBeChecked();
+    const tick = screen.getByRole('radio', { name: L.whenContinue });
+    expect(tick).not.toHaveAttribute('aria-disabled');
+    expect(tick).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('radio', { name: L.whenTell })).toHaveAttribute('aria-checked', 'false'); // nothing is picked by default
     await user.click(tick);
-    await waitFor(() => expect(screen.getByTestId('limit-resume-armed')).toHaveTextContent(/^Waiting for Gemini limit · resumes /));
+    await waitFor(() => expect(screen.getByRole('radio', { name: L.whenContinue })).toHaveAttribute('aria-checked', 'true'));
+    expect(screen.getByRole('radio', { name: L.whenContinue }).getAttribute('title')).toMatch(/^Waiting for Gemini limit · resumes /);
     expect(client.calls.filter((c) => c.method === 'limitResume.arm').map((c) => c.params)).toEqual([{ sessionId: 's1', at }]);
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
     expect(store.getState().resumeAt.s1).toMatchObject({ at, state: 'waiting' });
-    await user.click(screen.getByTestId('limit-resume-undo'));
-    expect(screen.getByTestId('limit-resume-tick')).not.toBeChecked();
+    await user.click(screen.getByRole('radio', { name: L.whenContinue })); // pressing the picked option again clears it
+    expect(screen.getByRole('radio', { name: L.whenContinue })).toHaveAttribute('aria-checked', 'false');
     expect(client.calls.some((c) => c.method === 'limitResume.clear')).toBe(true);
     expect(store.getState().resumeAt.s1).toBeUndefined();
   });
@@ -76,8 +81,8 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     const client = createFakeHost({ 'limitResume.clear': () => ({ ok: true as const }) });
     const base = state('gemini', [gem, claude], [makeMessage({ id: 'l1', sessionId: 's1', role: 'system', ts: Date.now() - 1000, parts: [{ type: 'notice', kind: 'limit', title: 'Weekly limit reached', limitStatus: 'rejected', tone: 'warning', resetsAt: at }] })]);
     const { user, store } = renderWithIdx(<LimitReached sessionId="s1" />, { client, state: { ...base, resumeAt: { s1: wait({ sessionId: 's1', at }) } } });
-    expect(screen.getByTestId('limit-resume-armed')).toHaveTextContent(/^Waiting for Gemini limit · resumes .+Cancel$/);
-    expect(screen.queryByTestId('limit-resume-tick')).toBeNull();
+    expect(screen.getByRole('radio', { name: L.whenContinue })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: L.whenContinue }).getAttribute('title')).toMatch(/^Waiting for Gemini limit · resumes /);
     expect(screen.getByTestId('limit-handoff')).toBeInTheDocument();
     // IDX-1328: row 1 holds the title and the one filled action (continue now elsewhere); waiting is the quiet row below it. No lead sentences.
     const now = screen.getByTestId('limit-continue-now');
@@ -85,7 +90,7 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     expect(now.compareDocumentPosition(screen.getByTestId('limit-fallback')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId('limit-banner')).not.toHaveTextContent(/Or wait|Continue now on another/);
     expect(screen.getByTestId('limit-handoff').className).toMatch(/bg-primary/);
-    await user.click(screen.getByTestId('limit-resume-undo'));
+    await user.click(screen.getByRole('radio', { name: L.whenContinue }));
     expect(client.calls.filter((c) => c.method === 'limitResume.clear').map((c) => c.params)).toEqual([{ sessionId: 's1' }]);
     expect(store.getState().resumeAt.s1).toBeUndefined();
   });
@@ -95,7 +100,7 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     const base = state('gemini', [gem, claude], [makeMessage({ id: 'l1', sessionId: 's1', role: 'system', ts: Date.now() - 1000, parts: [{ type: 'notice', kind: 'limit', title: 'Weekly limit reached', limitStatus: 'rejected', tone: 'warning', resetsAt: at }] })]);
     renderWithIdx(<LimitReached sessionId="s1" />, { state: { ...base, resumeAt: { s1: wait({ sessionId: 's1', at, state: 'stopped', reason: L.stopped.approval }) } } });
     expect(screen.getByTestId('limit-resume-stopped')).toHaveTextContent(L.stoppedLine(L.stopped.approval));
-    expect(screen.getByTestId('limit-resume-tick')).toBeEnabled();
+    expect(screen.getByRole('radio', { name: L.whenContinue })).not.toHaveAttribute('aria-disabled');
   });
 
   it('Switch agent only opens the model picker on its agents (ticket 1266); it sends and creates nothing', async () => {

@@ -11,6 +11,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { installResizeObserver } from '../test/resizeObserver';
+import { limitLine, previewLine } from '../sidebar/rowDetail';
 import { limitTextReset, whenText } from './limit';
 import { LimitReached } from './LimitReached';
 import { LimitStoppedRow } from './LimitStopped';
@@ -76,8 +77,12 @@ describe('IDX-1328 items 3 and 4: the banner is two rows and says the time witho
     const banner = screen.getByTestId('limit-banner');
     expect(screen.getByTestId('limit-title').textContent).toBe(`Claude Personal hit its limit · resets ${whenText(at)}`);
     const row2 = screen.getByTestId('limit-fallback');
-    expect(within(row2).getByText('Continue when it resets')).toBeInTheDocument();
-    expect(within(row2).getByRole('button', { name: LIMIT_REACHED.copy.wait })).toBeInTheDocument();
+    // One control for the reset: "When it resets:" with two options, neither picked by default.
+    expect(row2).toHaveTextContent('When it resets:');
+    const options = within(row2).getAllByRole('radio');
+    expect(options.map((o) => o.textContent)).toEqual(['Continue by itself', 'Just tell me']);
+    expect(options.every((o) => o.getAttribute('aria-checked') === 'false')).toBe(true);
+    expect(within(row2).queryByRole('checkbox')).toBeNull();
     expect(within(row2).getByRole('button', { name: 'Usage settings' })).toBeInTheDocument();
     expect(banner).not.toHaveTextContent(/Or wait|Continue now on another|Asia\/|\(.*\/.*\)/);
     // Two rows on screen: the main row and the quiet row are the only visible children of the banner's column.
@@ -92,6 +97,18 @@ describe('IDX-1328 items 3 and 4: the banner is two rows and says the time witho
     const parsed = limitTextReset(SAID, NOW);
     expect(parsed).toBeTypeOf('number');
     expect(whenText(parsed!, NOW)).not.toMatch(/Asia|Calcutta|\(/);
+  });
+});
+
+describe('IDX-1328: the sidebar row of a chat stopped at a limit', () => {
+  it('says "Limit reached · resets <day and time>": no raw sentence, no zone name', () => {
+    const s = makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError: SAID });
+    const reset = limitTextReset(SAID, NOW)!;
+    expect(limitLine(s, NOW)).toBe(`Limit reached · resets ${whenText(reset, NOW)}`);
+    expect(limitLine(s, NOW)).not.toMatch(/Asia|Calcutta|You've hit|\(/);
+    expect(previewLine(s, undefined, undefined, 80)).toMatch(/^Limit reached · resets /);
+    expect(limitLine(makeSession({ id: 's2', projectId: 'p1', status: 'error', lastError: "You've hit your session limit" }), NOW)).toBe('Limit reached');
+    expect(limitLine(makeSession({ id: 's3', projectId: 'p1', status: 'error', lastError: 'The CLI exited with code 1' }), NOW)).toBe('');
   });
 });
 
@@ -133,6 +150,24 @@ describe('IDX-1328 item 5: the inbox card', () => {
     const row = screen.getByTestId('inbox-row');
     expect(within(row).queryByTestId('inbox-limit-switch')).toBeNull();
     expect(within(row).getByTestId('inbox-open')).toBeInTheDocument();
+  });
+  it('the card title is the full first message when the short name was cut, and wraps to two lines before it is cut', () => {
+    const view = seed(SAID);
+    view.unmount();
+    renderWithIdx(<InboxPage />, {
+      client: createFakeHost({ 'session.results': () => [] }),
+      state: {
+        connection: 'open', view: 'home', windowProjectIds: ['p1'], profiles: [personal],
+        projects: { p1: makeProject({ id: 'p1', name: 'harbor-notes', kind: 'repo', path: '/code/harbor-notes', quick: false }) },
+        sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', title: 'Move the sync queue into its own module…', titleFull: 'Move the sync queue into its own module and keep the tests green.', status: 'error', lastError: SAID, lastActivityAt: NOW - 60_000, createdAt: NOW - 3_600_000 }) },
+        attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: NOW - 60_000 })],
+      },
+    });
+    const title = within(screen.getByTestId('inbox-row')).getByTestId('row-title');
+    expect(title).toHaveTextContent('Move the sync queue into its own module and keep the tests green.');
+    expect(title.querySelector('span')!.className).toMatch(/line-clamp-2/);
+    expect(title.querySelector('span')!.className).not.toMatch(/\btruncate\b/);
+    expect(title.className).toMatch(/flex-1/);
   });
   it('any other error is still a Failed card', () => {
     seed('The CLI exited with code 1');

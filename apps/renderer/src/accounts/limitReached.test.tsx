@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LIMIT_REACHED } from '#config';
+import { LIMIT_CARD, LIMIT_REACHED } from '#config';
 import { NoticeRow } from '../chat/AgentActivity';
 import { AgentsBlock } from '../agentruns/AgentsBlock';
 import { RunView } from '../agentruns/RunView';
@@ -104,12 +104,13 @@ describe('ticket 314: the strip above the composer', () => {
     setUsage(weekly(at));
     const { user } = renderWithIdx(<LimitReached sessionId="s1" />, { state: base() });
     expect(pm().setReminder).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: C.wait }));
+    await user.click(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell }));
     expect(pm().setReminder).toHaveBeenCalledWith({ key: reminderKey('personal'), at, title: C.notifyTitle('Personal'), body: C.notifyBody('Weekly'), projectId: 'p1', sessionId: 's1' });
-    expect(await screen.findByTestId('limit-waiting')).toHaveTextContent(C.waiting(whenText(at)));
-    await user.click(screen.getByRole('button', { name: C.cancelWait }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })).toHaveAttribute('aria-checked', 'true'));
+    expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell }).getAttribute('title')).toContain(C.waiting(whenText(at)));
+    await user.click(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })); // pressing the picked option again cancels the reminder
     expect(pm().cancelReminder).toHaveBeenCalledWith(reminderKey('personal'));
-    expect(screen.getByRole('button', { name: C.wait })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })).toHaveAttribute('aria-checked', 'false');
   });
   it('Open usage settings opens Claude\'s usage page through the link rules (default browser when no panel)', async () => {
     setUsage(weekly(at));

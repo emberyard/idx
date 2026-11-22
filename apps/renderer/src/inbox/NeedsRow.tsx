@@ -143,6 +143,9 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
     ? (kind === 'plan' ? (typeof (request.input as { plan?: unknown } | null)?.plan === 'string' ? ((request.input as { plan: string }).plan.split('\n').find((l) => l.trim() !== '') ?? '') : '')
       : kind === 'form' ? (request.title ?? request.elicitation?.message ?? '') : (parseQuestions(request.input)[0]?.question ?? ''))
     : '';
+  // ticket 1328: the card title uses the card's width: the full first message when the short name was cut, two lines before it is cut here.
+  const label = sessionLabel(session);
+  const cardTitle = session.titleFull && /(…|\.\.\.)$/.test(label) ? session.titleFull : label;
   const stated = waiting.attention?.summary ?? session.lastError ?? '';
   // ticket 1328: a chat stopped at a usage limit is not a failure: amber, "Limit reached", the reset time, and Switch agent on the card.
   const limitStop = kind === 'error' && isLimitText(session.lastError);
@@ -195,8 +198,8 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
         ) : null}
         {kind !== 'question' && showProject ? <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span> : null}
         {kind !== 'question' ? <CliMark session={session} surface="panel" /> : null}
-        {kind !== 'question' ? <Button variant="quiet" size="md" data-testid="row-title" onClick={open} className="-ml-3 min-w-0 flex-1 justify-start"><span className="card-title min-w-0 truncate">{sessionLabel(session)}</span></Button> : null}
-        <time data-testid="row-age" className="shrink-0 text-sm tabular-nums transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0" dateTime={new Date(entry.since).toISOString()} title={new Date(entry.since).toLocaleString()}>{formatAge(Math.max(0, now - entry.since))}</time>
+        {kind !== 'question' ? <TextLink tone="inherit" data-testid="row-title" onClick={open} className="block min-w-0 flex-1 text-left text-foreground no-underline hover:underline"><span className="card-title line-clamp-2 min-w-0 text-pretty">{cardTitle}</span></TextLink> : null}
+        <time data-testid="row-age" className="inline-flex h-6 shrink-0 items-center self-start text-sm tabular-nums transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0" dateTime={new Date(entry.since).toISOString()} title={new Date(entry.since).toLocaleString()}>{formatAge(Math.max(0, now - entry.since))}</time>
         <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
             onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>

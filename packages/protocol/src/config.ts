@@ -10292,8 +10292,6 @@ export const LIMIT_REACHED = {
     /** Placeholder of the message box while the limit is reached. Send sets the reminder; it does not send the draft. */
     hint: (when: string | null) => (when ? `Waits until ${when}` : 'Waits until the limit resets'),
     switchAccount: 'Switch account',
-    /** IDX-1328: a reminder only (a local notification at the reset; nothing is sent to the agent). */
-    wait: 'Notify me',
     waiting: (when: string) => `We will notify you at ${when}`,
     waitingNote: `Works while ${PRODUCT_NAME} is open.`,
     cancelWait: 'Cancel reminder',
@@ -10358,7 +10356,10 @@ export const LIMIT_CARD = {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Switch agent',
     continueTip: 'Pick another agent or account. This chat goes on there; the conversation so far travels with your next message.',
-    resumeTick: 'Continue when it resets',
+    /** IDX-1328: one choice for the reset on the banner's quiet row; nothing is picked until the person picks. */
+    whenLabel: 'When it resets:',
+    whenContinue: 'Continue by itself',
+    whenTell: 'Just tell me',
     resumeClosed: `If ${PRODUCT_NAME} is closed at the reset, the chat continues when it opens again, up to ${LIMIT_RESUME_OVERDUE_HOURS} hours later.`,
     resumeNoTime: 'This agent did not say when the limit resets, so this chat cannot continue on its own.',
     /** IDX-897: the chat waits for the reset (thread banner, sidebar row hover, phone list). */
