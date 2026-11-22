@@ -22,7 +22,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hold, hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-links-'));
 mkdirSync(OUT, { recursive: true });
@@ -72,10 +72,11 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
   const M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
+  await openProject(M, proj.id); // IDX-1331: the project is opened first (its chats are listed only then); the row is found by its id
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await sleep(500);
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /links chat/i.test(b.innerText))?.click()`);
+  await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="chat-links"] button')`));
+  await M.eval(`document.querySelector('[data-chat-row="chat-links"] button').click()`);
   await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 3`));
   const link = (re) => `[...document.querySelectorAll('[data-web-link]')].find((a) => ${re}.test(a.innerText))`;
   const PAGE = link('/the page/'); const GOOGLE = link('/Google sign-in/'); const LOCAL = link('/local login/');
@@ -194,7 +195,7 @@ try {
   await click(PAGE, true);
   await until('cmd-click opened', async () => (await ext()).length === n3 + 1, 5000);
   check('3 ⌘-click opens the other way (the default browser)', (await ext()).length === n3 + 1 && (await ext()).at(-1) === PLAIN, await ext());
-  await M.eval(`${PAGE}.parentElement.querySelector('button[data-other-way]').click()`);
+  await M.eval(`${PAGE}.closest('[class~="group/link"]').querySelector('button[data-other-way]').click()`);
   await until('hover button opened', async () => (await ext()).length === n3 + 2, 5000);
   check('3 the hover "open the other way" button does the same', (await ext()).length === n3 + 2 && (await ext()).at(-1) === PLAIN, await ext());
   await M.eval(`(() => { const a = ${PAGE}; a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })); })()`);
@@ -222,7 +223,7 @@ try {
   await M.eval(`${PAGE}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
   await until('menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 4000);
   const menu = await M.eval(`document.querySelector('[role=menu]').innerText`);
-  check('6 the right-click menu offers both ways, Always for the site, and Copy link', ['Open in panel', 'Open in browser', 'Always open 127.0.0.1 in my browser', 'Always open 127.0.0.1 in the built-in browser', 'Copy link'].every((s) => menu.includes(s)), menu);
+  check('6 the right-click menu offers both ways, Always for the site, and Copy link', ['Open in IDX', 'Open outside', 'Always open 127.0.0.1 in my browser', 'Always open 127.0.0.1 in the built-in browser', 'Copy link'].every((s) => menu.includes(s)), menu);
   await M.eval(`[...document.querySelectorAll('[role^=menuitem]')].find((e) => e.innerText.trim() === 'Always open 127.0.0.1 in my browser').click()`);
   const n6 = (await ext()).length;
   await click(PAGE);

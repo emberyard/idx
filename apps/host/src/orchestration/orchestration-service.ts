@@ -4,7 +4,7 @@ import { pickWorkerAccount } from '@idx/protocol/config-approval-control';
 import { LEAD, leadPath } from '@idx/protocol/config-lead';
 import { boardCounts, childState, ORCHESTRATION, quotaGate, type GateAccount } from '@idx/protocol/config-orchestration';
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
-import type { Message, OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchResult, OrchRow, OrchWaiting, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
+import type { Message, OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchLinks, OrchResult, OrchRow, OrchWaiting, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { activityOf } from '../cli-bridge/orchestrate.js';
@@ -439,6 +439,12 @@ export class OrchestrationService {
     }
     rows.sort((a, b) => b.createdAt - a.createdAt || (a.childId < b.childId ? -1 : a.childId > b.childId ? 1 : 0));
     return { rows: rows.slice(0, ATTENTION_INBOX.waitingCap) };
+  }
+
+  /** Every started worker and the chat that leads it, newest first. One read of the table; no chat rows are scanned. */
+  links(): OrchLinks {
+    const rows = this.d.db.prepare('SELECT child_id, main_id, session_id, task FROM orch_children WHERE session_id IS NOT NULL ORDER BY created_at DESC, child_id DESC LIMIT ?').all(ORCHESTRATION.linksMax) as Array<{ child_id: string; main_id: string; session_id: string; task: string }>;
+    return { rows: rows.map((r) => ({ childId: r.child_id, mainId: r.main_id, sessionId: r.session_id, task: clip(oneLine(r.task), ORCHESTRATION.linkTaskChars) })) };
   }
 
   /** The stored result of one child (or its live row while it works). Read-only. */

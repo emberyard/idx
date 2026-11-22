@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGENT_ACTIVITY, CLI_MARK, detectLimitMessage, LIMIT_CARD, LIMIT_REACHED } from '#config';
+import { ACCOUNTS, AGENT_ACTIVITY, CLI_MARK, LIMIT_CARD, LIMIT_REACHED } from '#config';
 import { create } from 'zustand';
 import { latestLimit } from '../chat/timeline';
 import type { AccountUsage, Message, Profile } from '../host/rpc';
@@ -7,9 +7,10 @@ import { useNow } from '../lib/useNow';
 import { preload } from '../host/preload';
 import { useIdx, useIdxStore } from '../store/context';
 import { kindInfo } from '../store/profiles';
+import { isLimitText, limitTextReset } from './limitText';
 import { isReached, useAccountMeta, whenText, windowApplies } from './meta';
 
-export { whenText };
+export { isLimitText, limitTextReset, whenText };
 
 /**
  * ticket 314: "is this account's plan limit reached right now, which one, and when does it reset": from the usage the CLI last
@@ -29,14 +30,6 @@ export function nameFromText(text: string): string {
   if (/extra usage|overage/.test(t)) return LIMIT_REACHED.windowName.overage!;
   return LIMIT_REACHED.fallbackName;
 }
-/** A failure text that is really "the plan limit was reached". */
-/**
- * ticket 364: Claude's own wording only ("You've hit your limit", "5-hour limit reached", "Claude usage limit reached", "out of extra
- * usage"). A bare "rate limit" (an HTTP 429, a tool's output, code that mentions one) is NOT a plan limit.
- */
-export const isLimitText = (text: string | null | undefined): boolean =>
-  !!text && (ACCOUNTS.usage.limitText.test(text) || detectLimitMessage(text, Date.now()) !== null);
-
 /** The reached window that stays blocked longest (a weekly beats a session), from an account's last usage report. */
 export function reachFromUsage(u: AccountUsage | undefined, now = Date.now(), model?: string | null): LimitReach | null {
   if (!u) return null;

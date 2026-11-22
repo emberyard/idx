@@ -41,6 +41,13 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
     setLabState('on');
     const { user } = renderWithIdx(<CliBridge />, { client: createFakeHost({ 'mcp.state': () => bridge() as never }) });
     expect(await screen.findByText('claude mcp add x -- y')).toBeInTheDocument();
+    // ticket 1327: closed, the row says how many kinds are on and shows no switch; a dangerous kind that is on is named in red.
+    const access = document.querySelector('[data-cli-access-toggle]') as HTMLElement;
+    expect(access).toHaveAttribute('aria-expanded', 'false');
+    expect(access).toHaveTextContent(C.accessSummary(GROUPS.filter((g) => g.on).length, GROUPS.length));
+    expect(screen.queryByRole('switch', { name: name('mcpDangerous') })).toBeNull();
+    expect(document.querySelector('[data-cli-access-danger]')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: new RegExp(C.accessTitle) })); // ticket 1327: the per-kind switches are one closed row
     for (const g of GROUPS) expect((screen.getByRole('switch', { name: name(g.setting) }) as HTMLInputElement).checked, g.label).toBe(g.on);
     expect(screen.getByRole('switch', { name: name('mcpReadTools') })).toBeChecked();
     expect(screen.getByRole('switch', { name: name('mcpDangerous') })).not.toBeChecked();
@@ -57,7 +64,9 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
     expect(screen.getByText(`Read · ${C.toolsByGroup(1)}`)).toBeInTheDocument();
     expect(screen.getByText('About the app')).toBeInTheDocument();
     expect(screen.getByText('Send a message')).toBeInTheDocument();
-    expect(screen.getByText(C.noChanges)).toBeInTheDocument();
+    // ticket 1327: a log with nothing in it is not drawn.
+    expect(screen.queryByText(C.noChanges)).toBeNull();
+    expect(document.querySelector(`[data-settings-section="${C.changesTitle}"]`)).toBeNull();
   });
 
   it('flipping a switch saves that group\'s setting; Reset switches appears once one differs and resets all five', async () => {
@@ -68,6 +77,7 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
       'settings.reset': () => ({}) as never,
     });
     const { user } = renderWithIdx(<CliBridge />, { client });
+    await user.click(await screen.findByRole('button', { name: new RegExp(C.accessTitle) })); // ticket 1327: the per-kind switches are one closed row
     await user.click(await screen.findByRole('switch', { name: name('mcpDangerous') }));
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ mcpDangerous: true });
     expect(document.querySelectorAll('[data-cli-group-risk]')).toHaveLength(1);
@@ -91,6 +101,7 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
     const { user } = renderWithIdx(<CliBridge />, { client });
     await user.click(await screen.findByRole('switch', { name: name('projectMemory') }));
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ projectMemory: false });
+    await user.click(await screen.findByRole('button', { name: new RegExp(C.accessTitle) })); // ticket 1327: the per-kind switches are one closed row
     const danger = document.querySelector('[data-setting-key="mcpDangerous"]') as HTMLElement;
     expect(within(danger).getByText(C.actsAsYou)).toBeInTheDocument();
   });

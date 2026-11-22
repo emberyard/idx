@@ -1,5 +1,7 @@
 import { AGENT_CHOICE_LABEL, AGENT_FEATURES, type AccountKindId } from '#config';
 import { ACP_ISOLATION } from '@idx/protocol/config-acp-agents';
+import { heldAgentLab } from '@idx/protocol/config-default-on';
+import { useLabsStore } from '../../store/labs';
 import { useState, type ReactNode } from 'react';
 import { useClient } from '../../store/context';
 import { Button, Fold, toast } from '../../ui';
@@ -106,8 +108,11 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
     { id: 'kimi', gone: gone(kimi), node: <CliCard id="kimi" title="Kimi" brand="kimi" cli={kimi} rows={<><>{ver('kimi')}</><KimiSettingsRows /></>} foot={homeFoot('kimi-home')}><AccountList provider="kimi" /></CliCard> },
     { id: 'opencode', gone: gone(opencode), node: <CliCard id="opencode" title="OpenCode" brand="opencode" cli={opencode} rows={<><>{ver('opencode')}</><OpenCodeSettingsRows /></>} foot={homeFoot('opencode-config')} more={<div className="px-4 pb-3"><OpenCodeCustomForm /></div>}><AccountList provider="opencode" /></CliCard> },
   ];
-  const missing = main.filter((c) => c.gone);
-  const present = main.filter((c) => !c.gone);
+  // ticket 1327: an agent the app does not offer yet (HELD_AGENTS) has no card until its switch on the capabilities page is turned on.
+  const labsSnapshot = useLabsStore((s) => s.snapshot);
+  const offered = main.filter((c) => { const lab = heldAgentLab(c.id); return lab === null || (labsSnapshot?.features ?? []).some((f) => f.id === lab && f.state !== 'off'); });
+  const missing = offered.filter((c) => c.gone);
+  const present = offered.filter((c) => !c.gone);
   return (
     <Sections>
       <AccountsIntro />

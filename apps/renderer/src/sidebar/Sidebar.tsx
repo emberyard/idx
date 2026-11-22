@@ -26,6 +26,7 @@ import { ThisProject } from './ThisProject';
 import { TurnFilter, TurnReminders } from './TurnFilter';
 import { TurnList } from './TurnList';
 import { FrecencyEngine } from './FrecencyEngine';
+import { NestEngine } from './NestRows';
 import { ObserverEngine } from './ObserverEngine';
 import { SupervisorEngine } from './SupervisorEngine';
 import { PinnedSection, SettledSection, UserSections } from './PinnedSection';
@@ -128,6 +129,7 @@ export function Sidebar() {
         <ObserverEngine />
         <SupervisorEngine />
         <FrecencyEngine />
+        <NestEngine />
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           // ticket 1164 (K2): under 16rem (the narrow window's sidebar) a chat nested under a project moves 16 px right instead of 24, so a title keeps its room.

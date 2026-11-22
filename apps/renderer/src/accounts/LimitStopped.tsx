@@ -39,7 +39,8 @@ export function LimitStoppedRow({ part, sessionId }: { part: NoticePart; session
   return (
     <div data-notice="limit" data-limit-stopped className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
       <CircleStop aria-hidden className="size-icon-sm shrink-0" />
-      <span className="font-medium text-foreground">{C.stopped(nameFromText(part.title))}</span>
+      {/* ticket 1328: the one line a limit leaves in the chat: what stopped it and, while it is still ahead, when it resets. */}
+      <span data-testid="limit-stopped-line" className="font-medium text-foreground">{C.stoppedLine(nameFromText(part.title), stillOn && part.resetsAt !== undefined ? whenText(part.resetsAt, now) : null)}</span>
       {newest && sessionId && !stillOn ? <LimitResume sessionId={sessionId} /> : null}
     </div>
   );

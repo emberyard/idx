@@ -8,9 +8,11 @@ import { resetDetailsMemoryForTests } from '../details/detailsMemory';
 import { useAgentsMemory } from '../agentruns/agentsMemory';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { SETTLE_RULE } from '../sidebar/settled';
+import { resetNest } from '../sidebar/nest';
 import { useInstalledEditors } from '../lib/editor';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { resetPending } from '../approval/pending';
+import { resetFrontMemoryForTests } from '../panel/reportsModel';
 
 class RO {
   observe() {}
@@ -34,6 +36,7 @@ beforeEach(() => {
   // ticket 1264: fixtures use one fixed old time, so every chat would be settled; the Settled tests switch the rule on themselves.
   SETTLE_RULE.on = false;
   localStorage.clear();
+  resetFrontMemoryForTests();
   resetRestoreMemoryForTests();
   resetFoldMemoryForTests();
   resetDetailsMemoryForTests();
@@ -43,6 +46,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   resetPending();
+  resetNest();
   usePrefs.setState(DEFAULT_PREFS);
   useInstalledEditors.setState({ list: null, loading: false });
   useClaudeDefaults.setState({ defaults: null });

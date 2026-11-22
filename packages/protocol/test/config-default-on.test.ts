@@ -1,14 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { LABS } from '../src/config.js';
 import { CONTROL_GROUPS, CONTROL_SETTINGS } from '../src/config-control.js';
-import { CAPABILITIES, LAB_HOMES, labAlreadyDrawn, labStaysInLabs, unsetMeans } from '../src/config-default-on.js';
+import { CAPABILITIES, LAB_HOMES, labAlreadyDrawn, labStaysInLabs, unsetMeans, agentHeld, heldAgentLab, labHeld } from '../src/config-default-on.js';
 
 const byId = (id: string) => CAPABILITIES.find((c) => c.id === id)!;
 
 describe('working features are on when unset', () => {
-  it('every live lab has a home, and only the unproven agent stays on Labs', () => {
+  it('every live lab has a home, and the unproven agent is held: no Labs row, one switch on What IDX can do (IDX-1327)', () => {
     for (const f of LABS.features) if (!f.retired) expect(f.id in LAB_HOMES, f.id).toBe(true);
-    expect(LABS.features.filter((f) => !f.retired && labStaysInLabs(f.id)).map((f) => f.id)).toEqual(['agents.codex']);
+    expect(LABS.features.filter((f) => !f.retired && labStaysInLabs(f.id)).map((f) => f.id)).toEqual([]);
+    expect(agentHeld('codex')).toBe(true);
+    expect(agentHeld('claude')).toBe(false);
+    expect(labHeld('agents.codex')).toBe(true);
+    expect(heldAgentLab('codex')).toBe('agents.codex');
+    expect(heldAgentLab('grok')).toBeNull();
+    // The held agent's switch still exists, ships off, and its "Show me" opens the page its card appears on.
+    const cap = CAPABILITIES.find((c) => c.control.kind === 'lab' && c.control.labId === 'agents.codex')!;
+    expect(cap.defaultOn).toBe(false);
+    expect(cap.show).toEqual({ kind: 'settings', section: 'profiles' });
     expect(labAlreadyDrawn('settings.cli-bridge')).toBe(true);
   });
 

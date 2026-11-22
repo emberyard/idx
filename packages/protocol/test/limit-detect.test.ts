@@ -170,8 +170,8 @@ describe('what happens next', () => {
   });
 
   it('the card sentence names the agent and the account', () => {
-    expect(LIMIT_CONTINUE_COPY.cardTitle('Claude', 'Personal', '3:30pm')).toBe('Claude Personal hit its limit, resets at 3:30pm.');
-    expect(LIMIT_CONTINUE_COPY.cardTitle('Gemini', 'Gem')).toBe('Gemini Gem hit its limit. It did not say when it resets.');
+    expect(LIMIT_CONTINUE_COPY.cardTitle('Claude', 'Personal', '3:30pm')).toBe('Claude Personal hit its limit · resets 3:30pm');
+    expect(LIMIT_CONTINUE_COPY.cardTitle('Gemini', 'Gem')).toBe('Gemini Gem hit its limit');
     expect(LIMIT_CONTINUE.help.length).toBeLessThanOrEqual(80);
     expect(LIMIT_CONTINUE.help.endsWith('.')).toBe(true);
     expect(LIMIT_CONTINUE.ask.length).toBeLessThanOrEqual(14);

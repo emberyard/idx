@@ -1,5 +1,5 @@
 import { CHAT_LINKS, FILE_OPEN, RUN_SHELL } from '#config';
-import { CircleDot, Copy, FolderOpen, FileCode, PanelRight, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, type LucideIcon, Ticket, BookMarked } from 'lucide-react';
+import { Copy, ExternalLink, FolderOpen, PanelRight } from 'lucide-react';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { createContext, type ReactNode, type RefObject, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -9,10 +9,9 @@ import { useActions, useClient, useIdxStore } from '../store/context';
 import { useOptionalTerminalRegistry } from '../terminal/TerminalRegistryContext';
 import { sendToTerminal, type NotSent, type SentTo } from '../terminal/sendToTerminal';
 import { DropdownMenu, Tooltip, type MenuEntry } from '../ui';
-import { FileHoverButtons, LINK_TIP_GAP, LinkHoverButtons, onLinkClick, onLinkKeyDown, useLinkMenuEntries } from '../links/LinkParts';
-import { redactUrl } from '../links/classify';
-import { isRawAddress, smartLink, type SmartLinkKind } from '../links/smartLink';
-import { currentEditor, fileMenu, openFile, pathWithLine, splitTarget, type OpenOptions } from '../files/openFile';
+import { toast } from '../ui/Toast';
+import { LinkOutsideButton, onLinkClick, onLinkKeyDown, useLinkMenuEntries, WebLinkOutside } from '../links/LinkParts';
+import { fileMenu, openFile, pathWithLine, splitTarget, type OpenOptions } from '../files/openFile';
 import { useFileDeps } from '../files/useFileDeps';
 import { foldMemory } from '../store/foldMemory';
 import { filesFoldScope } from '../panel/filesFoldScope';
@@ -48,6 +47,8 @@ export interface ChatLinks {
   openFolder(abs: string, o?: { outside?: boolean }): 'files' | 'finder';
   /** ticket 1331: the right-click menu of a folder. */
   folderMenu(abs: string): MenuEntry[];
+  /** ticket 1331: true when the Files pane can show this folder (it is in the chat's project). */
+  showsFolder(abs: string): boolean;
   /** True when the file exists (inside the project), or is outside it and so cannot be checked (shape only). */
   exists(abs: string): Promise<boolean>;
   /** ticket 380: what is known about a file without reading it: whether it is there and its size (a file outside the project: shape only, no size). */
@@ -132,7 +133,8 @@ export function ChatLinksProvider({ projectId, root, children }: { projectId: st
     openFile: (abs, o) => { openFile(deps, splitTarget(abs), o); },
     fileMenu: (abs, extra) => fileMenu(deps, splitTarget(abs), extra),
     openFolder: (abs, o) => openFolder(actions, projectId, root, abs, o?.outside === true),
-    folderMenu: (abs) => folderMenu(abs, insideProject(root, abs) !== null ? () => { openFolder(actions, projectId, root, abs, false); } : undefined),
+    folderMenu: (abs) => pathLinkMenu(abs, insideProject(root, abs) !== null ? () => { openFolder(actions, projectId, root, abs, false); } : undefined, () => { openFolder(actions, projectId, root, abs, true); }),
+    showsFolder: (abs) => insideProject(root, abs) !== null,
     exists: (abs) => fileExists(client, root, splitTarget(abs).abs),
     info: (abs) => fileInfo(client, root, abs),
     resolve: (raw, known) => resolvePath(client, root, raw, known),
@@ -149,10 +151,6 @@ export function ChatLinksProvider({ projectId, root, children }: { projectId: st
  */
 export const MESSAGE_LINK = 'rounded-sm text-accent-text [&_code]:text-accent-text no-underline decoration-accent-text/60 underline-offset-2 [overflow-wrap:anywhere] transition-quick [box-decoration-break:clone] hover:underline active:bg-overlay-pressed focus-ring';
 const LINK_CLASS = MESSAGE_LINK;
-/** v5: a smart link (a ticket, a pull request, a repo, a page named short) is a small inline chip: 14 px text on a 22 px line, radius sm, a faint fill, primary ink. Plain links stay accent text. */
-/** A smart link is a small inline chip. The keyboard ring is drawn inside the chip so it does not paint onto the words beside it. */
-const CHIP_LINK = 'type-ui inline-flex items-center rounded-sm bg-overlay-hover px-2 py-0.5 align-baseline text-foreground no-underline transition-quick hover:bg-overlay-pressed active:bg-overlay-pressed focus-ring-inset';
-
 /** The context menu a link opens on right-click (Ctrl-click). */
 function LinkMenu({ anchor, open, onOpenChange, entries, label }: {
   anchor: RefObject<HTMLElement | null>; open: boolean; onOpenChange: (o: boolean) => void; entries: MenuEntry[]; label: string;
@@ -161,43 +159,30 @@ function LinkMenu({ anchor, open, onOpenChange, entries, label }: {
 }
 
 /**
- * A web link (ticket 294: the same two ways everywhere). Click / Enter: where Settings ▸ General ▸ Open links in says (the
- * project's Browser panel by default; sign-in pages go to the default browser). ⌘-click / ⌘↵: the other way.
- * Right-click: both ways, "always for this site", Copy link. Hover: open the other way, copy.
+ * A web link (ticket 294: the same two ways everywhere). Click / Enter: where Settings ▸ General ▸ Open links in says (the built-in
+ * browser by default; sign-in pages go to the default browser). ⌘-click / ⌘↵: the other way. Right-click: both ways, "always for this
+ * site", Copy link. Hover: one icon after the link opens it the other way; the full address is the tip under the link.
+ * ticket 1331: an address is shown exactly as written, never replaced by a short chip, so it can be read and copied; every link has
+ * the one look (the link colour, an underline on hover).
  */
-export function WebLink({ url, children, smart = false }: { url: string; children: ReactNode; /** In answers: a bare address shows short with its mark (GitHub, Jira, site › page). */ smart?: boolean }) {
+export function WebLink({ url, children }: { url: string; children: ReactNode; /** Kept for callers; an address is no longer shortened. */ smart?: boolean }) {
   const links = useChatLinks();
   const ref = useRef<HTMLAnchorElement>(null);
   const [menu, setMenu] = useState(false);
   const openInPanel = links?.openInPanel;
   const entries = useLinkMenuEntries(url, openInPanel);
-  const text = smart ? textOf(children) : null;
-  const s = useMemo(() => (text !== null ? smartLink(url) : null), [text, url]);
-  // Only the link's own address (or a bare owner/repo#N) is replaced; words the agent chose stay, with the mark for GitHub and Jira.
-  const short = s && text !== null && (isRawAddress(text, url) || (s.kind !== 'web' && /#\d+$/.test(text.trim())));
-  const Mark = s ? SMART_MARK[s.kind] : null;
-  const anchor = (
-    <a ref={ref} href={url} data-web-link data-smart-link={s ? s.kind : undefined} className={Mark && (short || s!.kind !== 'web') ? CHIP_LINK : LINK_CLASS} onClick={onLinkClick(url, openInPanel)} onKeyDown={onLinkKeyDown(url, openInPanel)}
-      onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
-      {Mark && (short || s!.kind !== 'web') ? <Mark aria-hidden data-smart-mark className="mr-1.5 size-icon-sm shrink-0 text-subtle-foreground" /> : null}
-      {short ? s!.label : children}
-    </a>
-  );
   return (
-    <span className="group/link relative inline-block max-w-full align-baseline">{s && short ? <Tooltip label={`${s.title} \u00b7 ${redactUrl(url)}`} gap={LINK_TIP_GAP}>{anchor}</Tooltip> : anchor}<LinkHoverButtons url={url} openInPanel={openInPanel} />{menu ? <LinkMenu anchor={ref} open={menu} onOpenChange={setMenu} entries={entries} label={url} /> : null}</span>
+    <span className="group/link">
+      <Tooltip label={url} side="bottom">
+        <a ref={ref} href={url} data-web-link className={LINK_CLASS} onClick={onLinkClick(url, openInPanel)} onKeyDown={onLinkKeyDown(url, openInPanel)}
+          onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
+          {children}
+        </a>
+      </Tooltip>
+      <WebLinkOutside url={url} openInPanel={openInPanel} />
+      {menu ? <LinkMenu anchor={ref} open={menu} onOpenChange={setMenu} entries={entries} label={url} /> : null}
+    </span>
   );
-}
-
-/** The mark before a smart link: what kind of thing it opens (no brand logos, no favicons fetched). */
-const SMART_MARK: Record<SmartLinkKind, LucideIcon> = {
-  pr: GitPullRequest, issue: CircleDot, commit: GitCommitHorizontal, branch: GitBranch, code: FileCode, repo: BookMarked, ticket: Ticket, web: Globe,
-};
-
-/** The plain text of a link's children when it is only text, else null. */
-function textOf(children: ReactNode): string | null {
-  if (typeof children === 'string') return children;
-  if (Array.isArray(children) && children.every((c) => typeof c === 'string')) return children.join('');
-  return null;
 }
 
 /** ticket 634: full paths named anywhere in the message being rendered (a shorter mention of the same file resolves to it). */
@@ -222,24 +207,33 @@ const foldersDownTo = (rel: string): string[] => rel.split('/').filter(Boolean).
 
 /**
  * ticket 1331: a folder a message names. In the chat's project: the Files tab comes to the front with the tree opened down to it. Anywhere
- * else the Files tab cannot show it (it lists the project's own tree only), so it opens in Finder, as `outside` always does.
+ * else the Files pane cannot show it (it lists the project's own tree only): it opens in Finder and a quiet line says why. `outside`
+ * (⌘-click, the hover icon, the menu) is Finder, asked for, so nothing is said.
  */
 export function openFolder(actions: { showFolderInPanel(projectId: string, path: string): void }, projectId: string, root: string, abs: string, outside: boolean): 'files' | 'finder' {
-  const rel = outside ? null : insideProject(root, abs);
-  if (rel === null) { void preload().openInEditor(abs, 'default'); return 'finder'; }
+  const rel = insideProject(root, abs);
+  if (outside || rel === null) {
+    void preload().openInEditor(abs, 'default');
+    if (!outside) toast({ title: CHAT_LINKS.folderOutsideProject, description: CHAT_LINKS.folderOutsideProjectWhy });
+    return 'finder';
+  }
   // Opened here too, so the tree is already open down to the folder when the Files tab mounts.
   if (rel !== '') foldMemory.setMany(filesFoldScope(projectId), foldersDownTo(rel), true);
   actions.showFolderInPanel(projectId, rel);
   return 'files';
 }
 
-/** ticket 634 / 1331: the menu of a folder: Show in Files (a folder of the project), Open in Finder, Copy path. */
-export function folderMenu(abs: string, showInFiles?: () => void): MenuEntry[] {
-  const C = FILE_OPEN.copy;
+/**
+ * ticket 1331: the right-click menu of a link to a file or folder, the same four names as a web link's: Open here, Open outside,
+ * Copy path, Reveal in Finder. `here` is absent for a folder the Files pane cannot show (outside the project).
+ */
+export function pathLinkMenu(abs: string, here: (() => void) | undefined, outside: () => void): MenuEntry[] {
   return [
-    ...(showInFiles ? [{ kind: 'item' as const, id: 'folder-files', label: C.showInFiles, icon: PanelRight, onSelect: showInFiles }] : []),
-    { kind: 'item', id: 'folder-open', label: C.openFolder, icon: FolderOpen, onSelect: () => { void preload().openInEditor(abs, 'default'); } },
-    { kind: 'item', id: 'file-copy-path', label: C.copyPath, icon: Copy, onSelect: () => { void copyText(abs, 'Path'); } },
+    ...(here ? [{ kind: 'item' as const, id: 'link-open-here', label: CHAT_LINKS.openInPanel, icon: PanelRight, onSelect: here }] : []),
+    { kind: 'item', id: 'link-open-outside', label: CHAT_LINKS.openInBrowser, icon: ExternalLink, onSelect: outside },
+    { kind: 'separator', id: 'link-sep' },
+    { kind: 'item', id: 'link-copy-path', label: CHAT_LINKS.copyPath, icon: Copy, onSelect: () => { void copyText(abs, 'Path'); } },
+    { kind: 'item', id: 'link-reveal', label: CHAT_LINKS.revealInFinder, icon: FolderOpen, onSelect: () => { void preload().revealInFinder(abs); } },
   ];
 }
 
@@ -257,25 +251,26 @@ export function FileLink({ path, children }: { path: string; verify?: boolean; a
   if (!links || !r) return <>{children}</>;
   const target = pathWithLine(r);
   const dir = r.kind === 'dir';
-  const entries = dir ? links.folderMenu(r.abs) : links.fileMenu(target);
   const open = (other: boolean, by: 'mouse' | 'keyboard') => {
     if (dir) links.openFolder(r.abs, { outside: other });
     else links.openFile(target, { other, by });
   };
-  // What the other way than a click is, for the hover button: out of the app when a click opens it here.
-  const outside = dir || primary === 'idx';
-  const otherLabel = dir ? FILE_OPEN.copy.openFolder : primary === 'idx' ? FILE_OPEN.copy.openInEditor(currentEditor().label) : FILE_OPEN.copy.openIn;
+  // The hover icon is the other way than a click: out of the app when a click opens it here (the default), and the reverse.
+  const clickHere = dir ? links.showsFolder(r.abs) : primary === 'idx';
+  const entries = dir
+    ? pathLinkMenu(r.abs, links.showsFolder(r.abs) ? () => { links.openFolder(r.abs); } : undefined, () => { links.openFolder(r.abs, { outside: true }); })
+    : pathLinkMenu(r.abs, () => { links.openFile(target, { way: 'idx' }); }, () => { links.openFile(target, { way: 'editor' }); });
   return (
-    <span className="group/link relative inline-block max-w-full align-baseline">
-      <Tooltip label={r.abs} gap={LINK_TIP_GAP}>
-        <a ref={ref} href={fileHref(r.abs)} data-file-link={r.abs} data-link-kind={r.kind} aria-description={r.abs} className={cn(LINK_CLASS, 'cursor-pointer')}
-          onClick={(e) => { e.preventDefault(); open(e.metaKey, e.detail === 0 ? 'keyboard' : 'mouse'); }}
-          onKeyDown={(e) => { if (e.key === 'Enter' && e.metaKey) { e.preventDefault(); e.stopPropagation(); open(true, 'keyboard'); } }}
-          onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
-          {children}
-        </a>
+    <span className="group/link">
+      <Tooltip label={r.abs} side="bottom">
+      <a ref={ref} href={fileHref(r.abs)} data-file-link={r.abs} data-link-kind={r.kind} aria-description={r.abs} className={cn(LINK_CLASS, 'cursor-pointer')}
+        onClick={(e) => { e.preventDefault(); open(e.metaKey, e.detail === 0 ? 'keyboard' : 'mouse'); }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && e.metaKey) { e.preventDefault(); e.stopPropagation(); open(true, 'keyboard'); } }}
+        onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
+        {children}
+      </a>
       </Tooltip>
-      <FileHoverButtons path={r.abs} otherLabel={otherLabel} outside={outside} onOther={() => open(true, 'mouse')} />
+      {clickHere || !dir ? <LinkOutsideButton label={`${clickHere ? CHAT_LINKS.openInBrowser : CHAT_LINKS.openInPanel}: ${r.abs}`} outside={clickHere} onOpen={() => open(true, 'mouse')} /> : null}
       {menu ? <LinkMenu anchor={ref} open={menu} onOpenChange={setMenu} entries={entries} label={r.abs} /> : null}
     </span>
   );

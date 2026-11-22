@@ -1,5 +1,5 @@
 {
-  "why": "IDX-1275: which tests run where. GitHub Actions is off for good; checks run on our own Macs in three tiers. Per change (scripts/dev/gate.mjs, before a merge into dev): ticket key, dev tip merged, a changelog fragment exists, incremental typecheck of what changed (no test files), the tests related to the changed files, and the SAFETY entries below whose paths changed. Daily (scripts/dev/daily.sh, never blocks a merge): everything, reported by group. Pre-stable (scripts/dev/pre-stable.sh): daily plus the live suites. `safety`: blocking red lines; each runs per change when a changed file matches one of its `paths` (a path ending in / is a folder, * matches inside one folder, ** across folders), and any one can be run by name: node scripts/dev/gate.mjs --safety <name>. `daily`: tests that never run per change, even when they import a changed file; the daily report names them by group.",
+  "why": "IDX-1275: which tests run where. GitHub Actions is off for good; checks run on our own Macs in three tiers. Per change (scripts/dev/gate.mjs, before a merge into dev): ticket key, dev tip merged, a changelog fragment exists, incremental typecheck of what changed (no test files), the tests related to the changed files, the SAFETY entries below whose paths changed, and the ALWAYS set (the lint rules and the tests that read the whole tree), whatever changed. Daily (scripts/dev/daily.sh, never blocks a merge): everything, reported by group. Pre-stable (scripts/dev/pre-stable.sh): daily plus the live suites. `safety`: blocking red lines; each runs per change when a changed file matches one of its `paths` (a path ending in / is a folder, * matches inside one folder, ** across folders), and any one can be run by name: node scripts/dev/gate.mjs --safety <name>. `daily`: tests that never run per change, even when they import a changed file; the daily report names them by group.",
   "safety": [
     {
       "name": "answer-paths",
@@ -292,6 +292,214 @@
       "tests": []
     }
   ],
+  "always": {
+    "name": "tree-guards",
+    "why": "IDX-1332: checks that read the whole source tree, or pin a count the whole repo shares, instead of importing one module. A change anywhere can break them, so 'tests one hop from the changed files' never selects them: 54 guard failures, 5 raw buttons and 2 stale migration counts reached dev on 21-22 Nov. They run on every change, whatever files it touches. Keep it fast (about 25 s on the gate Mac): add a test here only if it reads the tree; behaviour tests stay one-hop.",
+    "commands": [
+      [
+        "node",
+        "scripts/lint/raw-controls.mjs"
+      ],
+      [
+        "node",
+        "scripts/lint/motion.mjs"
+      ],
+      [
+        "node",
+        "scripts/lint/icons.mjs"
+      ]
+    ],
+    "tests": [
+      {
+        "path": "apps/renderer/src/glossary.test.ts",
+        "why": "scans every renderer source file for words outside the glossary"
+      },
+      {
+        "path": "apps/renderer/src/uxWriting.test.ts",
+        "why": "scans every user-visible string in the renderer for banned and unclear wording"
+      },
+      {
+        "path": "apps/renderer/src/ellipsisGlyph.test.ts",
+        "why": "scans the renderer source for three dots typed instead of the ellipsis glyph"
+      },
+      {
+        "path": "apps/renderer/src/keys/tooltipKeys.test.ts",
+        "why": "scans the renderer source for shortcut hints not taken from the key map"
+      },
+      {
+        "path": "apps/phone/src/wordsParity.test.ts",
+        "why": "compares the phone's words with the desktop's across both source trees"
+      },
+      {
+        "path": "apps/mobile/test/wordsParity.test.tsx",
+        "why": "compares the native phone app's words with the desktop's across both source trees"
+      },
+      {
+        "path": "packages/protocol/test/needs-you-word.test.ts",
+        "why": "scans all apps for other spellings of the needs-you state"
+      },
+      {
+        "path": "packages/protocol/test/phoneWords.test.ts",
+        "why": "scans phone and desktop sources for the shared word list"
+      },
+      {
+        "path": "packages/protocol/test/bypass-copy.test.ts",
+        "why": "scans all apps for the run-without-asking wording"
+      },
+      {
+        "path": "packages/protocol/test/plain-tool-failure.test.ts",
+        "why": "scans all apps for raw tool-failure text shown to a person"
+      },
+      {
+        "path": "apps/renderer/src/lib/colourClasses.test.ts",
+        "why": "scans every renderer class string for colours outside the roles"
+      },
+      {
+        "path": "apps/renderer/src/lib/decorationGuard.test.ts",
+        "why": "scans the renderer source for shadows, rings and gradients outside the allowed set"
+      },
+      {
+        "path": "apps/renderer/src/lib/motionGate.test.ts",
+        "why": "scans the renderer source for motion that ignores the reduced-motion gate"
+      },
+      {
+        "path": "apps/renderer/src/lib/motionLint.test.ts",
+        "why": "runs the motion lint over the renderer tree and its allow list"
+      },
+      {
+        "path": "apps/renderer/src/lib/tokenGuard.test.ts",
+        "why": "scans the renderer source for raw values where a token exists"
+      },
+      {
+        "path": "apps/renderer/src/lib/typeGuard.test.ts",
+        "why": "scans the renderer source for type sizes outside the type roles"
+      },
+      {
+        "path": "apps/renderer/src/lib/animateVars.test.ts",
+        "why": "scans the renderer styles for animation variables that are not defined"
+      },
+      {
+        "path": "apps/renderer/src/look/look.test.tsx",
+        "why": "checks the look baselines against the whole renderer tree"
+      },
+      {
+        "path": "apps/phone/src/kit/decoration.test.ts",
+        "why": "scans the phone source for decoration outside the allowed set"
+      },
+      {
+        "path": "apps/phone/src/surface.test.ts",
+        "why": "scans the phone source for surfaces outside the surface roles"
+      },
+      {
+        "path": "apps/phone/src/motion.test.tsx",
+        "why": "scans the phone source for motion outside the tokens"
+      },
+      {
+        "path": "apps/mobile/test/motion.test.ts",
+        "why": "scans the native phone source for motion outside the tokens"
+      },
+      {
+        "path": "packages/protocol/test/frameGuard.test.ts",
+        "why": "scans all apps for window frames built outside the shared frame"
+      },
+      {
+        "path": "packages/tokens/test/css.test.ts",
+        "why": "checks the generated token stylesheet against every token"
+      },
+      {
+        "path": "packages/tokens/test/meaning.test.ts",
+        "why": "checks every token keeps its one meaning across themes"
+      },
+      {
+        "path": "packages/tokens/test/direction.test.ts",
+        "why": "checks every scale token runs in one direction"
+      },
+      {
+        "path": "packages/tokens/test/kit.test.ts",
+        "why": "checks the kit sizes against the tokens"
+      },
+      {
+        "path": "apps/renderer/src/ui/kitGuard.test.ts",
+        "why": "counts raw controls in every renderer folder against the kit baselines"
+      },
+      {
+        "path": "apps/phone/src/kit/kitGuard.test.ts",
+        "why": "counts raw controls in the phone source against the kit baselines"
+      },
+      {
+        "path": "apps/mobile/test/kitGuard.test.ts",
+        "why": "counts raw controls in the native phone source against the kit baselines"
+      },
+      {
+        "path": "apps/renderer/src/ui/kitContract.test.tsx",
+        "why": "checks every kit control keeps its contract (the whole kit folder)"
+      },
+      {
+        "path": "apps/phone/src/kit/kitContract.test.tsx",
+        "why": "checks every phone kit control keeps its contract"
+      },
+      {
+        "path": "apps/mobile/test/kitContract.test.tsx",
+        "why": "checks every native kit control keeps its contract"
+      },
+      {
+        "path": "apps/renderer/src/ui/rawControls.test.ts",
+        "why": "checks the raw-controls allow list against the renderer tree"
+      },
+      {
+        "path": "apps/renderer/src/ui/controlHeights.test.ts",
+        "why": "scans the renderer source for control heights outside the kit sizes"
+      },
+      {
+        "path": "apps/renderer/src/lib/noInlineOpenIn.test.ts",
+        "why": "scans the renderer source for a second Open in menu"
+      },
+      {
+        "path": "apps/phone/src/oneDisclosure.test.ts",
+        "why": "scans the phone source for a second disclosure control"
+      },
+      {
+        "path": "apps/renderer/src/keys/noHardcodedKeys.test.ts",
+        "why": "scans the renderer source for shortcuts typed outside the key map"
+      },
+      {
+        "path": "apps/renderer/src/store/navigationOnePlace.test.ts",
+        "why": "scans the renderer source for navigation done outside the one store"
+      },
+      {
+        "path": "apps/renderer/src/store/needsYouSites.test.ts",
+        "why": "scans the renderer source for needs-you logic outside the one selector"
+      },
+      {
+        "path": "apps/renderer/src/app/entryChunkBudget.test.ts",
+        "why": "reads the entry file's import list against the start-up budget"
+      },
+      {
+        "path": "apps/host/test/db.test.ts",
+        "why": "pins the migration count and the schema a fresh database ends at"
+      },
+      {
+        "path": "apps/host/test/chat-search-index.test.ts",
+        "why": "pins the migration count"
+      },
+      {
+        "path": "apps/host/test/frecency.test.ts",
+        "why": "pins the migration count"
+      },
+      {
+        "path": "apps/host/test/lessons.test.ts",
+        "why": "pins the migration count"
+      },
+      {
+        "path": "apps/host/test/snooze.test.ts",
+        "why": "pins the migration count"
+      },
+      {
+        "path": "apps/host/test/migration-collision.test.ts",
+        "why": "the migration fingerprints: fails when a shipped migration is edited, moved or inserted"
+      }
+    ]
+  },
   "daily": [
     {
       "group": "wording guards",

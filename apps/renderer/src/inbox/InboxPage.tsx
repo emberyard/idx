@@ -22,6 +22,7 @@ import { Check, CheckCheck, CircleCheck, Loader2, MessageSquarePlus, TriangleAle
 import { Button, Card, EmptyState, Kbd, Row } from '../ui';
 import { formatAge } from '../lib/format';
 import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
+import { isLimitText } from '../accounts/limitText';
 import { useAnswered } from './answered';
 import { DoneRow } from './DoneRow';
 import { InboxLimitsLine } from '../activity/InboxLimitsLine';
@@ -387,7 +388,8 @@ function Body({ width }: { width: number | null }) {
   const fetched = usePendingRequests(needsList);
   const done = useDoneToday();
   const allowAll = useAllowAllSafe();
-  const failedList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) === 'error'), [needsList, fetched]);
+  // ticket 1328: a chat stopped at a usage limit needs you, but it did not fail: it is not counted or toned as a failure.
+  const failedList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) === 'error' && !isLimitText(e.session.lastError)), [needsList, fetched]);
   const sortedNeeds = useMemo(() => orderByProjectNewest(needsList.map((e) => ({ ...e, id: e.sessionId, at: e.since }))), [needsList]);
   const workers = useWaitingWorkers();
   const limits = useIdx((s) => s.resumeAt);

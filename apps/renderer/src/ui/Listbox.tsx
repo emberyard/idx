@@ -4,7 +4,7 @@ import { cn } from '../lib/cn';
 import { Badge } from './Badge';
 import { Kbd } from './Kbd';
 
-export interface ListboxOption { id: string; label: string; description?: string; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string; /** ticket 529: dimmed, with its reason in `description`; choosing it does nothing. */ disabled?: boolean; /** ticket 700: [start, length] ranges of `label` drawn as highlighted matches. */ marks?: ReadonlyArray<readonly [number, number]>; /** ticket 712: a small mark right after the label (a chat's CLI mark). */ trail?: ReactNode; /** ticket 935: right-aligned, after the description: a time or a value, the same on every row of a kind. */ meta?: ReactNode }
+export interface ListboxOption { id: string; label: string; description?: string; /** ticket 1327: a second line under the label (a search hit's matching text), with its own [start, length] highlights. The row is two lines tall; `marks` then belong to this line's owner. */ second?: { text: string; marks?: ReadonlyArray<readonly [number, number]> }; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string; /** ticket 529: dimmed, with its reason in `description`; choosing it does nothing. */ disabled?: boolean; /** ticket 700: [start, length] ranges of `label` drawn as highlighted matches. */ marks?: ReadonlyArray<readonly [number, number]>; /** ticket 712: a small mark right after the label (a chat's CLI mark). */ trail?: ReactNode; /** ticket 935: right-aligned, after the description: a time or a value, the same on every row of a kind. */ meta?: ReactNode }
 
 function enabledIds(options: readonly ListboxOption[]): string[] {
   return options.filter((o) => !o.disabled).map((o) => o.id);
@@ -37,6 +37,8 @@ export interface ListboxProps {
   onActiveChange: (id: string) => void;
   onSelect: (id: string) => void;
   emptyText: string;
+  /** ticket 1327: a row's label takes the whole row before it is cut; the description gets what is left (the search palette). Without it the label stops at three fifths. */
+  titleFirst?: boolean;
   className?: string;
   /** Set when this list itself is focused (a time list). Omit it and focus stays on the owner, as `Select` does. */
   tabIndex?: number;
@@ -52,7 +54,9 @@ export interface ListboxProps {
 /** ticket 1164: one variant, the picker (a search box over it is the owner's own input; the list is the same). */
 export const LISTBOX_VARIANTS = ['picker'] as const;
 export const LISTBOX_SIZE_TOKENS = { md: 'menu-item' } as const;
-export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, className, tabIndex, onKeyDown }: ListboxProps) {
+export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, titleFirst = false, className, tabIndex, onKeyDown }: ListboxProps) {
+  // The description starts from nothing and grows into what the label leaves; it gives way first.
+  const descClass = titleFirst ? 'min-w-0 grow shrink-[999] basis-0 truncate text-xs text-muted-foreground' : 'min-w-0 flex-1 truncate text-xs text-muted-foreground';
   // Keep the active option visible when the list scrolls inside its container (arrows, paging).
   useEffect(() => {
     if (activeId === null) return;
@@ -84,13 +88,28 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               onMouseMove={() => o.id !== activeId && onActiveChange(o.id)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => { if (!o.disabled) onSelect(o.id); }}
-              className="flex min-h-menu-item cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm aria-selected:bg-overlay-selected aria-disabled:opacity-(--idx-effect-disabled-opacity) [&_svg:not([class*='size-'])]:size-icon [&_svg:not([class*='text-'])]:text-muted-foreground"
+              data-two-line={o.second ? true : undefined}
+              className="flex min-h-menu-item cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm aria-selected:bg-overlay-selected aria-disabled:opacity-(--idx-effect-disabled-opacity) data-two-line:items-start data-two-line:py-1.5 [&_svg:not([class*='size-'])]:size-icon [&_svg:not([class*='text-'])]:text-muted-foreground"
             >
               {o.icon}
-              <span className={o.description ? 'min-w-0 max-w-3/5 shrink-0 truncate' : 'min-w-0 flex-1 truncate'}>{o.marks && o.marks.length > 0 ? <Marked text={o.label} marks={o.marks} /> : o.label}</span>
-              {o.trail}
-              {o.tag ? <Badge>{o.tag}</Badge> : null}
-              {o.description ? <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{o.description}</span> : null}
+              {o.second ? (
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span data-option-title className="min-w-0 truncate">{o.label}</span>
+                    {o.trail}
+                    {o.tag ? <Badge>{o.tag}</Badge> : null}
+                    {o.description ? <span className={descClass}>{o.description}</span> : null}
+                  </span>
+                  <span data-option-second className="min-w-0 truncate text-xs text-muted-foreground">{o.second.marks && o.second.marks.length > 0 ? <Marked text={o.second.text} marks={o.second.marks} /> : o.second.text}</span>
+                </span>
+              ) : (
+                <>
+                  <span data-option-title className={!o.description ? 'min-w-0 flex-1 truncate' : titleFirst ? 'min-w-0 truncate' : 'min-w-0 max-w-3/5 shrink-0 truncate'}>{o.marks && o.marks.length > 0 ? <Marked text={o.label} marks={o.marks} /> : o.label}</span>
+                  {o.trail}
+                  {o.tag ? <Badge className="shrink-0">{o.tag}</Badge> : null}
+                  {o.description ? <span className={descClass}>{o.description}</span> : null}
+                </>
+              )}
               {o.meta ? <span data-option-meta className="max-w-[40%] min-w-24 shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">{o.meta}</span> : null}
               {o.keys ? <Kbd keys={o.keys} /> : null}
             </div>

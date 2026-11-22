@@ -6,6 +6,7 @@ import { renderWithIdx } from '../test/render';
 import { filesFoldScope } from '../panel/filesFoldScope';
 import { foldMemory } from '../store/foldMemory';
 import { DEFAULT_PREFS, migrateLinkMode, sanitizePrefs } from '../theme/prefs';
+import { useToasts } from '../ui/Toast';
 import { ChatLinksProvider, clearExistsCache } from './ChatLinks';
 import { clearPathLookupCache } from './pathLookup';
 import { SentText } from './SentText';
@@ -30,6 +31,7 @@ const DISK: Record<string, 'file' | 'dir'> = {
   '/Users/sam/notes/site/index.html': 'file',
   '/Users/sam/notes/src/sync.ts': 'file',
   '/Users/sam/notes/src/queue': 'dir',
+  '/Users/sam/Library/Caches/reports': 'dir',
 };
 const abs = (p: string) => (p === '~' ? HOME : p.startsWith('~/') ? `${HOME}/${p.slice(2)}` : p);
 
@@ -94,11 +96,13 @@ describe('IDX-1331 a plain click opens inside the app', () => {
   });
 
   it('a local .html file, in the project or outside it: the built-in browser, as file://', async () => {
-    const { user } = answer('`~/Library/Caches/reports/REVIEW.html` and site/index.html');
+    const { user, store } = answer('`~/Library/Caches/reports/REVIEW.html` and site/index.html');
     await user.click(await screen.findByRole('link', { name: '~/Library/Caches/reports/REVIEW.html' }));
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'file:///Users/sam/Library/Caches/reports/REVIEW.html');
     await user.click(await screen.findByRole('link', { name: 'site/index.html' }));
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'file:///Users/sam/notes/site/index.html');
+    // A local page is a report: the Reports tab comes to the front with it (the Browser tab would sit on an empty New tab).
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'reports' });
     expect(pm().openInEditor).not.toHaveBeenCalled();
   });
 
@@ -125,40 +129,69 @@ describe('IDX-1331 ⌘-click, the hover button and the menu open outside', () =>
     expect(pm().browser.newTab).not.toHaveBeenCalled();
   });
 
-  it('the hover button on a file link opens it outside and says where; Copy path copies the full path', async () => {
+  it('hover on a file link: one icon that opens it outside and says so; the full path shows under the link; Copy is in the menu', async () => {
     const { user } = answer('`~/Library/Caches/reports/REVIEW.html`');
-    await screen.findByRole('link', { name: '~/Library/Caches/reports/REVIEW.html' });
-    await user.click(screen.getByRole('button', { name: /^Open with default app: \/Users\/sam\/Library\/Caches\/reports\/REVIEW\.html$/ }));
+    const link = await screen.findByRole('link', { name: '~/Library/Caches/reports/REVIEW.html' });
+    await user.hover(link);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('/Users/sam/Library/Caches/reports/REVIEW.html');
+    const group = link.closest('[class~="group/link"]')!;
+    expect(group.querySelectorAll('button')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Open outside: /Users/sam/Library/Caches/reports/REVIEW.html' }));
     expect(pm().openInEditor).toHaveBeenCalledWith('/Users/sam/Library/Caches/reports/REVIEW.html', expect.anything());
     expect(pm().browser.newTab).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Copy path: /Users/sam/Library/Caches/reports/REVIEW.html' }));
+    fireEvent.contextMenu(link);
+    await user.click(await screen.findByRole('menuitem', { name: 'Copy path' }));
     await waitFor(async () => expect(await navigator.clipboard.readText()).toBe('/Users/sam/Library/Caches/reports/REVIEW.html'));
   });
 
-  it('the hover button on a web link opens the default browser', async () => {
+  it('hover on a web link: the same icon opens the default browser', async () => {
     const { user } = answer('[docs](https://example.com/docs)');
-    await user.click(screen.getByRole('button', { name: /^Open in my browser: / }));
+    await user.click(screen.getByRole('button', { name: /^Open outside: / }));
     expect(pm().openExternal).toHaveBeenCalledWith('https://example.com/docs');
   });
 
-  it('right-click on a file: open here, open outside, Reveal in Finder, Copy path', async () => {
-    answer('`src/sync.ts`');
+  it('right-click, the same names on every link: Open in IDX, Open outside, Copy path (a web link: Copy link), Reveal in Finder', async () => {
+    const { user } = answer('`src/sync.ts` and [docs](https://example.com/docs)');
     fireEvent.contextMenu(await screen.findByRole('link', { name: 'src/sync.ts' }));
-    const menu = await screen.findByRole('menu');
-    const rows = [...menu.querySelectorAll('[role=menuitem]')].map((e) => e.textContent);
-    // Each of the first two rows also carries its gesture (Click, ⌘-click) as a hint.
-    expect(rows[0]).toMatch(/^Open in IDX/);
-    expect(rows[1]).toMatch(/^Open with default app/);
-    expect(rows).toEqual(expect.arrayContaining(['Reveal in Finder', 'Copy path']));
+    let menu = await screen.findByRole('menu');
+    expect([...menu.querySelectorAll('[role=menuitem]')].map((e) => e.textContent)).toEqual(['Open in IDX', 'Open outside', 'Copy path', 'Reveal in Finder']);
+    await user.click(screen.getByRole('menuitem', { name: 'Reveal in Finder' }));
+    expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/sam/notes/src/sync.ts');
+    fireEvent.contextMenu(screen.getByRole('link', { name: 'docs' }));
+    menu = await screen.findByRole('menu');
+    expect([...menu.querySelectorAll('[role=menuitem]')].map((e) => e.textContent)).toEqual(expect.arrayContaining(['Open in IDX', 'Open outside', 'Copy link']));
   });
 
-  it('right-click on a folder of the project: Show in Files, Open in Finder, Copy path', async () => {
+  it('right-click on a folder of the project: Open in IDX shows it in the Files tab', async () => {
     const { user, store } = answer('`src/queue`');
     fireEvent.contextMenu(await screen.findByRole('link', { name: 'src/queue' }));
     const menu = await screen.findByRole('menu');
-    expect([...menu.querySelectorAll('[role=menuitem]')].map((e) => e.textContent)).toEqual(['Show in Files', 'Open in Finder', 'Copy path']);
-    await user.click(screen.getByRole('menuitem', { name: 'Show in Files' }));
+    expect([...menu.querySelectorAll('[role=menuitem]')].map((e) => e.textContent)).toEqual(['Open in IDX', 'Open outside', 'Copy path', 'Reveal in Finder']);
+    await user.click(screen.getByRole('menuitem', { name: 'Open in IDX' }));
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
+  });
+
+  it('a folder outside the project: the Files pane cannot list it, so a click opens Finder and says why; its menu has no Open in IDX', async () => {
+    const { user } = answer('Reports are in `~/Library/Caches/reports`.');
+    const dir = await screen.findByRole('link', { name: '~/Library/Caches/reports' });
+    await user.click(dir);
+    expect(pm().openInEditor).toHaveBeenCalledWith('/Users/sam/Library/Caches/reports', 'default');
+    expect(useToasts.getState().items.at(-1)).toMatchObject({ title: 'Opened in Finder', description: "The Files pane lists this project's folder only." });
+    fireEvent.contextMenu(dir);
+    const menu = await screen.findByRole('menu');
+    expect([...menu.querySelectorAll('[role=menuitem]')].map((e) => e.textContent)).toEqual(['Open outside', 'Copy path', 'Reveal in Finder']);
+  });
+
+  it('one look for every link in a message: the link colour, an underline only on hover; a path in backticks keeps its code face', async () => {
+    answer('`src/sync.ts`, src/sync.ts, https://example.com/a and [docs](https://example.com/docs)');
+    await screen.findByRole('link', { name: 'src/sync.ts', description: '/Users/sam/notes/src/sync.ts' }).catch(() => null);
+    await waitFor(() => expect(document.querySelectorAll('a[data-file-link]')).toHaveLength(2));
+    const all = [...document.querySelectorAll<HTMLElement>('a[data-file-link], a[data-web-link]')];
+    expect(all).toHaveLength(4);
+    for (const a of all) expect(a.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-accent-text', '[&_code]:text-accent-text', 'no-underline', 'hover:underline']));
+    expect(new Set(all.map((a) => a.className.replace(' cursor-pointer', ''))).size).toBe(1);
+    expect(document.querySelector('a[data-file-link] code')).not.toBeNull();
+    expect(document.querySelector('[data-smart-link]')).toBeNull();
   });
 });
 

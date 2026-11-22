@@ -54,7 +54,16 @@ export type LabHome = (typeof LAB_HOMES)[LabHomeId];
 export const LAB_ALREADY_DRAWN = ['settings.cli-bridge'] as const;
 
 export const labHome = (id: string): LabHome | 'labs' => (id in LAB_HOMES ? LAB_HOMES[id as LabHomeId] : 'labs');
-export const labStaysInLabs = (id: string): boolean => labHome(id) === 'labs';
+/**
+ * IDX-1327: agents the app does not offer yet, because its driver has not carried real work on this Mac. A held agent has no card on Agents and accounts,
+ * no row on Labs, no switch on the capabilities page and no line in the Toolbox lists. Its lab ships Off and has no switch on screen while it is held.
+ * To offer an agent again, take it out of this list: its switch comes back on the capabilities page and its card follows that switch.
+ */
+export const HELD_AGENTS = { codex: 'agents.codex' } as const satisfies Record<string, string>;
+export const agentHeld = (agentId: string): boolean => agentId in HELD_AGENTS;
+export const heldAgentLab = (agentId: string): string | null => (agentId in HELD_AGENTS ? HELD_AGENTS[agentId as keyof typeof HELD_AGENTS] : null);
+export const labHeld = (labId: string): boolean => (Object.values(HELD_AGENTS) as string[]).includes(labId);
+export const labStaysInLabs = (id: string): boolean => labHome(id) === 'labs' && !labHeld(id);
 export const labAlreadyDrawn = (id: string): boolean => (LAB_ALREADY_DRAWN as readonly string[]).includes(id);
 
 export type CapGroup = keyof typeof CAPABILITIES_PAGE.groups;
@@ -131,7 +140,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'lan', name: 'Home Wi-Fi for the phone', line: 'The phone page would also be reachable on your home network.', group: 'needs', control: { kind: 'phone', field: 'lan' }, defaultOn: false, reason: 'That exposes this Mac on the local network.', show: show('phone') },
   { id: 'away-address', name: 'Away address', line: 'A saved address lets you reach this Mac from elsewhere. You type it yourself.', group: 'needs', control: { kind: 'phone', field: 'away' }, defaultOn: false, reason: 'An address off this Mac needs one explicit yes.', show: show('phone') },
   { id: 'browser-chat', name: 'Browser chat', line: 'A chat page on the phone address. It stays off until you turn it on.', group: 'needs', control: { kind: 'lab', labId: 'desktop.browser' }, defaultOn: false, reason: 'The page is served on the phone address.', show: show('phone') },
-  { id: 'codex', name: 'Codex as an agent', line: 'Still being checked on this Mac. It stays off until that is done.', group: 'needs', control: { kind: 'lab', labId: 'agents.codex' }, defaultOn: false, broken: true, reason: 'The adapter has not been run against a real Codex.', show: show('labs') },
+  { id: 'codex', name: 'Codex as an agent', line: 'Still being checked on this Mac. It stays off until that is done.', group: 'needs', control: { kind: 'lab', labId: 'agents.codex' }, defaultOn: false, broken: true, reason: 'The adapter has not been run against a real Codex.', show: show('profiles') },
 ];
 
 /** A stored boolean wins. Anything else means the catalogue default. */

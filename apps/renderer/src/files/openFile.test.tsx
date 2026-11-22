@@ -224,7 +224,8 @@ describe('ticket 365: the surfaces use it', () => {
     await user.keyboard('{/Meta}');
     expect(pm().openInEditor).toHaveBeenCalledWith(`${ROOT}/src/a.ts`, expect.anything());
     fireEvent.contextMenu(link);
-    for (const n of [/^Open in IDX/, /^Open in /, /Reveal in Finder/, /^Copy path$/, /Copy path:line/]) expect((await screen.findAllByRole('menuitem', { name: n })).length).toBeGreaterThan(0);
+    // IDX-1331: a link's menu uses the same four names everywhere.
+    for (const n of [/^Open in IDX$/, /^Open outside$/, /^Copy path$/, /^Reveal in Finder$/]) expect((await screen.findAllByRole('menuitem', { name: n })).length).toBeGreaterThan(0);
   });
   it('a terminal path: click opens Details of the chat in front at the line; ⌘-click the editor', () => {
     const ctx = { id: 't1', projectId: 'p1', cwd: ROOT };

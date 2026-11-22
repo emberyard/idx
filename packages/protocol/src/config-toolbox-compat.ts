@@ -1,3 +1,4 @@
+import { agentHeld } from './config-default-on.js';
 import { TOOLBOX_AGENTS, agentGetsGateway } from './config-toolbox.js';
 
 /**
@@ -107,7 +108,7 @@ const MATRIX: Record<ToolboxCapability, Record<string, ToolboxCompatCell>> = {
     claude: through('A command is inserted from the message box. Import reads .claude/commands. Claude still runs those files itself.', D.claudeSkills),
     gemini: through('A command is inserted from the message box. A Gemini extension can bundle commands. No separate command folder was named, so none is scanned.', D.geminiExt),
     cursor: through('A command is inserted from the message box. No Cursor page named a command folder to copy, so none is scanned.', D.cursorSkills),
-    grok: through('A command is inserted from the message box. Grok lists commands in its own session. No command file to copy was named.', D.grokCommands),
+    grok: through('A command is inserted from the message box. Grok lists its own commands itself. No command file to copy was named.', D.grokCommands),
     kimi: through('A command is inserted from the message box. No Kimi page named a command file, so none is scanned.', D.kimiMcp),
     opencode: through('A command is inserted from the message box. No OpenCode page named a command file, so none is scanned.', D.opencodeMcp),
     dsh: through('A command is inserted from the message box. No vendor page named a DeepSeek command file.', null),
@@ -155,7 +156,7 @@ const MATRIX: Record<ToolboxCapability, Record<string, ToolboxCompatCell>> = {
     kimi: through('The app can give a note it stored. No Kimi page named a memory file, so none is written.', D.kimiSkills),
     opencode: through('The app can give a note it stored. No OpenCode page named a memory file, so none is written.', D.opencodeMcp),
     dsh: through('The app can give a note it stored. No vendor page named a DeepSeek memory file.', null),
-    codex: native('Codex has a memories switch, off unless the person turns it on. This app does not write that file. A note the app already stored can still be given.', D.codexConfig),
+    codex: native('Codex has a memories switch, off until the person switches it on. This app does not write that file. A note the app already stored can still be given.', D.codexConfig),
     antigravity: no('No vendor page named an Antigravity memory file, and this chat is not handed the app tools.'),
   },
   secrets: {
@@ -179,6 +180,8 @@ export const TOOLBOX_COMPAT = {
   capabilities: TOOLBOX_CAPABILITIES,
   /** Hosts that Anthropic says must be connected on claude.ai. There is no local package. */
   claudeCloudHosts: ['microsoft365.mcp.claude.com', 'gmail.mcp.claude.com', 'gcal.mcp.claude.com'] as const,
+  /** IDX-1327: rows of one kind shown before "Show all". */
+  listFirst: 6,
   copy: {
     bringIn: 'Bring in what you already have',
     trust: 'Trust this',
@@ -207,6 +210,13 @@ export const TOOLBOX_COMPAT = {
     storeNeedsName: 'The command needs {name} where the secret name goes.',
     activityLine: (agent: string, tool: string): string => `${agent} called ${tool}`,
     compatTitle: 'What each agent can use',
+    /** IDX-1327: the short state on a closed row, and what its fold is called. */
+    needsOk: 'Needs your OK',
+    stateOff: 'Off',
+    compatSummary: (ok: number, total: number): string => `${ok} of ${total} agents`,
+    compatAll: (kinds: number): string => `${kinds} kinds of thing, one line per agent`,
+    showAll: (n: number): string => `Show all ${n}`,
+    showFewer: 'Show fewer',
     here: 'On this Mac',
     cannot: (why: string): string => why,
   },
@@ -224,7 +234,8 @@ export function toolboxCompatRows(): { id: ToolboxCapability; label: string; cel
   return TOOLBOX_CAPABILITIES.map((cap) => ({
     id: cap.id,
     label: cap.label,
-    cells: TOOLBOX_AGENTS.map((agent) => {
+    // IDX-1327: an agent the app does not offer yet (HELD_AGENTS) has no line here.
+    cells: TOOLBOX_AGENTS.filter((agent) => !agentHeld(agent.id)).map((agent) => {
       const cell = TOOLBOX_COMPAT.cell(cap.id, agent.id);
       return { agent: agent.id, name: agent.name, how: cell.how, why: cell.why, doc: cell.doc };
     }),
@@ -303,7 +314,7 @@ export function cloudAccount(input: { name: string; command?: string | null | un
 }
 
 export function worksWith(capability: ToolboxCapability): string {
-  const names = TOOLBOX_AGENTS.filter((agent) => TOOLBOX_COMPAT.cell(capability, agent.id).how !== 'Not possible').map((agent) => agent.name);
+  const names = TOOLBOX_AGENTS.filter((agent) => !agentHeld(agent.id) && TOOLBOX_COMPAT.cell(capability, agent.id).how !== 'Not possible').map((agent) => agent.name);
   return `${TOOLBOX_COMPAT.copy.worksWith} ${names.join(', ')}`;
 }
 

@@ -1,6 +1,6 @@
 import { CHAT_PILL, stopIsRetryable, type ChatPillState } from '#config';
 import { STATUS_RULE, statusIdForSession } from '@idx/tokens';
-import { useChatLimit } from '../accounts/limit';
+import { isLimitText, useChatLimit } from '../accounts/limit';
 import { cn } from '../lib/cn';
 import { useIdxOr } from '../store/context';
 import { StatusGlyph, Tooltip, type GlyphKind } from '../ui';
@@ -11,7 +11,9 @@ import { StatusGlyph, Tooltip, type GlyphKind } from '../ui';
  * limit was a green "Done" while its banner said "Action needed from you".
  */
 const BY_STATUS: Readonly<Record<string, ChatPillState>> = { needs_you: 'needs_you', error: 'error' };
-export function pillState(status: string | undefined, limited = false): ChatPillState | null {
+/** ticket 1328: `limitStop` is a chat whose stored error is the agent's own "you've hit your limit": that is Limit reached (amber), never Failed (red). */
+export function pillState(status: string | undefined, limited = false, limitStop = false): ChatPillState | null {
+  if (status === 'error' && limitStop) return 'limit';
   const own = status !== undefined ? BY_STATUS[status] ?? null : null;
   return own ?? (limited && status !== 'working' ? 'limit' : null);
 }
@@ -34,7 +36,7 @@ export const PILL_GLYPH: Record<ChatPillState, GlyphKind> = { working: 'working'
 export function usePillState(sessionId: string | null): ChatPillState | null {
   const session = useIdxOr((s) => (sessionId ? s.sessions[sessionId] : undefined), undefined);
   const { reach } = useChatLimit(sessionId);
-  return pillState(session?.status, reach !== null);
+  return pillState(session?.status, reach !== null, isLimitText(session?.lastError));
 }
 
 /** ticket 1158: Working / Needs you / Error / Done in the chat header. The words carry the meaning, the hue only backs them. */
@@ -43,7 +45,7 @@ export function ChatStatusPill({ sessionId, className }: { sessionId: string | n
   // The same answer as the limit banner under the header (account usage, else the chat's own limit notice), so the two never disagree.
   const { reach } = useChatLimit(sessionId);
   const limitTip = reach ? `${reach.name} limit reached` : undefined;
-  const state = pillState(session?.status, reach !== null);
+  const state = pillState(session?.status, reach !== null, isLimitText(session?.lastError));
   if (!state) return null;
   const retryable = state === 'error' && !!session?.lastError && stopIsRetryable(session.lastError);
   const id = retryable ? statusIdForSession('error', true) : state === 'error' ? statusIdForSession('error', false) : state === 'needs_you' ? statusIdForSession('needs_you') : state === 'done' ? statusIdForSession('done') : state === 'working' ? statusIdForSession('working') : null;

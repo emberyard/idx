@@ -52,7 +52,7 @@ import { REVIEW } from '@idx/protocol/config-review';
 import { openSheet as openShipSheet } from '../ship/shipStore';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId, toast } from '../ui';
 import { refreshFrecency, useFrecencyScores } from '../store/frecency';
-import { distinctHint, dropLoneHeadings, headingOf, inDrawnOrder, type PaletteItem, rankPalette } from './palette';
+import { distinctHint, dropLoneHeadings, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, oncePerChat, type PaletteItem, rankPalette } from './palette';
 import { shortPath } from '../browse/Browser';
 import { distinctChatLabel } from '../store/chatTitles';
 import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
@@ -62,6 +62,8 @@ import { TILES } from '@idx/protocol/config-tiles';
 import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
+/** ticket 1327: a row's tag, with the count when it stands for several hits in one chat ("Archived · 3 matches"); a chat row says even one, since its Messages row is gone. */
+const hitTag = (r: PaletteItem): string => [r.tag, r.repeats && (r.repeats > 1 || r.group === 'Chats') ? SEARCH.copy.sameLine(r.repeats) : ''].filter(Boolean).join(' · ');
 const clipLine = (s: string | undefined): string => {
   if (!s) return '';
   const one = s.replace(/\s+/g, ' ').trim();
@@ -145,10 +147,10 @@ export function CommandPalette() {
     // The age column already says when; a "Today 08:01" telling same-titled chats apart is left out (the project heading tells them apart).
     const tellApart = (x: (typeof listed)[number]): string => { const t = secondary.get(x.id); return t && t !== compactTime(x.lastEventAt, now) ? t : x.preview ?? ''; };
     const sessionItems = listed.map((x): PaletteItem => ({
-      id: `session:${x.id}`, group: 'Chats', label: sessionLabel(x), recency: activityAt(x), sessionId: x.id, ...(fre ? { frecency: fre.chat[x.id] ?? 0 } : {}),
+      id: `session:${x.id}`, group: 'Chats', label: fullTitle(sessionLabel(x), x.preview), recency: activityAt(x), sessionId: x.id, ...(fre ? { frecency: fre.chat[x.id] ?? 0 } : {}),
       heading: isQuickChat(projects[x.projectId]) || !projects[x.projectId] ? PALETTE_MATCH.copy.chatsNoProject : PALETTE_MATCH.copy.chatsIn(projectLabel(projects[x.projectId]!)),
-      hint: distinctHint(sessionLabel(x), x.smart?.summary || tellApart(x)),
-      loneHint: [placeOf(projects[x.projectId]), distinctHint(sessionLabel(x), x.smart?.summary || tellApart(x))].filter(Boolean).join(' · '),
+      hint: distinctHint(fullTitle(sessionLabel(x), x.preview), x.smart?.summary || tellApart(x)),
+      loneHint: [placeOf(projects[x.projectId]), distinctHint(fullTitle(sessionLabel(x), x.preview), x.smart?.summary || tellApart(x))].filter(Boolean).join(' · '),
       match: [placeOf(projects[x.projectId]), x.kind, x.model ?? '', x.smart?.summary, ...(x.smart?.tags ?? [])].filter(Boolean).join(' '),
       meta: <Age at={activityAt(x)} now={now} />,
       running: x.status === 'working' || x.status === 'needs_you',
@@ -401,16 +403,16 @@ export function CommandPalette() {
     if (h.outside) {
       const o = h.outside;
       return [{
-        id: `outside:${h.messageId}`, group: 'Messages', label: h.snippet, marks,
+        id: `outside:${h.messageId}`, group: 'Messages', label: h.snippet, marks, title: o.title || OUTSIDE_CHATS.copy.untitled, chatKey: `outside:${o.cli}:${o.nativeId}`,
         tag: OUTSIDE_CHATS.copy.paletteHit(CLI_MARK.names[o.cli]),
-        hint: [o.title || OUTSIDE_CHATS.copy.untitled, placeOf(projects[h.projectId]), around].filter(Boolean).join(' · '), meta: formatAge(Date.now() - h.ts),
+        hint: [placeOf(projects[h.projectId]), around].filter(Boolean).join(' · '), meta: formatAge(Date.now() - h.ts),
         recency: h.ts, running: false, run: () => actions.openImport(h.projectId, { cli: o.cli, nativeId: o.nativeId }),
       }];
     }
     if (h.source === 'memory' || h.memoryId) {
       return [{
-        id: `memory:${h.memoryId ?? h.messageId}`, group: 'Messages', label: h.snippet, marks, tag: LIBRARY.copy.memoryTag,
-        hint: [h.title, around].filter(Boolean).join(' · '), meta: formatAge(Date.now() - h.ts), recency: h.ts, running: false,
+        id: `memory:${h.memoryId ?? h.messageId}`, group: 'Messages', label: h.snippet, marks, tag: LIBRARY.copy.memoryTag, title: h.title || LIBRARY.copy.memoryTag,
+        hint: around, meta: formatAge(Date.now() - h.ts), recency: h.ts, running: false,
         run: () => {
           if (projects[h.projectId]) void actions.openProject(h.projectId);
           else { toast({ title: LIBRARY.copy.memoryMissing }); actions.openSettings('connections'); }
@@ -419,16 +421,16 @@ export function CommandPalette() {
     }
     if (h.source === 'output' || h.outputId) {
       return [{
-        id: `output:${h.outputId ?? h.messageId}`, group: 'Messages', label: h.snippet, marks, tag: LIBRARY.copy.outputTag,
-        hint: [h.title, around].filter(Boolean).join(' · '), meta: formatAge(Date.now() - h.ts), recency: h.ts, running: false,
+        id: `output:${h.outputId ?? h.messageId}`, group: 'Messages', label: h.snippet, marks, tag: LIBRARY.copy.outputTag, title: h.title || LIBRARY.copy.outputTag,
+        hint: around, meta: formatAge(Date.now() - h.ts), recency: h.ts, running: false,
         run: () => actions.openOutputs(h.projectId === LIBRARY.noProject ? null : h.projectId, h.outputId ?? null),
       }];
     }
     if (h.past) {
       const pastHit = h.past;
       return [{
-        id: `past-line:${pastHit.id}:${pastHit.seq}`, group: 'Messages', label: h.snippet, marks,
-        hint: [h.title, around].filter(Boolean).join(' · '), meta: formatAge(Date.now() - h.ts), recency: h.ts, running: false,
+        id: `past-line:${pastHit.id}:${pastHit.seq}`, group: 'Messages', label: h.snippet, marks, title: h.title || OUTSIDE_CHATS.copy.untitled, chatKey: `past:${pastHit.id}`,
+        hint: around, meta: formatAge(Date.now() - h.ts), recency: h.ts, running: false,
         run: () => openPastChat(pastHit.id, pastHit.seq, parsed.text),
       }];
     }
@@ -437,13 +439,14 @@ export function CommandPalette() {
     const chat = session ?? archivedEntry?.session;
     if (!chat && !archivedEntry) return [];
     const where = session ? placeOf(projects[h.projectId]) : archivedEntry!.where;
-    const chatName = chat ? sessionLabel(chat) : archivedEntry!.title;
+    const chatName = chat ? fullTitle(sessionLabel(chat), chat.preview) : archivedEntry!.title;
     const projectName = projects[h.projectId] ? projectLabel(projects[h.projectId]) : where;
     const reveal = () => actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts, term: parsed.text });
     return [{
       // ticket 935: the chat it is in (and its project) is the hint; the agent name on every row said nothing the chat's own mark does not.
-      id: `message:${h.messageId}`, group: 'Messages', label: h.snippet, marks, ...(archivedEntry ? { tag: GLOSSARY.archive } : {}),
-      hint: [chatName, around || (projectName !== chatName ? projectName : where !== chatName ? where : '')].filter(Boolean).join(' · '), meta: formatAge(Date.now() - h.ts),
+      // ticket 1327: two lines: the chat's name, then the matching text.
+      id: `message:${h.messageId}`, group: 'Messages', label: h.snippet, marks, title: chatName, chatKey: `session:${h.sessionId}`, ...(archivedEntry ? { tag: GLOSSARY.archive } : {}),
+      hint: around || (projectName !== chatName ? projectName : where !== chatName ? where : ''), meta: formatAge(Date.now() - h.ts),
       ...(session ? { sessionId: session.id } : {}),
       recency: h.ts, running: false,
       run: archivedEntry ? () => void archiveOps.restore([archivedEntry]).then((done) => { if (done.length > 0) return reveal(); return undefined; }) : () => void reveal(),
@@ -458,10 +461,10 @@ export function CommandPalette() {
       if (h.past) shown.add(h.past.id);
     }
     return past.filter((p) => !(shown.has(p.id) || (p.held && shown.has(p.held.sessionId)))).map((p): PaletteItem => ({
-      id: `past:${p.id}`, group: 'Past chats', label: p.snippet, ...(p.matches.length > 0 ? { marks: p.matches } : {}),
+      id: `past:${p.id}`, group: 'Past chats', label: p.snippet, title: p.title || OUTSIDE_CHATS.copy.untitled, chatKey: `past:${p.id}`, ...(p.matches.length > 0 ? { marks: p.matches } : {}),
       tag: [RECALL_CLI_NAMES[p.cli], p.agent ? RECALL.copy.agentTag : '', p.repeats.length ? RECALL.copy.repeats(p.repeats.length) : ''].filter(Boolean).join(' · '),
       // When and where first (they survive a narrow row), then the title (left out when it is just the snippet's start). Repeats ride in the tag.
-      hint: [shortDate(p.updatedAt, now), p.folder ? folderName(p.folder) : '', p.snippet.startsWith(p.title.replace(/…$/, '')) ? '' : p.title].filter(Boolean).join(' · '),
+      hint: [shortDate(p.updatedAt, now), p.folder ? folderName(p.folder) : ''].filter(Boolean).join(' · '),
       recency: p.updatedAt, running: false,
       // Held by a chat here: open that chat at the message; otherwise the read-only reader, at the message.
       run: p.held
@@ -508,7 +511,9 @@ export function CommandPalette() {
   const results = useMemo(() => {
     const top = rankPalette(ranked, rankQuery, Date.now(), tuned('paletteResults'), { ...LIST_CAPS.palette, 'Needs you': Number.POSITIVE_INFINITY });
     // A matching line stays even when the chat row is already listed: the line opens that message.
-    return inDrawnOrder(dropLoneHeadings([...top, ...messageItems.slice(0, LIST_CAPS.palette.Messages), ...pastItems.slice(0, LIST_CAPS.palette['Past chats'])]));
+    // ticket 1327: a chat is one row per group. A chat listed under Chats carries its hits as a count; the rest are one Messages row per chat, folded before the cap so the cap counts rows drawn.
+    const folded = foldHitsIntoChats(top, messageItems);
+    return inDrawnOrder(dropLoneHeadings([...folded.top, ...folded.hits.slice(0, LIST_CAPS.palette.Messages), ...oncePerChat(pastItems).slice(0, LIST_CAPS.palette['Past chats'])]));
   }, [ranked, rankQuery, messageItems, pastItems]);
   // ticket 935: Enter with nothing to open says so again (the empty note flashes) instead of doing nothing at all.
   const [nudge, setNudge] = useState(0);
@@ -566,7 +571,7 @@ export function CommandPalette() {
             <p className="text-xs text-muted-foreground">{SETTINGS_SEARCH.copy.paletteEmptyHint}</p>
           </div>
         ) : (
-        <Listbox id={LIST_ID} label="Results" activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
+        <Listbox id={LIST_ID} label="Results" titleFirst activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
           options={results.map((r) => {
             const chat = r.sessionId ? sessions[r.sessionId] : undefined;
             // ticket 935: a chat row carries a status mark only when it says something (working, needs you, error); idle and read rows have none.
@@ -575,7 +580,7 @@ export function CommandPalette() {
             // Every chat row keeps the mark's place, so titles line up whether or not a row has a mark.
             const SettingIcon = r.settingIcon;
             const slot = SettingIcon ? { icon: <SettingIcon aria-hidden className="size-icon-sm" /> } : r.glyph ? { icon: <StatusGlyph kind={r.glyph.kind} label={r.glyph.label} /> } : r.group === 'Chats' ? { icon: mark ? <StatusGlyph kind={mark.kind} {...(mark.hollow ? { hollow: true } : {})} label={mark.label} /> : <span aria-hidden data-mark-slot className="size-icon shrink-0" /> } : {};
-            return { id: r.id, label: r.label, group: headingOf(r), icon: <span data-palette-icon className="grid size-icon shrink-0 place-items-center">{r.id.startsWith('project:') && projects[r.id.slice(8)] ? <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> : (slot as { icon?: ReactNode }).icon ?? null}</span>, ...(r.hint ? { description: r.hint } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}), ...(chat ? { trail: <CliMark session={chat} surface="panel" bare /> } : {}) };
+            return { id: r.id, label: r.title ?? r.label, group: headingOf(r), icon: <span data-palette-icon className="grid size-icon shrink-0 place-items-center">{r.id.startsWith('project:') && projects[r.id.slice(8)] ? <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> : (slot as { icon?: ReactNode }).icon ?? null}</span>, ...(r.hint ? { description: r.hint } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(hitTag(r) ? { tag: hitTag(r) } : {}), ...(r.title ? { second: { text: r.label, ...(r.marks ? { marks: r.marks } : {}) } } : r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}), ...(chat ? { trail: <CliMark session={chat} surface="panel" bare /> } : {}) };
           })} />
         )}
       </div>

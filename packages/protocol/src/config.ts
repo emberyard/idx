@@ -1298,6 +1298,8 @@ export const OUTSIDE_CHATS = {
     turnOnBody: 'Gemini, Grok, Cursor and Antigravity chats for this folder are read from each agent\'s own files, read-only. It is a Labs switch.',
     turnOn: 'Show for this project',
     paletteTag: 'Started elsewhere',
+    /** IDX-1327: the name of the Settings switch (the `chats.started-elsewhere` lab); ⌘K heads its group with the same words. */
+    settingName: 'Chats started elsewhere',
     paletteHit: (cli: string) => `${cli} · started elsewhere`,
     untitled: 'Untitled chat',
     roles: { user: 'You', assistant: 'Agent' },
@@ -3133,7 +3135,8 @@ export const LAYOUT = {
   settingsColumnWidth: 760,
   /** IDX-1259 (large display): from this window width (CSS px, the `huge` breakpoint) the Settings dialog grows to 1280 × 1000 and its page column to this. */
   settingsLargeFrom: 2000,
-  settingsColumnWidthLarge: 920,
+  /** IDX-1327: 1120 since the dialog grows to 1760 on a large window (920 left a third of it blank). */
+  settingsColumnWidthLarge: 1120,
   /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen); IDX-1183 r2: Activity is one 960 column of full-width cards. */
   activityColumnWidth: 960,
   projectsColumnWidth: 1280,
@@ -6003,9 +6006,13 @@ export const CHAT_LINKS = {
   /** The Claude CLI tool that sends files to the user (input `files`, `caption`, `display`). */
   sendFileTool: 'SendUserFile',
   /** Menu and button labels. */
-  openInPanel: 'Open in panel',
-  openInBrowser: 'Open in browser',
+  /** IDX-1331: the same two names on every link, a web address or a path: in the app, or outside (the default browser, the default app or Finder). The glossary bans the older wording for the first, so it is the product's name. */
+  openInPanel: `Open in ${PRODUCT_NAME}`,
+  openInBrowser: 'Open outside',
   copyLink: 'Copy link',
+  /** IDX-1331: a folder outside the chat's project cannot be listed by the Files pane (it lists the project's own tree), so it opens in Finder and says so. */
+  folderOutsideProject: 'Opened in Finder',
+  folderOutsideProjectWhy: 'The Files pane lists this project\'s folder only.',
   openFile: 'Open',
   copyPath: 'Copy path',
   revealInFinder: 'Reveal in Finder',
@@ -6507,6 +6514,9 @@ export const WHATS_NEW = {
   none: 'No notes were published for this version.',
   /** The update button shows this above its headlines. */
   updateLead: 'In this update',
+  /** IDX-1327: About shows this many versions; the rest sit behind `allNotes`, closed until asked for. */
+  shownFirst: 3,
+  allNotes: (older: number) => `All release notes · ${older} older`,
 } as const;
 
 export const ABOUT = {
@@ -6726,7 +6736,7 @@ export const USAGE_READERS = {
   },
   gemini: {
     command: 'gemini',
-    reason: 'Gemini reports the tokens of each turn (`_meta.quota.token_count`), not a plan window. `/stats` only runs inside a Gemini session, and IDX does not call Google with a saved login.',
+    reason: 'Gemini reports the tokens of each reply (`_meta.quota.token_count`), not a plan window. `/stats` only runs inside Gemini itself, and IDX does not call Google with a saved login.',
     /** Login shell has GEMINI_API_KEY and this account does not. The value is never shown. */
     shellKey: 'GEMINI_API_KEY is set in your login shell and was not given to this account.',
     useIt: 'Use it',
@@ -9288,7 +9298,8 @@ export function echoesStopError(reply: string, raw: string): boolean {
 /** IDX-1158: the chat header's status pill: one word per state of the chat, in the status hues (tokens). Idle chats show none. */
 export const CHAT_PILL = {
   states: ['working', 'needs_you', 'limit', 'error', 'done'] as const,
-  label: { working: 'Working', needs_you: 'Needs you', limit: 'Limit', error: 'Failed', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'limit' | 'error' | 'done', string>>,
+  // IDX-1328: a chat stopped at a usage limit says so in words; it is not a failure.
+  label: { working: 'Working', needs_you: 'Needs you', limit: 'Limit reached', error: 'Failed', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'limit' | 'error' | 'done', string>>,
   /** The header is too narrow below this width (px): the pill drops, the title keeps its room. */
   hideBelow: 360,
 } as const;
@@ -9589,6 +9600,8 @@ export const CONNECTIONS = {
     noAccounts: 'No accounts yet.',
     noProjects: 'No projects yet.',
     noServers: 'No connections saved in this project.',
+    /** IDX-1327: the projects with nothing saved are one row, not a row each (thirty projects made thirty identical rows). */
+    noServersIn: (n: number) => (n === 1 ? '1 project has no saved connections' : `${n} projects have no saved connections`),
     notReported: 'Not reported',
     notChecked: 'Not checked yet',
     oldCheck: 'Last check is old',
@@ -9687,6 +9700,8 @@ export const SEARCH = {
     searching: 'Searching messages\u2026',
     /** ⌘K footer: how many rows are on screen. */
     resultCount: (n: number) => (n === 1 ? '1 result' : `${n.toLocaleString('en-US')} results`),
+    /** IDX-1327: a row that stands for several identical hits in one chat. */
+    sameLine: (n: number) => (n === 1 ? '1 match' : `${n} matches`),
     filterHint: 'Tip: in:project and cli:grok narrow the search.',
     noTerm: 'Add a word to search for.',
   },
@@ -10302,15 +10317,19 @@ export const LIMIT_REACHED = {
     next: (resets: string | null) => (resets ? `This chat waits until ${resets}.` : 'This chat waits until the limit resets.'),
     /** Placeholder of the message box while the limit is reached. Send sets the reminder; it does not send the draft. */
     hint: (when: string | null) => (when ? `Waits until ${when}` : 'Waits until the limit resets'),
-    switchAccount: 'Switch account for this chat',
-    wait: 'Wait and notify',
+    switchAccount: 'Switch account',
     waiting: (when: string) => `We will notify you at ${when}`,
     waitingNote: `Works while ${PRODUCT_NAME} is open.`,
     cancelWait: 'Cancel reminder',
-    openUsage: 'Open usage settings',
+    openUsage: 'Usage settings',
     dotTip: (window: string, resets: string | null) => `${window} limit reached${resets ? ` · resets ${resets}` : ''}`,
     /** IDX-926: names the limit (the reset time, Switch account and Wait live in the banner above the message box while it is on). */
     stopped: (window: string) => `Stopped at the ${window.toLowerCase()} limit`,
+    /** IDX-1328: the one line a limit leaves in the chat: what stopped it and, when known, the reset time. */
+    stoppedLine: (window: string, resets: string | null) => `Stopped at the ${window.toLowerCase()} limit${resets ? ` · resets ${resets}` : ''}`,
+    /** IDX-1328: the inbox card of a chat stopped at a limit. */
+    inboxChip: 'Limit reached',
+    inboxLine: (resets: string | null) => (resets ? `Resets ${resets}` : 'The agent did not say when it resets.'),
     stoppedDetail: 'Your work stopped when the limit was reached. Nothing was lost.',
     resume: 'Resume',
     resumeAfter: (when: string) => `You can resume after ${when}`,
@@ -10363,15 +10382,15 @@ export const LIMIT_CARD = {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Switch agent',
     continueTip: 'Pick another agent or account. This chat goes on there; the conversation so far travels with your next message.',
-    resumeTick: 'Continue this chat when the limit resets',
+    /** IDX-1328: one choice for the reset on the banner's quiet row; nothing is picked until the person picks. */
+    whenLabel: 'When it resets:',
+    whenContinue: 'Continue by itself',
+    whenTell: 'Just tell me',
     resumeClosed: `If ${PRODUCT_NAME} is closed at the reset, the chat continues when it opens again, up to ${LIMIT_RESUME_OVERDUE_HOURS} hours later.`,
     resumeNoTime: 'This agent did not say when the limit resets, so this chat cannot continue on its own.',
     /** IDX-897: the chat waits for the reset (thread banner, sidebar row hover, phone list). */
     waiting: (cli: string, when: string) => `Waiting for ${cli} limit · resumes ${when}`,
     waitingHint: 'Sends Continue once at the reset, in the same mode. Nothing else changes.',
-    /** IDX-897: the first choice on a limit is to carry on now elsewhere; waiting for the reset is the fallback. */
-    continueNowLead: 'Continue now on another account or agent. This chat and its work stay here.',
-    fallbackLead: 'Or wait:',
     resumeCancel: 'Cancel',
     stopped: {
       approval: 'an approval is waiting for you',
@@ -11119,7 +11138,7 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'kimi-home': { provider: 'kimi', agent: 'kimi', label: 'Kimi account', description: 'Another Kimi sign-in, kept in its own folder (KIMI_CODE_HOME). Sign in with kimi login in a terminal.', metered: false, signIn: false, addable: false },
   'grok-home': { provider: 'grok', agent: 'grok', label: 'Grok account', description: 'Another Grok sign-in, kept in its own folder (GROK_HOME). Run grok once in a terminal to sign in.', metered: false, signIn: false, addable: false },
   'cursor-home': { provider: 'cursor', agent: 'cursor', label: 'Cursor account', description: 'Another Cursor config folder (CURSOR_CONFIG_DIR). Sign in with cursor-agent login in a terminal.', metered: false, signIn: false, addable: false },
-  'opencode-config': { provider: 'opencode', agent: 'opencode', label: 'OpenCode account', description: 'An extra OpenCode config directory (OPENCODE_CONFIG_DIR). It does not replace the sign-in OpenCode already uses.', metered: false, signIn: false, addable: false },
+  'opencode-config': { provider: 'opencode', agent: 'opencode', label: 'OpenCode account', description: 'An extra OpenCode settings folder (OPENCODE_CONFIG_DIR). It does not replace the sign-in OpenCode already uses.', metered: false, signIn: false, addable: false },
   'acp': { provider: 'acp', agent: 'acp', label: 'Added agent', description: 'An agent added by command. This account uses the environment as it is.', metered: false, signIn: false, addable: false },
   'acp-home': { provider: 'acp', agent: 'acp', label: 'Added agent account', description: 'Another account of an added agent, in its own home folder.', metered: false, signIn: false, addable: false },
 };
@@ -11744,7 +11763,7 @@ export const ACCOUNTS = {
       'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
       'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'cursor-default': 'Your own setup', 'gemini-api-key': 'API key',
       'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account', 'grok-default': 'Your own setup', 'dsh-default': 'Your own DeepSeek key',
-      'codex-home': 'Own folder', 'kimi-home': 'Own folder', 'grok-home': 'Own folder', 'cursor-home': 'Own folder', 'opencode-config': 'Extra config directory',
+      'codex-home': 'Own folder', 'kimi-home': 'Own folder', 'grok-home': 'Own folder', 'cursor-home': 'Own folder', 'opencode-config': 'Extra settings folder',
       'acp': 'The environment as it is', 'acp-home': 'Own home folder',
     } as Record<AccountKindId, string>,
     rows: {
@@ -15328,6 +15347,8 @@ export const CLI_BRIDGE = {
     command: 'Add it to Claude Code', commandHelp: 'Run this in a terminal once. The same server works for any agent that supports MCP.',
     copyCommand: 'Copy command', copied: 'Command copied', copyFailed: 'Could not copy the command', saveFailed: 'Could not save that switch',
     toolsTitle: 'Tools an agent gets', toolsHint: 'Each needs the switch it is listed under.', laterTitle: 'Later', toolsByGroup: (n: number) => (n === 1 ? "1 tool" : `${n} tools`),
+    /** IDX-1327: the per-kind switches are one row that says how many are on (and names a dangerous one that is on); it opens in place. */
+    accessTitle: 'What agents may do', accessSummary: (on: number, total: number) => `${on} of ${total} on`, accessDanger: (name: string) => `${name} is on`,
     changesTitle: 'Recent changes by an agent', noChanges: 'No changes yet.', undo: 'Undo', undone: 'Undone', undoFailed: 'Could not undo: it has changed since.', fromChat: 'from a chat',
     off: 'The agent connection is off. Turn it on in Settings > Connections.',
     readOff: 'Read tools are off in Settings > Connections.',

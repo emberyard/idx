@@ -4,6 +4,7 @@ import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
 import { useSettingReveal } from '../settings/reveal';
+import { isReportUrl, notePageAsked } from '../panel/reportsModel';
 import { openPageForChat } from '../openNow/helpers';
 import { finishedChats } from '../openNow/model';
 import { askPutAwayFinished, useOpenNow } from '../openNow/state';
@@ -2422,9 +2423,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openPanel: (tab) => { if (tab === 'browser') void preloadBrowserView(); set((s) => ({ rightPanel: { open: true, tab }, panelAsked: selectActiveSessionId(s) })); },
     openUrlInPanel(projectId, url, forChat) {
       void preloadBrowserView();
+      notePageAsked(projectId);
       if (forChat) void openPageForChat(projectId, forChat, url).catch(() => undefined);
       else preload().browser.newTab(projectId, url);
-      set({ rightPanel: { open: true, tab: 'browser' } });
+      // ticket 1331: a local HTML file is a report and shows in the Reports tab; asking for the Browser tab left the pane on an empty New tab beside it.
+      set({ rightPanel: { open: true, tab: isReportUrl(url) ? 'reports' : 'browser' } });
     },
     openFileInPanel: (projectId, path, line) => set((st) => ({
       rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId, path, nonce: (st.fileTarget?.nonce ?? 0) + 1, ...(line !== undefined ? { line } : {}) },

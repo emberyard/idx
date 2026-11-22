@@ -119,7 +119,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
           tabIndex={-1}
           data-severity={severity}
           data-kit="dialog" data-variant={danger ? 'danger' : variant} data-size={size}
-          className={cn('relative z-10 flex max-h-full w-full flex-col', size === 'settings' ? 'h-settings-dialog-h max-w-settings-dialog huge:h-settings-dialog-h-lg huge:max-w-settings-dialog-lg overflow-hidden' : cn(size === 'wide' ? 'max-w-dialog-wide' : 'max-w-dialog', 'overflow-y-auto overscroll-contain'), 'animate-popup-in animate-popup-in in-data-[closing]:animate-popup-out border border-border bg-popover text-foreground shadow-dialog outline-none', SHAPE[level.shape], className)}
+          className={cn('relative z-10 flex max-h-full w-full flex-col', size === 'settings' ? 'h-settings-dialog-h-fluid max-w-settings-dialog-fluid huge:h-settings-dialog-h-fluid-lg huge:max-w-settings-dialog-fluid-lg overflow-hidden' : cn(size === 'wide' ? 'max-w-dialog-wide' : 'max-w-dialog', 'overflow-y-auto overscroll-contain'), 'animate-popup-in animate-popup-in in-data-[closing]:animate-popup-out border border-border bg-popover text-foreground shadow-dialog outline-none', SHAPE[level.shape], className)}
         >
           {/* ticket 1183 r3: a danger dialog is told by its title and the button, not a rail or a shield. */}
           <h2 id={titleId} className={hideTitle ? 'sr-only' : cn('section-title shrink-0 px-4 pt-4', closeLabel && 'pr-12')}>

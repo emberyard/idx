@@ -1066,34 +1066,11 @@ button[data-picker] .lucide-chevron-down { display: none; }
 /* Details and every pane that is alone in its stack: its name is the title (14 px, medium, primary ink), not a tab with a bar under it. */
 
 /*
- * Open and copy for an inline link sit above that link's own line. The cluster used to be taken out of
- * flow at the chip's right edge, so the two icons painted on the words that follow. The bar stays in the
- * tab order. It takes pointer hits only while it is shown, and the strip under it bridges the gap so the
- * pointer can move from the link onto the icons. A chip at the line end hugs the end of the column
- * (data-align) so the bar is not clipped by the transcript's sideways clip.
+ * ticket 1331: the one icon a link shows on hover sits right after its last word (LinkOutsideButton). A lab scene or a picture run can
+ * hold it shown without a pointer.
  */
-[data-link-actions] {
-  --link-actions-gap: calc(var(--idx-size-focus-ring) + var(--idx-size-focus-offset) + var(--idx-size-spacing));
-  position: absolute;
-  z-index: 30;
-  inset-inline-start: 0;
-  inset-block-end: calc(100% + var(--link-actions-gap));
-  inline-size: max-content;
-  white-space: nowrap;
-}
-[data-link-actions][data-align='end'] {
-  inset-inline-start: auto;
-  inset-inline-end: 0;
-}
-[data-link-actions]::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  inset-block-start: 100%;
-  block-size: var(--link-actions-gap);
-}
-[data-show-link-actions] [data-link-actions],
-[data-demo-actions] [data-link-actions] {
+[data-show-link-actions] [data-link-out] > span,
+[data-demo-actions] [data-link-out] > span {
   opacity: 1;
   pointer-events: auto;
 }

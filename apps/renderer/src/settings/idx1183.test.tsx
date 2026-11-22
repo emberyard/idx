@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LABS, LAYOUT } from '#config';
 import { Segmented } from '../ui/Segmented';
@@ -53,11 +53,13 @@ describe('IDX-1183 Settings', () => {
     const row = document.querySelector('[data-setting-key="mutedShortcuts"]') as HTMLElement;
     expect(row.textContent!.match(/None muted/g)).toHaveLength(1);
     expect(screen.getByTestId('muted-none')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('shortcut-list-toggle')); // ticket 1327: the list is closed at rest
     expect(screen.getByTestId('shortcut-filter').parentElement!.querySelector('svg')).not.toBeNull();
   });
 
   it('Connections: the Jira email field has a placeholder, and the credential notes sit in a card', async () => {
     const { user } = page('connections', { 'jira.status': () => ({ configured: false }), 'mcp.status': () => ({ servers: [], sessionId: null }) });
+    await user.click((await screen.findByTestId('jira-fold')).querySelector('button')!); // ticket 1327: the form is one closed row until opened
     const email = await screen.findByLabelText('Email');
     expect(email).toHaveAttribute('placeholder', 'you@example.com');
     await user.click(screen.getByRole('button', { name: 'Details' }));

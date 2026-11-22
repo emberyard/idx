@@ -22,7 +22,7 @@ function make(opts: { state?: 'off' | 'on' | 'limited'; projects?: string[] } = 
 describe('frecency (IDX-539)', () => {
   it('migration v43 adds the frecency table', () => {
     const { db } = make();
-    expect(migrations.length).toBe(62); // v62 added agents; v61 schedules; v60 chat outputs
+    expect(migrations.length).toBeGreaterThanOrEqual(43); // this test's own migration exists; the total and the order are held by the fingerprint fixture and db.test.ts
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'frecency'").all()).toHaveLength(1);
   });
 

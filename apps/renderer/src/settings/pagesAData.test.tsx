@@ -2,6 +2,8 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CLI_BRIDGE, LABS, settingsOf, type LabFeature, type SettingsEntryId } from '#config';
 import type { LabRow } from '@idx/protocol/schemas';
+import { labStaysInLabs } from '@idx/protocol/config-default-on';
+import { labEntries } from './settingsIndex';
 import { startLabsFeed, useLabsStore } from '../store/labs';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -58,10 +60,12 @@ describe('IDX-1165 L1: Data, Labs, About', () => {
     });
   }
 
-  it('Labs keeps only the feature still being checked, and no row for the Connections master switch', async () => {
+  it('Labs has no row for an agent that is held (ticket 1327: Codex), and no row for the Connections master switch', async () => {
     await page('labs');
     const rows = document.querySelectorAll('[data-lab]');
-    expect([...rows].map((li) => li.getAttribute('data-lab'))).toEqual(['agents.codex']);
+    expect([...rows].map((li) => li.getAttribute('data-lab'))).toEqual([]);
+    expect(labStaysInLabs('agents.codex')).toBe(false);
+    expect(labEntries([{ id: 'agents.codex', name: 'Codex as an agent', state: 'off' }])).toEqual([]);
     expect(document.querySelector(`[data-lab="${CLI_BRIDGE.labId}"]`)).toBeNull();
     for (const li of rows) {
       expect(within(li as HTMLElement).getByRole('switch')).toBeInTheDocument();

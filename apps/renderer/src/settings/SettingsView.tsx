@@ -1,13 +1,13 @@
 import { Ellipsis, Search, X } from 'lucide-react';
 import { LAYOUT, SETTINGS_NAV } from '#config';
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { devFlavor } from '../lib/devMarker';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
-import { Button, Dialog, DropdownMenu, IconButton, Tooltip, useOverlayStore, Card as KitCard } from '../ui';
+import { Button, Dialog, DropdownMenu, FoldToggle, IconButton, Tooltip, useOverlayStore, Card as KitCard } from '../ui';
 import { defaultLook, lookById, lookFits, useSettingsLook, visibleLooks } from './look';
 import type { LookId, SettingsLookItem } from '@idx/protocol/config-settings-look';
 import { PAGES } from './pages';
@@ -15,7 +15,7 @@ import { LimitsPage } from './pages/limits';
 import { HostSettingsProvider, PageContext, PageTitleContext, SettingsFilterContext, type SettingsFilter } from './row';
 import { StackContext } from './row/context';
 import { HeadSlotContext } from './pages/headSlot';
-import { useRevealOnPage } from './reveal';
+import { useRevealOnPage, useSettingReveal } from './reveal';
 import { pageLabel } from './settingsIndex';
 import { SettingsNav, useBackLabel } from './SettingsNav';
 import { SettingsSearch, SettingsSearchResults } from './SettingsSearch';
@@ -53,6 +53,23 @@ function Filtered({ page, filter, children }: { page: SettingsSection; filter: S
   );
 }
 
+/**
+ * ticket 1327: a page drawn under another page's title that stays behind one row, named after it, until asked for: a click, a search result that
+ * lands on it, or a link that opens that page by name. Closed, the page is not mounted, so it reads nothing.
+ */
+function AlsoFold({ page, asked, children }: { page: SettingsSection; asked: boolean; children: ReactNode }) {
+  const wanted = useSettingReveal((s) => s.target?.page === page);
+  const [open, setOpen] = useState(asked);
+  useEffect(() => { if (asked || wanted) setOpen(true); }, [asked, wanted]);
+  const id = useId();
+  return (
+    <div data-also-fold={page} className="flex flex-col gap-7">
+      <FoldToggle open={open} controls={id} data-also-toggle={page} onToggle={() => setOpen(!open)} className="w-full text-left"><span>{pageLabel(page)}</span></FoldToggle>
+      {open ? <div id={id} className="flex flex-col gap-7">{children}</div> : null}
+    </div>
+  );
+}
+
 function LookBodies({ section }: { section: SettingsSection }) {
   const active = useSettingsLook((s) => s.active);
   const lens = useSettingsLook((s) => (active ? s.lens : null));
@@ -65,9 +82,10 @@ function LookBodies({ section }: { section: SettingsSection }) {
   const pages: SettingsSection[] = [spec.section, ...(spec.also ?? [])];
   return (
     <>
-      {pages.map((id) => {
+      {pages.map((id, i) => {
         const Body = PAGES[id];
-        return <Filtered key={id} page={id} filter={filterFor(spec, id)}><Body /></Filtered>;
+        const body = <Filtered key={id} page={id} filter={filterFor(spec, id)}><Body /></Filtered>;
+        return i > 0 && spec.alsoClosed ? <AlsoFold key={id} page={id} asked={section === id}>{body}</AlsoFold> : body;
       })}
     </>
   );

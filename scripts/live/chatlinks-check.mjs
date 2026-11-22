@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, step, until, openAllProjects, livePorts, settleTarget } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, step, until, openAllProjects, openProject, livePorts, settleTarget } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-chatlinks-'));
 mkdirSync(OUT, { recursive: true });
@@ -103,9 +103,10 @@ try {
   await until('sidebar again', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1600,height:1000}); __idxWindows.focus(${JSON.stringify(first.id)})`);
   await until('window laid out', () => M.eval(`document.documentElement.clientWidth >= 1400`), 8000);
+  await openProject(M, proj.id); // IDX-1331: the project is opened first (its chats are listed only then); the row is found by its id
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await until('links chat row', () => M.eval(`[...document.querySelectorAll('[data-chat-row] button')].some((b) => /Links check/i.test(b.innerText))`), 8000);
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /Links check/i.test(b.innerText))?.click()`);
+  await until('links chat row', () => M.eval(`!!document.querySelector('[data-chat-row="chat-l"] button')`), 8000);
+  await M.eval(`document.querySelector('[data-chat-row="chat-l"] button').click()`);
   await until('chat open', () => M.eval(`document.querySelector('[role=log]')?.innerText.includes('openable urls')`), 15000);
   await until('links resolved', () => M.eval(`document.querySelectorAll('[role=log] a[data-file-link]').length >= 9`), 15000).catch(() => null);
 
@@ -123,14 +124,14 @@ try {
   const missing = await M.eval(`({ a: !!document.querySelector('[role=log] a[data-file-link$="missing.html"], [role=log] a[data-file-link$="missing.txt"]'), shown: document.querySelector('[role=log]').innerText.includes('design-bench/missing.html') })`);
   check('paths that are not on disk stay plain text', !missing.a && missing.shown, missing);
   const hover = await M.eval(`(() => { const a = document.querySelector(${JSON.stringify(sel(GROK, '[data-code-link]'))}); const s = getComputedStyle(a); return { cursor: s.cursor, line: s.textDecorationLine, title: a.getAttribute('aria-description') || a.dataset.fileLink || a.getAttribute('title') || '' }; })()`);
-  check('a code-block link shows the action on hover: pointer cursor, underline, the full path as its title', hover.cursor === 'pointer' && hover.line.includes('underline') && hover.title === GROK, hover);
+  check('a code-block link has the one link look: pointer cursor, no underline at rest (IDX-1331: only on hover), the full path as its title', hover.cursor === 'pointer' && hover.line === 'none' && hover.title === GROK, hover);
 
   step('each click opens the right file in the right place');
   const tabsMain = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs.map((t) => t.url)`);
   const panel = () => M.eval(`__idxTest.getState().rightPanel`);
   const opened = async (url) => until(`browser tab ${url}`, async () => (await tabsMain()).some((u) => u === url), 8000).then(() => true, () => false);
   await click(sel(GROK, ':not([data-code-link])'));
-  check('(a) click: the Grok page opens in the Browser panel', (await opened(enc(GROK))) && (await panel()).tab === 'browser', { tabs: await tabsMain(), panel: await panel() });
+  check('(a) click: the Grok page opens in the built-in browser, in its Reports tab', (await opened(enc(GROK))) && (await panel()).tab === 'reports', { tabs: await tabsMain(), panel: await panel() });
   await M.shot(join(OUT, 'after-a.png'));
   await click(sel(GEMINI, '[data-code-link]'));
   check('(b) click on the code-block line: the Gemini page opens in the Browser panel', await opened(enc(GEMINI)), await tabsMain());
@@ -167,7 +168,7 @@ try {
   check('⌘-click on the ~ path: the default app (recorded), with ~ expanded', calls.length === before + 2 && calls.at(-1) === TILDE, calls.slice(-2));
   await click(sel(GROK, '[data-code-link]'), { button: 'right' });
   const menu = await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((i) => i.innerText.replace(/\\s+/g, ' ').trim())`);
-  check('right-click on a code-block path: Open in IDX, Open in the editor, Reveal in Finder, Copy path', ['Open in', 'Reveal in Finder', 'Copy path'].every((n) => menu.some((m) => m.startsWith(n))), menu);
+  check('right-click on a code-block path: Open in IDX, Open outside, Copy path, Reveal in Finder', ['Open in IDX', 'Open outside', 'Copy path', 'Reveal in Finder'].every((n) => menu.some((m) => m.startsWith(n))), menu);
   await closeMenu();
   await M.shot(join(OUT, 'final.png'));
 

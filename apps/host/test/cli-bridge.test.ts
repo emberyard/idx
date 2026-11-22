@@ -6,7 +6,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { methods, type LabRow, type Message, type MethodName, type OrchBringIn, type OrchRow, type Permission, type Project, type Session } from '@idx/protocol/schemas';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CliBridge, type HostRpc } from '../src/cli-bridge/cli-bridge-service.js';
-import { cliBridgeCommand, idxServerSpec } from '../src/cli-bridge/command.js';
+import { cliBridgeCommand, idxServerSpec, shellPath } from '../src/cli-bridge/command.js';
 import { HIDDEN } from '../src/cli-bridge/guard.js';
 import { CallerIdentity, McpAudit, MemoryItems } from '../src/cli-bridge/orchestrate.js';
 import { SettingsService } from '../src/settings/settings-service.js';
@@ -518,6 +518,14 @@ describe('IDX-932 CLI control surface (host side)', () => {
     expect(st.tools.map((t) => t.name)).toEqual(CONTROL_TOOLS.map((t) => t.name));
     expect(st.command).toBe("claude mcp add idx --scope user -e ELECTRON_RUN_AS_NODE=1 -- '/App/IDX' '/App/mcp/bin.js' --data-dir '/data'");
     expect(cliBridgeCommand({ dataDir: "/d'x", execPath: '/usr/bin/node', binPath: '/b.js', embedded: false })).toBe("claude mcp add idx --scope user -- '/usr/bin/node' '/b.js' --data-dir '/d'\\''x'");
+  });
+  it('IDX-1327: a path under the home folder is written from ~, and the line still works when pasted', () => {
+    const line = cliBridgeCommand({ home: '/Users/sam', dataDir: '/Users/sam/Library/Application Support/IDX', execPath: '/Users/sam/Applications/IDX.app/Contents/MacOS/IDX', binPath: '/Applications/IDX.app/mcp/bin.js', embedded: false });
+    expect(line).toBe("claude mcp add idx --scope user -- ~/Applications/IDX.app/Contents/MacOS/IDX '/Applications/IDX.app/mcp/bin.js' --data-dir ~/'Library/Application Support/IDX'");
+    expect(line).not.toContain('/Users/sam');
+    expect(shellPath('/Users/sam', '/Users/sam')).toBe('~');
+    expect(shellPath('/Users/samantha/x', '/Users/sam')).toBe("'/Users/samantha/x'"); // another account that starts with the same letters is not home
+    expect(shellPath("/Users/sam/it's here/x", '/Users/sam/')).toBe("~/'it'\\''s here/x'");
   });
 });
 

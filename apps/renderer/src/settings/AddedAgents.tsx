@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type { AcpAgentRow, AcpCatalogRow, AgentInventoryRow } from '@idx/protocol/schemas';
 import { useClient } from '../store/context';
-import { Button, Dialog, Field, Input, Textarea, toast } from '../ui';
+import { Button, Dialog, Field, Input, Row, Textarea, toast } from '../ui';
 import { AccountList, useAccountsRefresh } from './Accounts';
 import { AnotherAccount } from './AnotherAccount';
 import { CliCard } from './CliCard';
@@ -187,13 +187,8 @@ export function AddAgentButton({ onAdded }: { onAdded(): void }) {
             <ul className="flex flex-col divide-y divide-border/70 rounded-lg border border-border/70">
               {shown.map((row) => (
                 <li key={row.id}>
-                  <button type="button" disabled={busy || row.added} className="flex w-full items-start gap-3 px-3 py-2 text-left hover:bg-muted/40 disabled:opacity-60" onClick={() => void addCatalog(row.id)}>
-                    <span aria-hidden className="inline-flex size-4 shrink-0 items-center justify-center text-[10px] font-medium text-muted-foreground">{row.mark}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm text-foreground">{row.name}{row.added ? ' · Already added' : ''}</span>
-                      <span className="block text-xs text-muted-foreground">The registry lists {row.version}. {row.installedWhy}</span>
-                    </span>
-                  </button>
+                  <Row size="lg" disabled={busy || row.added} title={`${row.name}${row.added ? ' · Already added' : ''}`} description={`The registry lists ${row.version}. ${row.installedWhy}`}
+                    leading={<span aria-hidden className="type-caption">{row.mark}</span>} onClick={() => void addCatalog(row.id)} controlProps={{ className: 'rounded-none px-3 py-2' }} />
                 </li>
               ))}
             </ul>

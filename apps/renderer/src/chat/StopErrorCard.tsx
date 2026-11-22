@@ -2,6 +2,7 @@ import { CircleAlert, Copy, FileText, RotateCw } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, STOP_ERROR } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
+import { isLimitText } from '../accounts/limitText';
 import { copyText } from '../lib/clipboard';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { startFreshWithNotes } from './RecapCard';
@@ -30,6 +31,8 @@ export function TranscriptStopError({ sessionId }: { sessionId: string }) {
   const reason = useIdx((s) => (s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? '' : null));
   const hasMessages = useIdx((s) => (s.messages[sessionId]?.length ?? 0) > 0);
   if (reason === null || !hasMessages || (reason !== '' && hasSetupNotice(reason))) return null;
+  // ticket 1328: a usage limit is said once in the transcript (the Stopped line) and acted on in the banner above the message box. No red card, no Retry.
+  if (isLimitText(reason)) return null;
   // ticket 68: a usage limit offers another account, by hand only.
   return <StopErrorCard sessionId={sessionId} message={reason} extra={reason === GEMINI_ERRORS.quota ? <ContinueWithAccount sessionId={sessionId} /> : undefined} />;
 }

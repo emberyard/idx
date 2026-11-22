@@ -19,6 +19,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'window.list': [], 'view.list': [], 'profile.list': [], 'host.version': { version: '0.0.0-test' },
   'limitResume.list': [],
   'orchestration.waiting': { rows: [] },
+  'orchestration.links': { rows: [] },
   'agentUpdates.get': { rows: [], running: false, done: 0, total: 0, current: null, checkedAt: null }, 'agentUpdates.run': { rows: [], running: false, done: 0, total: 0, current: null, checkedAt: null },
   'agentUpdates.inventory': [], 'acpAgents.list': [], 'acpAgents.catalog': [],
   'settings.get': { sandboxCleanupDays: 0 }, 'session.search': [], 'search.status': { enabled: true, state: 'ready', indexed: 0, total: 0 }, 'prompt.history': [], 'secrets.status': { state: 'keychain', sealed: false, keyRequested: false },
