@@ -13,11 +13,11 @@
 //      of the transcript, and a menu whose trigger scrolls away: each must be inside the window, not clipped by an ancestor, not over its
 //      trigger, a plain tip must not take pointer events, and a menu must close when its trigger leaves the screen.
 // Exit 0 only when every check passes. Results: <outDir>/hover-reach.json (+ PNGs).
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openAllProjects, openProject, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openAllProjects, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-hover-reach-'));
 mkdirSync(OUT, { recursive: true });
@@ -106,6 +106,7 @@ const HELPERS = String.raw`(() => {
       return { focused: document.activeElement === target, via: f ? 'parent' : 'control' };
     },
     blur() { document.activeElement?.blur?.(); },
+    focusBtn(id) { T.get(id).btn.focus({ focusVisible: true }); return !!document.querySelector('[role=tooltip]'); },
     away(id) {
       const { group } = T.get(id); const g = rect(group);
       const cands = [[g.left - 30, g.top - 30], [g.right + 30, g.bottom + 30], [g.left + 10, g.bottom + 40], [g.left + 10, g.top - 40], [8, innerHeight - 8], [innerWidth / 2, innerHeight - 8]];
@@ -128,7 +129,7 @@ const HELPERS = String.raw`(() => {
       const d = (b) => { const r = b.getBoundingClientRect(); return edge === 'right' ? innerWidth - r.right : edge === 'bottom' ? innerHeight - r.bottom : edge === 'left' ? r.left : r.top; };
       const inWin = all.filter((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; });
       inWin.sort((a, b) => d(a) - d(b));
-      return inWin.slice(0, 3).map((b) => { const id = ++n; T.set(id, { ctrl: b, reveal: b, group: b }); const r = rect(b); return { id, label: b.getAttribute('aria-label') || b.innerText.slice(0, 30), cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2, box: r, dist: Math.round(d(b)) }; });
+      return inWin.slice(0, 3).map((b) => { const id = ++n; T.set(id, { ctrl: b, reveal: b, group: b, btn: b }); const r = rect(b); return { id, label: b.getAttribute('aria-label') || b.innerText.slice(0, 30), cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2, box: r, dist: Math.round(d(b)) }; });
     },
   };
   return true;
@@ -147,12 +148,9 @@ const hv = (expr) => M.eval(`(() => { ${HELPERS}; return ${expr}; })()`);
  * (`ctrl.closest(reveal)`); `row`: the box it must stay inside (default: the revealer). Selectors exist in the old and the new code.
  */
 const TARGETS = [
-  { name: 'chat link: open-other-way icon after a web link', ctrl: '[role=log] span:has(a[data-web-link]:not([data-code-link])) > [data-link-out]', reveal: 'span:has(> a[data-web-link]), span:has(> span > a[data-web-link])', row: 'p, li, td, th, blockquote', rowMargins: true, shot: 'chat-link-icon' },
-  { name: 'chat link: open-other-way icon after a file path', ctrl: '[role=log] span:has(a[data-file-link]:not([data-code-link])) > [data-link-out]', reveal: 'span:has(> a[data-file-link]), span:has(> span > a[data-file-link])', row: 'p, li, td, th, blockquote', rowMargins: true },
-  { name: 'code block: copy and wrap bar', ctrl: '[role=log] [data-testid=code-block] [data-code-header]', reveal: '[data-testid=code-block]' },
-  { name: 'earlier answer: action bar (Copy, Retry, More)', ctrl: '[role=log] [data-answer-actions] [role=group]:not([data-latest])', reveal: '[data-reveal-group], .group\\/answer', row: 'GAP', shot: 'answer-actions' },
+  { name: 'code block: copy and wrap (header strip)', ctrl: '[role=log] [data-testid=code-block] [data-code-header] [data-reveal]', reveal: '[data-testid=code-block]' },
+  { name: 'earlier answer: action bar (Copy, Retry, More)', ctrl: '[role=log] [data-answer-actions] [role=group]:not([data-latest])', reveal: '[data-reveal-group], .group\\/answer', row: 'GAP', idx: 1, shot: 'answer-actions' }, // idx 1: a plain-prose answer (crossing a link's words for 150 ms rightly opens the link bar)
   { name: 'your message: actions menu', ctrl: '[role=log] [data-testid=prompt-menu]', reveal: '[data-reveal-group], .group\\/user', menu: true },
-  { name: 'your message: edit', ctrl: '[role=log] [data-testid=edit-prompt]', reveal: '[data-reveal-group], .group\\/user' },
   { name: 'sidebar chat row: actions', ctrl: '[data-chat-row="chat-h2"] [data-row-trailing]', reveal: '[data-chat-row]', menu: true, shot: 'sidebar-row' },
   { name: 'sidebar project row: new chat and actions', ctrl: '[data-project-row] > div [data-row-trailing]', reveal: '[data-kit=row]', menu: true },
   { name: 'browser tab (not in front): close', ctrl: '[role=tab][aria-selected=false] ~ span:has([data-tab-close]), [role=tab][aria-selected=false] ~ [data-reveal]:has([data-tab-close])', reveal: 'div:has(> button[role=tab])', pre: 'browserTabs', shot: 'tab-close' },
@@ -227,6 +225,149 @@ async function probe(t, tag) {
   }
 }
 
+/** A floating box (by selector) against a trigger box: inside the window, not clipped, not over the trigger, drawn in the shared layer (a child of body). */
+const boxOf = (sel, trigger) => M.eval(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => __hv.vis(e) > 0.05); if (!el) return null; const r = el.getBoundingClientRect(); const t = ${JSON.stringify(trigger ?? null)};
+  let clipped = null; for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) { const s = getComputedStyle(a); if (/(hidden|clip|auto|scroll)/.test(s.overflowX + s.overflowY)) { const q = a.getBoundingClientRect(); if (r.left < q.left - 0.5 || r.right > q.right + 0.5 || r.top < q.top - 0.5 || r.bottom > q.bottom + 0.5) { clipped = a.tagName; break; } } }
+  let layer = el; while (layer.parentElement && layer.parentElement !== document.body) layer = layer.parentElement;
+  const over = t ? Math.max(0, Math.min(r.right, t.right) - Math.max(r.left, t.left)) * Math.max(0, Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top)) : 0;
+  return { box: [r.left, r.top, r.right, r.bottom].map(Math.round), inWin: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5, clipped, inLayer: layer.parentElement === document.body, z: getComputedStyle(layer).zIndex, over: Math.round(over) };
+})()`);
+const checkBox = (name, b, { trigger = true } = {}) => {
+  check(`${name}: shown`, !!b, b);
+  if (!b) return;
+  check(`${name}: fully inside the window`, b.inWin, b);
+  check(`${name}: in the shared floating layer, not clipped by an ancestor`, b.inLayer && b.clipped === null, b);
+  if (trigger) check(`${name}: does not cover what opened it`, b.over === 0, b);
+};
+const tab = async () => { await M.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); };
+const shift = async () => { await M.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft' }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft' }); };
+
+/**
+ * Lead review of #1296 (1): a link in running text shows a floating bar under its end (address, Open outside, Copy) after ~150 ms or on
+ * keyboard focus; a transparent bridge joins them. Walk from the link's words to "Open outside": at every step the pointer is on the link
+ * or the bar (bridge included) and the bar stays; the paragraph never moves; leave delay; keyboard; inside the window low in the transcript.
+ */
+async function probeLinkBar(kind, tag) {
+  const N = `${tag} chat link bar (${kind} link)`;
+  const linkSel = kind === 'web' ? '[role=log] p a[data-web-link]:not([data-code-link])' : '[role=log] p a[data-file-link]:not([data-code-link])';
+  const L = await M.eval(`(() => { const a = document.querySelector(${JSON.stringify(linkSel)}); if (!a) return null; a.scrollIntoView({ block: 'center' }); const r = [...a.getClientRects()].at(-1); const p = a.closest('p');
+    window.__hvWords = () => { const out = []; const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); for (let t = w.nextNode(); t; t = w.nextNode()) { const g = document.createRange(); g.selectNodeContents(t); for (const q of g.getClientRects()) out.push([q.left, q.top, q.right].map(Math.round).join(',')); } return out.join(' '); };
+    window.__hvLink = a; return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, box: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } }; })()`);
+  if (!L) { MISSING.push({ name: N, why: 'no link' }); return; }
+  await move(2, 2); await sleep(500);
+  const rest = await M.eval('__hvWords()');
+  await move(L.x, L.y); await sleep(70);
+  const early = await M.eval(`!!document.querySelector('[data-link-bar]')`);
+  await sleep(330);
+  const bar = await M.eval(`(() => { const b = document.querySelector('[data-link-bar]'); if (!b) return null; const o = b.querySelector('button[data-other-way]') ?? b.querySelector('button'); const r = o.getBoundingClientRect(); return { cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2, w: r.width, h: r.height, side: b.dataset.side, tip: b.querySelector('[data-link-tip]')?.innerText ?? '', buttons: [...b.querySelectorAll('button')].map((x) => x.innerText.trim()) }; })()`);
+  check(`${N}: waits a moment (not shown 70 ms in), then shows the bar under the link`, !early && !!bar, { early, bar });
+  if (!bar) return;
+  check(`${N}: the bar reads the address or path, then the other way and Copy`, bar.tip.length > 0 && bar.buttons.length === 2 && /^Copy/.test(bar.buttons[1] ?? ''), bar);
+  const shown = await M.eval('__hvWords()');
+  check(`${N}: (v) the paragraph does not move when the bar appears`, shown === rest, shown === rest ? undefined : { rest: rest.slice(0, 120), shown: shown.slice(0, 120) });
+  checkBox(`${N}: the bar`, await boxOf('[data-link-bar]', L.box));
+  const steps = Math.max(14, Math.ceil(Math.hypot(bar.cx - L.x, bar.cy - L.y) / 1.5)); const bad = [];
+  for (let k = 1; k <= steps; k += 1) {
+    const x = L.x + ((bar.cx - L.x) * k) / steps; const y = L.y + ((bar.cy - L.y) * k) / steps;
+    await move(x, y); await sleep(4);
+    const st = await M.eval(`(() => { const e = document.elementFromPoint(${x}, ${y}); const b = document.querySelector('[data-link-bar]'); return { on: !!e && (window.__hvLink.contains(e) || (!!b && b.contains(e))), bar: !!b && !b.hasAttribute('data-closing'), at: e ? e.tagName : null }; })()`);
+    if (!st.on || !st.bar) bad.push({ k, x: Math.round(x), y: Math.round(y), ...st });
+  }
+  check(`${N}: (i) the pointer stays on the link or the bar (bridge included) all the way to Open outside`, bad.length === 0, bad.slice(0, 3));
+  check(`${N}: (iv) hit area >= 24x24`, bar.w >= 23.5 && bar.h >= 23.5, { w: bar.w, h: bar.h });
+  await move(2, 2); await sleep(45);
+  const soon = await M.eval(`(() => { const b = document.querySelector('[data-link-bar]'); return !!b && !b.hasAttribute('data-closing'); })()`);
+  await sleep(600);
+  const gone = await M.eval(`!document.querySelector('[data-link-bar]')`);
+  check(`${N}: (vii) hides after a short leave delay, not at once`, soon && gone, { at45ms: soon, goneAt645ms: gone });
+  // The picture comes after the timing checks: capturing a hidden window drops hover, which would start the leave delay early.
+  if (SHOTS && tag.startsWith('[2560') && kind === 'web') { await move(L.x, L.y); await sleep(450); await M.shot(join(OUT, `${PHASE}-chat-link-bar.png`)); await move(2, 2); await sleep(700); }
+  await shift();
+  await M.eval('window.__hvLink.focus()'); await sleep(250);
+  const kb = await M.eval(`!!document.querySelector('[data-link-bar]')`);
+  await tab(); await sleep(120);
+  const inBar = await M.eval(`!!document.activeElement?.closest('[data-link-bar]')`);
+  check(`${N}: (iii) keyboard focus on the link shows the bar and Tab enters it`, kb && inBar, { kb, inBar });
+  await key('Escape'); await M.eval('document.activeElement?.blur?.()'); await sleep(400);
+  // Low in the transcript, just above the message box: the bar flips above the link and stays inside the window.
+  const low = await M.eval(`(() => { const a = window.__hvLink; const sc = [...document.querySelectorAll('*')].find((e) => e.contains(a) && e.scrollHeight > e.clientHeight + 50 && /(auto|scroll)/.test(getComputedStyle(e).overflowY)); const comp = document.querySelector('.composer-surface')?.getBoundingClientRect(); const limit = comp ? comp.top - 4 : innerHeight - 4; if (sc) sc.scrollTop -= (limit - 18) - [...a.getClientRects()].at(-1).bottom; const r = [...a.getClientRects()].at(-1); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, bottom: r.bottom, limit, box: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } }; })()`);
+  await move(low.x, low.y); await sleep(450);
+  const lowBar = await boxOf('[data-link-bar]', low.box);
+  const side = await M.eval(`document.querySelector('[data-link-bar]')?.dataset.side ?? null`);
+  check(`${N}: low in the transcript the bar is inside the window and off the link (side ${side})`, !!lowBar && lowBar.inWin && lowBar.over === 0, { lowBar, side, linkBottom: Math.round(low.bottom), roomEnds: Math.round(low.limit) });
+  if (SHOTS && tag.startsWith('[2560') && kind === 'web') await M.shot(join(OUT, `${PHASE}-chat-link-bar-low.png`));
+  await move(2, 2); await sleep(700);
+}
+
+/** Lead review (3): the composer's / and @ menus are in the shared layer, inside the window, above the message box (the window's bottom edge). */
+async function probeComposerMenus(tag) {
+  for (const ch of ['/', '@']) {
+    await M.eval(`(() => { const t = document.querySelector('.composer-surface textarea'); t.focus(); t.select?.(); return !!t; })()`);
+    await M.send('Input.insertText', { text: ch }); await sleep(700);
+    const comp = await M.eval(`(() => { const r = document.querySelector('.composer-surface').getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; })()`);
+    checkBox(`${tag} composer ${ch} menu (window's bottom edge)`, await boxOf('[data-composer-menu]', comp));
+    if (SHOTS && tag.startsWith('[2560') && ch === '/') await M.shot(join(OUT, `${PHASE}-composer-menu.png`));
+    await M.eval(`(() => { const t = document.querySelector('.composer-surface textarea'); t.focus(); t.select(); return true; })()`);
+    await M.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+    await key('Escape'); await sleep(300);
+  }
+}
+
+/** Lead review (4): a message's Edit (in its hover ⋯ menu; the old pencil button is not drawn anywhere) opens the editor. */
+async function probeEdit(tag) {
+  const p = await M.eval(`(() => { const b = [...document.querySelectorAll('[role=log] [data-testid=prompt-menu]')].at(-1); if (!b) return null; b.closest('[data-user-row]').scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); const u = b.closest('[data-user-row]').querySelector('[data-bubble]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, ux: u.left + 20, uy: u.top + u.height / 2 }; })()`);
+  if (!p) { MISSING.push({ name: `${tag} edit`, why: 'no prompt menu' }); return; }
+  await move(p.ux, p.uy); await sleep(250); await move(p.x, p.y); await sleep(80); await press(p.x, p.y);
+  const item = await until('edit item', () => M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((i) => /^Edit/.test(i.innerText.trim()))?.innerText.trim() ?? null`), 3000).catch(() => null);
+  if (item) await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((i) => /^Edit/.test(i.innerText.trim())).click()`);
+  const editing = await until('editor', () => M.eval(`!!document.querySelector('[role=log] [data-user-row] textarea')`), 3000).then(() => true, () => false);
+  check(`${tag} your message: Edit is reached from its hover ⋯ menu and opens the editor`, !!item && editing, { item, editing });
+  await key('Escape'); await sleep(300);
+}
+
+/** Lead review (4): a toast (closing a project shows the Undo notice) is inside the window and on the toast step of the z-order, above menus. */
+async function probeToast(tag, otherProject) {
+  await M.eval(`__idxTest.actions.closeProject(${JSON.stringify(otherProject)})`);
+  await until('toast', () => M.eval(`!!document.querySelector('[data-kit=toast]')`), 4000).catch(() => null);
+  await sleep(300);
+  const t = await boxOf('[data-kit=toast]', null);
+  checkBox(`${tag} toast (a project closed: the Undo notice)`, t, { trigger: false });
+  const tz = await M.eval(`getComputedStyle(document.querySelector('[data-kit=toast]').closest('[data-toast-region]')).zIndex`);
+  check(`${tag} toast: its region is on the toast step of the z-order (70, above menus at 60)`, Number(tz) === 70, { tz, t });
+  if (SHOTS && tag.startsWith('[2560')) await M.shot(join(OUT, `${PHASE}-toast.png`));
+  await openProject(M, otherProject);
+  await M.eval(`[...document.querySelectorAll('[data-kit=toast] button')].forEach((b) => /close|dismiss/i.test(b.getAttribute('aria-label') ?? '') && b.click())`);
+  await sleep(400);
+}
+
+/** Lead review (4): the Inbox's cards, live: two chats wait on a permission (the real driver on the fake claude CLI). */
+async function probeInbox(tag) {
+  await M.eval('__idxTest.actions.openHome()');
+  const up = await until('needs cards', () => M.eval(`document.querySelectorAll('[data-row-menu]').length >= 2`), 20000).then(() => true, () => false);
+  if (!up) { MISSING.push({ name: `${tag} inbox`, why: 'no cards' }); log('inbox text:', (await M.eval('document.body.innerText')).slice(0, 400)); return; }
+  await sleep(1500);
+  for (const t of [
+    { name: 'inbox card: ⋯ menu', ctrl: '[data-row-menu]', reveal: '[data-reveal-group]', menu: true, shot: 'inbox-card' },
+    { name: 'approval card: Always allow and Deny with a note', ctrl: '[data-testid=approval-secondary]', reveal: '[data-reveal-group]' },
+  ]) { try { await probe(t, tag); } catch (e) { check(`${tag} ${t.name}: probe ran`, false, String(e).slice(0, 300)); } await move(2, 2); await key('Escape'); await sleep(150); }
+  const b = await M.eval(`(() => { const e = document.querySelector('[data-testid=allow-all-safe]'); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, box: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } }; })()`);
+  if (!b) { MISSING.push({ name: `${tag} allow all safe`, why: 'no button (no safe request waiting)' }); }
+  else {
+    await move(b.x, b.y); await sleep(80); await press(b.x, b.y); await sleep(500);
+    checkBox(`${tag} allow-all-safe confirmation (under its button, top right of the Inbox)`, await boxOf('[data-testid=allow-all-safe-confirm]', b.box));
+    if (SHOTS && tag.startsWith('[2560')) await M.shot(join(OUT, `${PHASE}-allow-all.png`));
+    await key('Escape'); await sleep(300);
+  }
+}
+
+/** Lead review (2): re-measure the turn rhythm owner-measured on 21 Nov (an earlier answer's last words to the next message) and the code block's header. */
+async function measureRhythm(tag) {
+  const m = await M.eval(`(() => { const ans = [...document.querySelectorAll('[role=log] [data-answer]')]; const out = []; for (const a of ans.slice(1, 4)) { const words = [...a.querySelectorAll('p')].at(-1); const next = [...document.querySelectorAll('[role=log] [data-user-row]')].find((u) => u.getBoundingClientRect().top > a.getBoundingClientRect().bottom - 1); if (!words || !next) continue; out.push(Math.round(next.querySelector('[data-bubble]').getBoundingClientRect().top - words.getBoundingClientRect().bottom)); } const cb = document.querySelector('[role=log] [data-testid=code-block]'); const h = cb?.querySelector('[data-code-header]')?.getBoundingClientRect(); const first = cb?.querySelector('.line, code')?.getBoundingClientRect(); return { answerToNext: out, codeHeader: h ? Math.round(h.height) : null, codeBlock: cb ? Math.round(cb.getBoundingClientRect().height) : null, headerAboveCode: h && first ? first.top >= h.bottom - 0.5 : null }; })()`);
+  log(`${tag} rhythm:`, JSON.stringify(m));
+  RHYTHM[tag] = m;
+  check(`${tag} code block: the header strip sits above the code (never on its first line)`, m.headerAboveCode === true, m);
+}
+
 /** Two web links clicked for real (links open in the built-in browser): the panel then has a tab in front and one behind. */
 async function openBrowserTabs() {
   if (await M.eval(`document.querySelectorAll('button[role=tab][data-tab-id]').length >= 2`)) return;
@@ -257,7 +398,16 @@ async function floating(tag) {
         check(`${name}: not clipped by a scrolling or overflow-hidden ancestor`, l.clipped === null, l);
         check(`${name}: does not cover its trigger`, l.overTrigger === 0, l);
         if (kind === 'tooltip') check(`${name}: a plain tip never blocks a click (pointer-events none)`, l.pe === 'none', l);
-        if (SHOTS && tag.startsWith('[2560') && (edge === 'right' || edge === 'bottom')) await M.shot(join(OUT, `${PHASE}-${kind}-${edge}-edge.png`));
+        if (SHOTS && tag.startsWith('[2560') && (edge === 'right' || edge === 'bottom')) {
+          if (kind === 'tooltip') {
+            // A hidden test window drops hover while it is captured: hold the tip open by keyboard focus (the kit shows it on focus).
+            await move(2, 2); await sleep(200);
+            await M.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft' }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft' });
+            await hv(`__hv.focusBtn(${c.id})`); await sleep(400);
+          }
+          await M.shot(join(OUT, `${PHASE}-${kind}-${edge}-edge.png`));
+          if (kind === 'tooltip') await hv('__hv.blur()');
+        }
         done = true;
         break;
       }
@@ -266,13 +416,6 @@ async function floating(tag) {
     }
   }
   await move(2, 2); await key('Escape'); await sleep(200);
-  // The path tip under a link at the bottom of the transcript.
-  const lk = await M.eval(`(() => { const a = [...document.querySelectorAll('[role=log] a[data-web-link]:not([data-code-link])')].at(-1); if (!a) return null; a.scrollIntoView({ block: 'end' }); const log = document.querySelector('[role=log]').closest('[data-scroll], .overflow-y-auto, [class*=overflow-y]') ?? document.querySelector('[role=log]'); const r = a.getClientRects()[0]; return { x: r.left + Math.min(r.width / 2, 30), y: r.top + r.height / 2, box: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } }; })()`);
-  if (lk) {
-    await sleep(300); await move(lk.x, lk.y); await sleep(1000);
-    const tips = (await hv(`__hv.layers(${JSON.stringify(lk.box)})`)).filter((l) => l.role === 'tooltip');
-    check(`${tag} path tip under a link low in the transcript: shown, inside the window, not over the link`, tips.length > 0 && tips[0].inWin && tips[0].clipped === null && tips[0].overTrigger === 0, tips);
-  }
   // A menu closes when its trigger scrolls away.
   await move(2, 2); await sleep(200);
   const pm = await M.eval(`(() => { const b = document.querySelector('[role=log] [data-testid=prompt-menu]'); if (!b) return null; b.closest('[role=log] > *, [data-row]')?.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); const u = b.parentElement.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, ux: u.right - 20, uy: u.top + u.height / 2 }; })()`);
@@ -289,6 +432,7 @@ async function floating(tag) {
 
 let PHASE = process.env.PHASE ?? 'run';
 const MISSING = [];
+const RHYTHM = {};
 try {
   step('first launch');
   run = await launch(DIR, PORTS);
@@ -312,6 +456,8 @@ try {
     '```',
     '',
     'See https://example.org/a/long/path/to/a/report for the rest.',
+    '',
+    `Logs are in ${join(DIR, 'home')} for now.`,
   ].join('\n');
   const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
   const now = Date.now();
@@ -332,7 +478,19 @@ try {
   db.close();
 
   step('relaunch');
-  run = await launch(DIR, PORTS, {});
+  // The real Claude driver on the fake CLI that asks permission (`!cmd`): two chats wait on a request, so the Inbox has cards.
+  const BIN = join(DIR, 'bin'); mkdirSync(BIN, { recursive: true });
+  writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude-perm.mjs'), 'utf8').replace(/^#!.*\n/, '')}`); chmodSync(join(BIN, 'claude'), 0o755);
+  run = await launch(DIR, PORTS, { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: join(DIR, 'claude.jsonl'), PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin`, IDX_EMPTY_CHAT_IDLE_MS: '120000' });
+  {
+    const h = await hostRpc(DIR);
+    await until('host ready', () => h.call('host.ping', {}).then(() => true), 20000);
+    for (const cmd of ['ls -la', 'cat notes/README.md']) {
+      const s = await h.call('session.create', { projectId: proj.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
+      await h.call('session.send', { id: s.id, input: { text: `!cmd ${cmd}` } });
+    }
+    h.close();
+  }
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
@@ -364,7 +522,13 @@ try {
       try { await probe(t, tag); } catch (e) { check(`${tag} ${t.name}: probe ran`, false, String(e).slice(0, 300)); }
       await move(2, 2); await key('Escape'); await sleep(100);
     }
+    for (const [n, f] of [['link bar web', () => probeLinkBar('web', tag)], ['link bar file', () => probeLinkBar('file', tag)], ['rhythm', () => measureRhythm(tag)], ['edit', () => probeEdit(tag)], ['toast', () => probeToast(tag, proj2.id)], ['composer menus', () => probeComposerMenus(tag)]]) {
+      try { await f(); } catch (e) { check(`${tag} ${n}: probe ran`, false, String(e).slice(0, 300)); }
+      await move(2, 2); await key('Escape'); await sleep(150);
+    }
     try { await floating(tag); } catch (e) { check(`${tag} floating layers: probe ran`, false, String(e).slice(0, 300)); }
+    try { await probeInbox(tag); } catch (e) { check(`${tag} inbox: probe ran`, false, String(e).slice(0, 300)); }
+    await M.eval(`document.querySelector('[data-chat-row="chat-h"] button')?.click()`); await sleep(800);
   }
   const guard = await run.screenGuard();
   check('screen guard: nothing reached the real screen', guard.dialogs.length === 0 && guard.visible.length === 0, guard);
@@ -375,7 +539,7 @@ try {
   if (run) await run.close();
   stop();
 }
-writeFileSync(join(OUT, `hover-reach-${PHASE}.json`), JSON.stringify({ checks: list, notOnScreen: MISSING }, null, 2));
+writeFileSync(join(OUT, `hover-reach-${PHASE}.json`), JSON.stringify({ checks: list, notOnScreen: MISSING, rhythm: RHYTHM }, null, 2));
 const failed = list.filter((r) => !r.ok);
 writeFileSync(join(OUT, `hover-reach-${PHASE}-failing.txt`), failed.map((r) => `FAIL ${r.name}  ${JSON.stringify(r.detail ?? '').slice(0, 240)}`).join('\n') + '\n');
 log(`${list.length - failed.length}/${list.length} passed. Results in ${OUT}`);
